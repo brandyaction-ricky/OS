@@ -32,7 +32,7 @@ test("card library distinguishes format, editorial category and workflow on desk
   await expect(page.getByRole("button", { name: "전체 카테고리 보기" })).toBeVisible();
   await page.getByRole("button", { name: "전체 카테고리 보기" }).click();
   await expect(row.locator(".yp-library-badge")).toContainText("정보전달형");
-  await page.getByLabel("영상 플랫폼").selectOption("short");
+  await page.getByLabel("콘텐츠 플랫폼").selectOption("short");
   await expect(categories).toHaveCount(0);
   await expect(page.locator(".yp-pf-short").first()).toBeVisible();
 });
@@ -416,7 +416,7 @@ test("card catalog and cover reads reject unauthenticated callers before validat
 
 test("project platform selector filters every kind, retains search and can leave an empty status", async ({ page }) => {
   await page.goto("/content/projects");
-  const platform = page.getByLabel("영상 플랫폼");
+  const platform = page.getByLabel("콘텐츠 플랫폼");
   for (const [value, label] of [["card", "카드뉴스"], ["ad", "광고"], ["short", "숏폼 · 릴스"], ["longform", "롱폼"]]) {
     await platform.selectOption(value);
     await expect(page).toHaveURL(new RegExp(`platform=${value}`));

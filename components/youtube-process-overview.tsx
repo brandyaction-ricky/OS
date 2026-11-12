@@ -24,13 +24,16 @@ const startHref = (platform: TopicPlatform, text: string) => platform === "longf
 // The state cards use 주제 찾기's platform cards (owner 2026-10-31: the same button style as the other pages), coloured by state.
 const CARD_ICON = { decide: CircleAlert, ai: Bot, blocked: AlertTriangle, human: UserRound, wait: PauseCircle } as const;
 
+// Worker errors can carry local paths or credentials; the detail keeps the message and hides those.
+const redactFailure = (text: string) => text.replace(/(?:[A-Za-z]:\\|\/(?:Users|home|tmp|private)\/)[^\s]+/g, "[경로 숨김]").replace(/(?:Bearer\s+|(?:key|token|password|secret)\s*[:=]\s*)[^\s,;]+/gi, "[인증 정보 숨김]");
+
 function Dot({ state }: { state: OvState | "done" }) { return <span className="yp-ov-dot" data-s={state} aria-hidden="true" />; }
 
 /** 시안 P2 결론 먼저: the AI's one line on top, then what it did, its sources and the 정본 check. */
 function PastJobs({ row }: { row: OvRow }) {
   if (!row.pastJobs?.length) return null;
   return <details className="yp-hint"><summary>지난 작업 {row.pastJobs.length}건</summary><ul>{row.pastJobs.map((job, index) =>
-    <li key={job.id ?? index}>{job.task} · {job.closedAt ? "종료" : "이전 요청"}{job.failReason && <details><summary>오류 상세</summary>{job.failReason}</details>}</li>)}</ul></details>;
+    <li key={job.id ?? index}>{job.task} · {job.closedAt ? "종료" : "이전 요청"}{job.failReason && <details><summary>오류 상세</summary>{redactFailure(job.failReason)}</details>}</li>)}</ul></details>;
 }
 function Report({ report }: { report: OvReport }) {
   return <div className="yp-ov-rep">
@@ -175,7 +178,7 @@ export function YoutubeOverviewScreen() {
         {pick && pick.state !== "decide" ? <div className="yp-ov-detail">
           <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setSelected(null)} aria-label="확인 필요로 돌아가기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{pick.title}</h3><small>{TOPIC_PLATFORMS[pick.channel].label} · {pick.stage}</small></div></div>
           <div className="yp-ov-nowbox" data-s={pick.state}><span className="yp-ov-k">{OV_STATES.find(group => group.state === pick.state)?.label}</span><b>{pick.now}</b>
-            {pick.job ? <ul className="yp-ov-log"><li>{hhmm(pick.job.requestedAt)} 맡김</li>{pick.job.claimedAt ? <li>{hhmm(pick.job.claimedAt)} AI가 가져감</li> : null}{pick.job.doneAt ? <li>{hhmm(pick.job.doneAt)} 결과 도착</li> : null}{pick.job.failReason ? <li><details><summary>오류 상세</summary>{pick.job.failReason}</details></li> : null}</ul> : null}
+            {pick.job ? <ul className="yp-ov-log"><li>{hhmm(pick.job.requestedAt)} 맡김</li>{pick.job.claimedAt ? <li>{hhmm(pick.job.claimedAt)} AI가 가져감</li> : null}{pick.job.doneAt ? <li>{hhmm(pick.job.doneAt)} 결과 도착</li> : null}{pick.job.failReason ? <li><details><summary>오류 상세</summary><pre>{redactFailure(pick.job.failReason)}</pre></details></li> : null}</ul> : null}
             {pick.job?.report ? <Report report={pick.job.report} /> : null}</div>
           <PastJobs row={pick} />
           {pick.state === "blocked" && pick.job?.id && (pick.job.ownerId === me || profile?.role === "admin") && <div className="yp-row-btns">

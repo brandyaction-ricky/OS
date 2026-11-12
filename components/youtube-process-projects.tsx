@@ -146,7 +146,7 @@ export function YoutubeProjectsScreen() {
         <div className={`yp-mv-filters${cardLibrary ? " yp-library-toolbar" : ""}`}>
           <div className="yp-seg2" role="tablist" aria-label="보기">{([["open", "진행 중"], ["mine", "내가 담당"], ["done", platform === "card" ? "끝난 카드뉴스" : "끝난 영상"], ["unpublished", "미게시 · 기록 확인"], ["trash", "휴지통"]] as const).filter(([key]) => key !== "unpublished" || counts.unpublished > 0 || filter === key).map(([key, label]) =>
             <button key={key} type="button" role="tab" aria-selected={filter === key} className={filter === key ? "yp-on" : ""} onClick={() => setFilter(key)}>{label} {counts[key] + (key === "open" && (!platform || platform === "longform") ? legacy.length : 0)}</button>)}</div>
-          <label className="yp-platform-filter"><span>플랫폼</span><select className="yp-in" aria-label="영상 플랫폼" value={platform ?? "all"} onChange={event => {
+          <label className="yp-platform-filter"><span>플랫폼</span><select className="yp-in" aria-label="콘텐츠 플랫폼" value={platform ?? "all"} onChange={event => {
             const params = new URLSearchParams(search.toString());
             params.delete("category");
             const selected = event.target.value;
@@ -185,6 +185,7 @@ export function YoutubeProjectsScreen() {
             const testSuggestion = !project.yp.isTest && /\[(?:QA|시험|테스트|시안)[^\]]*\]|\(복사본\)/i.test(project.title);
             const kind = platform ? TOPIC_PLATFORMS[platform].label : null;
             const currentStep = Math.min(next.step + 1, next.total);
+            const original = project.yp.copiedFrom ? projects?.find(item => item.id === project.yp.copiedFrom) : undefined;
             return <div key={project.id} className="yp-mv">
               {/* 로건 QA 10/30: 실사 or 애니메이션 and the last change tell same-titled rows and copies apart without opening them. */}
               <div className="yp-mv-m">{cardLibrary && <CardIdentity project={project} disabled={busy} onChange={canMarkTest ? value => void act(async () => {
@@ -194,6 +195,7 @@ export function YoutubeProjectsScreen() {
                 <div className="yp-mv-th">{many ? <span className="yp-tag">{channelOf(channels, project.yp.topic.channel)?.name}</span> : null}{kind && !cardLibrary ? <span className={`yp-tag yp-pf-tag yp-pf-${platform}`}>{kind}</span> : null}
                 {project.yp.topic.type === "live" || project.yp.topic.type === "anim" ? <span className="yp-tag">{YP_KIND_SHORT[project.yp.topic.type]}</span> : null}
                 {project.yp.isTest ? <span className="yp-tag">시험</span> : null}
+                {original ? <Link className="yp-tag" href={nextAction(original).href} title={`원본: ${projectName(original)}`}>원본 보기</Link> : null}
                 <Link href={next.href} className="yp-mv-t" title={projectName(project)}>{projectName(project)}</Link></div>
                 {cardLibrary && next.tone === "todo" && project.yp.stage !== "done" ? <div className="yp-library-meta">{project.yp.cardFrom && <span>{{ longform: "롱폼", short: "숏폼", threads: "스레드" }[project.yp.cardFrom.kind]}에서 가져옴 · </span>}수정 {md(project.yp.contentUpdatedAt)}</div>
                   : <div className={`yp-mv-s yp-${next.tone}`}>{next.text}<span className="yp-muted"> · 고친 날 {md(project.yp.contentUpdatedAt)}</span></div>}</div>
@@ -213,20 +215,20 @@ export function YoutubeProjectsScreen() {
 
     </>}
     <dialog ref={copyDialog} className="yp-modal" aria-labelledby="yp-copy-title" onClose={() => setCopying(null)}>
-      <div className="yp-modal-h"><span id="yp-copy-title">이 영상을 복제할까요?</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={() => copyDialog.current?.close()}><X size={14} /></button></div>
+      <div className="yp-modal-h"><span id="yp-copy-title">이 콘텐츠를 복제할까요?</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={() => copyDialog.current?.close()}><X size={14} /></button></div>
       <div className="yp-modal-b"><p style={{ marginTop: 0 }}><b>{copying ? projectName(copying) : ""}</b></p>
         <ul className="yp-nowsteps"><li>주제 · 기획안 · 구성안 원고와 주제 · 기획안 컨펌을 그대로 가져와 같은 단계에서 이어 가요. 이름 끝에 「(복사본)」이 붙어요.</li>
-          <li>음성 · 영상은 새로 만들어요. 최종 검토나 업로드까지 간 영상은 제작 단계에서 시작해요.</li></ul></div>
+          <li>{copying?.yp.topic.type === "card" ? "주제와 제작 기록을 복사합니다. 복제 후 카드 내용을 확인해 주세요." : "음성 · 영상은 새로 만들어요. 최종 검토나 업로드까지 간 콘텐츠는 제작 단계에서 시작해요."}</li></ul></div>
       <div className="yp-modal-f"><button type="button" className="yp-btn" onClick={() => copyDialog.current?.close()}>취소</button>
         <button type="button" className="yp-btn yp-pri" disabled={busy || !copying} onClick={() => copying && void act(async () => { await client!.copy(copying.id); }, copyDialog.current)}><Copy size={14} aria-hidden="true" /> {busy ? "복제하는 중…" : "복제하기"}</button></div>
     </dialog>
 
     <dialog ref={trashDialog} className="yp-modal" aria-labelledby="yp-trash-title" onClose={() => setTrashing(null)}>
-      <div className="yp-modal-h"><span id="yp-trash-title">이 영상을 휴지통으로 옮길까요?</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={() => trashDialog.current?.close()}><X size={14} /></button></div>
+      <div className="yp-modal-h"><span id="yp-trash-title">이 콘텐츠를 휴지통으로 옮길까요?</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={() => trashDialog.current?.close()}><X size={14} /></button></div>
       <div className="yp-modal-b"><p style={{ marginTop: 0 }}><b>{trashing ? projectName(trashing) : ""}</b></p>
         <ul className="yp-nowsteps"><li>휴지통에서 {TRASH_KEEP_DAYS}일 동안 [복구]할 수 있어요. 복구하면 하던 단계 그대로 돌아와요.</li>
           <li>{TRASH_KEEP_DAYS}일이 지나면 관리자가 영구 삭제할 수 있어요.</li>
-          {trashing && ["upload", "shorts", "done"].includes(trashing.yp.stage) ? <li>이미 유튜브에 올린 영상은 OS에서 지워도 유튜브에는 그대로 있어요.</li> : null}</ul>
+          {trashing && trashing.yp.topic.type !== "card" && ["upload", "shorts", "done"].includes(trashing.yp.stage) ? <li>이미 유튜브에 올린 영상은 OS에서 지워도 유튜브에는 그대로 있어요.</li> : null}</ul>
         <label className="yp-lbl">지우는 이유 (선택)<input className="yp-in" value={reason} maxLength={300} onChange={event => setReason(event.target.value)} placeholder="예) 주제가 겹쳐서 중단" /></label></div>
       <div className="yp-modal-f"><button type="button" className="yp-btn" onClick={() => trashDialog.current?.close()}>취소</button>
         <button type="button" className="yp-btn yp-danger" disabled={busy || !trashing} onClick={() => trashing && void act(() => client!.trash(trashing.id, trashing.version, reason.trim()), trashDialog.current)}><Trash2 size={14} aria-hidden="true" /> {busy ? "옮기는 중…" : "휴지통으로"}</button></div>
@@ -236,7 +238,7 @@ export function YoutubeProjectsScreen() {
       <div className="yp-modal-h"><span id="yp-purge-title">영구 삭제</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={() => purgeDialog.current?.close()}><X size={14} /></button></div>
       <form className="yp-modal-b" onSubmit={event => { event.preventDefault(); if (purging) void act(() => client!.purge(purging.project.id, reason.trim()), purgeDialog.current); }}>
         <p style={{ marginTop: 0 }}><b>{purging ? projectName(purging.project) : ""}</b></p>
-        <ul className="yp-nowsteps"><li>최종본 · 썸네일 · 음성 · 자막 같은 이 영상의 파일을 지우고, 휴지통에서도 사라져요.</li><li>복구할 수 없어요. 누가 언제 왜 지웠는지만 기록으로 남아요.</li></ul>
+        <ul className="yp-nowsteps"><li>최종본 · 썸네일 · 음성 · 자막 같은 이 콘텐츠의 파일을 지우고, 휴지통에서도 사라져요.</li><li>복구할 수 없어요. 누가 언제 왜 지웠는지만 기록으로 남아요.</li></ul>
         <label className="yp-lbl">삭제 사유 (필수)<input className="yp-in" required value={reason} maxLength={300} onChange={event => setReason(event.target.value)} /></label>
         <label className="yp-cbx" style={{ marginTop: 8 }}><input type="checkbox" checked={sure} onChange={event => setSure(event.target.checked)} /> 복구할 수 없다는 걸 확인했어요</label>
         <div className="yp-modal-f" style={{ padding: "12px 0 0" }}><button type="button" className="yp-btn" onClick={() => purgeDialog.current?.close()}>취소</button>

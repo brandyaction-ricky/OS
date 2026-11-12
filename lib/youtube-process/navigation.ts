@@ -44,7 +44,7 @@ export const PRODUCTION_CANON_PAGE: NavPage = { label: "제작 정본 현황", h
 export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
   OVERVIEW_PAGE,
   PRODUCTION_CANON_PAGE,
-  { label: "주제 찾기", href: "/content/projects?view=discover", icon: Radar, aliases: ["주제", "레퍼런스", "참고 영상", "새 주제"], ready: true },
+  { label: "주제 찾기", href: "/content/projects?view=discover", icon: Radar, aliases: ["주제", "레퍼런스", "참고 영상", "새 주제", "주제·기획", "콘텐츠 레이더"], ready: true },
   ARCHIVE_PAGE,
   ...YOUTUBE_V1_PAGES.slice(1),
 ];

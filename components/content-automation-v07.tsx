@@ -49,14 +49,14 @@ const merge=(rows:OsRecord[],more:OsRecord[])=>[...rows.map(row=>({...row,...mor
   ...more.filter(row=>!rows.some(existing=>existing.id===row.id))];
 const PAGE_INFO:Record<AutomationPage,{title:string;description:string;next:string}>={
   dashboard:{title:"자동화 현황",description:"내가 만든 콘텐츠·맡긴 일·내 채널 계정만 봅니다.",next:"/automation/topics"},
-  references:{title:"레퍼런스 수집",description:"원문의 장면·반응·질문·관점을 비교하고 쓸 주제를 고릅니다.",next:"/automation/topics"},
-  topics:{title:"① 주제 기획",description:"무엇을 누구에게 전할지 확인하고, 선택한 채널에서 집필을 이어갑니다.",next:"/automation/cardnews"},
-  cardnews:{title:"② 카드뉴스",description:"양식의 칸 이름에 맞춰 글과 이미지를 준비합니다.",next:"/automation/review"},
+  references:{title:"스레드 글감 모으기",description:"원문의 장면·반응·질문·관점을 비교하고 쓸 주제를 고릅니다.",next:"/automation/topics"},
+  topics:{title:"① 주제 기획",description:"무엇을 누구에게 전할지 확인하고, 스레드 집필을 이어갑니다.",next:"/automation/threads"},
+  cardnews:{title:"카드뉴스 (예전 자동화)",description:"양식의 칸 이름에 맞춰 글과 이미지를 준비합니다.",next:"/automation/review"},
   shorts:{title:"③ 쇼츠",description:"컷 구성·MP4·커버와 설명을 준비합니다.",next:"/automation/review"},
-  threads:{title:"④ 스레드",description:"글타래를 다듬고 확인으로 보냅니다.",next:"/automation/review"},
-  review:{title:"⑤ 최종 확인",description:"게시 전에 직접 확인하고 기록을 남깁니다.",next:"/automation/calendar"},
-  calendar:{title:"⑥ 발행",description:"승인한 스레드는 공식 API로 발행하고, 게시 결과를 확인합니다.",next:"/automation/performance"},
-  performance:{title:"⑦ 반응·성과",description:"댓글과 같은 기간의 성과를 확인합니다.",next:"/automation/dashboard"},
+  threads:{title:"② 스레드 쓰기",description:"글타래를 다듬고 확인으로 보냅니다.",next:"/automation/review"},
+  review:{title:"③ 최종 확인",description:"게시 전에 직접 확인하고 기록을 남깁니다.",next:"/automation/calendar"},
+  calendar:{title:"④ 발행",description:"승인한 스레드는 공식 API로 발행하고, 게시 결과를 확인합니다.",next:"/automation/performance"},
+  performance:{title:"⑤ 반응·성과",description:"댓글과 같은 기간의 성과를 확인합니다.",next:"/automation/dashboard"},
   requests:{title:"맡긴 일",description:"내 Chrome의 Claude in Chrome이 처리할 작업을 관리합니다.",next:"/automation/settings"},
   settings:{title:"자동화 설정",description:"내 실행 규칙·스킬·양식·이미지를 관리합니다.",next:"/automation/dashboard"},
 };
@@ -91,10 +91,12 @@ function workerInstruction(via:"sched"|"now",name="내 컴퓨터"){
 
 function PageHead({page,name}:{page:AutomationPage;name:string}){
   const search=useSearchParams(),selectedThread=page==="threads"&&Boolean(search.get("sel"));
-  const scope=page==="threads"||page==="review"?"내 글은 나만 보임 · 팀 검토함은 사내 구성원 열람":"나만 보임";
+  const company=page==="settings"&&search.get("tab")==="company";
+  const scope=company?"회사 공통 · 구성원 전체에 적용":page==="threads"||page==="review"?"내 글은 나만 보임 · 팀 검토함은 사내 구성원 열람":"나만 보임";
   const info=PAGE_INFO[page],guide=PAGE_GUIDES[`/automation/${page}`];
   const process=info.title.match(/^([①-⑦])\s/),title=process?info.title.slice(2):info.title;
-  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {name}의 작업 공간 · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div><p>{selectedThread?"Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.":info.description}</p></div></header>
+  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {company?"회사 설정":`${name}의 작업 공간`} · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div><p>{company?"저장한 회사 비용·검토·발행 기준은 저장 이후의 작업에 적용됩니다.":selectedThread?"Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.":info.description}</p></div></header>
+    {page==="cardnews"?<p className="ca-v07-guide">이전 자동화 자료 보관 영역입니다. 새 카드뉴스와 기존 제작 작업은 <Link href="/content/projects?platform=card">내 카드뉴스</Link>에서 확인하세요.</p>:null}
     {selectedThread?null:<div className="ca-v07-guide"><strong>이 화면에서 할 일</strong><span>{guide.steps.map((step,i)=><span key={step}>{i+1}. {step}</span>)}</span>{page!=="topics"?<Link href={info.next}>다음 단계 →</Link>:null}</div>}</>;
 }
 function Tabs({base,tabs,active,param="tab"}:{base:string;tabs:{id:string;label:string}[];active:string;param?:string}){
@@ -1187,7 +1189,7 @@ function SettingsView({data,mutate}:ViewProps){
       <label>이미지 최소 짧은 변(px)<input type="number" min="1" max="10000" value={Number(rules.defaults?.minImageShortSide??1080)} onChange={event=>setRules({...rules,defaults:{...rules.defaults,minImageShortSide:Number(event.target.value)}})}/></label>
       <button className="primary-button" onClick={()=>void saveRules()}>기본값 저장</button></section>
     :tab==="skills"?<SkillSettings data={data} mutate={mutate}/>
-    :tab==="company"?<ContentAutomationSettings embedded/>
+    :tab==="company"?<><p role="status">회사 공통 설정 · 저장 이후 구성원의 자동화 실행과 새 콘텐츠 기본값에 적용됩니다. 기존 게시물은 변경하지 않습니다.</p><ContentAutomationSettings embedded/></>
     :<>{demo&&kind==="templates"?<section className="ca-v07-card ca-v07-form"><h2>카드 문구 미리보기 · 저장 없음</h2><label>미리보기 제목<input value={previewTitle} onChange={event=>setPreviewTitle(event.target.value)}/></label><label>미리보기 본문<textarea value={previewBody} onChange={event=>setPreviewBody(event.target.value)}/></label><div className="automation-template-preview"><h2>{previewTitle||"카드 제목"}</h2><p>{previewBody||"카드 본문"}</p></div></section>:null}<div className="ca-v07-toolbar"><select value={kind} onChange={event=>setKind(event.target.value)} aria-label="자료 종류"><option value="templates">양식</option><option value="assets">이미지</option></select></div>
       <section className="ca-v07-card ca-v07-form"><h2>내 양식·이미지</h2><label>이름<input value={title} onChange={event=>setTitle(event.target.value)}/></label>
         <label>{kind==="assets"?"이미지 파일":"양식 배경 파일"}<input type="file" accept={kind==="assets"?"image/png,image/jpeg,image/webp":"image/png,image/jpeg"} onChange={event=>setFile(event.target.files?.[0]??null)}/></label>

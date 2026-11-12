@@ -1725,3 +1725,12 @@
 .linear-shell .ui-v2.yp .yp-pd-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media (max-width:820px){.linear-shell .ui-v2.yp .yp-pd-row{grid-template-columns:minmax(0,1fr)}.linear-shell .ui-v2.yp .yp-pd-acts{align-items:flex-start}}
 }
+
+@layer os.screen {
+/* Touch targets keep destructive actions distinct on narrow screens. */
+@media (max-width: 820px) {
+  .linear-shell .ui-v2.yp .yp-mv-act { gap: 12px; }
+  .linear-shell .ui-v2.yp .yp-mv-act .yp-ib { min-width: 44px; min-height: 44px; }
+}
+.linear-shell .ui-v2.yp .yp-ov-log pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+}
