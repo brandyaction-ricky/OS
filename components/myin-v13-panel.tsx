@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { queueText, type VoiceQueue } from "@/lib/myin-voice-queue";
 import { DIAGRAM_CATALOG } from "@/lib/shortform-diagram-catalog";
@@ -477,6 +478,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
 
     <Step index={1} state={step2} title={recycled ? "장면 기획표 (GPT → OS 검사 → 자동 확인)" : autoMode ? "장면 기획표 (내 AI → OS 검사 → 자동 확인)" : "장면 기획표 (내 AI → 로건, 유쓰 확인)"} idBase="myin-step">
       {!run?.words ? <p>받아쓰기·자막이 끝나면 내 AI에 보낼 수 있습니다.</p> : null}
+      {/* B-roll 에세이형: the staff AI picks from the clip warehouse; people keep a clip out there (빼 두기). */}
+      {run?.renderer === "broll" ? <p className="yp-hint">이 영상은 B-roll 에세이형이라 내 AI가 대표의 실사 클립에서 장면을 골라요. <Link className="yp-lnk" href="/content/broll">클립 창고 보기 · 빼 두기 →</Link></p> : null}
       {run?.stage === "words_ready" ? <>
         {run.review?.decision === "revise" ? <div className="yt-note yt-warn"><strong>{run.review.name === "렌더 전 관문" ? "렌더 전 관문 · 자동 수정 요청" : run.review.name === "원고 고친 곳" ? "원고를 고친 곳만 내 AI에게" : "로건, 유쓰 수정 요청"} · {when(run.review.at)}</strong><p>{run.review.note}</p>
           {run.review.name === "원고 고친 곳" ? <small>나머지 장면은 전 작업의 기획표를 그대로 써요. 새 받아쓰기에서 문구를 못 찾은 장면만 고쳐요.</small> : null}</div> : null}
