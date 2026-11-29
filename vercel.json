@@ -16,6 +16,7 @@
     "app/api/v1/knowledge/sync/route.ts": { "maxDuration": 300 },
     "app/api/v1/youtube/observe/route.ts": { "maxDuration": 120 },
     "app/api/v1/content/channel-analytics/route.ts": { "maxDuration": 300 },
+    "app/api/v1/content/channel-daily/route.ts": { "maxDuration": 300 },
     "app/api/v1/content/channel-reach/route.ts": { "maxDuration": 300 }
   },
   "crons": [
@@ -26,6 +27,7 @@
     { "path": "/api/v1/content/channel-sync", "schedule": "25 * * * *" },
     { "path": "/api/v1/content/channel-analytics", "schedule": "40 21 * * *" },
     { "path": "/api/v1/content/channel-reach", "schedule": "55 21 * * *" },
+    { "path": "/api/v1/content/channel-daily", "schedule": "10 15 * * *" },
     { "path": "/api/v1/content/automation/cron", "schedule": "35 * * * *" },
     { "path": "/api/v1/content/youtube/cron", "schedule": "45 * * * *" },
     { "path": "/api/v1/hr/cron", "schedule": "10 18 * * *" },
