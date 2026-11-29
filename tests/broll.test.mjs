@@ -10,6 +10,8 @@ test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () =>
   assert.equal(brollExcludeReason(tags()), "");
   assert.equal(brollExcludeReason(tags({ people: "얼굴 정면" })), "얼굴 정면");
   assert.equal(brollExcludeReason(tags({ otherFaces: true, plate: true })), "다른 사람 얼굴 · 번호판");
+  assert.equal(brollExcludeReason(tags({ people: "옆모습" })), "", "a side view is fine (대표 2026-11-29)");
+  assert.equal(brollExcludeReason(tags({ graphic: true })), "실사 아님(슬라이드 · 화면)", "slides and screen recordings are not B-roll (대표 2026-11-29)");
   assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 읽히는 화면 글자");
   // shaky is a tag the search can read, not a reason to keep it off screen
   assert.equal(brollExcludeReason(tags({ shaky: true })), "");

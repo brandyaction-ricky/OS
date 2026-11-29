@@ -25,11 +25,11 @@ export type BrollClipInput = z.infer<typeof brollClipSchema>;
 const tagSchema = {
   type: "object", additionalProperties: false, required: ["clips"],
   properties: { clips: { type: "array", items: { type: "object", additionalProperties: false,
-    required: ["id", "summary", "place", "action", "time", "mood", "people", "otherFaces", "sign", "plate", "screen", "shaky"],
+    required: ["id", "summary", "place", "action", "time", "mood", "people", "otherFaces", "sign", "plate", "screen", "shaky", "graphic"],
     properties: {
       id: { type: "string" }, summary: { type: "string" }, place: { type: "string" }, action: { type: "string" }, time: { type: "string" },
       mood: { type: "string" }, people: { type: "string", enum: [...BROLL_PEOPLE] }, otherFaces: { type: "boolean" }, sign: { type: "boolean" },
-      plate: { type: "boolean" }, screen: { type: "boolean" }, shaky: { type: "boolean" },
+      plate: { type: "boolean" }, screen: { type: "boolean" }, shaky: { type: "boolean" }, graphic: { type: "boolean" },
     } } } },
 };
 const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.length}개입니다. 그림마다 한 클립의 앞 · 가운데 · 끝 세 장면을 가로로 이어 붙였어요(세로 영상은 칸 가운데).
@@ -45,7 +45,8 @@ const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.lengt
 - sign: 상호 · 간판 글자가 읽히면 true
 - plate: 자동차 번호판이 읽히면 true
 - screen: 휴대폰 · 모니터의 글자(메시지, 이름, 개인 정보)가 읽히면 true
-- shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true`;
+- shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true
+- graphic: 카메라로 찍은 실제 장면이 아니면 true(발표 슬라이드, 화면 녹화, 자막·글자만 있는 화면, 그래픽·애니메이션 등)`;
 
 /** Rows and strips from the warehouse computer; a clip already in the table keeps its tags. */
 export async function addBrollClips(clips: BrollClipInput[]) {
@@ -114,7 +115,7 @@ async function saveTags(service: ReturnType<typeof createServiceSupabase>, ids: 
   for (const id of ids) {
     const t = clips.find((c) => c.id === id);
     if (!t) continue;
-    const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky };
+    const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky, graphic: t.graphic };
     const reason = brollExcludeReason(tags);
     const { error: e } = await service.from("os_broll_clips").update({ tags, tag_text: brollTagText(tags), excluded: Boolean(reason), exclude_reason: reason, tagged_at: at, updated_at: at }).eq("id", id);
     if (!e) n++;
