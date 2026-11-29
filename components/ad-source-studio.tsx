@@ -112,6 +112,11 @@ export function AdSourceStudio() {
   }, [active, busy, demo, accessToken, projectId]);
 
   const scenes = adScriptScenes(script);
+  function changeScript(next: string) {
+    const nextScenes = adScriptScenes(next);
+    setVisuals(previous => nextScenes.map((line, i) => line === scenes[i] ? previous[i] || "" : ""));
+    setScript(next);
+  }
   function selectMode(next: AdSourceMode) { if (next !== mode) setCanon(undefined); setMode(next); setAspect(next === "video" ? "9:16" : "4:5"); setError(""); }
   async function draftTopic() {
     if (draftRunning.current || !topic.trim() || !productId || !accessToken || demo) return;
@@ -121,7 +126,7 @@ export function AdSourceStudio() {
       if (!mounted.current) return;
       setMessage(draft.message); setAppeal(draft.appeal); setAudience(draft.audience); setStyle(draft.style);
       setScript(draft.scenes.map(scene => scene.narration).join("\n")); setVisuals(draft.scenes.map(scene => scene.visual)); setCanon(draft.canon);
-      setStatus("정본을 읽고 초안을 채웠어요. 내용을 확인한 뒤 아래에서 소재를 만들어 주세요.");
+      setStatus(mode === "video" ? "AI가 정본을 읽고 스크립트와 장면별 화면 설명을 작성했어요. 대본을 확인한 뒤 장면 이미지를 만들어 주세요." : "정본을 읽고 초안을 채웠어요. 내용을 확인한 뒤 아래에서 소재를 만들어 주세요.");
     } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : "초안을 작성하지 못했어요. 다시 시도해 주세요."); }
     finally { draftRunning.current = false; if (mounted.current) setDrafting(false); }
   }
@@ -245,7 +250,7 @@ export function AdSourceStudio() {
   const retryable = project?.items.some(item => item.status !== "done" && item.attempts < 3);
   return <section className="ad-studio" aria-label="광고 소재 만들기">
     <div className="ad-studio-heading"><div><span className="ad-studio-eyebrow">광고 소재 만들기</span><h2 ref={resultHeading} tabIndex={project ? -1 : undefined}>{project ? demo ? "소재 구성 확인" : "만든 소재 확인하기" : "어떤 소재가 필요한가요?"}</h2>
-      <p>{project ? demo ? "장면과 제작 방향을 확인하세요. 실제 이미지는 아직 생성되지 않았습니다." : "저장된 결과를 비교하고 필요한 소재를 내려받으세요." : "주제만 적으면 정본에서 문구와 소구를 채워요. 초안을 확인하고 소재를 만드세요."}</p></div>
+      <p>{project ? demo ? "장면과 제작 방향을 확인하세요. 실제 이미지는 아직 생성되지 않았습니다." : "저장된 결과를 비교하고 필요한 소재를 내려받으세요." : mode === "video" ? "주제만 적으면 AI가 정본을 참고해 스크립트와 화면 설명을 작성해요. 확인한 뒤 장면 이미지를 만드세요." : "주제만 적으면 정본에서 문구와 소구를 채워요. 초안을 확인하고 소재를 만드세요."}</p></div>
       {project && <button className="yp-btn" disabled={working} onClick={() => fresh()}>새 소재 만들기</button>}
     </div>
     {demo && <p className="ad-studio-notice">데모 화면 · 입력과 장면 구성을 확인할 수 있어요. 실제 AI 이미지는 생성되지 않습니다.</p>}
@@ -255,14 +260,14 @@ export function AdSourceStudio() {
     {!project && <>
       <div className="ad-studio-modes" role="group" aria-label="만들 소재 선택">
         <button type="button" aria-pressed={mode === "image"} onClick={() => selectMode("image")} disabled={working}><ImageIcon size={23} /><span><strong>이미지 소재</strong><small>하나의 주제로 여러 광고 시안 만들기</small></span></button>
-        <button type="button" aria-pressed={mode === "video"} onClick={() => selectMode("video")} disabled={working}><Film size={23} /><span><strong>영상 소스</strong><small>스크립트에 맞는 장면 이미지 만들기</small></span></button>
+        <button type="button" aria-pressed={mode === "video"} onClick={() => selectMode("video")} disabled={working}><Film size={23} /><span><strong>영상 소스</strong><small>AI 스크립트 작성부터 장면 이미지까지</small></span></button>
       </div>
       <form onSubmit={submit} className="ad-studio-form" noValidate>
         <fieldset disabled={working}>
           <legend className="sr-only">소재 제작 내용</legend>
           <div className="ad-studio-entry" role="group" aria-label="작성 방식">
-            <button type="button" aria-pressed={entry === "topic"} onClick={() => { setEntry("topic"); setError(""); }}>주제로 자동 작성</button>
-            <button type="button" aria-pressed={entry === "manual"} onClick={() => { setEntry("manual"); setError(""); setCanon(undefined); }}>직접 입력</button>
+            <button type="button" aria-pressed={entry === "topic"} onClick={() => { setEntry("topic"); setError(""); }}>{mode === "video" ? "AI로 스크립트 작성" : "주제로 자동 작성"}</button>
+            <button type="button" aria-pressed={entry === "manual"} onClick={() => { setEntry("manual"); setError(""); setCanon(undefined); }}>{mode === "video" ? "스크립트 직접 입력" : "직접 입력"}</button>
           </div>
           {entry === "topic" && <div className="ad-studio-topic">
             <div className="ad-studio-topic-fields">
@@ -273,13 +278,15 @@ export function AdSourceStudio() {
               <label>광고 주제 <span>한 줄이면 충분해요</span><textarea maxLength={400} rows={2} value={topic} onChange={e => { setTopic(e.target.value); setCanon(undefined); setStatus(""); }} placeholder="고객에게 이야기하고 싶은 주제를 적어 주세요." /></label>
             </div>
             <div className="ad-studio-topic-action"><p>상품 정본을 읽어 {mode === "image" ? "광고 문구·소구·타겟" : "대사·장면·화면 설명"}을 자동 작성합니다.</p>
-              <button className="yp-btn yp-pri" type="button" disabled={working || catalogLoading || !topic.trim() || !productId || !accessToken || demo} onClick={() => void draftTopic()}><Sparkles size={16} />{drafting ? "정본을 읽고 작성 중…" : canon ? "초안 다시 작성" : "정본으로 초안 작성"}</button></div>
+              <button className="yp-btn yp-pri" type="button" disabled={working || catalogLoading || !topic.trim() || !productId || !accessToken || demo} onClick={() => void draftTopic()}><Sparkles size={16} />{drafting ? "정본을 읽고 작성 중…" : mode === "video" ? canon ? "AI로 스크립트 다시 만들기" : "AI로 스크립트 만들기" : canon ? "초안 다시 작성" : "정본으로 초안 작성"}</button></div>
             {(catalogError || !catalogLoading && !productId) && <p className="ad-studio-help" role="status">{demo ? "정본 자동 작성은 로그인 후 사용할 수 있어요. 직접 입력으로 구성을 체험할 수 있어요." : catalogError || "읽을 수 있는 상품 정본이 없어요. 정본 문서를 확인하거나 직접 입력을 이용해 주세요."}
               </p>}
             {!demo && <button type="button" className="yp-btn yp-sm" disabled={catalogLoading} onClick={() => { setCanon(undefined); setCatalogRevision(n => n + 1); }}>상품 목록 새로 불러오기</button>}
           </div>}
           {entry === "topic" && canon && <div className="ad-studio-draft" aria-label="정본 기반 초안">
-            <h3>초안을 확인해 주세요</h3><dl><div><dt>{mode === "image" ? "광고 문구" : "영상 대사"}</dt><dd>{mode === "image" ? message : script}</dd></div><div><dt>소구</dt><dd>{appeal}</dd></div><div><dt>타겟</dt><dd>{audience}</dd></div></dl>
+            <h3>{mode === "video" ? "AI 영상 스크립트" : "초안을 확인해 주세요"}</h3>
+            {mode === "video" && <><label>영상 스크립트<textarea maxLength={8000} rows={7} value={script} onChange={e => changeScript(e.target.value)} /></label><p className="ad-studio-help">{scenes.length}장면 · 한 줄이 한 장면입니다. 대사를 고친 장면은 새 대사에 맞춰 이미지를 만듭니다.</p></>}
+            <dl>{mode === "image" && <div><dt>광고 문구</dt><dd>{message}</dd></div>}<div><dt>소구</dt><dd>{appeal}</dd></div><div><dt>타겟</dt><dd>{audience}</dd></div></dl>
             <details><summary>참고한 정본 {canon.sources.length}개</summary>{canon.sources.map(ref => <p key={ref.id}>{ref.title} · v{ref.version}</p>)}</details>
           </div>}
           {ready && <>
@@ -289,10 +296,7 @@ export function AdSourceStudio() {
               <label>광고에 넣을 메시지·내용 <span>필수</span><textarea required maxLength={1500} rows={4} value={message} onChange={e => setMessage(e.target.value)} placeholder="고객에게 보여줄 문구를 적어 주세요." /></label>
               <label>강조할 소구 <span>필수</span><textarea required maxLength={1000} rows={3} value={appeal} onChange={e => setAppeal(e.target.value)} placeholder="고객이 이 상품을 선택해야 하는 이유는 무엇인가요?" /></label>
             </> : <>
-              <label>영상 스크립트 <span>필수</span><textarea required maxLength={8000} rows={7} value={script} onChange={e => {
-                const next = e.target.value, nextScenes = adScriptScenes(next);
-                setVisuals(previous => nextScenes.map((line, i) => line === scenes[i] ? previous[i] || "" : "")); setScript(next);
-              }} placeholder={"한 줄에 한 장면씩 입력해 주세요.\n줄을 바꾸면 다음 장면이 됩니다."} /></label>
+              {entry === "manual" && <label>영상 스크립트 <span>필수</span><textarea required maxLength={8000} rows={7} value={script} onChange={e => changeScript(e.target.value)} placeholder={"한 줄에 한 장면씩 입력해 주세요.\n줄을 바꾸면 다음 장면이 됩니다."} /></label>}
               <p className="ad-studio-help">최대 12장면 · 장면마다 이미지 1장을 만듭니다. 자막·음성·영상 편집은 포함하지 않습니다.</p>
               <label>전체 영상 분위기 <span>선택</span><input maxLength={1000} value={style} onChange={e => setStyle(e.target.value)} placeholder="예: 자연광, 차분한 색감, 실사 사진" /></label>
             </>}
