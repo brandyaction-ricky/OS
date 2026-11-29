@@ -37,6 +37,8 @@ export const thumbCandidateSchema = z.object({
   checks: z.object({ sparkle: z.boolean(), white: z.boolean(), color: z.boolean(), photo: z.boolean() }).strict(),
   // 인물형 후보(대표 2026-11-25): the AI may mark one itself (a job sent without the frame still gets person candidates); flip = mirror the photo.
   frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(),
+  // 콜라주형 이름표 (대표 2026-11-29): a small white tag beside a thing in the picture, at x · y % of the frame; the OS draws it.
+  labels: z.array(z.object({ text: z.string().trim().min(1).max(12), x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).strict()).max(2).optional(),
   // Where the subject is (px), so the frame can put it big above the title. Candidates from before 2026-11-11 have none.
   subject: z.object({ box: z.tuple([px, px, px, px]), size: z.tuple([px, px]) }).strict()
     .refine(({ box: [x0, y0, x1, y1], size: [w, h] }) => x0 < x1 && y0 < y1 && x1 <= w && y1 <= h && (x1 - x0) * (y1 - y0) >= w * h * 0.02, "box는 그림 안의 [왼, 위, 오른, 아래] 픽셀, size는 [가로, 세로] 픽셀이에요.").optional(),
@@ -210,13 +212,15 @@ OS가 그림에 문구를 얹어 합성하고, 담당 PD가 기획안 화면에�
 ## 순서
 1. 레퍼런스(market · references)에서 「누르는 이유」(타겟 · 순간 · 감정 · 궁금증 빈칸 · 제목과 문구의 짝)를 읽습니다. 연출은 베끼지 않습니다.
 2. 장면: 이 영상의 고민을 한눈에 말하는 사물 하나(예: 퇴사 고민 → 덮개 열린 빨간 퇴사 버튼, 회사냐 일이냐 → 사옥 모양 키캡 · 두 렌즈 속 사옥과 노트북)를 왼쪽 위 절반 가까이 크게, 다른 단서 하나를 오른쪽 뒤에 겹쳐 둡니다. 사람은 넣지 않습니다. 후보끼리, 그리고 already와 사물 · 구도가 겹치지 않게 합니다.
-3. 문구 3개: 각 문구는 두 줄입니다(줄바꿈 \\n) — ① 첫 줄(가는 흰 글자): 누구 · 어떤 순간인지(「퇴사를 고민하고 있다면」) ② 둘째 줄(굵은 흰 글자): 궁금증 질문이나 답의 약속(「회사만 바꾸면 될까?」). accent = 둘째 줄 안에서 노랑으로 칠할 한 어절(「회사만」). 첫 줄 12자 안팎, 둘째 줄 10자 안팎(OS가 화면 안에 들어가는지 셉니다). 첫 문구는 기획안 문구(planCopies)를 이 두 줄로 옮긴 것입니다.
+3. 문구 3개: 각 문구는 두 줄입니다(줄바꿈 \\n) — ① 첫 줄(가는 흰 글자): 누구 · 어떤 순간인지(「퇴사를 고민하고 있다면」) ② 둘째 줄(굵은 흰 글자): 궁금증 질문이나 답의 약속(「회사만 바꾸면 될까?」). accent = 둘째 줄 안에서 노랑으로 칠할 한 어절(「회사만」). 첫 줄 12자 안팎, 둘째 줄 10자 안팎
+   작은 노랑 한마디(대표 2026-11-29): 두 줄 위에 얹는 짧은 속말 · 덧말(「저만 이런가요?」처럼 14자 안팎)이나 레퍼런스 제목 · 썸네일에 자주 나오는 서브 키워드가 클릭 이유를 더하면 맨 앞 줄로 씁니다 — "한마디\\n첫 줄\\n둘째 줄". 두 줄과 같은 말을 되풀이하면 넣지 않습니다. 3개 중 1~2개에만 넣어 PD가 비교하게 합니다.
+   이름표: 그림 속 사물 옆에 붙는 작은 흰 이름표 0~2개(8자 안팎)를 labels에 적습니다. 사물 이름을 그대로 쓰지 않습니다 — 그림이 이미 보여 줍니다(키캡 옆 「사옥 키캡」, 커피 옆 「식은 커피」는 안 됨). 그 사물이 이 영상의 고민에서 무엇인지 말하는 상황 낱말(사옥 키캡 옆 「회사」, 빈 스위치 자리 옆 「내 일」)이나, 레퍼런스 제목 · 썸네일에 자주 나오는 서브 키워드(「3년 차」 · 「현실」처럼)를 씁니다. x · y는 그 사물 옆(겹치지 않게) 이름표 왼쪽 위의 자리(화면 가로 · 세로 %)이고, 화면 아래 40%와 오른쪽 실루엣 자리는 피합니다. 그림에는 글자를 넣지 않습니다(OS가 얹어요).(OS가 화면 안에 들어가는지 셉니다). 첫 문구는 기획안 문구(planCopies)를 이 두 줄로 옮긴 것입니다.
 4. 프롬프트 = 아래 「공통 블록」 그대로 + 빈 줄 + 이 장면 문단(큰 사물의 자리(x · y %) · 크기 · 각도 · 재질 · 색, 둘째 단서와 겹치는 방식, 색 대비)으로 그림 1장을 만듭니다(Flow 16:9 · ChatGPT 3:2). 그림에는 글자를 넣지 않습니다.
    ${refLine}
 5. 다듬기: 오른쪽 아래 AI 표시(✦ · 글자)는 옆 배경 질감으로 지우고, 사람 · 글자가 없는지, 실사 · 전체 컬러인지 확인합니다. 가로 168px로 줄여도 핵심 사물이 읽혀야 합니다 — 안 읽히면 그 사물만 더 크고 분명하게 다시 만듭니다. PNG 또는 JPEG, 8MB 이하.
 6. 올리기: process_youtube_ai_job에 action=upload, job_id, lease, mime_type, file_size → 받은 upload_url에 그 파일을 PUT 합니다.
 7. 등록: process_youtube_ai_job에 action=add, job_id, lease, candidate. 등록하면 바로 PD 화면에 뜹니다.
-   candidate = { "path": "upload가 준 path", "scene": "장면 설명 한두 문장", "prompt": "그림에 쓴 프롬프트(장면 문단)", "copies": [{ "text": "첫 줄\\n둘째 줄", "accent": "둘째 줄의 노랑 어절" }, … 3개], "refs": ["근거 레퍼런스 영상 id"], "why": "왜 눌릴지 한 줄", "checks": { "sparkle": true, "white": false, "color": true, "photo": true } }
+   candidate = { "path": "upload가 준 path", "scene": "장면 설명 한두 문장", "prompt": "그림에 쓴 프롬프트(장면 문단)", "copies": [{ "text": "(한마디\\n)첫 줄\\n둘째 줄", "accent": "둘째 줄의 노랑 어절" }, … 3개], "labels": [{ "text": "이름표", "x": 가로 %, "y": 세로 % }, … 0~2개], "refs": ["근거 레퍼런스 영상 id"], "why": "왜 눌릴지 한 줄", "checks": { "sparkle": true, "white": false, "color": true, "photo": true } }
    콜라주형은 subject를 보내지 않고, checks.white는 false로 둡니다(흰 바탕이 아닙니다).
 8. ${count}개를 다 올렸으면 action=complete, result = { "made": 올린 수, "notes": "남길 말(없으면 빈 문자열)" }.
 
@@ -278,6 +282,7 @@ export async function addThumbCandidate(job: OsRecord, tool: ThumbTool, by: stri
     if (current.candidates.some(c => c.path === input.path)) { added = current.candidates.find(c => c.path === input.path)!; return current; }
     if (current.candidates.length >= MAX_CANDIDATES) throw new ApiError(409, "THUMB_LAB_FULL", `후보가 ${MAX_CANDIDATES}개라 더 받지 않아요.`);
     added = { ...input, copies: input.copies.map(c => ({ text: c.text, ...(c.accent ? { accent: c.accent } : {}) })), id: randomUUID(), frame, flip: frame === "person" && input.flip ? true : undefined,
+      labels: frame === "collage" && input.labels?.length ? input.labels : undefined,
       n: Math.max(0, ...current.candidates.map(c => c.n)) + 1, at: new Date().toISOString(), jobId: job.id, by, tool };
     return { ...current, candidates: [...current.candidates, added] };
   });

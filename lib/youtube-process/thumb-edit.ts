@@ -7,7 +7,7 @@ export const thumbEditSchema = z.object({
   frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(),
   size: z.number().min(56).max(220).optional(),
   photo: z.object({ scale: z.number(), x: z.number(), y: z.number(), brightness: z.number() }).strict().optional(),
-  extras: z.array(z.object({ id: z.string().max(40), text: z.string().trim().min(1).max(20), color: z.enum(["ink", "accent", "red", "white"]),
+  extras: z.array(z.object({ id: z.string().max(40), text: z.string().trim().min(1).max(20), color: z.enum(["ink", "accent", "red", "white", "tag"]),
     size: z.number(), x: z.number(), y: z.number() }).strict()).max(4).optional(),
 }).strict();
 /** What 제작 keeps with a slot: the picture it was made from (a candidate or the PD's own photo), the copy, the edits, and whether a

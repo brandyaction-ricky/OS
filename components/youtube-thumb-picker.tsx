@@ -4,12 +4,12 @@ import { ChevronLeft, ChevronRight, ImagePlus, Pin, Sparkles } from "lucide-reac
 import { apiRequest } from "@/lib/api-client";
 import { SLOTS, type YpSlot, type YpThumbPick } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { THUMB_STYLES, thumbLayout, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
+import { collageLabelExtras, THUMB_STYLES, thumbLayout, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
 import type { useYpBundle } from "./youtube-process-frame";
 
 // 롱폼 애니메이션 썸네일 고르기 (요청 2026-11-09): a YouTube home feed with the PD's candidate among the market videos the AI read.
 // Picture ‹ › and copy ‹ › turn apart; 고정 keeps the copy while the pictures turn. 고르기 makes the PNG with the same frame.
-type Candidate = { id: string; n: number; at: string; by: string; path: string; url: string | null; scene: string; why: string; refs: string[]; copies: ThumbCopy[]; tool: ThumbTool; subject?: ThumbSubject; frame?: ThumbFrameKind; flip?: boolean };
+type Candidate = { id: string; n: number; at: string; by: string; path: string; url: string | null; scene: string; why: string; refs: string[]; copies: ThumbCopy[]; tool: ThumbTool; subject?: ThumbSubject; frame?: ThumbFrameKind; flip?: boolean; labels?: ThumbLabel[] };
 type Feed = { id: string; title: string; channel: string; views: number; thumbnail: string };
 type View = { style: string | null; feed: Feed[]; candidates: Candidate[] };
 export type ThumbPicked = { path: string; name: string; copy: ThumbCopy; pick: YpThumbPick };
@@ -56,7 +56,6 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   const [frame, setFrame] = useState<FrameKey>("");
   const [flip, setFlip] = useState(false);
   const [refNote, setRefNote] = useState("");
-  const look: ThumbEdit | undefined = frame ? { frame, ...(frame === "person" && flip ? { flip: true } : {}) } : undefined;
   const [busy, setBusy] = useState<YpSlot | "">("");
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -89,6 +88,9 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   // A candidate opens in the frame it was made for (and mirror) — the PD can still switch.
   useEffect(() => { setFrame(current?.frame ?? ""); setFlip(Boolean(current?.flip)); }, [current?.id, current?.frame, current?.flip]);
   const turnCopy = (step: number) => { if (!copies.length || pinned) return; setCpy((cpy + step + copies.length) % copies.length); };
+  // A collage shows the AI's 이름표 for its picture; they go with the pick, so 제작's 다듬기 can move or remove them.
+  const tags = frame === "collage" && style ? collageLabelExtras(current?.labels, style) : [];
+  const look: ThumbEdit | undefined = frame ? { frame, ...(frame === "person" && flip ? { flip: true } : {}), ...(tags.length ? { extras: tags } : {}) } : undefined;
   const checks = style ? thumbLayout(copy, style, look).checks : [];
   const pick = async (slot: YpSlot) => {
     if (!current || !projectId || !page.accessToken) return;
@@ -96,7 +98,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
     try {
       const made = await apiRequest<{ path: string; name: string }>(`/api/v1/content/youtube/projects/${projectId}/thumbs`, { method: "POST", token: page.accessToken,
         body: JSON.stringify({ candidate: current.id, copy: { text: copy.text, accent: copy.accent ?? "" }, kind: onMake ? "plan_thumb" : "thumb", ...(look ? { edit: look } : {}) }) });
-      await onPick(slot, { ...made, copy, pick: { candidate: current.id, ...(copy.accent ? { accent: copy.accent } : {}), ...(look?.frame ? { frame: look.frame, ...(look.flip ? { flip: true } : {}) } : {}) } });
+      await onPick(slot, { ...made, copy, pick: { candidate: current.id, ...(copy.accent ? { accent: copy.accent } : {}), ...(look?.frame ? { frame: look.frame, ...(look.flip ? { flip: true } : {}), ...(look.extras ? { extras: look.extras } : {}) } : {}) } });
     } catch (reason) { setError(reason instanceof Error ? reason.message : "고르지 못했어요."); } finally { setBusy(""); }
   };
   // 콜라주형 참고 그림 (admin): one picture every collage job attaches, replaced here.

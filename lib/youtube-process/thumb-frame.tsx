@@ -3,8 +3,10 @@
 // filter brightness, overflow hidden — checked on its renderer 2026-11-11). The picture's place is worked out in thumbLayout.
 import { cleanThumbEdit, THUMB_COLLAGE, THUMB_PERSON, thumbAccentParts, thumbLayout, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
 
-const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string; band?: string }> => ({
+const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string; band?: string; edge?: string }> => ({
   ink: { color: style.title.ink }, accent: { color: style.title.accent }, red: { color: "#D92B2B" }, white: { color: "#FFFFFF", band: style.title.ink },
+  // 이름표: dark letters on a white tag with a thin dark edge, so it shows on a light picture too (A_2's name tags).
+  tag: { color: "#111316", band: "#FFFFFF", edge: "#111316" },
 });
 
 /** collageAssets: the noise tile and the silhouette — their public addresses on screen, data URLs where next/og draws the PNG. */
@@ -38,7 +40,8 @@ export function ThumbFrame({ style, image, copy, edit: raw, subject, titleFamily
       {(edit.extras ?? []).map((extra) => (
         <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: t.weight, fontSize: extra.size,
           lineHeight: t.lineHeight, letterSpacing: Math.round(t.tracking * extra.size * 10) / 10, whiteSpace: "pre", color: extraColor[extra.color].color,
-          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}) }}>
+          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}),
+          ...(extraColor[extra.color].edge ? { border: `2px solid ${extraColor[extra.color].edge}` } : {}) }}>
           {extra.text}
         </div>
       ))}
@@ -67,7 +70,8 @@ function PersonFrame({ style, image, edit, layout, titleFamily, extraColor }: { 
       {(edit.extras ?? []).map((extra) => (
         <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
           lineHeight: style.title.lineHeight, whiteSpace: "pre", color: extraColor[extra.color].color,
-          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}) }}>
+          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}),
+          ...(extraColor[extra.color].edge ? { border: `2px solid ${extraColor[extra.color].edge}` } : {}) }}>
           {extra.text}
         </div>
       ))}
@@ -81,7 +85,7 @@ function PersonFrame({ style, image, edit, layout, titleFamily, extraColor }: { 
  */
 function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColor, assets }: { style: ThumbStyle; image?: string | null; copy: ThumbCopy; edit: ThumbEdit;
   layout: ReturnType<typeof thumbLayout>; titleFamily: string; extraColor: ReturnType<typeof EXTRA_COLOR>; assets: { noise: string; silhouette: string } }) {
-  const C = THUMB_COLLAGE, box = layout.photoBox, { sub, main, silhouette: s } = layout.collage!;
+  const C = THUMB_COLLAGE, box = layout.photoBox, { kicker, sub, main, silhouette: s } = layout.collage!;
   const line = (size: number) => ({ display: "flex", fontFamily: titleFamily, fontSize: size, lineHeight: C.lineHeight, letterSpacing: Math.round(C.tracking * size * 10) / 10,
     whiteSpace: "pre" as const, WebkitTextStrokeColor: C.stroke, paintOrder: "stroke" as const });
   return (
@@ -97,6 +101,7 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
       <img src={assets.silhouette} alt="" width={s.width} height={s.height}
         style={{ position: "absolute", left: s.left, top: s.top, width: s.width, height: s.height, filter: `brightness(${C.silhouette.brightness})` }} />
       <div style={{ position: "absolute", left: C.left, right: C.right, bottom: C.bottom, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+        {kicker ? <div style={{ ...line(kicker.size), fontWeight: C.kicker.weight, color: C.kicker.color, WebkitTextStrokeWidth: C.kicker.strokePx, marginBottom: C.kicker.gap }}>{kicker.text}</div> : null}
         {sub ? <div style={{ ...line(sub.size), fontWeight: C.sub.weight, color: C.sub.color, WebkitTextStrokeWidth: C.sub.strokePx, marginBottom: C.gap }}>{sub.text}</div> : null}
         <div style={{ ...line(main.size), fontWeight: C.main.weight, color: C.main.color, WebkitTextStrokeWidth: C.main.strokePx }}>
           {thumbAccentParts(main.text, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? C.main.accent : C.main.color }}>{part.text}</span>)}
@@ -105,7 +110,8 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
       {(edit.extras ?? []).map((extra) => (
         <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
           lineHeight: style.title.lineHeight, whiteSpace: "pre", color: extraColor[extra.color].color,
-          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}) }}>
+          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}),
+          ...(extraColor[extra.color].edge ? { border: `2px solid ${extraColor[extra.color].edge}` } : {}) }}>
           {extra.text}
         </div>
       ))}
