@@ -118,7 +118,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
         {tab === "photo" ? <div className="yp-te-fields">
           <label className="yp-lbl">크기 {Math.round(photo.scale * 100)}%<input type="range" min={50} max={160} value={Math.round(photo.scale * 100)} onChange={(event) => change({ ...draft, photo: { ...photo, scale: Number(event.target.value) / 100 } })} /></label>
           <label className="yp-lbl">밝기 {Math.round(photo.brightness * 100)}%<input type="range" min={60} max={140} value={Math.round(photo.brightness * 100)} onChange={(event) => change({ ...draft, photo: { ...photo, brightness: Number(event.target.value) / 100 } })} /></label>
-          <p className="yp-hint">위치는 미리보기에서 「사진」을 고르고 끌어서 옮겨요.</p>
+          <p className="yp-hint">위치는 미리보기에서 「사진」을 고르고 끌어서 옮겨요.{collage ? " 콜라주형은 아래쪽과 왼쪽 아래가 글자 자리라 어둡게 덮여요. 사진 속 사람 · 물건은 위나 오른쪽으로 옮겨 주세요." : ""}</p>
           <div className="yp-row-btns"><button type="button" className="yp-btn yp-sm" onClick={() => change({ ...draft, photo: undefined })}><RotateCcw size={13} /> 처음 자리로</button>
             {person ? <button type="button" className={`yp-btn yp-sm${draft.flip ? " yp-on" : ""}`} aria-pressed={Boolean(draft.flip)} onClick={() => change({ ...draft, flip: draft.flip ? undefined : true })}>좌우 뒤집기</button> : null}
             <label className="yp-btn yp-sm"><ImagePlus size={13} /> {busy === "photo" ? "올리는 중…" : "사진만 바꾸기"}<input type="file" hidden accept="image/jpeg,image/png" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ownPhoto(file); }} /></label>
