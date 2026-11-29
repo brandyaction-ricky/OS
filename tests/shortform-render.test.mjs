@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import ts from "typescript";
 import * as zod from "zod";
 import { execFileSync,spawnSync } from "node:child_process";
+import * as adEditing from "../lib/ad-video-editing.mjs";
 class ApiError extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code;}}
 async function load(file,modules,extras={}){
   const compiled={exports:{}};
@@ -59,6 +60,7 @@ async function setup(diagrams=false){
   h.actor={type:"user",ownerId:owner};
   h.api=await load("lib/server/shortform-render.ts",{
     "node:crypto":crypto,zod,"@/lib/http":{ApiError},"@/lib/shortform-production":contract,
+    "@/lib/ad-video-editing.mjs":adEditing,
     "@/lib/supabase/server":{createServiceSupabase:()=>h.service},
     "./auth":{safeSecretMatch:(a,b)=>a===b},
     "./content-automation-v07":{assertHumanOwner:actor=>{if(actor.type!=="user")throw new ApiError(403,"USER_SESSION_REQUIRED","");return actor.ownerId;},
@@ -171,9 +173,10 @@ test("selected longform clips become separate existing-flow cards without copyin
 });
 const localRenderReady=process.platform==="darwin"&&spawnSync("ffmpeg",["-version"]).status===0
   &&spawnSync(process.env.MINDMAP_PYTHON||"python3",["-c","import PIL"]).status===0;
-test("local queue → real worker MP4 → verified upload → same draft, with mocked private services and no paid calls",
+for(const dynamic of [false,true])test(`local ${dynamic?"dynamic ad":"organic"} queue → real worker MP4 → verified upload → same draft, with mocked private services and no paid calls`,
   {skip:!localRenderReady,timeout:120_000},async()=>{
     const h=await setup();h.item().metadata.cuts[0].voice="";
+    if(dynamic)Object.assign(h.item().metadata.shortformBrief,{purpose:"ad",product:"Fixture",evidence:"Verified fixture",appeal:"Review",adEditing:"dynamic"});
     await h.enqueue(false);
     const png=execFileSync("ffmpeg",["-v","error","-f","lavfi","-i","color=c=blue:s=640x480","-frames:v","1","-f","image2pipe","-vcodec","png","pipe:1"]);
     const {renderPcSignalSchema}=await load("lib/server/youtube-render-pc.ts",{
@@ -186,7 +189,7 @@ test("local queue → real worker MP4 → verified upload → same draft, with m
       if(String(url).endsWith("/media")){
         const input=JSON.parse(options.body);let result;
         if(input.action==="heartbeat"){signals.push(input);result={ok:true};}
-        else if(input.action==="shorts_claim"){assert.equal(input.layoutVersion,5);result=await h.api.claimShortformRender(h.service,input.layoutVersion);}
+        else if(input.action==="shorts_claim"){assert.equal(input.layoutVersion,6);result=await h.api.claimShortformRender(h.service,input.layoutVersion);}
         else if(input.action==="shorts_complete")result=await h.api.completeShortformRender(input,h.service);
         else if(input.action==="shorts_fail")result=await h.api.failShortformRender(input,h.service);
         else throw new Error("Unexpected paid/network operation "+input.action);
@@ -246,6 +249,27 @@ test("each ad size is its own job beside the vertical one; old workers skip what
 });
 
 const timelineDiagram={type:"lib_timeline",scene:{t0:0,items:[{text:"이전",t:.2},{text:"변화",t:1},{text:"지금",t:2}]}};
+test("dynamic ad editing is signed, capability gated and invalidated when the editing choice changes",async()=>{
+  const h=await setup();
+  Object.assign(h.item().metadata.shortformBrief,{purpose:"ad",product:"Product",evidence:"Verified information",appeal:"Reason",adEditing:"dynamic"});
+  const {runId}=await h.enqueue();
+  assert.equal((await h.api.claimShortformRender(h.service,5)).idle,true);
+  const job=await h.api.claimShortformRender(h.service,6);
+  assert.equal(job.renderId,runId);assert.equal(job.adEditing,"dynamic");
+  h.item().metadata.shortformBrief.adEditing="basic";
+  await assert.rejects(h.api.shortformVoice({renderId:job.renderId,lease:job.lease,index:0},h.service),code("SHORTFORM_INPUT_CHANGED"));
+  assert.equal(h.voiceCalls,0);
+});
+test("unreadable dynamic captions fail before queueing or paying for voice; organic editing is unchanged",async()=>{
+  const h=await setup();
+  Object.assign(h.item().metadata.shortformBrief,{purpose:"ad",product:"Product",evidence:"Verified",appeal:"Reason",adEditing:"dynamic"});
+  h.item().metadata.cuts[0].text="아".repeat(240);
+  await assert.rejects(h.enqueue(),code("SHORTFORM_CAPTION_TOO_FAST"));
+  assert.equal(h.rows.filter(row=>row.record_type==="ai_job").length,0);assert.equal(h.voiceCalls,0);
+  h.item().metadata.shortformBrief.purpose="organic";
+  await h.enqueue();
+  assert.equal((await h.api.claimShortformRender(h.service,2)).adEditing,undefined);
+});
 test("diagram plans are signed, sent only to capable workers, and need no image or paid voice",async()=>{
  const h=await setup(true),cut=h.item().metadata.cuts[0];delete cut.assetId;cut.diagram=timelineDiagram;cut.missingAsset=false;cut.voice="";
  const queued=await h.enqueue(false);

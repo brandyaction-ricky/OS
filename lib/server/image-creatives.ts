@@ -474,6 +474,8 @@ export async function patchImageProject(actor: RequestActor, record: OsRecord, i
   if (input.action === "release-ad") {
     const batch = meta.state.batches.at(-1), decision = adDisposition(input.disposition);
     if (!batch?.review?.final || batch.id !== input.batchId || meta.state.adRelease || !decision) throw new ApiError(422,"AD_RELEASE_REQUIRED","최종 승인된 광고의 ID 또는 미집행 이유를 확인해 주세요.");
+    if (decision.kind === "published" && meta.state.adSetup && !decision.landingUrl && !meta.state.adSetup.landingUrl)
+      throw new ApiError(422,"AD_LANDING_REQUIRED","집행할 광고의 연결 페이지를 입력해 주세요.");
     return saveImageMeta(createServiceSupabase(),record,{...meta,state:{...meta.state,adRelease:{...decision,at:new Date().toISOString()}}});
   }
   if (input.action === "measure-ad") {

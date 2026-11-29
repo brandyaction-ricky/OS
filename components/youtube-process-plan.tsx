@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { AdOptional } from "./ad-optional";
+import "./ad-production.css";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Info, X } from "lucide-react";
@@ -214,12 +216,13 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const rev = (field: string) => topicGate.state === "changes" && (topicGate.fields ?? []).includes(field);
   const lines = topicLines(form.title);
   const short = form.kind === "short";
+  const quickAd = short && form.purpose === "ad" && Boolean(project?.yp.adSetup?.productSource);
   const channel = channelOf(channels, form.channel);
   const confirmLabel = gateName("topic", form.kind);
   // A longform may go on without 4 참고 영상 (and so 5 공식), but the PD hears it once first (로건 수정 요청 eaf19dee).
   const thin = !short && !form.refs.length;
   const thinAsked = thin && thinWarned;
-  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || (!short ? "" : !research.refs ? "참고 영상을 찾아 주세요" : !research.formula ? "공식을 고르고 주제를 정해 주세요" : "");
+  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || (!short ? "" : !research.refs ? (quickAd ? "AI로 광고 방향을 추천받아 주세요" : "참고 영상을 찾아 주세요") : !research.formula ? (quickAd ? "추천 방향 하나를 선택해 주세요" : "공식을 고르고 주제를 정해 주세요") : "");
   const action: YpAction = view !== current && current < YP_FLOW.length
     ? { kind: "link", label: `이어서 하기 · ${stepName(current, shell.yp.topic.type)}`, href: stepHref(current, shell.id) }
     : { kind: "button", label: thinAsked ? "비워 두고 컨펌하기" : `${confirmLabel}하고 다음으로${lines.length > 1 ? ` (${lines.length}개)` : ""}`, busy, reason: topicReason,
@@ -264,6 +267,8 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
           <label>고친 칸 없이 다시 요청하는 이유 (대표에게 보여요)<input className="yp-in" id="yp-topic-reply" maxLength={200} value={replyText} onChange={event => setReplyText(event.target.value)} /></label>
           <div><button type="submit" className="yp-btn yp-pri" disabled={busy || !replyText.trim()}>이유와 함께 다시 요청</button> <button type="button" className="yp-btn" onClick={() => setReplyOpen(false)}>취소</button></div>
         </form> : null}
+        {quickAd && <div className="ad-stage-intro"><span className="ad-auto-label">상품 정보 불러옴</span><h2>광고 방향만 골라 주세요</h2><p>{project?.yp.adSetup?.product} · {project?.yp.adSetup?.goal}</p><p>AI가 주제와 구성 방식을 함께 제안해요. 선택한 방향으로 대본을 이어서 만듭니다.</p></div>}
+        <AdOptional enabled={quickAd} title="주제 · 타겟 · 담당자 직접 수정" open={Boolean(rev("topic.title") || rev("topic.target"))}>
         <div className="yp-savebar yp-topic-owner">
           <label>담당 PD <select className="yp-pdsel" id="yp-topic-pd" value={form.assigneeId ?? ""} onChange={event => editAndSave({ assigneeId: event.target.value || null })}>
             <option value="">정하지 않음</option>{members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select></label>
@@ -304,7 +309,11 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
             {/* Owner decision 2026-10-26 (기획_절차): a situation-led target pulls the whole script into that situation's scenes. */}
             <p className="yp-hint">처한 상황(이직·퇴사)보다 그 질문을 품은 사람으로 적어요. 주제 자체가 퇴사 같은 상황이면 상황으로 적어도 돼요.</p></div>
         </Field>
-        {short ? project ? <ShortTopicResearch project={project} onProject={setProject} onPick={title => editAndSave({ title })} onState={setResearch} />
+        </AdOptional>
+        {short ? project ? <ShortTopicResearch project={project} onProject={setProject} onPick={title => editAndSave({ title })} onState={setResearch} beforeAi={async () => {
+          if (saving.current && !await saving.current) return false;
+          return editRev.current === savedRev.current || Boolean(await save());
+        }} />
           : <p className="yp-hint">주제를 쓰면 참고 영상을 찾을 수 있어요.</p> : null}
         {/* 롱폼 (owner 2026-10-30): 참고 영상 by keyword like the 숏폼's, then the staff AI's 공식 · 주제 후보. */}
         {short ? null : <Field n={4} title="참고 영상" question="키워드로 찾거나 유튜브 링크를 붙여 넣어요" need={false} rev={rev("topic.refs")}>
@@ -337,22 +346,22 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
         </Field>}
         {!short && project ? <TopicFormulas project={project} onPick={(topic, formula) => editAndSave({ title: topic.title, note: noteWithPick(form.note, topic, formula) })} /> : null}
         {/* 전달 사항 is optional: folded until someone wants it (or it already holds something). */}
-        <details className="yp-more-fields" open={Boolean(form.note || rev("topic.note"))}><summary>전달 사항 더 쓰기 (선택)</summary>
+        <details className="yp-more-fields" open={Boolean((!quickAd && form.note) || rev("topic.note"))}><summary>전달 사항 더 쓰기 (선택)</summary>
         <Field n={6} title="전달 사항" question="더 설명할 게 있으면 써 주세요" need={false} rev={rev("topic.note")}>
           {/* 직원 요청 11-16: two rows were too small to write in or check — it starts tall and grows with what is written. */}
           <textarea className="yp-in yp-max720 yp-autogrow yp-note-area" id="yp-topic-note" rows={8} aria-label="전달 사항" readOnly={!open("note")} value={form.note} onChange={event => edit({ note: event.target.value })} />
         </Field>
         </details>
         <StepFooter action={action} todo={editable ? [{ label: "주제", done: Boolean(lines.length) }, { label: "유형", done: Boolean(form.kind) }, { label: "정밀 타겟", done: Boolean(form.target.trim()) },
-          ...(short ? [{ label: "참고 영상", done: research.refs }, { label: "공식", done: Boolean(research.formula) }] : [])] : undefined} />
-        <div style={{ marginTop: 16 }}><section className="yp-card"><div className="yp-card-h">우리가 했던 주제</div>
+          ...(short ? [{ label: quickAd ? "AI 추천 근거" : "참고 영상", done: research.refs }, { label: quickAd ? "광고 방향 선택" : "공식", done: Boolean(research.formula) }] : [])] : undefined} />
+        <AdOptional enabled={quickAd} title="이전 주제 찾아보기"><div style={{ marginTop: 16 }}><section className="yp-card"><div className="yp-card-h">우리가 했던 주제</div>
           <div className="yp-card-b"><input className="yp-in" aria-label="했던 주제 검색" placeholder="이전에 쓴 주제 찾기" value={reuseQuery} onChange={event => { setReuseQuery(event.target.value); setReuseLimit(5); }} /></div>
           <div>{reusable.map(row => <div key={row.id} className="yp-lrow yp-reuse-row"><Link className="yp-lt" href={stepHref(0, row.id)}><b>{projectName(row)}</b><div className="yp-lm"><span>{row.yp.topic.type ? YP_KIND_SHORT[row.yp.topic.type] : "유형 없음"}</span><span>{stageLabel(row)}</span><span>{md(row.yp.contentUpdatedAt).split(" ")[0]}</span></div></Link>
             <button type="button" className="yp-btn yp-sm" disabled={!editable || busy} title={!editable ? "주제를 다시 연 뒤 불러올 수 있어요." : "현재 주제에 내용 복사"} aria-label={`${projectName(row)} 주제 불러오기`} onClick={() => importTopic(row)}>주제 불러오기</button></div>)}
             {reusable.length ? null : <p className="yp-pempty">{reuseQuery ? "찾는 주제가 없어요" : "아직 다른 영상이 없어요"}</p>}</div>
           {reusableMatches.length > reusable.length && <div className="yp-card-b"><button type="button" className="yp-btn yp-sm" onClick={() => setReuseLimit(value => value + 10)}>이전 주제 더 보기</button></div>}
           <div className="yp-lfoot"><span>주제가 겹치는지 확인해요</span><Link className="yp-lnk" href="/content/projects">더 보기 →</Link></div>
-        </section></div>
+        </section></div></AdOptional>
       </div> : null}
     </>}
   </>;

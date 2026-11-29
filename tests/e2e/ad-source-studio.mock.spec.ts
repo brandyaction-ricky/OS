@@ -24,6 +24,11 @@ async function fixture(page: Page, failSecond = false) {
     if (url.pathname.startsWith("/fixture-")) return route.fulfill({ contentType: "image/png", body: png });
     if (!url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname === "/api/v1/content/youtube/channel-styles") return route.fulfill({ json: { styles: [], version: 0, purposes: [] } });
+    if (url.pathname === "/api/v1/content/image-creatives/products") return route.fulfill({ json: { products: [{ id: "fixture-product", product: "시험 상품", brand: "시험 브랜드", audience: "시험 고객", offer: "확인된 제공 내용", source: { id: "33333333-3333-4333-8333-333333333333", title: "시험 상품 정본", version: 2 } }] } });
+    if (url.pathname === "/api/v1/content/ad-sources/draft") {
+      const body = req.postDataJSON();
+      return route.fulfill({ json: { message: "확인된 상품을 만나보세요", appeal: "정본의 제공 내용", audience: "시험 고객", style: "차분한 화면", scenes: [{ narration: "상품을 소개합니다.", visual: "제품의 정면" }, { narration: "제공 내용을 확인하세요.", visual: "제품의 사용 장면" }], canon: { topic: body.topic, productId: body.productId, sources: [{ id: "33333333-3333-4333-8333-333333333333", title: "시험 상품 정본", version: 2 }] } } });
+    }
     if (url.pathname === "/api/v1/content/ad-sources") {
       if (req.method() === "POST") {
         const input = req.postDataJSON() as AdSourceInput; inputs.push(input);
@@ -64,6 +69,7 @@ test("reference + message + appeal creates multiple images, retries only unfinis
   await page.goto("/content/projects?platform=ad");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
   await expect(studio.getByRole("heading", { name: "어떤 소재가 필요한가요?" })).toBeVisible();
+  await studio.getByRole("button", { name: "직접 입력", exact: true }).click();
   await studio.getByLabel("광고에 넣을 메시지·내용").fill("시험용 제품을 만나보세요");
   await studio.getByLabel("강조할 소구").fill("매일 쓰기 편한 구성");
   await studio.getByLabel("참고 이미지 선택", { exact: true }).setInputFiles({ name: "reference.png", mimeType: "image/png", buffer: f.png });
@@ -94,7 +100,8 @@ test("video script preserves narration and scene directions, creates one image p
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/content/projects?platform=ad");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
-  await studio.getByRole("button", { name: "영상 소스 스크립트에 맞는 장면 이미지 만들기" }).click();
+  await studio.getByRole("button", { name: "직접 입력", exact: true }).click();
+  await studio.getByRole("button", { name: /^영상 소스/ }).click();
   await studio.getByLabel("영상 스크립트").fill("바쁜 아침을 시작합니다.\n책상 위에 제품을 놓습니다.");
   await studio.getByLabel("장면 1 화면 설명").fill("창가에서 준비하는 사람의 뒷모습");
   await studio.getByLabel("장면 2 화면 설명").fill("제품이 중앙에 놓인 책상 클로즈업");
@@ -118,15 +125,88 @@ test("oversized scene lists and invalid reference types do not create requests; 
   const f = await fixture(page);
   await page.goto("/content/projects?platform=ad");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
+  await studio.getByRole("button", { name: "직접 입력", exact: true }).click();
   await studio.getByLabel("참고 이미지 선택", { exact: true }).setInputFiles({ name: "not-image.txt", mimeType: "text/plain", buffer: Buffer.from("fixture") });
   await expect(studio.getByRole("alert")).toContainText("PNG 또는 JPG");
-  await studio.getByRole("button", { name: "영상 소스 스크립트에 맞는 장면 이미지 만들기" }).click();
+  await studio.getByRole("button", { name: "직접 입력", exact: true }).click();
+  await studio.getByRole("button", { name: /^영상 소스/ }).click();
   await studio.getByLabel("영상 스크립트").fill(Array(13).fill("장면 대사").join("\n"));
   await expect(studio.getByRole("button", { name: "장면 이미지 13개 만들기" })).toBeDisabled();
   expect(f.inputs).toHaveLength(0);
-  await page.getByRole("button", { name: "단계별 광고 기획" }).click();
+  await page.getByRole("button", { name: "정본으로 광고 만들기" }).click();
   await expect(page.locator(".ad-setup")).toBeVisible();
   expect(f.errors).toEqual([]);
+});
+
+test("topic fills editable canon copy, creates assets and retains provenance after reload", async ({ page }, testInfo) => {
+  const f = await fixture(page);
+  await page.goto("/content/projects?platform=ad");
+  const studio = page.getByRole("region", { name: "광고 소재 만들기" });
+  await expect(studio.getByLabel("광고할 상품")).toHaveValue("fixture-product");
+  await expect(studio.getByLabel("광고에 넣을 메시지·내용")).toHaveCount(0);
+  await expect(studio.getByRole("button", { name: "정본으로 초안 작성" })).toBeDisabled();
+  await studio.getByLabel("광고 주제").fill("시험 상품 소개");
+  await studio.getByRole("button", { name: "정본으로 초안 작성" }).click();
+  await expect(studio.getByLabel("정본 기반 초안")).toContainText("확인된 상품을 만나보세요");
+  expect(f.inputs).toHaveLength(0); // Drafting never silently bills for images.
+  await studio.getByText("초안 수정 · 참고 이미지 · 비율 · 개수", { exact: true }).click();
+  await studio.getByLabel("광고에 넣을 메시지·내용").fill("직접 검토한 최종 문구");
+  await studio.getByLabel("몇 개를 만들까요?").selectOption("1");
+  await studio.screenshot({ path: testInfo.outputPath("topic-draft-desktop.png") });
+  await studio.getByRole("button", { name: "이미지 소재 1개 만들기" }).click();
+  await expect(studio.getByText("이미지 소재 · 1/1개 완료", { exact: true })).toBeVisible();
+  expect(f.inputs[0]).toMatchObject({ message: "직접 검토한 최종 문구", canon: { topic: "시험 상품 소개", productId: "fixture-product" } });
+  await page.reload();
+  await studio.getByText("제작 주제 · 참고한 정본", { exact: true }).click();
+  await expect(studio.getByText("시험 상품 정본 · v2", { exact: true })).toBeVisible();
+  expect(f.calls).toHaveLength(1); expect(f.errors).toEqual([]);
+});
+
+test("changing topic invalidates draft; video topic creates scene images on mobile", async ({ page }, testInfo) => {
+  const f = await fixture(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/content/projects?platform=ad");
+  const studio = page.getByRole("region", { name: "광고 소재 만들기" });
+  await studio.getByLabel("광고 주제").fill("첫 주제");
+  await studio.getByRole("button", { name: "정본으로 초안 작성" }).click();
+  await expect(studio.getByLabel("정본 기반 초안")).toBeVisible();
+  await studio.getByLabel("광고 주제").fill("바뀐 주제");
+  await expect(studio.getByLabel("정본 기반 초안")).toHaveCount(0);
+  await expect(studio.getByRole("button", { name: /^이미지 소재 \d+개 만들기$/ })).toHaveCount(0);
+  await studio.getByRole("button", { name: /^영상 소스/ }).click();
+  await studio.getByRole("button", { name: "스크립트 직접 입력", exact: true }).click();
+  await studio.getByLabel("영상 스크립트").fill("이전에 직접 쓴 대사");
+  await studio.getByRole("button", { name: "AI로 스크립트 작성", exact: true }).click();
+  await studio.getByRole("button", { name: "AI로 스크립트 만들기", exact: true }).click();
+  await expect(studio.getByLabel("영상 스크립트")).toBeVisible();
+  await expect(studio.getByLabel("영상 스크립트")).toHaveValue("상품을 소개합니다.\n제공 내용을 확인하세요.");
+  await studio.getByLabel("영상 스크립트").fill("직접 검토한 첫 대사.\n제공 내용을 확인하세요.");
+  await expect(studio.getByRole("button", { name: "AI로 스크립트 다시 만들기", exact: true })).toBeVisible();
+  await expect(studio.getByRole("button", { name: "장면 이미지 2개 만들기" })).toBeVisible();
+  await studio.screenshot({ path: testInfo.outputPath("topic-video-mobile.png") });
+  expect(await studio.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await studio.getByRole("button", { name: "장면 이미지 2개 만들기" }).click();
+  await expect(studio.getByText("영상용 장면 이미지 · 2/2개 완료", { exact: true })).toBeVisible();
+  expect(f.inputs[0]).toMatchObject({ mode: "video", script: "직접 검토한 첫 대사.\n제공 내용을 확인하세요.", visuals: ["", "제품의 사용 장면"], canon: { topic: "바뀐 주제" } });
+  expect(f.errors).toEqual([]);
+});
+
+test("draft failure preserves the topic and supports explicit retry", async ({ page }) => {
+  const f = await fixture(page); let calls = 0;
+  await page.route("**/api/v1/content/ad-sources/draft", route => {
+    calls++;
+    return calls === 1 ? route.fulfill({ status: 503, json: { error: { code: "OPENAI_NOT_CONFIGURED", message: "AI 연결을 확인해 주세요." } } }) : route.fallback();
+  });
+  await page.goto("/content/projects?platform=ad");
+  const studio = page.getByRole("region", { name: "광고 소재 만들기" });
+  await studio.getByLabel("광고 주제").fill("재시도할 주제");
+  await studio.getByRole("button", { name: "정본으로 초안 작성" }).click();
+  await expect(studio.getByRole("alert")).toContainText("AI 연결");
+  await expect(studio.getByLabel("광고 주제")).toHaveValue("재시도할 주제");
+  expect(f.inputs).toHaveLength(0);
+  await studio.getByRole("button", { name: "정본으로 초안 작성" }).click();
+  await expect(studio.getByLabel("정본 기반 초안")).toBeVisible();
+  expect(calls).toBe(2); expect(f.errors).toEqual([]);
 });
 
 test("ad source endpoints require authentication before reading files or generating images", async ({ request }) => {

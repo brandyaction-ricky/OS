@@ -6,7 +6,7 @@ import type { YpMeta } from "./project.ts";
 import type { YpUpload } from "./stages.ts";
 export type YpShortPurpose = "organic" | "ad";
 export type YpShortDuration = 15 | 30 | 60;
-export interface YpShortBrief { purpose: YpShortPurpose; duration: YpShortDuration; product: string; audience: string; goal: string; landingUrl: string; evidence: string; appeal: string; hypothesis?: string; successCriterion?: string; budget?: string }
+export interface YpShortBrief { purpose: YpShortPurpose; adEditing?: "basic" | "dynamic"; duration: YpShortDuration; product: string; audience: string; goal: string; landingUrl: string; evidence: string; appeal: string; hypothesis?: string; successCriterion?: string; budget?: string }
 export interface YpShortScene { seconds: number; text: string; voice: string; note: string; asset: string; assetId?: string; diagram?: ShortformDiagram }
 export interface YpShortCut { start: string; end: string; text: string; note: string; voice?: string; asset?: string; missingAsset?: boolean; assetId?: string; diagram?: ShortformDiagram }
 export interface YpShortAppeal { title: string; reason: string; evidence: string; basis: "evidence" | "hypothesis" }
@@ -39,6 +39,16 @@ export const scenesFromCuts = (cuts: YpShortCut[]): YpShortScene[] => cuts.map(c
   ...(cut.assetId ? { assetId: cut.assetId } : {}),...(cut.diagram?{diagram:cut.diagram}:{}),
 }));
 
+/** Replanning an ad changes what each scene means. A scene number alone is not image provenance. */
+export function retainMatchingSceneImages(next: YpShortScene[], before: YpShortScene[]): YpShortScene[] {
+  return next.map((scene,index) => {
+    const old=before[index];
+    const same=old && (["text","voice","asset","note"] as const).every(key=>old[key].trim()===scene[key].trim());
+    const planned={...scene};delete planned.assetId;
+    return {...planned,...(!scene.diagram && same && old.assetId ? {assetId:old.assetId} : {})};
+  });
+}
+
 /** What still keeps the 숏폼 from being made, one line each (the render PC checks the same again). */
 export function shortMissing(brief: YpShortBrief, scenes: YpShortScene[]) {
   const missing: string[] = [];
@@ -46,7 +56,6 @@ export function shortMissing(brief: YpShortBrief, scenes: YpShortScene[]) {
   if (!brief.goal.trim()) missing.push("보고 나서 할 행동을 써 주세요");
   if (brief.purpose === "ad") {
     if (!brief.product.trim()) missing.push("광고할 상품 · 서비스를 써 주세요");
-    if (!brief.landingUrl.trim()) missing.push("연결할 페이지 주소를 써 주세요");
     if (!brief.evidence.trim()) missing.push("광고에 쓸 실제 근거를 써 주세요");
     if (!brief.appeal.trim()) missing.push("구매 이유를 하나 골라 주세요");
   }

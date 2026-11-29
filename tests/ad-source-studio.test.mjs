@@ -13,9 +13,9 @@ const source = readFileSync(new URL("../lib/server/ad-source-studio.ts", import.
 const owner = "11111111-1111-4111-8111-111111111111", id = "22222222-2222-4222-8222-222222222222";
 const input = { mode: "image", aspect: "4:5", audience: "시험 고객", message: "시험 문구", appeal: "간결한 안내", count: 2, referenceCount: 0 };
 class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
-async function harness({ referenceCount = 0, missingKey = false, fail = false, hold = false, mutate = false } = {}) {
+async function harness({ referenceCount = 0, missingKey = false, fail = false, hold = false, mutate = false, canonStale = false, canon } = {}) {
   let record = { id, owner_id: owner, record_type: "content_package", archived_at: null, version: 1, title: "시험", updated_at: "2026-11-27T00:00:00Z",
-    metadata: { space: "personal", kind: model.AD_SOURCE_KIND, v: 1, input: { ...input, referenceCount }, references: [], items: model.adSourcePlan(input) } };
+    metadata: { space: "personal", kind: model.AD_SOURCE_KIND, v: 1, input: { ...input, referenceCount, ...(canon ? { canon } : {}) }, references: [], items: model.adSourcePlan(input) } };
   const files = new Map(); let calls = 0, args, failProvider = fail, writes = 0, release;
   const gate = new Promise(resolve => { release = resolve; });
   const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: "#14a6a0" } }).png().toBuffer();
@@ -43,7 +43,8 @@ async function harness({ referenceCount = 0, missingKey = false, fail = false, h
   const db = { from: () => query(), storage: { from: () => storage } };
   const modules = { "node:crypto": crypto, "next/dist/server/image-optimizer": sharpModule, zod, "@/lib/http": { ApiError },
     "@/lib/supabase/server": { createServiceSupabase: () => db }, "@/lib/ad-source-studio": model,
-    "./youtube-process-stages": { MEDIA_BUCKET: "fixture" }, "./card-draw": { drawImageBytes: async value => {
+    "./youtube-process-stages": { MEDIA_BUCKET: "fixture" },
+    "./ad-source-topic": { validateAdSourceCanon: async (_actor, canon) => { if (canonStale && canon) throw new ApiError(409, "AD_SOURCE_CANON_CHANGED", "시험 정본 변경"); } }, "./card-draw": { drawImageBytes: async value => {
       calls++; args = value; if (hold) await gate; if (mutate) record.version++;
       if (failProvider) throw new ApiError(502, "PROVIDER_FAIL", "시험 생성 실패");
       return { bytes: png, model: "fixture" };
@@ -146,4 +147,16 @@ test("uploads validate real pixels and bounded requests reject oversized chunked
   assert.equal(h.files.size, 0);
   assert(!model.adSourceOwnsPath(id, `ad-sources/${id}/../secret.png`));
   await assert.rejects(h.api.readAdBytes(new Request("https://fixture.test", { method: "POST", body: "12345" }), 4), e => e.status === 413);
+});
+
+
+test("stale canon cannot create a job or start a paid image request", async () => {
+  const canon = { topic: "시험 주제", productId: "fixture", sources: [{ id: "33333333-3333-4333-8333-333333333333", title: "시험 정본", version: 2 }] };
+  const valid = await harness();
+  const saved = await valid.api.createAdSource(valid.actor, { ...input, canon });
+  assert.equal(saved.metadata.input.canon.topic, canon.topic);
+  const stale = await harness({ canonStale: true, canon });
+  await assert.rejects(stale.api.createAdSource(stale.actor, { ...input, canon }), e => e.code === "AD_SOURCE_CANON_CHANGED");
+  await assert.rejects(stale.api.generateAdSource(stale.actor, id, { version: 1, itemId: "source-1" }), e => e.code === "AD_SOURCE_CANON_CHANGED");
+  assert.equal(stale.calls(), 0); assert.equal(stale.writes(), 0);
 });

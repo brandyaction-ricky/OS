@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image as ImageIcon, Film, Plus } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { AD_IMAGE_STEPS, AD_VIDEO_STEPS, type AdAspect, type AdSetup } from "@/lib/ad-production";
@@ -15,6 +15,7 @@ import { ImageProductFields } from "./image-product-fields";
 import { loadDemoImages, saveNewDemoAd, demoImageRow } from "./image-creative-demo";
 import type { ImageProjectRow, ImageProjectBundle } from "./image-creative-workspace";
 import "./ad-production.css";
+import { quickAdDefaults } from "@/lib/ad-quick-start";
 import { AdSourceStudio } from "./ad-source-studio";
 
 type Kind = "video" | "image";
@@ -170,7 +171,7 @@ export function AdLibrary({
             setCreate(true);
           }}
         >
-          <Plus size={16} /> 단계별 광고 기획
+          <Plus size={16} /> 정본으로 광고 만들기
         </button>
       </header>
       <AdSourceStudio />
@@ -339,6 +340,7 @@ function NewAd({
         offer: reuse.setup.offer ?? "",
         audience: reuse.setup.audience ?? "",
         brand: reuse.setup.brand ?? "",
+        ...(reuse.setup.productSource ? {productSource:reuse.setup.productSource} : {}),
       }),
     })),
     [kind, setKind] = useState<Kind>(reuse?.kind ?? "video");
@@ -346,8 +348,9 @@ function NewAd({
     [campaign, setCampaign] = useState(reuse?.setup.campaign ?? ""),
     [landing, setLanding] = useState(reuse?.setup.landingUrl ?? ""),
     [path, setPath] = useState<"free" | "paid">(reuse?.setup.path ?? "free");
-  const [checked, setChecked] = useState(false),
-    [test, setTest] = useState(false),
+  const [request, setRequest] = useState("");
+  const campaignId = useRef("");
+  const [test, setTest] = useState(false),
     [sizes, setSizes] = useState<AdAspect[]>([reuse?.kind === "image" ? "4x5" : "9x16"]),
     [evidence, setEvidence] = useState(reuse?.setup.evidence ?? "");
   const [busy, setBusy] = useState(false),
@@ -358,8 +361,11 @@ function NewAd({
     setError("");
     setBusy(true);
     try {
-      const facts = evidence.trim(),
-        updated = { ...brief, facts, landingUrl: landing.trim() };
+      campaignId.current ||= `ad-${crypto.randomUUID()}`;
+      const defaults = quickAdDefaults(brief, kind, request, campaignId.current);
+      const title = name.trim() || defaults.title;
+      const facts = evidence.trim() || defaults.evidence,
+        updated = { ...brief, facts, mainMessage: request.trim(), landingUrl: landing.trim() };
       const setup: AdSetup = {
         product: brief.product,
         brand: brief.brand,
@@ -368,13 +374,14 @@ function NewAd({
         evidence: facts,
         goal: brief.objective,
         landingUrl: updated.landingUrl,
-        campaign: campaign.trim(),
+        campaign: campaign.trim() || defaults.campaign,
         aspects: sizes,
         path,
+        ...(brief.productSource ? {productSource:brief.productSource} : {}),
       };
       const { adSetupSchema } = await import("@/lib/ad-production-schema");
-      if (!checked || !adSetupSchema.safeParse(setup).success || !name.trim())
-        throw new Error("광고 이름·캠페인·할 행동·근거와 HTTPS 연결 주소를 확인해 주세요.");
+      if (!adSetupSchema.safeParse(setup).success)
+        throw new Error("상품·목표·제공 내용을 확인해 주세요. 연결 주소를 넣었다면 HTTPS 주소여야 해요.");
       const issue = imageBriefProblems(updated, true)[0];
       if (issue) throw new Error(issue);
       await catalog.verify(updated);
@@ -382,7 +389,8 @@ function NewAd({
         const p = await client.create({
           kind: "short",
           purpose: "ad",
-          title: name.trim(),
+          title,
+          note: request.trim(),
           target: brief.audience.slice(0, 300),
           adSetup: setup,
           isTest: test,
@@ -390,11 +398,11 @@ function NewAd({
         router.push(stepHref(0, p.id));
       } else {
         const p = demo
-          ? saveNewDemoAd(name.trim(), updated, setup, test)
+          ? saveNewDemoAd(title, updated, setup, test)
           : await apiRequest<{ project: ImageProjectRow }>("/api/v1/content/image-creatives", {
               method: "POST",
               token: accessToken,
-              body: JSON.stringify({ title: name.trim(), brief: updated, adSetup: setup, isTest: test }),
+              body: JSON.stringify({ title, brief: updated, adSetup: setup, isTest: test }),
             });
         router.push("/content/images?project=" + encodeURIComponent(p.project.id));
       }
@@ -403,155 +411,42 @@ function NewAd({
       setBusy(false);
     }
   }
-  return (
-    <form
-      className="panel panel-pad-lg ad-setup"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void start();
-      }}
-    >
-      <header className="ad-library-head">
-        <h1>새 광고</h1>
-        <button className="secondary-button" type="button" onClick={cancel}>
-          목록으로
-        </button>
-      </header>
-      <fieldset disabled={busy}>
-        <legend>상품과 형식</legend>
-        <div className="ad-format-options">
-          {(["video", "image"] as const).map((k) => (
-            <label key={k}>
-              <input
-                type="radio"
-                name="kind"
-                checked={kind === k}
-                onChange={() => {
-                  setKind(k);
-                  setSizes([k === "video" ? "9x16" : "4x5"]);
-                }}
-              />
-              {k === "video" ? <Film size={18} /> : <ImageIcon size={18} />}
-              {k === "video" ? "영상 · 30초" : "이미지 한 장"}
-            </label>
-          ))}
-        </div>
-        <ImageProductFields
-          brief={brief}
-          setBrief={(b) => {
-            if (b.product !== brief.product || b.offer !== brief.offer) {
-              setChecked(false);
-              setEvidence("");
-            }
-            setBrief(b);
-          }}
-          catalog={catalog}
-          sample={demo}
-          disabled={busy}
-        />
-        <label>
-          광고 이름
-          <input
-            className="field"
-            required
-            maxLength={120}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label>
-          <input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} />
-          시험 광고
-        </label>
+  return <form className="panel panel-pad-lg ad-setup ad-quick-start" onSubmit={event => { event.preventDefault(); void start(); }}>
+    <header className="ad-library-head"><div><h1>새 광고</h1><p>상품을 고르면 정본의 타겟·제공 내용·목표를 가져와요.</p></div>
+      <button className="secondary-button" type="button" onClick={cancel} disabled={busy}>목록으로</button></header>
+    <fieldset disabled={busy}><legend>1. 상품과 형식</legend>
+      <div className="ad-format-options">{(["video", "image"] as const).map(k => <label key={k}>
+        <input type="radio" name="kind" checked={kind === k} onChange={() => {setKind(k);setSizes([k === "video" ? "9x16" : "4x5"]);}} />
+        {k === "video" ? <Film size={18} /> : <ImageIcon size={18} />}{k === "video" ? "영상 · 30초" : "이미지 한 장"}
+      </label>)}</div>
+      <ImageProductFields compact brief={brief} catalog={catalog} sample={demo} disabled={busy} setBrief={next => {
+        if (next.product !== brief.product || next.offer !== brief.offer) {
+          setEvidence(""); setLanding("");
+          setPath(quickAdDefaults(next, kind, "", "").path ?? "free");
+        }
+        setBrief(next);
+      }} />
+    </fieldset>
+    <fieldset disabled={busy}><legend>2. 이번 광고 요청 <small>선택</small></legend>
+      <label>이번에 강조할 내용<textarea className="field" rows={3} maxLength={2000} value={request} onChange={e => setRequest(e.target.value)}
+        placeholder="원하는 메시지나 장면이 있으면 한두 문장만 적어 주세요. 비워 두면 선택한 상품 정보를 사용해요." /></label>
+    </fieldset>
+    <details className="ic-details ad-quick-options"><summary>세부 설정 · 필요할 때만 변경</summary>
+      <fieldset disabled={busy}><legend>광고 관리</legend>
+        <label>광고 이름 · 비워 두면 자동<input className="field" maxLength={120} value={name} onChange={e => setName(e.target.value)} /></label>
+        <label>캠페인 이름 · 비워 두면 자동<input className="field" maxLength={120} value={campaign} onChange={e => setCampaign(e.target.value)} /></label>
+        <label>연결 페이지 · 내보내기에서 입력 가능<input type="url" className="field" value={landing} onChange={e => setLanding(e.target.value)} placeholder="https://" /></label>
+        <label>광고에 사용할 근거 · 비워 두면 상품 제공 내용 사용<textarea className="field" rows={3} maxLength={2000} value={evidence}
+          onChange={e => setEvidence(e.target.value)} placeholder={brief.offer || "확인한 상품 정보만 적어 주세요."} /></label>
+        <label>광고 경로<select className="field" value={path} onChange={e => setPath(e.target.value as typeof path)}><option value="free">무료 경험 후 구매</option><option value="paid">유료 상품 구매</option></select></label>
+        <div className="ic-row" role="group" aria-label="출력 크기">{(["9x16", "4x5", "1x1"] as AdAspect[]).map(a => <label key={a}>
+          <input type="checkbox" disabled={a === base} checked={sizes.includes(a)} onChange={e => setSizes(old => e.target.checked ? [...old, a] : old.filter(s => s !== a))} />{a.replace("x", ":")}{a === base ? " 기본" : ""}
+        </label>)}</div>
+        <label><input type="checkbox" checked={test} onChange={e => setTest(e.target.checked)} /> 시험 광고</label>
       </fieldset>
-      <details className="ic-details">
-        <summary>이 광고에 쓰는 정본</summary>
-        <p>
-          상품 {brief.productSource ? "정본 v" + brief.productSource.source.version : "직접 입력"} · 타겟{" "}
-          {brief.productSource?.audienceSource
-            ? "정본 v" + brief.productSource.audienceSource.version
-            : "직접 입력"}{" "}
-          · 운영 정본의 광고 규칙
-        </p>
-        <p>광고 전용 정본 · 문서 없음</p>
-      </details>
-      <fieldset disabled={busy}>
-        <legend>광고에 사용할 근거</legend>
-        {brief.productSource?.productId === "myin-free" && (
-          <p>상품 정본과 사이트의 무료 제공 범위가 다릅니다. 현재 사이트에서 확인한 항목만 입력해 주세요.</p>
-        )}
-        <label>
-          확인한 상품 설명 · 가격 · 제공 시점
-          <textarea
-            className="field"
-            required
-            maxLength={2000}
-            value={evidence}
-            onChange={(e) => {
-              setEvidence(e.target.value);
-              setChecked(false);
-            }}
-          />
-        </label>
-        <label>
-          <input type="checkbox" required checked={checked} onChange={(e) => setChecked(e.target.checked)} /> 연결
-          페이지에서 이 근거를 확인했어요
-        </label>
-        <label>
-          연결 페이지
-          <input
-            type="url"
-            required
-            className="field"
-            value={landing}
-            onChange={(e) => {
-              setLanding(e.target.value);
-              setChecked(false);
-            }}
-            placeholder="https://"
-          />
-        </label>
-        <label>
-          캠페인 이름 (UTM)
-          <input
-            className="field"
-            required
-            maxLength={120}
-            value={campaign}
-            onChange={(e) => setCampaign(e.target.value)}
-          />
-        </label>
-        <label>
-          광고 경로
-          <select className="field" value={path} onChange={(e) => setPath(e.target.value as typeof path)}>
-            <option value="free">무료 진단 → 유료 구매</option>
-            <option value="paid">유료 상품 구매</option>
-          </select>
-        </label>
-        <p>
-          {path === "free"
-            ? "진단 시작·완료를 추적하고, 같은 UTM의 유료 구매당 총 획득비로 판단해요."
-            : "환불을 반영한 구매당 비용과 광고비 대비 매출로 판단해요."}
-        </p>
-        <div className="ad-kinds">
-          {([base, ...(["9x16", "4x5", "1x1"] as AdAspect[]).filter((a) => a !== base)] as AdAspect[]).map((a) => (
-            <label key={a}>
-              <input
-                type="checkbox"
-                disabled={a === base}
-                checked={sizes.includes(a)}
-                onChange={(e) => setSizes((old) => (e.target.checked ? [...old, a] : old.filter((s) => s !== a)))}
-              />
-              {a.replace("x", ":")}
-              {a === base ? " 기본" : ""}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      {error && <p role="alert">{error}</p>}
-      <button className="primary-button" disabled={busy || !checked}>
-        {busy ? "저장 중…" : kind === "video" ? "주제 정하기" : "구매 이유 고르기"}
-      </button>
-    </form>
-  );
+    </details>
+    <div className="ad-quick-footer"><p>기본 규격과 관리 이름은 자동으로 설정합니다. 제작 후 내용과 이미지를 검토할 수 있어요.</p>
+      <button className="primary-button" disabled={busy || !brief.product.trim()}>{busy ? "설정 저장 중…" : kind === "video" ? "이 설정으로 영상 광고 시작" : "이 설정으로 이미지 광고 시작"}</button></div>
+    {error && <p role="alert">{error}</p>}
+  </form>;
 }

@@ -173,24 +173,24 @@ export function assertShortFormulaInputs(state: Pipeline) {
 /** The 초안 주제, the search words and the PD's references the formulas are drawn from. */
 export const shortFormulaInputKey = (state: Pipeline) => {
   const { project, shortScript } = v1Stages(state);
-  return digest(["yp-short-formula", project.id, project.title, project.yp.topic.target, project.yp.topic.note, project.yp.shortFrom ?? null, shortScript.data.query, shortScript.data.refs]);
+  return digest(["yp-short-formula", project.id, project.title, project.yp.topic.target, project.yp.topic.note, project.yp.shortFrom ?? null, shortScript.data.query, shortScript.data.refs, project.yp.adSetup ?? null]);
 };
 const FORMULA_RESULT_SHAPE = `{ "formulas": [${FORMULA_SHAPE}], "topics": [{ "title": "주제 한 줄 (${SHORT_TOPIC_MAX}자 이하)", "insight": "다 들은 사람이 기억할 통찰 한 줄", "formula": "따른 공식 이름", "why": "이 주제가 멈추게 할 이유 한 줄" }], "picked": ["실제로 본 레퍼런스 주소"], "notes": "출처 메모 · PD에게 한 줄" }`;
-export async function shortFormulaCard(service: Service, state: Pipeline, leaseMinutes: number, market?: PackagingMarket) {
+export async function shortFormulaCard(service: Service, state: Pipeline, leaseMinutes: number, market?: PackagingMarket, canon = false, references?: CanonTrace[]) {
   const { project, shortScript } = v1Stages(state);
-  const docs = await namedProcedures(service, [SHORT_SCRIPT_CANON,...(project.yp.topic.purpose==="ad"?IMAGE_PRODUCT_CANON_TITLES:[])]);
+  const docs = references ?? await namedProcedures(service, [SHORT_SCRIPT_CANON,...(project.yp.topic.purpose==="ad"?IMAGE_PRODUCT_CANON_TITLES:[])]);
   const from = project.yp.shortFrom;
   const longform = from ? await longformScript(service, from.projectId) : "";
   const ad = project.yp.topic.purpose === "ad";
-  const inputs = { draftTopic: projectName(project), audience: project.yp.topic.target, note: project.yp.topic.note, ...(ad ? { purpose: "광고" } : {}),
+  const inputs = { draftTopic: projectName(project), audience: project.yp.topic.target, note: project.yp.topic.note, ...(ad ? { purpose: "광고", product: project.yp.adSetup } : {}),
     ...(from ? { from: { longform: from.title, scene: from.scene, paragraph: from.paragraph, script: longform.slice(0, 40_000) } } : {}),
     ...await referenceInputs(service, project.id, shortScript.data, market) };
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
-## 할 일 — 숏폼 공식 뽑기 · 주제 후보 3개 (참고 영상 → 공식 → 주제)
-「${SHORT_SCRIPT_CANON}」을 처음부터 끝까지 읽고 §2-2 레퍼런스 · §2-3 공식 뽑기 · §2-4 공식 창고대로 합니다. 주제는 아직 정해지지 않았습니다 — draftTopic은 PD가 적은 초안 주제(키워드 · 한 줄)입니다. 담당 PD가 아래 후보 중 하나로 주제를 확정하고, 대본은 다음 단계에서 씁니다.
-1. 레퍼런스(§2-2): ${READ_REFERENCES}
-2. 공식 뽑기(§2-3): ${DRAW_FORMULAS}
+## 할 일 — ${canon ? "상품 정본 → 광고 방향 3개" : "숏폼 공식 뽑기 · 주제 후보 3개 (참고 영상 → 공식 → 주제)"}
+「${SHORT_SCRIPT_CANON}」을 처음부터 끝까지 읽습니다. ${canon ? "이번 요청은 선택한 상품 정본으로 바로 광고를 시작하는 방식입니다. 외부 영상 조사는 선택 사항이며, 정본에 근거한 미검증 초안을 제안합니다." : "§2-2 레퍼런스 · §2-3 공식 뽑기 · §2-4 공식 창고대로 합니다."} 주제는 아직 정해지지 않았습니다 — draftTopic은 PD가 적은 초안 주제(키워드 · 한 줄)입니다. 담당 PD가 아래 후보 중 하나로 주제를 확정하고, 대본은 다음 단계에서 씁니다.
+1. ${canon ? "선택한 상품 정본 원문과 타겟 원문을 모두 읽고, 제공 내용 · 고객 질문 · 할 행동에서 광고 방향을 찾습니다. 외부 레퍼런스 없이 정본에서 만든 초안입니다. 외부 영상을 봤다거나 검증된 성과라고 주장하지 않습니다. picked는 []로 냅니다." : `레퍼런스(§2-2): ${READ_REFERENCES}`}
+2. ${canon ? "구매 이유 → 근거 → 할 행동을 잇는 서로 다른 구성 3개를 formulas로 제안합니다. name · head · hook · flow를 채우고 refs는 []로 둡니다. 사실 주장은 정본과 승인 상품 사실에 있는 것만 사용합니다." : `공식 뽑기(§2-3): ${DRAW_FORMULAS}`}
 3. 주제 후보(topics) 정확히 3개: 후보마다 공식 하나(formula: formulas나 warehouse에 있는 이름)에 우리 시청자(audience)가 겪어 본 장면을 넣은 주제 한 줄(title, ${SHORT_TOPIC_MAX}자 이하) + 다 들은 사람이 기억할 통찰 한 줄(insight) + 멈추게 할 이유(why)입니다. 초안 주제의 방향은 지키되 그 말을 그대로 쓰지 않아도 됩니다. 후보끼리 통찰이 겹치지 않게, 되도록 서로 다른 공식으로 냅니다.${from ? " from(롱폼 원고)에서 온 숏폼이라 주제 후보도 from.script 안의 이야기에서만 냅니다." : ""}
 4. 레퍼런스의 제목 · 대사 문장을 주제 후보에 그대로 옮기지 않습니다.${ad ? `\n5. 광고: ${AD_NOTE} 주제 후보마다 광고가 약속할 한 가지가 보이게 냅니다.` : ""}
 
@@ -212,7 +212,7 @@ const formulaResultSchema = z.object({
   picked: z.array(z.string().trim().max(300)).max(5).default([]), notes: z.string().trim().max(1000).default(""),
 }).strict();
 /** The formulas and 주제 후보 sit on the 주제 step until the PD picks one; a new run replaces them, the PD's pick stays. */
-export async function saveShortFormula(service: Service, ownerId: string, state: Pipeline, value: unknown, author: { by: string; model: string; jobId: string; team: string }, market?: PackagingMarket) {
+export async function saveShortFormula(service: Service, ownerId: string, state: Pipeline, value: unknown, author: { by: string; model: string; jobId: string; team: string; trace?: CanonTrace[] }, market?: PackagingMarket) {
   const parsed = formulaResultSchema.safeParse(value);
   if (!parsed.success) throw new ApiError(422, "SHORT_FORMULA_INVALID", `공식 · 주제 후보 형식을 확인해 주세요: ${parsed.error.issues.slice(0, 8).map(issue => `${issue.path.join(".") || "result"} ${issue.message}`).join(" / ")}`);
   const result = parsed.data;
@@ -221,7 +221,9 @@ export async function saveShortFormula(service: Service, ownerId: string, state:
   const stages = v1Stages(state);
   const { picked } = await pickedRefs(service, stages.project.id, result.picked, market);
   const research = { by: author.by, model: author.model, at: new Date().toISOString(), jobId: author.jobId, ...(market ? { market: { query: market.query, count: market.refs.length } } : {}),
-    picked, formulas: result.formulas, topics: result.topics, notes: result.notes };
+    picked, formulas: result.formulas, topics: result.topics, notes: result.notes,
+    ...(stages.project.yp.topic.purpose === "ad" && stages.project.yp.adSetup?.productSource && author.trace?.some(ref => ref.id === stages.project.yp.adSetup!.productSource!.source.id)
+      ? { origin: "canon" as const, trace: author.trace } : {}) };
   await writeStage(service, ownerId, author.team, stages.project, "shortScript", stages.shortScript, { ...stages.shortScript.data, research });
   await keepFormulas(service, { ownerId, team: author.team, name: author.by }, result.formulas, "");
   return { formulas: result.formulas.length, topics: result.topics.length };
@@ -269,7 +271,7 @@ export async function shortScriptCard(service: Service, state: Pipeline, leaseMi
 
 ## 할 일 — 숏폼 대본 (${chosen ? "확정한 주제 · 고른 공식 → 대본" : "레퍼런스 → 공식 → 대본"})
 「${SHORT_SCRIPT_CANON}」을 처음부터 끝까지 읽고 그대로 따릅니다. 담당 PD가 다듬고 대본을 확정합니다(대표는 알림을 받습니다).
-${chosen ? `1. 공식: chosen.formula는 PD가 주제 단계에서 참고 영상을 보고 주제를 확정할 때 고른 공식입니다. 이 공식으로 쓰고 use에 그 이름 「${chosen.name}」을 적습니다. 공식을 다시 뽑지 않으니 formulas는 비웁니다.
+${chosen ? `1. 공식: chosen.formula는 PD가 주제 단계에서 고른 구성 방식입니다. 정본 기반 추천이면 외부 영상에서 검증된 공식이라고 표현하지 않습니다. 이 공식으로 쓰고 use에 그 이름 「${chosen.name}」을 적습니다. 공식을 다시 뽑지 않으니 formulas는 비웁니다.
 2. 레퍼런스: fetched · references · market은 공식이 실제로 어떻게 쓰였는지(첫 화면 헤드 카피 · 첫 문장 · 흐름) 확인할 때만 봅니다. 확인한 것의 주소를 picked에 적습니다.
 3. 통찰: chosen.insight가 있으면 이 숏폼의 insight입니다. 말은 다듬어도 다른 통찰로 바꾸지 않습니다.` : `1. 레퍼런스(§2-2): ${READ_REFERENCES}
 2. 창고 먼저: warehouse(회사 공식 창고, 많이 쓴 순)에 이 주제에 맞는 공식이 있으면 그 이름을 use에 쓰고 formulas는 비워도 됩니다.

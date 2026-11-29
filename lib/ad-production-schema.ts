@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { measurementIssue } from "./ad-production.ts";
+const httpsUrl = z.string().url().max(2000).refine(value => {
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; } catch { return false; }
+});
+const sourceVersion = z.object({id:z.string().uuid(),version:z.number().int().positive()}).strict();
 export const dispositionSchema = z
-  .object({ kind: z.enum(["published", "withheld"]), value: z.string().trim().max(2000) })
+  .object({ kind: z.enum(["published", "withheld"]), value: z.string().trim().max(2000), landingUrl:httpsUrl.optional() })
   .strict();
 export const adSetupSchema = z
   .object({
@@ -11,18 +15,8 @@ export const adSetupSchema = z
     product: z.string().trim().min(1).max(500),
     evidence: z.string().trim().min(1).max(2000),
     goal: z.string().trim().min(1).max(300),
-    landingUrl: z
-      .string()
-      .url()
-      .max(2000)
-      .refine((value) => {
-        try {
-          const u = new URL(value);
-          return u.protocol === "https:" && !u.username && !u.password;
-        } catch {
-          return false;
-        }
-      }),
+    landingUrl: z.union([z.literal(""), httpsUrl]),
+    productSource: z.object({productId:z.string().min(1).max(160),source:sourceVersion,audienceSource:sourceVersion.optional()}).strict().optional(),
     campaign: z.string().trim().min(1).max(120),
     aspects: z
       .array(z.enum(["9x16", "4x5", "1x1"]))

@@ -9,6 +9,7 @@ import { getPersonalRecord,assertHumanOwner } from "./content-automation-v07";
 import { validatePersonalAsset } from "./content-automation-validators";
 import { readShortformLongform } from "./shortform-longform";
 import { fishVoiceSettings,synthesizeFishSegment } from "./fish-audio";
+import { adCaptionBeats } from "@/lib/ad-video-editing.mjs";
 
 export const SHORTFORM_RENDER_KIND="shortform_render_v1";
 const BUCKET="os-content-media",VOICE_BUCKET="os-youtube-voice",LEASE_MS=30*60_000;
@@ -32,7 +33,7 @@ type AdAspect=Exclude<ShortformAspect,"9:16">;
 /** The first worker layoutVersion that draws each ad size; an older worker would draw it as 9:16 or fail, so it never gets the job. */
 const AD_LAYOUT:Record<AdAspect,number>={"1:1":3,"4:5":4};
 type Plan={
-  layoutVersion:2;aspect?:AdAspect;ad1080?:true;
+  layoutVersion:2;aspect?:AdAspect;ad1080?:true;adEditing?:"dynamic";
   mode:"reuse"|"direct";duration:number;brief:unknown;memo:string;
   cuts:{start:number;end:number;text:string;voice:string;assetId?:string;assetVersion?:number;assetPath?:string;diagram?:ShortformDiagram}[];
   source?:{id:string;key:string};
@@ -76,6 +77,7 @@ async function buildPlan(service:Service,item:OsRecord,aspect:ShortformAspect="9
   if(brief.mode==="direct")validateDirectCuts(parsed.data,brief.duration);
   if(aspect!=="9:16"&&brief.purpose!=="ad")throw new ApiError(422,"SHORTFORM_ASPECT_AD_ONLY","정사각형 · 4:5는 광고 숏폼에서 만들어요.");
   const plan:Plan={layoutVersion:2,...(brief.purpose==="ad" && {ad1080:true}),...(aspect!=="9:16"?{aspect}:{}),mode:brief.mode,duration:0,brief,memo:item.description??"",cuts:[]};
+  if(brief.purpose==="ad"&&brief.mode==="direct"&&brief.adEditing==="dynamic")plan.adEditing="dynamic";
   let sourceDuration=0;
   if(brief.mode==="reuse"){
     const source=z.object({id:z.string().uuid(),key:z.string().regex(/^[a-f0-9]{64}$/)}).safeParse(item.metadata.shortformSource);
@@ -90,6 +92,9 @@ async function buildPlan(service:Service,item:OsRecord,aspect:ShortformAspect="9
     if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>60||brief.mode==="reuse"&&end>sourceDuration)
       throw new ApiError(422,"SHORTFORM_RANGE_INVALID","실제 원본 안의 시작·끝 시각을 확인해 주세요.");
     const scene:Plan["cuts"][number]={start,end,text:cut.text,voice:brief.mode==="direct"?cut.voice??"":""};
+    if(plan.adEditing&&!cut.diagram){
+      try{adCaptionBeats(cut.text,end-start);}catch{throw new ApiError(422,"SHORTFORM_CAPTION_TOO_FAST",`장면 ${plan.cuts.length+1}의 자막을 읽을 시간이 부족해요. 문구를 줄이거나 장면 시간을 늘려 주세요.`);}
+    }
     if(cut.text.length>240||scene.voice.length>1800)
       throw new ApiError(422,"SHORTFORM_TEXT_LONG","장면 자막은 240자, 내레이션은 1,800자 이내로 줄여 주세요.");
     if(scene.voice.length>(end-start)*12+20)
@@ -178,7 +183,7 @@ async function sign(service:Service,bucket:string,path:string){
   if(error||!data)throw new ApiError(503,"SHORTFORM_SIGN_FAILED","제작 파일을 열지 못했습니다.");
   return data.signedUrl;
 }
-export async function claimShortformRender(service:Service=createServiceSupabase(),layoutVersion:2|3|4|5=2,diagramTypes:readonly string[]=[],onlyRenderId?:string){
+export async function claimShortformRender(service:Service=createServiceSupabase(),layoutVersion:2|3|4|5|6=2,diagramTypes:readonly string[]=[],onlyRenderId?:string){
   const query=service.from("os_records").select("*").eq("record_type","ai_job").eq("metadata->>kind",SHORTFORM_RENDER_KIND)
     .in("status",["backlog","in_progress"]).is("archived_at",null).order("created_at").limit(30);
   const {data:rows,error}=await (onlyRenderId?query.eq("id",onlyRenderId):query);
@@ -187,6 +192,7 @@ export async function claimShortformRender(service:Service=createServiceSupabase
     let run:Run;try{run=verifyShortformRun(row);}catch{continue;}
     // A worker older than an ad size (1:1 from layoutVersion 3, 4:5 from 4) gets only the sizes it draws.
     if(run.plan.ad1080 && layoutVersion<5)continue;
+    if(run.plan.adEditing && layoutVersion<6)continue;
     if(run.plan.aspect&&layoutVersion<AD_LAYOUT[run.plan.aspect])continue;
     if(run.plan.cuts.some(cut=>cut.diagram&&!diagramTypes.includes(cut.diagram.type)))continue;
     if(run.lease&&Date.parse(run.lease.expiresAt)>Date.now())continue;
@@ -203,7 +209,7 @@ export async function claimShortformRender(service:Service=createServiceSupabase
       const source=run.plan.source?await readShortformLongform({supabase:service},run.plan.source.id,run.plan.source.key,()=>service):null;
       for(const cut of run.plan.cuts)scenes.push({start:cut.start,end:cut.end,text:cut.text,hasVoice:Boolean(cut.voice.trim()),
         ...(cut.assetPath?{imageUrl:await sign(service,BUCKET,cut.assetPath)}:{}),...(cut.diagram?{diagram:cut.diagram}:{})});
-      return {renderId:row.id,lease:lease.token,mode:run.plan.mode,ad1080:run.plan.ad1080,aspect:run.plan.aspect??"9:16",duration:run.plan.duration,scenes,
+      return {renderId:row.id,lease:lease.token,mode:run.plan.mode,ad1080:run.plan.ad1080,adEditing:run.plan.adEditing,aspect:run.plan.aspect??"9:16",duration:run.plan.duration,scenes,
         sourceUrl:source?.videoUrl,uploadUrl:upload.signedUrl};
     }catch{
       await save(service,claimed,"blocked","failed",{...verifyShortformRun(claimed),error:"SHORTFORM_FILES_UNAVAILABLE",lease:undefined});

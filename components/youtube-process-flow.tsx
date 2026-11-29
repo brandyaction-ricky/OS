@@ -67,5 +67,5 @@ export function YoutubeFlow({ project, view, action: mainAction, mobileAction }:
         </>}
     </div>
   </div>{ad && <details className="ic-details" open={productOpen} onToggle={e=>setProductOpen(e.currentTarget.open)}><summary>상품 · 광고 근거</summary><p>{setup?.product || "상품 정보는 기존 광고 브리프에서 확인하세요."}</p>
-    {setup && <><p>확인한 근거 · {setup.evidence}</p><p>행동 · {setup.goal}</p></>}<p>광고 규칙 · 운영 정본 / 광고 전용 정본 · 문서 없음</p></details>}</>;
+    {setup && <><p>확인한 근거 · {setup.evidence}</p><p>행동 · {setup.goal}</p></>}{setup?.productSource ? <p><Link href={`/knowledge/doc/${setup.productSource.source.id}`}>사용한 상품 정본 · v{setup.productSource.source.version}</Link></p> : <p>직접 입력한 상품 정보로 제작합니다.</p>}</details>}</>;
 }

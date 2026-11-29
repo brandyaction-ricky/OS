@@ -392,7 +392,7 @@ export function assertColumnOpen(project: YpProject) {
 }
 
 // ── Moving on (S0 '지금 할 일') ──
-export const adDispositionSchema = z.object({kind: z.enum(["published", "withheld"]), value: z.string().trim().max(2000)}).strict();
+export const adDispositionSchema = z.object({kind:z.enum(["published","withheld"]),value:z.string().trim().max(2000),landingUrl:z.string().url().max(2000).optional()}).strict();
 export const stageMoveSchema = z.object({ to: z.enum(["make", "review", "shorts", "done"]), disposition: adDispositionSchema.optional(), expectedVersion: z.number().int().positive() }).strict();
 export async function moveYoutubeStage(actor: RequestActor, id: string, input: z.infer<typeof stageMoveSchema>) {
   const project = await getYoutubeProject(actor, id);
@@ -424,6 +424,8 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     need(input.to === "done" && ["upload","done"].includes(project.yp.stage) && !project.yp.adRelease, "최종 검토를 마친 광고에서 집행을 기록해 주세요.");
     const decision = adDisposition(input.disposition);
     if (!decision) throw new ApiError(422,"AD_RELEASE_REQUIRED","광고 ID 또는 집행하지 않은 이유를 입력해 주세요.");
+    if (decision.kind === "published" && project.yp.adSetup && !decision.landingUrl && !project.yp.adSetup.landingUrl)
+      throw new ApiError(422,"AD_LANDING_REQUIRED","집행할 광고의 연결 페이지를 입력해 주세요.");
     return saveProject(actor, project, input.expectedVersion, {yp:{...project.yp,stage:"done",contentUpdatedAt:now,adRelease:{...decision,at:now}}});
   } else if (project.yp.topic.type === "short") {
     need(project.yp.stage === "upload" && input.to === "done", "최종 검토 컨펌 OK 뒤에 마칠 수 있어요.");

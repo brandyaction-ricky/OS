@@ -1,3 +1,5 @@
+import { readImageAdProducts } from "./image-ad-products";
+import { imageBriefMatchesProduct } from "@/lib/image-creative/products";
 import { adSetupSchema } from "@/lib/ad-production-schema";
 import { z } from "zod";
 import { finishedCardPublication } from "@/lib/cardnews/cards";
@@ -144,6 +146,11 @@ export async function createYoutubeProject(actor: RequestActor, input: z.infer<t
   const meta = newProjectMeta(topic, new Date().toISOString());
   if (input.adSetup) {
     if (topic.purpose !== "ad" || topic.type !== "short" || !input.adSetup.aspects.includes("9x16")) throw new ApiError(422,"AD_SETUP_INVALID","영상 광고는 세로 9:16 원본이 필요해요.");
+    if (input.adSetup.productSource) {
+      const setup = input.adSetup, products = await readImageAdProducts(actor);
+      if (!imageBriefMatchesProduct({product:setup.product,brand:setup.brand ?? "",audience:setup.audience ?? "",offer:setup.offer ?? "",objective:setup.goal,funnel:"",facts:setup.evidence,productSource:setup.productSource}, products.find(row => row.id === setup.productSource!.productId)))
+        throw new ApiError(409,"IMAGE_PRODUCT_CHANGED","상품 정본이 바뀌었어요. 최신 상품 정보를 다시 선택해 주세요.");
+    }
     meta.yp.adSetup = input.adSetup;
   }
   if (input.isTest) meta.yp.isTest = true;

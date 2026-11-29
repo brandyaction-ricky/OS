@@ -12,6 +12,7 @@ import {
 import type { RequestActor } from "./auth";
 import { drawImageBytes } from "./card-draw";
 import { MEDIA_BUCKET } from "./youtube-process-stages";
+import { validateAdSourceCanon } from "./ad-source-topic";
 
 export const adGenerateSchema = z.object({ version: z.number().int().positive(), itemId: z.string().regex(/^source-\d{1,2}$/) }).strict();
 export function adSourceError(error: unknown): ApiError {
@@ -74,6 +75,7 @@ export async function adSourceBundle(record: OsRecord): Promise<AdSourceBundle> 
 export async function createAdSource(actor: RequestActor, raw: AdSourceInput) {
   member(actor);
   const input = adSourceInputSchema.parse(raw);
+  await validateAdSourceCanon(actor, input.canon);
   const metadata: AdSourceMeta = { space: "personal", kind: AD_SOURCE_KIND, v: 1, input, references: [], items: adSourcePlan(input) };
   const { data, error } = await createServiceSupabase().from("os_records").insert({ id: randomUUID(), record_type: "content_package",
     title: adSourceTitle(input), status: "draft", owner_id: actor.ownerId, created_by: actor.ownerId, updated_by: actor.ownerId,
@@ -147,6 +149,7 @@ export async function generateAdSource(actor: RequestActor, id: string, input: z
   if (meta.references.length !== meta.input.referenceCount) throw new ApiError(422, "AD_SOURCE_REFS_MISSING", "선택한 참고 이미지를 모두 올린 뒤 만들어 주세요.");
   if (item.attempts >= 3) throw new ApiError(422, "AD_SOURCE_RETRY_LIMIT", "이 소재는 3회 시도했어요. 입력을 확인하고 새 작업으로 만들어 주세요.");
   if (!process.env.OPENAI_API_KEY?.trim()) throw new ApiError(503, "OPENAI_NOT_CONFIGURED", "이미지 생성 연결이 필요해요. 관리자에게 OpenAI 연결을 요청해 주세요.");
+  await validateAdSourceCanon(actor, meta.input.canon);
   const lease = { id: randomUUID(), itemId: item.id, expiresAt: Date.now() + 6 * 60_000 };
   const reserved = await save(record, { ...meta, lease, items: meta.items.map(row => row.id === item.id ? { ...row, status: "generating", attempts: row.attempts + 1, error: undefined } : row) });
   let unlinked: AdSourceAsset | undefined;

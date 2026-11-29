@@ -116,15 +116,16 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - name: Verify ad image batches, script scenes, retry and ZIP with isolated fixtures
-        run: npm run test:e2e -- tests/e2e/ad-source-studio.mock.spec.ts
+        run: npm run test:e2e -- tests/e2e/ad-source-studio.mock.spec.ts tests/e2e/video-scene-images.mock.spec.ts tests/e2e/ad-decision-flow.mock.spec.ts
         env:
           YOUTUBE_V1_ENABLED: "true"
           AD_SOURCE_MOCK_E2E: "true"
+          VIDEO_IMAGE_MOCK_E2E: "true"
           NEXT_PUBLIC_DEMO_MODE: "false"
           NEXT_PUBLIC_SUPABASE_URL: "https://image-ui-test.supabase.co"
           NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture-public-key"
-      - name: Keep Playwright traces of an incomplete run
-        if: failure() || cancelled()
+      - name: Keep ad-flow QA screenshots and traces
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-ad-sources-results

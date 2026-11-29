@@ -3,6 +3,7 @@ import { readFileSync,writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { prepareShortformDiagrams } from "./shortform-diagrams.mjs";
+import { adCaptionBeats } from "../lib/ad-video-editing.mjs";
 
 const captionTool=fileURLToPath(new URL("./shortform-caption.py",import.meta.url));
 // 9:16 for Shorts · Reels, 1:1 and 4:5 for feed ads (owner requests 2026-10-25). A wide original keeps its own band; the caption plate sits below it.
@@ -36,9 +37,10 @@ export function probeShortform(file,ffprobe=process.env.SHORTFORM_FFPROBE||"ffpr
     audio:value.streams.find(stream=>stream.codec_type==="audio")};
 }
 /** Local files only. URL fetching and credentials stay in the worker. */
-export async function renderShortform({mode,scenes,sourceFile,dir,aspect="9:16",ad1080=false,ffmpeg=process.env.SHORTFORM_FFMPEG||"ffmpeg",python=process.env.MINDMAP_PYTHON||"python3"}){
+export async function renderShortform({mode,scenes,sourceFile,dir,aspect="9:16",ad1080=false,adEditing,ffmpeg=process.env.SHORTFORM_FFMPEG||"ffmpeg",python=process.env.MINDMAP_PYTHON||"python3"}){
   const L=SHORTFORM_LAYOUTS[aspect];
   if(!L||!["direct","reuse"].includes(mode)||!Array.isArray(scenes)||!scenes.length||scenes.length>20)throw fail("SHORTFORM_PLAN_INVALID");
+  if((adEditing!==undefined&&adEditing!=="dynamic")||(adEditing&&mode!=="direct"))throw fail("SHORTFORM_PLAN_INVALID");
   scenes=await prepareShortformDiagrams({mode,scenes,dir,aspect,python,ffmpeg});
   const segments=[];let total=0;
   const source=mode==="reuse"?probeShortform(sourceFile):null;
@@ -58,24 +60,43 @@ export async function renderShortform({mode,scenes,sourceFile,dir,aspect="9:16",
     const visual=source?.video??diagram?.video??probeShortform(scene.imageFile).video;
     if(!visual?.width||!visual?.height)throw fail("SHORTFORM_IMAGE_INVALID");
     const wide=visual.width/visual.height>1;
-    const caption=path.join(dir,`caption-${index}.png`),data=path.join(dir,`caption-${index}.json`),output=path.join(dir,`scene-${index}.mov`);
-    writeFileSync(data,JSON.stringify({text:scene.text,compact:wide,width:L.w,height:L.h,...L.caption,...(diagram?{maxLines:2}:{})}));
-    await run(python,[captionTool,data,caption]);
+    const dynamic=adEditing==="dynamic"&&!diagram;
+    const beats=dynamic?adCaptionBeats(scene.text,duration):[{text:scene.text,start:0,end:duration}];
+    const captions=[],output=path.join(dir,`scene-${index}.mov`);
+    for(const [beatIndex,beat] of beats.entries()){
+      const caption=path.join(dir,`caption-${index}-${beatIndex}.png`),data=path.join(dir,`caption-${index}-${beatIndex}.json`);
+      const emphasis=index===0||index===scenes.length-1;
+      writeFileSync(data,JSON.stringify({text:beat.text,compact:wide,width:L.w,height:L.h,...L.caption,...(diagram?{maxLines:2}:{}),
+        ...(dynamic?{ad:true,emphasis,compact:false,font:Math.round(L.w*(emphasis?1/15:0.064)),line:Math.round(L.w*.087),maxWidth:Math.round(L.w*.84),margin:Math.round(L.w*.06),bottom:Math.round(L.h*.8),maxLines:2}:{})}));
+      await run(python,[captionTool,data,caption]);captions.push(caption);
+    }
     const inputs=mode==="reuse"?["-ss",String(scene.start),"-t",String(duration),"-i",sourceFile]:
       scene.diagramFile?["-i",scene.diagramFile]:["-loop","1","-framerate","30","-i",scene.imageFile];
-    inputs.push("-loop","1","-framerate","30","-i",caption);
+    for(const caption of captions)inputs.push("-loop","1","-framerate","30","-i",caption);
+    const audioIndex=1+captions.length;
     if(mode==="direct"){
       if(scene.audioFile)inputs.push("-i",scene.audioFile);
       else inputs.push("-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=48000");
     }
     // Never crop the readable foreground. A low-resolution, blurred duplicate fills unused space.
-    const composition=scene.diagramFile?"[0:v]setsar=1[base];[base][1:v]overlay=0:0,format=yuv420p[v]":"[0:v]split=2[back][front];"+
+    const progress=`min(t/${duration},1)`,motion=index%4;
+    // The largest foreground remains inside the frame, including its movement.
+    // UI screenshots and product labels are never cropped for the sake of a zoom.
+    const scale=motion===0?`(0.88+0.06*${progress})`:motion===2?`(0.94-0.06*${progress})`:"0.9";
+    const front=dynamic?`[front]scale=w='trunc(${L.w}*${scale}/2)*2':h='trunc(${wide?L.wideH:L.h}*${scale}/2)*2':force_original_aspect_ratio=decrease:eval=frame,setsar=1[fg];`:
+      `[front]scale=${L.w}:${wide?L.wideH:L.h}:force_original_aspect_ratio=decrease,setsar=1[fg];`;
+    const x=dynamic&&motion===1?`(W-w)/2+${L.w*.025}*(2*${progress}-1)`:"(W-w)/2";
+    const y=(wide?`${L.wideY}+(${L.wideH}-h)/2`:"(H-h)/2")+(dynamic&&motion===3?`+${L.h*.02}*(1-2*${progress})`:"");
+    let composition=scene.diagramFile?"[0:v]setsar=1[base];":"[0:v]split=2[back][front];"+
       `[back]scale=${L.bgW}:${L.bgH}:force_original_aspect_ratio=increase,crop=${L.bgW}:${L.bgH},boxblur=12:2,eq=brightness=-0.18:saturation=0.55,scale=${L.w}:${L.h},setsar=1[bg];`+
-      `[front]scale=${L.w}:${wide?L.wideH:L.h}:force_original_aspect_ratio=decrease,setsar=1[fg];`+
-      `[bg][fg]overlay=(W-w)/2:${wide?`${L.wideY}+(${L.wideH}-h)/2`:"(H-h)/2"}[base];`+
-      "[base][1:v]overlay=0:0,format=yuv420p[v]";
+      front+`[bg][fg]overlay=x='${x}':y='${y}'[base];`;
+    for(const [beatIndex,beat] of beats.entries()){
+      const previous=beatIndex===0?"base":`captioned${beatIndex-1}`,next=`captioned${beatIndex}`;
+      composition+=`[${previous}][${beatIndex+1}:v]overlay=x=0:y='${dynamic?`12*max(0,1-(t-${beat.start})/0.12)`:"0"}':enable='gte(t,${beat.start})*lt(t,${beat.end})'[${next}];`;
+    }
+    composition+=`[${beats.length?`captioned${beats.length-1}`:"base"}]format=yuv420p[v]`;
     await run(ffmpeg,["-v","error","-y",...inputs,"-filter_complex",composition,
-      "-map","[v]","-map",mode==="reuse"?"0:a:0":"2:a:0","-af","apad","-t",String(duration),"-r","30",
+      "-map","[v]","-map",mode==="reuse"?"0:a:0":`${audioIndex}:a:0`,"-af","apad","-t",String(duration),"-r","30",
       "-c:v","libx264","-preset","veryfast","-crf","23","-maxrate",L.maxrate,"-bufsize","5000k","-threads","2",
       "-c:a","pcm_s16le","-ar","48000","-ac","2","-movflags","+faststart",output]);
     segments.push({file:output,duration});

@@ -40,9 +40,9 @@ export function ProductCanonNotice({brief,catalog,disabled,onReview,onRecheck,ap
   </div>;
 }
 
-export function ImageProductFields({brief,setBrief,catalog,sample,onProductChosen,disabled,requireGoal=true}:{
+export function ImageProductFields({brief,setBrief,catalog,sample,onProductChosen,disabled,requireGoal=true,compact=false}:{
   brief:ImageBrief;setBrief:(value:ImageBrief)=>void;catalog:ImageProductCatalog;sample:boolean;
-  onProductChosen?:(value:ImageBrief)=>void; disabled:boolean; requireGoal?:boolean;
+  onProductChosen?:(value:ImageBrief)=>void; disabled:boolean; requireGoal?:boolean; compact?:boolean;
 }) {
   const {demo} = useSession();
   const [manual,setManual] = useState(false);
@@ -99,9 +99,10 @@ export function ImageProductFields({brief,setBrief,catalog,sample,onProductChose
     {selectedId===manualOption ? <div className="ic-grid ic-actions">{manualField("product","상품명")}{manualField("audience","타겟")}{manualField("offer","제공 내용")}
       <label className="ic-field">브랜드명 (선택)<input className="field" maxLength={15} value={brief.brand ?? ""} onChange={event=>setBrief({...brief,brand:event.target.value})}/></label></div>
     : (ref || isSample) && <>
-      <dl className="ic-copy-lines ic-product-summary">
+      <dl className={`ic-copy-lines ic-product-summary${compact ? " ad-product-summary" : ""}`}>
         <div><dt>타겟</dt><dd>{brief.audience || "직접 입력 필요"}</dd></div>
-        <div><dt>제공 내용</dt><dd>{brief.offer || "직접 입력 필요"}</dd></div>
+        <div><dt>제공 내용</dt><dd>{compact ? <p className="ad-offer-preview">{brief.offer || "직접 입력 필요"}</p> : brief.offer || "직접 입력 필요"}
+          {compact && brief.offer.length > 160 && <details className="ad-offer-full"><summary>제공 내용 전체 보기</summary><p>{brief.offer}</p></details>}</dd></div>
         {!showGoalInput && <div><dt>광고 목표</dt><dd>{brief.objective}</dd></div>}
       </dl>
       {demo && <small className="ic-product-source-note">{isSample ? "체험용 예시 상품" : selected?.needsData ? "상품 원문 확인 필요" : "OS 정본 조회본"}</small>}

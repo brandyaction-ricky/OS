@@ -1,7 +1,7 @@
 import { kstDay } from "./performance-period.ts";
 
 /** Manual Meta handoff. An OS approval or a downloaded file alone does not prove delivery. */
-export type AdDisposition = { kind: "published" | "withheld"; value: string };
+export type AdDisposition = { kind: "published" | "withheld"; value: string; landingUrl?: string };
 export interface AdRelease extends AdDisposition {
   at: string;
 }
@@ -11,8 +11,14 @@ export const AD_IMAGE_STEPS = ["상품", "구매 이유", "디자인 견본", "�
 export function adDisposition(input?: AdDisposition): AdDisposition | undefined {
   if (!input) return;
   const value = input.value.trim();
+  let landing: {landingUrl?:string} = {};
+  if (input.landingUrl) {
+    try { const url = new URL(input.landingUrl); if(url.protocol !== "https:" || url.username || url.password) return; }
+    catch { return; }
+    landing = {landingUrl:input.landingUrl};
+  }
   if (input.kind === "withheld")
-    return value.length >= 4 && value.length <= 300 ? { kind: input.kind, value } : undefined;
+    return value.length >= 4 && value.length <= 300 ? { kind: input.kind, value, ...landing } : undefined;
   if (input.kind !== "published") return;
   let id = value;
   if (!/^\d{12,20}$/.test(id)) {
@@ -32,7 +38,7 @@ export function adDisposition(input?: AdDisposition): AdDisposition | undefined 
       return;
     }
   }
-  if (/^\d{12,20}$/.test(id)) return { kind: "published", value: id };
+  if (/^\d{12,20}$/.test(id)) return { kind: "published", value: id, ...landing };
 }
 
 export const AD_COPY_RULES = [
@@ -82,6 +88,7 @@ export function adCopyIssues(copy: string, evidence: string) {
 
 export type AdAspect = "9x16" | "4x5" | "1x1";
 export type AdSetup = {
+  productSource?: import("./image-creative/model.ts").ImageBriefProductSource;
   brand?: string;
   audience?: string;
   offer?: string;

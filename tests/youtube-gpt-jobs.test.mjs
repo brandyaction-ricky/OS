@@ -10,9 +10,9 @@ import * as gptDraft from "../lib/youtube-process/gpt-draft.ts";
 class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
 const source = await readFile(new URL("../lib/server/youtube-gpt-jobs.ts", import.meta.url), "utf8");
 
-function load({ answers, complete, task, onPhase = () => {} }) {
+function load({ answers, complete, task, onPhase = () => {}, docText = "정본 본문" }) {
   const calls = { prompts: [], completed: [], failed: [], phases: [] };
-  const docs = [{ id: "11111111-2222-3333-4444-555555555555", title: "발행 키트 정본", current_version: 2, content_md: "정본 본문" }];
+  const docs = [{ id: "11111111-2222-3333-4444-555555555555", title: "발행 키트 정본", current_version: 2, content_md: docText }];
   const supabase = { from: () => ({ select: () => ({ in: (_col, ids) => ({ neq: async () => ({ data: docs.filter((doc) => ids.includes(doc.id)) }) }) }) }) };
   const modules = {
     "next/server": { after: () => undefined }, "@/lib/http": { ApiError }, "@/lib/supabase/server": { createServiceSupabase: () => supabase },
@@ -72,7 +72,7 @@ test("card jobs record progress and a cancelled lease prevents saving a late ans
 });
 
 test("only the derivative tasks and the 카드뉴스 draft take GPT, and a draft says whose it is", () => {
-  assert.deepEqual([...gptDraft.GPT_DRAFT_TASKS], ["kit", "column", "short-topics", "short-formula", "short-script", "card", "short-recycle"]);
+  assert.deepEqual([...gptDraft.GPT_DRAFT_TASKS], ["kit", "column", "short-topics", "short-formula", "short-script", "short", "card", "short-recycle"]);
   assert.deepEqual([...gptDraft.GPT_AUTO_TASKS], ["kit", "column", "short-topics"], "숏폼 대본 waits for the PD's topic and formula");
   assert.equal(gptDraft.isGptTask("script"), false, "the 원고 stays with the staff AI (원고 공정 정본 §12-1)");
   assert.equal(gptDraft.draftTag("유쓰", "gpt-6-astra"), "GPT 초안 · GPT-6 Astra");
@@ -85,6 +85,12 @@ test("제작 GPT는 수령한 정본 버전만 열고 중간에 바뀐 문서는
   assert.match(await jobs.cardDocs("별도 지시 없음", [ref]), /정본 본문/);
   assert.equal(await jobs.cardDocs(`추가 자료 (doc_id: ${ref.id})`, []), "");
   await assert.rejects(jobs.cardDocs("", [{ ...ref, version: 1 }]), /정본이 바뀌었어요/);
+});
+
+test("ad AI stops before generation when it cannot read the complete canon", async () => {
+  const h=load({answers:[],complete:()=>({}),task:"short",docText:"x".repeat(40_001)});
+  await assert.rejects(h.jobs.runGptJob("job",owner,"saving"), /정본 전체/);
+  assert.equal(h.calls.prompts.length,0); assert.equal(h.calls.failed.length,1);
 });
 
 // 업로드 뒤 저절로 (요청 11-25): after a longform's upload the 칼럼 goes public on MYIN and the 숏폼 5편 are made, with nothing made twice.

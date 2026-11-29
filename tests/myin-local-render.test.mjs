@@ -82,11 +82,12 @@ test("the engine fingerprint follows the engine's content, not where it is insta
 
 // A release that changes only the worker must still refresh the staff bundle: the worker's files count as part of the engine.
 test("the engine fingerprint follows the worker's own files, wherever the release folder is", { skip: spawnSync("python3", ["-V"]).status !== 0 }, async () => {
-  const release = (extra) => {
+  const release = (extra, captionChange = "") => {
     const root = mkdtempSync(path.join(os.tmpdir(), "myin-release-"));
     mkdirSync(path.join(root, "tools")); mkdirSync(path.join(root, "lib"));
     for (const name of ["youtube-media-worker.mjs", "myin-split.mjs", "shortform-diagrams.mjs", "shortform-renderer.mjs", "image-ad-renderer.mjs"]) copyFileSync(path.join("tools", name), path.join(root, "tools", name));
     copyFileSync(path.join("lib", "shortform-diagram-catalog.json"), path.join(root, "lib", "shortform-diagram-catalog.json"));
+    writeFileSync(path.join(root,"lib","ad-video-editing.mjs"),readFileSync(path.join("lib","ad-video-editing.mjs"),"utf8")+captionChange);
     if (extra) writeFileSync(path.join(root, "tools", "extra.mjs"), extra);
     return root;
   };
@@ -96,6 +97,8 @@ test("the engine fingerprint follows the worker's own files, wherever the releas
     return (await import(`${pathToFileURL(path.join(root, "tools", "youtube-media-worker.mjs")).href}?fp=${Math.random()}`)).engine();
   };
   const a = await of(release()), b = await of(release()), c = await of(release("export const x = 1;\n"));
+  const d = await of(release(undefined,"\n// changed caption planning\n"));
+  assert.notEqual(a,d,"shared caption planner changes must refresh the staff bundle too");
   assert.equal(a, b, "the same release in another folder (a staff PC's bundle) gives the same fingerprint");
   assert.notEqual(a, c, "a changed worker file makes a new engine, so staff PCs take the new bundle");
 });
