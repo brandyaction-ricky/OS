@@ -972,22 +972,23 @@ async function webShortSheets(job, work, videoDir) {
   return { sheets: sent.length, cells, lines: lines.map((line) => `그리기 오류 ${line}`.slice(0, 300)) };
 }
 // B-roll 에세이형 (2026-11-29): a longform drawn by tools/broll from the owner's own clips — only on a render PC whose BROLL_ROOT holds the
-// clip warehouse (it says `broll` when it claims; the OS sends such runs nowhere else). Fonts: BROLL_FONTS (Pretendard + Nanum Pen
-// Script), else the package's fonts; music: one track of BROLL_MUSIC, the same for a run every time.
+// clip warehouse (it says `broll` when it claims; the OS sends such runs nowhere else). Fonts: the engine package's (Pretendard) plus
+// BROLL_FONTS (a stable folder with Nanum Pen Script); music: one calm track of the package's bgm (BROLL_MUSIC = file names, or paths),
+// the same for a run every time. Package paths are read from MYIN_PKG at run time, since its folder name changes at each engine switch.
 const brollRoot = local ? "" : process.env.BROLL_ROOT ?? "";
 const brollClaim = brollRoot ? { broll: true } : {};
 const brollDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "broll");
 function brollMusic(runId) {
-  const dir = process.env.BROLL_MUSIC;
-  const files = dir && existsSync(dir) ? readdirSync(dir).filter((f) => /\.(mp3|m4a|wav|aac)$/i.test(f)).sort() : [];
-  return files.length ? ["--music", path.join(dir, files[[...runId].reduce((a, c) => a + c.charCodeAt(0), 0) % files.length])] : [];
+  const files = (process.env.BROLL_MUSIC || "bgm_main.mp3,bgm_alt_dreamscape.mp3,music_C4_light.mp3").split(",").map((f) => f.trim()).filter(Boolean)
+    .map((f) => path.isAbsolute(f) ? f : path.join(myinPkg, "assets", "bgm", f)).filter((f) => existsSync(f));
+  return files.length ? ["--music", files[[...runId].reduce((a, c) => a + c.charCodeAt(0), 0) % files.length]] : [];
 }
 /** mode: [] for the video, ["--preview"] for a quick half-size one, ["--sheets", dir] for the sheets. Same exit codes as webShort. */
 export async function broll(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "broll_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
   const code = await runCode(myinPython, [path.join(brollDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--clips", brollRoot,
-    "--fonts", process.env.BROLL_FONTS || path.join(myinPkg, "assets", "fonts"), ...(mode[0] === "--sheets" ? [] : brollMusic(job.runId)), ...mode],
+    "--fonts", path.join(myinPkg, "assets", "fonts"), ...(process.env.BROLL_FONTS ? ["--fonts", process.env.BROLL_FONTS] : []), ...(mode[0] === "--sheets" ? [] : brollMusic(job.runId)), ...mode],
   { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`broll renderer exited with ${code}`), { code: "WORKER_BROLL_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }

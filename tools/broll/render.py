@@ -1,7 +1,8 @@
 """B-roll 에세이형 렌더러 (「B-roll 에세이형 정본」 §2): the owner's own footage under the voice. Every scene is one clip from the clip
 warehouse (or a black card), graded to one look and joined with short dissolves; the small subtitles, the big handwritten lines and the
 black-card lines are one ASS file; the music runs under the voice and ducks while it speaks. Plain ffmpeg (with libass): no frame capture.
-usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--theme theme.json] [--music FILE] [--sheets DIR] [--preview]
+usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--fonts DIR …] [--theme theme.json] [--music FILE] [--sheets DIR] [--preview]
+  --fonts: one or more folders (the engine package's Pretendard, a folder with Nanum Pen Script); libass reads them as one.
   story.json: { duration, scenes: [{ from, to, clip, in } | { from, to, black: "1. 한 줄" }], hand: [{ from, to, text }], subtitles: [[a, b, text]] }
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes } in DIR.
   --preview: half size, fast encode (③ 미리보기).
@@ -130,7 +131,7 @@ def sheets(video, story, out, theme):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
-    ap.add_argument("--clips", required=True); ap.add_argument("--fonts", required=True); ap.add_argument("--theme", default=str(HERE / "theme.json"))
+    ap.add_argument("--clips", required=True); ap.add_argument("--fonts", required=True, action="append"); ap.add_argument("--theme", default=str(HERE / "theme.json"))
     ap.add_argument("--music"); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true")
     a = ap.parse_args()
     theme = json.loads(Path(a.theme).read_text()); story = json.loads(Path(a.story).read_text())
@@ -154,7 +155,11 @@ def main():
             p = tmp / f"c{k:04d}.mp4"; clens.append(xjoin(segs[k:k + 24], lens[k:k + 24], xf, p, fast)); chunks.append(p)
         joined = tmp / "joined.mp4"; xjoin(chunks, clens, xf, joined, fast)
         ass = tmp / "story.ass"; ass.write_text(build_ass(story, theme, W, H), encoding="utf-8")
-        vf = f"ass={ass}:fontsdir={Path(a.fonts).resolve()}"
+        fonts = tmp / "fonts"; fonts.mkdir()   # libass takes one fontsdir: every given folder's fonts, linked into one
+        for d in a.fonts:
+            for f in Path(d).glob("*"):
+                if f.suffix.lower() in (".ttf", ".otf", ".ttc") and not (fonts / f.name).exists(): (fonts / f.name).symlink_to(f.resolve())
+        vf = f"ass={ass}:fontsdir={fonts}"
         if a.sheets:
             video = tmp / "sheet.mp4"
             ff("-i", joined, "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-an", video)
