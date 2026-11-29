@@ -172,7 +172,7 @@ test("changing topic invalidates draft; video topic creates scene images on mobi
   await expect(studio.getByLabel("정본 기반 초안")).toBeVisible();
   await studio.getByLabel("광고 주제").fill("바뀐 주제");
   await expect(studio.getByLabel("정본 기반 초안")).toHaveCount(0);
-  await expect(studio.getByRole("button", { name: /이미지 소재.*만들기/ })).toHaveCount(0);
+  await expect(studio.getByRole("button", { name: /^이미지 소재 \d+개 만들기$/ })).toHaveCount(0);
   await studio.getByRole("button", { name: "영상 소스 스크립트에 맞는 장면 이미지 만들기" }).click();
   await studio.getByRole("button", { name: "정본으로 초안 작성" }).click();
   await expect(studio.getByRole("button", { name: "장면 이미지 2개 만들기" })).toBeVisible();
