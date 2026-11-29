@@ -22,7 +22,7 @@
 .ad-studio-topic-action p { font-size: 13px; line-height: 1.7; color: var(--muted); margin: 0; }
 .ad-studio-topic-action button { flex-shrink: 0; }
 .ad-studio-draft { padding: 22px 0 6px; }
-.ad-studio-draft h3 { font-size: 16px; margin: 0 0 14px; }
+.ad-studio-draft h3 { font-size: 18px; margin: 0 0 14px; }
 .ad-studio-draft dl { display: grid; gap: 12px; margin: 0 0 18px; }
 .ad-studio-draft dl > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 12px; border-bottom: 1px solid var(--line-soft); padding-bottom: 12px; }
 .ad-studio-draft dt { color: var(--muted); font-size: 13px; padding-top: 3px; }
