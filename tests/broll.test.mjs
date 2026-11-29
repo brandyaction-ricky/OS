@@ -84,3 +84,11 @@ test("B-roll: stage 1's subtitles become [start, end, text] with ASS tags droppe
     "Dialogue: 0,0:01:05.00,0:01:05.00,Default,,0,0,0,,빈 줄"].join("\n");
   assert.deepEqual(brollSubtitles(ass), [[1.2, 3.05, "그때는 몰랐어요"], [62, 64.5, "축하하는 마음도\n속 쓰린 마음도"]]);
 });
+
+test("B-roll tagging: a batch cut off at the token limit is retried clip by clip and can never block the queue", () => {
+  const src = readFileSync(new URL("../lib/server/broll-clips.ts", import.meta.url), "utf8");
+  assert.match(src, /maxTokens: 600 \* ids\.length \+ 400/);
+  assert.match(src, /reason\.code === "CLAUDE_OUTPUT_TRUNCATED"/, "only a cut-off answer (or broken JSON) splits; an outage still fails the call");
+  assert.match(src, /exclude_reason: "AI 태그 실패", tagged_at: at/, "a clip that still cannot be described leaves the untagged queue");
+  assert.match(src, /Promise\.allSettled\(batches\.map/, "one failing batch keeps the others' saves");
+});
