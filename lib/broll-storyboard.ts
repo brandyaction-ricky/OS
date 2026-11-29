@@ -51,7 +51,8 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (starts[n] && to - from > BROLL_SCENE.max) issues.push(`${where} ${round(to - from)}초 동안 한 클립이 머물러요 — 두 장면으로 나눠요.`);
     if (typeof sc.black === "string") {
       const text = sc.black.trim();
-      if (!text || text.length > BROLL_CARD_MAX) issues.push(`${where} 검은 화면 문장은 1~${BROLL_CARD_MAX}자로 써요.`);
+      // black: "" is a black screen with only the bottom subtitle (the reference videos' pause between clips, 대표 2026-11-29).
+      if (text.length > BROLL_CARD_MAX) issues.push(`${where} 검은 화면 문장은 ${BROLL_CARD_MAX}자까지예요(자막만 둘 때는 "").`);
       return { from: round(from), to: round(to), at, black: text };
     }
     const id = String(sc.clip ?? ""), clip = input.clips.get(id), offset = Math.max(0, Number(sc.in ?? 0) || 0);
