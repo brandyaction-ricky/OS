@@ -272,14 +272,14 @@ export function Subject({ page }: { page: YpPage }) {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const title = String(data.get("title")).trim(), target = String(data.get("target")).trim();
-        if (title.length < 2 || !target) { page.fail(new Error("제목은 두 자 이상, 대상은 한 자 이상 입력해 주세요.")); return; }
+        if (title.length < 2) { page.fail(new Error("제목을 두 자 이상 입력해 주세요.")); return; }
         setSaving(true);
         try {
           const canFlag = mayTrash(project, page.profile?.id, page.profile?.role === "admin");
           const next = await page.client!.update(project.id, project.version, { title, target, ...(canFlag ? { isTest: data.has("isTest") } : {}) });
           page.setBundle(current => current?.project.id === next.id ? { ...current, project: next } : current);
         } catch (reason) { page.fail(reason); } finally { setSaving(false); }
-      }}><label>제목<input className="yp-in" name="title" required minLength={2} maxLength={200} defaultValue={project.title}/></label><label>대상<input className="yp-in" name="target" required maxLength={300} defaultValue={project.yp.topic.target}/></label>
+      }}><label>제목<input className="yp-in" name="title" required minLength={2} maxLength={200} defaultValue={project.title}/></label><label>대상<input className="yp-in" name="target" maxLength={300} defaultValue={project.yp.topic.target}/></label>
       {mayTrash(project, page.profile?.id, page.profile?.role === "admin") && <label><input type="checkbox" name="isTest" defaultChecked={project.yp.isTest}/> 시험</label>}
       <button className="yp-btn" disabled={saving}>카드 정보 저장</button></form></dd></>}
       <dt>정밀 타겟</dt><dd>{project.yp.topic.target || "—"}</dd>

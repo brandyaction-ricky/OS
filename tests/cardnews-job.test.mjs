@@ -6,6 +6,7 @@ import test from "node:test";
 import ts from "typescript";
 import * as zod from "zod";
 import * as formats from "../lib/cardnews/formats.ts";
+import * as production from "../lib/cardnews/production.ts";
 import * as confirm from "../lib/youtube-process/confirm.ts";
 import * as project from "../lib/youtube-process/project.ts";
 
@@ -14,7 +15,7 @@ class ApiError extends Error { constructor(status, code, message) { super(messag
 const source = await readFile(new URL("../lib/server/youtube-process-card-job.ts", import.meta.url), "utf8");
 let stored = { id: "cards", version: 1, data: { source: { kind: "none", title: "", text: "", at: "" }, focus: "", drafts: [], picked: "" } };
 let conflicts = 0;
-const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/cardnews/formats": formats, "@/lib/youtube-process/confirm": confirm, "@/lib/youtube-process/project": project,
+const modules = { "@/lib/cardnews/production": production, "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/cardnews/formats": formats, "@/lib/youtube-process/confirm": confirm, "@/lib/youtube-process/project": project,
   "./youtube-process-stages": {
     readStages: async () => ({ cards: structuredClone(stored) }),
     writeStage: async (_supabase, _owner, _team, _project, kind, current, data) => {
@@ -38,6 +39,16 @@ test("the format text comes from the format list, field by field", () => {
   for (const id of ["list", "myth"]) for (const spec of formats.CARD_FORMATS[id].slides) for (const field of spec.fields)
     assert.ok(text.includes(`${field.key}(${field.label}, ${field.max}자까지`), `${id}.${spec.type}.${field.key}`);
   assert.match(text, /format: "list"/); assert.doesNotMatch(text, /format: "quote"/);
+});
+
+test("the GPT brief uses the art direction for the selected type only", () => {
+  const card = job.cardJobCard({ project: { title: "주제", yp: { topic: { target: "독자", note: "" } } },
+    cards: { source: { kind: "none", title: "", text: "" }, focus: "", production: {
+      title: "주제", format: "compare", memo: "", detail: "", direction: "",
+      styleNotes: { information: "정보형 전용 요청", explanation: "같은 사례의 전후를 좌우로 배치" },
+    } }, formats: ["compare"], canon: null, voice: [], leaseMinutes: 30 });
+  assert.match(card, /"visualDirection": "같은 사례의 전후를 좌우로 배치"/);
+  assert.doesNotMatch(card, /정보형 전용 요청/);
 });
 
 test("the card lists the 정본 by doc_id (GPT pastes it in from there) and the source as data", () => {
@@ -109,4 +120,17 @@ test("information scenes retain their cast and reject copied or missing actions"
   assert.throws(() => job.checkCardResult(result, ["quote"]), /그림 설명이 앞 장과 같습니다/);
   delete draft.slides[3].scene;
   assert.throws(() => job.checkCardResult(result, ["quote"]), /관찰 가능한 행동/);
+});
+
+test("a first single production outline opens for editing without confirming it", async () => {
+  stored.data = { ...stored.data, drafts: [], picked: "" };
+  const result = job.checkCardResult({ recommend: { formats: ["quote"], why: "" }, drafts: [quote()] }, ["quote"]);
+  const author = { production: { format: "quote", title: "질문", memo: "", direction: "", detail: "" },
+    by: "PD", model: "test", canon: "v1", jobId: "first-outline" };
+  const saved = await job.saveCardDrafts(null, "owner", "", {}, result, author);
+  assert.equal(saved.picked, stored.data.drafts[0].id);
+  assert.equal(stored.data.drafts[0].outline, true);
+  assert.equal(stored.data.confirmed, undefined);
+  await job.saveCardDrafts(null, "owner", "", {}, result, { ...author, jobId: "next-outline" });
+  assert.equal(stored.data.picked, saved.picked);
 });

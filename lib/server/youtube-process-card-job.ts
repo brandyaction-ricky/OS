@@ -1,6 +1,7 @@
 // 카드뉴스 초안 (설계서 2026-10-30 §4-2): the staff-AI job card (also done by the company GPT) that writes one draft per format the PD
 // picked, from the copy of the source text the cards record keeps. The OS counts every field against the format list before
 // anything is saved, and new drafts are only ever added beside the ones already there.
+import { productionStyle } from "@/lib/cardnews/production";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
@@ -117,7 +118,7 @@ export function cardJobCard(input: { project: Pick<YpProject, "title" | "yp">; c
   canon: { id: string } | null; design?: { id: string; title: string } | null; voice: { id: string; title: string }[]; cast?: { id: string; title: string } | null; brand?: { id: string; title: string }[]; leaseMinutes: number }) {
   const { project, cards, formats } = input;
   const names = formats.map(id => CARD_FORMATS[id].name).join(" · ");
-  const data = { source: { kind: cards.source.kind, title: cards.source.title, text: cards.source.text }, focus: cards.focus, approvedPlan: cards.brief, production: cards.production && formats.includes(cards.production.format) ? { workTitle: cards.production.title, sourceText: cards.production.memo, direction: cards.production.direction, formatDetail: cards.production.detail, design: cards.production.design, canonInsight: cards.production.canonInsight } : undefined,
+  const data = { source: { kind: cards.source.kind, title: cards.source.title, text: cards.source.text }, focus: cards.focus, approvedPlan: cards.brief, production: cards.production && formats.includes(cards.production.format) ? { workTitle: cards.production.title, sourceText: cards.production.memo, direction: cards.production.direction, formatDetail: cards.production.detail, visualDirection: productionStyle(cards.production), design: cards.production.design, canonInsight: cards.production.canonInsight } : undefined,
     topic: { title: project.title, target: project.yp.topic.target, note: project.yp.topic.note } };
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
@@ -129,6 +130,8 @@ export function cardJobCard(input: { project: Pick<YpProject, "title" | "yp">; c
 - 원본에 없는 사실 · 숫자 · 사례를 만들지 않습니다. 숫자를 쓰면 출처를 근거 칸이나 캡션에 적습니다.
 - 진단은 유료예요. ‘무료 진단’이라고 쓰지 않습니다.
 - ‘여러분’은 쓰지 않습니다. 사람이 말하듯 자연스럽게 씁니다.
+- 독자가 비어 있으면 주제와 정본에서 구체적인 독자의 질문을 추론해 장별 원고와 장면을 채웁니다. 정보형 정리형은 별도 장수 요청이 없으면 표지, 항목 3장, 정리, 마무리의 6장으로 구성합니다. 제공되지 않은 실제 사례나 인용은 만들지 않습니다.
+- production.visualDirection이 있으면 선택한 포맷의 장별 구도와 시각 연출에 반영합니다.
 - production.canonInsight가 있으면 정본 원문과 대조하고, 독자의 질문에 답하는 사례와 장별 행동으로 풀어 씁니다. 강점에 관한 글은 반복된 부탁·익숙해진 판단·상대에게 생긴 변화로 근거를 보여 줍니다.
 - approvedPlan이 있으면 승인된 기획과 장 순서를 따릅니다. 각 본문 장은 서로 다른 관찰이나 행동을 전달하고, 포맷의 시각 구조에 맞게 문구를 나눕니다. 마지막 장에는 오늘 시도할 행동 하나를 씁니다.
 - item·step·part 중 핵심 행동을 강조할 장에는 slide.layout을 "spotlight"로 지정합니다. 나머지는 layout을 생략합니다.
@@ -222,7 +225,8 @@ export async function saveCardDrafts(supabase: Supabase, ownerId: string, team: 
     const fresh: CardDraft[] = result.drafts.map(draft => ({ ...draft, formatVersion: 1, ...(author.production?.format === draft.format ? { outline: true, production: author.production,
         slides: draft.slides.map((slide, i) => i === 0 && author.production?.reference?.purpose === "use" ? { ...slide, photo: author.production.reference.photo } : slide) } : {}), id: randomUUID().slice(0, 8), at, by: author.by,
       ai: { by: author.by, model: author.model, at, jobId: author.jobId, trace: author.trace, canon: author.canon, sig: cardSignature(draft) } }));
-    const picked = current.data.picked;
+    const firstOutline = !current.data.drafts.length && fresh.length === 1 && fresh[0].outline;
+    const picked = firstOutline && !current.data.picked ? fresh[0].id : current.data.picked;
     const drafts = [...current.data.drafts, ...fresh];
     for (let index = 0; drafts.length > DRAFTS_MAX && index < drafts.length - fresh.length;) {
       if (drafts[index].ai && drafts[index].id !== picked) drafts.splice(index, 1); else index++;
