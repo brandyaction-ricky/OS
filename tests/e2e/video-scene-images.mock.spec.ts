@@ -72,7 +72,7 @@ async function fixture(page: Page, failFirst = false) {
 test("one product choice starts an ad with preserved canon facts and no destination or campaign typing",async({page})=>{
   const f=await fixture(page);await page.goto("/content/projects?platform=ad");
   await page.getByRole("button",{name:"정본으로 광고 만들기",exact:true}).click();
-  await page.getByLabel("상품 선택",{exact:true}).selectOption("fixture");
+  await page.getByRole("combobox",{name:"상품 선택",exact:true}).selectOption("fixture");
   await expect(page.getByLabel("이번에 강조할 내용")).toBeVisible();
   await expect(page.getByLabel("캠페인 이름 · 비워 두면 자동")).not.toBeVisible();
   await page.getByRole("button",{name:"이 설정으로 영상 광고 시작",exact:true}).click();

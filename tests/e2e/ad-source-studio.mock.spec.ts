@@ -124,7 +124,7 @@ test("oversized scene lists and invalid reference types do not create requests; 
   await studio.getByLabel("영상 스크립트").fill(Array(13).fill("장면 대사").join("\n"));
   await expect(studio.getByRole("button", { name: "장면 이미지 13개 만들기" })).toBeDisabled();
   expect(f.inputs).toHaveLength(0);
-  await page.getByRole("button", { name: "단계별 광고 기획" }).click();
+  await page.getByRole("button", { name: "정본으로 광고 만들기" }).click();
   await expect(page.locator(".ad-setup")).toBeVisible();
   expect(f.errors).toEqual([]);
 });
