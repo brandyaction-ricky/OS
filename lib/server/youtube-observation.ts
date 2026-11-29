@@ -28,7 +28,7 @@ export function normalizeObservedVideo(item: YoutubeItem): BaselineVideo & { cha
   };
 }
 
-async function youtube(resource: string, parameters: Record<string, string>) {
+export async function youtube(resource: string, parameters: Record<string, string>) {
   const key = process.env.YOUTUBE_API_KEY?.trim();
   if (!key) throw new ApiError(503, "YOUTUBE_NOT_CONFIGURED", "YouTube Data API 연결이 필요합니다.");
   const response = await fetch(`https://www.googleapis.com/youtube/v3/${resource}?${new URLSearchParams({ ...parameters, key })}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
@@ -52,7 +52,7 @@ async function trackedChannels(): Promise<TrackedChannel[]> {
   return [...new Map(values.map((item) => [item.channelId, item])).values()];
 }
 
-async function channelVideos(channel: TrackedChannel) {
+export async function channelVideos(channel: Pick<TrackedChannel, "channelId">) {
   const details = (await youtube("channels", { part: "contentDetails", id: channel.channelId }))[0];
   const playlistId = details?.contentDetails?.relatedPlaylists?.uploads;
   if (!playlistId) return [];
