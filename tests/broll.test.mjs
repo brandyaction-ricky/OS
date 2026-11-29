@@ -43,3 +43,35 @@ test("B-roll: clip rows reach the table only through the server; staff read it",
   assert.doesNotMatch(sql, /grant (insert|update|delete)/i);
   assert.doesNotMatch(sql, /drop table|alter table public\.os_broll_clips drop/i);
 });
+
+test("B-roll 기획표: phrases become seconds, clips become file + start, and what would not work goes back", async () => {
+  const { checkBroll, brollClipIds } = await import("../lib/broll-storyboard.ts");
+  // one word per second: 그때는 몰랐어요 축하하는 마음도 속 쓰린 마음도 둘 다 진짜였어요 그래서 오늘은
+  const words = "그때는 몰랐어요 축하하는 마음도 속 쓰린 마음도 둘 다 진짜였어요 그래서 오늘은 그 이야기를 해요".split(" ").map((w, i) => [i, i + 1, w]);
+  const clip = (file, start, end, place, excluded = false) => ({ file, start, end, place, excluded, reason: excluded ? "얼굴 정면" : "" });
+  const clips = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 10, 16, "물가")], ["bbbbbbbbbbbb-001", clip("b.mov", 0, 8, "카페")],
+    ["cccccccccccc-001", clip("c.mov", 2, 3, "길")], ["dddddddddddd-001", clip("d.mov", 0, 9, "물가", true)]]);
+  const good = { scenes: [{ at: "그때는", black: "1. 그때는 몰랐던 것" }, { at: "축하하는", clip: "aaaaaaaaaaaa-001", in: 0.5 }, { at: "둘 다", clip: "bbbbbbbbbbbb-001" }],
+    hand: [{ at: "진짜였어요", text: "둘 다 진짜였어요" }] };
+  const ok = checkBroll(good, { words, durationSeconds: 15, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.deepEqual(ok.story.scenes.map((s) => [s.from, s.to, s.clip ?? s.black, s.in ?? null]),
+    [[0, 2, "1. 그때는 몰랐던 것", null], [2, 7, "a.mov", 10.5], [7, 15, "b.mov", 0]]);
+  assert.deepEqual(ok.story.hand, [{ from: 9, to: 13, at: "진짜였어요", text: "둘 다 진짜였어요" }]);
+  assert.deepEqual(brollClipIds(good), ["aaaaaaaaaaaa-001", "bbbbbbbbbbbb-001"]);
+
+  const bad = { scenes: [{ at: "그때는", clip: "dddddddddddd-001" }, { at: "축하하는", clip: "cccccccccccc-001" }, { at: "둘 다", clip: "zzzzzzzzzzzz-001" }, { at: "그래서", clip: "dddddddddddd-001" }],
+    hand: [{ at: "몰랐어요", text: "이 손글씨 문장은 스물두 글자를 훌쩍 넘어 버려요" }] };
+  const no = checkBroll(bad, { words, durationSeconds: 15, clips });
+  assert.equal(no.story, null);
+  const text = no.issues.join("\n");
+  assert.match(text, /\[장면 1\] dddddddddddd-001는 빼 둔 클립이에요\(얼굴 정면\)/);
+  assert.match(text, /\[장면 2\] cccccccccccc-001는 1초라 5초 장면을 못 채워요/);
+  assert.match(text, /\[장면 3\] 창고에 없는 클립: zzzzzzzzzzzz-001/);
+  assert.match(text, /\[장면 4\] dddddddddddd-001는 1번 장면에서 이미 썼어요/);
+  assert.match(text, /\[손글씨 1\] 손글씨 문장은 1~22자로/);
+
+  const places = { scenes: [{ at: "그때는", clip: "aaaaaaaaaaaa-001" }, { at: "축하하는", clip: "eeeeeeeeeeee-001" }, { at: "둘 다", clip: "ffffffffffff-001" }] };
+  const same = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 0, 9, "물가")], ["eeeeeeeeeeee-001", clip("e.mov", 0, 9, "물가")], ["ffffffffffff-001", clip("f.mov", 0, 9, "물가")]]);
+  assert.match(checkBroll(places, { words, durationSeconds: 15, clips: same }).issues.join("\n"), /같은 장소\(물가\)가 세 번 이어져요/);
+});

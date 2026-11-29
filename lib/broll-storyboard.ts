@@ -1,0 +1,88 @@
+// B-roll 기획표 (「B-roll 에세이형 정본」 §2): the staff AI gives every scene as the phrase it starts on and one warehouse clip (or a black
+// card with a line), plus the big handwritten lines by the phrase they appear on. The OS finds each phrase in the words, gives the
+// renderer seconds and the clip's file and start, and sends back what would not work: a clip the warehouse does not have or keeps off
+// screen, the same clip twice, the same place three times in a row, a clip shorter than its scene. How often and what to say is the
+// canon's; the numbers here are only the ones the renderer needs.
+import { myinCueFinder, myinNorm } from "./myin-storyboard.ts";
+
+type Words = [number, number, string][];
+export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string }
+export interface BrollStory {
+  renderer: "broll"; duration: number;
+  scenes: ({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string } | { from: number; to: number; at: string; black: string })[];
+  hand: { from: number; to: number; at: string; text: string }[];
+  subtitles: [number, number, string][];
+}
+
+export const BROLL_SCENE = { min: 1.5, max: 12 };   // seconds on screen (정본: 3~8; these only stop flicker and a stuck picture)
+export const BROLL_HAND = { max: 22, seconds: 4, min: 1.8 };
+export const BROLL_CARD_MAX = 40;
+const round = (n: number) => Math.round(n * 100) / 100;
+
+function wordIndex(words: Words) {
+  const offsets: number[] = [];
+  let length = 0;
+  for (const [, , word] of words) { offsets.push(length); length += myinNorm(word).length; }
+  return { length, at: (char: number) => { let lo = 0, hi = offsets.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (offsets[mid] <= char) lo = mid; else hi = mid - 1; } return lo; } };
+}
+
+/** The B-roll storyboard as the renderer takes it, or the problems for the staff AI (subtitles are added from stage 1's at the claim). */
+export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo> }) {
+  const issues: string[] = [], fuzzy: string[] = [];
+  const board = (value ?? {}) as { scenes?: unknown; hand?: unknown };
+  const scenes = Array.isArray(board.scenes) ? board.scenes as Record<string, unknown>[] : [];
+  const hands = Array.isArray(board.hand) ? board.hand as Record<string, unknown>[] : [];
+  if (scenes.length < 2) return { issues: ["scenes가 비었거나 하나뿐이에요."], story: null, fuzzy };
+  const find = myinCueFinder(input.words), idx = wordIndex(input.words);
+  const second = (phrase: string, pos: number, limit: number, where: string) => {
+    const hit = find(phrase, pos, limit);
+    if (!hit) { issues.push(`${where} 문구 못 찾음: ${phrase}`); return null; }
+    if (hit.fuzzy) fuzzy.push(`${where} ${phrase}`);
+    return { char: hit.at, at: input.words[idx.at(hit.at)][0] };
+  };
+  let pos = 0;
+  const starts = scenes.map((sc, n) => { const s = second(String(sc.at ?? ""), pos, 2500, `[장면 ${n + 1}]`); if (s) pos = s.char + 1; return s; });
+  const seen = new Map<string, number>();
+  const out: BrollStory["scenes"] = scenes.map((sc, n) => {
+    const where = `[장면 ${n + 1}]`, at = String(sc.at ?? "");
+    const from = n === 0 ? 0 : starts[n]?.at ?? 0, to = starts.slice(n + 1).find(Boolean)?.at ?? input.durationSeconds;
+    if (starts[n] && n < scenes.length - 1 && to - from < BROLL_SCENE.min) issues.push(`${where} ${round(to - from)}초뿐이에요 — 앞뒤 장면과 합치거나 시작 문구를 바꿔요.`);
+    if (starts[n] && to - from > BROLL_SCENE.max) issues.push(`${where} ${round(to - from)}초 동안 한 클립이 머물러요 — 두 장면으로 나눠요.`);
+    if (typeof sc.black === "string") {
+      const text = sc.black.trim();
+      if (!text || text.length > BROLL_CARD_MAX) issues.push(`${where} 검은 화면 문장은 1~${BROLL_CARD_MAX}자로 써요.`);
+      return { from: round(from), to: round(to), at, black: text };
+    }
+    const id = String(sc.clip ?? ""), clip = input.clips.get(id), offset = Math.max(0, Number(sc.in ?? 0) || 0);
+    if (!clip) { issues.push(`${where} 창고에 없는 클립: ${id || "(비어 있음)"} — broll_search로 찾은 id를 써요.`); return { from: round(from), to: round(to), at, id, clip: "", in: 0, place: "" }; }
+    if (clip.excluded) issues.push(`${where} ${id}는 빼 둔 클립이에요(${clip.reason || "사람이 빼 둠"}).`);
+    if (seen.has(id)) issues.push(`${where} ${id}는 ${seen.get(id)}번 장면에서 이미 썼어요 — 한 영상에서 같은 클립은 한 번만.`);
+    seen.set(id, n + 1);
+    if (clip.end - clip.start - offset < to - from - 0.05) issues.push(`${where} ${id}는 ${round(clip.end - clip.start - offset)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
+    return { from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place };
+  });
+  for (let n = 2; n < out.length; n++) {
+    const p = [out[n - 2], out[n - 1], out[n]].map((s) => "place" in s ? s.place : "");
+    if (p[0] && p[0] === p[1] && p[1] === p[2]) issues.push(`[장면 ${n - 1}~${n + 1}] 같은 장소(${p[0]})가 세 번 이어져요 — 가운데를 다른 장소 클립으로 바꿔요.`);
+  }
+  const hand: BrollStory["hand"] = [];
+  hands.forEach((h, k) => {
+    const where = `[손글씨 ${k + 1}]`, text = String(h.text ?? "").trim(), at = String(h.at ?? "");
+    if (!text || text.length > BROLL_HAND.max) issues.push(`${where} 손글씨 문장은 1~${BROLL_HAND.max}자로 써요(지금 ${text.length}자).`);
+    const s = second(at, 0, 1e9, where);
+    if (!s) return;
+    const scene = out.find((sc) => sc.from <= s.at + 0.01 && s.at < sc.to);
+    if (!scene || "black" in scene) { issues.push(`${where} 「${at}」는 검은 화면 장면이라 손글씨를 얹지 않아요.`); return; }
+    const to = Math.min(scene.to, s.at + BROLL_HAND.seconds);
+    if (to - s.at < BROLL_HAND.min) { issues.push(`${where} 장면이 바뀌기 ${round(to - s.at)}초 전이라 읽을 틈이 없어요 — 장면 앞쪽 문구로 옮겨요.`); return; }
+    hand.push({ from: round(s.at), to: round(to), at, text });
+  });
+  if (issues.length) return { issues: issues.slice(0, 40), story: null, fuzzy };
+  return { issues, fuzzy, story: { renderer: "broll", duration: round(input.durationSeconds), scenes: out, hand, subtitles: [] } as BrollStory };
+}
+
+/** Clip ids a B-roll storyboard names, to read their rows before the check. */
+export const brollClipIds = (value: unknown) => {
+  const scenes = (value as { scenes?: unknown })?.scenes;
+  return Array.isArray(scenes) ? [...new Set(scenes.map((s) => String((s as { clip?: unknown })?.clip ?? "")).filter(Boolean))] : [];
+};
