@@ -1,0 +1,128 @@
+// B-roll 클립 창고 (대표 2026-11-29, 「B-roll 에세이형 정본」 §2): the computer that keeps the owner's videos sends clip rows with their
+// three-frame strips (tools/broll/import.py); Claude Haiku tags each strip (place · action · time · mood · who is seen) and marks what the
+// canon keeps off screen (a face from the front, another person's face, a sign, a plate, a readable screen) as 빼 둠. The B-roll 기획표
+// finds clips by these tags; a clip used in one of the last three videos comes after the others.
+import { z } from "zod";
+import { CLAUDE_FAST_MODEL } from "@/lib/config";
+import { ApiError } from "@/lib/http";
+import { generateContentText } from "@/lib/server/content-model";
+import { createServiceSupabase } from "@/lib/supabase/server";
+import { BROLL_PEOPLE, brollExcludeReason, brollTagText, type BrollRow, type BrollTags } from "@/lib/broll";
+
+const BUCKET = "os-content-media";
+const TAG_BATCH = 8;       // strips per Claude call
+const TAG_CALLS = 3;       // calls at once per request
+export const BROLL_TAG_MODEL = CLAUDE_FAST_MODEL;
+
+export const brollClipSchema = z.object({
+  id: z.string().regex(/^[0-9a-f]{12}-\d{3}$/), source: z.string().regex(/^[0-9a-f]{12}$/), file: z.string().min(1).max(500),
+  start: z.number().min(0), end: z.number().positive(), w: z.number().int().positive(), h: z.number().int().positive(),
+  fps: z.number().nonnegative().optional(), bitrate: z.number().int().nonnegative().optional(), brightness: z.number().min(0).max(1).optional(),
+  thumb: z.string().max(200_000), // base64 jpeg strip (960×180)
+}).strict().refine((c) => c.end > c.start, "end must be after start");
+export type BrollClipInput = z.infer<typeof brollClipSchema>;
+
+const tagSchema = {
+  type: "object", additionalProperties: false, required: ["clips"],
+  properties: { clips: { type: "array", items: { type: "object", additionalProperties: false,
+    required: ["id", "summary", "place", "action", "time", "mood", "people", "otherFaces", "sign", "plate", "screen", "shaky"],
+    properties: {
+      id: { type: "string" }, summary: { type: "string" }, place: { type: "string" }, action: { type: "string" }, time: { type: "string" },
+      mood: { type: "string" }, people: { type: "string", enum: [...BROLL_PEOPLE] }, otherFaces: { type: "boolean" }, sign: { type: "boolean" },
+      plate: { type: "boolean" }, screen: { type: "boolean" }, shaky: { type: "boolean" },
+    } } } },
+};
+const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.length}개입니다. 그림마다 한 클립의 앞 · 가운데 · 끝 세 장면을 가로로 이어 붙였어요(세로 영상은 칸 가운데).
+그림은 아래 id 순서대로예요: ${ids.join(", ")}
+클립마다 아래를 짧은 한국어로 적어 주세요. 보이는 것만 적고 추측하지 않아요.
+- summary: 장면 한 줄(40자 이내, 예: 「밤 물가 난간을 따라 걷는 뒷모습」)
+- place: 장소 한두 단어(예: 카페, 차 안, 길, 지하 주차장, 물가, 전시장, 잔디밭, 사무실, 집, 하늘)
+- action: 하는 일 한두 단어(예: 걷기, 운전, 앉아 있음, 키보드 치기, 풍경만)
+- time: 낮 · 저녁 · 밤 · 실내 중 하나
+- mood: 분위기 한 단어(예: 차분함, 쓸쓸함, 활기, 따뜻함, 긴장)
+- people: 사람이 어떻게 보이는지(없음 · 뒷모습 · 손·몸 일부 · 옆모습 · 얼굴 정면). 세 장면 중 한 번이라도 얼굴이 정면으로 알아볼 만큼 보이면 「얼굴 정면」.
+- otherFaces: 알아볼 수 있는 다른 사람 얼굴이 보이면 true
+- sign: 상호 · 간판 글자가 읽히면 true
+- plate: 자동차 번호판이 읽히면 true
+- screen: 휴대폰 · 모니터의 글자(메시지, 이름, 개인 정보)가 읽히면 true
+- shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true`;
+
+/** Rows and strips from the warehouse computer; a clip already in the table keeps its tags. */
+export async function addBrollClips(clips: BrollClipInput[]) {
+  if (!clips.length) return { added: 0 };
+  const service = createServiceSupabase();
+  const { data: known, error: knownError } = await service.from("os_broll_clips").select("id").in("id", clips.map((c) => c.id));
+  if (knownError) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
+  const fresh = clips.filter((c) => !(known ?? []).some((k) => k.id === c.id));
+  for (const c of fresh) {
+    const { error } = await service.storage.from(BUCKET).upload(`broll/${c.id}.jpg`, Buffer.from(c.thumb, "base64"), { contentType: "image/jpeg", upsert: true });
+    if (error) throw new ApiError(500, "BROLL_THUMB_UPLOAD_FAILED", "클립 미리보기를 올리지 못했습니다.");
+  }
+  if (fresh.length) {
+    const { error } = await service.from("os_broll_clips").insert(fresh.map((c) => ({ id: c.id, source: c.source, file: c.file, start_s: c.start, end_s: c.end,
+      width: c.w, height: c.h, fps: c.fps ?? null, bitrate: c.bitrate ?? null, brightness: c.brightness ?? null, thumb_path: `broll/${c.id}.jpg` })));
+    if (error) throw new ApiError(500, "BROLL_INSERT_FAILED", "클립을 창고에 넣지 못했습니다.");
+  }
+  return { added: fresh.length };
+}
+
+/** Tags up to TAG_BATCH × TAG_CALLS untagged clips; the warehouse computer calls again while `left` > 0. */
+export async function tagBrollClips() {
+  const service = createServiceSupabase();
+  const { data: rows, error } = await service.from("os_broll_clips").select("id,thumb_path").is("tagged_at", null).order("created_at").limit(TAG_BATCH * TAG_CALLS);
+  if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
+  const batches = Array.from({ length: Math.ceil((rows ?? []).length / TAG_BATCH) }, (_, i) => (rows ?? []).slice(i * TAG_BATCH, (i + 1) * TAG_BATCH));
+  const done = await Promise.all(batches.map(async (batch) => {
+    const images = await Promise.all(batch.map(async (r) => {
+      const { data, error: e } = await service.storage.from(BUCKET).download(r.thumb_path);
+      if (e || !data) throw new ApiError(500, "BROLL_THUMB_MISSING", "클립 미리보기를 찾지 못했습니다.");
+      return `data:image/jpeg;base64,${Buffer.from(await data.arrayBuffer()).toString("base64")}`;
+    }));
+    const text = await generateContentText({ prompt: tagPrompt(batch.map((r) => r.id)), model: BROLL_TAG_MODEL, jsonSchema: tagSchema, maxTokens: 300 * batch.length + 200, images, timeoutMs: 90_000 });
+    const answer = JSON.parse(text) as { clips: (BrollTags & { id: string })[] };
+    const at = new Date().toISOString();
+    let n = 0;
+    for (const r of batch) {
+      const t = answer.clips.find((c) => c.id === r.id);
+      if (!t) continue;
+      const { id: _id, ...tags } = t;
+      const reason = brollExcludeReason(tags);
+      const { error: e } = await service.from("os_broll_clips").update({ tags, tag_text: brollTagText(tags), excluded: Boolean(reason), exclude_reason: reason, tagged_at: at, updated_at: at }).eq("id", r.id);
+      if (!e) n++;
+    }
+    return n;
+  }));
+  const { count } = await service.from("os_broll_clips").select("id", { count: "exact", head: true }).is("tagged_at", null);
+  return { tagged: done.reduce((a, b) => a + b, 0), left: count ?? 0 };
+}
+
+/** Usable clips (tagged, not 빼 둠) as the ranking reads them. ponytail: one scan of the table; a trigram index when it passes ~20,000 clips. */
+export async function usableBrollRows(client = createServiceSupabase()) {
+  const { data, error } = await client.from("os_broll_clips").select("id,tag_text,used,width,height,start_s,end_s").eq("excluded", false).not("tagged_at", "is", null).limit(20_000);
+  if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
+  return (data ?? []) as BrollRow[];
+}
+
+/** The warehouse screen: newest first, with signed strips; `excluded` shows the 빼 둔 clips. */
+export async function listBrollClips(client: ReturnType<typeof createServiceSupabase>, opts: { q?: string; excluded?: boolean; page?: number }) {
+  const size = 48, page = Math.max(0, opts.page ?? 0);
+  let query = client.from("os_broll_clips").select("id,file,start_s,end_s,width,height,tag_text,excluded,exclude_reason,thumb_path,tagged_at", { count: "exact" })
+    .eq("excluded", Boolean(opts.excluded)).order("created_at", { ascending: false }).range(page * size, page * size + size - 1);
+  for (const w of (opts.q ?? "").split(/\s+/).filter(Boolean).slice(0, 5)) query = query.ilike("tag_text", `%${w.replace(/[%_]/g, "")}%`);
+  const { data, error, count } = await query;
+  if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
+  const service = createServiceSupabase();
+  const paths = (data ?? []).map((r) => r.thumb_path as string);
+  const { data: signed } = paths.length ? await service.storage.from(BUCKET).createSignedUrls(paths, 3600) : { data: [] };
+  return { total: count ?? 0, page, size, clips: (data ?? []).map((r, i) => ({ id: r.id, file: r.file, start: Number(r.start_s), end: Number(r.end_s), portrait: r.height > r.width,
+    scene: r.tag_text, excluded: r.excluded, reason: r.exclude_reason, tagged: Boolean(r.tagged_at), thumb: signed?.[i]?.signedUrl ?? null })) };
+}
+
+/** 빼 두기 / 다시 쓰기 from the warehouse screen (a person's call overrides the AI's). */
+export async function setBrollExcluded(id: string, excluded: boolean, who: string) {
+  const { data, error } = await createServiceSupabase().from("os_broll_clips")
+    .update({ excluded, exclude_reason: excluded ? `${who} 빼 둠` : "", updated_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
+  if (error) throw new ApiError(500, "BROLL_UPDATE_FAILED", "클립을 바꾸지 못했습니다.");
+  if (!data) throw new ApiError(404, "BROLL_CLIP_NOT_FOUND", "그 클립이 창고에 없습니다.");
+  return { id, excluded };
+}
