@@ -453,14 +453,18 @@ const ctaWordingIssues = (story: MyinStoryboard) => story.cta.flatMap((cta, k) =
  * 쇼릴 · 구독 자리 (로건 2026-11-24 재요청 · 대표 OK, 91편 시청 지속률): the deck reel is a 「오늘 볼 ①②③」 map early in the body —
  * reel.after between 1:00 and 3:00 of the voice (no fitting spot = no reel), 3–4 s, at most 3 cards — and the one subscribe request stays
  * apart, 60 s into the body and past 35% of the voice. New storyboards only (the AI's), so an older one lent to an edited script still renders.
- * A 풀링형 video (기획안 영상 형식, 풀링형 정본 §2) asks for nothing out loud: no subscribe line at all.
+ * A 풀링형 video (기획안 영상 형식, 풀링형 정본 §2) asks for nothing out loud: no subscribe line at all. Its 관점형 갈래 (the default, 정본 v0.9)
+ * has no reel and no 잠깐 멈춤 either: a scene hold of 3 s or more is that pause (강의형 3.5 s); a short hold after a diagram stays.
  */
-export function reelCtaIssues(story: MyinStoryboard, words: [number, number, string][], pulling = false) {
+export function reelCtaIssues(story: MyinStoryboard, words: [number, number, string][], pulling: "view" | "lecture" | boolean | null = false) {
   if (!words.length) return [];
   const issues = pulling
     ? story.cta.length ? [`[구독] 풀링형 영상은 말로 구독을 권하지 않아요 — cta를 빈 목록 []으로 둬요`] : []
     : !story.cta.length ? ["[구독] 구독 대사 cta 1개가 필요해요(after, line, clicks, head)"]
     : story.cta.length > 1 ? [`[구독] 구독 요청은 영상당 한 곳이에요 — cta ${story.cta.length}개를 1개로 줄여요`] : [];
+  if (pulling === "view") return [...issues, ...(story.reel ? ["[쇼릴] 관점형 영상은 쇼릴이 없어요 — reel을 빼요"] : []),
+    ...story.scenes.flatMap((sc, n) => { const hold = (sc as { hold?: unknown }).hold;
+      return typeof hold === "number" && hold >= 3 ? [`[장면 ${n + 1}] 관점형 영상은 잠깐 멈춤이 없어요 — hold ${hold}초를 빼거나 3초 아래(도식 끝 짧은 멈춤)로 줄여요`] : []; })];
   const find = myinCueFinder(words);
   const ends: number[] = [];
   words.reduce((n, [, , word]) => { ends.push(n + myinNorm(word).length); return n + myinNorm(word).length; }, 0);

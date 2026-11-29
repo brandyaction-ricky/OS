@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { parseYoutubeRef, projectName, sameRef, topicKeywords } from "@/lib/youtube-process/project";
-import { draftMissing, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, type YpPlan, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { draftMissing, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypPullStyle, type YpPlan, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -172,7 +172,11 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">어떤 영상인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <div className="yp-seg2" role="radiogroup" aria-label="영상 형식">{([["keypulling", "키풀링형"], ["pulling", "풀링형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypFormat(form) === value} className={ypFormat(form) === value ? "yp-on" : ""} disabled={!can("format")} onClick={() => edit({ format: value }, true)}>{label}</button>)}</div>
-            <p className="yp-hint">{ypFormat(form) === "pulling" ? "원리 하나를 쉽게 풀어 주는 영상이에요. 말로 구독·진단을 권하지 않아요." : "진단으로 이어지는 설명 영상이에요. 구독 요청 한 곳과 진단 안내가 들어가요."}</p></div> : null}
+            {ypFormat(form) === "pulling" ? <div className="yp-seg2" role="radiogroup" aria-label="풀링형 갈래">{([["view", "관점형"], ["lecture", "강의형"]] as const).map(([value, label]) =>
+              <button key={value} type="button" role="radio" aria-checked={ypPullStyle(form) === value} className={ypPullStyle(form) === value ? "yp-on" : ""} disabled={!can("pullStyle")} onClick={() => edit({ pullStyle: value }, true)}>{label}</button>)}</div> : null}
+            <p className="yp-hint">{ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
+              : ypPullStyle(form) === "lecture" ? "1~4편처럼 가상 인물 장면과 원리 쪼개기로 설명해요. 잠깐 멈춤 · 쇼릴이 들어가고, 말로 구독·진단을 권하지 않아요."
+              : "진단으로 이어지는 설명 영상이에요. 구독 요청 한 곳과 진단 안내가 들어가요."}</p></div> : null}
           <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>오프닝 (첫 30초)</b><span className="yp-gq">처음 30초에 뭘 보여 주나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <textarea className="yp-in" rows={3} aria-label="오프닝" value={form.opening} readOnly={!can("opening")} placeholder="예) 회의에서 내 의견이 무시당했을 때, 그릇 큰 사람은 이렇게 반응한다" onChange={event => edit({ opening: event.target.value })} />
             <p className="yp-hint">제목 · 썸네일에서 한 약속을 바로 보여 줄 장면</p></div>

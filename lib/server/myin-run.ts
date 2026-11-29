@@ -27,7 +27,7 @@ import { drawImageBytes } from "./card-draw";
 import { digestVoiceValue, voiceRunId, YOUTUBE_VOICE_BUCKET, YOUTUBE_VOICE_TIMING_BUCKET } from "./youtube-voice-run";
 import { readVoiceDictionary, reportVoiceDictionary } from "./youtube-voice-dictionary";
 import { dictionaryFiles, type VoiceDictionaryFiles } from "@/lib/youtube-process/voice-dictionary";
-import { STAGE_RECORD, ypFormat } from "@/lib/youtube-process/stages";
+import { STAGE_RECORD, ypPullStyle, type YpPlan } from "@/lib/youtube-process/stages";
 
 // 마이인 v13 (owner decision 2026-10-19: the default format; design https://claude.ai/artifact/NCJ5qjYNeBYgfwjCnm1JgQ).
 // One run per approved script. Stage 1: the render PC picks each paragraph's breath commas with Logan's model (breath_pending, 로건
@@ -558,14 +558,14 @@ const longformRun = (run: Pick<MyinRun, "layout" | "renderer" | "recycle">) => !
 async function runTempo(service: Service, run: MyinRun, createdAt: string, pulling?: boolean) {
   if (run.voiceTempo) return run.voiceTempo;
   if (!longformRun(run) || createdAt < PULLING_D_SINCE) return "1";
-  return (pulling ?? await pullingProject(run.sourceId, service).catch(() => false)) ? LONGFORM_TEMPO : "1";
+  return (pulling ?? await pullingProject(run.sourceId, service).catch(() => null)) ? LONGFORM_TEMPO : "1";
 }
 async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout">, tempo: string, before?: string) {
   let query = service.from("os_records").select("id, metadata, created_at").eq("parent_id", sourceId).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .is("archived_at", null);
   if (before) query = query.lt("created_at", before);
   const { data } = await query.order("created_at", { ascending: false }).limit(10);
-  const pulling = await pullingProject(sourceId, service).catch(() => false);
+  const pulling = Boolean(await pullingProject(sourceId, service).catch(() => null));
   const same = ((data ?? []) as { id: string; metadata: MyinRun; created_at: string }[]).filter(({ metadata: m }) => m.voiceOn && m.words && m.voiceModel === like.voiceModel
     && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null));
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
@@ -884,12 +884,13 @@ async function voiceHere(actor: { ownerId: string }, choice: "pc" | "local" | un
 }
 
 /** A render PC takes every voice no member's computer was given (`owner` absent); a member's computer (`owner`) takes only its own. */
-/** 기획안 영상 형식 of the project a 롱폼 run belongs to: a 풀링형 video gets no subscribe line in its 기획표 and is voiced faster (낭독 D). */
+/** 기획안 영상 형식 of the project a 롱폼 run belongs to: a 풀링형 video gets no subscribe line in its 기획표 and is voiced faster (낭독 D);
+ *  its 갈래 (관점형 · 강의형, 풀링형 정본 v0.9) decides the 쇼릴 and 잠깐 멈춤. null = 키풀링형. */
 export async function pullingProject(sourceId: string, service: Service = createServiceSupabase()) {
   const plan = STAGE_RECORD.plan;
   const { data } = await service.from("os_records").select("metadata").eq("parent_id", sourceId).eq("record_type", plan.recordType)
     .eq(`metadata->>${plan.key}`, plan.value).is("archived_at", null).order("created_at", { ascending: false }).limit(1);
-  return ypFormat((data?.[0]?.metadata as { yp?: { format?: "keypulling" | "pulling" } } | undefined)?.yp) === "pulling";
+  return ypPullStyle((data?.[0]?.metadata as { yp?: Pick<YpPlan, "format" | "pullStyle"> } | undefined)?.yp);
 }
 
 export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string) {
