@@ -20,7 +20,7 @@ const uuid = (parts: unknown[]) => { const hex = createHash("sha256").update(JSO
 export const ytDailyId = (channelId: string, videoId: string, day: string) => uuid(["yt-analytics-day", channelId, videoId, day]);
 export const ytSnapshotId = (videoId: string, snapshot: Snapshot, metric: string) => uuid(["yt-analytics-snapshot", videoId, snapshot, metric]);
 
-async function google<T>(url: string, token: string): Promise<T> {
+export async function google<T>(url: string, token: string): Promise<T> {
   const response = await fetch(url, { headers: { authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
   const body = await response.json().catch(() => ({})) as T & { error?: { message?: string } };
   if (!response.ok) throw new ApiError(response.status === 403 ? 409 : 502, response.status === 403 ? "YOUTUBE_ANALYTICS_SCOPE_REQUIRED" : "YOUTUBE_ANALYTICS_FAILED",

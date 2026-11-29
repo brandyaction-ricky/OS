@@ -21,6 +21,23 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const organizationId = z.string().uuid();
+const dateValue = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-]\d{2}:?\d{2})?)?$/, "날짜는 2026-11-28 또는 2026-11-28T09:00:00+09:00 형식입니다.");
+const listFilters = z.object({
+  brand: z.string().trim().min(1).max(80).optional(),
+  dataSource: z.string().trim().min(1).max(80).optional(),
+  metricMode: z.string().trim().min(1).max(80).optional(),
+  channelId: z.string().trim().min(1).max(80).optional(),
+  from: dateValue.optional(),
+  to: dateValue.optional(),
+  dateField: z.enum(["created_at", "updated_at", "starts_at", "day"]).default("created_at"),
+  sort: z.enum(["updated_at", "created_at", "starts_at"]).default("updated_at"),
+  order: z.enum(["desc", "asc"]).default("desc"),
+});
+// A bare date means a whole KST day for timestamp columns; metadata.day is already a plain date.
+function dayBound(value: string, field: string, side: "from" | "to") {
+  if (field === "day" || value.length > 10) return value;
+  return side === "from" ? `${value}T00:00:00+09:00` : `${value}T23:59:59.999+09:00`;
+}
 const protectedTypes = new Set<RecordType>(["access_rule", "development_comment", "development_notification", "notification"]);
 const columnMap = {
   recordType: "record_type", assigneeId: "assignee_id", parentId: "parent_id", dueDate: "due_date",
@@ -90,7 +107,16 @@ export async function GET(request: Request) {
     if ((type === "development_notification" || type === "notification")) throw new ApiError(403, "NOTIFICATION_API_REQUIRED", "개발 요청 알림은 사람 계정의 알림 화면에서 확인해 주세요.");
     const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? 100), 1), 200);
     const offset = Math.max(Number(url.searchParams.get("offset") ?? 0), 0);
-    let query = service.from("os_records").select("*", { count: "exact" }).is("archived_at", null).order("updated_at", { ascending: false }).range(offset, offset + limit - 1);
+    const parsed = listFilters.safeParse(Object.fromEntries(url.searchParams));
+    if (!parsed.success) throw new ApiError(400, "INVALID_RECORD_FILTER", "기록 조회 조건을 확인해 주세요.", parsed.error.flatten());
+    const filters = parsed.data;
+    let query = service.from("os_records").select("*", { count: "exact" }).is("archived_at", null).order(filters.sort, { ascending: filters.order === "asc", nullsFirst: false }).order("id", { ascending: filters.order === "asc" }).range(offset, offset + limit - 1);
+    if (filters.brand) query = query.eq("brand", filters.brand);
+    for (const [param, key] of [["dataSource", "dataSource"], ["metricMode", "metricMode"], ["channelId", "channelId"]] as const)
+      if (filters[param]) query = query.eq(`metadata->>${key}`, filters[param]!);
+    const dateColumn = filters.dateField === "day" ? "metadata->>day" : filters.dateField;
+    if (filters.from) query = query.gte(dateColumn, dayBound(filters.from, filters.dateField, "from"));
+    if (filters.to) query = query.lte(dateColumn, dayBound(filters.to, filters.dateField, "to"));
     query = query.or(`metadata->>space.is.null,metadata->>space.neq.personal,owner_id.eq.${actor.ownerId}`);
     query = query.or(`metadata->>kind.is.null,metadata->>kind.neq.image_creative_v1,owner_id.eq.${actor.ownerId}`);
     query = query.or(`metadata->>kind.is.null,metadata->>kind.neq.youtube_staff_ai_v1,metadata->>task.is.null,metadata->>task.neq.image-creative,owner_id.eq.${actor.ownerId}`);

@@ -1186,6 +1186,18 @@
       "notes": "Owner-approved and applied to production 2026-11-28, read back (766 reference documents listed in 자료실, 839 canonical documents unchanged, history row). Additive: table os_document_library (document_id pk → os_documents on delete cascade, moved_by, moved_at, note ≤300; RLS read = os_workspace_page_read), admin-only os_set_document_library(uuid[],boolean,text) for canonical documents (≤1000 per call) with knowledge events. Moving back deletes the row."
     },
     {
+      "file": "20261129120000_channel_metric_record_type.sql",
+      "sha256": "ac7e5cb49ac3891f1d0269afb07fd52ccf7c6b89f997db05bfb9e59c49c0d1ad",
+      "purpose": "채널 하루 기록: record type channel_metric for one YouTube channel per day, kept apart from content_metric so the performance page never counts it.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": "2026-11-29",
+      "appliedEnvironments": [
+        "production"
+      ],
+      "notes": "Owner-approved and applied to production 2026-11-29, read back (constraint lists channel_metric and keeps content_feedback). Additive: the record type check constraint is re-created with the previous list plus channel_metric; no row changes."
+    },
+    {
       "file": "20261129150000_broll_clips.sql",
       "sha256": "cbf601ec74a86dea9129cf7de234017ad2fcfbb3b14ad2b5a0b35635387105cd",
       "purpose": "B-roll 클립 창고: one row per clip of the owner's own videos (source file, start, end, strip path, AI tags, 빼 둠, used-in); the videos stay on the computer that keeps them.",
