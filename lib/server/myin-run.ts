@@ -1923,12 +1923,13 @@ function photoSources(run: MyinRun, folders: Map<string, unknown>, scenes: Recor
   // The scene numbers (1-based, as the 점검 시트 and 장면 미리보기 name them) that show each file.
   const usedIn = (file: string) => scenes.flatMap((scene, i) => myinPhotoFolders(scene).has(file) ? [i + 1] : []);
   return [...folders.keys()].map((file) => ({ file, from: run.ours?.[file] ? "ours" as const : listed.has(file) ? "list" as const : "none" as const,
-    by: run.ours?.[file]?.name ?? null, credit: run.ours?.[file]?.credit?.source ?? null, scenes: usedIn(file) }));
+    by: run.ours?.[file]?.name ?? null, credit: run.ours?.[file]?.credit?.source ?? null, scenes: usedIn(file),
+    description: run.storyboard?.assets.find(asset => asset.file === file)?.prompt || run.storyboard?.assets.find(asset => asset.file === file)?.desc || "" }));
 }
 
 export async function myinPhotos(actor: RequestActor, runId: string) {
   const { record, run, folders, scenes, open } = await ourImageRun(actor, runId);
-  return { open, finished: record.stage === "final_ready", photos: photoSources(run, folders, scenes) };
+  return { open, finished: record.stage === "final_ready", aspect: run.layout ? "9:16" as const : "16:9" as const, photos: photoSources(run, folders, scenes) };
 }
 
 export async function myinOurImageUpload(actor: RequestActor, runId: string, file: string, type: string) {

@@ -32,8 +32,8 @@ export function shortformBriefProblem(brief:ShortformBrief,stage:"appeals"|"cuts
   if(!brief.goal)return "영상에서 유도할 행동을 입력해 주세요.";
   if(brief.purpose==="ad"&&!brief.product)return "광고할 상품·서비스를 입력해 주세요.";
   if(stage==="cuts"&&brief.purpose==="ad"&&!brief.appeal)return "구매 이유 후보를 검토하고 사용할 이유 하나를 선택해 주세요.";
-  if(stage!=="appeals"&&brief.purpose==="ad"&&(!brief.evidence||!brief.landingUrl))
-    return "광고 대본에 쓸 실제 근거와 연결할 페이지를 입력해 주세요.";
+  if(stage!=="appeals"&&brief.purpose==="ad"&&!brief.evidence)
+    return "광고 대본에 쓸 실제 근거를 입력해 주세요.";
   return null;
 }
 const line=z.string().trim().min(1).max(3000);

@@ -49,12 +49,14 @@ test("production mode and purpose are independent; invalid destinations and unkn
     assert.throws(()=>contract.parseShortformBrief({...brief,landingUrl}),code("SHORTFORM_LANDING_INVALID"));
   assert.throws(()=>contract.parseShortformBrief({...brief,approved:true}),code("SHORTFORM_BRIEF_INVALID"));
 });
-test("ad exploration allows missing proof; script needs selected appeal, proof and landing page",()=>{
+test("ad exploration allows missing proof; production needs appeal and proof but can defer the destination",()=>{
   const row=target();row.metadata.shortformBrief={...brief,appeal:"",evidence:"",landingUrl:""};
   assert.equal(api.shortformJobInput(row,"shorts-cut","appeals").stage,"appeals");
   assert.throws(()=>api.shortformJobInput(row,"shorts-cut",""),code("SHORTFORM_INPUT_REQUIRED"));
   row.metadata.shortformBrief.appeal="Hypothesis";
   assert.throws(()=>api.shortformJobInput(row,"shorts-cut",""),code("SHORTFORM_INPUT_REQUIRED"));
+  row.metadata.shortformBrief={...brief,landingUrl:""};
+  assert.equal(api.shortformJobInput(row,"shorts-cut","").stage,"cuts");
   row.metadata.shortformBrief={...brief,purpose:"organic",appeal:"",product:"",landingUrl:"",evidence:""};
   assert.equal(api.shortformJobInput(row,"shorts-cut","").stage,"cuts");
 });

@@ -49,20 +49,22 @@ export function AdDelivery({
   const [uploaded, setUploaded] = useState(false),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
-  const decision = adDisposition({ kind, value: entry });
+  const [destination, setDestination] = useState(release?.landingUrl || landing);
+  const landingReady = Boolean(campaignTrackingUrl(destination, campaign, medium));
+  const decision = adDisposition({ kind, value: entry, ...(destination.trim() ? {landingUrl:destination.trim()} : {}) });
   const lines = [
     body.trim().slice(0, 125),
     headline.trim().slice(0, 40),
     cta,
     ...aspects.map((a) => {
-      const url = campaignTrackingUrl(landing, campaign, medium, a);
+      const url = campaignTrackingUrl(destination, campaign, medium, a);
       return url ? a.replace("x", ":") + " · " + url : "";
     }),
   ]
     .filter(Boolean)
     .join("\n");
   async function submit() {
-    if (!decision || busy || (kind === "published" && !uploaded)) return;
+    if (!decision || busy || (kind === "published" && (!uploaded || !landingReady))) return;
     setBusy(true);
     setMessage("");
     try {
@@ -77,6 +79,9 @@ export function AdDelivery({
   return (
     <section className="panel panel-pad-lg ad-delivery">
       <h2>집행 패키지</h2>
+      {!release && <label>연결 페이지 · 집행 전에 확인<input type="url" className="field" value={destination} maxLength={2000} placeholder="https://"
+        onChange={e => {setDestination(e.target.value);setUploaded(false);}} /></label>}
+      {!landingReady && <p role="status">연결 페이지를 입력하면 크기별 추적 주소가 완성돼요. 광고를 만들 때는 비워 둘 수 있어요.</p>}
       <label>
         본문 · 헤드라인 · 행동 문구 · 크기별 추적 주소
         <textarea className="field" rows={5} readOnly value={lines} onFocus={(e) => e.currentTarget.select()} />
@@ -84,6 +89,7 @@ export function AdDelivery({
       <button
         type="button"
         className="secondary-button"
+        disabled={!landingReady}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(lines);
@@ -137,7 +143,7 @@ export function AdDelivery({
           <button
             type="button"
             className="primary-button"
-            disabled={!decision || (kind === "published" && !uploaded)}
+            disabled={!decision || (kind === "published" && (!uploaded || !landingReady))}
             onClick={() => void submit()}
           >
             집행 기록 저장

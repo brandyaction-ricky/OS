@@ -46,7 +46,6 @@ export function shortMissing(brief: YpShortBrief, scenes: YpShortScene[]) {
   if (!brief.goal.trim()) missing.push("보고 나서 할 행동을 써 주세요");
   if (brief.purpose === "ad") {
     if (!brief.product.trim()) missing.push("광고할 상품 · 서비스를 써 주세요");
-    if (!brief.landingUrl.trim()) missing.push("연결할 페이지 주소를 써 주세요");
     if (!brief.evidence.trim()) missing.push("광고에 쓸 실제 근거를 써 주세요");
     if (!brief.appeal.trim()) missing.push("구매 이유를 하나 골라 주세요");
   }
