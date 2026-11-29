@@ -7,7 +7,7 @@ usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes } in DIR.
   --preview: half size, fast encode (③ 미리보기).
   Writes out.qa.json { errors, issues, lines }. Exit 1 when a clip is missing or ffmpeg fails, 2 when the check finds problems (it still renders)."""
-import argparse, json, math, os, subprocess, sys, tempfile
+import argparse, json, math, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -52,7 +52,8 @@ def build_ass(story, theme, W, H):
         tag = "{\\fad(%d,%d)}" % (fade, fade) if fade else ""
         lines.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},{st},,0,0,0,,{tag}{ass_text(text)}")
     for sc in story["scenes"]:
-        if isinstance(sc.get("black"), str) and sc["black"].strip(): ev("Card", sc["from"], sc["to"], sc["black"], c["fade"])
+        if isinstance(sc.get("black"), str) and sc["black"].strip():   # 「2. 미래의 …」: the number on its own line, like the reference videos
+            ev("Card", sc["from"], sc["to"], re.sub(r"^\s*(\d+\.)\s*", "\\1\n", sc["black"].strip()), c["fade"])
     for x in story.get("hand", []): ev("Hand", x["from"], x["to"], x["text"], h["fade"])
     for a, b, text in story.get("subtitles", []): ev("Sub", a, b, text)
     return "\n".join(lines) + "\n"

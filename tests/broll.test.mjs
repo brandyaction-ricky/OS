@@ -12,6 +12,10 @@ test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () =>
   assert.equal(brollExcludeReason(tags({ otherFaces: true, plate: true })), "다른 사람 얼굴 · 번호판");
   assert.equal(brollExcludeReason(tags({ people: "옆모습" })), "", "a side view is fine (대표 2026-11-29)");
   assert.equal(brollExcludeReason(tags({ graphic: true })), "실사 아님(슬라이드 · 화면)", "slides and screen recordings are not B-roll (대표 2026-11-29)");
+  assert.equal(brollExcludeReason(tags(), { w: 848, h: 464 }), "화질 낮음", "a short side under 720 is too blurry (대표 2026-11-29)");
+  assert.equal(brollExcludeReason(tags(), { w: 720, h: 1280 }), "", "720p portrait is fine");
+  assert.equal(brollExcludeReason(tags({ place: "강연장", people: "옆모습" })), "강연장 사람 얼굴", "the audience of a talk stays out (대표 2026-11-29)");
+  assert.equal(brollExcludeReason(tags({ place: "강연장", people: "뒷모습" })), "", "a talk seen from behind is fine");
   assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 읽히는 화면 글자");
   // shaky is a tag the search can read, not a reason to keep it off screen
   assert.equal(brollExcludeReason(tags({ shaky: true })), "");
@@ -98,4 +102,15 @@ test("B-roll tagging: a batch cut off at the token limit is retried clip by clip
 test("B-roll storyboard saves: the ③ summary of a broll storyboard never reads a scene type (B-roll scenes have none)", () => {
   const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(src, /const drawn = storyboard\.renderer === "broll" \? \(\) => false/);
+});
+
+test("B-roll storyboard: black \"\" is a black screen with only the bottom subtitle; a card line still stops at 40 letters", async () => {
+  const { checkBroll } = await import("../lib/broll-storyboard.ts");
+  const words = [[0, 0.5, "그때는"], [0.5, 1, "몰랐어요"], [5, 5.5, "축하하는"], [5.5, 6, "마음도"], [10, 10.5, "둘"], [10.5, 11, "다"], [14, 14.5, "진짜였어요"]];
+  const clips = new Map([["aaaaaaaaaaaa-001", { file: "a.mov", start: 0, end: 9, place: "물가", excluded: false, reason: "" }], ["bbbbbbbbbbbb-001", { file: "b.mov", start: 0, end: 9, place: "카페", excluded: false, reason: "" }]]);
+  const ok = checkBroll({ scenes: [{ at: "그때는", clip: "aaaaaaaaaaaa-001" }, { at: "축하하는", black: "" }, { at: "둘 다", clip: "bbbbbbbbbbbb-001" }] }, { words, durationSeconds: 15, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.equal(ok.story.scenes[1].black, "");
+  const long = checkBroll({ scenes: [{ at: "그때는", clip: "aaaaaaaaaaaa-001" }, { at: "축하하는", black: "가".repeat(41) }, { at: "둘 다", clip: "bbbbbbbbbbbb-001" }] }, { words, durationSeconds: 15, clips });
+  assert.match(long.issues.join("\n"), /40자까지예요/);
 });

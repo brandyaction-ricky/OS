@@ -5,10 +5,14 @@ export interface BrollTags { summary: string; place: string; action: string; tim
   otherFaces: boolean; sign: boolean; plate: boolean; screen: boolean; shaky: boolean; graphic?: boolean }
 
 /** What the canon keeps off screen, as the 빼 둔 이유 the screen shows (empty = usable). A side view is fine (대표 2026-11-29); slides, screen
- * recordings and other non-camera pictures are not B-roll (대표 2026-11-29: 「슬라이드는 빼자」). */
-export function brollExcludeReason(t: BrollTags) {
+ * recordings and other non-camera pictures are not B-roll (대표 2026-11-29: 「슬라이드는 빼자」); nor are blurry low-resolution copies or the
+ * audience of a talk seen from the side or front (대표 2026-11-29: 「화질이 너무 떨어지는 건 안쓰는게 좋겠어」, 「강연장에서 앞모습 나오는 건 빼고」). */
+export const BROLL_MIN_SIDE = 720;
+const TALK_VENUE = /강연|발표|강의|세미나|행사|공연/;
+export function brollExcludeReason(t: BrollTags, size?: { w: number; h: number }) {
   return [t.people === "얼굴 정면" && "얼굴 정면", t.otherFaces && "다른 사람 얼굴", t.sign && "간판 · 상호", t.plate && "번호판", t.screen && "읽히는 화면 글자",
-    t.graphic && "실사 아님(슬라이드 · 화면)"]
+    t.graphic && "실사 아님(슬라이드 · 화면)", size && Math.min(size.w, size.h) < BROLL_MIN_SIDE && "화질 낮음",
+    TALK_VENUE.test(t.place) && (t.people === "옆모습" || t.people === "얼굴 정면") && "강연장 사람 얼굴"]
     .filter(Boolean).join(" · ");
 }
 /** The one line the search reads: the AI's sentence, then the tags. */
