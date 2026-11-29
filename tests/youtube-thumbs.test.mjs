@@ -201,3 +201,8 @@ test("콜라주형 틀 (썸네일 정본 2026-11-28): collage, noise, fade, silh
   assert.equal(png.toString("ascii", 1, 4), "PNG");
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 720]);
 });
+
+test("콜라주형 다듬기: the photo tab says the lower and lower-left part is the copy's dark zone, so the subject goes up or right", () => {
+  const editor = readFileSync(new URL("../components/youtube-thumb-editor.tsx", import.meta.url), "utf8");
+  assert.match(editor, /\{collage \? " 콜라주형은 아래쪽과 왼쪽 아래가 글자 자리라 어둡게 덮여요\. 사진 속 사람 · 물건은 위나 오른쪽으로 옮겨 주세요\." : ""\}/);
+});
