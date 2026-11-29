@@ -137,16 +137,17 @@ test("풀링형 scripts may have up to 10 sections (풀링형 정본 §2); 키�
 
 test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the 원고 job reads the 풀링형 정본 with it", async () => {
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  assert.match(read("lib/server/youtube-process-stages.ts"), /format: z\.enum\(\["keypulling", "pulling"\]\)/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /format: z\.enum\(\["keypulling", "pulling", "broll"\]\)/);
   assert.match(read("lib/youtube-process/stages.ts"), /titles: "draft\.tt", format: "draft\.format"/);
   assert.match(read("components/youtube-process-draft.tsx"), /project\.yp\.topic\.type === "anim" \? <div className=\{`yp-field[\s\S]*?aria-label="영상 형식"/);
   const ai = read("lib/server/youtube-process-ai.ts");
-  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle \? "풀링형 · 관점형" : "원고형"/);
-  assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypFormat\(stages\.plan\.data\) === "pulling" \}\)/);
+  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : "원고형"/);
+  assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypNarrated\(stages\.plan\.data\) \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
-  assert.match(job, /\.ilike\("title", "풀링형 롱폼%"\)\.neq\("status", "archived"\)/, "found by title, so its doc id is not in the code");
+  assert.match(job, /broll \? \["B-roll 에세이형 롱폼", "B-roll 에세이형"\] : \["풀링형 롱폼", "풀링형"\]/, "found by title, so its doc id is not in the code");
+  assert.match(job, /\.ilike\("title", `\$\{prefix\}%`\)\.neq\("status", "archived"\)/);
   assert.match(job, /card\.trace \?\? await scriptCanonTrace\(supabase\)/, "keeps the versioned canon trace");
-  assert.match(job, /pulling \? `\\n\$\{await pullingCanonRef\(supabase\)\}/, "adds the pulling canon only for pulling videos");
+  assert.match(job, /pulling \? `\\n\$\{await formatCanonRef\(supabase, broll\)\}/, "adds the format canon only for 풀링형 · B-roll videos");
 });
 
 test("원고 작업 지시문 follows 원고 공정 정본 v2.9: one axis + one alternative, one independent review, no comment quota (대표 2026-11-24)", () => {
@@ -158,7 +159,7 @@ test("원고 작업 지시문 follows 원고 공정 정본 v2.9: one axis + one 
   assert.match(job, /댓글 원문이 없거나 적어도 원고를 씁니다/);
   assert.match(job, /「제가 만난 분」처럼 다른 관계로 바꿔 말하지 않습니다/);
   // 풀링형: the canon part the PD's 갈래 points at (no rule copied here), 관문 1 · 6 only, length in letters without spaces.
-  assert.match(job, /\[풀링형 정본\] \$\{part\}대로 원고를 써서/);
+  assert.match(job, /\[\$\{canon\}\] \$\{part\}대로 원고를 써서/);
   assert.match(job, /관문 6\(말투\)만 독립 검수 한 번으로 봅니다/);
   assert.match(job, /원고 구조 정본과 현재기준은 열지 않습니다/);
   assert.match(job, /\$\{pulling \? "" : `\n## 재료 — 쓸 것만 찾습니다/);
@@ -188,8 +189,8 @@ test("풀링형 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형
   const job = read("lib/server/youtube-script-job.ts");
   // the 강의형 material ban leaked into 관점형 (관점형 allows short real 1인칭 and real channel comments, 정본 §2-2)
   for (const gone of [/대표 라이브 발언 · 대표 실제 경험 · 고객 후기 금지/, /가상 인물 장면과 원리로 완결/]) assert.doesNotMatch(job, gone);
-  assert.match(job, /const part = lecture \? "§8\(강의형 — §8이 같다고 한 절 포함\)" : "§0~§7\(관점형\)";/);
-  assert.match(job, /const checklist = lecture \? "§8-3" : "§7";/);
+  assert.match(job, /const part = broll \? "§1\(대본\)" : lecture \? "§8\(강의형 — §8이 같다고 한 절 포함\)" : "§0~§7\(관점형\)";/);
+  assert.match(job, /const checklist = broll \? "§4" : lecture \? "§8-3" : "§7";/);
   const ai = read("lib/server/youtube-process-ai.ts");
   assert.doesNotMatch(ai, /대본 뼈대 · 잠깐 멈춤 · 원리 한 줄/, "잠깐 멈춤 is 강의형's, not every 풀링형");
   assert.match(ai, /\[풀링형 정본\] §8\(강의형\)[\s\S]*?\[풀링형 정본\] §0~§7\(관점형\)/);

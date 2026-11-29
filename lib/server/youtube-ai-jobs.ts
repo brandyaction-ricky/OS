@@ -50,6 +50,7 @@ import { readStages } from "./youtube-process-stages";
 import { assertScriptNotesInputs, saveScriptNotes, scriptNotesCard, scriptNotesInputKey } from "./youtube-script-notes";
 import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey, saveSceneNotes } from "./myin-scene-notes";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
+import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
 import { assertCardJobOpen, cardCanon, cardDesignSource, cardRequiredProcedures, cardFormatsSchema, cardInputKey, cardJobCard, cardJobSource, checkCardResult, saveCardDrafts, MYIN_CANON_TITLES, VOICE_CANON_TITLE, WEBTOON_CAST_TITLE } from "./youtube-process-card-job";
@@ -787,6 +788,10 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const scenes = myin.run.review?.decision === "revise" ? myin.run.review.scenes : undefined;
     const sceneNotes = scenes?.length ? { scenes, previous: myin.run.storyboard ? await storyboardJson(service(), myin.run)
       .then((storyboard) => ({ storyboard, assets: myin.run.storyboard!.assets })).catch(() => null) : null } : undefined;
+    // B-roll 에세이형: clips from the warehouse (broll_search); a scene note comes as the 수정 요청 line, like a web short.
+    if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
+      instructions: brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
+        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()) }) };
     if (myin.run.renderer === "web") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: webShortCard({ title: myin.title, headCopy: myin.headCopy, screenScript: myin.screenScript, script: webShortScript(myin.markdown), words: myin.words,
         durationSeconds: myin.run.words!.durationSeconds, ad: await adBrief(myin.run.sourceId), note: sceneNotes ? undefined : note, sceneNotes, leaseMinutes: minutes, docIds: await myinCardDocIds(WEB_SHORT_CARD_DOCS),
@@ -1125,7 +1130,9 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     // 롱폼에서 나온 숏폼: photos GPT asked for by search words are found now (OS search), then checked like any other.
     const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
-    const checked = await keepIssues(job, m, () => myin.run.renderer === "web"
+    const checked = await keepIssues(job, m, async () => myin.run.renderer === "broll"
+      ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds })
+      : myin.run.renderer === "web"
       ? recycledWebShort(checkWebShortResult(queried ? queried.result : input.result, { words: myin.words, script: webShortScript(myin.markdown), headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, ad: Boolean(ad) }),
         photos && [...photos, ...queried!.found.map((url) => ({ url }))], queried?.issues)
       : myin.run.layout === "short"
@@ -1133,6 +1140,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
       : checkMyinStoryboardResult(input.result, myin.words, catalogTypes, myin.speech, pulling));
     await saveMyinStoryboard(service(), myin.record, myin.run, { storyboard: checked.storyboard, assets: checked.assets, reasons: checked.reasons,
       fuzzy: checked.fuzzy, notes: checked.notes, reading: (checked as { reading?: string[] }).reading, model: input.model });
+    if (myin.run.renderer === "broll") await markBrollUsed(checked.storyboard, myin.record.id).catch(() => undefined);
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, scenes: (checked.storyboard.scenes as unknown[]).length, fuzzyCues: checked.fuzzy.length, next: myin.run.layout === "short" ? "로건, 유쓰가 숏폼 제작 화면에서 기획표를 확인합니다." : "로건, 유쓰가 ③ 영상 제작 화면에서 비유 포인트·구독 위치·한 장 정리를 확인합니다." };
   }

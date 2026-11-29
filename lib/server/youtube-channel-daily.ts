@@ -58,7 +58,8 @@ export async function syncChannelDaily(now = new Date()) {
   for (const channel of channels) {
     try {
       const connection = linked.find((item) => (item as { channel_id?: string }).channel_id === channel.channelId && youtubeAnalyticsConnected(item));
-      const videos: DailyVideo[] = (await channelVideos(channel)).map((video) => ({ id: video.id, title: video.title, publishedAt: video.publishedAt, views: video.views, durationSeconds: video.durationSeconds }));
+      // A channel with no upload yet has no uploads playlist to read (404): count it as no videos.
+      const videos: DailyVideo[] = (await channelVideos(channel).catch(() => [])).map((video) => ({ id: video.id, title: video.title, publishedAt: video.publishedAt, views: video.views, durationSeconds: video.durationSeconds }));
       const counted = await publicCounts(channel.channelId);
       const title = counted.title || channel.title;
       let days;

@@ -71,7 +71,7 @@ export function topicMissing(title: string, topic: Pick<YpTopic, "type" | "targe
   if (!lines.length) return "주제를 써 주세요";
   if (lines.length > YP_MAX_LINES) return `주제는 한 번에 ${YP_MAX_LINES}줄까지 보낼 수 있어요`;
   if (!topic.type) return "유형을 골라 주세요";
-  if (!topic.target.trim()) return "정밀 타겟을 써 주세요";
+  if (topic.type !== "card" && !topic.target.trim()) return "정밀 타겟을 써 주세요";
   return "";
 }
 

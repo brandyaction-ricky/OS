@@ -31,5 +31,5 @@ test("풀링형 목표 글자 수 · 길이 메모는 공백 제외 405자/분; 
   assert.deepEqual(checkScriptBody(paragraphs, 9, null, "", true).notes.filter(n => n.includes("목표")), []);
   assert.match(checkScriptBody(paragraphs, 9).notes.join(" "), /목표 9분\(4905자\)/);   // 같은 원고를 원고형으로 세면 공백 포함 6,560자 — 4,905자와 15% 넘게 차이
   assert.match(checkScriptBody(paragraphs.slice(0, 20), 9, null, "", true).notes.join(" "), /공백 제외 1600자.*공백 제외 3645자/);
-  assert.match(read("lib/server/youtube-process-ai.ts"), /targetChars: card\.targetMinutes \* \(pulling \? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE\)/);
+  assert.match(read("lib/server/youtube-process-ai.ts"), /targetChars: card\.targetMinutes \* \(pulling \|\| broll \? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE\)/);
 });

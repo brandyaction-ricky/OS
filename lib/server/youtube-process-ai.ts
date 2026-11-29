@@ -6,7 +6,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypPullStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { descWritten, diagnosisLink, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypNarrated, ypPullStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -63,6 +63,8 @@ export function v1AutomationInput(state: Pipeline) {
   const missing = !open ? ["구성안을 마치고 제작 단계로 넘어오기"] : !scriptText ? ["구성안 원고"] : [];
   return {
     state, scriptText: ready ? scriptText : null, title: v1Title(stages), thumbnailCopy: v1ThumbCopy(stages),
+    // B-roll 에세이형 (대표 2026-11-29): the run is drawn from the clip warehouse (tools/broll), not Logan's engine.
+    ...(ypFormat(stages.plan.data) === "broll" ? { renderer: "broll" as const } : {}),
     plan: { format: "narrated_visual" as const, privacyStatus: "private" as const, judgmentMode: "advisory_only" as const, sourceId: stages.project.id,
       inputKey: ready ? digest(["yp-v1-voice", stages.project.id, digest(markdown)]) : null, currentStage: ready ? "ready_for_voice" as const : "needs_input" as const,
       missing, script: ready && outline ? { id: outline.id, version: outline.version } : null, packaging: null, kit: null },
@@ -110,27 +112,28 @@ export function v1ScriptInputKey(state: Pipeline) {
 export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: number; role: string; attachments?: string }) {
   const { project, plan } = v1Stages(state);
   const confirmed = plan.data.confirmed;
-  const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle);
+  const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle), broll = ypFormat(plan.data) === "broll";
   return {
-    pulling, pullStyle,
+    pulling, pullStyle, broll,
     title: confirmed?.A?.title ?? projectName(project),
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
-      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: card.role, format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle ? "풀링형 · 관점형" : "원고형",
+      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (pulling || broll ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: card.role, format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : "원고형",
       topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url),
       plan: { opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing, note: [project.yp.topic.note, plan.data.note].filter(Boolean).join("\n") },
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
     },
     planNote: "- plan은 컨펌된 기획안(제목 A · B · C, 오프닝 · 본론 · 클로징)이며 이것이 정본 §2의 '① 기획 승인본'입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다.\n- officialStats는 담당 PD가 남긴 국가 공식 통계입니다. 원고에 숫자를 쓸 때는 이 값만, 기준 시점과 함께 씁니다."
       // 관점형 · 강의형 (풀링형 정본 v0.9): the rules themselves stay in the canon, so a canon edit never disagrees with this card.
-      + (pullStyle ? `\n- 이 영상은 풀링형 ${pullStyle === "lecture" ? "강의형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §8(강의형)" : "관점형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §0~§7(관점형)"}대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 원고 공정 정본과 같습니다.` : ""),
+      + (pullStyle ? `\n- 이 영상은 풀링형 ${pullStyle === "lecture" ? "강의형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §8(강의형)" : "관점형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §0~§7(관점형)"}대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 원고 공정 정본과 같습니다.` : "")
+      + (broll ? "\n- 이 영상은 B-roll 에세이형입니다(기획안에서 PD가 고름). 대본은 [B-roll 에세이형 정본] §1대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 원고 공정 정본과 같습니다." : ""),
   };
 }
 /** A submitted 원고 becomes the current 구성안 원고 (the previous one stays as a version). */
 export async function saveV1Script(client: { supabase: RequestActor["supabase"]; id: string }, state: Pipeline, bundle: { manuscript: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[] }, author: { model: string; jobId?: string; targetMinutes: number; name: string; trace?: CanonTrace[] }, canon: string) {
   const stages = v1Stages(state);
   const title = stages.plan.data.confirmed?.A?.title ?? projectName(stages.project);
-  const check = checkManuscript(bundle.manuscript, { title, targetMinutes: author.targetMinutes, canon, pulling: ypFormat(stages.plan.data) === "pulling" });
+  const check = checkManuscript(bundle.manuscript, { title, targetMinutes: author.targetMinutes, canon, pulling: ypNarrated(stages.plan.data) });
   if (check.issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사에서 걸린 곳 ${check.issues.length}건: ${check.issues.join(" / ")}`);
   const now = new Date().toISOString();
   // The head comments (축 · 출처) stay with the AI notes; the editor gets the readable 원고.

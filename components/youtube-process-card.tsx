@@ -115,7 +115,7 @@ export function CardStart({ initial = "", sheet = false }: { initial?: string; s
   const [projects, setProjects] = useState<YpProject[] | null>(null);
   const [tab, setTab] = useState<"open" | "done">("open");
   useEffect(() => { let active = true; if (client && !sheet) client.list().then(rows => { if (active) setProjects(rows); }, reason => { if (active) setError(errorMessage(reason)); }); return () => { active = false; }; }, [client, sheet]);
-  const [entry, setEntry] = useState<"source" | "new">("source");
+  const [entry, setEntry] = useState<"source" | "new">("new");
   const bring = async (source: CardSourceChoice, focus: string) => {
     if (!client || busy) return;
     setBusy(true); setError("");
@@ -131,28 +131,28 @@ export function CardStart({ initial = "", sheet = false }: { initial?: string; s
   };
   const open = (projects ?? []).filter(project => !isCardTestProject(project) && project.yp.topic.type === "card" && project.yp.stage !== "done");
   const done = (projects ?? []).filter(project => !isCardTestProject(project) && project.yp.topic.type === "card" && project.yp.stage === "done" && project.yp.cardPublication?.status === "published");
-  const ready = form.title.trim().length >= 2 && form.target.trim().length > 0;
+  const ready = form.title.trim().length >= 2;
   return <>
-    {sheet && <div className="yp-row-btns yp-card-entry">{(["source", "new"] as const).map(mode => <button key={mode} className="yp-btn" aria-pressed={entry === mode} onClick={() => setEntry(mode)}>{mode === "source" ? "완료한 콘텐츠에서" : "새 주제로"}</button>)}</div>}
+    {sheet && <div className="yp-row-btns yp-card-entry">{(["new", "source"] as const).map(mode => <button key={mode} className="yp-btn" aria-pressed={entry === mode} onClick={() => { setEntry(mode); setError(""); }}>{mode === "source" ? "완료한 콘텐츠에서" : "새 주제로"}</button>)}</div>}
     {(!sheet || entry === "source") && <CardSourcePicker client={client} busy={busy} onPick={bring} expanded={sheet} />}
     {sheet && entry === "source" && error && <p role="alert">{error}</p>}
     {(!sheet || entry === "new") &&
-    <form className="yp-card yp-pf-start yp-pf-card" onSubmit={event => { event.preventDefault(); if (ready) void start(); }}>
-      <div className="yp-card-h">카드뉴스 시작하기</div>
-      <Link className="yp-btn" href="/content/cardnews/myin">마이인 정본 기반 카드뉴스 · 완성 예시와 제작 흐름 ↗</Link>
+    <form className={sheet ? "yp-card-start-form" : "yp-card yp-pf-start yp-pf-card"} onSubmit={event => { event.preventDefault(); if (ready) void start(); }}>
+      {!sheet && <div className="yp-card-h">카드뉴스 시작하기</div>}
       <div className="yp-card-b" style={{ display: "grid", gap: 10 }}>
-        <p className="yp-hint" style={{ margin: 0 }}>새 주제를 직접 쓰거나 위에서 완료한 롱폼·숏폼·스레드 주제를 가져와 시작해요.</p>
+        <p className="yp-hint" style={{ margin: 0 }}>만들고 싶은 주제를 한 줄로 적어 주세요.</p>
         {channels.length > 1 ? <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>채널</b></span>
           <select className="yp-in" aria-label="채널" value={form.channel || channels[0].id} onChange={event => setForm({ ...form, channel: event.target.value })}>
             {channels.map(card => <option key={card.id} value={card.id}>{card.name}</option>)}</select></label> : null}
         <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>한 줄 주제</b><span className="yp-need">필수</span></span>
-          <input className="yp-in" value={form.title} maxLength={200} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="예) 월요일마다 무거운 사람의 공통점" aria-label="한 줄 주제" /></label>
-        <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>누구에게</b><span className="yp-need">필수</span></span>
+          <input className="yp-in" required minLength={2} value={form.title} maxLength={200} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="예) 월요일마다 무거운 사람의 공통점" aria-label="한 줄 주제" /></label>
+        <details className="yp-start-options"><summary>독자와 참고 자료 추가</summary>
+        <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>누구에게</b><span className="yp-opt">선택</span></span>
           <input className="yp-in" value={form.target} maxLength={300} onChange={event => setForm({ ...form, target: event.target.value })} placeholder="예) 일이 안 맞는 것 같은데 이유를 모르는 3~7년 차 직장인" aria-label="누구에게" /></label>
         <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>메모 · 근거</b><span className="yp-opt">선택</span></span>
-          <textarea className="yp-in" rows={3} value={form.note} maxLength={2000} onChange={event => setForm({ ...form, note: event.target.value })} placeholder="담을 내용, 근거 자료, 참고 카드뉴스 주소" aria-label="메모 · 근거" /></label>
+          <textarea className="yp-in" rows={3} value={form.note} maxLength={2000} onChange={event => setForm({ ...form, note: event.target.value })} placeholder="담을 내용, 근거 자료, 참고 카드뉴스 주소" aria-label="메모 · 근거" /></label></details>
         {error ? <p className="yp-errline" role="alert">{error}</p> : null}
-        <div className="yp-row-btns"><button type="submit" className="yp-btn yp-pri" disabled={busy || !ready}>{busy ? "만드는 중…" : "카드 만들러 가기"} <ArrowRight size={14} aria-hidden="true" /></button></div>
+        <div className="yp-row-btns yp-start-actions"><Link href="/content/cardnews/myin" target="_blank" rel="noreferrer">완성 예시 보기 ↗</Link><button type="submit" className="yp-btn yp-pri" disabled={busy || !ready}>{busy ? "만드는 중…" : "카드 만들러 가기"} <ArrowRight size={14} aria-hidden="true" /></button></div>
       </div>
     </form>}
     {!sheet && <><div className="yp-card-tabs" role="tablist" aria-label="카드뉴스 상태" onKeyDown={event => {
@@ -243,6 +243,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
   const cards = stage?.data;
   const editable = project?.yp.stage === "draft" && project.yp.gates.draft.state !== "ok";
   const editorRef = useRef<HTMLDivElement>(null);
+  const slideHeading = useRef<HTMLHeadingElement>(null);
   const [chosen, setChosen] = useState<CardFormatId[]>([]);
   const [sampleFormat, setSampleFormat] = useState<CardFormatId>("list");
   const sample = useMemo(() => formatSample(sampleFormat), [sampleFormat]);
@@ -260,6 +261,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
   }, [page.client, projectId]);
   const [compareAll, setCompareAll] = useState(false);
   const [send, setSend] = useState(false);
+  const advancedFormats = useRef<HTMLDetailsElement>(null);
   const [draft, setDraft] = useState<CardDraft | null>(null);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -369,6 +371,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
   const sampleProject = page.demo && project.id === "demo-p13";
   const savePlan = () => save({ brief: brief.trim(), briefFormats: chosen });
   const openPlan = () => {
+    if (advancedFormats.current) advancedFormats.current.open = true;
     setPlanSaved(false);
     setBrief(cards.brief || [project.title, project.yp.topic.target && `독자 · ${project.yp.topic.target}`,
       cards.focus || project.yp.topic.note, chosen.includes("list") && "읽고 나서 독자가 할 일과 저장할 양식을 적어 주세요.", planningOutline(chosen)].filter(Boolean).join("\n"));
@@ -418,7 +421,11 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
       <pre>{cards.source.text}</pre></details> : null}
 
     {editable && <CardProductionStart key={project.id} initial={cards.production ?? { title: project.title, format: cards.briefFormats?.[0] ?? "list", memo: (cards.source.text || project.yp.topic.note || "").slice(0,16000), direction: cards.focus, detail: "" }}
-      aiAvailable={gptConfigured && !job.open} onRequestAI={async input => {
+      resume={draft ? { label: `${current + 1}장 이어서 편집`, open: () => {
+        slideHeading.current?.focus({ preventScroll: true });
+        slideHeading.current?.scrollIntoView({ block: "center" });
+      } } : undefined}
+      aiAvailable={Boolean(job.status) && job.available && !job.open && !page.demo} aiLabel={page.demo ? "데모 · AI 생성 미지원" : job.open ? "초안 생성 진행 중" : !job.status ? "AI 연결 확인 중" : !job.available ? "AI 연결 사용 불가" : gptConfigured ? "GPT로 초안 만들기" : "내 AI로 초안 요청"} onRequestAI={async input => {
         if (dirty && !(await persistDraft())) return false;
         if (!await save({ production: input, briefFormats: [input.format] })) return false;
         setChosen([input.format]); setSend(true); return true;
@@ -427,7 +434,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
         if (id === "webtoon") for (const s of example.slides) if (s.type === "toon" || s.type === "panel") s.photo = { path: art, w: 1080, h: 1350 };
         return <CardPhotos.Provider value={{ [art]: art }}><CardPreview draft={example} index={pos === "cover" ? 0 : pos === "end" ? example.slides.length - 1 : 1} width={width} /></CardPhotos.Provider>; }}
       onReady={() => { setSlide(0); setUndo(null); setFullPreview(false); requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: "start" })); }} />}
-    {editable ? <details open={!cards.production || planning || send || job.open}><summary>여러 포맷의 초안 비교 · 직접 쓰기</summary><YpSection n={1} title="포맷 고르기" gq="최대 3개를 한 번에 뽑아 나란히 비교해요">
+    {editable ? <details ref={advancedFormats}><summary>여러 포맷의 초안 비교 · 직접 쓰기</summary><YpSection n={1} title="포맷 고르기" gq="최대 3개를 한 번에 뽑아 나란히 비교해요">
       <div className="yp-card-formats">{CARD_FORMAT_IDS.map(id => { const format = CARD_FORMATS[id]; const on = chosen.includes(id);
         return <label key={id} className={`yp-card-format${on ? " yp-on" : ""}`}>
           <input type="checkbox" aria-label={format.name} checked={on} disabled={!on && chosen.length >= 3} onChange={() => { setSampleFormat(id); setChosen(on ? chosen.filter(row => row !== id) : [...chosen, id]); }} />
@@ -466,12 +473,12 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
           setPlanning(false);
         }}>{sampleProject && chosen.length === 1 && chosen[0] === "steps" ? "기획 확인 · 로컬 예시 열기" : gptConfigured ? "기획 확인 · AI 생성 방식 선택" : "기획 확인 · 내 AI로 보내기"}</button></div>
       </section>}
-      <JobLine job={job} onRetry={openPlan} />
-      <SendDialog page={page} task="card" open={send} onClose={() => setSend(false)} job={job} extra={{ formats: chosen }} />
     </YpSection></details> : null}
+    {editable && <><JobLine job={job} onRetry={openPlan} />
+      <SendDialog page={page} task="card" open={send} onClose={() => setSend(false)} job={job} extra={{ formats: chosen }} /></>}
 
     {cards.drafts.length ? <YpSection n={editable ? 2 : 1} title="초안 비교" gq={`${cards.drafts.length}개 · 같은 주제`}>
-      <button type="button" className="yp-btn yp-sm" aria-pressed={compareAll} onClick={() => setCompareAll(!compareAll)}>{compareAll ? "앞 4장만 보기" : "전체 장 비교"}</button>
+      <button type="button" className="yp-btn yp-sm" aria-pressed={compareAll} onClick={() => setCompareAll(!compareAll)}>{compareAll ? "대표 장면만 보기" : "전체 장 비교"}</button>
       {!picked && <p role="status">아직 고르지 않았어요. 초안을 비교한 뒤 선택해 주세요.</p>}
       <div className="yp-card-rows">{cards.drafts.map(row => { const check = cardProblems(row); const mine = row.id === cards.picked;
         return <div key={row.id} className={`yp-card-row${mine ? " yp-on" : ""}`}>
@@ -480,8 +487,24 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
             {mine ? <span className="yp-tag yp-acc">고른 초안</span> : editable ? <button type="button" className="yp-btn yp-sm" disabled={busy || dirty} onClick={() => void save({ pick: row.id })}>이 초안으로 다듬기</button> : null}
             {editable && !mine ? <button type="button" className="yp-btn yp-sm" aria-label="초안 지우기" disabled={busy} onClick={() => { if (window.confirm("이 초안을 지울까요?")) void save({ remove: row.id }); }}><Trash2 size={13} /></button> : null}</div>
           <div className="yp-chips">{row.ai?.canon && <span className="yp-tag">생성 정본 {row.ai.canon}</span>}{cards.recommend?.formats.includes(row.format) && <span className="yp-tag">추천</span>}{check.warnings.length > 0 && <span className="yp-tag">참고 {check.warnings.length}건</span>}</div>
-          <ol className="yp-card-lines">{row.slides.map((item, i) => <li key={i}>{firstCardLine(row.format, item)}</li>)}</ol>
-          <div className="yp-card-strip">{row.slides.slice(0, compareAll ? undefined : 4).map((_, index) => <CardPreview key={index} draft={row} index={index} width={index === 0 ? 210 : 150} />)}</div>
+          <div className="yp-card-strip" aria-label={compareAll ? "전체 장면" : "대표 장면"}>
+            {row.slides.map((item, index) => {
+              const last = row.slides.length - 1;
+              if (!compareAll && index !== 0 && index !== Math.floor(last / 2) && index !== last) return null;
+              return <figure key={index}><CardPreview draft={row} index={index} width={120} />
+                <figcaption><b>{index + 1}장 · {slideSpec(row.format, item.type)?.label}</b><span>{firstCardLine(row.format, item) || "문구 입력 전"}</span></figcaption>
+              </figure>;
+            })}
+          </div>
+          <details className="yp-draft-script"><summary>전체 원고 보기 · {row.slides.length}장</summary>
+            <ol className="yp-card-lines">{row.slides.map((item, i) => {
+              const spec = slideSpec(row.format, item.type);
+              return <li key={i}><b>{spec?.label}</b>
+                {spec?.fields.filter(field => item.fields[field.key]?.trim()).map(field =>
+                  <p key={field.key}><small>{field.label}</small> {item.fields[field.key]}</p>)}
+              </li>;
+            })}</ol>
+          </details>
         </div>; })}</div>
     </YpSection> : null}
 
@@ -552,7 +575,13 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
           edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, fields: { ...row.fields, [`${aim.key}At`]: `${x},${y}` } } : row) }); setAim(null);
         } : undefined} />
         <div className="yp-card-fields">
-          <h3>{current + 1}장 · {spec?.label}</h3>
+          <div className="yp-slide-nav" role="group" aria-label="장별 편집">
+            <h3 ref={slideHeading} tabIndex={-1} aria-live="polite">{current + 1}장 · {spec?.label}</h3>
+            <span className="yp-row-btns">
+              <button type="button" className="yp-btn yp-sm" disabled={current === 0} onClick={() => selectSlide(current - 1)}>이전 장</button>
+              <button type="button" className="yp-btn yp-sm" disabled={current === draft.slides.length - 1} onClick={() => selectSlide(current + 1)}>다음 장</button>
+            </span>
+          </div>
           {editable && <div className="yp-row-btns">{(["textLocked","imageLocked"] as const).map((key,i) => <label key={key}><input type="checkbox" checked={Boolean(draft.slides[current][key])} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, [key]: e.target.checked } : s) })} /> {i ? "이미지 잠금" : "문구 잠금"}</label>)}</div>}
           {editable && (spec?.photo || scene?.action) && draft.format !== "webtoon" && <label className="yp-field">이미지 영역 · 장면과 행동<textarea className="yp-in" maxLength={400} value={draft.slides[current].artDirection ?? scene?.action ?? ""} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, artDirection: e.target.value } : s) })} /></label>}
           {editable ? <p className="yp-hint">가장 먼저 읽힐 구절 하나를 *별표*로 감싸면 파란색으로 보여요 (표지 · 마무리는 노란색).</p> : null}
@@ -649,12 +678,16 @@ export function CardReviewScreen({ page, header }: { page: YpPage; header: React
     <CardCanonContext source={page.bundle.stages.cards.data.source} focus={page.bundle.stages.cards.data.focus} />
     <CanonRail refs={draft?.ai?.trace} legacy={draft?.ai?.canon} check={draft ? (check.blocking.length ? `필수 수정 ${check.blocking.length}건` : (check.warnings.length ? `확인 권장 ${check.warnings.length}건` : "자동 검사 통과")) : undefined} pending={!draft} />
       {draft ? <>
+        <section className="yp-card yp-card-b yp-review-summary" aria-label="검토할 항목">
+          <strong>{check.blocking.length || overCount ? `필수 수정 ${check.blocking.length + overCount}건` : "필수 점검 통과"}</strong>
+          {check.blocking.map(text => <p key={text}>{text}</p>)}
+          {Object.entries(over).filter(([, fields]) => fields.length).map(([i]) => <a key={i} href={`#card-review-${i}`}>{Number(i) + 1}장 글자 넘침 확인</a>)}
+          {check.warnings.length > 0 && <details><summary>확인 권장 {check.warnings.length}건</summary><ul>{check.warnings.map(text => <li key={text}>{text}</li>)}</ul></details>}
+        </section>
         <YpSection n={1} title="카드" gq={`${CARD_FORMATS[draft.format].name} · ${draft.slides.length}장`}>
-          <CardPhotos.Provider value={photos}><div className="yp-card-grid">{draft.slides.map((_, index) => <CardPreview key={index} draft={draft} index={index} width={260} onOver={onOver} />)}</div></CardPhotos.Provider>
+          <CardPhotos.Provider value={photos}><div className="yp-card-grid">{draft.slides.map((item, index) => <figure key={index} id={`card-review-${index}`}><CardPreview draft={draft} index={index} width={260} onOver={onOver} /><figcaption>{index + 1}장 · {slideSpec(draft.format, item.type)?.label}</figcaption></figure>)}</div></CardPhotos.Provider>
         </YpSection>
         <YpSection n={2} title="캡션 · 해시태그"><p className="yp-card-caption">{draft.caption || "캡션이 없어요"}</p><p className="yp-muted">{draft.hashtags.map(tag => `#${tag}`).join(" ")}</p></YpSection>
-        {check.blocking.length || check.warnings.length || overCount ? <ul className="yp-card-checks">{check.blocking.map(text => <li key={text} className="yp-bad">{text}</li>)}
-          {overCount ? <li className="yp-bad">넘치는 카드가 {overCount}장 있어요</li> : null}{check.warnings.map(text => <li key={text} className="yp-warn">{text}</li>)}</ul> : null}
         <CardScreenCheck page={page} />
       </> : <p className="yp-pempty">확정한 카드가 없어요.</p>}
     </>}
@@ -743,6 +776,8 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
   const caption = draft ? [draft.caption.trim(), draft.hashtags.map(tag => `#${tag}`).join(" ")].filter(Boolean).join("\n\n") : "";
   const finish = () => run("finish", async () => { const next = await page.client!.move(project.id, "done", project.version); page.setBundle(current => current ? { ...current, project: next } : current); });
   const dirty = url.trim() !== savedUrl || why.trim() !== progress.reason;
+  const invalidUrl = Boolean(url.trim()) && !instagramPostId(url.trim());
+  const canSaveUrl = Boolean(url.trim()) && !invalidUrl && url.trim() !== savedUrl && !busy && !publication;
   const ready = (!progress.missing || [...progress.reason].length >= 4) && !dirty;
   const persistEvidence = async (evidence: { url?: string; episode?: number; withheldReason?: string; downloaded?: true; copied?: true; posted?: true }) => {
     const result = await page.client!.saveStage(project.id, "cards", cards.version, { exported: evidence });
@@ -799,9 +834,11 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
       <YpSection n={2} title="올린 주소" gq="인스타그램 게시물 주소">
         {progress.episodes > 1 && <label>게시할 화 <select className="yp-in yp-w-auto" value={episode} onChange={e => setEpisode(Number(e.target.value))}>
           {Array.from({ length: progress.episodes }, (_, i) => <option key={i} value={i + 1}>{i + 1}화 · {progress.posts.some(post => post.episode === i + 1) ? "주소 있음" : "주소 없음"}</option>)}</select></label>}
-        <div className="yp-row-btns"><input className="yp-in" style={{ flex: 1 }} value={url} readOnly={Boolean(publication)} onChange={event => setUrl(event.target.value)} data-card-url placeholder="https://www.instagram.com/p/…" aria-label="올린 주소" />
-          {!publication && <button type="button" className="yp-btn" disabled={!instagramPostId(url.trim()) || Boolean(busy) || url.trim() === savedUrl}
-            onClick={() => void save({ url: url.trim(), episode })}>주소 남기기</button>}</div>
+        <form className="yp-row-btns" onSubmit={event => { event.preventDefault(); if (canSaveUrl) void save({ url: url.trim(), episode }); }}>
+          <input className="yp-in" style={{ flex: 1 }} value={url} readOnly={Boolean(publication)} onChange={event => setUrl(event.target.value)} data-card-url placeholder="https://www.instagram.com/p/…" aria-label="올린 주소" aria-invalid={invalidUrl} aria-describedby={invalidUrl ? "card-post-url-help" : undefined} />
+          {!publication && <button type="submit" className="yp-btn" disabled={!canSaveUrl}>주소 남기기</button>}
+        </form>
+        {invalidUrl && <p id="card-post-url-help" className="yp-hint">인스타그램에서 해당 게시물이나 릴스의 ‘링크 복사’를 눌러 붙여 넣어 주세요.</p>}
         <details><summary>자주 쓰는 주소</summary><CardUrlBookmarks ownerId={page.profile?.id} url={url} onLoad={publication ? undefined : setUrl} /></details>
         {cards.data.exported ? <p className="yp-hint">남김 · {cards.data.exported.by} · 게시 주소 {progress.urls.length}/{progress.episodes}</p> : null}
         {publication?.reason && <p>게시 안 함 · {publication.reason}</p>}

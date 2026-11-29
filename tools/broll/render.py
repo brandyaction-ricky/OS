@@ -1,0 +1,186 @@
+"""B-roll 에세이형 렌더러 (「B-roll 에세이형 정본」 §2): the owner's own footage under the voice. Every scene is one clip from the clip
+warehouse (or a black card), graded to one look and joined with short dissolves; the small subtitles, the big handwritten lines and the
+black-card lines are one ASS file; the music runs under the voice and ducks while it speaks. Plain ffmpeg (with libass): no frame capture.
+usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--fonts DIR …] [--theme theme.json] [--music FILE] [--sheets DIR] [--preview]
+  --fonts: one or more folders (the engine package's Pretendard, a folder with Nanum Pen Script); libass reads them as one.
+  story.json: { duration, scenes: [{ from, to, clip, in } | { from, to, black: "1. 한 줄" }], hand: [{ from, to, text }], subtitles: [[a, b, text]] }
+  --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes } in DIR.
+  --preview: half size, fast encode (③ 미리보기).
+  Writes out.qa.json { errors, issues, lines }. Exit 1 when a clip is missing or ffmpeg fails, 2 when the check finds problems (it still renders)."""
+import argparse, json, math, os, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+FF = os.environ.get("FFMPEG", "ffmpeg")
+FP = os.environ.get("FFPROBE", str(Path(FF).with_name("ffprobe")) if os.sep in FF else "ffprobe")
+
+
+def ff(*args):
+    r = subprocess.run([FF, "-v", "error", "-y", *map(str, args)], capture_output=True, text=True)
+    if r.returncode: raise RuntimeError(r.stderr.strip()[-2000:])
+
+
+def probe(file):
+    r = subprocess.run([FP, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation:format=duration",
+                        "-of", "json", str(file)], capture_output=True, text=True)
+    d = json.loads(r.stdout or "{}"); s = (d.get("streams") or [{}])[0]
+    w, h = s.get("width", 0), s.get("height", 0)
+    if abs(int(next((x.get("rotation", 0) for x in s.get("side_data_list", []) if "rotation" in x), 0))) == 90: w, h = h, w
+    return float(d.get("format", {}).get("duration", 0) or 0), w, h
+
+
+def ass_text(s):
+    return str(s).replace("\\", "＼").replace("{", "(").replace("}", ")").replace("\n", "\\N")
+
+
+def ass_time(t):
+    t = max(0.0, t); cs = int(round(t * 100)); return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
+
+
+def build_ass(story, theme, W, H):
+    s, h, c = theme["sub"], theme["hand"], theme["card"]
+    k = H / 1080
+    style = lambda name, font, size, outline, shadow, align, mv: (
+        f"Style: {name},{font},{round(size * k)},&H00FFFFFF,&H00FFFFFF,&H90000000,&H80000000,0,0,0,0,100,100,0,0,1,{outline * k:.1f},{shadow * k:.1f},{align},60,60,{round(mv * k)},1")
+    lines = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {W}", f"PlayResY: {H}", "WrapStyle: 0", "",
+             "[V4+ Styles]", "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+             style("Sub", s["font"], s["size"], s["outline"], s["shadow"], 2, s["marginV"]),
+             style("Hand", h["font"], h["size"], 0, h["shadow"], 5, 0),
+             style("Card", c["font"], c["size"], 0, 0, 5, 0), "",
+             "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
+    def ev(st, a, b, text, fade=0):
+        tag = "{\\fad(%d,%d)}" % (fade, fade) if fade else ""
+        lines.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},{st},,0,0,0,,{tag}{ass_text(text)}")
+    for sc in story["scenes"]:
+        if isinstance(sc.get("black"), str) and sc["black"].strip(): ev("Card", sc["from"], sc["to"], sc["black"], c["fade"])
+    for x in story.get("hand", []): ev("Hand", x["from"], x["to"], x["text"], h["fade"])
+    for a, b, text in story.get("subtitles", []): ev("Sub", a, b, text)
+    return "\n".join(lines) + "\n"
+
+
+def check(story, clips):
+    """Problems the renderer still works around (lines) and ones that stop it (errors). Scenes must tile 0 … duration."""
+    errors, lines, info = [], [], {}
+    scenes, dur = story["scenes"], float(story["duration"])
+    if not scenes: errors.append("장면이 없어요")
+    for i, sc in enumerate(scenes):
+        n = i + 1
+        if sc["to"] <= sc["from"]: errors.append(f"{n}번 장면 길이가 0초예요")
+        if i and abs(sc["from"] - scenes[i - 1]["to"]) > 0.05: errors.append(f"{n}번 장면이 앞 장면 끝({scenes[i - 1]['to']:.2f}초)에 이어지지 않아요")
+        if "black" in sc: continue
+        f = clips / sc["clip"]
+        if not f.is_file(): errors.append(f"{n}번 장면 클립이 창고에 없어요: {sc['clip']}"); continue
+        info[n] = probe(f)
+        if info[n][0] < float(sc.get("in", 0)) + (sc["to"] - sc["from"]):
+            lines.append(f"{n}번 장면: 클립이 장면보다 짧아 마지막 화면을 멈춰 채워요")
+    if scenes and (abs(scenes[0]["from"]) > 0.05 or abs(scenes[-1]["to"] - dur) > 0.05): errors.append(f"장면이 0초~{dur:.2f}초를 다 덮지 않아요")
+    return errors, lines, info
+
+
+def segment(sc, n, info, clips, out, length, theme, W, H, fast):
+    fps, look = theme["frame"]["fps"], theme["look"]
+    enc = ["-c:v", "libx264", "-preset", "ultrafast" if fast else "veryfast", "-crf", "23" if fast else "17", "-pix_fmt", "yuv420p", "-an"]
+    tail = f"fps={fps},format=yuv420p,setsar=1,settb=AVTB,setpts=PTS-STARTPTS"
+    if "black" in sc:
+        return ff("-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={fps}", "-t", f"{length:.3f}", "-vf", tail, *enc, out)
+    dur, w, h = info[n]
+    start = max(0.0, min(float(sc.get("in", 0)), dur - 0.1))
+    fill = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
+    vf = (f"split[a][b];[a]{fill},boxblur={theme['portraitBlur']}[bg];[b]scale=-2:{H}[fg];[bg][fg]overlay=(W-w)/2:0" if h > w else fill)
+    vf += f",{look},tpad=stop_mode=clone:stop_duration={length:.3f},trim=duration={length:.3f},{tail}"
+    ff("-ss", f"{start:.3f}", "-i", clips / sc["clip"], "-t", f"{length:.3f}", "-filter_complex", vf, *enc, out)
+
+
+def xjoin(files, lens, xf, out, fast):
+    """Dissolve files in order; each but the last carries xf seconds the next one fades over. Returns the joined length."""
+    if len(files) == 1: os.replace(files[0], out); return lens[0]
+    args, graph, acc, prev = [], [], lens[0], "0:v"
+    for f in files: args += ["-i", f]
+    for i in range(1, len(files)):
+        tag = f"x{i}"
+        graph.append(f"[{prev}][{i}:v]xfade=transition=fade:duration={xf}:offset={acc - xf:.3f}[{tag}]")
+        acc += lens[i] - xf; prev = tag
+    ff(*args, "-filter_complex", ";".join(graph), "-map", f"[{prev}]", "-c:v", "libx264", "-preset", "ultrafast" if fast else "veryfast",
+       "-crf", "23" if fast else "17", "-pix_fmt", "yuv420p", out)
+    return acc
+
+
+def sheets(video, story, out, theme):
+    from PIL import Image, ImageDraw
+    sh, scenes = theme["sheet"], story["scenes"]
+    per = sh["cols"] * sh["rows"]; names = []
+    hands = story.get("hand", [])
+    with tempfile.TemporaryDirectory() as tmp:
+        cells = []
+        for i, sc in enumerate(scenes):
+            hit = next((x for x in hands if x["from"] < sc["to"] and x["to"] > sc["from"]), None)   # show the handwritten line when it is on
+            t = (max(hit["from"], sc["from"]) + min(hit["to"], sc["to"])) / 2 if hit else (sc["from"] + sc["to"]) / 2
+            p = Path(tmp) / f"{i + 1:04d}.png"
+            ff("-ss", f"{t:.3f}", "-i", video, "-frames:v", "1", "-vf", f"scale={sh['w']}:{sh['h']}", p)
+            cells.append(p)
+        for k in range(math.ceil(len(cells) / per)):
+            img = Image.new("RGB", (sh["w"] * sh["cols"], sh["h"] * sh["rows"]), "black"); d = ImageDraw.Draw(img)
+            for j, p in enumerate(cells[k * per:(k + 1) * per]):
+                x, y = j % sh["cols"] * sh["w"], j // sh["cols"] * sh["h"]
+                img.paste(Image.open(p).convert("RGB"), (x, y))
+                d.rectangle([x, y, x + 46, y + 26], fill="black"); d.text((x + 6, y + 6), str(k * per + j + 1), fill="white")
+            names.append(f"preview_{k + 1:02d}.png"); img.save(out / names[-1])
+    (out / "sheets.json").write_text(json.dumps({"sheets": names, "cells": list(range(1, len(scenes) + 1)), "scenes": len(scenes)}))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
+    ap.add_argument("--clips", required=True); ap.add_argument("--fonts", required=True, action="append"); ap.add_argument("--theme", default=str(HERE / "theme.json"))
+    ap.add_argument("--music"); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true")
+    a = ap.parse_args()
+    theme = json.loads(Path(a.theme).read_text()); story = json.loads(Path(a.story).read_text())
+    out, clips = Path(a.out), Path(a.clips)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fast = a.preview or bool(a.sheets)
+    W, H = (theme["frame"]["w"] // 2, theme["frame"]["h"] // 2) if fast else (theme["frame"]["w"], theme["frame"]["h"])
+    errors, lines, info = check(story, clips)
+    qa = out.with_suffix(".qa.json")
+    if errors:
+        qa.write_text(json.dumps({"errors": errors, "issues": [], "lines": lines}, ensure_ascii=False)); print("\n".join(errors)); sys.exit(1)
+    xf, scenes = float(theme["xfade"]), story["scenes"]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp); segs, lens = [], []
+        for i, sc in enumerate(scenes):
+            length = sc["to"] - sc["from"] + (xf if i < len(scenes) - 1 else 0)
+            p = tmp / f"s{i:04d}.mp4"; segment(sc, i + 1, info, clips, p, length, theme, W, H, fast); segs.append(p); lens.append(length)
+        # ponytail: two levels of 24 keep each ffmpeg graph small; a third level only if a video ever passes ~570 scenes.
+        chunks, clens = [], []
+        for k in range(0, len(segs), 24):
+            p = tmp / f"c{k:04d}.mp4"; clens.append(xjoin(segs[k:k + 24], lens[k:k + 24], xf, p, fast)); chunks.append(p)
+        joined = tmp / "joined.mp4"; xjoin(chunks, clens, xf, joined, fast)
+        ass = tmp / "story.ass"; ass.write_text(build_ass(story, theme, W, H), encoding="utf-8")
+        fonts = tmp / "fonts"; fonts.mkdir()   # libass takes one fontsdir: every given folder's fonts, linked into one
+        for d in a.fonts:
+            for f in Path(d).glob("*"):
+                if f.suffix.lower() in (".ttf", ".otf", ".ttc") and not (fonts / f.name).exists(): (fonts / f.name).symlink_to(f.resolve())
+        vf = f"ass={ass}:fontsdir={fonts}"
+        if a.sheets:
+            video = tmp / "sheet.mp4"
+            ff("-i", joined, "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-an", video)
+            Path(a.sheets).mkdir(parents=True, exist_ok=True); sheets(video, story, Path(a.sheets), theme)
+        else:
+            m, d = theme["music"], theme["music"]["duck"]
+            loud = "" if fast else ",loudnorm=I=-14:TP=-1.5:LRA=11"   # the longform's −14 LUFS, like the web short
+            if a.music:
+                audio = ["-i", a.voice, "-stream_loop", "-1", "-i", a.music, "-filter_complex",
+                         f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2];"
+                         f"[2:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={m['db']}dB[m];"
+                         f"[m][v1]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack']}:release={d['release']}[dk];"
+                         f"[v2][dk]amix=inputs=2:duration=first:normalize=0{loud}[a]", "-map", "[v]", "-map", "[a]"]
+            else:
+                audio = ["-i", a.voice, "-filter_complex", f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo{loud}[a]", "-map", "[v]", "-map", "[a]"]
+            ff("-i", joined, *audio, "-t", f"{float(story['duration']):.3f}", "-c:v", "libx264", "-preset", "ultrafast" if fast else "medium",
+               "-crf", "23" if fast else "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out)
+    qa.write_text(json.dumps({"errors": [], "issues": [], "lines": lines}, ensure_ascii=False))
+    print("\n".join(lines))
+    sys.exit(2 if lines else 0)
+
+
+if __name__ == "__main__":
+    main()

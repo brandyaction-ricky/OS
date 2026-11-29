@@ -1676,4 +1676,16 @@
 .linear-shell .ui-v2.yp .yp-rv-acts .yp-btn{flex:1}
 .linear-shell .ui-v2.yp .yp-rv-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft);font-size:13px}
 .linear-shell .ui-v2.yp .yp-rv-top{margin-bottom:8px}
+/* 클립 창고 (B-roll 에세이형) */
+.linear-shell .ui-v2.yp .yp-broll-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.linear-shell .ui-v2.yp .yp-broll-find{display:flex;gap:6px;flex:1 1 260px;max-width:420px}
+.linear-shell .ui-v2.yp .yp-broll-find .yp-in{flex:1 1 auto;min-width:0}
+.linear-shell .ui-v2.yp .yp-broll-grid{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.linear-shell .ui-v2.yp .yp-broll-clip{overflow:hidden;margin:0}
+.linear-shell .ui-v2.yp .yp-broll-clip img,.linear-shell .ui-v2.yp .yp-broll-nothumb{display:block;width:100%;aspect-ratio:16/3;object-fit:cover;background:var(--media-bg)}
+.linear-shell .ui-v2.yp .yp-broll-nothumb{display:grid;place-items:center;color:var(--media-muted);font-size:12px}
+.linear-shell .ui-v2.yp .yp-broll-clip .yp-card-b{display:grid;gap:4px}
+.linear-shell .ui-v2.yp .yp-broll-scene{margin:0;font-weight:600}
+.linear-shell .ui-v2.yp .yp-broll-why{color:var(--danger)}
+.linear-shell .ui-v2.yp .yp-broll-pages{justify-content:center;align-items:center;margin-top:12px}
 }
