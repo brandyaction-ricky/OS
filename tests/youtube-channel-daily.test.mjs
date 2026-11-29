@@ -32,6 +32,7 @@ test("public path subtracts yesterday's snapshot", () => {
 test("channel days are their own record type and run nightly", () => {
   const server = readFileSync(new URL("../lib/server/youtube-channel-daily.ts", import.meta.url), "utf8");
   assert.match(server, /record_type: "channel_metric"/);
+  assert.match(server, /channelVideos\(channel\)\.catch\(\(\) => \[\]\)/);
   assert.match(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"), /channel-daily", "schedule": "10 15 \* \* \*"/);
   assert.match(readFileSync(new URL("../supabase/migrations/20261129120000_channel_metric_record_type.sql", import.meta.url), "utf8"), /'content_feedback','channel_metric'/);
 });
