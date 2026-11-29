@@ -227,7 +227,10 @@ test("콜라주형 작은 서브 카피 (대표 2026-11-29, A_2처럼): a third 
   const thumbs = read("lib/server/youtube-thumbs.ts");
   assert.match(thumbs, /labels: z\.array\(z\.object\(\{ text: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(12\), x: z\.number\(\)\.min\(0\)\.max\(100\), y: z\.number\(\)\.min\(0\)\.max\(100\) \}\)\.strict\(\)\)\.max\(2\)\.optional\(\)/);
   assert.match(thumbs, /labels: frame === "collage" && input\.labels\?\.length \? input\.labels : undefined/);
-  assert.match(thumbs, /작은 노랑 한마디\(대표 2026-11-29\)[\s\S]*?3개 중 1~2개에만 넣어[\s\S]*?이름표: 그림 속 사물이 무엇인지/);
+  assert.match(thumbs, /작은 노랑 한마디\(대표 2026-11-29\)[\s\S]*?서브 키워드[\s\S]*?3개 중 1~2개에만 넣어/);
+  // 대표 2026-11-29: a tag never just names what the picture shows; it says what the thing is in this worry, or a reference sub-keyword.
+  assert.match(thumbs, /사물 이름을 그대로 쓰지 않습니다[\s\S]*?상황 낱말\(사옥 키캡 옆 「회사」[\s\S]*?레퍼런스 제목 · 썸네일에 자주 나오는 서브 키워드/);
+  assert.doesNotMatch(thumbs, /「사옥 키캡」 · 「퇴사 버튼」처럼/);
   const picker = read("components/youtube-thumb-picker.tsx");
   assert.match(picker, /const tags = frame === "collage" && style \? collageLabelExtras\(current\?\.labels, style\) : \[\];/);
   assert.match(picker, /\.\.\.\(look\.extras \? \{ extras: look\.extras \} : \{\}\)/, "the pick keeps the tags");
