@@ -708,6 +708,10 @@ export function recycleVoice(job, voiceDir) {
   console.log(`myin voice recycled from ${job.recycle.from}: ${cuts.map(([a, b]) => `${a}–${b}`).join(", ")} s`);
 }
 
+// B-roll 에세이형 (대표 2026-11-30, sample S4 + longer sentence pauses): the owner's own pitch, calm 「읊조리듯 독백하듯」 — a direction the
+// engine puts only in the Fish request (stage_voice VOICE_DIRECTION; words, checks and subtitles never see it), less expressive takes,
+// longer pauses between sentences (SENT_GAP_MIN counts the whole non-speech span) and paragraphs, no 1.1×.
+const BROLL_VOICE = { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6" };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
 const ctaAtVoicePace = (speaker, work) => {
@@ -732,8 +736,9 @@ export async function processMyinWords() {
     // 낭독 D (대표 2026-11-25: 풀링형, then every longform): Fish 0.94 as always, then each paragraph sound 1.1× (pitch kept) and 0.3 s
     // between paragraphs before that speed-up — the engine does it where it writes pNN_t.wav, so the words, subtitles, checks and
     // re-voiced paragraphs all use the faster sound. The OS says the run's pace; a voice that already exists keeps the pace it was made at.
-    const tempo = existsSync(path.join(voiceDir, "voice.wav")) ? voiceTempoOf(voiceDir) : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1";
+    const tempo = existsSync(path.join(voiceDir, "voice.wav")) ? voiceTempoOf(voiceDir) : job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1";
     if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
+    if (job.renderer === "broll") Object.assign(speaker.env, BROLL_VOICE);
     for (const paragraph of speaker.onPc || job.recycle ? [] : job.paragraphs) {
       const n = String(paragraph.index).padStart(2, "0");
       const raw = path.join(voiceDir, `p${n}_raw.wav`), pcm = path.join(voiceDir, `p${n}.wav`);
