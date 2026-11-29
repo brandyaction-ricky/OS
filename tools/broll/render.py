@@ -161,14 +161,15 @@ def main():
             Path(a.sheets).mkdir(parents=True, exist_ok=True); sheets(video, story, Path(a.sheets), theme)
         else:
             m, d = theme["music"], theme["music"]["duck"]
+            loud = "" if fast else ",loudnorm=I=-14:TP=-1.5:LRA=11"   # the longform's −14 LUFS, like the web short
             if a.music:
                 audio = ["-i", a.voice, "-stream_loop", "-1", "-i", a.music, "-filter_complex",
                          f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2];"
                          f"[2:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={m['db']}dB[m];"
                          f"[m][v1]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack']}:release={d['release']}[dk];"
-                         f"[v2][dk]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[v]", "-map", "[a]"]
+                         f"[v2][dk]amix=inputs=2:duration=first:normalize=0{loud}[a]", "-map", "[v]", "-map", "[a]"]
             else:
-                audio = ["-i", a.voice, "-filter_complex", f"[0:v]{vf}[v]", "-map", "[v]", "-map", "1:a"]
+                audio = ["-i", a.voice, "-filter_complex", f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo{loud}[a]", "-map", "[v]", "-map", "[a]"]
             ff("-i", joined, *audio, "-t", f"{float(story['duration']):.3f}", "-c:v", "libx264", "-preset", "ultrafast" if fast else "medium",
                "-crf", "23" if fast else "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out)
     qa.write_text(json.dumps({"errors": [], "issues": [], "lines": lines}, ensure_ascii=False))

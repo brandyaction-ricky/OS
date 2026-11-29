@@ -37,7 +37,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("myin_breath_claim") }).strict(),
   z.object({ action: z.literal("myin_breath_complete"), runId: z.string().uuid(), lease: z.string().uuid(),
     breaths: z.array(z.object({ index: z.number().int().min(0).max(149), after: z.array(z.number().int().min(0).max(400)).max(80) }).strict()).max(150) }).strict(),
-  z.object({ action: z.literal("myin_claim"), short: z.literal(true).optional(), pc }).strict(),
+  z.object({ action: z.literal("myin_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_complete"), runId: z.string().uuid(), lease: z.string().uuid(),
     voice: z.object({ parts: z.number().int().min(1).max(MYIN_VOICE_PARTS), bytes: z.number().int().positive(), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
     preview: z.object({ bytes: z.number().int().positive() }).strict().optional(), patched: myinPatchedSchema.optional() }).strict(),
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       : input.action === "complete" ? await completeYoutubeRender(input)
       : input.action === "myin_breath_claim" ? await claimMyinBreath()
       : input.action === "myin_breath_complete" ? await completeMyinBreath(input)
-      : input.action === "myin_claim" ? await claimMyinWords(undefined, Boolean(input.short), input.pc)
+      : input.action === "myin_claim" ? await claimMyinWords(undefined, Boolean(input.short), input.pc, undefined, Boolean(input.broll))
       : input.action === "myin_complete" ? await completeMyinWords(input)
       : input.action === "myin_fail" ? await failMyinWords(input)
       : input.action === "myin_voice_backfill" ? await myinVoiceBackfill(input)

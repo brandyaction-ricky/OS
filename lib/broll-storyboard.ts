@@ -4,6 +4,7 @@
 // screen, the same clip twice, the same place three times in a row, a clip shorter than its scene. How often and what to say is the
 // canon's; the numbers here are only the ones the renderer needs.
 import { myinCueFinder, myinNorm } from "./myin-storyboard.ts";
+import { subtitleLines } from "./myin-subtitles.ts";
 
 type Words = [number, number, string][];
 export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string }
@@ -79,6 +80,13 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
   });
   if (issues.length) return { issues: issues.slice(0, 40), story: null, fuzzy };
   return { issues, fuzzy, story: { renderer: "broll", duration: round(input.durationSeconds), scenes: out, hand, subtitles: [] } as BrollStory };
+}
+
+/** Stage 1's subtitles (with the run's edits) as the B-roll renderer draws them: [start, end, text], ASS tags dropped. */
+export function brollSubtitles(ass: string): [number, number, string][] {
+  const sec = (t: string) => { const [h = "0", m = "0", s = "0"] = t.trim().split(":"); return round(Number(h) * 3600 + Number(m) * 60 + Number(s)); };
+  return subtitleLines(ass).map((l) => [sec(l.start), sec(l.end), l.text.replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, "\n").trim()] as [number, number, string])
+    .filter(([a, b, text]) => b > a && text);
 }
 
 /** Clip ids a B-roll storyboard names, to read their rows before the check. */

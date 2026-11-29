@@ -35,12 +35,12 @@ test("④ on a member's computer: the render PC makes the 구독 대사 first, t
   const prep = section("export async function claimMyinPrep", "/** Render PC: the preview ran.");
   assert.match(prep, /\(!owner \|\| !run\.clipsReview \|\| \(run\.cta \?\? \[\]\)\.every\(\(c\) => c\.path\)\)/);
   assert.match(prep, /c\.pc \? \{ made: true \}/);
-  assert.match(section("export async function claimMyinFinal", "export async function completeMyinFinal"), /placeFilter\(owner\)\(run\) && fits\(short\)\(run\)/);
+  assert.match(section("export async function claimMyinFinal", "export async function completeMyinFinal"), /placeFilter\(owner\)\(run\) && draws\(short, broll\)\(run\)/);
   const worker = readFileSync("tools/youtube-media-worker.mjs", "utf8");
   assert.match(worker, /if \(cta\.made\) \{ await fetchTo\(cta\.url, path\.join\(ctaDir, `cta_\$\{k\}\.wav`\)\)/, "a finished line is not tightened again");
   assert.match(worker, /processMyinPrep\(\)\)\.then\(\(done\) => done \|\| processMyinClips\(\)\)\.then\(\(done\) => done \|\| processMyinFinal\(\)\)/, "the member's computer also makes the full video");
   assert.match(worker, /rendered \|\| processMyinCta\(\)\)\.then\(\(rendered\) => rendered \|\| processMyinRedraw\(\)\)\.then\(\(rendered\) => rendered \|\| processMyinPrep\(\)\)/, "the render PC makes the lines");
-  assert.match(worker, /action: "myin_final_claim", \.\.\.\(local \? \{ engine: engine\(\) \} : \{ \.\.\.shortClaim, \.\.\.pcField \}\)/);
+  assert.match(worker, /action: "myin_final_claim", \.\.\.\(local \? \{ engine: engine\(\) \} : \{ \.\.\.shortClaim, \.\.\.brollClaim, \.\.\.pcField \}\)/);
   const route = readFileSync("app/api/v1/content/youtube-automation/local-render/route.ts", "utf8");
   assert.match(route, /input\.action === "myin_final_claim" \|\| input\.action === "myin_redraw_claim" \|\| input\.action === "myin_claim"\) await assertLocalEngine/, "only on the render PC's engine");
 });

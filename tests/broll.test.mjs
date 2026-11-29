@@ -75,3 +75,12 @@ test("B-roll 기획표: phrases become seconds, clips become file + start, and w
   const same = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 0, 9, "물가")], ["eeeeeeeeeeee-001", clip("e.mov", 0, 9, "물가")], ["ffffffffffff-001", clip("f.mov", 0, 9, "물가")]]);
   assert.match(checkBroll(places, { words, durationSeconds: 15, clips: same }).issues.join("\n"), /같은 장소\(물가\)가 세 번 이어져요/);
 });
+
+test("B-roll: stage 1's subtitles become [start, end, text] with ASS tags dropped", async () => {
+  const { brollSubtitles } = await import("../lib/broll-storyboard.ts");
+  const ass = ["[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    "Dialogue: 0,0:00:01.20,0:00:03.05,Default,,0,0,0,,{\\fad(100,100)}그때는 몰랐어요",
+    "Dialogue: 0,0:01:02.00,0:01:04.50,Default,,0,0,0,,축하하는 마음도\\N속 쓰린 마음도",
+    "Dialogue: 0,0:01:05.00,0:01:05.00,Default,,0,0,0,,빈 줄"].join("\n");
+  assert.deepEqual(brollSubtitles(ass), [[1.2, 3.05, "그때는 몰랐어요"], [62, 64.5, "축하하는 마음도\n속 쓰린 마음도"]]);
+});

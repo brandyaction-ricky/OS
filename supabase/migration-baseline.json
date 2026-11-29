@@ -1184,6 +1184,16 @@
         "production"
       ],
       "notes": "Owner-approved and applied to production 2026-11-28, read back (766 reference documents listed in 자료실, 839 canonical documents unchanged, history row). Additive: table os_document_library (document_id pk → os_documents on delete cascade, moved_by, moved_at, note ≤300; RLS read = os_workspace_page_read), admin-only os_set_document_library(uuid[],boolean,text) for canonical documents (≤1000 per call) with knowledge events. Moving back deletes the row."
+    },
+    {
+      "file": "20261129150000_broll_clips.sql",
+      "sha256": "cbf601ec74a86dea9129cf7de234017ad2fcfbb3b14ad2b5a0b35635387105cd",
+      "purpose": "B-roll 클립 창고: one row per clip of the owner's own videos (source file, start, end, strip path, AI tags, 빼 둠, used-in); the videos stay on the computer that keeps them.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Additive: table os_broll_clips (RLS read = os_is_staff, no client writes; the server writes with the service role) and two indexes. Waits for owner approval before production."
     }
   ],
   "legacyMigrations": [

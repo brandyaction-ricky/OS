@@ -8,6 +8,7 @@ import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { planVoiceFix } from "@/lib/myin-voice-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
+import { brollSubtitles } from "@/lib/broll-storyboard";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
@@ -896,8 +897,9 @@ export async function pullingProject(sourceId: string, service: Service = create
   return ypPullStyle((data?.[0]?.metadata as { yp?: Pick<YpPlan, "format" | "pullStyle"> } | undefined)?.yp);
 }
 
-export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string) {
-  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => fits(short)(run) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
+/** A B-roll run is voiced on the PC that keeps the clip warehouse too, so its folder (the voice) is where its drawing happens. */
+export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false) {
+  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => draws(short, broll)(run) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   // 음성 시작 알림 (2026-11-17): a voice that waited for the render PC (another video's voice, a final render) tells who started it.
@@ -1247,6 +1249,10 @@ export async function visibleRun(actor: RequestActor, runId: string) {
 async function renderStory<T extends { scenes: Record<string, unknown>[] }>(story: T) {
   myinTextPairs(story, new Map(((await readDiagramCatalog())?.items ?? []).flatMap((item) => item.example ? [[item.type, item.example] as const] : [])));
   return myinDriftPairs(story);
+}
+/** What a render job gets, by renderer: a B-roll story carries stage 1's subtitles (with edits); the others get renderStory. */
+async function drawStory<T extends { scenes: Record<string, unknown>[] }>(service: Service, run: MyinRun, story: T) {
+  return run.renderer === "broll" ? { ...story, subtitles: brollSubtitles((await subtitleState(service, run)).edited.ass) } : renderStory(story);
 }
 export async function storyboardJson(service: Service, run: MyinRun) {
   const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.storyboard?.path ?? "");
@@ -1699,7 +1705,7 @@ export async function claimMyinPrep(service: Service = createServiceSupabase(), 
     // 바뀐 장면만 (요청 3번): the sheets before, drawn by the same engine; without them (or when they cannot be read) every scene is drawn.
     const prior = run.lastPrep && run.lastPrep.engine === lease.engine ? run.lastPrep : undefined;
     const previous = prior ? await priorSheets(service, run, prior).catch(() => null) : null;
-    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), draft, placeholders, ...(previous ? { previous } : {}), storyboard: await renderStory(story), assets, cta, ...(cta.some((c) => !c.url) ? { fishVoice: fishVoice(run) } : {}), siteCapture: story.scenes.some((sc) => sc.type === "site_ad"),
+    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), draft, placeholders, ...(previous ? { previous } : {}), storyboard: await drawStory(service, run, story), assets, cta, ...(cta.some((c) => !c.url) ? { fishVoice: fishVoice(run) } : {}), siteCapture: story.scenes.some((sc) => sc.type === "site_ad"),
       sheetUploadUrls: sheetUploads, bundleUploadUrl: bundle.signedUrl, ...(owner ? { seed: await localSeed(service, run) } : await seedFor(service, run)), ...await subtitlesFor(service, run), ...styleFor(run) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_PREP_CLAIM_FAILED");
@@ -1859,7 +1865,7 @@ export async function claimMyinRedraw(service: Service = createServiceSupabase()
         const { data: upload } = await service.storage.from(SHEET_BUCKET).createSignedUploadUrl(sheetPath(candidate, run, token, n), { upsert: true });
         if (upload) sheetUploadUrls.push(upload.signedUrl);
       }
-      return { runId: candidate.id, lease: token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), storyboard: await renderStory(story),
+      return { runId: candidate.id, lease: token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), storyboard: await drawStory(service, run, story),
         ...(previous ? { previous: await renderStory(previous), sheets: await Promise.all(run.prepared!.sheets.map((path) => sign(service, SHEET_BUCKET, path))) } : {}),
         placeholders: [...folders].flatMap(([file, kinds]) => kinds.map((kind) => ({ kind, file }))), assets: myinPrepPhotos(folders, run.storyboard?.assets ?? [], () => true, ours),
         sheetUploadUrls, ...await subtitlesFor(service, run), ...styleFor(run) };
@@ -2027,7 +2033,7 @@ export async function claimMyinClips(service: Service = createServiceSupabase(),
       ...await subtitlesFor(service, run), ...styleFor(run) };
     const items = clipItems(run);
     const uploads = await Promise.all(items.map((item) => uploadUrl(service, ASSET_VIDEO_BUCKET, outPath(record, run, `${item.name}-${tag(lease.token)}.mp4`))));
-    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer, storyboard: await renderStory(await storyboardJson(service, run)) } : {}), clips: items.map((item, i) => ({ ...item, uploadUrl: uploads[i] })), ...(owner ? { seed: await localSeed(service, run) } : {}),
+    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer, storyboard: await drawStory(service, run, await storyboardJson(service, run)) } : {}), clips: items.map((item, i) => ({ ...item, uploadUrl: uploads[i] })), ...(owner ? { seed: await localSeed(service, run) } : {}),
       ...await subtitlesFor(service, run), ...styleFor(run) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_CLIPS_CLAIM_FAILED");
@@ -2211,7 +2217,7 @@ export async function claimMyinFinal(service: Service = createServiceSupabase(),
   try {
     const files = finalFiles(record, run, lease.token);
     // The storyboard as ④ left it (sound edits made after the preparation), written into the render PC's copy before the render.
-    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), storyboard: await renderStory(await storyboardJson(service, run)),
+    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), storyboard: await drawStory(service, run, await storyboardJson(service, run)),
       videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, files.video), srtUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.srt),
       ...(files.summary && files.deck ? { summaryUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.summary), deckUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.deck) } : {}),
       ...(files.sizes ? { sizeUploadUrls: { "1:1": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["1:1"]), "4:5": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["4:5"]) } } : {}),

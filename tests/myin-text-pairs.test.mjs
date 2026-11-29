@@ -18,7 +18,9 @@ test("a {text, cue} slot written as words is wrapped as the 도식 창고 exampl
 
 test("every render job gets the fixed story, and the music match compares against it", () => {
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
-  assert.equal(run.match(/storyboard: await renderStory\(/g)?.length, 6, "구독 대사 · 미리보기 · 점검 시트 다시 그리기 · 완성 · 전 점검 시트(바뀐 장면만) · 웹 숏폼 미리보기 영상");
+  // drawStory = renderStory, except a B-roll story gets stage 1's subtitles instead (it has no diagrams to fix).
+  assert.equal(run.match(/storyboard: await (renderStory|drawStory)\(/g)?.length, 6, "구독 대사 · 미리보기 · 점검 시트 다시 그리기 · 완성 · 전 점검 시트(바뀐 장면만) · 웹 숏폼 미리보기 영상");
+  assert.match(run, /run\.renderer === "broll" \? \{ \.\.\.story, subtitles: brollSubtitles\(\(await subtitleState\(service, run\)\)\.edited\.ass\) \} : renderStory\(story\)/);
   assert.doesNotMatch(run, /storyboard: myinDriftPairs\(/);
   assert.match(run, /myinOnlySoundChanged\(bundle\.storyboard, await renderStory\(await storyboardJson\(service, run\)\)\)/);
 });
