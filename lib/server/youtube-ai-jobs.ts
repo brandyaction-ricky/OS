@@ -1,3 +1,4 @@
+import { adCanonContext } from "./ad-canon-context";
 import { randomUUID } from "node:crypto";
 import { canUseYoutubeStaffScript } from "@/lib/youtube-automation-gate";
 import { imageRecord, imageMeta, imageInputKey, imageJobPhase, imageJobInstructions, imageJobRequestSchema, importFormatRecommendations, renderTarget, imageError, importImageResults, prepareImageAsset, commitImageAsset } from "./image-creatives";
@@ -325,7 +326,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
     assertShortFormulaInputs(state);
     source = state.source; title = jobTitle(state); inputKey = shortFormulaInputKey(state);
-    if (!(await doneShortRefs(service(), state.source.id, 60))) marketFor = { query: shortScriptQuery(state), short: true };
+    if (!(await adCanonContext(actor, v1Stages(state).project)).length && !(await doneShortRefs(service(), state.source.id, 60))) marketFor = { query: shortScriptQuery(state), short: true };
   } else if (input.task === "topic-formula") {
     const state = await readPipeline(actor, input.sourceId);
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
@@ -341,7 +342,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     assertShortScriptInputs(state);
     source = state.source; title = jobTitle(state); inputKey = await campaignScriptKey(state);
     // References the render PC already fetched replace the title-only search (and its YouTube quota).
-    if (!(await doneShortRefs(service(), state.source.id, 60))) marketFor = { query: shortScriptQuery(state), short: true };
+    if (!(await adCanonContext(actor, v1Stages(state).project)).length && !(await doneShortRefs(service(), state.source.id, 60))) marketFor = { query: shortScriptQuery(state), short: true };
   } else if (input.task === "card") {
     const { record, project } = await cardJobSource(actor.supabase, input.sourceId);
     assertCardJobOpen(project);
@@ -819,8 +820,17 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   }
   if (m.task === "short-formula") {
     const state = await currentShortFormulaInput(job);
-    const lease = await take();
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: await shortFormulaCard(service(), state, minutes, m.market) };
+    const productRefs = await adCanonContext(agent, v1Stages(state).project);
+    if (!productRefs.length) {
+      const lease = await take();
+      return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: await shortFormulaCard(service(), state, minutes, m.market) };
+    }
+    const docs = await shortScriptRefs(service(), true, v1Stages(state).project.yp.topic.purpose === "ad");
+    const facts = productRefs.length ? await productJobFacts() : null;
+    const references = [...new Map([...docs, ...productRefs, ...(facts ? [facts.ref] : [])].map(ref => [ref.id, ref])).values()];
+    const lease = await take(references);
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, documentRefs: references,
+      instructions: (facts ? facts.text + "\n\n" : "") + await shortFormulaCard(service(), state, minutes, m.market, productRefs.length > 0, references) };
   }
   if (m.task === "topic-formula") {
     const state = await currentTopicFormulaInput(job);
@@ -833,7 +843,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const { project } = v1Stages(state);
     const brief = project.yp.topic.purpose === "ad" ? (await shortJobInputs(service(), project)).brief : undefined;
     const facts = brief ? await productJobFacts() : null;
-    const references = await shortScriptRefs(service(), true, project.yp.topic.purpose === "ad");
+    const references = [...await shortScriptRefs(service(), true, project.yp.topic.purpose === "ad"), ...await adCanonContext(agent, project)];
     if (!references.length) throw new ApiError(409, "SHORT_CANON_MISSING", "숏폼 대본 정본을 확인해 주세요.");
     const lease = await take(facts ? [...references, facts.ref] : references);
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, ...(byGpt ? { documentRefs: references } : {}), instructions: (facts ? facts.text + "\n\n" : "") + await shortScriptCard(service(), state, minutes, m.market, brief, false, references) };
@@ -883,11 +893,13 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   if (m.task === "short") {
     const { project, brief, script } = await currentShortInput(job);
     const facts = brief.purpose === "ad" ? await productJobFacts() : null;
-    const lease = await take(facts ? [facts.ref] : undefined);
+    const productRefs = await adCanonContext(agent, project);
     const lists = await Promise.all((brief.purpose === "ad" ? ["shorts_proposal", "appeal_candidates"] as const : ["shorts_proposal"] as const).map(action => procedureRefs(service(), action).catch(() => [])));
-    const docs = withNamed(await namedProcedures(service(), [SHORTFORM_CANON_TITLE]), lists.flat(), 8);
+    const docs = [...new Map([...await namedProcedures(service(), [SHORTFORM_CANON_TITLE], byGpt), ...lists.flat()].map(ref => [ref.id, ref])).values()].slice(0, 8);
+    const references = [...new Map([...docs, ...productRefs, ...(facts ? [facts.ref] : [])].map(ref => [ref.id, ref])).values()];
+    const lease = await take(references);
     const pastAds = brief.purpose === "ad" ? pastAdsForAi(await adHistory(service(),project.ownerId).catch(() => []),project.yp.adSetup?.path) : null;
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: (facts ? facts.text + "\n\n" : "") + shortJobCard(project, brief, docs, minutes, script, pastAds) };
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, documentRefs: references, instructions: (facts ? facts.text + "\n\n" : "") + shortJobCard(project, brief, references, minutes, script, pastAds) };
   }
   if (m.task === "thumbs") {
     const state = await readPipeline({ supabase: service() }, m.sourceId);
@@ -1015,8 +1027,9 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   }
   if (m.task === "short-formula") {
     const state = await currentShortFormulaInput(job);
+    await adCanonContext(agent, v1Stages(state).project);
     const by = await displayName(service(), agent.ownerId, agent.name);
-    const saved = await keepIssues(job, m, () => saveShortFormula(service(), agent.ownerId, state, input.result, { by, model: input.model, jobId: job.id, team: state.source.team ?? "" }, m.market));
+    const saved = await keepIssues(job, m, () => saveShortFormula(service(), agent.ownerId, state, input.result, { by, model: input.model, jobId: job.id, team: state.source.team ?? "", trace: m.canonTrace }, m.market));
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, ...saved, next: "담당 PD가 유튜브 공정 › 주제에서 주제 후보 하나를 골라 주제를 확정합니다." };
   }
@@ -1029,6 +1042,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   }
   if (m.task === "short-script") {
     const state = await currentShortScriptInput(job);
+    await adCanonContext(agent, v1Stages(state).project);
     const by = await displayName(service(), agent.ownerId, agent.name);
     const saved = await keepIssues(job, m, () => saveShortScript(service(), agent.ownerId, state, input.result, { trace: m.canonTrace, by, model: input.model, jobId: job.id, team: state.source.team ?? "" }, m.market));
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
@@ -1061,6 +1075,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   }
   if (m.task === "short") {
     const { project, brief } = await currentShortInput(job);
+    await adCanonContext(agent, project);
     const checked = await keepIssues(job, m, () => checkShortResult(input.result, brief));
     const saved = await saveShortJob(service(), project, checked, { by: await displayName(service(), agent.ownerId, agent.name), model: input.model, at: new Date().toISOString() });
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });

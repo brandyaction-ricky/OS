@@ -111,6 +111,7 @@ test("editing the selected scene while waiting keeps the saved candidate but ref
   await panel.getByRole("button",{name:"새 이미지 만들기",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"이미지 생성",exact:true}).click();
   await expect(panel.getByRole("img",{name:/AI 생성 장면 이미지/})).toBeVisible();
+  await page.getByText("자막 · 내레이션 · 길이 수정",{exact:true}).first().click();
   await page.getByLabel("장면 1 자막",{exact:true}).fill("고친 장면");
   await panel.getByRole("button",{name:"1번 장면에 적용",exact:true}).click();
   await expect(panel.getByRole("alert")).toContainText("장면 내용이나 순서가 바뀌었어요");

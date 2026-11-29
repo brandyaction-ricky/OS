@@ -1,4 +1,5 @@
 "use client";
+import { AdOptional } from "./ad-optional";
 import { VideoSceneImageGenerator } from "./video-scene-image-generator";
 import { campaignTrackingUrl } from "@/lib/ad-campaign";
 import { projectName } from "@/lib/youtube-process/project";
@@ -254,10 +255,14 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
     } catch (reason) { fail(reason); } finally { setBusy(""); }
   };
 
+  const requestScenePlan = async () => { if (!dirty || await save()) setSend(true); };
   const ad = brief.purpose === "ad";
   // 광고 A안 (owner decision 2026-10-30): the 대본 confirmed on the step before starts the scenes.
   const confirmed = page.bundle?.stages.shortScript.data.confirmed?.text ?? "";
-  const fromScript = () => editScenes(scenesFromScript(confirmed, brief.duration), true);
+  const fromScript = () => {
+    if (ad && !brief.appeal.trim()) editBrief({ appeal: page.bundle?.stages.shortScript.data.insight || "" });
+    editScenes(scenesFromScript(confirmed, brief.duration), true);
+  };
   const missing = shortMissing(brief, scenes);
   if (scenes.some(scene => scene.diagram && !shortformDiagramSchema.safeParse(scene.diagram).success)) missing.push("도식 글자 칸을 모두 채워 주세요");
   const hasVoice = scenes.some(scene => scene.voice.trim());
@@ -292,25 +297,30 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
       {ad && <CampaignLink id={id} landing={brief.landingUrl} />}
       {ad ? null : <details className="yp-more-fields" open={Boolean(brief.landingUrl || brief.evidence)}><summary>연결 페이지 · 근거 더 쓰기 (선택)</summary><div className="yp-g2">{pageFields}</div></details>}
       </details>
+      {ad && brief.appeal && <p className="ad-appeal-summary"><b>이번 광고의 구매 이유</b><span>{brief.appeal}</span></p>}
+      <AdOptional enabled={ad} title={brief.appeal ? "구매 이유 수정" : "구매 이유 직접 입력 (AI 장면 구성 시 자동 제안)"}>
       {ad ? <div className="yp-field"><div className="yp-fld-h"><b>구매 이유</b> <span className="yp-need">필수</span><span className="yp-gq">하나만 써요</span></div>
         {view.appeals.length ? <div className="yp-ways">{view.appeals.map(appeal => { const text = appealText(appeal);
           return <button key={appeal.title} type="button" className={`yp-way${brief.appeal === text ? " yp-rec" : ""}`} disabled={!editable} onClick={() => editBrief({ appeal: text }, true)}>
             <b>{appeal.title}</b><span>{appeal.reason}</span><span>{appeal.basis === "evidence" ? "입력한 근거 있음" : "검증할 가설"} · {appeal.evidence || "추가 확인 필요"}</span></button>; })}</div> : null}
         <textarea className="yp-in" rows={2} aria-label="구매 이유" value={brief.appeal} readOnly={!editable} placeholder="예) 30분 만에 내 강점을 정리해 주는 결과지" onChange={event => editBrief({ appeal: event.target.value })} /></div> : null}
+      </AdOptional>
     </YpSection>
 
     <YpSection n={n0 + 2} title="장면" gq={`${brief.duration}초 · 장면마다 이미지 한 장`} need>
-      {editable && project.yp.gates.review.state !== "wait" ? (job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => setSend(true)} />
+      {editable && project.yp.gates.review.state !== "wait" ? (job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => void requestScenePlan()} />
         : !scenes.length ? <div className="yp-ways">
+          {ad && <button type="button" className="yp-way yp-rec" onClick={() => void requestScenePlan()}><b><Sparkles size={14} /> AI로 장면·이미지 요청 채우기</b><span>확정 대본으로 구매 이유·자막·내레이션·이미지 요청까지 채워요. 생성할 이미지는 장면에서 확인합니다.</span></button>}
+          <AdOptional enabled={ad} title="대본 그대로 채우기 · 직접 구성하기">
           {confirmed.trim() ? <button type="button" className="yp-way yp-rec" onClick={fromScript}><b>확정한 대본으로 채우기</b><span>대본 {scriptLines(confirmed).length}줄을 장면으로 나눠요. 이미지는 장면마다 넣어요</span></button> : null}
-          <button type="button" className={`yp-way${confirmed.trim() ? "" : " yp-rec"}`} onClick={() => setSend(true)}><b><Sparkles size={14} aria-hidden="true" /> 내 AI에게 맡기기 <CostTag kind="ai" /></b><span>{ad ? "구매 이유 후보와 " : ""}장면 · 자막 · 내레이션 · 필요한 이미지를 채워 줘요 (10분쯤)</span></button>
-          <button type="button" className="yp-way" onClick={() => editScenes([blank(Math.round(brief.duration / 3)), blank(Math.round(brief.duration / 3)), blank(0)], true)}><b>직접 쓰기</b><span>장면 세 개로 시작해요</span></button></div>
-        : <div className="yp-row-btns" style={{ marginBottom: 10 }}><button type="button" className="yp-btn yp-sm" onClick={() => setSend(true)}><Sparkles size={14} /> {view.ai ? "내 AI로 다시 쓰기" : "내 AI에게 맡기기"} <CostTag kind="ai" /></button>
+          <button type="button" className={`yp-way${confirmed.trim() ? "" : " yp-rec"}`} onClick={() => void requestScenePlan()}><b><Sparkles size={14} aria-hidden="true" /> 내 AI에게 맡기기 <CostTag kind="ai" /></b><span>{ad ? "구매 이유 후보와 " : ""}장면 · 자막 · 내레이션 · 필요한 이미지를 채워 줘요 (10분쯤)</span></button>
+          <button type="button" className="yp-way" onClick={() => editScenes([blank(Math.round(brief.duration / 3)), blank(Math.round(brief.duration / 3)), blank(0)], true)}><b>직접 쓰기</b><span>장면 세 개로 시작해요</span></button></AdOptional></div>
+        : <div className="yp-row-btns" style={{ marginBottom: 10 }}><button type="button" className="yp-btn yp-sm" onClick={() => void requestScenePlan()}><Sparkles size={14} /> {ad ? "AI로 장면 다시 구성" : view.ai ? "내 AI로 다시 쓰기" : "내 AI에게 맡기기"} <CostTag kind="ai" /></button>
           {view.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {view.ai.by}</span> : null}</div>) : null}
       {view.aiScenes && editable ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>AI 장면이 왔어요.</b> 이미 쓴 장면이 있어 바로 넣지 않았어요.
         <button type="button" className="yp-lnk" onClick={() => void save({ useAiScenes: true })}>이 초안으로 바꾸기</button>
         <details><summary>초안 보기</summary><ol style={{ fontSize: 13 }}>{view.aiScenes.map((scene, index) => <li key={index}>{scene.seconds}초 · {scene.text}{scene.voice ? ` — “${scene.voice}”` : ""}</li>)}</ol></details></div></div> : null}
-      {scenes.map((scene, index) => <Fragment key={index}><SceneRow index={index} scene={scene} last={index === scenes.length - 1} remain={Math.max(0, brief.duration - before)} count={scenes.length}
+      {scenes.map((scene, index) => <Fragment key={index}><SceneRow compact={ad} index={index} scene={scene} last={index === scenes.length - 1} remain={Math.max(0, brief.duration - before)} count={scenes.length}
         diagramsEnabled={page.demo || process.env.NEXT_PUBLIC_SHORTFORM_DIAGRAMS_ENABLED === "true"} image={scene.assetId ? view.images[scene.assetId] : undefined} editable={editable} busy={busy === `img-${index}`}
         onChange={patch => editScenes(scenes.map((row, at) => at === index ? { ...row, ...patch } : row))} onUpload={file => void upload(index, file).catch(fail)}
         onGenerate={() => setDrawing(drawing?.index === index ? null : {index,snapshot:JSON.stringify(draft.current?.scenes[index]),order:sceneOrder.current})}
@@ -329,10 +339,10 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
         {editable ? <button type="button" className="yp-btn yp-pri" disabled={missing.length > 0 || busy === "9:16" || working(render) || page.demo}
           onClick={() => void make()}>{busy === "9:16" ? "처리 중…" : render?.status === "done" ? "고친 내용으로 다시 만들기" : ad ? "세로 9:16 만들기" : "영상 만들기"}</button> : null}
         <RenderTag render={render} />
-        {ad ? AD_SIZES.map(size => <Fragment key={size.aspect}>
+        {ad ? <AdOptional enabled title="다른 크기로 만들기 · 1:1 / 4:5">{AD_SIZES.map(size => <Fragment key={size.aspect}>
           {editable ? <button type="button" className="yp-btn" disabled={scenes.some(scene => scene.diagram) || missing.length > 0 || busy === size.aspect || working(view[size.key]) || page.demo}
             onClick={() => void make(size.aspect)}>{busy === size.aspect ? "처리 중…" : view[size.key]?.status === "done" ? `${size.again} 다시 만들기` : `${size.label} 만들기`}</button> : null}
-          <RenderTag render={view[size.key]} /></Fragment>) : null}
+          <RenderTag render={view[size.key]} /></Fragment>)}</AdOptional> : null}
         {/* 로건 QA 10/30: one tag for three buttons read as one button's; it is the voice, paid once whichever size goes first. */}
         {hasVoice && editable ? <CostTag kind="paid" what="음성 · 처음 한 번" amount={voiceEstimate(scenes.map(scene => scene.voice.trim()).join("\n").trim(), voice).krw} /> : null}
         {page.demo ? <span className="yp-muted" style={{ fontSize: 12 }}>데모에서는 영상을 만들지 않아요.</span> : null}</div>
@@ -346,8 +356,8 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
   </div>;
 }
 
-function SceneRow({ index, scene, last, remain, count, image, editable, busy, diagramsEnabled, onChange, onUpload, onGenerate, onMove, onRemove }: {
-  index: number; scene: YpShortScene; last: boolean; remain: number; count: number; image?: { name: string; url: string }; editable: boolean; busy: boolean; diagramsEnabled: boolean;
+function SceneRow({ compact, index, scene, last, remain, count, image, editable, busy, diagramsEnabled, onChange, onUpload, onGenerate, onMove, onRemove }: {
+  compact?: boolean; index: number; scene: YpShortScene; last: boolean; remain: number; count: number; image?: { name: string; url: string }; editable: boolean; busy: boolean; diagramsEnabled: boolean;
   onChange: (patch: Partial<YpShortScene>) => void; onUpload: (file: File) => void; onGenerate: () => void; onMove: (to: number) => void; onRemove: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -361,6 +371,8 @@ function SceneRow({ index, scene, last, remain, count, image, editable, busy, di
       <button className="yp-btn yp-sm" type="button" aria-expanded={preview} onClick={()=>setPreview(!preview)}>장면 미리보기</button>
       {preview && <figure className="ad-scene-preview">{/* eslint-disable-next-line @next/next/no-img-element -- signed project asset */}
           {image && <img src={image.url} alt={image.name}/>}<figcaption>{scene.text || scene.voice || "입력한 자막이 여기에 표시됩니다."}</figcaption></figure>}
+      {compact && <div className="ad-scene-copy"><span className="ad-auto-label">장면 {index + 1}</span><p>{scene.text || scene.voice}</p>{scene.asset && <small>이미지 요청 · {scene.asset}</small>}</div>}
+      <AdOptional enabled={Boolean(compact)} title="자막 · 내레이션 · 길이 수정">
       <div className="yp-scn-h"><span className="yp-n">{index + 1}</span>
         {last ? <span className="yp-tag">나머지 {Math.round(remain * 10) / 10}초</span>
           : <label className="yp-scn-sec"><input className="yp-in" type="number" min={1} max={60} step={0.5} value={scene.seconds} readOnly={!editable} aria-label={`장면 ${index + 1} 길이(초)`}
@@ -372,6 +384,7 @@ function SceneRow({ index, scene, last, remain, count, image, editable, busy, di
       {diagramsEnabled || scene.diagram ? <ShortformDiagramFields value={scene.diagram} duration={last?remain:scene.seconds} disabled={!editable} onChange={diagram=>onChange({diagram,...(diagram?{assetId:undefined}:{})})}/> : null}
       <textarea className="yp-in" rows={2} aria-label={`장면 ${index + 1} 자막`} value={scene.text} readOnly={!editable} maxLength={240} placeholder={scene.diagram?"화면 자막 (두 줄 안 · 도식 글자를 그대로 옮기지 말고 도식에 없는 한 줄)":"화면 자막 (네 줄 안)"} onChange={event => onChange({ text: event.target.value })} />
       <input className="yp-in" aria-label={`장면 ${index + 1} 내레이션`} value={scene.voice} readOnly={!editable} maxLength={1800} placeholder="내레이션 (선택 · 1초에 6자 안팎)" onChange={event => onChange({ voice: event.target.value })} />
+      </AdOptional>
     </div>
     <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onUpload(file); }} />
   </div>;

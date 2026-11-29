@@ -419,7 +419,7 @@ function NewAd({
         <input type="radio" name="kind" checked={kind === k} onChange={() => {setKind(k);setSizes([k === "video" ? "9x16" : "4x5"]);}} />
         {k === "video" ? <Film size={18} /> : <ImageIcon size={18} />}{k === "video" ? "영상 · 30초" : "이미지 한 장"}
       </label>)}</div>
-      <ImageProductFields brief={brief} catalog={catalog} sample={demo} disabled={busy} setBrief={next => {
+      <ImageProductFields compact brief={brief} catalog={catalog} sample={demo} disabled={busy} setBrief={next => {
         if (next.product !== brief.product || next.offer !== brief.offer) {
           setEvidence(""); setLanding("");
           setPath(quickAdDefaults(next, kind, "", "").path ?? "free");

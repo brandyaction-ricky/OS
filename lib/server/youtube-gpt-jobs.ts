@@ -28,12 +28,14 @@ const gptActor = (owner: Owner) => ({ type: "agent", id: owner.id, ownerId: owne
   allowedStatuses: [], scopes: [], organizationId: null, mustChangePassword: false, supabase: createServiceSupabase() }) as unknown as RequestActor;
 
 /** The documents a card tells its AI to open, pasted in (each up to 40,000 letters, 160,000 in all). */
-export async function cardDocs(instructions: string, expected?: CanonTrace[]) {
+export async function cardDocs(instructions: string, expected?: CanonTrace[], requireComplete = false) {
   const ids = expected?.map(ref => ref.id) ?? [...new Set([...instructions.matchAll(/doc_id: ([0-9a-f-]{36})/gi)].map((match) => match[1]))];
   if (!ids.length) return "";
   const { data } = await createServiceSupabase().from("os_documents").select("id,title,current_version,content_md").in("id", ids).neq("status", "archived");
   if (expected?.some(ref => !data?.some(doc => String(doc.id) === ref.id && Number(doc.current_version) === ref.version)))
     throw new ApiError(409, "CANON_VERSION_CHANGED", "작업을 시작한 뒤 정본이 바뀌었어요. 최신 정본으로 다시 요청해 주세요.");
+  if (requireComplete && ((data ?? []).some(doc => String(doc.content_md ?? "").length > 40_000) || (data ?? []).reduce((sum, doc) => sum + String(doc.content_md ?? "").length, 0) > 160_000))
+    throw new ApiError(409, "CANON_TOO_LONG", "정본 전체가 AI 입력 한도를 넘었어요. 일부만 읽고 만들지 않도록 중단했습니다. 문서 구성을 확인해 주세요.");
   let left = 160_000;
   return (data ?? []).map((doc) => {
     const text = String(doc.content_md ?? "").slice(0, Math.max(0, Math.min(40_000, left)));
@@ -55,7 +57,7 @@ export async function runGptJob(jobId: string, owner: Owner, tier: GptTier) {
   try {
     // Image requests already contain their authorized product/reference snapshot. Never treat
     // a doc_id typed into the user's advertising brief as permission to read a service-role document.
-    const docs = claimed.task === "image-creative" ? "" : await cardDocs(claimed.instructions, claimed.documentRefs);
+    const docs = claimed.task === "image-creative" ? "" : await cardDocs(claimed.instructions, claimed.documentRefs, ["short-formula", "short-script", "short"].includes(claimed.task ?? ""));
     for (let attempt = 0; attempt < 2; attempt++) {
       if (claimed.task === "card") await cardJobPhase(agent, jobId, claimed.lease, "card_writing");
       const text = await generateContentText({ model, effort, maxTokens: 32_000, timeoutMs: 600_000, cachedPrefix: docs ? `${PREFACE}\n\n# 붙인 문서\n${docs}` : PREFACE,

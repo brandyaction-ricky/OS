@@ -5,6 +5,7 @@ import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { MyAiConnect } from "./my-ai-connect";
 import { CostTag, tokenEstimate } from "./cost-notice";
 import { modelName } from "@/lib/cost";
+import { AdOptional } from "./ad-optional";
 import { GPT_TIERS, isGptTask, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { MY_AI_PROMPT, type StaffJobStatus } from "./youtube-production-steps";
 import type { YpPage } from "./youtube-process-frame";
@@ -134,7 +135,7 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
   const [query, setQuery] = useState(queryDefault ?? "");
   const searches = task === "plan" || task === "retitle" || task === "topic-formula" || task === "thumbs";
   // 숏폼 주제 · 대본: without fetched 참고 영상 the OS searches the step's 검색어 for Shorts; the words are edited on that step, not here.
-  const youtube = searches || task === "short-formula" || task === "short-script";
+  const youtube = searches || (!ad && (task === "short-formula" || task === "short-script"));
   const [attachments, setAttachments] = useState("");
   const [paste, setPaste] = useState({ manuscript: "", materials: "", axis: "", design: "", review: "" });
   const [busy, setBusy] = useState(false);
@@ -191,12 +192,12 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
           <textarea className="yp-in" rows={3} value={attachments} onChange={event => setAttachments(event.target.value)} /></label>
       </div> : null}
       {running ? <div className="yp-note"><div>{byGpt ? "GPT가 만드는 중이에요." : "내 AI가 쓰는 중이에요."} 끝나면 이 칸에 들어가요.</div></div> : <>
-        <div className="yp-seg2 yp-aitabs" role="tablist">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{label}</button>)}</div>
+        <AdOptional enabled={Boolean(ad && gptOk)} title="사용할 AI 변경"><div className="yp-seg2 yp-aitabs" role="tablist">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{label}</button>)}</div></AdOptional>
         <div style={{ marginTop: 10 }}>
           {tab === "gpt" ? <div className="yp-kvbox"><b>GPT</b> <span className="yp-eta">3~6분</span><br />
             <span className="yp-muted" style={{ fontSize: 12 }}>OS가 회사 GPT로 바로 만들어 이 칸에 넣어요. 내 AI 연결이 없어도 돼요.</span>
-            <div style={{ marginTop: 8 }}><select className="yp-in yp-sel1" aria-label="GPT 모델" value={tier} onChange={event => setTier(event.target.value as GptTier)}>
-              {(Object.keys(GPT_TIERS) as GptTier[]).map(key => <option key={key} value={key}>{GPT_TIERS[key].label} · {modelName(GPT_TIERS[key].model)}</option>)}</select></div></div> : null}
+            <AdOptional enabled={Boolean(ad)} title="모델 변경"><div style={{ marginTop: 8 }}><select className="yp-in yp-sel1" aria-label="GPT 모델" value={tier} onChange={event => setTier(event.target.value as GptTier)}>
+              {(Object.keys(GPT_TIERS) as GptTier[]).map(key => <option key={key} value={key}>{GPT_TIERS[key].label} · {modelName(GPT_TIERS[key].model)}</option>)}</select></div></AdOptional></div> : null}
           {tab === "queue" ? <div className="yp-kvbox"><b>내 AI</b><br /><span className="yp-eta">{job.status?.myAi.lastUsedAt ? `마지막 확인 ${agoLabel(since(job.status.myAi.lastUsedAt)!)}` : "아직 연결되지 않았어요"}</span><br />
             <span className="yp-muted" style={{ fontSize: 12 }}>내 AI가 다음에 확인할 때 가져가 쓰고, 끝나면 칸에 넣어요. 지금 바로 해야 하면 [바로 시키기]를 눌러요.</span>
             {/* 로건 QA 10/30: a 내 AI last seen hours ago may be off; say so before the PD sends and waits. */}
