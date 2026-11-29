@@ -115,6 +115,21 @@ test("B-roll tagging: a batch cut off at the token limit is retried clip by clip
   assert.match(src, /Promise\.allSettled\(batches\.map/, "one failing batch keeps the others' saves");
 });
 
+test("B-roll tagging keeps a person's 빼 둠: tagging a clip someone already kept out never brings it back", () => {
+  const src = readFileSync(new URL("../lib/server/broll-clips.ts", import.meta.url), "utf8");
+  assert.match(src, /select\("id,thumb_path,width,height,excluded,exclude_reason"\)\.is\("tagged_at", null\)/);
+  assert.match(src, /excluded && exclude_reason\?\.endsWith\(" 빼 둠"\) \? exclude_reason : brollExcludeReason/);
+  assert.match(src, /exclude_reason: excluded \? `\$\{who\} 빼 둠`/, "the person's reason is the one the tagging check recognises");
+});
+
+test("B-roll stock footage: Pixabay and Mixkit next to Pexels; Mixkit only under its Free License and only landscape; keys never printed", () => {
+  const src = readFileSync(new URL("../tools/broll/stock.py", import.meta.url), "utf8");
+  assert.match(src, /SOURCES = \{"pixabay": pixabay, "pexels": pexels, "mixkit": mixkit\}/);
+  assert.match(src, /endswith\("#videoFree"\)/);
+  assert.match(src, /ok = \[f for f in files if f\[1\] >= 1080 and f\[0\] >= f\[1\]/);
+  assert.doesNotMatch(src, /print\([^)]*\bk\b[^)]*\)/);
+});
+
 test("B-roll storyboard saves: the ③ summary of a broll storyboard never reads a scene type (B-roll scenes have none)", () => {
   const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(src, /const drawn = storyboard\.renderer === "broll" \? \(\) => false/);

@@ -70,7 +70,7 @@ export async function addBrollClips(clips: BrollClipInput[]) {
 /** Tags up to TAG_BATCH × TAG_CALLS untagged clips; the warehouse computer calls again while `left` > 0. */
 export async function tagBrollClips() {
   const service = createServiceSupabase();
-  const { data: rows, error } = await service.from("os_broll_clips").select("id,thumb_path,width,height").is("tagged_at", null).order("created_at").limit(TAG_BATCH * TAG_CALLS);
+  const { data: rows, error } = await service.from("os_broll_clips").select("id,thumb_path,width,height,excluded,exclude_reason").is("tagged_at", null).order("created_at").limit(TAG_BATCH * TAG_CALLS);
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
   const batches = Array.from({ length: Math.ceil((rows ?? []).length / TAG_BATCH) }, (_, i) => (rows ?? []).slice(i * TAG_BATCH, (i + 1) * TAG_BATCH));
   const done = await Promise.allSettled(batches.map(async (batch) => {
@@ -109,14 +109,16 @@ async function describeClips(ids: string[], images: string[]) {
   return (JSON.parse(text) as { clips: (BrollTags & { id: string })[] }).clips;
 }
 
-async function saveTags(service: ReturnType<typeof createServiceSupabase>, rows: { id: string; width: number; height: number }[], clips: (BrollTags & { id: string })[]) {
+async function saveTags(service: ReturnType<typeof createServiceSupabase>, rows: { id: string; width: number; height: number; excluded?: boolean; exclude_reason?: string }[],
+  clips: (BrollTags & { id: string })[]) {
   const at = new Date().toISOString();
   let n = 0;
-  for (const { id, width, height } of rows) {
+  for (const { id, width, height, excluded, exclude_reason } of rows) {
     const t = clips.find((c) => c.id === id);
     if (!t) continue;
     const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky, graphic: t.graphic };
-    const reason = brollExcludeReason(tags, { w: width, h: height });
+    // A person's 빼 둠 (setBrollExcluded, possibly before the AI got to the clip) stays: it overrides the AI's call either way.
+    const reason = excluded && exclude_reason?.endsWith(" 빼 둠") ? exclude_reason : brollExcludeReason(tags, { w: width, h: height });
     const { error: e } = await service.from("os_broll_clips").update({ tags, tag_text: brollTagText(tags), excluded: Boolean(reason), exclude_reason: reason, tagged_at: at, updated_at: at }).eq("id", id);
     if (!e) n++;
   }
