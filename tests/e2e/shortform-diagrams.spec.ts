@@ -8,6 +8,7 @@ test.beforeEach(() => {
 test("local demo edits portrait diagram labels and returns to image mode", async ({page}) => {
   const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
   await page.goto("/content/make?project=demo-p9");
+  await page.getByText("대본 그대로 채우기 · 직접 구성하기",{exact:true}).click();
   await page.getByRole("button",{name:/직접 쓰기/}).click();
   const row=page.locator(".yp-scn").first();
   const select=row.getByRole("combobox",{name:"화면 소재"});
@@ -32,6 +33,7 @@ test("local demo edits portrait diagram labels and returns to image mode", async
 test('all portrait diagrams expose editable fields without losing rapid edits or overflowing mobile',async({page})=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('/content/make?project=demo-p9');
+ await page.getByText('대본 그대로 채우기 · 직접 구성하기',{exact:true}).click();
  await page.getByRole('button',{name:/직접 쓰기/}).click();
  const row=page.locator('.yp-scn').first(),select=row.getByRole('combobox',{name:'화면 소재'});
  const types=await select.locator('option').evaluateAll(nodes=>nodes.map(n=>(n as HTMLOptionElement).value).filter(x=>x!=='image'));

@@ -139,6 +139,7 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
   const [view, setView] = useState<YpShortView | null>(null);
   const [brief, setBrief] = useState<YpShortBrief | null>(null);
   const [scenes, setScenes] = useState<YpShortScene[]>([]);
+  const [manualScenes, setManualScenes] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState("");
   // Narration is company money (Fish): asked once per narration text in a popup with the estimate (owner request 2026-10-25).
@@ -152,7 +153,7 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
   const currentView = useRef<YpShortView | null>(null);
   const draft = useRef<{brief:YpShortBrief;scenes:YpShortScene[]} | null>(null);
   const [saveState,setSaveState]=useState("");
-  const apply = useCallback((next: YpShortView) => { sceneOrder.current++; setDrawing(null); currentView.current=next; draft.current={brief:next.brief,scenes:next.scenes}; setView(next); setBrief(next.brief); setScenes(next.scenes); setDirty(false); }, []);
+  const apply = useCallback((next: YpShortView) => { sceneOrder.current++; setDrawing(null); setManualScenes(false); currentView.current=next; draft.current={brief:next.brief,scenes:next.scenes}; setView(next); setBrief(next.brief); setScenes(next.scenes); setDirty(false); }, []);
   const load = useCallback(async () => { if (!client) return; try { apply(await client.short(id)); } catch (reason) { fail(reason); } }, [client, id, apply, fail]);
   useEffect(() => { void load(); }, [load]);
   const job = useStaffJob(page, "short", load);
@@ -316,13 +317,13 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
           <AdOptional enabled={ad} title="대본 그대로 채우기 · 직접 구성하기">
           {confirmed.trim() ? <button type="button" className="yp-way yp-rec" onClick={fromScript}><b>확정한 대본으로 채우기</b><span>대본 {scriptLines(confirmed).length}줄을 장면으로 나눠요. 이미지는 장면마다 넣어요</span></button> : null}
           <button type="button" className={`yp-way${confirmed.trim() ? "" : " yp-rec"}`} onClick={() => void requestScenePlan()}><b><Sparkles size={14} aria-hidden="true" /> 내 AI에게 맡기기 <CostTag kind="ai" /></b><span>{ad ? "구매 이유 후보와 " : ""}장면 · 자막 · 내레이션 · 필요한 이미지를 채워 줘요 (10분쯤)</span></button>
-          <button type="button" className="yp-way" onClick={() => editScenes([blank(Math.round(brief.duration / 3)), blank(Math.round(brief.duration / 3)), blank(0)], true)}><b>직접 쓰기</b><span>장면 세 개로 시작해요</span></button></AdOptional></div>
+          <button type="button" className="yp-way" onClick={() => { setManualScenes(true); editScenes([blank(Math.round(brief.duration / 3)), blank(Math.round(brief.duration / 3)), blank(0)], true); }}><b>직접 쓰기</b><span>장면 세 개로 시작해요</span></button></AdOptional></div>
         : <div className="yp-row-btns" style={{ marginBottom: 10 }}><button type="button" className="yp-btn yp-sm" onClick={() => void requestScenePlan()}><Sparkles size={14} /> {ad ? "AI로 장면 다시 구성" : view.ai ? "내 AI로 다시 쓰기" : "내 AI에게 맡기기"} <CostTag kind="ai" /></button>
           {view.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {view.ai.by}</span> : null}</div>) : null}
       {view.aiScenes && editable ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>AI 장면이 왔어요.</b> 이미 쓴 장면이 있어 바로 넣지 않았어요.
         <button type="button" className="yp-lnk" onClick={() => void save({ useAiScenes: true })}>이 초안으로 바꾸기</button>
         <details><summary>초안 보기</summary><ol style={{ fontSize: 13 }}>{view.aiScenes.map((scene, index) => <li key={index}>{scene.seconds}초 · {scene.text}{scene.voice ? ` — “${scene.voice}”` : ""}</li>)}</ol></details></div></div> : null}
-      {scenes.map((scene, index) => <Fragment key={index}><SceneRow compact={ad} index={index} scene={scene} last={index === scenes.length - 1} remain={Math.max(0, brief.duration - before)} count={scenes.length}
+      {scenes.map((scene, index) => <Fragment key={index}><SceneRow compact={ad} showEditor={manualScenes} index={index} scene={scene} last={index === scenes.length - 1} remain={Math.max(0, brief.duration - before)} count={scenes.length}
         diagramsEnabled={page.demo || process.env.NEXT_PUBLIC_SHORTFORM_DIAGRAMS_ENABLED === "true"} image={scene.assetId ? view.images[scene.assetId] : undefined} editable={editable} busy={busy === `img-${index}`}
         onChange={patch => editScenes(scenes.map((row, at) => at === index ? { ...row, ...patch } : row))} onUpload={file => void upload(index, file).catch(fail)}
         onGenerate={() => setDrawing(drawing?.index === index ? null : {index,snapshot:JSON.stringify(draft.current?.scenes[index]),order:sceneOrder.current})}
@@ -358,8 +359,8 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
   </div>;
 }
 
-function SceneRow({ compact, index, scene, last, remain, count, image, editable, busy, diagramsEnabled, onChange, onUpload, onGenerate, onMove, onRemove }: {
-  compact?: boolean; index: number; scene: YpShortScene; last: boolean; remain: number; count: number; image?: { name: string; url: string }; editable: boolean; busy: boolean; diagramsEnabled: boolean;
+function SceneRow({ compact, showEditor, index, scene, last, remain, count, image, editable, busy, diagramsEnabled, onChange, onUpload, onGenerate, onMove, onRemove }: {
+  compact?: boolean; showEditor?: boolean; index: number; scene: YpShortScene; last: boolean; remain: number; count: number; image?: { name: string; url: string }; editable: boolean; busy: boolean; diagramsEnabled: boolean;
   onChange: (patch: Partial<YpShortScene>) => void; onUpload: (file: File) => void; onGenerate: () => void; onMove: (to: number) => void; onRemove: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -374,7 +375,7 @@ function SceneRow({ compact, index, scene, last, remain, count, image, editable,
       {preview && <figure className="ad-scene-preview">{/* eslint-disable-next-line @next/next/no-img-element -- signed project asset */}
           {image && <img src={image.url} alt={image.name}/>}<figcaption>{scene.text || scene.voice || "입력한 자막이 여기에 표시됩니다."}</figcaption></figure>}
       {compact && <div className="ad-scene-copy"><span className="ad-auto-label">장면 {index + 1}</span><p>{scene.text || scene.voice}</p>{scene.asset && <small>이미지 요청 · {scene.asset}</small>}</div>}
-      <AdOptional enabled={Boolean(compact)} title="자막 · 내레이션 · 길이 수정">
+      <AdOptional enabled={Boolean(compact)} open={showEditor} title="자막 · 내레이션 · 길이 수정">
       <div className="yp-scn-h"><span className="yp-n">{index + 1}</span>
         {last ? <span className="yp-tag">나머지 {Math.round(remain * 10) / 10}초</span>
           : <label className="yp-scn-sec"><input className="yp-in" type="number" min={1} max={60} step={0.5} value={scene.seconds} readOnly={!editable} aria-label={`장면 ${index + 1} 길이(초)`}
