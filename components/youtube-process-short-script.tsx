@@ -255,8 +255,8 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
  * 주제 field above and keeps its formula and 통찰 for the 대본. The topic screen owns the project (its saves move the version), so this
  * part reads the project from it and hands back what its own saves return.
  */
-export function ShortTopicResearch({ project, onProject, onPick, onState }: {
-  project: YpProject; onProject: (project: YpProject) => void; onPick: (title: string) => void; onState: (state: { refs: boolean; formula: string }) => void;
+export function ShortTopicResearch({ project, onProject, onPick, onState, beforeAi }: {
+  project: YpProject; onProject: (project: YpProject) => void; onPick: (title: string) => void; onState: (state: { refs: boolean; formula: string }) => void; beforeAi?: () => Promise<boolean>;
 }) {
   const loaded = useYpBundle();
   const page: YpPage = useMemo(() => ({ ...loaded, bundle: loaded.bundle && { ...loaded.bundle, project } }), [loaded, project]);
@@ -286,7 +286,7 @@ export function ShortTopicResearch({ project, onProject, onPick, onState }: {
     edit(patch);
     if (await save({ ...form, ...patch })) onPick(topic.title);
   };
-  const askAi = async () => { if (await saved()) setSend(true); };
+  const askAi = async () => { if ((!beforeAi || await beforeAi()) && await saved()) setSend(true); };
   return <div onBlur={() => { if (dirty && can) void save(); }}>
     {loaded.conflict ? <div className="yp-note yp-warn" role="alert"><div>참고 영상 · 공식을 다른 사람이 먼저 고쳤어요. <button type="button" className="yp-lnk" onClick={() => { setDirty(false); void reload(); }}>새로 불러오기</button></div></div> : null}
     {loaded.error ? <div className="yp-note yp-warn" role="alert"><div>{loaded.error}</div></div> : null}
@@ -301,6 +301,7 @@ export function ShortTopicResearch({ project, onProject, onPick, onState }: {
           : canPick && !research ? <div className="yp-ways" style={{ marginBottom: 0 }}>
             <button type="button" className="yp-way yp-rec" disabled={!found && !canonAd} onClick={() => void askAi()}><b><Sparkles size={14} aria-hidden="true" /> {canonAd ? "정본으로 광고 방향 추천받기" : "내 AI에게 맡기기"}</b>
               <span>{canonAd ? "타겟·제공 내용·목표를 읽고 주제와 구성 방식을 함께 채워요. 비용 확인 후 시작합니다." : found ? "참고 영상에서 공식을 뽑고, 그 공식으로 주제 후보 3개를 내 줘요" : "먼저 4에서 참고 영상을 찾아요"}</span></button></div> : null}
+        {canonAd && research?.trace && <CanonRail refs={research.trace} />}
         {research ? <ul className={canonAd ? "ad-topic-options" : "yp-hist"}>{research.topics.map(topic => {
           const chosen = topic.title === projectName(project) && topic.formula === form.formula.trim();
           return <li key={topic.title} style={{ alignItems: "center", flexWrap: "wrap", gap: 10 }}>

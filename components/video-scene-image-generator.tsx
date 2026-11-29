@@ -89,11 +89,13 @@ export function VideoSceneImageGenerator({ target, initialPrompt, narration = ""
     <label>이미지 요청<textarea rows={3} maxLength={3000} value={prompt} disabled={Boolean(busy) || disabled}
       placeholder="화면에 보여줄 대상, 행동, 배경과 원하는 느낌을 적어 주세요." onChange={event => setPrompt(event.target.value)} /></label>
     {narration && <details><summary>함께 참고할 장면 내용</summary><p>{narration}</p></details>}
-    <div className="video-image-options">
+    <details><summary>이미지 설정 · {aspect} · {quality === "medium" ? "기본 품질" : "고화질"}</summary><div className="video-image-options">
       <label>이미지 비율<select value={aspect} disabled={Boolean(busy) || disabled} onChange={e => setAspect(e.target.value as typeof aspect)}>
         <option value="9:16">세로 9:16</option><option value="16:9">가로 16:9</option><option value="1:1">정사각형 1:1</option><option value="4:5">피드 4:5</option>
       </select></label>
       <label>품질<select value={quality} disabled={Boolean(busy) || disabled} onChange={e => setQuality(e.target.value as typeof quality)}><option value="medium">기본</option><option value="high">고화질</option></select></label>
+    </div></details>
+    <div className="video-image-options">
       <CostTag kind="paid" what="이미지 1장" amount={imageEstimate(models.image, quality, 0)} />
       <button type="button" className="primary-button" disabled={Boolean(busy) || active || disabled || demo || !token || prompt.trim().length < 2} onClick={() => void generate()}>새 이미지 만들기</button>
     </div>

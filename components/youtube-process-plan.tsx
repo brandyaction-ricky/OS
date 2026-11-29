@@ -216,13 +216,13 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const rev = (field: string) => topicGate.state === "changes" && (topicGate.fields ?? []).includes(field);
   const lines = topicLines(form.title);
   const short = form.kind === "short";
-  const quickAd = short && form.purpose === "ad" && Boolean(project?.yp.adSetup);
+  const quickAd = short && form.purpose === "ad" && Boolean(project?.yp.adSetup?.productSource);
   const channel = channelOf(channels, form.channel);
   const confirmLabel = gateName("topic", form.kind);
   // A longform may go on without 4 참고 영상 (and so 5 공식), but the PD hears it once first (로건 수정 요청 eaf19dee).
   const thin = !short && !form.refs.length;
   const thinAsked = thin && thinWarned;
-  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || (!short ? "" : !research.refs ? (quickAd ? "AI로 광고 방향을 추천받아 주세요" : "참고 영상을 찾아 주세요") : !research.formula ? "공식을 고르고 주제를 정해 주세요" : "");
+  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || (!short ? "" : !research.refs ? (quickAd ? "AI로 광고 방향을 추천받아 주세요" : "참고 영상을 찾아 주세요") : !research.formula ? (quickAd ? "추천 방향 하나를 선택해 주세요" : "공식을 고르고 주제를 정해 주세요") : "");
   const action: YpAction = view !== current && current < YP_FLOW.length
     ? { kind: "link", label: `이어서 하기 · ${stepName(current, shell.yp.topic.type)}`, href: stepHref(current, shell.id) }
     : { kind: "button", label: thinAsked ? "비워 두고 컨펌하기" : `${confirmLabel}하고 다음으로${lines.length > 1 ? ` (${lines.length}개)` : ""}`, busy, reason: topicReason,
@@ -310,7 +310,10 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
             <p className="yp-hint">처한 상황(이직·퇴사)보다 그 질문을 품은 사람으로 적어요. 주제 자체가 퇴사 같은 상황이면 상황으로 적어도 돼요.</p></div>
         </Field>
         </AdOptional>
-        {short ? project ? <ShortTopicResearch project={project} onProject={setProject} onPick={title => editAndSave({ title })} onState={setResearch} />
+        {short ? project ? <ShortTopicResearch project={project} onProject={setProject} onPick={title => editAndSave({ title })} onState={setResearch} beforeAi={async () => {
+          if (saving.current && !await saving.current) return false;
+          return editRev.current === savedRev.current || Boolean(await save());
+        }} />
           : <p className="yp-hint">주제를 쓰면 참고 영상을 찾을 수 있어요.</p> : null}
         {/* 롱폼 (owner 2026-10-30): 참고 영상 by keyword like the 숏폼's, then the staff AI's 공식 · 주제 후보. */}
         {short ? null : <Field n={4} title="참고 영상" question="키워드로 찾거나 유튜브 링크를 붙여 넣어요" need={false} rev={rev("topic.refs")}>

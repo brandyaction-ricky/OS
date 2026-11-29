@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { getSharp } from "next/dist/server/image-optimizer";
 import { newProjectMeta, type YpProject } from "../../lib/youtube-process/project";
 import { STAGE_RECORD, stageData, type YpStageKind } from "../../lib/youtube-process/stages";
-import type { YpShortView } from "../../components/youtube-process-data";
+import type { YpShortView, YpBundle } from "../../components/youtube-process-data";
 import type { VideoImageResult } from "../../lib/video-scene-images";
 
 test.skip(process.env.VIDEO_IMAGE_MOCK_E2E !== "true", "Fictional auth and intercepted generation only.");
@@ -32,9 +32,9 @@ async function fixture(page:Page) {
   const product={id:"fictional",product:"시험용 업무 노트",brand:"시험",audience:"작은 결정을 여러 번 반복하는 시험 독자",offer:"기록을 정리하는 시험용 노트. ".repeat(15),objective:"상세 내용 확인",funnel:"상품 확인",source};
   const meta=newProjectMeta({type:"short",purpose:"ad",target:product.audience,note:"",refs:[]},now);
   let project:YpProject={id,title:"시험용 업무 노트 영상 광고",version:1,ownerId:owner,assigneeId:owner,updatedAt:now,yp:{...meta.yp,adSetup:{product:product.product,brand:product.brand,audience:product.audience,offer:product.offer,goal:product.objective,evidence:product.offer,landingUrl:"",campaign:"fixture",path:"paid",aspects:["9x16"],productSource:{productId:product.id,source}}}};
-  const stages=Object.fromEntries((Object.keys(STAGE_RECORD) as YpStageKind[]).map(kind=>[kind,{id:crypto.randomUUID(),version:1,data:stageData(kind,null,"short")} ]));
+  const stages=Object.fromEntries((Object.keys(STAGE_RECORD) as YpStageKind[]).map(kind=>[kind,{id:crypto.randomUUID(),version:1,data:stageData(kind,null,"short")} ])) as YpBundle["stages"];
   let short:YpShortView={id:crypto.randomUUID(),version:1,brief:{purpose:"ad",duration:30,product:product.product,audience:product.audience,goal:product.objective,landingUrl:"",evidence:product.offer,appeal:""},scenes:[],images:{},appeals:[],ai:null,aiScenes:null,render:null,square:null,portrait:null};
-  const jobs=new Map<string,object>(), images=new Map<string,VideoImageResult>(), requests:string[]=[], errors:string[]=[], renders:object[]=[], finals:object[]=[];
+  const jobs=new Map<string,object>(), images=new Map<string,VideoImageResult>(), requests:string[]=[], notes:string[]=[], errors:string[]=[], renders:object[]=[], finals:object[]=[];
   const png=await getSharp(undefined)({create:{width:64,height:96,channels:3,background:"#685588"}}).png().toBuffer();
   let rejectCanon=false;
   page.on("pageerror",error=>errors.push(error.message));
@@ -83,11 +83,11 @@ async function fixture(page:Page) {
     if(url.pathname==="/api/v1/content/youtube-automation/ai-jobs"){
       if(body){
         if(rejectCanon)return route.fulfill({status:409,json:{error:{code:"IMAGE_PRODUCT_CHANGED",message:"상품 정본이 바뀌었어요. 최신 상품 정보를 확인해 주세요."}}});
-        expect(body.gpt).toBe("saving");requests.push(body.task);
+        expect(body.gpt).toBe("saving");requests.push(body.task);notes.push(project.yp.topic.note);
         if(body.task==="short-formula"){
           stages.shortScript.data.research={origin:"canon",trace:[source],by:"시험 AI",model:"gpt-fixture",at:now,jobId:crypto.randomUUID(),picked:[],formulas:[{name:"시험 구성",head:"[장면]의 이유",cover:"",hook:"[장면]",flow:"고민 → 근거 → 행동",why:"시험",refs:[]}],topics:[1,2,3].map(n=>({title:`시험 추천 방향 ${n}`,insight:`작은 결정을 기록하는 시험 방향 ${n}`,formula:"시험 구성",why:"정본에 있는 제공 내용"})),notes:"외부 성과 미검증"};stages.shortScript.version++;
         } else if(body.task==="short-script"){
-          stages.shortScript.data={...stages.shortScript.data,headCopy:"작은 결정이 쌓일 때",text:script,insight:"기록으로 결정을 살펴봐요",hooks:[],ai:{by:"시험 AI",model:"gpt-fixture",at:now,trace:[source],formulas:[],notes:"시험 초안"}};stages.shortScript.version++;
+          stages.shortScript.data={...stages.shortScript.data,headCopy:"작은 결정이 쌓일 때",text:script,insight:"기록으로 결정을 살펴봐요",hooks:[],ai:{by:"시험 AI",model:"gpt-fixture",at:now,jobId:crypto.randomUUID(),picked:[],text:script,trace:[source],formulas:[],notes:"시험 초안"}};stages.shortScript.version++;
         } else if(body.task==="short"){
           short={...short,version:short.version+1,brief:{...short.brief,appeal:"확인된 내용을 기록해요"},ai:{by:"시험 AI",model:"gpt-fixture",at:now},scenes:[1,2,3].map((n,i)=>({seconds:i===2?0:10,text:`시험 장면 ${n}`,voice:"시험용 대사",asset:`노트 위에 기록한 장면 ${n}`,note:""}))};
         }
@@ -107,7 +107,7 @@ async function fixture(page:Page) {
     if(url.pathname.endsWith("/menu-access"))return route.fulfill({json:{policies:[],ready:true}});
     return route.fulfill({json:{projects:[],items:[],topics:[],members:[],formulas:[],records:[],channels:[],connections:[],jobs:[],canConfirm:true}});
   });
-  return {id,requests,errors,renders,images,short:()=>short,reject:()=>{rejectCanon=true;}};
+  return {id,requests,notes,errors,renders,images,short:()=>short,reject:()=>{rejectCanon=true;}};
 }
 const ai=async(page:Page,name:string)=>{await page.getByRole("button",{name,exact:false}).click();await expect(page.getByRole("dialog").getByLabel("GPT 모델")).not.toBeVisible();await page.getByRole("dialog").getByRole("button",{name:"GPT로 만들기",exact:true}).click();};
 
@@ -123,7 +123,7 @@ test("choose product and direction, generate script and scenes, apply AI images,
   const topicConfirm=page.locator(".yp-foot").getByRole("button",{name:/주제 확정하고 다음으로/});await expect(topicConfirm).toBeEnabled();await topicConfirm.click();
   await ai(page,"AI로 광고 대본 채우기");await expect(page.getByRole("region",{name:"광고 대본 미리보기"})).toContainText("작은 결정이 쌓일 때");
   await page.locator(".yp-foot").getByRole("button",{name:/대본 확정하고 다음으로/}).click();
-  await ai(page,"AI로 장면·이미지 요청 채우기");await expect(page.getByText("시험 장면 1",{exact:true})).toBeVisible();
+  await ai(page,"AI로 장면·이미지 요청 채우기");await expect(page.locator(".ad-scene-copy").getByText("시험 장면 1",{exact:true})).toBeVisible();
   await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:info.outputPath("ad-scenes-mobile.png"),fullPage:true});
   for(let scene=1;scene<=3;scene++){
@@ -140,4 +140,14 @@ test("choose product and direction, generate script and scenes, apply AI images,
 test("changed canon stays actionable and does not create a paid AI job",async({page})=>{
   const f=await fixture(page);f.reject();await page.goto(`/content/plan?project=${f.id}&view=topic`);
   await ai(page,"정본으로 광고 방향 추천받기");await expect(page.getByRole("dialog").getByRole("alert")).toContainText("상품 정본이 바뀌었어요");expect(f.requests).toEqual([]);
+});
+
+
+test("an optional direction edit is saved before requesting AI",async({page})=>{
+  const f=await fixture(page);await page.goto(`/content/plan?project=${f.id}&view=topic`);
+  await page.getByText("전달 사항 더 쓰기 (선택)",{exact:true}).click();
+  await page.getByLabel("전달 사항",{exact:true}).fill("시험용 요청: 기록하는 장면으로 시작");
+  await ai(page,"정본으로 광고 방향 추천받기");
+  await expect.poll(()=>f.notes[0]).toBe("시험용 요청: 기록하는 장면으로 시작");
+  expect(f.errors).toEqual([]);
 });

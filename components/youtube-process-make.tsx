@@ -1,4 +1,5 @@
 "use client";
+import { AdOptional } from "./ad-optional";
 import { CostTag } from "./cost-notice";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -127,7 +128,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
     {bundle && data && project ? ["topic", "draft", "outline"].includes(project.yp.stage) ? <LockedStep page={page} name="제작" /> : <>
       {project.yp.stage === "review" ? <GateBanner page={page} gate="review" /> : null}
       <Subject page={page} />
-      <YpSection n={++n} title="일정" need={data.editDue ? null : false}>
+      <AdOptional enabled={short && project.yp.topic.purpose === "ad"} title={data.editDue ? `제작 일정 · ${data.editDue}` : "제작 일정 (선택)"} open={changing || Boolean(data.editDue && dayDiff(data.editDue) < 0)}><YpSection n={++n} title="일정" need={data.editDue ? null : false}>
         {!data.editDue || changing ? <div className="yp-duefirst"><div style={{ flexBasis: "100%", fontWeight: 700 }}>{data.editDue ? "편집 완료일 바꾸기" : "편집 완료일을 정하면 스케줄에 보여요"}</div>
           <div><label className="yp-lbl" style={{ marginTop: 0 }}>편집 완료일</label><input className="yp-in" type="date" value={due || data.editDue} onChange={event => setDue(event.target.value)} aria-label="편집 완료일" disabled={!editable} /></div>
           {data.editDue ? <div style={{ flex: 1, minWidth: 200 }}><label className="yp-lbl" style={{ marginTop: 0 }}>바꾸는 이유 (선택)</label><input className="yp-in" value={why} onChange={event => setWhy(event.target.value)} maxLength={200} /></div> : null}
@@ -138,6 +139,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
             {dayDiff(data.editDue) < 0 && project.yp.stage === "make" ? <div className="yp-note yp-bad" style={{ margin: "10px 0 0" }}><div>편집 완료일이 지났어요. 날짜를 바꾸거나 제작을 마쳐 주세요.</div></div> : null}
             {data.log.length ? <><div className="yp-lbl">바꾼 기록</div><ul className="yp-hist">{data.log.slice(0, 5).map(item => <li key={item.at}><time>{md(item.at)}</time><span>편집 완료 {item.from ? md2(item.from) : "없음"} → {md2(item.to)} · {personName(item.by)}{item.why ? ` · ${item.why}` : ""}</span></li>)}</ul></> : null}</>}
       </YpSection>
+      </AdOptional>
       {/* The OS-made video moves on by itself; the manual 준비 · 편집 · 완료 buttons are for 실사. */}
       {short && !auto ? <ShortMake page={page} editable={canFinal} n0={n} /> : null}
       {anim || short ? null : <>
