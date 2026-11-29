@@ -188,3 +188,8 @@ test("B-roll music plan: tracks change as the story turns — first from the sta
   assert.match(render, /def music_bed\(tracks, duration, gap=0\.4\)/);
   assert.match(readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8"), /"--music-dir", path\.join\(myinPkg, "assets", "bgm"\)/);
 });
+
+test("B-roll renderer finds ffprobe when FFMPEG is a bundled build with none beside it (the render PCs' imageio-ffmpeg)", () => {
+  const src = readFileSync(new URL("../tools/broll/render.py", import.meta.url), "utf8");
+  assert.match(src, /FP = os\.environ\.get\("FFPROBE"\) or \(str\(_beside\) if _beside and _beside\.exists\(\) else shutil\.which\("ffprobe"\) or "\/opt\/homebrew\/bin\/ffprobe"\)/);
+});
