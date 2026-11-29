@@ -91,16 +91,19 @@ export const TWO_PARTICLE = new RegExp(`(?<![0-9.,])[0-9]*2${PARTICLE}(?=$|[\\s,
 export const NE_PARTICLE = new RegExp(`(?<=^|[\\s"「'(“])네(?:가|게|나|와|로|를|도|만|라고|랑|하고)(?=$|[\\s,.!?」"')…])`, "g");
 // 풀링형 낭독 D (대표 2026-11-25, 풀링형 정본 v0.5 §2): Fish 0.94 → 문단 사이 0.3초 → 1.1배. 공백 뺀 글자 0.148초 → 1분 405자, 9분 ≈ 3,645자.
 export const PULLING_CHARS_PER_MINUTE = 405;
+// B-roll 에세이형 (대표 2026-11-30): calm voice — 1.0×, longer sentence and paragraph pauses. 공백 뺀 340자 = 1분 (the reference videos
+// run ~320 a minute with their music-only pauses; the chosen voice sample measured ~345).
+export const BROLL_CHARS_PER_MINUTE = 340;
 
 /**
  * Body rules that also apply when a staff member edits the narration text directly (no headings left to check).
  * `canon` is the text of the four 원고 정본 for the 정본 겹침 count; without it that count is skipped.
  */
-export function checkScriptBody(paragraphs: string[], targetMinutes: number | null, sourced: Set<number> | null = null, canon = "", pulling = false) {
+export function checkScriptBody(paragraphs: string[], targetMinutes: number | null, sourced: Set<number> | null = null, canon = "", pulling: boolean | "broll" = false) {
   const issues: string[] = [];
   // Length is a note, not a refusal (owner decision 2026-10-26): good content is not cut or padded to fit; the 러닝타임 follows the 원고.
   const notes: string[] = [];
-  const perMinute = pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE, spaces = pulling ? "공백 제외 " : "";
+  const perMinute = pulling === "broll" ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE, spaces = pulling ? "공백 제외 " : "";
   const chars = paragraphs.reduce((sum, paragraph) => sum + (pulling ? paragraph.replace(/\s/g, "").length : paragraph.length), 0);
   if (targetMinutes) {
     const target = targetMinutes * perMinute;
@@ -160,7 +163,7 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
 }
 
 /** pulling = 풀링형 (풀링형 정본 §2: 소제목 8~10개) — sections up to 10 instead of 5; every other rule is the same. */
-export function checkManuscript(text: string, options: { title: string; targetMinutes: number; canon?: string; pulling?: boolean }): ManuscriptCheck {
+export function checkManuscript(text: string, options: { title: string; targetMinutes: number; canon?: string; pulling?: boolean | "broll" }): ManuscriptCheck {
   const lines = text.replace(/\r\n?/g, "\n").trim().split("\n");
   const issues: string[] = [];
   const heading = lines[0]?.match(/^#\s+(.+)$/);

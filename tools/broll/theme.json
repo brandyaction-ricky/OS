@@ -1,8 +1,8 @@
 {
   "_설명": "B-roll 에세이형 렌더러 디자인 값(「B-roll 에세이형 정본」 §2). 색감 · 디졸브 · 자막 · 손글씨 · 음악은 여기만 고치면 모든 장면에 함께 적용된다.",
   "frame": { "w": 1920, "h": 1080, "fps": 30 },
-  "look": "eq=contrast=1.05:saturation=0.8:brightness=-0.025,vignette=angle=PI/5",
-  "_look": "어둡고 차분한 톤: 채도 낮춤 · 대비 약간 · 가장자리 살짝 어둡게. 기준 영상 프레임과 비교해 고친다.",
+  "look": "eq=contrast=1.1:saturation=0.9:brightness=-0.025,vignette=angle=PI/5",
+  "_look": "어둡고 차분한 톤: 채도 조금 낮춤 · 대비 약간 · 가장자리 살짝 어둡게. 2026-11-30 기준 영상 실측(밝기 77~90/255, 채도 30%, 밝기 폭 51~127)에 맞춰 채도 0.8→0.9 · 대비 1.05→1.1.",
   "xfade": 0.4,
   "portraitBlur": 24,
   "sub": { "font": "Pretendard SemiBold", "size": 44, "outline": 1.6, "shadow": 1, "marginV": 64 },

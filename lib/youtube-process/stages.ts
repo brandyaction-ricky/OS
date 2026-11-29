@@ -8,6 +8,7 @@ import { THUMB_STYLES, thumbLayout, type ThumbExtra, type ThumbFrameKind } from 
 import type { AdResult } from "./ad-results";
 import type { CardDraft, CardFormatId } from "../cardnews/formats.ts";
 import { narrationFromMarkdown } from "../youtube-narration-document.ts";
+import { BROLL_CHARS_PER_MINUTE } from "../youtube-script-check.ts";
 
 export type YpStageKind = "plan" | "outline" | "make" | "upload" | "column" | "shortTopics" | "shortScript" | "review2" | "screenCheck" | "topicResearch" | "cards";
 export const STAGE_RECORD: Record<YpStageKind, { recordType: "content_package" | "content_script"; key: "packageKind" | "scriptKind"; value: string; title: string }> = {
@@ -45,6 +46,9 @@ export type YpFormat = "keypulling" | "pulling" | "broll";
 export const ypFormat = (plan: Pick<YpPlan, "format"> | null | undefined): YpFormat => plan?.format === "pulling" || plan?.format === "broll" ? plan.format : "keypulling";
 /** Read at the 낭독형 pace (풀링형 · B-roll 에세이형): length estimates and the manuscript check. */
 export const ypNarrated = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) !== "keypulling";
+/** The reading pace a 원고 is measured at: B-roll 에세이형 is the calm one (대표 2026-11-30), 풀링형 낭독 D, else 키-풀링형. */
+export type YpPace = boolean | "broll";
+export const ypPace = (plan: Pick<YpPlan, "format"> | null | undefined): YpPace => ypFormat(plan) === "broll" ? "broll" : ypNarrated(plan);
 /** 풀링형의 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형 = 옆에서 이야기하듯(기본, 정본 §0~§7), 강의형 = 1~4편 방식(정본 §8).
  *  null = 풀링형이 아님. PD가 고르지 않았으면 관점형. */
 export type YpPullStyle = "view" | "lecture";
@@ -366,7 +370,7 @@ export const CHARS_PER_MINUTE_V1 = 390;   // 공백 뺀 350자 = 1분이던 것�
 /** 풀링형 낭독 D (대표 2026-11-25, 풀링형 정본 v0.5): 공백 뺀 글자 × 0.148초. Fish 0.94배 그대로 낭독한 실측은 0.165초
  *  (원리 1편 3,254자 538초 · 2편 3,077자 508초 · 3편 리메이크 4,343자 713초); D는 문단 사이 0.3초 + 1.1배라 3편이 636초. */
 export const PULLING_SEC_PER_CHAR = 0.148;
-const secPerChar = (pulling: boolean) => pulling ? PULLING_SEC_PER_CHAR : 60 / CHARS_PER_MINUTE_V1;
+const secPerChar = (pace: YpPace) => pace === "broll" ? 60 / BROLL_CHARS_PER_MINUTE : pace ? PULLING_SEC_PER_CHAR : 60 / CHARS_PER_MINUTE_V1;
 /** Spoken letters (no spaces, headings, tables or images) — the 예상 길이 count (3차 결정 12). */
 export function scriptChars(markdown: string) {
   // The editor writes [ ] as \[ \] — the backslashes are not letters anyone says.
@@ -408,7 +412,7 @@ export const minSec = (seconds: number) => { const s = Math.round(seconds); retu
  * The 원고's length against the 러닝타임: by its letters, or by the made voice once there is one (`voiceSec`). 로건 QA 10/30: ±20%
  * called 13분 6초 「맞아요」 for 12분 and rounded a 9분 35초 gap to 10분 — now within 30초 (or 5%) passes and the gap is exact.
  */
-export function lengthEstimate(markdown: string, runtime: number | null, voiceSec?: number | null, pulling = false) {
+export function lengthEstimate(markdown: string, runtime: number | null, voiceSec?: number | null, pulling: YpPace = false) {
   const chars = scriptChars(markdown);
   const minutes = chars * secPerChar(pulling) / 60;
   const label = !chars ? "—" : minutes < 1 ? `약 ${Math.round(minutes * 60)}초` : `약 ${Math.floor(minutes)}분${Math.round((minutes % 1) * 60) >= 30 ? " 30초" : ""}`;
@@ -418,7 +422,7 @@ export function lengthEstimate(markdown: string, runtime: number | null, voiceSe
     : { ok: false, text: `${what}정한 러닝타임(${runtime}분)보다 ${minSec(Math.abs(gap))} ${gap < 0 ? "짧아요" : "길어요"} · 내용이 필요하면 러닝타임을 고쳐요` } };
 }
 /** 원고 문단 번호 · 예상 시각 (로건 QA 10/30): each spoken paragraph's start, spread over the made voice's length when there is one. */
-export function paragraphTimes(spoken: string[], voiceSec?: number | null, pulling = false) {
+export function paragraphTimes(spoken: string[], voiceSec?: number | null, pulling: YpPace = false) {
   const sizes = spoken.map(text => text.replace(/\s/g, "").length), total = sizes.reduce((sum, size) => sum + size, 0);
   const length = voiceSec || total * secPerChar(pulling);
   let before = 0;

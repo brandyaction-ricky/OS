@@ -120,7 +120,40 @@ test("B-roll voice: calm and never 1.1× (owner 2026-11-30, sample S4 + longer s
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(worker, /const BROLL_VOICE = \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6" \}/);
   assert.match(worker, /: job\.renderer === "broll" \? "1" : job\.voiceTempo === D_TEMPO/, "a fresh B-roll voice is made at 1.0");
-  assert.match(worker, /if \(job\.renderer === "broll"\) Object\.assign\(speaker\.env, BROLL_VOICE\);/);
+  assert.match(worker, /const calm = made \? brollVoiced\(voiceDir\) : job\.renderer === "broll";/, "an existing voice keeps the style it was made in");
+  assert.match(worker, /if \(calm\) writeFileSync\(path\.join\(voiceDir, "voice_style\.txt"\), "broll"\);/);
+  assert.equal((worker.match(/if \(brollVoiced\(.*?\)\) Object\.assign\(speaker\.env, BROLL_VOICE\);/g) ?? []).length, 2, "CTA lines and 「이 문장 다시」 takes speak in the same calm style");
   assert.match(run, /if \(run\.renderer === "broll"\) return "1";/);
   assert.match(run, /&& input\.renderer !== "broll" \? \{ voiceTempo: LONGFORM_TEMPO \}/);
+});
+
+test("B-roll matches the reference videos (measured 2026-11-30): calm reading pace, a dark quiet pad by default, a slightly richer grade", async () => {
+  const { BROLL_CHARS_PER_MINUTE, checkScriptBody } = await import("../lib/youtube-script-check.ts");
+  assert.equal(BROLL_CHARS_PER_MINUTE, 340);
+  const para = "가".repeat(340 * 18);
+  assert.deepEqual(checkScriptBody([para], 18, null, "", "broll").notes ?? [], [], "18 minutes of B-roll is 340 letters a minute");
+  assert.match(checkScriptBody([para], 18, null, "", true).notes.join("\n"), /15% 넘게 다릅니다/, "the same text is too short for 풀링형 낭독 D");
+  const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /process\.env\.BROLL_MUSIC \|\| "bgm_alt_dreamscape\.mp3"/);
+  const theme = JSON.parse(readFileSync(new URL("../tools/broll/theme.json", import.meta.url), "utf8"));
+  assert.match(theme.look, /contrast=1\.1:saturation=0\.9/);
+});
+
+test("B-roll music plan: tracks change as the story turns — first from the start, later ones at their phrase, from the list, a minute apart", async () => {
+  const { checkBroll } = await import("../lib/broll-storyboard.ts");
+  const words = []; for (let i = 0; i < 200; i++) words.push([i, i + 0.8, `말${i}`]);
+  const clip = (n) => `${String(n).padStart(12, "a")}-001`;
+  const clips = new Map(Array.from({ length: 30 }, (_, n) => [clip(n), { file: `${n}.mov`, start: 0, end: 10, place: `p${n}`, excluded: false, reason: "" }]));
+  const scenes = Array.from({ length: 25 }, (_, n) => ({ at: `말${n * 8}`, clip: clip(n) }));
+  const ok = checkBroll({ scenes, music: [{ at: "", track: "bgm_alt_dreamscape.mp3" }, { at: "말120", track: "music_05_B_mid_ending_daydreamer.mp3" }] }, { words, durationSeconds: 200, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.deepEqual(ok.story.music.map((m) => [m.from, m.track]), [[0, "bgm_alt_dreamscape.mp3"], [120, "music_05_B_mid_ending_daydreamer.mp3"]]);
+  const bad = checkBroll({ scenes, music: [{ at: "", track: "bgm_alt_dreamscape.mp3" }, { at: "말30", track: "bgm_main.mp3" }, { at: "말150", track: "nope.mp3" }] }, { words, durationSeconds: 200, clips });
+  assert.match(bad.issues.join("\n"), /60초 넘게 두고 바꿔요/);
+  assert.match(bad.issues.join("\n"), /목록에 없는 곡: nope\.mp3/);
+  const none = checkBroll({ scenes }, { words, durationSeconds: 200, clips });
+  assert.deepEqual(none.story.music, [], "no plan: the render PC's default track for the whole video");
+  const render = readFileSync(new URL("../tools/broll/render.py", import.meta.url), "utf8");
+  assert.match(render, /def music_bed\(tracks, duration, gap=0\.4\)/);
+  assert.match(readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8"), /"--music-dir", path\.join\(myinPkg, "assets", "bgm"\)/);
 });

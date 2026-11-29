@@ -5,6 +5,7 @@
 // canon's; the numbers here are only the ones the renderer needs.
 import { myinCueFinder, myinNorm } from "./myin-storyboard.ts";
 import { subtitleLines } from "./myin-subtitles.ts";
+import { BROLL_TRACKS } from "./broll.ts";
 
 type Words = [number, number, string][];
 export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string }
@@ -12,12 +13,14 @@ export interface BrollStory {
   renderer: "broll"; duration: number;
   scenes: ({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string } | { from: number; to: number; at: string; black: string })[];
   hand: { from: number; to: number; at: string; text: string }[];
+  music: { from: number; at: string; track: string; start: number }[];
   subtitles: [number, number, string][];
 }
 
 export const BROLL_SCENE = { min: 1.5, max: 12 };   // seconds on screen (정본: 3~8; these only stop flicker and a stuck picture)
 export const BROLL_HAND = { max: 22, seconds: 4, min: 1.8 };
 export const BROLL_CARD_MAX = 40;
+export const BROLL_MUSIC = { most: 6, apart: 60 };   // track changes: a cap and the least seconds between two (the renderer fades each one)
 const round = (n: number) => Math.round(n * 100) / 100;
 
 function wordIndex(words: Words) {
@@ -30,7 +33,7 @@ function wordIndex(words: Words) {
 /** The B-roll storyboard as the renderer takes it, or the problems for the staff AI (subtitles are added from stage 1's at the claim). */
 export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo> }) {
   const issues: string[] = [], fuzzy: string[] = [];
-  const board = (value ?? {}) as { scenes?: unknown; hand?: unknown };
+  const board = (value ?? {}) as { scenes?: unknown; hand?: unknown; music?: unknown };
   const scenes = Array.isArray(board.scenes) ? board.scenes as Record<string, unknown>[] : [];
   const hands = Array.isArray(board.hand) ? board.hand as Record<string, unknown>[] : [];
   if (scenes.length < 2) return { issues: ["scenes가 비었거나 하나뿐이에요."], story: null, fuzzy };
@@ -79,8 +82,21 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (to - s.at < BROLL_HAND.min) { issues.push(`${where} 장면이 바뀌기 ${round(to - s.at)}초 전이라 읽을 틈이 없어요 — 장면 앞쪽 문구로 옮겨요.`); return; }
     hand.push({ from: round(s.at), to: round(to), at, text });
   });
+  // 곡 (대표 2026-11-30: 이야기 전개에 따라 다른 곡): the first entry plays from the start whatever its phrase; each later one from its phrase.
+  const music: BrollStory["music"] = [];
+  const plan = Array.isArray(board.music) ? board.music as Record<string, unknown>[] : [];
+  if (plan.length > BROLL_MUSIC.most) issues.push(`[곡] 곡은 ${BROLL_MUSIC.most}번까지 바꿔요(지금 ${plan.length}개).`);
+  plan.slice(0, BROLL_MUSIC.most).forEach((m, k) => {
+    const where = `[곡 ${k + 1}]`, track = BROLL_TRACKS.find((t) => t.file === String(m.track ?? "")), at = String(m.at ?? "");
+    if (!track) { issues.push(`${where} 목록에 없는 곡: ${String(m.track ?? "(비어 있음)")}`); return; }
+    const s = k === 0 ? { at: 0 } : second(at, 0, 1e9, where);
+    if (!s) return;
+    const last = music.at(-1);
+    if (last && s.at - last.from < BROLL_MUSIC.apart) { issues.push(`${where} 앞 곡이 ${round(s.at - last.from)}초밖에 안 돼요 — ${BROLL_MUSIC.apart}초 넘게 두고 바꿔요.`); return; }
+    music.push({ from: round(s.at), at, track: track.file, start: track.start });
+  });
   if (issues.length) return { issues: issues.slice(0, 40), story: null, fuzzy };
-  return { issues, fuzzy, story: { renderer: "broll", duration: round(input.durationSeconds), scenes: out, hand, subtitles: [] } as BrollStory };
+  return { issues, fuzzy, story: { renderer: "broll", duration: round(input.durationSeconds), scenes: out, hand, music, subtitles: [] } as BrollStory };
 }
 
 /** Stage 1's subtitles (with the run's edits) as the B-roll renderer draws them: [start, end, text], ASS tags dropped. */
