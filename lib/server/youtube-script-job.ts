@@ -57,7 +57,7 @@ export async function scriptCanonTrace(supabase: Client["supabase"]): Promise<Ca
 
 /** 풀링형 정본 (원고 공정 정본 §10) · B-roll 에세이형 정본 (대표 2026-11-29): found by title so a new version (the title carries it) needs no change here. */
 async function formatCanonRef(supabase: Client["supabase"], broll: boolean) {
-  const [prefix, name] = broll ? ["B-roll 에세이형", "B-roll 에세이형"] : ["풀링형 롱폼", "풀링형"];
+  const [prefix, name] = broll ? ["B-roll 에세이형 롱폼", "B-roll 에세이형"] : ["풀링형 롱폼", "풀링형"];
   const { data } = await supabase.from("os_documents").select("id,title").ilike("title", `${prefix}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
   const doc = data?.[0];
   return doc ? `- ${doc.title} (doc_id: ${doc.id}) — 이 영상이 ${name}이라 함께 엽니다.` : `- ${name} 정본: 제목이 「${prefix}」으로 시작하는 문서를 search_knowledge로 찾아 엽니다.`;

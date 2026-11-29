@@ -144,7 +144,7 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : "원고형"/);
   assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypNarrated\(stages\.plan\.data\) \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
-  assert.match(job, /broll \? \["B-roll 에세이형", "B-roll 에세이형"\] : \["풀링형 롱폼", "풀링형"\]/, "found by title, so its doc id is not in the code");
+  assert.match(job, /broll \? \["B-roll 에세이형 롱폼", "B-roll 에세이형"\] : \["풀링형 롱폼", "풀링형"\]/, "found by title, so its doc id is not in the code");
   assert.match(job, /\.ilike\("title", `\$\{prefix\}%`\)\.neq\("status", "archived"\)/);
   assert.match(job, /card\.trace \?\? await scriptCanonTrace\(supabase\)/, "keeps the versioned canon trace");
   assert.match(job, /pulling \? `\\n\$\{await formatCanonRef\(supabase, broll\)\}/, "adds the format canon only for 풀링형 · B-roll videos");
