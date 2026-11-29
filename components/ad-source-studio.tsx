@@ -7,7 +7,9 @@ import { apiRequest } from "@/lib/api-client";
 import {
   AD_REFERENCE_MAX, AD_SOURCE_SIZES, adScriptScenes, adSourceInputSchema, adSourcePlan, adSourceTitle,
   type AdSourceAspect, type AdSourceBundle, type AdSourceInput, type AdSourceMode, type AdSourceRow,
+  type AdSourceCanon, type AdTopicDraft,
 } from "@/lib/ad-source-studio";
+import type { ImageAdProduct } from "@/lib/image-creative/products";
 import { useSession } from "./session-provider";
 import "./ad-source-studio.css";
 
@@ -42,10 +44,29 @@ export function AdSourceStudio() {
   const [error, setError] = useState(""), [listError, setListError] = useState(""), [status, setStatus] = useState("");
   const [listRevision, setListRevision] = useState(0), [readRevision, setReadRevision] = useState(0);
   const [stopping, setStopping] = useState(false);
+  const [entry, setEntry] = useState<"topic" | "manual">("topic");
+  const [topic, setTopic] = useState(""), [productId, setProductId] = useState("");
+  const [products, setProducts] = useState<ImageAdProduct[]>([]), [catalogError, setCatalogError] = useState("");
+  const [catalogRevision, setCatalogRevision] = useState(0), [catalogLoading, setCatalogLoading] = useState(false);
+  const [drafting, setDrafting] = useState(false), [canon, setCanon] = useState<AdSourceCanon>();
+  const draftRunning = useRef(false);
   const running = useRef(false), stop = useRef(false), mounted = useRef(true), current = useRef(project);
   const resultHeading = useRef<HTMLHeadingElement>(null);
+  const optionsPanel = useRef<HTMLDetailsElement>(null);
   current.current = project;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; stop.current = true; }; }, []);
+  useEffect(() => {
+    if (demo || !accessToken) return;
+    const abort = new AbortController(); setCatalogLoading(true);
+    void apiRequest<{ products: ImageAdProduct[] }>("/api/v1/content/image-creatives/products", { token: accessToken, signal: abort.signal })
+      .then(result => {
+        if (abort.signal.aborted) return;
+        setProducts(result.products); setCatalogError("");
+        setProductId(previous => result.products.some(row => row.id === previous && !row.needsData) ? previous : result.products.find(row => !row.needsData)?.id ?? "");
+      }).catch(e => { if (!abort.signal.aborted) setCatalogError(e.message); })
+      .finally(() => { if (!abort.signal.aborted) setCatalogLoading(false); });
+    return () => abort.abort();
+  }, [demo, accessToken, catalogRevision]);
   useEffect(() => {
     if (demo || !accessToken) return;
     const abort = new AbortController();
@@ -91,7 +112,19 @@ export function AdSourceStudio() {
   }, [active, busy, demo, accessToken, projectId]);
 
   const scenes = adScriptScenes(script);
-  function selectMode(next: AdSourceMode) { setMode(next); setAspect(next === "video" ? "9:16" : "4:5"); setError(""); }
+  function selectMode(next: AdSourceMode) { if (next !== mode) setCanon(undefined); setMode(next); setAspect(next === "video" ? "9:16" : "4:5"); setError(""); }
+  async function draftTopic() {
+    if (draftRunning.current || !topic.trim() || !productId || !accessToken || demo) return;
+    draftRunning.current = true; setDrafting(true); setError(""); setStatus("");
+    try {
+      const draft = await apiRequest<AdTopicDraft>(`${endpoint}/draft`, { method: "POST", token: accessToken, body: JSON.stringify({ topic: topic.trim(), productId, mode }) });
+      if (!mounted.current) return;
+      setMessage(draft.message); setAppeal(draft.appeal); setAudience(draft.audience); setStyle(draft.style);
+      setScript(draft.scenes.map(scene => scene.narration).join("\n")); setVisuals(draft.scenes.map(scene => scene.visual)); setCanon(draft.canon);
+      setStatus("정본을 읽고 초안을 채웠어요. 내용을 확인한 뒤 아래에서 소재를 만들어 주세요.");
+    } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : "초안을 작성하지 못했어요. 다시 시도해 주세요."); }
+    finally { draftRunning.current = false; if (mounted.current) setDrafting(false); }
+  }
   function setLocation(id: string | null) {
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("source", id); else url.searchParams.delete("source");
@@ -111,8 +144,8 @@ export function AdSourceStudio() {
   }
   function buildInput(): AdSourceInput {
     return adSourceInputSchema.parse(mode === "image"
-      ? { mode, aspect, audience, message, appeal, count, referenceCount: files.length }
-      : { mode, aspect, audience, script, style, visuals: scenes.map((_, i) => visuals[i] || ""), referenceCount: files.length });
+      ? { mode, aspect, audience, message, appeal, count, referenceCount: files.length, ...(entry === "topic" && canon ? { canon } : {}) }
+      : { mode, aspect, audience, script, style, visuals: scenes.map((_, i) => visuals[i] || ""), referenceCount: files.length, ...(entry === "topic" && canon ? { canon } : {}) });
   }
   async function uploadReferences(start: AdSourceBundle, selected: File[]) {
     let next = start;
@@ -153,9 +186,10 @@ export function AdSourceStudio() {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (entry === "topic" && !canon) { setError("주제를 입력하고 정본으로 초안을 먼저 작성해 주세요."); return; }
     let input: AdSourceInput;
     try { input = buildInput(); }
-    catch { setError(mode === "image" ? "메시지와 소구를 입력하고 소재 수를 확인해 주세요." : "스크립트를 한 줄에 한 장면씩, 최대 12장면으로 입력해 주세요."); return; }
+    catch { if (optionsPanel.current) optionsPanel.current.open = true; setError(mode === "image" ? "메시지와 소구를 입력하고 소재 수를 확인해 주세요." : "스크립트를 한 줄에 한 장면씩, 최대 12장면으로 입력해 주세요."); return; }
     if (demo) {
       remember({ id: "demo", title: adSourceTitle(input), input, version: 1, references: [], items: adSourcePlan(input), activeUntil: null, updatedAt: new Date().toISOString() });
       setStatus("데모에서는 구성만 확인할 수 있어요. 실제 이미지는 로그인 및 이미지 생성 연결 후 만들어집니다."); return;
@@ -168,6 +202,9 @@ export function AdSourceStudio() {
     });
   }
   function fresh(copy = false) {
+    setCanon(copy ? project?.input.canon : undefined); setTopic(copy ? project?.input.canon?.topic ?? "" : "");
+    setEntry(copy && !project?.input.canon ? "manual" : "topic");
+    if (copy && project?.input.canon) setProductId(project.input.canon.productId);
     if (project && copy) {
       const input = project.input;
       setMode(input.mode); setAspect(input.aspect); setAudience(input.audience);
@@ -201,13 +238,14 @@ export function AdSourceStudio() {
     } catch (e) { setError((e as Error).message); }
     finally { setDownloading(false); }
   }
-  const working = busy || opening || active;
+  const working = busy || opening || active || drafting;
+  const ready = entry === "manual" || Boolean(canon);
   const completed = project?.items.filter(item => item.status === "done").length ?? 0;
   const missingRefs = project ? project.input.referenceCount - project.references.length : 0;
   const retryable = project?.items.some(item => item.status !== "done" && item.attempts < 3);
   return <section className="ad-studio" aria-label="광고 소재 만들기">
     <div className="ad-studio-heading"><div><span className="ad-studio-eyebrow">광고 소재 만들기</span><h2 ref={resultHeading} tabIndex={project ? -1 : undefined}>{project ? demo ? "소재 구성 확인" : "만든 소재 확인하기" : "어떤 소재가 필요한가요?"}</h2>
-      <p>{project ? demo ? "장면과 제작 방향을 확인하세요. 실제 이미지는 아직 생성되지 않았습니다." : "저장된 결과를 비교하고 필요한 소재를 내려받으세요." : "참고 이미지와 전달할 내용을 넣으면, 바로 제작을 시작할 수 있어요."}</p></div>
+      <p>{project ? demo ? "장면과 제작 방향을 확인하세요. 실제 이미지는 아직 생성되지 않았습니다." : "저장된 결과를 비교하고 필요한 소재를 내려받으세요." : "주제만 적으면 정본에서 문구와 소구를 채워요. 초안을 확인하고 소재를 만드세요."}</p></div>
       {project && <button className="yp-btn" disabled={working} onClick={() => fresh()}>새 소재 만들기</button>}
     </div>
     {demo && <p className="ad-studio-notice">데모 화면 · 입력과 장면 구성을 확인할 수 있어요. 실제 AI 이미지는 생성되지 않습니다.</p>}
@@ -216,12 +254,36 @@ export function AdSourceStudio() {
     {status && <p role="status" className="ad-studio-status">{status}</p>}
     {!project && <>
       <div className="ad-studio-modes" role="group" aria-label="만들 소재 선택">
-        <button type="button" aria-pressed={mode === "image"} onClick={() => selectMode("image")} disabled={working}><ImageIcon size={23} /><span><strong>이미지 소재</strong><small>메시지·소구를 넣고 여러 시안 만들기</small></span></button>
+        <button type="button" aria-pressed={mode === "image"} onClick={() => selectMode("image")} disabled={working}><ImageIcon size={23} /><span><strong>이미지 소재</strong><small>하나의 주제로 여러 광고 시안 만들기</small></span></button>
         <button type="button" aria-pressed={mode === "video"} onClick={() => selectMode("video")} disabled={working}><Film size={23} /><span><strong>영상 소스</strong><small>스크립트에 맞는 장면 이미지 만들기</small></span></button>
       </div>
-      <form onSubmit={submit} className="ad-studio-form">
+      <form onSubmit={submit} className="ad-studio-form" noValidate>
         <fieldset disabled={working}>
           <legend className="sr-only">소재 제작 내용</legend>
+          <div className="ad-studio-entry" role="group" aria-label="작성 방식">
+            <button type="button" aria-pressed={entry === "topic"} onClick={() => { setEntry("topic"); setError(""); }}>주제로 자동 작성</button>
+            <button type="button" aria-pressed={entry === "manual"} onClick={() => { setEntry("manual"); setError(""); setCanon(undefined); }}>직접 입력</button>
+          </div>
+          {entry === "topic" && <div className="ad-studio-topic">
+            <div className="ad-studio-topic-fields">
+              <label>광고할 상품<select value={productId} disabled={catalogLoading || demo} onChange={e => { setProductId(e.target.value); setCanon(undefined); setStatus(""); }}>
+                {!productId && <option value="">{catalogLoading ? "정본 상품 불러오는 중…" : "사용 가능한 상품이 없어요"}</option>}
+                {products.map(row => <option key={row.id} value={row.id} disabled={Boolean(row.needsData)}>{row.product}{row.needsData ? " · 정본 확인 필요" : ""}</option>)}
+              </select></label>
+              <label>광고 주제 <span>한 줄이면 충분해요</span><textarea maxLength={400} rows={2} value={topic} onChange={e => { setTopic(e.target.value); setCanon(undefined); setStatus(""); }} placeholder="고객에게 이야기하고 싶은 주제를 적어 주세요." /></label>
+            </div>
+            <div className="ad-studio-topic-action"><p>상품 정본을 읽어 {mode === "image" ? "광고 문구·소구·타겟" : "대사·장면·화면 설명"}을 자동 작성합니다.</p>
+              <button className="yp-btn yp-pri" type="button" disabled={working || catalogLoading || !topic.trim() || !productId || !accessToken || demo} onClick={() => void draftTopic()}><Sparkles size={16} />{drafting ? "정본을 읽고 작성 중…" : canon ? "초안 다시 작성" : "정본으로 초안 작성"}</button></div>
+            {(catalogError || !catalogLoading && !productId) && <p className="ad-studio-help" role="status">{demo ? "정본 자동 작성은 로그인 후 사용할 수 있어요. 직접 입력으로 구성을 체험할 수 있어요." : catalogError || "읽을 수 있는 상품 정본이 없어요. 정본 문서를 확인하거나 직접 입력을 이용해 주세요."}
+              </p>}
+            {!demo && <button type="button" className="yp-btn yp-sm" disabled={catalogLoading} onClick={() => { setCanon(undefined); setCatalogRevision(n => n + 1); }}>상품 목록 새로 불러오기</button>}
+          </div>}
+          {entry === "topic" && canon && <div className="ad-studio-draft" aria-label="정본 기반 초안">
+            <h3>초안을 확인해 주세요</h3><dl><div><dt>{mode === "image" ? "광고 문구" : "영상 대사"}</dt><dd>{mode === "image" ? message : script}</dd></div><div><dt>소구</dt><dd>{appeal}</dd></div><div><dt>타겟</dt><dd>{audience}</dd></div></dl>
+            <details><summary>참고한 정본 {canon.sources.length}개</summary>{canon.sources.map(ref => <p key={ref.id}>{ref.title} · v{ref.version}</p>)}</details>
+          </div>}
+          {ready && <>
+          <details ref={optionsPanel} className="ad-studio-options" open={entry === "manual" ? true : undefined} key={entry}><summary>{entry === "manual" ? "광고 내용과 제작 설정" : "초안 수정 · 참고 이미지 · 비율 · 개수"}</summary>
           <div className="ad-studio-inputs"><div className="ad-studio-main-input">
             {mode === "image" ? <>
               <label>광고에 넣을 메시지·내용 <span>필수</span><textarea required maxLength={1500} rows={4} value={message} onChange={e => setMessage(e.target.value)} placeholder="고객에게 보여줄 문구를 적어 주세요." /></label>
@@ -247,11 +309,14 @@ export function AdSourceStudio() {
           {mode === "video" && scenes.length > 0 && <div className="ad-studio-scenes"><h3>장면 구성 확인 <span>{scenes.length}/12</span></h3><p className="ad-studio-help">대사는 그대로 사용해요. 원하는 화면이 있다면 장면별로 적어 주세요.</p>
             {scenes.length > 12 ? <p role="alert">한 번에 최대 12장면까지 만들 수 있어요. 스크립트를 나누어 주세요.</p> : scenes.map((line, i) => <div className="ad-studio-scene" key={i}><span>{String(i + 1).padStart(2, "0")}</span><div><p>{line}</p><input aria-label={`장면 ${i + 1} 화면 설명`} maxLength={600} value={visuals[i] || ""} onChange={e => setVisuals(previous => scenes.map((_, index) => index === i ? e.target.value : previous[index] || ""))} placeholder="화면 설명 (선택) · 비워두면 대사에 맞게 만들어요." /></div></div>)}
           </div>}
-          <div className="ad-studio-submit"><p>{mode === "image" ? "입력한 메시지는 유지하고 시각적 구성을 달리합니다." : "편집에 사용할 장면 이미지를 만듭니다."}</p><button className="yp-btn yp-pri" type="submit" disabled={working || !demo && !accessToken || mode === "video" && (!scenes.length || scenes.length > 12)}><Sparkles size={17} />{busy ? "제작 시작 중…" : demo ? "소재 구성 미리보기" : mode === "image" ? `이미지 소재 ${count}개 만들기` : `장면 이미지 ${scenes.length}개 만들기`}</button></div>
+          </details>
+          <div className="ad-studio-submit"><p>{AD_SOURCE_SIZES[aspect].label} · {mode === "image" ? `광고 이미지 ${count}개` : `편집용 장면 이미지 ${scenes.length}개`}<br />{demo ? "구성만 미리 확인합니다." : "버튼을 누르면 실제 이미지를 생성하며 생성 비용이 발생합니다."}</p><button className="yp-btn yp-pri" type="submit" disabled={working || !demo && !accessToken || mode === "video" && (!scenes.length || scenes.length > 12)}><Sparkles size={17} />{busy ? "제작 시작 중…" : demo ? "소재 구성 미리보기" : mode === "image" ? `이미지 소재 ${count}개 만들기` : `장면 이미지 ${scenes.length}개 만들기`}</button></div>
+          </>}
         </fieldset>
       </form>
     </>}
     {project && <div className="ad-studio-results">
+      {project.input.canon && <details className="ad-studio-options"><summary>제작 주제 · 참고한 정본</summary><p>{project.input.canon.topic}</p>{project.input.canon.sources.map(ref => <p key={ref.id}>{ref.title} · v{ref.version}</p>)}<p className="ad-studio-help">작성 당시 참고한 정본입니다. 초안은 제작 전에 직접 수정할 수 있습니다.</p></details>}
       <div className="ad-studio-result-head"><div><strong>{project.input.mode === "image" ? "이미지 소재" : "영상용 장면 이미지"} · {completed}/{project.items.length}개 완료</strong><p className="ad-studio-help">{AD_SOURCE_SIZES[project.input.aspect].label} · {demo ? "구성 미리보기" : "AI 생성 초안 · 문구·제품 표현을 확인한 뒤 사용하세요."}</p></div>
         <div className="ad-studio-actions"><button className="yp-btn" onClick={() => fresh(true)} disabled={working}>입력 바꿔 새로 만들기</button><button className="yp-btn" disabled={!completed || downloading} onClick={() => void download()}><ArrowDownToLine size={16} />{downloading ? "다운로드 준비 중…" : `완료된 ${completed}개 ZIP`}</button></div>
       </div>

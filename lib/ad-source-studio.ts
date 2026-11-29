@@ -10,6 +10,15 @@ export const AD_SOURCE_SIZES = {
 } as const;
 export type AdSourceMode = "image" | "video";
 export type AdSourceAspect = keyof typeof AD_SOURCE_SIZES;
+const sourceRef = z.object({ id: z.string().uuid(), title: z.string().min(1).max(300), version: z.number().int().positive() }).strict();
+export const adSourceCanonSchema = z.object({ topic: z.string().trim().min(1).max(400), productId: z.string().min(1).max(80), sources: z.array(sourceRef).min(1).max(2) }).strict();
+export type AdSourceCanon = z.infer<typeof adSourceCanonSchema>;
+export const adTopicRequestSchema = z.object({ topic: z.string().trim().min(1).max(400), productId: z.string().min(1).max(80), mode: z.enum(["image", "video"]) }).strict();
+export const adTopicCopySchema = z.object({
+  message: z.string().trim().min(1).max(500), appeal: z.string().trim().min(1).max(1000), audience: z.string().trim().min(1).max(300),
+  style: z.string().trim().max(1000), scenes: z.array(z.object({ narration: z.string().trim().min(1).max(500).refine(value => !/[\r\n]/.test(value)), visual: z.string().trim().min(1).max(600) }).strict()).min(2).max(4),
+}).strict();
+export type AdTopicDraft = z.infer<typeof adTopicCopySchema> & { canon: AdSourceCanon };
 
 /** Each nonempty line is a scene. Keep every word; never silently truncate a script. */
 export function adScriptScenes(script: string): string[] {
@@ -19,6 +28,7 @@ const common = {
   aspect: z.enum(["4:5", "1:1", "9:16", "16:9"]),
   referenceCount: z.number().int().min(0).max(3),
   audience: z.string().trim().max(300),
+  canon: adSourceCanonSchema.optional(),
 };
 export const adSourceInputSchema = z.discriminatedUnion("mode", [
   z.object({ ...common, mode: z.literal("image"), message: z.string().trim().min(1).max(1500),
