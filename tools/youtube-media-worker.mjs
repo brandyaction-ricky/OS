@@ -980,13 +980,14 @@ async function webShortSheets(job, work, videoDir) {
 }
 // B-roll 에세이형 (2026-11-29): a longform drawn by tools/broll from the owner's own clips — only on a render PC whose BROLL_ROOT holds the
 // clip warehouse (it says `broll` when it claims; the OS sends such runs nowhere else). Fonts: the engine package's (Pretendard) plus
-// BROLL_FONTS (a stable folder with Nanum Pen Script); music: one calm track of the package's bgm (BROLL_MUSIC = file names, or paths),
+// BROLL_FONTS (a stable folder with Nanum Pen Script); music: the package bgm closest to the reference videos (2026-11-30: a quiet, dark
+// low-register pad, no highs — bgm_alt_dreamscape; bgm_main is a brighter mid-register melody), or BROLL_MUSIC = file names or paths,
 // the same for a run every time. Package paths are read from MYIN_PKG at run time, since its folder name changes at each engine switch.
 const brollRoot = local ? "" : process.env.BROLL_ROOT ?? "";
 const brollClaim = brollRoot ? { broll: true } : {};
 const brollDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "broll");
 function brollMusic(runId) {
-  const files = (process.env.BROLL_MUSIC || "bgm_main.mp3,bgm_alt_dreamscape.mp3,music_C4_light.mp3").split(",").map((f) => f.trim()).filter(Boolean)
+  const files = (process.env.BROLL_MUSIC || "bgm_alt_dreamscape.mp3").split(",").map((f) => f.trim()).filter(Boolean)
     .map((f) => path.isAbsolute(f) ? f : path.join(myinPkg, "assets", "bgm", f)).filter((f) => existsSync(f));
   return files.length ? ["--music", files[[...runId].reduce((a, c) => a + c.charCodeAt(0), 0) % files.length]] : [];
 }

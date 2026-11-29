@@ -124,3 +124,15 @@ test("B-roll voice: calm and never 1.1× (owner 2026-11-30, sample S4 + longer s
   assert.match(run, /if \(run\.renderer === "broll"\) return "1";/);
   assert.match(run, /&& input\.renderer !== "broll" \? \{ voiceTempo: LONGFORM_TEMPO \}/);
 });
+
+test("B-roll matches the reference videos (measured 2026-11-30): calm reading pace, a dark quiet pad by default, a slightly richer grade", async () => {
+  const { BROLL_CHARS_PER_MINUTE, checkScriptBody } = await import("../lib/youtube-script-check.ts");
+  assert.equal(BROLL_CHARS_PER_MINUTE, 340);
+  const para = "가".repeat(340 * 18);
+  assert.deepEqual(checkScriptBody([para], 18, null, "", "broll").notes ?? [], [], "18 minutes of B-roll is 340 letters a minute");
+  assert.match(checkScriptBody([para], 18, null, "", true).notes.join("\n"), /15% 넘게 다릅니다/, "the same text is too short for 풀링형 낭독 D");
+  const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /process\.env\.BROLL_MUSIC \|\| "bgm_alt_dreamscape\.mp3"/);
+  const theme = JSON.parse(readFileSync(new URL("../tools/broll/theme.json", import.meta.url), "utf8"));
+  assert.match(theme.look, /contrast=1\.1:saturation=0\.9/);
+});

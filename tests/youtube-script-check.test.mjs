@@ -142,7 +142,7 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(read("components/youtube-process-draft.tsx"), /project\.yp\.topic\.type === "anim" \? <div className=\{`yp-field[\s\S]*?aria-label="영상 형식"/);
   const ai = read("lib/server/youtube-process-ai.ts");
   assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : "원고형"/);
-  assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypNarrated\(stages\.plan\.data\) \}\)/);
+  assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypPace\(stages\.plan\.data\) \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
   assert.match(job, /broll \? \["B-roll 에세이형 롱폼", "B-roll 에세이형"\] : \["풀링형 롱폼", "풀링형"\]/, "found by title, so its doc id is not in the code");
   assert.match(job, /\.ilike\("title", `\$\{prefix\}%`\)\.neq\("status", "archived"\)/);
@@ -163,7 +163,7 @@ test("원고 작업 지시문 follows 원고 공정 정본 v2.9: one axis + one 
   assert.match(job, /관문 6\(말투\)만 독립 검수 한 번으로 봅니다/);
   assert.match(job, /원고 구조 정본과 현재기준은 열지 않습니다/);
   assert.match(job, /\$\{pulling \? "" : `\n## 재료 — 쓸 것만 찾습니다/);
-  assert.match(job, /공백 제외 약 \$\{targetMinutes \* PULLING_CHARS_PER_MINUTE\}자/);
+  assert.match(job, /공백 제외 약 \$\{targetMinutes \* \(broll \? BROLL_CHARS_PER_MINUTE : PULLING_CHARS_PER_MINUTE\)\}자/);
 });
 
 test("낭독 규칙: a number ending in 2 with a particle, and 「네」 with a particle, are found in the 원고; units, decimals and 「네,」 are not", () => {
