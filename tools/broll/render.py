@@ -129,11 +129,32 @@ def sheets(video, story, out, theme):
     (out / "sheets.json").write_text(json.dumps({"sheets": names, "cells": list(range(1, len(scenes) + 1)), "scenes": len(scenes)}))
 
 
+def music_tracks(story, a):
+    """[(from, file, start)]: the storyboard's tracks (이야기 전개에 따라 다른 곡) from --music-dir, else the one --music for the whole video."""
+    plan = [m for m in story.get("music") or [] if m.get("track")]
+    if plan and a.music_dir:
+        return [(float(m["from"]), Path(a.music_dir) / m["track"], float(m.get("start") or 0)) for m in plan]
+    return [(0.0, Path(a.music), 0.0)] if a.music else []
+
+
+def music_bed(tracks, duration, gap=0.4):
+    """Each track from its place to the next: it fades out, ~0.8 s of quiet, the next fades in (the reference videos' change at a card)."""
+    parts, n = [], len(tracks)
+    for i, (start_at, _, _) in enumerate(tracks):
+        a = start_at + (gap if i else 0)
+        b = (tracks[i + 1][0] - gap) if i < n - 1 else duration
+        length, fin, fout = max(0.5, b - a), (2.0 if i else 1.0), (2.0 if i < n - 1 else 3.0)
+        parts.append(f"[{i + 2}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{length:.3f},asetpts=PTS-STARTPTS,"
+                     f"afade=t=in:st=0:d={fin},afade=t=out:st={max(0.0, length - fout):.3f}:d={fout},adelay={int(a * 1000)}:all=1[t{i}];")
+    mix = "".join(f"[t{i}]" for i in range(n)) + (f"amix=inputs={n}:normalize=0:duration=longest" if n > 1 else "anull")
+    return "".join(parts) + mix
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
     ap.add_argument("--clips", required=True); ap.add_argument("--fonts", required=True, action="append"); ap.add_argument("--theme", default=str(HERE / "theme.json"))
-    ap.add_argument("--music"); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--music"); ap.add_argument("--music-dir"); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true")
     a = ap.parse_args()
     theme = json.loads(Path(a.theme).read_text()); story = json.loads(Path(a.story).read_text())
     out, clips = Path(a.out), Path(a.clips)
@@ -168,12 +189,14 @@ def main():
         else:
             m, d = theme["music"], theme["music"]["duck"]
             loud = "" if fast else ",loudnorm=I=-14:TP=-1.5:LRA=11"   # the longform's −14 LUFS, like the web short
-            if a.music:
-                audio = ["-i", a.voice, "-stream_loop", "-1", "-i", a.music, "-filter_complex",
-                         f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2];"
-                         f"[2:a]aformat=sample_rates=48000:channel_layouts=stereo,volume={m['db']}dB[m];"
-                         f"[m][v1]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack']}:release={d['release']}[dk];"
-                         f"[v2][dk]amix=inputs=2:duration=first:normalize=0{loud}[a]", "-map", "[v]", "-map", "[a]"]
+            tracks = music_tracks(story, a)
+            if tracks:
+                audio = ["-i", a.voice]
+                for _, f, start in tracks: audio += ["-ss", f"{start:.3f}", "-stream_loop", "-1", "-i", str(f)]
+                audio += ["-filter_complex", f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2];"
+                          f"{music_bed(tracks, float(story['duration']))},volume={m['db']}dB[m];"
+                          f"[m][v1]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack']}:release={d['release']}[dk];"
+                          f"[v2][dk]amix=inputs=2:duration=first:normalize=0{loud}[a]", "-map", "[v]", "-map", "[a]"]
             else:
                 audio = ["-i", a.voice, "-filter_complex", f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo{loud}[a]", "-map", "[v]", "-map", "[a]"]
             ff("-i", joined, *audio, "-t", f"{float(story['duration']):.3f}", "-c:v", "libx264", "-preset", "ultrafast" if fast else "medium",
