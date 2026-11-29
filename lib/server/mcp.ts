@@ -49,6 +49,12 @@ export const MCP_TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
+    name: "broll_search",
+    description: "B-roll 클립 창고(대표가 찍은 실사 영상): 장면을 말로 넣으면(예: 「밤 물가 걷는 뒷모습」, 「키보드 치는 손」) 쓸 수 있는 클립 후보를 id · scene(장면 설명과 태그) · seconds(길이) · portrait(세로 영상) · recent(최근 3편에 씀)로 돌려줍니다. 얼굴 · 다른 사람 얼굴 · 간판 · 번호판이 보이는 클립은 나오지 않습니다. skip에는 이미 기획표에 넣은 클립 id를 넣습니다. B-roll 기획표 작업에서 씁니다. 읽기만 합니다. knowledge.read 범위가 필요합니다.",
+    inputSchema: { type: "object", properties: { query: { type: "string" }, skip: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 1, maximum: 30 } }, required: ["query"], additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: "get_video_editor",
     description: "영상 편집기(로건 개발 문서 2026-11-03): 완성본이 나온 유튜브 영상 하나를 고치기 전에 읽습니다. view=summary(버전 · 단계), scenes(기획표 장면과 음성 기준 시작 초), subtitles(자막 줄), assets(쓸 수 있는 사진 · 음악 · 효과음 · 도식), orders(아직 열린 최종 검토 피드백), edits(지금 편집 중인 사람과 보낸 편집 주문이 어떻게 됐는지), feed(편집 소식: since 뒤로 주문 들어옴·고치는 중·고친 영상 나옴·못 함·완성본 올라옴을 사람에게 그대로 전할 문장으로. 응답의 now를 다음 since로 써요. 「아직 편집 주문이 안 됐어요」인 최종 검토 피드백은 orders로 읽어 submit_video_edit(feedback_ids)로 주문하거나 decline_video_order(feedback_id)로 못 하는 이유를 남겨요). 진행 상황은 편집 화면이 아니라 이 채팅으로 알려 줘요. 읽기만 하고 아무것도 바꾸지 않습니다. 이 키 주인이 만들었거나 맡은 영상만 읽을 수 있습니다. knowledge.read 범위가 필요합니다.",
     inputSchema: { type: "object", properties: { project_id: { type: "string", format: "uuid" }, view: { type: "string", enum: ["summary", "scenes", "subtitles", "assets", "orders", "edits", "feed"] }, since: { type: "string", format: "date-time" } }, required: ["project_id"], additionalProperties: false },
@@ -411,6 +417,10 @@ export async function callMcpTool(request: ToolRequest, organizationId: string, 
   if (request.name === "image_creative_asset") {
     const input = z.object({ action: z.enum(["prepare", "commit"]), job_id: documentId, lease: documentId, mime_type: z.enum(["image/png", "image/jpeg"]).optional(), file_size: z.number().int().positive().max(5242880).optional(), path: z.string().max(200).optional(), receipt: documentId.optional() }).strict().parse(args);
     return fetchApi("/api/v1/content/image-creatives/assets/worker", { method: "POST", body: JSON.stringify({ action: input.action, jobId: input.job_id, lease: input.lease, mimeType: input.mime_type, fileSize: input.file_size, path: input.path, receipt: input.receipt }) });
+  }
+  if (request.name === "broll_search") {
+    const input = z.object({ query: z.string().max(120), skip: z.array(z.string().regex(/^[0-9a-f]{12}-\d{3}$/)).max(400).optional(), limit: z.number().int().min(1).max(30).optional() }).strict().parse(args);
+    return fetchApi(`/api/v1/content/youtube-automation/broll?${new URLSearchParams({ search: input.query, ...(input.skip?.length ? { skip: input.skip.join(",") } : {}), ...(input.limit ? { limit: String(input.limit) } : {}) })}`);
   }
   if (request.name === "get_video_editor") {
     const input = z.object({ project_id: documentId, view: z.enum(["summary", "scenes", "subtitles", "assets", "orders", "edits", "feed"]).default("summary"), since: z.string().datetime().optional() }).strict().parse(args);
