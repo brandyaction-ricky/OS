@@ -64,7 +64,7 @@ test("B-roll 기획표: phrases become seconds, clips become file + start, and w
   assert.deepEqual(ok.story.scenes.map((s) => [s.from, s.to, s.clip ?? s.black, s.in ?? null]),
     [[0, 2, "1. 그때는 몰랐던 것", null], [2, 7, "a.mov", 10.5], [7, 15, "b.mov", 0]]);
   assert.deepEqual(ok.story.hand, [{ from: 9, to: 13, at: "진짜였어요", text: "둘 다 진짜였어요" }]);
-  assert.deepEqual(brollClipIds(good), ["aaaaaaaaaaaa-001", "bbbbbbbbbbbb-001"]);
+  assert.deepEqual(brollClipIds(good), ["aaaaaaaaaaaa-001", "aaaaaaaaaaaa-002", "aaaaaaaaaaaa-003", "aaaaaaaaaaaa-004", "bbbbbbbbbbbb-001", "bbbbbbbbbbbb-002", "bbbbbbbbbbbb-003", "bbbbbbbbbbbb-004"]);
 
   const bad = { scenes: [{ at: "그때는", clip: "dddddddddddd-001" }, { at: "축하하는", clip: "cccccccccccc-001" }, { at: "둘 다", clip: "zzzzzzzzzzzz-001" }, { at: "그래서", clip: "dddddddddddd-001" }],
     hand: [{ at: "몰랐어요", text: "이 손글씨 문장은 스물두 글자를 훌쩍 넘어 버려요" }] };
@@ -72,7 +72,7 @@ test("B-roll 기획표: phrases become seconds, clips become file + start, and w
   assert.equal(no.story, null);
   const text = no.issues.join("\n");
   assert.match(text, /\[장면 1\] dddddddddddd-001는 빼 둔 클립이에요\(얼굴 정면\)/);
-  assert.match(text, /\[장면 2\] cccccccccccc-001는 1초라 5초 장면을 못 채워요/);
+  assert.match(text, /\[장면 2\] cccccccccccc-001는 이어지는 조각까지 1초라 5초 장면을 못 채워요/);
   assert.match(text, /\[장면 3\] 창고에 없는 클립: zzzzzzzzzzzz-001/);
   assert.match(text, /\[장면 4\] dddddddddddd-001는 1번 장면에서 이미 썼어요/);
   assert.match(text, /\[손글씨 1\] 손글씨 문장은 1~22자로/);
@@ -80,6 +80,22 @@ test("B-roll 기획표: phrases become seconds, clips become file + start, and w
   const places = { scenes: [{ at: "그때는", clip: "aaaaaaaaaaaa-001" }, { at: "축하하는", clip: "eeeeeeeeeeee-001" }, { at: "둘 다", clip: "ffffffffffff-001" }] };
   const same = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 0, 9, "물가")], ["eeeeeeeeeeee-001", clip("e.mov", 0, 9, "물가")], ["ffffffffffff-001", clip("f.mov", 0, 9, "물가")]]);
   assert.match(checkBroll(places, { words, durationSeconds: 15, clips: same }).issues.join("\n"), /같은 장소\(물가\)가 세 번 이어져요/);
+});
+
+test("B-roll 기획표: a scene longer than its piece runs on into the next pieces of the same file, never past a missing, kept-out or used one", async () => {
+  const { checkBroll } = await import("../lib/broll-storyboard.ts");
+  const words = Array.from({ length: 40 }, (_, i) => [i, i + 1, `말${i}`]);
+  const piece = (start, end, more = {}) => ({ file: "x.mov", start, end, place: "길", excluded: false, reason: "", tagged: true, ...more });
+  const clips = new Map([["xxxxxxxxxxxx-001", piece(0, 5)], ["xxxxxxxxxxxx-002", piece(5, 10)], ["xxxxxxxxxxxx-003", piece(10, 15)],
+    ["yyyyyyyyyyyy-001", piece(0, 5, { file: "y.mov" })], ["yyyyyyyyyyyy-002", piece(5, 10, { file: "y.mov", excluded: true, reason: "간판" })]]);
+  const board = (a, b) => ({ scenes: [{ at: "말0", clip: a }, { at: "말14", black: "" }, { at: "말20", clip: b }] });
+  const ok = checkBroll(board("xxxxxxxxxxxx-001", "yyyyyyyyyyyy-001"), { words, durationSeconds: 24, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.deepEqual(ok.story.scenes[0], { from: 0, to: 14, at: "말0", id: "xxxxxxxxxxxx-001", clip: "x.mov", in: 0, place: "길" });
+  const kept = checkBroll({ scenes: [{ at: "말0", clip: "yyyyyyyyyyyy-001" }, { at: "말8", black: "" }] }, { words, durationSeconds: 12, clips });
+  assert.match(kept.issues.join("\n"), /yyyyyyyyyyyy-001는 이어지는 조각까지 5초라 8초 장면을/);
+  const reused = checkBroll(board("xxxxxxxxxxxx-001", "xxxxxxxxxxxx-003"), { words, durationSeconds: 24, clips });
+  assert.match(reused.issues.join("\n"), /\[장면 3\] xxxxxxxxxxxx-003는 1번 장면에서 이미 썼어요/);
 });
 
 test("B-roll: stage 1's subtitles become [start, end, text] with ASS tags dropped", async () => {

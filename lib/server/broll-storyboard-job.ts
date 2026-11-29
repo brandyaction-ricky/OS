@@ -1,7 +1,7 @@
 // B-roll 기획표 카드와 제출 검사 (대표 2026-11-29, 「B-roll 에세이형 정본」 §2). The card only says where the rules are (the canon's 화면
 // part) and how to find clips (broll_search); what to show and how often is the canon's. The check is lib/broll-storyboard.ts.
 import { ApiError } from "@/lib/http";
-import { BROLL_CARD_MAX, BROLL_HAND, BROLL_MUSIC, BROLL_SCENE, brollClipIds, checkBroll, type BrollClipInfo } from "@/lib/broll-storyboard";
+import { BROLL_CARD_MAX, BROLL_HAND, BROLL_MUSIC, BROLL_RUN, BROLL_SCENE, brollClipIds, checkBroll, type BrollClipInfo } from "@/lib/broll-storyboard";
 import { BROLL_TRACKS } from "@/lib/broll";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
@@ -32,7 +32,7 @@ ${input.canon ? `- ${input.canon.title} (doc_id: ${input.canon.id}) — §2 화�
 
 ## OS가 제출 때 보는 것
 - 장면은 받아쓰기의 말(at)에서 시작해 다음 장면 at까지입니다. 첫 장면 at은 원고 첫 말입니다. 장면 하나는 ${BROLL_SCENE.min}~${BROLL_SCENE.max}초입니다.
-- 클립은 장면보다 길어야 합니다(클립 길이 − in ≥ 장면 길이). 모자라면 장면을 둘로 나눕니다. in은 클립 안에서 시작할 초(기본 0)입니다.
+- 클립이 장면보다 짧으면 같은 영상의 다음 조각으로 이어서 나옵니다(id 끝 번호 +1, ${BROLL_RUN}조각까지 — 다음 조각이 창고에 없거나 빼 뒀거나 이미 썼으면 거기서 멈춤). 그래도 모자라면 장면을 나눕니다. in은 클립 안에서 시작할 초(기본 0)입니다.
 - 한 영상에서 같은 클립은 한 번만, 같은 장소 클립이 세 장면 연달아 나오지 않게 합니다.
 - 검은 화면은 두 가지예요. black: "" = 검은 화면에 아래 자막만(그 말에 맞는 클립이 없을 때 억지로 고르지 않고 이걸 씁니다), black: "1. 소제목" = 소제목 카드(${BROLL_CARD_MAX}자까지, 번호는 윗줄에 따로 그려져요). 얼마나 자주인지는 정본 §2를 따릅니다.
 - 손글씨 문장(text)은 1~${BROLL_HAND.max}자이고 손글씨는 클립 장면 위에만 ${BROLL_HAND.seconds}초쯤 떠 있습니다(장면이 바뀌기 ${BROLL_HAND.min}초 넘게 전에 시작).
@@ -59,10 +59,10 @@ export async function checkBrollResult(value: unknown, input: { words: [number, 
   const result = (value ?? {}) as { storyboard?: unknown; suggestions?: unknown };
   const board = result.storyboard;
   const ids = brollClipIds(board);
-  const { data, error } = ids.length ? await createServiceSupabase().from("os_broll_clips").select("id,file,start_s,end_s,tags,excluded,exclude_reason").in("id", ids) : { data: [], error: null };
+  const { data, error } = ids.length ? await createServiceSupabase().from("os_broll_clips").select("id,file,start_s,end_s,tags,excluded,exclude_reason,tagged_at").in("id", ids) : { data: [], error: null };
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
   const clips = new Map<string, BrollClipInfo>((data ?? []).map((r) => [String(r.id), { file: String(r.file), start: Number(r.start_s), end: Number(r.end_s),
-    place: String((r.tags as { place?: string } | null)?.place ?? ""), excluded: Boolean(r.excluded), reason: String(r.exclude_reason ?? "") }]));
+    place: String((r.tags as { place?: string } | null)?.place ?? ""), excluded: Boolean(r.excluded), reason: String(r.exclude_reason ?? ""), tagged: Boolean(r.tagged_at) }]));
   const checked = checkBroll(board, { words: input.words, durationSeconds: input.durationSeconds, clips });
   if (checked.issues.length || !checked.story) throw new ApiError(422, "MYIN_STORYBOARD_ISSUES", `기획표 검사에서 걸린 곳 ${checked.issues.length}개: ${checked.issues.join(" / ")}`);
   const suggestions = Array.isArray(result.suggestions) ? result.suggestions.map(String).filter(Boolean).slice(0, 20) : [];
