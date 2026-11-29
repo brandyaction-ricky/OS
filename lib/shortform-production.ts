@@ -7,6 +7,7 @@ export const shortformBriefSchema=z.object({
   version:z.literal(1),
   mode:z.enum(["reuse","direct"]),
   purpose:z.enum(["organic","ad"]),
+  adEditing:z.enum(["basic","dynamic"]).optional(),
   duration:z.union([z.literal(15),z.literal(30),z.literal(60)]),
   product:memo,audience:memo,goal:memo,landingUrl:z.string().trim().max(2000).default(""),
   evidence:memo,assets:memo,appeal:memo, hypothesis:memo.optional(), successCriterion:memo.optional(), budget:memo.optional(),

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
+import { adCaptionBeats } from "@/lib/ad-video-editing.mjs";
 import { parseTimedTranscript } from "@/lib/content-input";
 import type { OsRecord } from "@/lib/record-types";
 import { shortformDiagramSchema, DEFAULT_SHORTFORM_BRIEF, parseShortformBrief, validateDirectCuts, type ShortformBrief } from "@/lib/shortform-production";
@@ -53,7 +54,7 @@ async function saveCard(service: Service, row: OsRecord, metadata: Record<string
 
 // A 광고 숏폼 starts as an ad (owner decision 2026-10-30, 광고 A안: ads are made in this scene editor with 9:16 · 1:1 · 4:5).
 const projectSeed = (project: YpProject) => ({ shortformBrief: { ...DEFAULT_SHORTFORM_BRIEF, mode: "direct", audience: project.yp.topic.target.slice(0, 5000),
-  ...(project.yp.topic.purpose === "ad" ? { purpose: "ad", ...(project.yp.adSetup && {product:project.yp.adSetup.product, audience:project.yp.adSetup.audience || project.yp.topic.target, evidence:project.yp.adSetup.evidence, goal:project.yp.adSetup.goal, landingUrl:project.yp.adSetup.landingUrl,duration:30}) } : {}) }, cuts: [] });
+  ...(project.yp.topic.purpose === "ad" ? { purpose: "ad", adEditing: "dynamic", ...(project.yp.adSetup && {product:project.yp.adSetup.product, audience:project.yp.adSetup.audience || project.yp.topic.target, evidence:project.yp.adSetup.evidence, goal:project.yp.adSetup.goal, landingUrl:project.yp.adSetup.landingUrl,duration:30}) } : {}) }, cuts: [] });
 async function shortProject(actor: RequestActor, id: string) {
   const project = await getYoutubeProject(actor, id);
   if (project.yp.topic.type !== "short") throw new ApiError(409, "NOT_SHORT_PROJECT", "숏폼 프로젝트에서만 쓸 수 있어요.");
@@ -69,7 +70,7 @@ function assertShortEditable(project: YpProject) {
 }
 
 const briefOf = (brief: ShortformBrief): YpShortBrief => ({ purpose: brief.purpose, duration: brief.duration, product: brief.product, audience: brief.audience,
-  goal: brief.goal, landingUrl: brief.landingUrl, evidence: brief.evidence, appeal: brief.appeal, hypothesis: brief.hypothesis, successCriterion: brief.successCriterion, budget: brief.budget });
+  goal: brief.goal, landingUrl: brief.landingUrl, evidence: brief.evidence, appeal: brief.appeal, adEditing: brief.adEditing, hypothesis: brief.hypothesis, successCriterion: brief.successCriterion, budget: brief.budget });
 async function renders(service: Service, itemIds: string[]) {
   if (!itemIds.length) return [];
   const { data, error } = await service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", SHORTFORM_RENDER_KIND)
@@ -112,7 +113,7 @@ const text = (max: number) => z.string().max(max);
 const sceneSchema = z.object({ seconds: z.number().min(0).max(60), text: text(240), voice: text(1800), note: text(3000), asset: text(3000), assetId: z.string().uuid().optional(),diagram:shortformDiagramSchema.optional() }).strict();
 export const shortSaveSchema = z.object({
   expectedVersion: z.number().int().positive(),
-  brief: z.object({ purpose: z.enum(["organic", "ad"]), duration: z.union([z.literal(15), z.literal(30), z.literal(60)]), product: text(5000), audience: text(5000),
+  brief: z.object({ purpose: z.enum(["organic", "ad"]), adEditing: z.enum(["basic", "dynamic"]), duration: z.union([z.literal(15), z.literal(30), z.literal(60)]), product: text(5000), audience: text(5000),
     goal: text(5000), landingUrl: text(2000), evidence: text(5000), appeal: text(5000), hypothesis: text(2000), successCriterion: text(2000), budget: text(2000) }).partial().strict().optional(),
   scenes: z.array(sceneSchema).max(20).optional(),
   /** [이 초안으로 바꾸기]: the AI's scenes replace the current ones; images already picked stay on the same scene number. */
@@ -263,7 +264,7 @@ const digestOf = (value: unknown) => createHash("sha256").update(JSON.stringify(
 /** The job input: the topic and what to make. A changed brief closes an older job; the scenes being edited do not. */
 export function shortJobInputKey(project: YpProject, brief: ShortformBrief) {
   const { purpose, duration, product, audience, goal, landingUrl, evidence, appeal } = brief;
-  return digestOf(["yp-v1-short", project.id, project.title, project.yp.topic, { purpose, duration, product, audience, goal, landingUrl, evidence, appeal, hypothesis: brief.hypothesis || undefined, successCriterion: brief.successCriterion || undefined, budget: brief.budget || undefined }]);
+  return digestOf(["yp-v1-short", project.id, project.title, project.yp.topic, { purpose, duration, product, audience, goal, landingUrl, evidence, appeal, adEditing: brief.adEditing, hypothesis: brief.hypothesis || undefined, successCriterion: brief.successCriterion || undefined, budget: brief.budget || undefined }]);
 }
 export function assertShortJobOpen(project: YpProject) {
   if (project.yp.topic.type !== "short") throw new ApiError(409, "NOT_SHORT_PROJECT", "숏폼 프로젝트에서만 보낼 수 있어요.");
@@ -272,6 +273,8 @@ export function assertShortJobOpen(project: YpProject) {
 const SHORT_SHAPE = (duration: number) => `{ "appeals": [{ "title": "구매 이유", "reason": "이 고객에게 필요한 이유", "evidence": "입력된 근거 또는 확인할 자료", "basis": "evidence" }], "chosen": 0, "cuts": [{ "start": "00:00", "end": "00:03", "text": "첫 화면 자막", "note": "화면 구성", "voice": "내레이션 (없으면 빈 문자열)", "asset": "필요한 이미지", "missingAsset": true }, { "start": "00:03", "end": "${duration === 60 ? "01:00" : `00:${duration}`}", "text": "…", "note": "…", "voice": "", "asset": "…", "missingAsset": true }] }`;
 export function shortJobCard(project: YpProject, brief: ShortformBrief, docs: { id: string; title: string }[], leaseMinutes: number, script = "", pastAds: { best: string[]; weak: string[] } | null = null) {
   const ad = brief.purpose === "ad";
+  const dynamic = ad && brief.adEditing === "dynamic";
+  const pacing = dynamic ? `${brief.duration === 15 ? "5~7" : brief.duration === 30 ? "8~12" : "15~20"}개를 구성합니다. 대부분 2~4초, 첫 장면 2~3초, 마지막 행동 유도 2~3초. 짧은 컷마다 새로운 정보를 전달하되 대본이 긴 경우 시간을 늘리고 읽기 어렵게 압축하지 마세요.` : "3~8개를 구성합니다. 한 장면은 2~10초.";
   const inputs = { topic: projectName(project), audience: brief.audience || project.yp.topic.target, note: project.yp.topic.note, references: project.yp.topic.refs.map(ref => ref.url),
     purpose: ad ? "광고" : "일반 콘텐츠", seconds: brief.duration, product: brief.product, goal: brief.goal, landingUrl: brief.landingUrl, evidence: brief.evidence, appeal: brief.appeal,
     ...(ad ? { hypothesis: brief.hypothesis, successCriterion: brief.successCriterion, budget: brief.budget } : {}),
@@ -280,11 +283,12 @@ export function shortJobCard(project: YpProject, brief: ShortformBrief, docs: { 
 
 ## 할 일 — ${brief.duration}초 세로 숏폼의 장면
 담당자가 장면마다 이미지를 넣고, OS가 장면대로 720×1280 MP4를 만듭니다.
-${ad ? `1. 구매 이유 후보 2~5개(appeals): title · reason(이 고객에게 필요한 이유) · evidence(입력된 근거, 없으면 확인할 자료) · basis(입력 근거로 뒷받침되면 "evidence", 아니면 "hypothesis"). 가장 강한 하나의 번호를 chosen에 씁니다. 입력의 appeal이 비어 있지 않으면 그 이유로 쓰고 appeals는 [], chosen은 null로 둡니다.\n2.` : "1. appeals는 [], chosen은 null로 둡니다(일반 콘텐츠).\n2."} 장면(cuts) 3~8개를 00:00부터 ${brief.duration === 60 ? "01:00" : `00:${brief.duration}`}까지 빈틈 없이 이어서 씁니다(완성 영상의 시간, "MM:SS"). 한 장면은 2~10초.
+${ad ? `1. 구매 이유 후보 2~5개(appeals): title · reason(이 고객에게 필요한 이유) · evidence(입력된 근거, 없으면 확인할 자료) · basis(입력 근거로 뒷받침되면 "evidence", 아니면 "hypothesis"). 가장 강한 하나의 번호를 chosen에 씁니다. 입력의 appeal이 비어 있지 않으면 그 이유로 쓰고 appeals는 [], chosen은 null로 둡니다.\n2.` : "1. appeals는 [], chosen은 null로 둡니다(일반 콘텐츠).\n2."} 장면(cuts)은 00:00부터 ${brief.duration === 60 ? "01:00" : `00:${brief.duration}`}까지 빈틈 없이 이어서 씁니다(완성 영상의 시간, "MM:SS"). ${pacing}
    - text: 화면 자막, 네 줄 안(40자 안팎). note: 화면 구성. asset: 그 장면에 필요한 이미지(실제 상품 사진, 서비스 화면 등). missingAsset: true.
    - voice: 내레이션(필요 없으면 ""). 1초에 6자 이하 — 장면보다 길면 OS가 영상을 만들지 않습니다.
    - 첫 장면은 2초 안에 멈춰 보게 하는 훅, 마지막 장면은 goal(보고 나서 할 행동)로 끝냅니다.
    - script가 있으면 PD가 대본 단계에서 확정한 대본입니다. 자막 · 내레이션은 그 줄을 순서대로 장면에 나눠 쓰고, 대본에 없는 주장 · 사실을 더하지 않습니다.
+${dynamic ? "   - 자막은 내레이션 전문을 복제하지 말고 같은 의미의 핵심 문구만 12~24자로 줄입니다. 2초 장면은 공백 제외 16자 이하. 자막은 최대 두 줄씩 순서대로 보이며 음성 단어와 자동으로 정렬되지는 않습니다.\n   - 인접 장면은 서로 다른 구도로 구성합니다: 상황을 보여주는 넓은 화면 → 손·제품의 가까운 화면 → 입력된 실제 근거 또는 사용 화면 → 행동 유도. 확보하지 않은 실제 후기·제품 화면·수치를 합성해 증거처럼 제시하지 않습니다. note와 asset에 구도, 피사체, 이전 장면과 달라질 점을 적습니다.\n   - 장면 이미지는 OS가 전체를 보존하면서 확대·이동·축소를 번갈아 적용합니다. 글자 자체는 이미지에 굽지 않고 text로 별도 전달합니다. 음성 배속이나 잘라내기로 시간을 맞추지 않습니다.\n" : ""}
 
 ## 지켜야 할 것
 - ${ad ? `숏폼 정본(「${SHORTFORM_CANON_TITLE}」)의 썸네일 카피 문법 · 장면 재현 · 본론 직행 · 말투 원칙을 따릅니다. 정본의 '숏폼은 유입형' 원칙은 광고에 적용하지 않고, 광고의 짜임은 아래 줄을 따릅니다.`
@@ -313,6 +317,14 @@ export function checkShortResult(value: unknown, brief: ShortformBrief) {
   if (brief.purpose === "ad" && !brief.appeal.trim() && (appeals.length < 2 || chosen === null || chosen >= appeals.length))
     throw new ApiError(422, "SHORT_APPEALS_REQUIRED", "광고는 구매 이유 후보 2~5개와 고른 번호(chosen)가 필요해요.");
   const { cuts } = validateDirectCuts({ cuts: parsed.data.cuts }, brief.duration);
+  if(brief.purpose === "ad" && brief.adEditing === "dynamic") {
+    if(cuts.length > 20) throw new ApiError(422, "SHORT_RESULT_INVALID", "광고 장면을 20개 이내로 구성해 주세요.");
+    for(const [index,cut] of cuts.entries()) if(!cut.diagram) {
+      const seconds = (time:string) => time.split(":").map(Number).reduce((sum,part)=>sum*60+part,0);
+      try { adCaptionBeats(cut.text, seconds(cut.end)-seconds(cut.start)); }
+      catch { throw new ApiError(422, "SHORTFORM_CAPTION_TOO_FAST", `장면 ${index+1}: 자막을 읽을 시간이 부족합니다. 핵심 문구로 줄이거나 시간을 늘려 다시 제출해 주세요.`); }
+    }
+  }
   return { appeals, chosen: brief.purpose === "ad" && !brief.appeal.trim() ? chosen : null, cuts: cuts as YpShortCut[] };
 }
 

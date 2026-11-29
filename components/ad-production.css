@@ -277,3 +277,13 @@
     .ad-optional-body { padding: 0 .6rem .75rem; }
   }
 }
+@layer os.screen {
+.ad-video-editing { padding: 18px; margin-bottom: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.ad-video-editing-options { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.ad-video-audit { padding: 12px 14px; border-left: 3px solid var(--accent-2); background: var(--surface-selected); border-radius: 6px; margin-top: 12px; line-height: 1.65; }
+.ad-video-audit ul { margin: 8px 0 0; padding-left: 20px; }
+.ad-video-beats { padding-left: 22px; line-height: 1.6; }
+.ad-video-beats li { margin: 12px 0; overflow-wrap: anywhere; }
+.ad-video-beats p { margin: 4px 0; }
+.ad-video-beats span { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+}

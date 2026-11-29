@@ -124,6 +124,16 @@ test("choose product and direction, generate script and scenes, apply AI images,
   await ai(page,"AI로 광고 대본 채우기");await expect(page.getByRole("region",{name:"광고 대본 미리보기"})).toContainText("작은 결정이 쌓일 때");
   await page.locator(".yp-foot").getByRole("button",{name:/대본 확정하고 다음으로/}).click();
   await ai(page,"AI로 장면·이미지 요청 채우기");await expect(page.locator(".ad-scene-copy").getByText("시험 장면 1",{exact:true})).toBeVisible();
+  const editing=page.getByRole("region",{name:"광고 편집과 가독성 점검"});
+  await expect(editing.getByRole("button",{name:"기본 편집",exact:true})).toHaveAttribute("aria-pressed","true");
+  await editing.getByRole("button",{name:"광고 리듬 · 추천",exact:true}).click();
+  await expect.poll(()=>f.short().brief.adEditing).toBe("dynamic");
+  await expect(editing).toContainText("10초 동안 같은 소재");
+  await editing.getByText("장면별 움직임 · 자막 순서 확인",{exact:true}).click();
+  await expect(editing).toContainText("천천히 확대");
+  await expect(editing).toContainText("가로 이동");
+  await page.reload();
+  await expect(editing.getByRole("button",{name:"광고 리듬 · 추천",exact:true})).toHaveAttribute("aria-pressed","true");
   await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:info.outputPath("ad-scenes-mobile.png"),fullPage:true});
   for(let scene=1;scene<=3;scene++){

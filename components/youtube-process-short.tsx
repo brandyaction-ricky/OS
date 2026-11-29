@@ -1,5 +1,7 @@
 "use client";
 import { AdOptional } from "./ad-optional";
+import { AdVideoEditing } from "./ad-video-editing";
+import { auditAdVideo } from "@/lib/ad-video-editing.mjs";
 import { VideoSceneImageGenerator } from "./video-scene-image-generator";
 import { campaignTrackingUrl } from "@/lib/ad-campaign";
 import { projectName } from "@/lib/youtube-process/project";
@@ -27,6 +29,7 @@ import { CardFromProject } from "./youtube-process-card";
 const REASON: Record<string, string> = {
   SHORTFORM_VOICE_TOO_LONG: "내레이션이 장면보다 길어요. 내레이션을 줄이거나 장면을 늘려 주세요.",
   SHORTFORM_CAPTION_TOO_LONG: "한 장면 자막이 너무 길어요. 네 줄 안으로 줄여 주세요.",
+  SHORTFORM_CAPTION_TOO_FAST: "자막을 읽을 시간이 부족해요. 문구를 줄이거나 장면 시간을 늘려 주세요.",
   SHORTFORM_INPUT_CHANGED: "만드는 사이 내용이 바뀌었어요. 다시 만들어 주세요.",
   SHORTFORM_FILES_UNAVAILABLE: "이미지나 원본 파일을 열지 못했어요. 이미지를 다시 올리고 만들어 주세요.",
   SHORTFORM_DOWNLOAD_FAILED: "이미지나 원본 파일을 받지 못했어요. 다시 만들어 주세요.",
@@ -267,6 +270,7 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
     editScenes(scenesFromScript(confirmed, brief.duration), true);
   };
   const missing = shortMissing(brief, scenes);
+  if(ad && brief.adEditing === "dynamic") missing.push(...auditAdVideo(scenes, brief.duration).blockers);
   if (scenes.some(scene => scene.diagram && !shortformDiagramSchema.safeParse(scene.diagram).success)) missing.push("도식 글자 칸을 모두 채워 주세요");
   const hasVoice = scenes.some(scene => scene.voice.trim());
   const before = scenes.slice(0, -1).reduce((total, scene) => total + scene.seconds, 0);
@@ -311,6 +315,7 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
     </YpSection>
 
     <YpSection n={n0 + 2} title="장면" gq={`${brief.duration}초 · 장면마다 이미지 한 장`} need>
+      {ad && <AdVideoEditing brief={brief} scenes={scenes} editable={editable} onChange={adEditing => editBrief({ adEditing }, true)} />}
       {editable && project.yp.gates.review.state !== "wait" ? (job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => void requestScenePlan()} />
         : !scenes.length ? <div className="yp-ways">
           {ad && <button type="button" className="yp-way yp-rec" onClick={() => void requestScenePlan()}><b><Sparkles size={14} /> AI로 장면·이미지 요청 채우기</b><span>확정 대본으로 구매 이유·자막·내레이션·이미지 요청까지 채워요. 생성할 이미지는 장면에서 확인합니다.</span></button>}
