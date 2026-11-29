@@ -8,7 +8,7 @@ import { subtitleLines } from "./myin-subtitles.ts";
 import { BROLL_TRACKS } from "./broll.ts";
 
 type Words = [number, number, string][];
-export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string }
+export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string; tagged?: boolean }
 export interface BrollStory {
   renderer: "broll"; duration: number;
   scenes: ({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string } | { from: number; to: number; at: string; black: string })[];
@@ -17,7 +17,10 @@ export interface BrollStory {
   subtitles: [number, number, string][];
 }
 
-export const BROLL_SCENE = { min: 1.5, max: 12 };   // seconds on screen (정본: 3~8; these only stop flicker and a stuck picture)
+export const BROLL_SCENE = { min: 1.5, max: 20 };   // seconds on screen (reference videos: median 7~9, p75 11~20; these only stop flicker and a stuck picture)
+// A scene longer than its piece plays on into the next pieces of the same source (import.py cuts files into contiguous <source>-NNN pieces).
+export const BROLL_RUN = 3;
+const nextPiece = (id: string) => id.replace(/-(\d{3})$/, (_, n: string) => `-${String(Number(n) + 1).padStart(3, "0")}`);
 export const BROLL_HAND = { max: 22, seconds: 4, min: 1.8 };
 export const BROLL_CARD_MAX = 40;
 export const BROLL_MUSIC = { most: 6, apart: 60 };   // track changes: a cap and the least seconds between two (the renderer fades each one)
@@ -63,7 +66,14 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (clip.excluded) issues.push(`${where} ${id}는 빼 둔 클립이에요(${clip.reason || "사람이 빼 둠"}).`);
     if (seen.has(id)) issues.push(`${where} ${id}는 ${seen.get(id)}번 장면에서 이미 썼어요 — 한 영상에서 같은 클립은 한 번만.`);
     seen.set(id, n + 1);
-    if (clip.end - clip.start - offset < to - from - 0.05) issues.push(`${where} ${id}는 ${round(clip.end - clip.start - offset)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
+    // Run on into the next pieces while each is in the warehouse, tagged, kept, unused and starts where the last one ended.
+    let length = clip.end - clip.start - offset, last = clip, piece = id;
+    for (let k = 0; k < BROLL_RUN && length < to - from - 0.05; k++) {
+      const nextId = nextPiece(piece), next = input.clips.get(nextId);
+      if (!next || next.excluded || next.tagged === false || seen.has(nextId) || next.file !== last.file || Math.abs(next.start - last.end) > 0.05) break;
+      seen.set(nextId, n + 1); length += next.end - next.start; last = next; piece = nextId;
+    }
+    if (length < to - from - 0.05) issues.push(`${where} ${id}는 이어지는 조각까지 ${round(length)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
     return { from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place };
   });
   for (let n = 2; n < out.length; n++) {
@@ -106,8 +116,9 @@ export function brollSubtitles(ass: string): [number, number, string][] {
     .filter(([a, b, text]) => b > a && text);
 }
 
-/** Clip ids a B-roll storyboard names, to read their rows before the check. */
+/** Clip ids a B-roll storyboard names and the pieces each may run on into, to read their rows before the check. */
 export const brollClipIds = (value: unknown) => {
   const scenes = (value as { scenes?: unknown })?.scenes;
-  return Array.isArray(scenes) ? [...new Set(scenes.map((s) => String((s as { clip?: unknown })?.clip ?? "")).filter(Boolean))] : [];
+  const named = Array.isArray(scenes) ? scenes.map((s) => String((s as { clip?: unknown })?.clip ?? "")).filter(Boolean) : [];
+  return [...new Set(named.flatMap((id) => { const run = [id]; for (let k = 0; k < BROLL_RUN; k++) run.push(nextPiece(run[k])); return run; }))];
 };
