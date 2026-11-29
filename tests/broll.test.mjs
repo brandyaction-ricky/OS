@@ -10,6 +10,8 @@ test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () =>
   assert.equal(brollExcludeReason(tags()), "");
   assert.equal(brollExcludeReason(tags({ people: "얼굴 정면" })), "얼굴 정면");
   assert.equal(brollExcludeReason(tags({ otherFaces: true, plate: true })), "다른 사람 얼굴 · 번호판");
+  assert.equal(brollExcludeReason(tags({ people: "옆모습" })), "", "a side view is fine (대표 2026-11-29)");
+  assert.equal(brollExcludeReason(tags({ graphic: true })), "실사 아님(슬라이드 · 화면)", "slides and screen recordings are not B-roll (대표 2026-11-29)");
   assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 읽히는 화면 글자");
   // shaky is a tag the search can read, not a reason to keep it off screen
   assert.equal(brollExcludeReason(tags({ shaky: true })), "");
@@ -83,4 +85,12 @@ test("B-roll: stage 1's subtitles become [start, end, text] with ASS tags droppe
     "Dialogue: 0,0:01:02.00,0:01:04.50,Default,,0,0,0,,축하하는 마음도\\N속 쓰린 마음도",
     "Dialogue: 0,0:01:05.00,0:01:05.00,Default,,0,0,0,,빈 줄"].join("\n");
   assert.deepEqual(brollSubtitles(ass), [[1.2, 3.05, "그때는 몰랐어요"], [62, 64.5, "축하하는 마음도\n속 쓰린 마음도"]]);
+});
+
+test("B-roll tagging: a batch cut off at the token limit is retried clip by clip and can never block the queue", () => {
+  const src = readFileSync(new URL("../lib/server/broll-clips.ts", import.meta.url), "utf8");
+  assert.match(src, /maxTokens: 600 \* ids\.length \+ 400/);
+  assert.match(src, /reason\.code === "CLAUDE_OUTPUT_TRUNCATED"/, "only a cut-off answer (or broken JSON) splits; an outage still fails the call");
+  assert.match(src, /exclude_reason: "AI 태그 실패", tagged_at: at/, "a clip that still cannot be described leaves the untagged queue");
+  assert.match(src, /Promise\.allSettled\(batches\.map/, "one failing batch keeps the others' saves");
 });

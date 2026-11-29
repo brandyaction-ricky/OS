@@ -2,11 +2,13 @@
 // gives. Kept free of server imports so the tests read it directly.
 export const BROLL_PEOPLE = ["없음", "뒷모습", "손·몸 일부", "옆모습", "얼굴 정면"] as const;
 export interface BrollTags { summary: string; place: string; action: string; time: string; mood: string; people: typeof BROLL_PEOPLE[number];
-  otherFaces: boolean; sign: boolean; plate: boolean; screen: boolean; shaky: boolean }
+  otherFaces: boolean; sign: boolean; plate: boolean; screen: boolean; shaky: boolean; graphic?: boolean }
 
-/** What the canon keeps off screen, as the 빼 둔 이유 the screen shows (empty = usable). */
+/** What the canon keeps off screen, as the 빼 둔 이유 the screen shows (empty = usable). A side view is fine (대표 2026-11-29); slides, screen
+ * recordings and other non-camera pictures are not B-roll (대표 2026-11-29: 「슬라이드는 빼자」). */
 export function brollExcludeReason(t: BrollTags) {
-  return [t.people === "얼굴 정면" && "얼굴 정면", t.otherFaces && "다른 사람 얼굴", t.sign && "간판 · 상호", t.plate && "번호판", t.screen && "읽히는 화면 글자"]
+  return [t.people === "얼굴 정면" && "얼굴 정면", t.otherFaces && "다른 사람 얼굴", t.sign && "간판 · 상호", t.plate && "번호판", t.screen && "읽히는 화면 글자",
+    t.graphic && "실사 아님(슬라이드 · 화면)"]
     .filter(Boolean).join(" · ");
 }
 /** The one line the search reads: the AI's sentence, then the tags. */

@@ -25,11 +25,11 @@ export type BrollClipInput = z.infer<typeof brollClipSchema>;
 const tagSchema = {
   type: "object", additionalProperties: false, required: ["clips"],
   properties: { clips: { type: "array", items: { type: "object", additionalProperties: false,
-    required: ["id", "summary", "place", "action", "time", "mood", "people", "otherFaces", "sign", "plate", "screen", "shaky"],
+    required: ["id", "summary", "place", "action", "time", "mood", "people", "otherFaces", "sign", "plate", "screen", "shaky", "graphic"],
     properties: {
       id: { type: "string" }, summary: { type: "string" }, place: { type: "string" }, action: { type: "string" }, time: { type: "string" },
       mood: { type: "string" }, people: { type: "string", enum: [...BROLL_PEOPLE] }, otherFaces: { type: "boolean" }, sign: { type: "boolean" },
-      plate: { type: "boolean" }, screen: { type: "boolean" }, shaky: { type: "boolean" },
+      plate: { type: "boolean" }, screen: { type: "boolean" }, shaky: { type: "boolean" }, graphic: { type: "boolean" },
     } } } },
 };
 const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.length}개입니다. 그림마다 한 클립의 앞 · 가운데 · 끝 세 장면을 가로로 이어 붙였어요(세로 영상은 칸 가운데).
@@ -45,7 +45,8 @@ const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.lengt
 - sign: 상호 · 간판 글자가 읽히면 true
 - plate: 자동차 번호판이 읽히면 true
 - screen: 휴대폰 · 모니터의 글자(메시지, 이름, 개인 정보)가 읽히면 true
-- shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true`;
+- shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true
+- graphic: 카메라로 찍은 실제 장면이 아니면 true(발표 슬라이드, 화면 녹화, 자막·글자만 있는 화면, 그래픽·애니메이션 등)`;
 
 /** Rows and strips from the warehouse computer; a clip already in the table keeps its tags. */
 export async function addBrollClips(clips: BrollClipInput[]) {
@@ -72,28 +73,54 @@ export async function tagBrollClips() {
   const { data: rows, error } = await service.from("os_broll_clips").select("id,thumb_path").is("tagged_at", null).order("created_at").limit(TAG_BATCH * TAG_CALLS);
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
   const batches = Array.from({ length: Math.ceil((rows ?? []).length / TAG_BATCH) }, (_, i) => (rows ?? []).slice(i * TAG_BATCH, (i + 1) * TAG_BATCH));
-  const done = await Promise.all(batches.map(async (batch) => {
+  const done = await Promise.allSettled(batches.map(async (batch) => {
     const images = await Promise.all(batch.map(async (r) => {
       const { data, error: e } = await service.storage.from(BUCKET).download(r.thumb_path);
       if (e || !data) throw new ApiError(500, "BROLL_THUMB_MISSING", "클립 미리보기를 찾지 못했습니다.");
       return `data:image/jpeg;base64,${Buffer.from(await data.arrayBuffer()).toString("base64")}`;
     }));
-    const text = await generateContentText({ prompt: tagPrompt(batch.map((r) => r.id)), model: BROLL_TAG_MODEL, jsonSchema: tagSchema, maxTokens: 300 * batch.length + 200, images, timeoutMs: 90_000 });
-    const answer = JSON.parse(text) as { clips: (BrollTags & { id: string })[] };
-    const at = new Date().toISOString();
-    let n = 0;
-    for (const r of batch) {
-      const t = answer.clips.find((c) => c.id === r.id);
-      if (!t) continue;
-      const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky };
-      const reason = brollExcludeReason(tags);
-      const { error: e } = await service.from("os_broll_clips").update({ tags, tag_text: brollTagText(tags), excluded: Boolean(reason), exclude_reason: reason, tagged_at: at, updated_at: at }).eq("id", r.id);
-      if (!e) n++;
+    try { return await saveTags(service, batch.map((r) => r.id), await describeClips(batch.map((r) => r.id), images)); }
+    catch (reason) {
+      if (!cutOff(reason)) throw reason;
+      // An answer cut off at the token limit (oldest-first, so it would block every later call): each clip of that batch alone; a clip
+      // that still cannot be described is kept out of storyboards with a reason a person can see and undo on the 클립 창고 screen.
+      const one = await Promise.all(batch.map(async (r, i) => {
+        try { return await saveTags(service, [r.id], await describeClips([r.id], [images[i]])); }
+        catch (single) {
+          if (!cutOff(single)) throw single;
+          const at = new Date().toISOString();
+          await service.from("os_broll_clips").update({ excluded: true, exclude_reason: "AI 태그 실패", tagged_at: at, updated_at: at }).eq("id", r.id);
+          return 0;
+        }
+      }));
+      return one.reduce((a, b) => a + b, 0);
     }
-    return n;
   }));
+  const failed = done.filter((d): d is PromiseRejectedResult => d.status === "rejected");
+  if (failed.length && failed.length === done.length) throw failed[0].reason;
   const { count } = await service.from("os_broll_clips").select("id", { count: "exact", head: true }).is("tagged_at", null);
-  return { tagged: done.reduce((a, b) => a + b, 0), left: count ?? 0 };
+  return { tagged: done.reduce((a, d) => a + (d.status === "fulfilled" ? d.value : 0), 0), left: count ?? 0 };
+}
+
+const cutOff = (reason: unknown) => reason instanceof SyntaxError || (reason instanceof ApiError && reason.code === "CLAUDE_OUTPUT_TRUNCATED");
+
+async function describeClips(ids: string[], images: string[]) {
+  const text = await generateContentText({ prompt: tagPrompt(ids), model: BROLL_TAG_MODEL, jsonSchema: tagSchema, maxTokens: 600 * ids.length + 400, images, timeoutMs: 90_000 });
+  return (JSON.parse(text) as { clips: (BrollTags & { id: string })[] }).clips;
+}
+
+async function saveTags(service: ReturnType<typeof createServiceSupabase>, ids: string[], clips: (BrollTags & { id: string })[]) {
+  const at = new Date().toISOString();
+  let n = 0;
+  for (const id of ids) {
+    const t = clips.find((c) => c.id === id);
+    if (!t) continue;
+    const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky, graphic: t.graphic };
+    const reason = brollExcludeReason(tags);
+    const { error: e } = await service.from("os_broll_clips").update({ tags, tag_text: brollTagText(tags), excluded: Boolean(reason), exclude_reason: reason, tagged_at: at, updated_at: at }).eq("id", id);
+    if (!e) n++;
+  }
+  return n;
 }
 
 /** Usable clips (tagged, not 빼 둠) as the ranking reads them. ponytail: one scan of the table; a trigram index when it passes ~20,000 clips. */
