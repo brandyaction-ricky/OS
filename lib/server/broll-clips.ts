@@ -85,7 +85,7 @@ export async function tagBrollClips() {
     for (const r of batch) {
       const t = answer.clips.find((c) => c.id === r.id);
       if (!t) continue;
-      const { id: _id, ...tags } = t;
+      const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky };
       const reason = brollExcludeReason(tags);
       const { error: e } = await service.from("os_broll_clips").update({ tags, tag_text: brollTagText(tags), excluded: Boolean(reason), exclude_reason: reason, tagged_at: at, updated_at: at }).eq("id", r.id);
       if (!e) n++;
