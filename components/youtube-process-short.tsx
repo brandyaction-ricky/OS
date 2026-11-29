@@ -326,6 +326,7 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
         : <div className="yp-row-btns" style={{ marginBottom: 10 }}><button type="button" className="yp-btn yp-sm" onClick={() => void requestScenePlan()}><Sparkles size={14} /> {ad ? "AI로 장면 다시 구성" : view.ai ? "내 AI로 다시 쓰기" : "내 AI에게 맡기기"} <CostTag kind="ai" /></button>
           {view.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {view.ai.by}</span> : null}</div>) : null}
       {view.aiScenes && editable ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>AI 장면이 왔어요.</b> 이미 쓴 장면이 있어 바로 넣지 않았어요.
+        {ad && brief.adEditing === "dynamic" && <p>내용이나 구도가 바뀐 장면은 이미지를 다시 선택해 주세요. 같은 장면의 이미지는 유지합니다.</p>}
         <button type="button" className="yp-lnk" onClick={() => void save({ useAiScenes: true })}>이 초안으로 바꾸기</button>
         <details><summary>초안 보기</summary><ol style={{ fontSize: 13 }}>{view.aiScenes.map((scene, index) => <li key={index}>{scene.seconds}초 · {scene.text}{scene.voice ? ` — “${scene.voice}”` : ""}</li>)}</ol></details></div></div> : null}
       {scenes.map((scene, index) => <Fragment key={index}><SceneRow compact={ad} showEditor={manualScenes} index={index} scene={scene} last={index === scenes.length - 1} remain={Math.max(0, brief.duration - before)} count={scenes.length}

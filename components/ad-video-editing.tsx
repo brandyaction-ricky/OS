@@ -18,7 +18,8 @@ export function AdVideoEditing({ brief, scenes, editable, onChange }: {
     {dynamic && scenes.length > 0 && <>
       <div className="ad-video-audit" role="status">
         <b>{qa.blockers.length ? "자막 시간을 먼저 확인해 주세요" : qa.warnings.length ? "제작 전 다듬으면 좋아요" : "자막을 읽을 시간이 확보됐어요"}</b>
-        {!!(qa.blockers.length + qa.warnings.length) && <ul>{[...qa.blockers, ...qa.warnings].map((message, index) => <li key={index}>{message}</li>)}</ul>}
+        {!!(qa.blockers.length + qa.warnings.length) && <ul>{[...qa.blockers, ...qa.warnings.slice(0,3)].map((message, index) => <li key={index}>{message}</li>)}</ul>}
+        {qa.warnings.length > 3 && <details><summary>개선 제안 {qa.warnings.length-3}개 더 보기</summary><ul>{qa.warnings.slice(3).map((message,index)=><li key={index}>{message}</li>)}</ul></details>}
       </div>
       <details className="yp-more-fields"><summary>장면별 움직임 · 자막 순서 확인</summary>
         <p className="yp-hint">장면 시간에 맞춘 문구 전환입니다. 내레이션 단어별 싱크는 완성본에서 확인해 주세요.</p>

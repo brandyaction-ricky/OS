@@ -39,6 +39,16 @@ export const scenesFromCuts = (cuts: YpShortCut[]): YpShortScene[] => cuts.map(c
   ...(cut.assetId ? { assetId: cut.assetId } : {}),...(cut.diagram?{diagram:cut.diagram}:{}),
 }));
 
+/** Replanning an ad changes what each scene means. A scene number alone is not image provenance. */
+export function retainMatchingSceneImages(next: YpShortScene[], before: YpShortScene[]): YpShortScene[] {
+  return next.map((scene,index) => {
+    const old=before[index];
+    const same=old && (["text","voice","asset","note"] as const).every(key=>old[key].trim()===scene[key].trim());
+    const planned={...scene};delete planned.assetId;
+    return {...planned,...(!scene.diagram && same && old.assetId ? {assetId:old.assetId} : {})};
+  });
+}
+
 /** What still keeps the 숏폼 from being made, one line each (the render PC checks the same again). */
 export function shortMissing(brief: YpShortBrief, scenes: YpShortScene[]) {
   const missing: string[] = [];

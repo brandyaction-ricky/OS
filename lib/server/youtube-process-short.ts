@@ -9,7 +9,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import { editableFields, GateError } from "@/lib/youtube-process/confirm";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import {
-  appealText, applyShortCopy, clipConfirmed, clipParts, clipScriptProblems, cutsFromScenes, partsCuts, scenesFromCuts, type YpShortAppeal, type YpShortBrief, type YpShortCut, type YpShortScene,
+  appealText, applyShortCopy, clipConfirmed, clipParts, clipScriptProblems, cutsFromScenes, partsCuts, scenesFromCuts, retainMatchingSceneImages, type YpShortAppeal, type YpShortBrief, type YpShortCut, type YpShortScene,
 } from "@/lib/youtube-process/short";
 import type { RequestActor } from "./auth";
 import { SHORTFORM_CANON_TITLE } from "./content-generation";
@@ -133,7 +133,8 @@ export async function saveYoutubeShort(actor: RequestActor, id: string, input: z
     const ai = Array.isArray(row.metadata.ypAiCuts) ? scenesFromCuts(row.metadata.ypAiCuts as YpShortCut[]) : null;
     if (!ai) throw new ApiError(409, "SHORT_AI_DRAFT_MISSING", "바꿀 AI 초안이 없어요.");
     const before = scenesFromCuts((row.metadata.cuts ?? []) as YpShortCut[]);
-    scenes = ai.map((scene, index) => ({ ...scene, ...(!scene.diagram&&before[index]?.assetId ? { assetId: before[index].assetId } : {}) }));
+    scenes = brief.purpose === "ad" && brief.adEditing === "dynamic" ? retainMatchingSceneImages(ai,before)
+      : ai.map((scene, index) => ({ ...scene, ...(!scene.diagram&&before[index]?.assetId ? { assetId: before[index].assetId } : {}) }));
   }
   const picked = [...new Set((scenes ?? []).map(scene => scene.assetId).filter((value): value is string => Boolean(value)))];
   if (picked.length) {

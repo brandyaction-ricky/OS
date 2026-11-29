@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adCaptionBeats, auditAdVideo } from "../lib/ad-video-editing.mjs";
+import { retainMatchingSceneImages } from "../lib/youtube-process/short.ts";
 
 test("caption beats preserve the complete message, Unicode and punctuation with contiguous readable timing",()=>{
   const text="처음에는 전체를 살펴봅니다.\n다음에는 중요한 부분을 자세히 확인합니다. 마지막으로 비교해 보세요.";
@@ -16,6 +17,14 @@ test("dense captions and invalid duration cannot be silently truncated or accele
   assert.throws(()=>adCaptionBeats("가".repeat(80),2),{code:"SHORTFORM_CAPTION_TOO_FAST"});
   for(const time of [0,-1,NaN,Infinity])assert.throws(()=>adCaptionBeats("검수",time),{code:"SHORTFORM_RANGE_INVALID"});
   assert.deepEqual(adCaptionBeats("",3),[]);
+});
+
+test("AI shot replanning never reuses an old image by row number when its meaning or framing changed",()=>{
+  const old={seconds:4,text:"검수 문구",voice:"검수 대사",asset:"제품 전경",note:"넓은 구도",assetId:"old"};
+  assert.equal(retainMatchingSceneImages([{...old,seconds:3}],[old])[0].assetId,"old");
+  for(const key of ["text","voice","asset","note"])assert.equal(retainMatchingSceneImages([{...old,[key]:"변경된 내용"}],[old])[0].assetId,undefined);
+  assert.equal(retainMatchingSceneImages([{...old,diagram:{type:"fixture"}}],[old])[0].assetId,undefined);
+  assert.equal(retainMatchingSceneImages([old,old],[old])[1].assetId,undefined);
 });
 test("QA uses actual final-scene remainder, finds repeated assets and voice density, and preserves diagrams",()=>{
   const result=auditAdVideo([{seconds:8,text:"전체 보기",voice:"말".repeat(60),assetId:"a"},{seconds:999,text:"확인",assetId:"a"}],9);

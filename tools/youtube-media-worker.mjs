@@ -341,8 +341,10 @@ export function engine() {
   h.update("#worker\n");
   for (const name of readdirSync(tools).filter((name) => /\.(mjs|py)$/.test(name)).sort()) h.update(`${name}\0${createHash("sha256").update(readFileSync(path.join(tools, name))).digest("hex")}\n`);
   h.update("#image-renderer\n" + adFingerprint());
-  const catalog = path.join(tools, "..", "lib", "shortform-diagram-catalog.json");
-  if (existsSync(catalog)) h.update(`lib/shortform-diagram-catalog.json\0${createHash("sha256").update(readFileSync(catalog)).digest("hex")}\n`);
+  for(const name of ["shortform-diagram-catalog.json", "ad-video-editing.mjs"]){
+    const dependency = path.join(tools, "..", "lib", name);
+    if (existsSync(dependency)) h.update(`lib/${name}\0${createHash("sha256").update(readFileSync(dependency)).digest("hex")}\n`);
+  }
   // The packages his code imports, not pip itself (a fresh venv's pip differs and draws nothing), and the Python minor version.
   // -s: packages under the user's home are not the engine's (a venv never sees them, a bare python3 would).
   const pip = spawnSync(myinPython, ["-s", "-c", "import sys, subprocess; print('%d.%d' % sys.version_info[:2]); sys.stdout.flush(); subprocess.run([sys.executable, '-s', '-m', 'pip', 'freeze'])"],
