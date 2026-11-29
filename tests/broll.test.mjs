@@ -114,3 +114,13 @@ test("B-roll storyboard: black \"\" is a black screen with only the bottom subti
   const long = checkBroll({ scenes: [{ at: "그때는", clip: "aaaaaaaaaaaa-001" }, { at: "축하하는", black: "가".repeat(41) }, { at: "둘 다", clip: "bbbbbbbbbbbb-001" }] }, { words, durationSeconds: 15, clips });
   assert.match(long.issues.join("\n"), /40자까지예요/);
 });
+
+test("B-roll voice: calm and never 1.1× (owner 2026-11-30, sample S4 + longer sentence pauses)", () => {
+  const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.match(worker, /const BROLL_VOICE = \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6" \}/);
+  assert.match(worker, /: job\.renderer === "broll" \? "1" : job\.voiceTempo === D_TEMPO/, "a fresh B-roll voice is made at 1.0");
+  assert.match(worker, /if \(job\.renderer === "broll"\) Object\.assign\(speaker\.env, BROLL_VOICE\);/);
+  assert.match(run, /if \(run\.renderer === "broll"\) return "1";/);
+  assert.match(run, /&& input\.renderer !== "broll" \? \{ voiceTempo: LONGFORM_TEMPO \}/);
+});

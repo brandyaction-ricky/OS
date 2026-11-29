@@ -560,6 +560,7 @@ const LONGFORM_TEMPO = "1.1" as const, PULLING_D_SINCE = "2026-11-25T00:46:17Z";
 const longformRun = (run: Pick<MyinRun, "layout" | "renderer" | "recycle">) => !run.layout && run.renderer !== "web" && !run.recycle;
 /** The pace a run's voice is made at: its own voiceTempo, else a 풀링형 run voiced after #680 went live, else the old pace. */
 async function runTempo(service: Service, run: MyinRun, createdAt: string, pulling?: boolean) {
+  if (run.renderer === "broll") return "1";   // B-roll 에세이형: calm, never 낭독 D (대표 2026-11-30); the render PC adds its own pauses
   if (run.voiceTempo) return run.voiceTempo;
   if (!longformRun(run) || createdAt < PULLING_D_SINCE) return "1";
   return (pulling ?? await pullingProject(run.sourceId, service).catch(() => null)) ? LONGFORM_TEMPO : "1";
@@ -709,7 +710,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const id = voiceRunId(runKey);
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
     voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
-    ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) ? { voiceTempo: LONGFORM_TEMPO } : {}),
+    ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
     ...(settings ? { settings: { ...settings, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),

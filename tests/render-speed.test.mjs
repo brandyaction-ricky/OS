@@ -24,7 +24,7 @@ test("음성 점검: audit beside read check → pause check; voice_fix joins vo
 test("낭독 D: every new longform run keeps voiceTempo 1.1; the render PC passes 1.1× and 0.27 s gaps, keeps an existing voice's pace, reuses only same-pace voices, voices CTA lines at the run's pace", async () => {
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(run, /voiceTempo: z\.literal\("1\.1"\)\.optional\(\)/);
-  assert.match(run, /longformRun\(\{ layout: input\.layout, renderer: input\.renderer, recycle: recycled\?\.recycle \}\) \? \{ voiceTempo: LONGFORM_TEMPO \}/);
+  assert.match(run, /longformRun\(\{ layout: input\.layout, renderer: input\.renderer, recycle: recycled\?\.recycle \}\) && input\.renderer !== "broll" \? \{ voiceTempo: LONGFORM_TEMPO \}/, "B-roll 에세이형 is the one longform kept calm (tests/broll.test.mjs)");
   assert.match(run, /\.\.\.\(tempo !== "1" \? \{ voiceTempo: tempo, pulling: true \} : \{\}\)/);
   assert.match(run, /return same\.filter\(\(_, i\) => paces\[i\] === tempo\)/);
   assert.match(run, /await voiceDonors\(service, sourceId, run, LONGFORM_TEMPO\)/);
