@@ -94,3 +94,8 @@ test("B-roll tagging: a batch cut off at the token limit is retried clip by clip
   assert.match(src, /exclude_reason: "AI 태그 실패", tagged_at: at/, "a clip that still cannot be described leaves the untagged queue");
   assert.match(src, /Promise\.allSettled\(batches\.map/, "one failing batch keeps the others' saves");
 });
+
+test("B-roll storyboard saves: the ③ summary of a broll storyboard never reads a scene type (B-roll scenes have none)", () => {
+  const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.match(src, /const drawn = storyboard\.renderer === "broll" \? \(\) => false/);
+});

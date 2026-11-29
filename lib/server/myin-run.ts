@@ -420,7 +420,9 @@ function storyboardFields(storyboard: Record<string, unknown>) {
   const metaphorTypes = new Set(MYIN_METAPHOR_TYPES);
   const summary = scenes.find((sc) => sc.type === "summary");
   // 웹 숏폼: its 도식 · 카드 (변신 도식 B, 카드 D) are the templates that draw on a white card over the photo.
-  const drawn = storyboard.renderer === "web" ? (type: string) => WEB_SHORT_CARD_TYPES.has(type) : (type: string) => metaphorTypes.has(type) || type.startsWith("lib_");
+  // B-roll 에세이형: clips and black cards, no scene type and nothing drawn.
+  const drawn = storyboard.renderer === "broll" ? () => false
+    : storyboard.renderer === "web" ? (type: string) => WEB_SHORT_CARD_TYPES.has(type) : (type: string) => metaphorTypes.has(type) || type.startsWith("lib_");
   return { scenes: scenes.length, metaphors: scenes.flatMap((sc, i) => drawn(sc.type) ? [{ scene: i + 1, type: sc.type, at: String(sc.at ?? "") }] : []),
     cta: ((storyboard.cta ?? []) as { after: string; line: string }[]).map(({ after, line }) => ({ after, line })),
     summary: summary ? { title: typeof summary.title === "string" ? summary.title : JSON.stringify(summary.title ?? ""), points: (summary.points ?? []).map((p) => String(p.h ?? "")) } : null };
