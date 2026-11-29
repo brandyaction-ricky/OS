@@ -1,9 +1,11 @@
 """B-roll 클립 창고 가져오기 (「B-roll 에세이형 정본」 §2): the owner's videos stay where they are, untouched. Each is cut into clips of
 3~10 s at its scene changes (long shots split evenly); a clip is only (file, start, end) plus a three-frame strip for the AI tags and the
 warehouse screen. Files already in the manifest (same content hash) are skipped, so a new download folder can be imported again.
+Faces are looked for on this Mac (faces.swift, Apple Vision) in three full-size frames per clip: a clip with a face never leaves it
+(`faces` > 0 is not sent by --push), so family videos and other people stay on the computer that keeps the videos.
 usage: python import.py SRC_DIR OUT_DIR   →  OUT_DIR/manifest.jsonl (one clip per line) and OUT_DIR/thumbs/<clip id>.jpg
        python import.py --push OUT_DIR      →  sends the clips not yet sent to the OS (OS_URL, YOUTUBE_MEDIA_WORKER_SECRET) and has them tagged"""
-import base64, hashlib, json, math, os, re, subprocess, sys, urllib.request
+import base64, hashlib, json, math, os, re, subprocess, sys, tempfile, urllib.request
 from pathlib import Path
 
 FF = os.environ.get("FFMPEG", "ffmpeg")
@@ -73,6 +75,23 @@ def strip(f, a, b, portrait, out):
     if r.returncode: raise RuntimeError(r.stderr[-500:])
 
 
+def face_frames(f, a, b, portrait, out_dir, cid):
+    """three frames at most 1280 px wide (Vision misses faces in the small strip)"""
+    paths = []
+    for i, p in enumerate((0.15, 0.5, 0.85)):
+        path = out_dir / f"{cid}-{i}.jpg"
+        run(FF, "-v", "error", "-y", "-ss", f"{a + (b - a) * p:.2f}", "-i", f, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "4", path)
+        if path.exists(): paths.append(path)
+    return paths
+
+
+def face_counts(binary, paths):
+    """{path: faces} from the compiled faces.swift; -1 when Vision could not read the picture"""
+    if not paths: return {}
+    lines = run(binary, *paths).stdout.splitlines()
+    return {Path(l.split(" ", 1)[1]): int(l.split(" ", 1)[0]) for l in lines if " " in l}
+
+
 def brightness(jpg):
     from PIL import Image, ImageStat
     return round(ImageStat.Stat(Image.open(jpg).convert("L")).mean[0] / 255, 3)
@@ -90,7 +109,8 @@ def push(out):
     sent_file = out / "sent.txt"
     sent = set(sent_file.read_text().split()) if sent_file.exists() else set()
     rows = [json.loads(l) for l in (out / "manifest.jsonl").read_text().splitlines() if l.strip()]
-    todo = [r for r in rows if r["id"] not in sent]
+    todo = [r for r in rows if r["id"] not in sent and r.get("faces", -1) == 0]   # a face, or no look, stays on this computer
+    print(f"얼굴이 있어 보내지 않는 클립 {sum(1 for r in rows if r.get('faces', -1) != 0)}개")
     for k in range(0, len(todo), 40):
         batch = todo[k:k + 40]
         clips = [{**{x: r[x] for x in ("id", "source", "file", "start", "end", "w", "h", "fps", "bitrate", "brightness")},
@@ -109,19 +129,30 @@ def main():
     manifest = out / "manifest.jsonl"
     known = {json.loads(l)["source"] for l in manifest.read_text().splitlines() if l.strip()} if manifest.exists() else set()
     added = skipped = 0
-    with manifest.open("a") as m:
+    binary = out / "faces-bin"
+    if not binary.exists():
+        r = run("swiftc", "-O", Path(__file__).with_name("faces.swift"), "-o", binary)
+        if r.returncode: sys.exit("얼굴 찾기(faces.swift)를 만들지 못했어요: " + r.stderr[-300:])
+    with manifest.open("a") as m, tempfile.TemporaryDirectory() as tmp:
         for f in sorted(p for p in src.rglob("*") if p.suffix.lower() in VIDEO and not p.name.startswith(".")):
             sid = content_id(f)
             if sid in known: skipped += 1; continue
             info = probe(f)
             if not info or info["duration"] <= 0: print(f"건너뜀(읽을 수 없음): {f.name}"); continue
             portrait = info["h"] > info["w"]
+            rows, frames = [], {}
             for i, (a, b) in enumerate(spans(info["duration"], scene_cuts(f))):
                 cid = f"{sid}-{i + 1:03d}"; thumb = out / "thumbs" / f"{cid}.jpg"
                 strip(f, a, b, portrait, thumb)
-                m.write(json.dumps({"id": cid, "source": sid, "file": str(f.relative_to(src)), "start": a, "end": b, "w": info["w"], "h": info["h"],
-                                    "portrait": portrait, "fps": info["fps"], "bitrate": info["bitrate"], "brightness": brightness(thumb)}, ensure_ascii=False) + "\n")
-                added += 1
+                frames[cid] = face_frames(f, a, b, portrait, Path(tmp), cid)
+                rows.append({"id": cid, "source": sid, "file": str(f.relative_to(src)), "start": a, "end": b, "w": info["w"], "h": info["h"],
+                             "portrait": portrait, "fps": info["fps"], "bitrate": info["bitrate"], "brightness": brightness(thumb)})
+            counts = face_counts(binary, [p for ps in frames.values() for p in ps])
+            for r in rows:
+                r["faces"] = max([counts.get(p, -1) for p in frames[r["id"]]] or [-1])   # -1: could not look → treated as a face
+                m.write(json.dumps(r, ensure_ascii=False) + "\n"); added += 1
+            for ps in frames.values():
+                for p in ps: p.unlink(missing_ok=True)
             known.add(sid)
     print(f"클립 {added}개 추가 · 이미 있는 영상 {skipped}개 건너뜀")
 
