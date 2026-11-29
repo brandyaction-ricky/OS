@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { brollExcludeReason, brollTagText, rankBrollClips } from "../lib/broll.ts";
+
+const tags = (over = {}) => ({ summary: "밤 물가 난간을 따라 걷는 뒷모습", place: "물가", action: "걷기", time: "밤", mood: "차분함", people: "뒷모습",
+  otherFaces: false, sign: false, plate: false, screen: false, shaky: false, ...over });
+
+test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () => {
+  assert.equal(brollExcludeReason(tags()), "");
+  assert.equal(brollExcludeReason(tags({ people: "얼굴 정면" })), "얼굴 정면");
+  assert.equal(brollExcludeReason(tags({ otherFaces: true, plate: true })), "다른 사람 얼굴 · 번호판");
+  assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 읽히는 화면 글자");
+  // shaky is a tag the search can read, not a reason to keep it off screen
+  assert.equal(brollExcludeReason(tags({ shaky: true })), "");
+  assert.equal(brollTagText(tags({ shaky: true })), "밤 물가 난간을 따라 걷는 뒷모습 · 물가 · 걷기 · 밤 · 차분함 · 뒷모습 · 흔들림");
+});
+
+test("B-roll: search ranks by tag words, landscape first, last three videos' clips last, skips clips on the storyboard", () => {
+  const row = (id, tag_text, used = [], w = 1920, h = 1080) => ({ id, tag_text, used, width: w, height: h, start_s: 0, end_s: 5.04 });
+  const rows = [
+    row("000000000001-001", "카페 창가에 앉은 손 · 카페 · 앉아 있음 · 낮"),
+    row("000000000002-001", "밤 물가를 걷는 뒷모습 · 물가 · 걷기 · 밤", [], 720, 1280),
+    row("000000000003-001", "밤 물가를 걷는 뒷모습 · 물가 · 걷기 · 밤"),
+    row("000000000004-001", "밤 물가 난간 · 물가 · 풍경만 · 밤", [{ runId: "r4", at: "2026-11-28T00:00:00Z" }]),
+    row("000000000005-001", "밤 물가 벤치 · 물가 · 앉아 있음 · 밤", [{ runId: "r1", at: "2026-11-01T00:00:00Z" }]),
+    row("000000000006-001", "x", [{ runId: "r2", at: "2026-11-10T00:00:00Z" }]),
+    row("000000000007-001", "x", [{ runId: "r3", at: "2026-11-20T00:00:00Z" }]),
+  ];
+  const got = rankBrollClips(rows, "밤 물가 걷기");
+  assert.deepEqual(got.map((c) => c.id), ["000000000003-001", "000000000002-001", "000000000005-001", "000000000004-001"]);
+  assert.equal(got[1].portrait, true);
+  assert.equal(got[3].recent, true, "r4 is one of the last three videos (r4 · r3 · r2); r1 is not");
+  assert.equal(got[2].recent, false);
+  assert.equal(got[0].seconds, 5);
+  assert.deepEqual(rankBrollClips(rows, "밤 물가 걷기", { skip: ["000000000003-001"], limit: 1 }).map((c) => c.id), ["000000000002-001"]);
+  assert.equal(rankBrollClips(rows, "잔디밭").length, 0);
+});
+
+test("B-roll: clip rows reach the table only through the server; staff read it", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261129150000_broll_clips.sql", import.meta.url), "utf8");
+  assert.match(sql, /for select to authenticated using \(public\.os_is_staff\(\)\)/);
+  assert.doesNotMatch(sql, /grant (insert|update|delete)/i);
+  assert.doesNotMatch(sql, /drop table|alter table public\.os_broll_clips drop/i);
+});
+
+test("B-roll 기획표: phrases become seconds, clips become file + start, and what would not work goes back", async () => {
+  const { checkBroll, brollClipIds } = await import("../lib/broll-storyboard.ts");
+  // one word per second: 그때는 몰랐어요 축하하는 마음도 속 쓰린 마음도 둘 다 진짜였어요 그래서 오늘은
+  const words = "그때는 몰랐어요 축하하는 마음도 속 쓰린 마음도 둘 다 진짜였어요 그래서 오늘은 그 이야기를 해요".split(" ").map((w, i) => [i, i + 1, w]);
+  const clip = (file, start, end, place, excluded = false) => ({ file, start, end, place, excluded, reason: excluded ? "얼굴 정면" : "" });
+  const clips = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 10, 16, "물가")], ["bbbbbbbbbbbb-001", clip("b.mov", 0, 8, "카페")],
+    ["cccccccccccc-001", clip("c.mov", 2, 3, "길")], ["dddddddddddd-001", clip("d.mov", 0, 9, "물가", true)]]);
+  const good = { scenes: [{ at: "그때는", black: "1. 그때는 몰랐던 것" }, { at: "축하하는", clip: "aaaaaaaaaaaa-001", in: 0.5 }, { at: "둘 다", clip: "bbbbbbbbbbbb-001" }],
+    hand: [{ at: "진짜였어요", text: "둘 다 진짜였어요" }] };
+  const ok = checkBroll(good, { words, durationSeconds: 15, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.deepEqual(ok.story.scenes.map((s) => [s.from, s.to, s.clip ?? s.black, s.in ?? null]),
+    [[0, 2, "1. 그때는 몰랐던 것", null], [2, 7, "a.mov", 10.5], [7, 15, "b.mov", 0]]);
+  assert.deepEqual(ok.story.hand, [{ from: 9, to: 13, at: "진짜였어요", text: "둘 다 진짜였어요" }]);
+  assert.deepEqual(brollClipIds(good), ["aaaaaaaaaaaa-001", "bbbbbbbbbbbb-001"]);
+
+  const bad = { scenes: [{ at: "그때는", clip: "dddddddddddd-001" }, { at: "축하하는", clip: "cccccccccccc-001" }, { at: "둘 다", clip: "zzzzzzzzzzzz-001" }, { at: "그래서", clip: "dddddddddddd-001" }],
+    hand: [{ at: "몰랐어요", text: "이 손글씨 문장은 스물두 글자를 훌쩍 넘어 버려요" }] };
+  const no = checkBroll(bad, { words, durationSeconds: 15, clips });
+  assert.equal(no.story, null);
+  const text = no.issues.join("\n");
+  assert.match(text, /\[장면 1\] dddddddddddd-001는 빼 둔 클립이에요\(얼굴 정면\)/);
+  assert.match(text, /\[장면 2\] cccccccccccc-001는 1초라 5초 장면을 못 채워요/);
+  assert.match(text, /\[장면 3\] 창고에 없는 클립: zzzzzzzzzzzz-001/);
+  assert.match(text, /\[장면 4\] dddddddddddd-001는 1번 장면에서 이미 썼어요/);
+  assert.match(text, /\[손글씨 1\] 손글씨 문장은 1~22자로/);
+
+  const places = { scenes: [{ at: "그때는", clip: "aaaaaaaaaaaa-001" }, { at: "축하하는", clip: "eeeeeeeeeeee-001" }, { at: "둘 다", clip: "ffffffffffff-001" }] };
+  const same = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 0, 9, "물가")], ["eeeeeeeeeeee-001", clip("e.mov", 0, 9, "물가")], ["ffffffffffff-001", clip("f.mov", 0, 9, "물가")]]);
+  assert.match(checkBroll(places, { words, durationSeconds: 15, clips: same }).issues.join("\n"), /같은 장소\(물가\)가 세 번 이어져요/);
+});
+
+test("B-roll: stage 1's subtitles become [start, end, text] with ASS tags dropped", async () => {
+  const { brollSubtitles } = await import("../lib/broll-storyboard.ts");
+  const ass = ["[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    "Dialogue: 0,0:00:01.20,0:00:03.05,Default,,0,0,0,,{\\fad(100,100)}그때는 몰랐어요",
+    "Dialogue: 0,0:01:02.00,0:01:04.50,Default,,0,0,0,,축하하는 마음도\\N속 쓰린 마음도",
+    "Dialogue: 0,0:01:05.00,0:01:05.00,Default,,0,0,0,,빈 줄"].join("\n");
+  assert.deepEqual(brollSubtitles(ass), [[1.2, 3.05, "그때는 몰랐어요"], [62, 64.5, "축하하는 마음도\n속 쓰린 마음도"]]);
+});

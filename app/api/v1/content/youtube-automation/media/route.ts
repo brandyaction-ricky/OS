@@ -37,7 +37,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("myin_breath_claim") }).strict(),
   z.object({ action: z.literal("myin_breath_complete"), runId: z.string().uuid(), lease: z.string().uuid(),
     breaths: z.array(z.object({ index: z.number().int().min(0).max(149), after: z.array(z.number().int().min(0).max(400)).max(80) }).strict()).max(150) }).strict(),
-  z.object({ action: z.literal("myin_claim"), short: z.literal(true).optional(), pc }).strict(),
+  z.object({ action: z.literal("myin_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_complete"), runId: z.string().uuid(), lease: z.string().uuid(),
     voice: z.object({ parts: z.number().int().min(1).max(MYIN_VOICE_PARTS), bytes: z.number().int().positive(), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
     preview: z.object({ bytes: z.number().int().positive() }).strict().optional(), patched: myinPatchedSchema.optional() }).strict(),
@@ -50,11 +50,11 @@ const inputSchema = z.discriminatedUnion("action", [
   // 내 컴퓨터로 ④ (2026-11-03): the 구독 대사 lines a member's own computer cannot make.
   z.object({ action: z.literal("myin_cta_claim"), short: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_cta_complete"), runId: z.string().uuid(), lease: z.string().uuid() }).strict(),
-  z.object({ action: z.literal("myin_prep_claim"), short: z.literal(true).optional(), pc }).strict(),
+  z.object({ action: z.literal("myin_prep_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_prep_complete"), runId: z.string().uuid(), lease: z.string().uuid() }).strict(),
   z.object({ action: z.literal("myin_prep_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
   // 바뀐 장면만 다시 그리기 (직원 요청 11-13): the ③ sheets again after a 장면 수정안, on the PC holding the video's folder.
-  z.object({ action: z.literal("myin_redraw_claim"), short: z.literal(true).optional(), pc }).strict(),
+  z.object({ action: z.literal("myin_redraw_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_redraw_complete"), runId: z.string().uuid(), lease: z.string().uuid(), ...redrawResultSchema }).strict(),
   z.object({ action: z.literal("myin_redraw_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
   // 테이크 고르기 (요청 2번, 2026-11-17): the render PC that made a voice puts one sentence's takes up to listen to.
@@ -65,11 +65,11 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("myin_takes_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
   // Stage 4: Logan's clips, then the full render, mix and handouts.
   // stills: this worker's engine draws a longform's scene pictures (장면 그림 v0, 2026-11-09) in place of the clips.
-  z.object({ action: z.literal("myin_clips_claim"), short: z.literal(true).optional(), pc, stills: z.literal(true).optional() }).strict(),
+  z.object({ action: z.literal("myin_clips_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), pc, stills: z.literal(true).optional() }).strict(),
   z.object({ action: z.literal("myin_stills_upload"), runId: z.string().uuid(), lease: z.string().uuid(), files: stillFiles }).strict(),
   // One clip per metaphor scene plus the opening; a storyboard has at most 200 scenes, and stage diagrams make most of them metaphors.
   z.object({ action: z.literal("myin_clips_complete"), runId: z.string().uuid(), lease: z.string().uuid(), names: z.array(z.string().max(40)).max(201).optional(), stills }).strict(),
-  z.object({ action: z.literal("myin_final_claim"), short: z.literal(true).optional(), pc }).strict(),
+  z.object({ action: z.literal("myin_final_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_final_complete"), runId: z.string().uuid(), lease: z.string().uuid(), bytes: z.number().int().positive(),
     durationSeconds: z.number().positive().max(14_400), lufs: z.number().min(-70).max(0), peak: z.number().min(-70).max(6), sizes: z.boolean().optional() }).strict(),
   z.object({ action: z.literal("myin_stage_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
@@ -105,27 +105,27 @@ export async function POST(request: Request) {
       : input.action === "complete" ? await completeYoutubeRender(input)
       : input.action === "myin_breath_claim" ? await claimMyinBreath()
       : input.action === "myin_breath_complete" ? await completeMyinBreath(input)
-      : input.action === "myin_claim" ? await claimMyinWords(undefined, Boolean(input.short), input.pc)
+      : input.action === "myin_claim" ? await claimMyinWords(undefined, Boolean(input.short), input.pc, undefined, Boolean(input.broll))
       : input.action === "myin_complete" ? await completeMyinWords(input)
       : input.action === "myin_fail" ? await failMyinWords(input)
       : input.action === "myin_voice_backfill" ? await myinVoiceBackfill(input)
       : input.action === "myin_voice_backfill_complete" ? await completeMyinVoiceBackfill(input)
       : input.action === "myin_cta_claim" ? await claimMyinCta(undefined, Boolean(input.short), input.pc)
       : input.action === "myin_cta_complete" ? await completeMyinCta(input)
-      : input.action === "myin_prep_claim" ? await claimMyinPrep(undefined, undefined, Boolean(input.short), input.pc)
+      : input.action === "myin_prep_claim" ? await claimMyinPrep(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.broll))
       : input.action === "myin_prep_complete" ? await completeMyinPrep(input)
       : input.action === "myin_prep_fail" ? await failMyinPrep(input)
-      : input.action === "myin_redraw_claim" ? await claimMyinRedraw(undefined, undefined, Boolean(input.short), input.pc)
+      : input.action === "myin_redraw_claim" ? await claimMyinRedraw(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.broll))
       : input.action === "myin_redraw_complete" ? await completeMyinRedraw(input)
       : input.action === "myin_redraw_fail" ? await failMyinRedraw(input)
       : input.action === "myin_takes_claim" ? await claimMyinTakes(undefined, input.pc)
       : input.action === "myin_takes_upload" ? await myinTakesUpload(input)
       : input.action === "myin_takes_complete" ? await completeMyinTakes(input)
       : input.action === "myin_takes_fail" ? await failMyinTakes(input)
-      : input.action === "myin_clips_claim" ? await claimMyinClips(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.stills))
+      : input.action === "myin_clips_claim" ? await claimMyinClips(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.stills), Boolean(input.broll))
       : input.action === "myin_stills_upload" ? await myinStillsUpload(input)
       : input.action === "myin_clips_complete" ? await completeMyinClips(input)
-      : input.action === "myin_final_claim" ? await claimMyinFinal(undefined, Boolean(input.short), undefined, input.pc)
+      : input.action === "myin_final_claim" ? await claimMyinFinal(undefined, Boolean(input.short), undefined, input.pc, Boolean(input.broll))
       : input.action === "myin_final_complete" ? await completeMyinFinal(input)
       : input.action === "myin_stage_fail" ? await failMyinStage(input)
       : input.action === "short_refs_claim" ? await claimShortRefs()

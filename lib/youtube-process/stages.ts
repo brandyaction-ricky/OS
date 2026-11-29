@@ -39,9 +39,12 @@ export interface YpPick { title: string; thumb: YpThumb | null }
 /** One national figure the staff AI read from KOSIS for the 기획안 (owner decision 2026-11-01): the PD keeps or removes it,
  *  and the 원고 and the 설명란 [인용 및 출처] use it as written. */
 export interface YpStat { fact: string; value: string; unit: string; period: string; table: string; organization: string; sourceUrl: string }
-/** 롱폼 형식 (원고 공정 정본 §10, 대표 2026-11-24): 키풀링형 = 진단으로 잇는 설명형(기본), 풀링형 = 원리 하나를 쉽게 푸는 낭독형. */
-export type YpFormat = "keypulling" | "pulling";
-export const ypFormat = (plan: Pick<YpPlan, "format"> | null | undefined): YpFormat => plan?.format === "pulling" ? "pulling" : "keypulling";
+/** 롱폼 형식 (원고 공정 정본 §10, 대표 2026-11-24): 키풀링형 = 진단으로 잇는 설명형(기본), 풀링형 = 원리 하나를 쉽게 푸는 낭독형,
+ *  B-roll 에세이형 (대표 2026-11-29) = 대표가 찍은 실사 영상 위의 1인칭 에세이 낭독(B-roll 에세이형 정본; 화면은 클립 창고). */
+export type YpFormat = "keypulling" | "pulling" | "broll";
+export const ypFormat = (plan: Pick<YpPlan, "format"> | null | undefined): YpFormat => plan?.format === "pulling" || plan?.format === "broll" ? plan.format : "keypulling";
+/** Read at the 낭독형 pace (풀링형 · B-roll 에세이형): length estimates and the manuscript check. */
+export const ypNarrated = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) !== "keypulling";
 /** 풀링형의 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형 = 옆에서 이야기하듯(기본, 정본 §0~§7), 강의형 = 1~4편 방식(정본 §8).
  *  null = 풀링형이 아님. PD가 고르지 않았으면 관점형. */
 export type YpPullStyle = "view" | "lecture";

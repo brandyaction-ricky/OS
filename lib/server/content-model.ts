@@ -9,7 +9,7 @@ export interface ContentModelRequest {
   maxTokens: number;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
   timeoutMs?: number;
-  /** GPT only: images shown with the prompt (the 화면 자동 검사's 점검 시트), by URL the provider can fetch. */
+  /** Images shown with the prompt (the 화면 자동 검사's 점검 시트, B-roll clip strips): a URL the provider can fetch, or a data: URL. */
   images?: string[];
   /** Stable leading text reused across calls; sent with a cache breakpoint so repeats bill at the cache-read rate. */
   cachedPrefix?: string;
@@ -18,6 +18,11 @@ export interface ContentModelRequest {
 export const hasClaudeKey = () => Boolean((process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY)?.trim());
 // ponytail: name-based check; Claude 4.6+ models reject sampling parameters with a 400.
 const acceptsTemperature = (model: string) => /^claude-3|-4-[015](?:-\d{8})?$/.test(model);
+/** A Claude image block from a data: URL (base64) or an https URL. */
+const claudeImage = (src: string) => {
+  const data = /^data:(image\/[a-z+]+);base64,(.+)$/.exec(src);
+  return { type: "image", source: data ? { type: "base64", media_type: data[1], data: data[2] } : { type: "url", url: src } };
+};
 
 // Provider-specific transport only. No automatic cross-provider fallback.
 function outputText(body: Record<string, unknown>) {
@@ -53,8 +58,9 @@ export async function generateContentText({ prompt, model, jsonSchema, maxTokens
   if (!key) throw new ApiError(503, "CLAUDE_NOT_CONFIGURED", "Claude API 키가 아직 연결되지 않았습니다.");
   const { ok, body } = await postJson("https://api.anthropic.com/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01" },
     { model, max_tokens: maxTokens, ...(acceptsTemperature(model) ? { temperature: 0.25 } : {}),
-      output_config: { format: { type: "json_schema", schema: jsonSchema }, ...(effort ? { effort } : {}) }, messages: [{ role: "user", content: cachedPrefix
-        ? [{ type: "text", text: cachedPrefix, cache_control: { type: "ephemeral" } }, { type: "text", text: prompt }] : prompt }] }, timeoutMs);
+      output_config: { format: { type: "json_schema", schema: jsonSchema }, ...(effort ? { effort } : {}) }, messages: [{ role: "user", content: cachedPrefix || images?.length
+        ? [...(cachedPrefix ? [{ type: "text", text: cachedPrefix, cache_control: { type: "ephemeral" } }] : []), ...(images ?? []).map(claudeImage), { type: "text", text: prompt }]
+        : prompt }] }, timeoutMs);
   if (!ok) throw new ApiError(502, "CLAUDE_GENERATION_FAILED", "콘텐츠 생성 요청에 실패했습니다.");
   if (body.stop_reason === "refusal") throw new ApiError(502, "CLAUDE_REFUSED", "AI가 이 요청의 처리를 거절했습니다. 결과를 저장하지 않았습니다.");
   if (body.stop_reason === "max_tokens") throw new ApiError(502, "CLAUDE_OUTPUT_TRUNCATED", "AI 결과가 길이 제한에 걸렸습니다. 원문을 줄이거나 생성 범위를 나눠 주세요.");

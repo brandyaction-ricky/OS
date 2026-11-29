@@ -716,7 +716,7 @@ const ctaAtVoicePace = (speaker, work) => {
 
 export async function processMyinWords() {
   if (!myinPkg || (local && !localVoice())) return false;
-  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...pcField }) });
+  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -964,13 +964,36 @@ export async function webShort(job, work, videoDir, out, mode = []) {
 async function webShortSheets(job, work, videoDir) {
   const dir = path.join(videoDir, "web-sheets");
   rmSync(dir, { recursive: true, force: true });
-  const lines = await webShort(job, work, videoDir, path.join(dir, "check.mp4"), ["--sheets", dir]);
+  const lines = await drawerOf(job)(job, work, videoDir, path.join(dir, "check.mp4"), ["--sheets", dir]);
   const { sheets, cells } = JSON.parse(readFileSync(path.join(dir, "sheets.json"), "utf8"));
   const sent = sheets.slice(0, job.sheetUploadUrls.length);
   current.step = "upload";
   for (const [i, name] of sent.entries()) await upload(job.sheetUploadUrls[i], path.join(dir, name), "image/png");
   return { sheets: sent.length, cells, lines: lines.map((line) => `그리기 오류 ${line}`.slice(0, 300)) };
 }
+// B-roll 에세이형 (2026-11-29): a longform drawn by tools/broll from the owner's own clips — only on a render PC whose BROLL_ROOT holds the
+// clip warehouse (it says `broll` when it claims; the OS sends such runs nowhere else). Fonts: the engine package's (Pretendard) plus
+// BROLL_FONTS (a stable folder with Nanum Pen Script); music: one calm track of the package's bgm (BROLL_MUSIC = file names, or paths),
+// the same for a run every time. Package paths are read from MYIN_PKG at run time, since its folder name changes at each engine switch.
+const brollRoot = local ? "" : process.env.BROLL_ROOT ?? "";
+const brollClaim = brollRoot ? { broll: true } : {};
+const brollDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "broll");
+function brollMusic(runId) {
+  const files = (process.env.BROLL_MUSIC || "bgm_main.mp3,bgm_alt_dreamscape.mp3,music_C4_light.mp3").split(",").map((f) => f.trim()).filter(Boolean)
+    .map((f) => path.isAbsolute(f) ? f : path.join(myinPkg, "assets", "bgm", f)).filter((f) => existsSync(f));
+  return files.length ? ["--music", files[[...runId].reduce((a, c) => a + c.charCodeAt(0), 0) % files.length]] : [];
+}
+/** mode: [] for the video, ["--preview"] for a quick half-size one, ["--sheets", dir] for the sheets. Same exit codes as webShort. */
+export async function broll(job, work, videoDir, out, mode = []) {
+  const story = path.join(videoDir, "broll_storyboard.json");
+  writeFileSync(story, JSON.stringify(job.storyboard));
+  const code = await runCode(myinPython, [path.join(brollDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--clips", brollRoot,
+    "--fonts", path.join(myinPkg, "assets", "fonts"), ...(process.env.BROLL_FONTS ? ["--fonts", process.env.BROLL_FONTS] : []), ...(mode[0] === "--sheets" ? [] : brollMusic(job.runId)), ...mode],
+  { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
+  if (code !== 0 && code !== 2) throw Object.assign(new Error(`broll renderer exited with ${code}`), { code: "WORKER_BROLL_FAILED" });
+  try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+}
+const drawerOf = (job) => job.renderer === "broll" ? broll : webShort;
 const srtTime = (s) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3_600_000)).padStart(2, "0")}:${String(Math.floor(ms / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`; };
 export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${i + 1}\n${srtTime(a)} --> ${srtTime(b)}\n${text}\n`).join("\n");
 
@@ -981,7 +1004,7 @@ export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${
  */
 export async function processMyinPrep() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_prep_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...pcField }) });
+  const job = await call({ action: "myin_prep_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -992,15 +1015,15 @@ export async function processMyinPrep() {
     const videoDir = path.join(work, "voice", "os_myin");
     const myinDir = path.join(work, "tools", "myin_pipeline");
     const env = layoutEnv(myinEnv(), job.layout);
-    if (job.renderer === "web") {
-      const missingPhotos = await fetchPhotos(job, work, videoDir, env);
+    if (job.renderer === "web" || job.renderer === "broll") {
+      const missingPhotos = job.renderer === "web" ? await fetchPhotos(job, work, videoDir, env) : [];
       current.step = "drawing";
       const { sheets, cells, lines } = await webShortSheets(job, work, videoDir);
       const bundle = path.join(videoDir, "myin-prep.json");
       writeFileSync(bundle, JSON.stringify({ misses: lines, sheets, cells, musicCredits: [], log: "", ...(missingPhotos.length ? { missingPhotos } : {}) }));
       await upload(job.bundleUploadUrl, bundle, "application/json");
       await call({ action: "myin_prep_complete", ...lease });
-      console.log(`myin prep ready (web short): ${job.runId} (그리기 오류 ${lines.length})`);
+      console.log(`myin prep ready (${job.renderer}): ${job.runId} (그리기 오류 ${lines.length})`);
       return true;
     }
     const storyFile = path.join(videoDir, "myin_storyboard.json");
@@ -1141,7 +1164,7 @@ async function oldSheets(previous, videoDir, myinDir, style) {
 export async function processMyinRedraw() {
   if (!myinPkg || !existsSync(redrawScript)) return false;
   // An OS without this step (or one that fails to answer) never holds up the preparation after it; a changed engine still stops here.
-  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...pcField }) })
+  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...pcField }) })
     .catch((error) => { if (error.code === "MYIN_ENGINE_DIFFERENT") throw error; console.error(`myin sheets redraw claim: ${error.message}`); return { idle: true }; });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
@@ -1149,11 +1172,11 @@ export async function processMyinRedraw() {
   try {
     const { work, videoDir, myinDir } = myinDirs(job.runId);
     const env = layoutEnv(myinEnv(), job.layout);
-    if (job.renderer === "web") {
-      await fetchPhotos(job, work, videoDir, env);
+    if (job.renderer === "web" || job.renderer === "broll") {
+      if (job.renderer === "web") await fetchPhotos(job, work, videoDir, env);
       const { sheets, cells, lines } = await webShortSheets(job, work, videoDir);
       await call({ action: "myin_redraw_complete", ...lease, sheets, cells, drawn: cells, lines: lines.slice(0, 60) });
-      console.log(`myin sheets drawn again (web short): ${job.runId}`);
+      console.log(`myin sheets drawn again (${job.renderer}): ${job.runId}`);
       return true;
     }
     writeFileSync(path.join(videoDir, "myin_storyboard.json"), JSON.stringify(job.storyboard, null, 1));
@@ -1293,7 +1316,7 @@ async function drawStills(job, lease, { videoDir, myinDir }, drawEnv) {
 export async function processMyinClips() {
   if (!myinPkg) return false;
   const stills = stillsReady() ? { stills: true } : {};
-  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...pcField }), ...stills });
+  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...pcField }), ...stills });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1301,18 +1324,18 @@ export async function processMyinClips() {
     if (job.seed) await myinRebuild(job.runId, job.seed, job.layout);
     const { work, videoDir, myinDir } = myinDirs(job.runId);
     const env = layoutEnv(myinEnv(), job.layout);
-    if (job.renderer === "web") {
+    if (job.renderer === "web" || job.renderer === "broll") {
       const names = [];
       for (const clip of job.clips) {
         const file = path.join(videoDir, `${clip.name}.mp4`);
-        await webShort(job, work, videoDir, file);
+        await drawerOf(job)(job, work, videoDir, file, job.renderer === "broll" ? ["--preview"] : []);
         current.step = "upload";
         await upload(clip.uploadUrl, file, "video/mp4");
         current.step = "drawing";
         names.push(clip.name);
       }
       await call({ action: "myin_clips_complete", ...lease, names });
-      console.log(`myin clips ready (web short): ${job.runId}`);
+      console.log(`myin clips ready (${job.renderer}): ${job.runId}`);
       return true;
     }
     writeSubtitles(videoDir, job.subtitlesAss);
@@ -1404,7 +1427,7 @@ async function patchFinal(job, work, videoDir) {
 
 export async function processMyinFinal() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...pcField }) });
+  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...pcField }) });
   if (job.idle) return false;
   stamp("claimed", job.runId);
   current = { step: "drawing", runId: job.runId };
@@ -1418,9 +1441,9 @@ export async function processMyinFinal() {
     writeSubtitles(videoDir, job.subtitlesAss);
     const drawEnv = { ...env, STORY: styleStoryboard(videoDir, myinDir, job.style) };
     const video = path.join(videoDir, "final_myin_v1.mp4");
-    if (job.renderer === "web") {
+    if (job.renderer === "web" || job.renderer === "broll") {
       // the picture and the voice (brought to −14 LUFS) in one pass; its subtitles are drawn in and also go to YouTube as SRT
-      await webShort(job, work, videoDir, video);
+      await drawerOf(job)(job, work, videoDir, video);
       writeFileSync(path.join(videoDir, "subs_youtube.srt"), webShortSrt(job.storyboard.subtitles ?? []));
       // 피드용 1:1 · 4:5 (asked for on the OS): the same story drawn in each frame, with the same voice
       for (const size of Object.keys(job.sizeUploadUrls ?? {})) await webShort(job, work, videoDir, path.join(videoDir, `final_${size.replace(":", "x")}.mp4`), ["--format", size]);
