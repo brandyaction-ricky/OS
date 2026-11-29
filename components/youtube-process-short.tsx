@@ -252,6 +252,8 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
       if (!saved) return;
       await client.renderShort(id, saved.version, Boolean(voiceText), aspect);
       await load();
+      // A reused or fast render may already be done before polling starts.
+      await reloadBundle();
     } catch (reason) { fail(reason); } finally { setBusy(""); }
   };
 
