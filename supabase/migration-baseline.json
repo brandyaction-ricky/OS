@@ -1203,9 +1203,11 @@
       "purpose": "B-roll 클립 창고: one row per clip of the owner's own videos (source file, start, end, strip path, AI tags, 빼 둠, used-in); the videos stay on the computer that keeps them.",
       "requiresApproval": true,
       "developmentApprovedAt": null,
-      "productionApprovedAt": null,
-      "appliedEnvironments": [],
-      "notes": "Additive: table os_broll_clips (RLS read = os_is_staff, no client writes; the server writes with the service role) and two indexes. Waits for owner approval before production."
+      "productionApprovedAt": "2026-11-29",
+      "appliedEnvironments": [
+        "production"
+      ],
+      "notes": "Owner-approved and applied to production 2026-11-29 in one transaction with its history row, read back (table present, 0 rows, RLS on, one SELECT policy and no write policy, 3 indexes, anon has no select). Additive: table os_broll_clips (RLS read = os_is_staff, no client writes; the server writes with the service role) and two indexes. Rollback: supabase/rollback/20261129150000_broll_clips.down.sql."
     }
   ],
   "legacyMigrations": [
