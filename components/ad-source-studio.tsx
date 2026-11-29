@@ -285,7 +285,7 @@ export function AdSourceStudio() {
           </div>}
           {entry === "topic" && canon && <div className="ad-studio-draft" aria-label="정본 기반 초안">
             <h3>{mode === "video" ? "AI 영상 스크립트" : "초안을 확인해 주세요"}</h3>
-            {mode === "video" && <><label>영상 스크립트<textarea maxLength={8000} rows={7} value={script} onChange={e => changeScript(e.target.value)} /></label><p className="ad-studio-help">{scenes.length}장면 · 한 줄이 한 장면입니다. 대사를 고친 장면은 새 대사에 맞춰 이미지를 만듭니다.</p></>}
+            {mode === "video" && <><label>영상 스크립트<textarea maxLength={8000} rows={7} value={script} onChange={e => changeScript(e.target.value)} /></label><p className="ad-studio-help" role={scenes.length > 12 ? "alert" : undefined}>{scenes.length}장면 · 최대 12장면. {scenes.length > 12 ? "스크립트를 12줄 이하로 나눠 주세요." : "한 줄이 한 장면입니다. 대사를 고친 장면은 새 대사에 맞춰 이미지를 만듭니다."}</p></>}
             <dl>{mode === "image" && <div><dt>광고 문구</dt><dd>{message}</dd></div>}<div><dt>소구</dt><dd>{appeal}</dd></div><div><dt>타겟</dt><dd>{audience}</dd></div></dl>
             <details><summary>참고한 정본 {canon.sources.length}개</summary>{canon.sources.map(ref => <p key={ref.id}>{ref.title} · v{ref.version}</p>)}</details>
           </div>}
