@@ -714,9 +714,13 @@ export function recycleVoice(job, voiceDir) {
 const BROLL_VOICE = { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6" };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
+// A B-roll voice folder says so (voice_style.txt), so a later 「이 문장 다시」 take, a CTA line or a voice fix speaks in the same calm style,
+// and a voice made before that style (1.1×) is never re-voiced in it.
+const brollVoiced = (voiceDir) => { try { return readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim() === "broll"; } catch { return false; } };
 const ctaAtVoicePace = (speaker, work) => {
-  const tempo = voiceTempoOf(path.join(work, "voice", "os_voice"));
+  const voiceDir = path.join(work, "voice", "os_voice"), tempo = voiceTempoOf(voiceDir);
   if (tempo !== "1") speaker.env.VOICE_TEMPO = tempo;
+  if (brollVoiced(voiceDir)) Object.assign(speaker.env, BROLL_VOICE);
   return speaker;
 };
 
@@ -736,9 +740,11 @@ export async function processMyinWords() {
     // 낭독 D (대표 2026-11-25: 풀링형, then every longform): Fish 0.94 as always, then each paragraph sound 1.1× (pitch kept) and 0.3 s
     // between paragraphs before that speed-up — the engine does it where it writes pNN_t.wav, so the words, subtitles, checks and
     // re-voiced paragraphs all use the faster sound. The OS says the run's pace; a voice that already exists keeps the pace it was made at.
-    const tempo = existsSync(path.join(voiceDir, "voice.wav")) ? voiceTempoOf(voiceDir) : job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1";
+    const made = existsSync(path.join(voiceDir, "voice.wav"));
+    const tempo = made ? voiceTempoOf(voiceDir) : job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1";
     if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
-    if (job.renderer === "broll") Object.assign(speaker.env, BROLL_VOICE);
+    const calm = made ? brollVoiced(voiceDir) : job.renderer === "broll";
+    if (calm) Object.assign(speaker.env, BROLL_VOICE);
     for (const paragraph of speaker.onPc || job.recycle ? [] : job.paragraphs) {
       const n = String(paragraph.index).padStart(2, "0");
       const raw = path.join(voiceDir, `p${n}_raw.wav`), pcm = path.join(voiceDir, `p${n}.wav`);
@@ -809,6 +815,7 @@ export async function processMyinWords() {
       try { await runAsync(speaker.python, ["stage_voice.py", script, voiceJob], { cwd: path.join(work, "tools", "mindmap_pipeline"), env }); }
       finally { for (const name of readdirSync(voiceDir)) if (name.endsWith(REUSE_MARK)) rmSync(path.join(voiceDir, name), { force: true }); }
       if (tempo !== "1") writeFileSync(path.join(voiceDir, "voice_tempo.txt"), tempo);
+      if (calm) writeFileSync(path.join(voiceDir, "voice_style.txt"), "broll");
     }
     // 들어 볼 문장 (his voice_audit): every sentence scored for breaks and long runs, worst first; stage 1 lists the ones worth a listen.
     // It runs beside the read check and the pause check (2026-11-25: 12 of the first pass's 17 minutes were these three one after another).
@@ -1282,6 +1289,7 @@ export async function processMyinTakes() {
     if (!existsSync(path.join(work, "voice", "os_voice", "voice.wav"))) throw Object.assign(new Error("no voice of this run on this PC"), { code: "MYIN_TAKES_NO_VOICE" });
     rmSync(out, { recursive: true, force: true });
     const speaker = myinVoiceEnv({ paragraphs: [], fishVoice: job.fishVoice });   // the voice comes with the job: this PC has no FISH_VOICE_ID of its own
+    if (brollVoiced(path.join(work, "voice", "os_voice"))) Object.assign(speaker.env, BROLL_VOICE);
     const result = await runOut(speaker.python, [voiceEditScript, "os_voice", "takes", String(job.p), job.text, out], { cwd: path.join(work, "tools", "mindmap_pipeline"), env: speaker.env });
     if (!result.ok) throw Object.assign(new Error(fixReport(result.out) || "takes failed"), { code: /테이크 바꾸기/.test(result.out) ? "MYIN_TAKES_UNAVAILABLE" : "MYIN_TAKES_FAILED" });
     const listed = JSON.parse(readFileSync(path.join(out, "takes.json"), "utf8")).takes;

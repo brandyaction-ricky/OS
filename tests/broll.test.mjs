@@ -120,7 +120,9 @@ test("B-roll voice: calm and never 1.1× (owner 2026-11-30, sample S4 + longer s
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(worker, /const BROLL_VOICE = \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6" \}/);
   assert.match(worker, /: job\.renderer === "broll" \? "1" : job\.voiceTempo === D_TEMPO/, "a fresh B-roll voice is made at 1.0");
-  assert.match(worker, /if \(job\.renderer === "broll"\) Object\.assign\(speaker\.env, BROLL_VOICE\);/);
+  assert.match(worker, /const calm = made \? brollVoiced\(voiceDir\) : job\.renderer === "broll";/, "an existing voice keeps the style it was made in");
+  assert.match(worker, /if \(calm\) writeFileSync\(path\.join\(voiceDir, "voice_style\.txt"\), "broll"\);/);
+  assert.equal((worker.match(/if \(brollVoiced\(.*?\)\) Object\.assign\(speaker\.env, BROLL_VOICE\);/g) ?? []).length, 2, "CTA lines and 「이 문장 다시」 takes speak in the same calm style");
   assert.match(run, /if \(run\.renderer === "broll"\) return "1";/);
   assert.match(run, /&& input\.renderer !== "broll" \? \{ voiceTempo: LONGFORM_TEMPO \}/);
 });
