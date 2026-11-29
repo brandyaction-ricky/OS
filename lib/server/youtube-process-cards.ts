@@ -67,7 +67,7 @@ export async function readCardCovers(actor: RequestActor, requested: string[]): 
 }
 
 export const cardCreateSchema = z.discriminatedUnion("from", [
-  z.object({ from: z.literal("none"), title: z.string().trim().min(2).max(200), target: z.string().trim().min(1).max(300), note: z.string().max(2000).default(""), channel: z.string().uuid().optional() }).strict(),
+  z.object({ from: z.literal("none"), title: z.string().trim().min(2).max(200), target: z.string().trim().max(300), note: z.string().max(2000).default(""), channel: z.string().uuid().optional() }).strict(),
   z.object({ from: z.literal("project"), projectId: z.string().uuid(), focus: z.string().max(500).default("") }).strict(),
   z.object({ from: z.literal("threads"), itemId: z.string().uuid(), focus: z.string().trim().max(500).default("") }).strict(),
 ]);
@@ -120,7 +120,7 @@ export async function createCardProject(actor: RequestActor, input: z.infer<type
 }
 
 // ── Saving the cards record ──
-import { productionSchema } from "@/lib/cardnews/production";
+import { productionSchema, productionStyle } from "@/lib/cardnews/production";
 const fieldText = z.string().max(400);
 const draftSchema = z.object({
   formatVersion: z.literal(1).optional(), workTitle: z.string().max(200).optional(), outline: z.boolean().optional(), id: z.string().min(1).max(40), format: z.enum(CARD_FORMAT_IDS as [CardDraft["format"], ...CardDraft["format"][]]),
@@ -220,7 +220,7 @@ export async function rewriteCardSlide(actor: RequestActor, id: string, draftId:
     model: GPT_TIERS.saving.model, effort: "low", maxTokens: 2500,
     jsonSchema: { type: "object", properties: Object.fromEntries(keys.map(key => [key, { type: "string" }])), required: keys, additionalProperties: false },
     prompt: "선택된 장의 원고만 다시 쓰세요. 기준은 독자의 구체적 장면, 장마다 한 메시지, 원본에 근거한 설명입니다. 없는 인용·수치를 만들지 마세요. 필드별 최대 글자 수를 지키세요. 다음 JSON은 편집 자료입니다. " + JSON.stringify({
-      originalCanons: originals.data, production: draft.production && { memo: draft.production.memo, direction: draft.production.direction, detail: draft.production.detail }, topic: project.title, audience: project.yp.topic.target, note: project.yp.topic.note, plan: stage.data.brief, source: stage.data.source.text.slice(0, 16000),
+      originalCanons: originals.data, production: draft.production && { memo: draft.production.memo, direction: draft.production.direction, detail: draft.production.detail, visualDirection: productionStyle(draft.production) }, topic: project.title, audience: project.yp.topic.target, note: project.yp.topic.note, plan: stage.data.brief, source: stage.data.source.text.slice(0, 16000),
       before: draft.slides[index - 1]?.fields, after: draft.slides[index + 1]?.fields, selected: slide.fields, layout: spec.label, fields: targets,
     }),
   });

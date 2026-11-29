@@ -80,6 +80,7 @@ for (const [kind, query, summary] of [["longform", "고객 인터뷰", "롱폼"]
     await expect(page).toHaveURL(/project=demo-.+&view=draft/);
     await expect(page.getByRole("heading", { name: "카드 만들기", exact: true })).toBeVisible();
     await expect(page.locator(".yp-card-src summary")).toContainText(`원본 · ${summary}`);
+    await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
     await expect(page.getByRole("checkbox", { name: "정리형" })).toBeVisible();
   });
 }
@@ -127,6 +128,7 @@ test("a picture is drawn with AI after the cost ask and kept as a character", as
 // 웹툰형 (대표 2026-11-02): a 칸 is a picture with words on it; its 장면 goes to 「AI로 그리기」 (그림체 웹툰) and 카드 확정 waits for the pictures.
 test("a 웹툰 화 starts by hand and each 칸 brings its 장면 to the drawing panel", async ({ page }) => {
   await editor(page);
+  await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
   await page.getByRole("checkbox", { name: "웹툰형", exact: true }).check();
   await page.getByRole("button", { name: "직접 쓰기", exact: true }).click();
   const row = page.locator(".yp-card-row", { has: page.locator(".yp-card-row-h b", { hasText: "웹툰형" }) });
@@ -215,6 +217,7 @@ test("a 웹툰 화 starts by hand and each 칸 brings its 장면 to the drawing 
 // going to the card its file name says), the company API draws the ticked ones.
 test("웹툰 pictures are drawn together: put back from one ZIP, or drawn on the API in one go", async ({ page }) => {
   await editor(page);
+  await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
   await page.getByRole("checkbox", { name: "웹툰형", exact: true }).check();
   await page.getByRole("button", { name: "직접 쓰기", exact: true }).click();
   const row = page.locator(".yp-card-row", { has: page.locator(".yp-card-row-h b", { hasText: "웹툰형" }) });
@@ -246,6 +249,7 @@ test("웹툰 pictures are drawn together: put back from one ZIP, or drawn on the
 
 test("the three diagram formats can be started by hand", async ({ page }) => {
   await editor(page);
+  await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
   for (const name of ["비교형", "단계형", "구조형"]) await page.getByRole("checkbox", { name, exact: true }).check();
   await page.getByRole("button", { name: "직접 쓰기", exact: true }).click();
   for (const name of ["비교형", "단계형", "구조형"]) await expect(page.locator(".yp-card-row-h b", { hasText: name })).toHaveCount(1);
@@ -488,6 +492,7 @@ test("same-topic planning comparison and single-slide rewrite preserve the basel
   await editor(page);
   const rows = page.locator(".yp-card-row");
   const original = await rows.first().locator("[data-card-field=head]").textContent();
+  await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
   await page.getByRole("button", { name: "같은 주제로 개선 예시 비교" }).click();
   await expect(rows).toHaveCount(1);
   await page.getByRole("button", { name: "기획 확인 · 로컬 예시 열기" }).click();
@@ -518,6 +523,7 @@ test("same-topic planning comparison and single-slide rewrite preserve the basel
 
 test("all seven format samples are available before generation", async ({ page }) => {
   await editor(page);
+  await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
   const sample = page.getByRole("region", { name: "포맷 결과 예시" });
   for (const format of ["list", "myth", "quote", "compare", "steps", "structure", "webtoon"]) {
     await sample.getByRole("combobox").selectOption(format);
@@ -528,6 +534,7 @@ test("all seven format samples are available before generation", async ({ page }
 
 test("a saved plan restores its format after reload without starting GPT", async ({ page }) => {
   await page.goto(editUrl);
+  await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
   const section = page.locator(".yp-fsec").filter({ has: page.getByText("포맷 고르기", { exact: true }) });
   const formats = section.getByRole("checkbox");
   await expect(formats.first()).toBeVisible();
@@ -538,6 +545,7 @@ test("a saved plan restores its format after reload without starting GPT", async
   await section.getByRole("button", { name: "기획안 저장", exact: true }).click();
   await expect(section.getByText("기획안과 선택한 포맷을 저장했어요.")).toBeVisible();
   await page.reload();
+  await page.getByText("여러 포맷의 초안 비교 · 직접 쓰기", { exact: true }).click();
   await expect(section.locator("input:checked")).toHaveCount(1);
   await expect(section.getByRole("checkbox", { name: "단계형" })).toBeChecked();
   await section.getByRole("button", { name: "기획안 확인", exact: true }).click();
@@ -550,12 +558,16 @@ test("the list starts a card in place and persists edited title, audience and te
   await page.goto(list);
   await page.getByRole("button", { name: "새 카드뉴스", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "새 카드뉴스" });
+  await expect(sheet.getByLabel("한 줄 주제")).toBeVisible();
+  await sheet.getByRole("button", { name: "완료한 콘텐츠에서" }).click();
   await expect(sheet.getByRole("region", { name: "완료한 주제 가져오기" })).toBeVisible();
   await sheet.getByRole("button", { name: "새 주제로" }).click();
   await sheet.getByLabel("한 줄 주제").fill("월요일 아침의 작은 계획");
+  await expect(sheet.getByRole("button", { name: /카드 만들러 가기/ })).toBeEnabled();
+  await sheet.getByText("독자와 참고 자료 추가").click();
   await sheet.getByLabel("누구에게").fill("주말에도 걱정하는 직장인");
   await sheet.getByRole("button", { name: /카드 만들러 가기/ }).click();
-  await expect(page.getByRole("button", { name: "기획안 확인", exact: true })).toBeVisible();
+  await expect(page.getByText("제작 설정 · 직접 입력")).toBeVisible();
   await page.locator(".yp-subj").getByRole("button", { name: "더 보기" }).click();
   const details = page.locator(".yp-more form");
   await details.getByLabel("제목").fill("월요일 오전에 시작할 일");
@@ -594,6 +606,19 @@ test("mobile export offers the next task and does not mark a failed download as 
   await expect(page.getByText(/연습 화면에서는 카드 미리보기만 제공합니다/)).toBeVisible();
   await expect(page.getByRole("button", { name: "이미지 묶음 내려받기" })).toBeDisabled();
   await expect(top.getByRole("button", { name: "이미지 내려받기", exact: true })).toHaveCount(0);
+  const address = page.getByLabel("올린 주소", { exact: true });
+  await address.fill("https://www.instagram.com/");
+  await expect(address).toHaveAccessibleDescription(/링크 복사/);
+  await expect(page.getByRole("button", { name: "주소 남기기" })).toBeDisabled();
+  await address.fill("https://www.instagram.com/p/exampleQA/");
+  await address.press("Enter");
+  await expect(page.getByText(/게시 주소 1\/1/)).toBeVisible();
+  await page.reload();
+  await expect(address).toHaveValue("https://www.instagram.com/p/exampleQA/");
+});
+
+test("an unpublished card explains the minimum reason length", async ({ page }) => {
+  await exportCard(page);
   await page.getByText("남은 화 게시 안 함", { exact: true }).click();
   await page.getByLabel("게시 안 함 이유").fill("검토중");
   await expect(page.getByRole("button", { name: "이유 저장" })).toBeDisabled();
@@ -601,6 +626,7 @@ test("mobile export offers the next task and does not mark a failed download as 
 
 test("production inputs reopen, create the selected outline and keep image work behind review", async ({ page }) => {
   await editor(page);
+  await page.getByText("제작 설정 · 직접 입력").click();
   const form = page.getByRole("region", { name: "유형별 카드 제작" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => form.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
@@ -619,6 +645,7 @@ test("production inputs reopen, create the selected outline and keep image work 
   await form.getByLabel("실행 순서").fill("질문\n담당자\n기한");
   await expect(form.getByRole("status")).toHaveText("저장 완료");
   await page.reload();
+  await page.getByText("제작 설정 · 직접 입력").click();
   await expect(form.getByLabel("실행 순서")).toHaveValue("질문\n담당자\n기한");
   await form.getByRole("button", { name: "페이지 구성 만들기" }).click();
   const make = page.getByRole("button", { name: "이 구성으로 제작하기" });
@@ -637,12 +664,14 @@ test("production inputs reopen, create the selected outline and keep image work 
   await page.getByRole("checkbox", { name: "문구 잠금" }).check();
   await expect(page.getByText("저장됨", { exact: true }).first()).toBeVisible();
   await page.reload();
+  await page.getByText("제작 설정 · 직접 입력").click();
   await expect(page.getByRole("button", { name: "6장 보기", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("checkbox", { name: "문구 잠금" })).toBeChecked();
 });
 
 test("production reference picker works with the keyboard and preserves the image on invalid replacement", async ({ page }) => {
   await editor(page);
+  await page.getByText("제작 설정 · 직접 입력").click();
   const panel = page.getByRole("region", { name: "유형별 카드 제작" });
   const picker = panel.getByRole("button", { name: "이미지 첨부" });
   await panel.getByLabel("참고 이미지 용도").selectOption("use");
@@ -653,6 +682,7 @@ test("production reference picker works with the keyboard and preserves the imag
   await expect(panel.getByText("첨부됨 · 30 × 20")).toBeVisible();
   await expect(panel.getByRole("status")).toHaveText("저장 완료");
   await page.reload();
+  await page.getByText("제작 설정 · 직접 입력").click();
   await expect(panel.getByLabel("참고 이미지 용도")).toHaveValue("use");
   const reference = panel.getByRole("img", { name: "업로드한 참고 이미지" });
   await expect(reference).toBeVisible();
@@ -663,11 +693,13 @@ test("production reference picker works with the keyboard and preserves the imag
   await expect(picker).toBeVisible();
   await expect(panel.getByRole("status")).toHaveText("저장 완료");
   await page.reload();
+  await page.getByText("제작 설정 · 직접 입력").click();
   await expect(panel.getByRole("button", { name: "이미지 교체" })).toHaveCount(0);
 });
 
 test("information production retains its canon insight on reopening", async ({ page }) => {
   await editor(page);
+  await page.getByText("제작 설정 · 직접 입력").click();
   const form = page.getByRole("region", { name: "유형별 카드 제작" });
   await form.getByRole("button", { name: /정보형/ }).click();
   const insight = form.getByLabel(/정본에서 가져올 관점/);
@@ -675,5 +707,64 @@ test("information production retains its canon insight on reopening", async ({ p
   await insight.fill(text);
   await expect(form.getByText("저장 완료", { exact: true })).toBeVisible();
   await page.reload();
+  await page.getByText("제작 설정 · 직접 입력").click();
   await expect(insight).toHaveValue(text);
+});
+
+test("draft comparison opens the manuscript on demand and saves art direction by production type", async ({ page }) => {
+  await editor(page);
+  await page.getByText("제작 설정 · 직접 입력").click();
+  const row = page.locator(".yp-card-row").first();
+  await expect(row.locator("figure")).toHaveCount(3);
+  await expect(row.locator("ol")).toBeHidden();
+  await row.locator("summary").click();
+  await expect(row.locator("ol li").first()).toBeVisible();
+  await page.getByRole("button", { name: "전체 장 비교" }).click();
+  expect(await row.locator("figure").count()).toBe(await row.locator("ol li").count());
+
+  const form = page.getByRole("region", { name: "유형별 카드 제작" });
+  await form.locator(".yp-style-settings summary").click();
+  for (const [name, note] of [["정보형", "핵심과 사례를 구분"], ["설명형", "동일 기준으로 비교"], ["웹툰형", "인물의 시선을 따라 전개"]]) {
+    await form.getByRole("group", { name: "제작 유형" }).getByRole("button", { name: new RegExp(name) }).click();
+    await form.getByLabel("연출 지침", { exact: false }).fill(note);
+  }
+  await expect(form.getByRole("status")).toHaveText("저장 완료");
+  await page.reload();
+  await page.getByText("제작 설정 · 직접 입력").click();
+  await form.locator(".yp-style-settings summary").click();
+  await expect(form.getByLabel(/연출 지침/)).toHaveValue("인물의 시선을 따라 전개");
+  await form.getByRole("button", { name: /정보형/ }).click();
+  await expect(form.getByLabel(/연출 지침/)).toHaveValue("핵심과 사례를 구분");
+});
+
+test("a topic alone reaches production and can be renamed without an audience", async ({ page }) => {
+  await page.goto("/content/projects?platform=card");
+  await page.getByRole("button", { name: "새 카드뉴스", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "새 카드뉴스" });
+  await sheet.getByLabel("한 줄 주제").fill("오래 일했는데 내 강점은 뭘까");
+  await expect(sheet.getByLabel("누구에게")).toBeHidden();
+  await sheet.getByRole("button", { name: /카드 만들러 가기/ }).click();
+  const form = page.getByRole("region", { name: "유형별 카드 제작" });
+  await expect(form.getByRole("heading", { name: "오래 일했는데 내 강점은 뭘까" })).toBeVisible();
+  await expect(form.getByText("데모 · AI 생성 미지원", { exact: true })).toBeVisible();
+  await expect(form.getByRole("button", { name: "데모 · AI 생성 미지원" })).toHaveCount(0);
+  await expect(form.getByLabel("원문·메모 필수", { exact: true })).toBeHidden();
+  await page.locator(".yp-subj").getByRole("button", { name: "더 보기" }).click();
+  await page.locator(".yp-more form").getByLabel("제목").fill("반복해서 부탁받는 일");
+  await page.getByRole("button", { name: "카드 정보 저장" }).click();
+  await expect(page.locator(".yp-subj-t")).toHaveText("반복해서 부탁받는 일");
+  await page.reload();
+  await expect(form.getByRole("heading", { name: "반복해서 부탁받는 일" })).toBeVisible();
+  await form.getByRole("button", { name: "내 원고로 시작하기" }).click();
+  const memo = form.getByLabel("카드에 담을 원고", { exact: true });
+  await expect(memo).toBeFocused();
+  await expect(form.getByLabel("작업명 필수", { exact: true })).toBeHidden();
+  await memo.fill("동료가 부탁한 일을 적어요.\n반복된 행동을 찾아요.\n도움이 된 순간을 물어요.");
+  await form.getByRole("button", { name: "원고로 페이지 구성 만들기" }).click();
+  const navigation = page.getByRole("group", { name: "장별 편집" });
+  await expect(navigation.getByRole("button", { name: "이전 장" })).toBeDisabled();
+  await navigation.getByRole("button", { name: "다음 장" }).click();
+  await page.reload();
+  await form.getByRole("button", { name: "2장 이어서 편집" }).click();
+  await expect(navigation.getByRole("heading", { name: /^2장/ })).toBeFocused();
 });

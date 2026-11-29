@@ -12,7 +12,8 @@ import { useLeaveGuard } from "./youtube-process-frame";
 const EXAMPLE_PAGES = [["cover", "표지"], ["body", "본문"], ["end", "마지막 장"]] as const;
 
 interface Props {
-  aiAvailable: boolean; onRequestAI: (value: ProductionInput) => Promise<boolean>;
+  resume?: { label: string; open: () => void };
+  aiAvailable: boolean; aiLabel: string; onRequestAI: (value: ProductionInput) => Promise<boolean>;
   initial: ProductionInput;
   thumbnail: (id: CardFormatId, position: "cover" | "body" | "end", width: number) => ReactNode;
   save: (data: ProductionInput, create: boolean) => Promise<boolean>;
@@ -20,15 +21,19 @@ interface Props {
   resolvePhoto: (path: string) => Promise<string>;
   onReady: () => void;
 }
-export function CardProductionStart({ initial, thumbnail, save, upload, resolvePhoto, onReady, aiAvailable, onRequestAI }: Props) {
-  const [method, setMethod] = useState("manual");
+export function CardProductionStart({ initial, thumbnail, save, upload, resolvePhoto, onReady, aiAvailable, aiLabel, onRequestAI, resume }: Props) {
   const [data, setData] = useState(initial);
   const [dirty, setDirty] = useState(false);
   const [state, setState] = useState("");
   const [loading, setLoading] = useState(false);
+  const [manual, setManual] = useState(false);
   const [refUrl, setRefUrl] = useState("");
   const [purpose, setPurpose] = useState<"design" | "use">(initial.reference?.purpose ?? "design");
   const previewDialog = useRef<HTMLDialogElement>(null);
+  const settings = useRef<HTMLDetailsElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const quickMemo = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (manual) quickMemo.current?.focus(); }, [manual]);
   const [previewPage, setPreviewPage] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const detailsByFormat = useRef<Partial<Record<CardFormatId, string>>>({});
@@ -49,7 +54,7 @@ export function CardProductionStart({ initial, thumbnail, save, upload, resolveP
   }, []);
   useEffect(() => {
     if (!dirty || creating.current) return;
-    const timer = setTimeout(() => { void persist(data, false, rev.current); }, 750);
+    const timer = setTimeout(() => { if (!creating.current) void persist(data, false, rev.current); }, 750);
     return () => clearTimeout(timer);
   }, [data, dirty, persist]);
   const path = data.reference?.photo.path;
@@ -68,6 +73,13 @@ export function CardProductionStart({ initial, thumbnail, save, upload, resolveP
   const { count, min, max } = formatRange(data.format);
   const missing = !data.title.trim() ? "작업명을 입력해 주세요." : !data.memo.trim() ? "원문·메모를 입력해 주세요." : "";
   const busy = loading || uploading;
+  async function createOutline() {
+    if (creating.current || busy || missing) return;
+    creating.current = true; setLoading(true);
+    try {
+      if (await persist(data, true, rev.current)) { setManual(false); onReady(); }
+    } finally { creating.current = false; setLoading(false); }
+  }
   async function attach(file: File) {
     setUploadError("");
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -83,17 +95,62 @@ export function CardProductionStart({ initial, thumbnail, save, upload, resolveP
     } finally { setUploading(false); }
   }
   return <section className="yp-fsec yp-production" aria-label="유형별 카드 제작">
+    <div className="yp-production-block yp-quick-start">
+      <div><h2 className="yp-production-heading">{data.title || "카드뉴스 초안"}</h2>
+        <p className="yp-production-meta">{PRODUCTION_TYPES[type].name} · {format.name} · 기본 {count}장</p></div>
+      <div className="yp-row-btns yp-production-actions">
+        {resume ? <button type="button" className="yp-btn yp-pri" onClick={resume.open}>{resume.label}<ArrowRight size={16} aria-hidden="true" /></button>
+          : <button type="button" className={aiAvailable || manual ? "yp-btn" : "yp-btn yp-pri"} disabled={busy} aria-expanded={manual} onClick={() => {
+            if (data.title.trim()) {
+              if (settings.current) settings.current.open = false;
+              setManual(!manual);
+            } else {
+              if (settings.current) settings.current.open = true;
+              titleInput.current?.focus();
+            }
+          }}>{manual ? "원고 접기" : "내 원고로 시작하기"}</button>}
+        {aiAvailable ? <button type="button" className={!resume && !manual ? "yp-btn yp-pri" : "yp-btn"} disabled={busy || !data.title.trim()} onClick={async () => {
+          if (creating.current) return;
+          creating.current = true; setLoading(true);
+          try {
+            if (await onRequestAI(data)) { setDirty(false); setState("저장 완료"); }
+            else setState("저장 실패 · 다시 시도해 주세요.");
+          } finally { creating.current = false; setLoading(false); }
+        }}>{aiLabel}<ArrowRight size={16} aria-hidden="true" /></button> : <span className="yp-hint">{aiLabel}</span>}
+      </div>
+      {state.startsWith("저장 실패") && <span role="alert">{state}</span>}
+    </div>
+    {manual && !resume && <div className="yp-production-block yp-quick-manuscript">
+      <label className="yp-production-field"><span>카드에 담을 원고</span>
+        <textarea ref={quickMemo} className="yp-in" rows={4} maxLength={16000} value={data.memo} disabled={busy}
+          placeholder="핵심 사례나 문장을 한 줄씩 적어 주세요." onChange={event => change({ memo: event.target.value })} />
+      </label>
+      <div className="yp-row-btns"><button type="button" className="yp-btn yp-pri" disabled={busy || Boolean(missing)} onClick={() => void createOutline()}>
+        {loading ? "구성 만드는 중…" : "원고로 페이지 구성 만들기"}</button><span role="status" className="yp-hint">{state}</span></div>
+    </div>}
+    <details ref={settings} onToggle={event => { if (event.currentTarget.open) setManual(false); }} className="yp-production-settings"><summary>제작 설정 · 직접 입력</summary>
     <div className="yp-production-block">
       <h2 className="yp-production-heading">제작 방식 선택</h2>
-      <p className="yp-hint">정본 확인 → 내용 기획 → 원고 검토 → 그림 생성 → PNG 출력</p>
-      <Link className="yp-btn" href="/content/cardnews/myin">마이인 정본 기반 8장 제작 예시 열기 ↗</Link>
       <div className="yp-production-types" role="group" aria-label="제작 유형">{Object.entries(PRODUCTION_TYPES).map(([key, row]) =>
         <button type="button" className="yp-production-choice" key={key} disabled={busy} aria-pressed={key === type} onClick={() => { if (key !== type) choose(row.example); }}>
           <div aria-hidden="true">{thumbnail(row.example, "body", 40)}</div>
           <span className="yp-choice-copy"><strong>{row.name}</strong><small className="yp-production-meta">{row.detail}</small></span>
           {key === type && <Check size={16} aria-hidden="true" />}
         </button>)}</div>
-      {data.format === "list" && <label className="yp-field"><span>디자인 기준</span><select className="yp-in" value={data.design ?? "legacy"} disabled={busy} onChange={e => change({ design: e.target.value as ProductionInput["design"] })}><option value="legacy">기존 디자인 유지</option>{MYIN_DESIGNS.map(d => <option key={d.id} value={d.id}>마이인 · {d.name}</option>)}</select><small>새로 만드는 초안에 적용됩니다. 기존 초안은 유지해요.</small></label>}
+      <details className="yp-style-settings">
+        <summary>{PRODUCTION_TYPES[type].name} 디자인 스타일 관리</summary>
+        <div>
+          <label className="yp-production-field"><span>이 작업의 {PRODUCTION_TYPES[type].name} 연출 지침</span>
+            <textarea className="yp-in" rows={2} maxLength={800} disabled={busy}
+              value={data.styleNotes?.[type] ?? ""}
+              placeholder={{ information: "예) 핵심 문장은 상단에, 실제 사례는 하단에 분리", explanation: "예) 두 사례를 같은 기준으로 좌우에 나란히 배치", comic: "예) 첫 컷은 공간 전체, 다음 컷은 손동작과 표정에 집중" }[type]}
+              onChange={e => change({ styleNotes: { ...data.styleNotes, [type]: e.target.value } })} />
+            <small className="yp-production-meta">제작 방식별로 저장해요. AI 초안과 장별 재작성에 선택한 방식의 지침을 전달해요.</small>
+          </label>
+          {data.format === "list" && <label className="yp-field"><span>디자인 기준</span><select className="yp-in" value={data.design ?? "legacy"} disabled={busy} onChange={e => change({ design: e.target.value as ProductionInput["design"] })}><option value="legacy">기존 디자인 유지</option>{MYIN_DESIGNS.map(d => <option key={d.id} value={d.id}>마이인 · {d.name}</option>)}</select><small>새로 만드는 초안에 적용됩니다. 기존 초안은 유지해요.</small></label>}
+          <Link href="/content/cardnews/myin" target="_blank" rel="noreferrer">마이인 8장 제작 예시 보기 ↗</Link>
+        </div>
+      </details>
       <h3 className="yp-production-subhead">포맷 선택</h3>
       <div className="yp-production-layout">
         <div className="yp-production-formats" role="group" aria-label="포맷 선택">{CARD_FORMAT_IDS.filter(id => FORMAT_INPUT[id].type === type).map(id =>
@@ -120,7 +177,7 @@ export function CardProductionStart({ initial, thumbnail, save, upload, resolveP
     </dialog>
     <fieldset disabled={busy} className="yp-production-fields" aria-labelledby="yp-production-content">
       <h3 id="yp-production-content" className="yp-production-heading">제작 내용</h3>
-      <label className="yp-production-field"><span>작업명 <small className="yp-production-meta">필수</small></span><input required className="yp-in" value={data.title} maxLength={200} onChange={e => change({ title: e.target.value })} /></label>
+      <label className="yp-production-field"><span>작업명 <small className="yp-production-meta">필수</small></span><input ref={titleInput} required className="yp-in" value={data.title} maxLength={200} onChange={e => change({ title: e.target.value })} /></label>
       {type === "information" && <label className="yp-production-field"><span>정본에서 가져올 관점 <small className="yp-production-meta">선택</small></span>
         <textarea className="yp-in" rows={2} maxLength={800} value={data.canonInsight ?? ""} onChange={e => change({ canonInsight: e.target.value })} placeholder="예) 강점은 반복·숙련·가치의 단서로 살핀다. 독자가 자기 일에서 이 세 가지를 찾도록 한다." />
         <small className="yp-production-meta">위의 제작 기준을 열어 이번 주제에 쓸 관점을 적어 주세요. 이어서 원문·메모에 이를 보여 줄 사례를 넣으면 장별 기획에 함께 전달돼요.</small>
@@ -145,18 +202,11 @@ export function CardProductionStart({ initial, thumbnail, save, upload, resolveP
         </div>
         {uploadError && <span className="yp-production-error" role="alert">{uploadError}</span>}
       </div>
-      {aiAvailable && <label className="yp-production-field">페이지 구성 방식<select className="yp-in" value={method} onChange={e => setMethod(e.target.value)}><option value="manual">입력한 원문으로 구성</option><option value="ai">AI로 장별 원고 작성</option></select></label>}
     </fieldset>
     <div className="yp-production-footer">
       <span role="status">{missing || state}</span>{state.startsWith("저장 실패") && <button className="yp-btn" onClick={() => void persist(data, false, rev.current)}>다시 저장</button>}
-      <button type="button" className="yp-btn yp-pri" disabled={busy || Boolean(missing)} onClick={async () => {
-        if (creating.current) return; creating.current = true; setLoading(true);
-        try {
-          if (method === "ai" && aiAvailable) {
-            if (await onRequestAI(data)) { setDirty(false); setState("저장 완료"); } else setState("저장 실패");
-          } else if (await persist(data, true, rev.current)) onReady();
-        } finally { creating.current = false; setLoading(false); }
-      }}>{loading ? "구성 만드는 중…" : "페이지 구성 만들기"}<ArrowRight size={16} aria-hidden="true" /></button>
+      <button type="button" className="yp-btn yp-pri" disabled={busy || Boolean(missing)} onClick={() => void createOutline()}>{loading ? "구성 만드는 중…" : "페이지 구성 만들기"}<ArrowRight size={16} aria-hidden="true" /></button>
     </div>
+    </details>
   </section>;
 }
