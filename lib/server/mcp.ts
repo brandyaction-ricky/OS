@@ -183,8 +183,25 @@ export const MCP_TOOLS = [
   },
   {
     name: "list_records",
-    description: "업무·목표·회의·콘텐츠·성과·경영지원 등 OS 운영 기록을 유형별로 조회합니다.",
-    inputSchema: { type: "object", properties: { record_type: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 200 }, offset: { type: "integer", minimum: 0 } }, additionalProperties: false },
+    description: "업무·목표·회의·콘텐츠·성과·경영지원 등 OS 운영 기록을 유형별로 조회합니다. 브랜드·dataSource·metricMode·채널과 날짜 범위로 좁히고 정렬 기준을 고를 수 있습니다.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        record_type: { type: "string" },
+        brand: { type: "string", description: "브랜드 이름 그대로 (예: 브랜디액션, 마이인)" },
+        data_source: { type: "string", description: "metadata.dataSource (예: youtube_analytics_daily, youtube_data_api)" },
+        metric_mode: { type: "string", description: "metadata.metricMode (예: cumulative)" },
+        channel_id: { type: "string", description: "metadata.channelId (유튜브 채널 ID)" },
+        from: { type: "string", description: "시작 날짜. 2026-11-28처럼 날짜만 쓰면 한국 시간 그날 0시부터" },
+        to: { type: "string", description: "끝 날짜(포함). 날짜만 쓰면 한국 시간 그날 끝까지" },
+        date_field: { type: "string", enum: ["created_at", "updated_at", "starts_at", "day"], description: "from/to를 볼 칸. day는 metadata.day(영상별 일별 분석). 기본 created_at" },
+        sort: { type: "string", enum: ["updated_at", "created_at", "starts_at"], description: "정렬 기준. 기본 updated_at" },
+        order: { type: "string", enum: ["desc", "asc"], description: "기본 desc. 페이지를 넘길 때는 to를 정해 두면 새 기록이 끼지 않습니다" },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
+        offset: { type: "integer", minimum: 0 },
+      },
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
   {
@@ -330,6 +347,9 @@ const deleteArgs = z.object({
 
 const listRecordArgs = z.object({
   record_type: z.string().trim().optional(), limit: z.number().int().min(1).max(200).optional().default(100), offset: z.number().int().min(0).optional().default(0),
+  brand: z.string().trim().optional(), data_source: z.string().trim().optional(), metric_mode: z.string().trim().optional(), channel_id: z.string().trim().optional(),
+  from: z.string().trim().optional(), to: z.string().trim().optional(),
+  date_field: z.enum(["created_at", "updated_at", "starts_at", "day"]).optional(), sort: z.enum(["updated_at", "created_at", "starts_at"]).optional(), order: z.enum(["desc", "asc"]).optional(),
 }).strict();
 const getRecordArgs = z.object({ record_id: documentId }).strict();
 const getProjectContextArgs = z.object({ project_id: documentId }).strict();
@@ -511,6 +531,8 @@ export async function callMcpTool(request: ToolRequest, organizationId: string, 
     const input = listRecordArgs.parse(args);
     const query = new URLSearchParams({ organizationId, limit: String(input.limit), offset: String(input.offset) });
     if (input.record_type) query.set("type", input.record_type);
+    for (const [arg, param] of [["brand", "brand"], ["data_source", "dataSource"], ["metric_mode", "metricMode"], ["channel_id", "channelId"], ["from", "from"], ["to", "to"], ["date_field", "dateField"], ["sort", "sort"], ["order", "order"]] as const)
+      if (input[arg]) query.set(param, input[arg]!);
     return fetchApi(`/api/v1/agent-records?${query}`);
   }
   if (request.name === "get_record") {
