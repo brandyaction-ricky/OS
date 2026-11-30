@@ -244,6 +244,7 @@ test("B-roll place sound and pen stroke (대표 2026-11-30): a scene may carry a
   assert.match(render, /min\(30\.0, amb\["lufs"\] - level\)/, "each place sound is brought to one loudness (the package's run from −17 to −62 LUFS)");
   assert.match(render, /\(under if ducked else over\)\.append/, "place sounds duck with the music; the pen stroke does not");
   assert.equal(theme.ambience.lufs, -38);
-  assert.equal(theme.pen.file, "sfx_pen_write_loop_1.mp3");
+  assert.equal(theme.pen.file, "pencil_short.mp3", "the owner's pick of five pencil takes (11-30); the package's pen loop was 6 dB over its own hiss");
+  assert.match(render, /Path\(a\.clips\) \/ "_sounds" \/ pen\["file"\], base \/ "sfx" \/ pen\["file"\]/, "the B-roll PC's warehouse folder first, then the package");
   assert.match(read("lib/server/broll-storyboard-job.ts"), /손글씨 문장이 뜰 때는 펜으로 쓰는 소리가 저절로 납니다/);
 });
