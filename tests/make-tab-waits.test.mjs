@@ -42,3 +42,14 @@ test("the voice step and the storyboard step show minutes so far and one bar aga
   assert.match(panel, /<StaffDesign status=\{job\} busy=\{busy === "send"\} typical=\{storyboardMinutes\(run\)\}/, "② 기획표 while my AI writes it");
   assert.match(steps, /\{typical \? <WaitBar minutes=\{Math\.floor\(\(sinceIso\(job\.claimedAt\) \?\? 0\) \/ 60\)\} typical=\{typical\} \/>/);
 });
+
+test("쉼 점검 or a voice fix before the storyboard's 확인 keeps the run on step 1, never 「할 차례」 on step 2 (대표 11-30)", () => {
+  const panel = read("components/myin-v13-panel.tsx");
+  assert.match(panel, /const refixing = Boolean\(run\?\.words\) && run\?\.stage === "words_pending" && run\?\.review\?\.decision !== "confirmed";/);
+  assert.match(panel, /const step1: StepState = run\?\.words && !run\.scriptChanged && !refixing \? "done" : "current";/);
+  assert.match(panel, /const step2: StepState = !run\?\.words \|\| refixing \? "waiting"/);
+  assert.match(panel, /const stepNo = !run\?\.words \|\| refixing \? 1 :/);
+  assert.match(panel, /쉼 점검 중 · 어색하게 쉰 문장 \$\{fixes\.length\}개 다시 읽는 중 \(\$\{run\.pauseRounds \|\| 1\}회차\)/);
+  // The name the server gives 쉼 점검's own fixes is the one the label looks for.
+  assert.match(run, /export const MYIN_PAUSE_FIX_NAME = "쉼 점검";/);
+});
