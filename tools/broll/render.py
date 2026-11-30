@@ -167,7 +167,8 @@ def sound_beds(story, a, theme):
         level = loudness(base / "amb" / f, to - at)
         if level is None: missing.append(f"주변 소리가 비어 있어 뺐어요: {f}"); continue
         beds.append((at, to - at, base / "amb" / f, min(30.0, amb["lufs"] - level), amb["fade"], True))
-    stroke = base / "sfx" / pen["file"]
+    # B-roll's own sounds sit in the warehouse folder (--clips/_sounds: only the B-roll PC renders these videos), else the package's sfx.
+    stroke = next((p for p in (Path(a.clips) / "_sounds" / pen["file"], base / "sfx" / pen["file"]) if p.is_file()), base / "sfx" / pen["file"])
     if story.get("hand") and not stroke.is_file(): missing.append(f"펜 소리 파일이 없어 뺐어요: {pen['file']}")
     elif story.get("hand"):
         gain = min(30.0, pen["lufs"] - (loudness(stroke, pen["max"]) or pen["lufs"]))
