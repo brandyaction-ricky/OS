@@ -615,7 +615,9 @@ async function voiceQueue(service: Service, record: OsRecord) {
 /** Before 「바뀐 원고로 다시 만들기」: the paragraphs the newest earlier voice does not have, which are the ones Fish is paid for. */
 async function voiceReuse(service: Service, sourceId: string, run: MyinRun) {
   if (!run.voiceOn || run.layout) return null;
-  const [donor] = await voiceDonors(service, sourceId, run, LONGFORM_TEMPO);   // the new run is a longform: it is voiced at 낭독 D
+  // The new run is voiced at the pace this video's runs are: 낭독 D for a longform, 1 for B-roll 에세이형 (its voice is never sped up — at
+  // 1.1 the search found no earlier voice and the start confirm counted the whole 원고, 대표 2026-11-30: 31 of 37 paragraphs were kept).
+  const [donor] = await voiceDonors(service, sourceId, run, run.renderer === "broll" ? "1" : LONGFORM_TEMPO);
   if (!donor) return null;
   const kept = new Set(donor.metadata.paragraphs.map((p) => p.textHash));
   const { spoken } = await currentInput(service, sourceId);
