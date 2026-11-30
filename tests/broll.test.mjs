@@ -193,3 +193,9 @@ test("B-roll renderer finds ffprobe when FFMPEG is a bundled build with none bes
   const src = readFileSync(new URL("../tools/broll/render.py", import.meta.url), "utf8");
   assert.match(src, /FP = os\.environ\.get\("FFPROBE"\) or \(str\(_beside\) if _beside and _beside\.exists\(\) else shutil\.which\("ffprobe"\) or "\/opt\/homebrew\/bin\/ffprobe"\)/);
 });
+
+test("B-roll ③ draft: a run with its own renderer is never handed Logan's scene-picture (stills) job", () => {
+  const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.match(src, /if \(stills && !run\.layout && !run\.renderer && !run\.final && !run\.finals\?\.length\) return/);
+  assert.match(src, /if \(input\.stills && !run\.layout && !run\.renderer && !run\.final/);
+});
