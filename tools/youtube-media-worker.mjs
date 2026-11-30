@@ -648,11 +648,15 @@ export function styleStoryboard(videoDir, myinDir, style, file = "myin_storyboar
 export const REUSE_MARK = "_이전음성.txt";
 /** The tempo a voice folder was made at (풀링형 낭독 D writes voice_tempo.txt; older voices are 1). */
 export const voiceTempoOf = (voiceDir) => { try { return readFileSync(path.join(voiceDir, "voice_tempo.txt"), "utf8").trim() || "1"; } catch { return "1"; } };
-/** The earlier run whose voice a fresh voice may reuse: same tempo, so a sped-up voice never takes a paragraph at the old pace. */
-export const voiceDonor = (donorWorks, tempo = "1") => donorWorks.find((dir) => existsSync(path.join(dir, "voice", "os_voice", "speech.txt")) && voiceTempoOf(path.join(dir, "voice", "os_voice")) === tempo);
-export function reuseEarlierVoice(work, texts, donorWorks, tempo = "1") {
+/** The B-roll voice model a voice folder was made in (voice_tag.txt, 2026-11-30); "" = the voice the OS sends. */
+export const voiceTagOf = (voiceDir) => { try { return readFileSync(path.join(voiceDir, "voice_tag.txt"), "utf8").trim(); } catch { return ""; } };
+/** The earlier run whose voice a fresh voice may reuse: same tempo, so a sped-up voice never takes a paragraph at the old pace, and the same
+ * voice (2026-11-30: the OS sees one voice, but a B-roll PC speaks in its own model — 1편 was voiced in the old one before that switch). */
+export const voiceDonor = (donorWorks, tempo = "1", tag = "") => donorWorks.find((dir) => existsSync(path.join(dir, "voice", "os_voice", "speech.txt"))
+  && voiceTempoOf(path.join(dir, "voice", "os_voice")) === tempo && voiceTagOf(path.join(dir, "voice", "os_voice")) === tag);
+export function reuseEarlierVoice(work, texts, donorWorks, tempo = "1", voiceTag = "") {
   const voiceDir = path.join(work, "voice", "os_voice");
-  const donor = voiceDonor(donorWorks, tempo);
+  const donor = voiceDonor(donorWorks, tempo, voiceTag);
   if (!donor) return 0;
   const from = path.join(donor, "voice", "os_voice");
   const json = (file) => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return {}; } };
@@ -717,6 +721,7 @@ export function recycleVoice(job, voiceDir) {
 // low resonance and top (the owner's pick) — or off when it is not set. A PC without the id takes no B-roll voice, so a B-roll video never
 // comes out in the other voice.
 const brollFishVoice = process.env.BROLL_FISH_VOICE_ID?.trim() ?? "";
+const brollVoiceTag = brollFishVoice ? createHash("sha256").update(brollFishVoice).digest("hex").slice(0, 12) : "";   // voice_tag.txt (voiceDonor)
 const BROLL_VOICE = { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6",
   ...(brollFishVoice ? { FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process.env.BROLL_VOICE_EQ?.trim() || "off" } : {}) };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
@@ -814,15 +819,17 @@ export async function processMyinWords() {
       if (!hasVoice) throw Object.assign(new Error("the voice to fix is gone from this render PC"), { code: "MYIN_VOICE_FIX_NO_VOICE" });
     } else {
       const earlier = (Array.isArray(job.earlier) ? job.earlier : []).filter((id) => /^[0-9a-f-]{36}$/.test(id)).map((id) => path.join(myinWork, id));
-      const reused = earlier.length && !existsSync(path.join(voiceDir, "voice.wav")) ? reuseEarlierVoice(work, job.paragraphs.map((p) => p.text), earlier, tempo) : 0;
+      const tag = calm ? brollVoiceTag : "";
+      const reused = earlier.length && !existsSync(path.join(voiceDir, "voice.wav")) ? reuseEarlierVoice(work, job.paragraphs.map((p) => p.text), earlier, tempo, tag) : 0;
       if (reused) console.log(`myin voice: ${reused}/${job.paragraphs.length} paragraphs kept from an earlier voice of this video`);
-      const donor = reused ? voiceDonor(earlier, tempo) : null;   // as reuseEarlierVoice picks it
+      const donor = reused ? voiceDonor(earlier, tempo, tag) : null;   // as reuseEarlierVoice picks it
       if (donor) await runOut(myinPython, [wordsScript, "snap", path.join(donor, "voice", "os_voice"), path.join(donor, "voice", "os_myin"), before]);
       current.step = "narration";
       try { await runAsync(speaker.python, ["stage_voice.py", script, voiceJob], { cwd: path.join(work, "tools", "mindmap_pipeline"), env }); }
       finally { for (const name of readdirSync(voiceDir)) if (name.endsWith(REUSE_MARK)) rmSync(path.join(voiceDir, name), { force: true }); }
       if (tempo !== "1") writeFileSync(path.join(voiceDir, "voice_tempo.txt"), tempo);
       if (calm) writeFileSync(path.join(voiceDir, "voice_style.txt"), "broll");
+      if (tag) writeFileSync(path.join(voiceDir, "voice_tag.txt"), tag);
     }
     // 들어 볼 문장 (his voice_audit): every sentence scored for breaks and long runs, worst first; stage 1 lists the ones worth a listen.
     // It runs beside the read check and the pause check (2026-11-25: 12 of the first pass's 17 minutes were these three one after another).
