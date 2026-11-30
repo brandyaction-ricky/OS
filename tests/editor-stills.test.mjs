@@ -57,7 +57,7 @@ test("완성 before the first final goes through the OS (④ · ⑤ where ③ wa
 test("a computer whose engine can draw them makes the scene pictures instead of clips; an older one still cuts clips", () => {
   const run = read("lib/server/myin-run.ts");
   const claim = section(run, "export async function claimMyinClips", "const ASSET_VIDEO_BUCKET");
-  assert.match(claim, /if \(stills && !run\.layout && !run\.final && !run\.finals\?\.length\) return \{ runId: record\.id, lease: lease\.token, stills: true as const/,
+  assert.match(claim, /if \(stills && !run\.layout && !run\.renderer && !run\.final && !run\.finals\?\.length\) return \{ runId: record\.id, lease: lease\.token, stills: true as const/,
     "a video that already has a final goes on through finals, as before");
   const complete = section(run, "export async function completeMyinClips", "/** Logan's OK on the clips");
   assert.match(complete, /registerDraftVersion\(service, run\.sourceId, record\.id\)/);

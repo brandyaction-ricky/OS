@@ -2033,7 +2033,8 @@ export async function claimMyinClips(service: Service = createServiceSupabase(),
     // 장면 그림 (편집기 3차 요청 11-09): a computer whose engine can draw them makes a longform's scene pictures and timeline (v0) instead
     // of clips; an older one still cuts clips, so the change reaches each computer with its engine. Only before the video's first final:
     // a video that has one goes on through finals and its editing computer, as before.
-    if (stills && !run.layout && !run.final && !run.finals?.length) return { runId: record.id, lease: lease.token, stills: true as const, ...(owner ? { seed: await localSeed(service, run) } : {}),
+    // A run with its own renderer (web shorts, B-roll) never makes Logan's scene pictures: its claim must carry `renderer`.
+    if (stills && !run.layout && !run.renderer && !run.final && !run.finals?.length) return { runId: record.id, lease: lease.token, stills: true as const, ...(owner ? { seed: await localSeed(service, run) } : {}),
       ...await subtitlesFor(service, run), ...styleFor(run) };
     const items = clipItems(run);
     const uploads = await Promise.all(items.map((item) => uploadUrl(service, ASSET_VIDEO_BUCKET, outPath(record, run, `${item.name}-${tag(lease.token)}.mp4`))));
@@ -2067,7 +2068,7 @@ export async function completeMyinClips(input: { runId: string; lease: string; n
     return { runId: record.id, stage: prepAgain ? "prep_pending" : "clips_pending", again: true };
   }
   const next: MyinRun = { ...run, attempts: 0 };
-  if (input.stills && !run.layout && !run.final && !run.finals?.length) {
+  if (input.stills && !run.layout && !run.renderer && !run.final && !run.finals?.length) {
     // 장면 그림 2/2: the files are up; they become the editor screen's v0 (hand edits waiting on an earlier v0 go away).
     const v0 = await (await import("./myin-edit")).registerDraftVersion(service, run.sourceId, record.id);
     next.stills = { at: new Date().toISOString(), files: v0.files, bytes: v0.bytes, used: materials(run), ...drewWith(run) };

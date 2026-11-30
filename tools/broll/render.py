@@ -7,12 +7,14 @@ usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes } in DIR.
   --preview: half size, fast encode (③ 미리보기).
   Writes out.qa.json { errors, issues, lines }. Exit 1 when a clip is missing or ffmpeg fails, 2 when the check finds problems (it still renders)."""
-import argparse, json, math, os, re, subprocess, sys, tempfile
+import argparse, json, math, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FF = os.environ.get("FFMPEG", "ffmpeg")
-FP = os.environ.get("FFPROBE", str(Path(FF).with_name("ffprobe")) if os.sep in FF else "ffprobe")
+# The render PCs' FFMPEG is imageio-ffmpeg's build (it has libass) and ships no ffprobe beside it: then the one on PATH or Homebrew's.
+_beside = Path(FF).with_name("ffprobe") if os.sep in FF else None
+FP = os.environ.get("FFPROBE") or (str(_beside) if _beside and _beside.exists() else shutil.which("ffprobe") or "/opt/homebrew/bin/ffprobe")
 
 
 def ff(*args):
