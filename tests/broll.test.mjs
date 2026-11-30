@@ -16,7 +16,7 @@ test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () =>
   assert.equal(brollExcludeReason(tags(), { w: 720, h: 1280 }), "", "720p portrait is fine");
   assert.equal(brollExcludeReason(tags({ place: "강연장", people: "뒷모습" })), "", "a talk seen from behind is fine");
   assert.equal(brollExcludeReason(tags({ people: "손·몸 일부" })), "", "hands are fine");
-  assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 화면 · 글씨 정보", "any screen, board or paper with something on it (대표 2026-11-30)");
+  assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 민감한 화면 · 글씨", "a screen, board or paper whose readable content is sensitive (대표 2026-11-30)");
   // shaky is a tag the search can read, not a reason to keep it off screen
   assert.equal(brollExcludeReason(tags({ shaky: true })), "");
   assert.equal(brollTagText(tags({ shaky: true })), "밤 물가 난간을 따라 걷는 뒷모습 · 물가 · 걷기 · 밤 · 차분함 · 뒷모습 · 흔들림");
@@ -212,14 +212,18 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 test("B-roll 11-30 feedback: side faces and any screen or writing stay out; kept clips can be tagged again under the new rules", () => {
   const prompt = read("lib/server/broll-clips.ts");
   assert.match(prompt, /옆에서라도 얼굴\(눈 · 코 · 입 · 볼\)이 보이면 「옆모습」/);
-  assert.match(prompt, /화이트보드 · 칠판 · 메모 · 노트 · 서류 · 메뉴판에 글씨나 그림이 써 있으면 true\. 다 읽히지 않을 만큼 작거나 흐려도 내용이 보이면 true/);
+  // 대표 11-30 later the same day: 「내용에서 민감한 정보가 있는 경우만 제외」 — a screen or board is fine unless what it shows is sensitive
+  assert.match(prompt, /화이트보드 · 메모 · 노트 · 서류에서 민감한 정보가 읽히면 true/);
+  assert.match(prompt, /읽히지 않을 만큼 작거나 흐린 글자, 일반 웹페이지 · 코드 · 그림 · 디자인 작업 화면, 꺼진 화면은 false/);
+  assert.match(prompt, /reason \? reset\.eq\("excluded", true\)\.ilike\("exclude_reason", `%\$\{reason\.replace\(\/\[%_\]\/g, ""\)\}%`\)\.not\("exclude_reason", "ilike", "% 빼 둠"\)/, "a looser rule re-tags only the AI's exclusions for it, never a person's 빼 둠");
   // retag: only kept, tagged clips go back to untagged (a clip left out stays out; a person's 빼 둠 survives the new tags)
-  assert.match(prompt, /update\(\{ tagged_at: null \}, \{ count: "exact" \}\)\.eq\("excluded", false\)\.not\("tagged_at", "is", null\)/);
-  assert.match(read("app/api/v1/content/youtube-automation/broll/route.ts"), /input\.action === "retag" \? await retagBrollClips\(\)/);
+  assert.match(prompt, /update\(\{ tagged_at: null \}, \{ count: "exact" \}\)\.not\("tagged_at", "is", null\)/);
+  assert.match(prompt, /: reset\.eq\("excluded", false\)\)/);
+  assert.match(read("app/api/v1/content/youtube-automation/broll/route.ts"), /input\.action === "retag" \? await retagBrollClips\(input\.reason\)/);
   const imp = read("tools/broll/import.py");
   assert.match(imp, /if sys\.argv\[1\] == "--retag":/);
-  assert.match(imp, /post\(\{'action': 'retag'\}\)\['reset'\]\}개"\); return tag_all\(\)/);
-  assert.match(read("lib/server/broll-storyboard-job.ts"), /얼굴이 보이는\(옆모습 포함\) 클립, 화면 · 화이트보드 · 메모에 내용이 보이는 클립/);
+  assert.match(imp, /body = \{"action": "retag", \*\*\(\{"reason": sys\.argv\[2\]\} if len\(sys\.argv\) > 2 else \{\}\)\}/);
+  assert.match(read("lib/server/broll-storyboard-job.ts"), /얼굴이 보이는\(옆모습 포함\) 클립, 화면 · 화이트보드 · 메모에 민감한 정보/);
 });
 
 test("B-roll place sound and pen stroke (대표 2026-11-30): a scene may carry a listed place sound; the renderer levels each sound and puts a pen stroke under each handwritten line", async () => {

@@ -5,7 +5,8 @@ Faces are looked for on this Mac (faces.swift, Apple Vision) in three full-size 
 (`faces` > 0 is not sent by --push), so family videos and other people stay on the computer that keeps the videos.
 usage: python import.py SRC_DIR OUT_DIR   →  OUT_DIR/manifest.jsonl (one clip per line) and OUT_DIR/thumbs/<clip id>.jpg
        python import.py --push OUT_DIR      →  sends the clips not yet sent to the OS (OS_URL, YOUTUBE_MEDIA_WORKER_SECRET) and has them tagged
-       python import.py --retag             →  every kept clip in the OS is tagged again with today's rules (clips left out stay out)"""
+       python import.py --retag [REASON]    →  every kept clip in the OS is tagged again with today's rules (clips left out stay out);
+                                                with REASON only the clips the AI left out for it (e.g. "화면 · 글씨 정보" after that rule got looser)"""
 import base64, hashlib, json, math, os, re, subprocess, sys, tempfile, urllib.request
 from pathlib import Path
 
@@ -130,7 +131,8 @@ def tag_all():
 def main():
     if sys.argv[1] == "--push": return push(Path(sys.argv[2]))
     if sys.argv[1] == "--retag":   # 기준이 바뀐 뒤: 남아 있는 클립을 모두 새 기준으로 다시 태그(빼 둔 클립은 그대로)
-        print(f"다시 태그할 클립 {post({'action': 'retag'})['reset']}개"); return tag_all()
+        body = {"action": "retag", **({"reason": sys.argv[2]} if len(sys.argv) > 2 else {})}
+        print(f"다시 태그할 클립 {post(body)['reset']}개"); return tag_all()
     src, out = Path(sys.argv[1]), Path(sys.argv[2])
     (out / "thumbs").mkdir(parents=True, exist_ok=True)
     manifest = out / "manifest.jsonl"

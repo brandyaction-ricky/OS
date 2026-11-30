@@ -44,7 +44,7 @@ const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.lengt
 - otherFaces: 알아볼 수 있는 다른 사람 얼굴이 보이면 true
 - sign: 상호 · 간판 글자가 읽히면 true
 - plate: 자동차 번호판이 읽히면 true
-- screen: 휴대폰 · 모니터 · 노트북 · 태블릿 화면에 내용(글자 · 표 · 그림 · 앱 화면)이 보이거나, 화이트보드 · 칠판 · 메모 · 노트 · 서류 · 메뉴판에 글씨나 그림이 써 있으면 true. 다 읽히지 않을 만큼 작거나 흐려도 내용이 보이면 true. 꺼진 화면 · 빈 종이는 false
+- screen: 휴대폰 · 모니터 · 노트북 · 태블릿 화면이나 화이트보드 · 메모 · 노트 · 서류에서 민감한 정보가 읽히면 true — 사람 이름 · 전화번호 · 이메일 · 주소 · 계좌, 메신저 · 문자 대화, 매출 · 금액 같은 회사 숫자, 고객 명단, 회사 내부 문서 · 회의 메모. 읽히지 않을 만큼 작거나 흐린 글자, 일반 웹페이지 · 코드 · 그림 · 디자인 작업 화면, 꺼진 화면은 false
 - shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true
 - graphic: 카메라로 찍은 실제 장면이 아니면 true(발표 슬라이드, 화면 녹화, 자막·글자만 있는 화면, 그래픽·애니메이션 등)`;
 
@@ -147,10 +147,12 @@ export async function listBrollClips(client: ReturnType<typeof createServiceSupa
     scene: r.tag_text, excluded: r.excluded, reason: r.exclude_reason, tagged: Boolean(r.tagged_at), thumb: signed?.[i]?.signedUrl ?? null })) };
 }
 
-/** 다시 태그 (대표 2026-11-30: 옆모습 · 화면과 글씨도 뺌): every kept clip goes back to untagged, so the next 「tag」 rounds read it with today's
- * prompt and rules. Clips already left out stay out; a person's 빼 둠 survives the new tags (saveTags). */
-export async function retagBrollClips() {
-  const { count, error } = await createServiceSupabase().from("os_broll_clips").update({ tagged_at: null }, { count: "exact" }).eq("excluded", false).not("tagged_at", "is", null);
+/** 다시 태그 (대표 2026-11-30): the clips go back to untagged, so the next 「tag」 rounds read them with today's prompt and rules — every kept
+ * clip, or with `reason` only the clips the AI left out for that reason (a rule that got looser). A person's 빼 둠 survives (saveTags). */
+export async function retagBrollClips(reason?: string) {
+  const reset = createServiceSupabase().from("os_broll_clips").update({ tagged_at: null }, { count: "exact" }).not("tagged_at", "is", null);
+  const { count, error } = await (reason ? reset.eq("excluded", true).ilike("exclude_reason", `%${reason.replace(/[%_]/g, "")}%`).not("exclude_reason", "ilike", "% 빼 둠")
+    : reset.eq("excluded", false));
   if (error) throw new ApiError(500, "BROLL_UPDATE_FAILED", "클립을 다시 태그하도록 바꾸지 못했습니다.");
   return { reset: count ?? 0 };
 }
