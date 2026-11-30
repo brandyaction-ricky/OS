@@ -1,9 +1,11 @@
 """B-roll 에세이형 렌더러 (「B-roll 에세이형 정본」 §2): the owner's own footage under the voice. Every scene is one clip from the clip
 warehouse (or a black card), graded to one look and joined with short dissolves; the small subtitles, the big handwritten lines and the
-black-card lines are one ASS file; the music runs under the voice and ducks while it speaks. Plain ffmpeg (with libass): no frame capture.
+black-card lines are one ASS file; the music runs under the voice and ducks while it speaks, with a scene's place sound very low under it
+(scenes' sound) and a pen stroke as each handwritten line comes in (대표 2026-11-30). Plain ffmpeg (with libass): no frame capture.
 usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--fonts DIR …] [--theme theme.json] [--music FILE] [--sheets DIR] [--preview]
   --fonts: one or more folders (the engine package's Pretendard, a folder with Nanum Pen Script); libass reads them as one.
-  story.json: { duration, scenes: [{ from, to, clip, in } | { from, to, black: "1. 한 줄" }], hand: [{ from, to, text }], subtitles: [[a, b, text]] }
+  story.json: { duration, scenes: [{ from, to, clip, in, sound? } | { from, to, black: "1. 한 줄", sound? }], hand: [{ from, to, text }], subtitles: [[a, b, text]] }
+  --music-dir: the engine package's assets/bgm; the place sounds and the pen stroke are read from its neighbours assets/amb and assets/sfx.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes } in DIR.
   --preview: half size, fast encode (③ 미리보기).
   Writes out.qa.json { errors, issues, lines }. Exit 1 when a clip is missing or ffmpeg fails, 2 when the check finds problems (it still renders)."""
@@ -139,6 +141,41 @@ def music_tracks(story, a):
     return [(0.0, Path(a.music), 0.0)] if a.music else []
 
 
+def loudness(f, length):
+    """Integrated loudness (LUFS) of the first `length` seconds of a sound file, looped; None when it is silent."""
+    r = subprocess.run([FF, "-hide_banner", "-nostats", "-stream_loop", "-1", "-t", f"{length:.3f}", "-i", str(f), "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
+    return float(m[-1]) if m and float(m[-1]) > -70 else None
+
+
+def sound_beds(story, a, theme):
+    """[(at, length, file, gain dB, fade, under)]: each run of scenes with the same place sound as one quiet bed (under = ducks with the music),
+    and a pen stroke while each handwritten line comes in; plus a line for every file the package does not have. The package's sounds were
+    recorded from −17 to −62 LUFS, so each one is brought to the theme's loudness (at most +30 dB) instead of one fixed volume."""
+    if not a.music_dir: return [], []
+    base, amb, pen = Path(a.music_dir).parent, theme["ambience"], theme["pen"]
+    runs = []
+    for sc in story["scenes"]:
+        f = sc.get("sound") or ""
+        if runs and runs[-1][2] == f: runs[-1][1] = sc["to"]
+        else: runs.append([sc["from"], sc["to"], f])
+    beds, missing = [], []
+    for at, to, f in runs:
+        if not f: continue
+        if not (base / "amb" / f).is_file(): missing.append(f"주변 소리 파일이 없어 뺐어요: {f}"); continue
+        level = loudness(base / "amb" / f, to - at)
+        if level is None: missing.append(f"주변 소리가 비어 있어 뺐어요: {f}"); continue
+        beds.append((at, to - at, base / "amb" / f, min(30.0, amb["lufs"] - level), amb["fade"], True))
+    stroke = base / "sfx" / pen["file"]
+    if story.get("hand") and not stroke.is_file(): missing.append(f"펜 소리 파일이 없어 뺐어요: {pen['file']}")
+    elif story.get("hand"):
+        gain = min(30.0, pen["lufs"] - (loudness(stroke, pen["max"]) or pen["lufs"]))
+        for h in story["hand"]:
+            beds.append((h["from"], min(pen["max"], max(pen["min"], pen["perChar"] * len(h["text"].replace(" ", "")))), stroke, gain, 0.15, False))
+    return beds, missing
+
+
 def music_bed(tracks, duration, gap=0.4):
     """Each track from its place to the next: it fades out, ~0.8 s of quiet, the next fades in (the reference videos' change at a card)."""
     parts, n = [], len(tracks)
@@ -192,13 +229,26 @@ def main():
             m, d = theme["music"], theme["music"]["duck"]
             loud = "" if fast else ",loudnorm=I=-14:TP=-1.5:LRA=11"   # the longform's −14 LUFS, like the web short
             tracks = music_tracks(story, a)
-            if tracks:
-                audio = ["-i", a.voice]
+            beds, missing = sound_beds(story, a, theme)
+            lines += missing
+            if tracks or beds:
+                audio, graph, n = ["-i", a.voice], [f"[0:v]{vf}[v]", "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2]"], 2
                 for _, f, start in tracks: audio += ["-ss", f"{start:.3f}", "-stream_loop", "-1", "-i", str(f)]
-                audio += ["-filter_complex", f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2];"
-                          f"{music_bed(tracks, float(story['duration']))},volume={m['db']}dB[m];"
-                          f"[m][v1]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack']}:release={d['release']}[dk];"
-                          f"[v2][dk]amix=inputs=2:duration=first:normalize=0{loud}[a]", "-map", "[v]", "-map", "[a]"]
+                under, over = ([f"[mu]"] if tracks else []), []
+                if tracks: graph.append(f"{music_bed(tracks, float(story['duration']))},volume={m['db']}dB[mu]")
+                n += len(tracks)
+                for j, (at, length, f, db, fade, ducked) in enumerate(beds):
+                    audio += ["-stream_loop", "-1", "-i", str(f)]
+                    graph.append(f"[{n + j}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{length:.3f},asetpts=PTS-STARTPTS,"
+                                 f"afade=t=in:st=0:d={fade},afade=t=out:st={max(0.0, length - fade):.3f}:d={fade},volume={db}dB,adelay={int(at * 1000)}:all=1[b{j}]")
+                    (under if ducked else over).append(f"[b{j}]")
+                if under:
+                    graph.append("".join(under) + (f"amix=inputs={len(under)}:normalize=0:duration=longest" if len(under) > 1 else "anull") + "[m]")
+                    graph.append(f"[m][v1]sidechaincompress=threshold={d['threshold']}:ratio={d['ratio']}:attack={d['attack']}:release={d['release']}[dk]")
+                else: graph.append("[v1]anullsink")
+                mix = ["[v2]"] + (["[dk]"] if under else []) + over
+                graph.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0{loud}[a]")
+                audio += ["-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]"]
             else:
                 audio = ["-i", a.voice, "-filter_complex", f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo{loud}[a]", "-map", "[v]", "-map", "[a]"]
             ff("-i", joined, *audio, "-t", f"{float(story['duration']):.3f}", "-c:v", "libx264", "-preset", "ultrafast" if fast else "medium",

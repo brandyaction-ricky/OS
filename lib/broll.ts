@@ -4,9 +4,10 @@ export const BROLL_PEOPLE = ["없음", "뒷모습", "손·몸 일부", "옆모�
 export interface BrollTags { summary: string; place: string; action: string; time: string; mood: string; people: typeof BROLL_PEOPLE[number];
   otherFaces: boolean; sign: boolean; plate: boolean; screen: boolean; shaky: boolean; graphic?: boolean }
 
-/** What the canon keeps off screen, as the 빼 둔 이유 the screen shows (empty = usable). A side view is fine (대표 2026-11-29); slides, screen
- * recordings and other non-camera pictures are not B-roll (대표 2026-11-29: 「슬라이드는 빼자」); nor are blurry low-resolution copies or the
- * audience of a talk seen from the side or front (대표 2026-11-29: 「화질이 너무 떨어지는 건 안쓰는게 좋겠어」, 「강연장에서 앞모습 나오는 건 빼고」). */
+/** What the canon keeps off screen, as the 빼 둔 이유 the screen shows (empty = usable). A face seen from the side goes too, wherever it is
+ * (대표 2026-11-30 「옆모습도 그냥 빼는게 나을 듯」 — backs and hands only), and so does any screen, board or paper with something on it
+ * (대표 2026-11-30 「특정 정보가 적힌 화면이 그대로 나오는 문제」); slides, screen recordings and other non-camera pictures are not B-roll
+ * (대표 2026-11-29: 「슬라이드는 빼자」); nor are blurry low-resolution copies (대표 2026-11-29: 「화질이 너무 떨어지는 건 안쓰는게 좋겠어」). */
 export const BROLL_MIN_SIDE = 720;
 /**
  * Calm tracks a B-roll 기획표 may pick, by mood (render PC package assets/bgm; all free to use without credit). The reference videos
@@ -24,11 +25,22 @@ export const BROLL_TRACKS = [
   { file: "music_05_B_mid_ending_daydreamer.mp3", mood: "포근함 · 그리움 · 벅참 (닫는 말 · 20대의 나에게)", start: 0 },
 ] as const;
 export const BROLL_TRACK_FILES: readonly string[] = BROLL_TRACKS.map((t) => t.file);
-const TALK_VENUE = /강연|발표|강의|세미나|행사|공연/;
+/**
+ * A scene's place sound, very low under the voice (대표 2026-11-30 「레퍼런스는 원본 소스에 사운드가 아주 살짝 들어가는 포인트」): the render PC
+ * package's assets/amb (YouTube Audio Library, no credit). Where and how often is the canon's (§2).
+ */
+export const BROLL_AMBIENCE = [
+  { file: "amb_rain_window_1.mp3", place: "창밖 빗소리 (실내 · 창가)" }, { file: "amb_street_rain_1.mp3", place: "비 오는 거리" },
+  { file: "amb_street_evening_1.mp3", place: "저녁 거리 · 차 지나가는 소리" }, { file: "amb_street_morning_1.mp3", place: "아침 거리" },
+  { file: "amb_cafe_1.mp3", place: "카페" }, { file: "amb_park_morning_1.mp3", place: "공원 · 새소리" }, { file: "amb_rooftop_wind_1.mp3", place: "바람 (옥상 · 물가 · 탁 트인 곳)" },
+  { file: "amb_dawn_1.mp3", place: "새벽 · 고요한 바깥" }, { file: "amb_bedroom_night_1.mp3", place: "밤 방 안 · 고요" }, { file: "amb_office_night_1.mp3", place: "밤 사무실" },
+  { file: "amb_office_day_1.mp3", place: "낮 사무실" }, { file: "amb_library_1.mp3", place: "조용한 실내 (도서관 · 작업실)" },
+  { file: "amb_bus_1.mp3", place: "버스 안" }, { file: "amb_subway_1.mp3", place: "지하철" },
+] as const;
+export const BROLL_AMBIENCE_FILES: readonly string[] = BROLL_AMBIENCE.map((a) => a.file);
 export function brollExcludeReason(t: BrollTags, size?: { w: number; h: number }) {
-  return [t.people === "얼굴 정면" && "얼굴 정면", t.otherFaces && "다른 사람 얼굴", t.sign && "간판 · 상호", t.plate && "번호판", t.screen && "읽히는 화면 글자",
-    t.graphic && "실사 아님(슬라이드 · 화면)", size && Math.min(size.w, size.h) < BROLL_MIN_SIDE && "화질 낮음",
-    TALK_VENUE.test(t.place) && (t.people === "옆모습" || t.people === "얼굴 정면") && "강연장 사람 얼굴"]
+  return [t.people === "얼굴 정면" && "얼굴 정면", t.people === "옆모습" && "옆모습 얼굴", t.otherFaces && "다른 사람 얼굴", t.sign && "간판 · 상호", t.plate && "번호판",
+    t.screen && "화면 · 글씨 정보", t.graphic && "실사 아님(슬라이드 · 화면)", size && Math.min(size.w, size.h) < BROLL_MIN_SIDE && "화질 낮음"]
     .filter(Boolean).join(" · ");
 }
 /** The one line the search reads: the AI's sentence, then the tags. */
