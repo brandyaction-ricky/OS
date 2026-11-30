@@ -41,6 +41,11 @@ test("낭독 D: every new longform run keeps voiceTempo 1.1; the render PC passe
   assert.equal(voiceDonor([old, fast], "1.1"), fast);
   assert.equal(voiceDonor([fast, old], "1"), old);
   assert.equal(voiceDonor([old], "1.1"), undefined);
+  // B-roll own voice (2026-11-30): a voice made in another model is never lent — 1편's old-model voice would have come back whole.
+  const own = donor("own"); writeFileSync(path.join(own, "voice", "os_voice", "voice_tag.txt"), "abc123");
+  assert.equal(voiceDonor([old, own], "1", "abc123"), own);
+  assert.equal(voiceDonor([old], "1", "abc123"), undefined);
+  assert.equal(voiceDonor([own, old], "1"), old);
 });
 
 test("나눠 그리기: MYIN_HELPERS lists host:procs; the worker hands pieces out before its own render and then fills only what is missing", async () => {
