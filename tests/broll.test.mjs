@@ -149,7 +149,7 @@ test("B-roll storyboard: black \"\" is a black screen with only the bottom subti
 test("B-roll voice: calm and never 1.1× (owner 2026-11-30, sample S4 + longer sentence pauses)", () => {
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
-  assert.match(worker, /const BROLL_VOICE = \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6" \}/);
+  assert.match(worker, /const BROLL_VOICE = \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6",/);
   assert.match(worker, /: job\.renderer === "broll" \? "1" : job\.voiceTempo === D_TEMPO/, "a fresh B-roll voice is made at 1.0");
   assert.match(worker, /const calm = made \? brollVoiced\(voiceDir\) : job\.renderer === "broll";/, "an existing voice keeps the style it was made in");
   assert.match(worker, /if \(calm\) writeFileSync\(path\.join\(voiceDir, "voice_style\.txt"\), "broll"\);/);
@@ -198,4 +198,11 @@ test("B-roll ③ draft: a run with its own renderer is never handed Logan's scen
   const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(src, /if \(stills && !run\.layout && !run\.renderer && !run\.final && !run\.finals\?\.length\) return/);
   assert.match(src, /if \(input\.stills && !run\.layout && !run\.renderer && !run\.final/);
+});
+
+test("B-roll voice is its own Fish model (owner 2026-11-30, C1): id only from the B-roll PC's env, engine EQ off unless that env gives a chain, no B-roll voice without it", () => {
+  const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /const brollFishVoice = process\.env\.BROLL_FISH_VOICE_ID\?\.trim\(\) \?\? "";/);
+  assert.match(worker, /\.\.\.\(brollFishVoice \? \{ FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process\.env\.BROLL_VOICE_EQ\?\.trim\(\) \|\| "off" \} : \{\}\) \};/);
+  assert.match(worker, /const brollVoiceClaim = brollRoot && brollFishVoice \? brollClaim : \{\};/);
 });
