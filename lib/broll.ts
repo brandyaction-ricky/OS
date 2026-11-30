@@ -5,8 +5,8 @@ export interface BrollTags { summary: string; place: string; action: string; tim
   otherFaces: boolean; sign: boolean; plate: boolean; screen: boolean; shaky: boolean; graphic?: boolean }
 
 /** What the canon keeps off screen, as the 빼 둔 이유 the screen shows (empty = usable). A face seen from the side goes too, wherever it is
- * (대표 2026-11-30 「옆모습도 그냥 빼는게 나을 듯」 — backs and hands only), and so does any screen, board or paper with something on it
- * (대표 2026-11-30 「특정 정보가 적힌 화면이 그대로 나오는 문제」); slides, screen recordings and other non-camera pictures are not B-roll
+ * (대표 2026-11-30 「옆모습도 그냥 빼는게 나을 듯」 — backs and hands only), and so does a screen, board or paper whose readable content is
+ * sensitive (대표 2026-11-30: first every screen with something on it, then 「내용에서 민감한 정보가 있는 경우만 제외」); slides, screen recordings and other non-camera pictures are not B-roll
  * (대표 2026-11-29: 「슬라이드는 빼자」); nor are blurry low-resolution copies (대표 2026-11-29: 「화질이 너무 떨어지는 건 안쓰는게 좋겠어」). */
 export const BROLL_MIN_SIDE = 720;
 /**
@@ -40,7 +40,7 @@ export const BROLL_AMBIENCE = [
 export const BROLL_AMBIENCE_FILES: readonly string[] = BROLL_AMBIENCE.map((a) => a.file);
 export function brollExcludeReason(t: BrollTags, size?: { w: number; h: number }) {
   return [t.people === "얼굴 정면" && "얼굴 정면", t.people === "옆모습" && "옆모습 얼굴", t.otherFaces && "다른 사람 얼굴", t.sign && "간판 · 상호", t.plate && "번호판",
-    t.screen && "화면 · 글씨 정보", t.graphic && "실사 아님(슬라이드 · 화면)", size && Math.min(size.w, size.h) < BROLL_MIN_SIDE && "화질 낮음"]
+    t.screen && "민감한 화면 · 글씨", t.graphic && "실사 아님(슬라이드 · 화면)", size && Math.min(size.w, size.h) < BROLL_MIN_SIDE && "화질 낮음"]
     .filter(Boolean).join(" · ");
 }
 /** The one line the search reads: the AI's sentence, then the tags. */
