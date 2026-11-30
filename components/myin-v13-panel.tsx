@@ -41,7 +41,7 @@ interface MyinRun { id: string; status: string; stage: string;
   review: { decision: "confirmed" | "revise"; name: string; note: string; at: string } | null;
   assetDecisions: Record<string, { decision: "approved" | "excluded" }>; ctaReady: string | null;
   prepared: { misses: string[]; sheets: number; credits: string[]; at: string; redraw?: "pending" | "drawing" | "failed" | null; redrawnAt?: string | null; standIns?: string[]; needsPerson?: string[] } | null;
-  /** 로건 11-13 자동 흐름: the storyboard confirms itself; the paid steps were approved at the start; 렌더 전 관문 sends in a row. */ autoConfirm?: boolean; paidOk?: boolean; gateRounds?: number;
+  /** 로건 11-13 자동 흐름: the storyboard confirms itself; the paid steps were approved at the start; 렌더 전 관문 sends in a row. */ autoConfirm?: boolean; paidOk?: boolean; gateRounds?: number; pauseRounds?: number;
   /** Whose AI has the storyboard now (waiting or at work), while the run is at words_ready. */ storyboardJob?: { name: string; status: string; claimedAt: string | null; mine: boolean } | null;
   clips: { name: string; label: string }[] | null; clipsReview: { name: string; note: string; at: string } | null;
   /** 장면 그림 v0 (편집기 3차 요청 11-09): a longform's ③ as each scene's finished picture, on the editor screen. */ stills?: { at: string; files: number } | null;
@@ -97,7 +97,11 @@ function StopNote({ run }: { run: MyinRun }) {
 const placedOn = (run: MyinRun) => run.clipsReview ? run.localFinish : run.local;
 const maker = (run: MyinRun) => { const local = placedOn(run); return local ? `${local.name}님 컴퓨터` : run.pc ? `영상 만드는 컴퓨터(${run.pc})` : "영상 만드는 컴퓨터"; };
 // 로건 사람 말투 음성 (2026-10-29): the render PC makes the voice too — about 13 seconds a paragraph before the transcription.
-const phaseLabel = (run: MyinRun) => run.voiceOnPc && run.stage === "words_pending" ? `${run.localVoice ? `${run.localVoice.name}님 컴퓨터` : "영상 만드는 컴퓨터"}가 음성 · 받아쓰기 · 자막 만드는 중`
+// A run with its words back at words_pending is having sentences voiced again: 쉼 점검's own (name 「쉼 점검」, lib/server/myin-run.ts) or a person's.
+const refixLabel = (run: MyinRun) => { const fixes = run.voiceFixes ?? [], who = run.localVoice ? `${run.localVoice.name}님 컴퓨터` : "영상 만드는 컴퓨터";
+  return fixes.length && fixes.every((fix) => fix.name === "쉼 점검") ? `${who}가 쉼 점검 중 · 어색하게 쉰 문장 ${fixes.length}개 다시 읽는 중 (${run.pauseRounds || 1}회차)` : `${who}가 고친 문장${fixes.length ? ` ${fixes.length}개` : ""} 다시 만드는 중`; };
+const phaseLabel = (run: MyinRun) => run.words && run.stage === "words_pending" ? refixLabel(run)
+  : run.voiceOnPc && run.stage === "words_pending" ? `${run.localVoice ? `${run.localVoice.name}님 컴퓨터` : "영상 만드는 컴퓨터"}가 음성 · 받아쓰기 · 자막 만드는 중`
   : run.stage === "cta_pending" && run.localFinish && run.voiceOnPc ? `영상 만드는 컴퓨터가 구독 대사 음성을 만들어요 · 그다음 ${maker(run)}가 자료 준비`
   : run.stage === "final_pending" ? `${maker(run)}가 전체 영상 만드는 중`
   : run.stage === "prep_pending" ? run.clipsReview ? `${maker(run)}가 자료 준비 · 다시 점검 중` : `${maker(run)}가 미리보기 준비 · ${run.layout === "short" ? "" : "자동 선곡 · "}점검 중`
@@ -354,8 +358,10 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   const board = run?.storyboard;
 
   const autoMode = run ? Boolean(run.autoConfirm) : !short && settings.confirm === "auto";
-  const step1: StepState = run?.words && !run.scriptChanged ? "done" : "current";
-  const step2: StepState = !run?.words ? "waiting" : run.review?.decision === "confirmed" ? "done" : "current";
+  // 쉼 점검 (대표 11-30): a voice fix before the storyboard's 확인 keeps the run on step 1 — the render PC is working, nobody's turn yet.
+  const refixing = Boolean(run?.words) && run?.stage === "words_pending" && run?.review?.decision !== "confirmed";
+  const step1: StepState = run?.words && !run.scriptChanged && !refixing ? "done" : "current";
+  const step2: StepState = !run?.words || refixing ? "waiting" : run.review?.decision === "confirmed" ? "done" : "current";
   const materials = Boolean(run?.clipsReview);   // ③ drafts confirmed: the ④ preparation and the full video
   const step3: StepState = run?.review?.decision !== "confirmed" ? "waiting" : materials ? "done" : "current";
   const step4: StepState = !run || !materials ? "waiting" : ["final_pending", "final_ready"].includes(run.stage) ? "done" : "current";
@@ -369,7 +375,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
 
   // 로건 11-13 「제작 탭 = 편집 화면 하나」: one card says where the video is and holds its one next action; the editor screen sits above it
   // once the scene pictures are up, and the step cards (downloads, subtitles, voice check, scene notes, sound) fold under 「단계별로 보기」.
-  const stepNo = !run?.words ? 1 : run.review?.decision !== "confirmed" ? 2 : !materials ? 3 : ["final_pending", "final_ready"].includes(run.stage) ? 5 : 4;
+  const stepNo = !run?.words || refixing ? 1 : run.review?.decision !== "confirmed" ? 2 : !materials ? 3 : ["final_pending", "final_ready"].includes(run.stage) ? 5 : 4;
   const look = (n: number, label: string) => <div className="yt-actions"><button type="button" className="secondary-button compact" onClick={() => openStep(n)}>{label}</button></div>;
   const nowCard = !folded ? null : (() => {
     let head = "", body: ReactNode = null;
@@ -451,7 +457,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {recycled ? <small>롱폼 음성을 잘라 써요 · 음성 비용 0원</small> : <small><CostTag kind="paid" amount={voiceText ? voiceEstimate(run?.scriptChanged && run.voiceReuse ? run.voiceReuse.text : voiceText, myinVoice).krw : null} /> 같은 {short ? "대본" : "원고"}으로 다시 누르면 만든 음성을 이어 써요.</small> }
       </div> : null}
       {run ? <div className="yt-run">
-        <div className="yt-run-head"><span className="status-pill" data-status={run.status === "blocked" && !run.words ? "failed" : run.words && !run.voiceFixes?.length ? "approved" : "scheduled"}>{run.voiceFixes?.length && run.stage === "words_pending" ? "고친 곳 다시 만드는 중" : run.words ? "받아쓰기·자막 완료" : phase}</span>
+        <div className="yt-run-head"><span className="status-pill" data-status={run.status === "blocked" && !run.words ? "failed" : run.words && !run.voiceFixes?.length ? "approved" : "scheduled"}>{run.words && run.stage === "words_pending" ? phase : run.words ? "받아쓰기·자막 완료" : phase}</span>
           {run.voiceOnPc ? <small>음성 {run.paragraphs}문단 · 영상 만드는 컴퓨터가 문단마다 한 번에 만들어요</small> : <small>음성 {run.paragraphsReady}/{run.paragraphs}문단</small>}
           {run.style ? <small>채널 모양 {run.style.name} · v{run.style.version}</small> : null}
           {!run.words && run.stage === "words_pending" && run.status !== "blocked" ? <RunWait run={run} /> : null}</div>
