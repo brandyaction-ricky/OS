@@ -711,7 +711,14 @@ export function recycleVoice(job, voiceDir) {
 // B-roll 에세이형 (대표 2026-11-30, sample S4 + longer sentence pauses): the owner's own pitch, calm 「읊조리듯 독백하듯」 — a direction the
 // engine puts only in the Fish request (stage_voice VOICE_DIRECTION; words, checks and subtitles never see it), less expressive takes,
 // longer pauses between sentences (SENT_GAP_MIN counts the whole non-speech span) and paragraphs, no 1.1×.
-const BROLL_VOICE = { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6" };
+// Its own voice (대표 2026-11-30, sample 「공명맞춤」): a Fish model cloned from the owner's narration on the reference videos' mic. The id
+// sits only in the B-roll PC's worker.local.env (BROLL_FISH_VOICE_ID); VOICE_REF=1 keeps the second voice id out. The engine's EQ (it cuts
+// 8.5–11 kHz, that mic's brightness) is replaced by BROLL_VOICE_EQ from the same env — an ffmpeg -af chain matching the real recording's
+// low resonance and top (the owner's pick) — or off when it is not set. A PC without the id takes no B-roll voice, so a B-roll video never
+// comes out in the other voice.
+const brollFishVoice = process.env.BROLL_FISH_VOICE_ID?.trim() ?? "";
+const BROLL_VOICE = { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6",
+  ...(brollFishVoice ? { FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process.env.BROLL_VOICE_EQ?.trim() || "off" } : {}) };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
 // A B-roll voice folder says so (voice_style.txt), so a later 「이 문장 다시」 take, a CTA line or a voice fix speaks in the same calm style,
@@ -726,7 +733,7 @@ const ctaAtVoicePace = (speaker, work) => {
 
 export async function processMyinWords() {
   if (!myinPkg || (local && !localVoice())) return false;
-  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...pcField }) });
+  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollVoiceClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -992,6 +999,7 @@ async function webShortSheets(job, work, videoDir) {
 // the same for a run every time. Package paths are read from MYIN_PKG at run time, since its folder name changes at each engine switch.
 const brollRoot = local ? "" : process.env.BROLL_ROOT ?? "";
 const brollClaim = brollRoot ? { broll: true } : {};
+const brollVoiceClaim = brollRoot && brollFishVoice ? brollClaim : {};   // voicing a B-roll run needs its own voice too (BROLL_VOICE above)
 const brollDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "broll");
 function brollMusic(runId) {
   const files = (process.env.BROLL_MUSIC || "bgm_alt_dreamscape.mp3").split(",").map((f) => f.trim()).filter(Boolean)
