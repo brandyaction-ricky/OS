@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest, safeSecretMatch } from "@/lib/server/auth";
 import { rankBrollClips } from "@/lib/broll";
-import { addBrollClips, brollClipSchema, listBrollClips, setBrollExcluded, tagBrollClips, usableBrollRows } from "@/lib/server/broll-clips";
+import { addBrollClips, brollClipSchema, listBrollClips, retagBrollClips, setBrollExcluded, tagBrollClips, usableBrollRows } from "@/lib/server/broll-clips";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { canUseYoutubeAutomationPilot } from "@/lib/youtube-automation-gate";
 
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
   } catch (error) { return apiErrorResponse(error); }
 }
 
-/** The computer that keeps the videos (media worker secret): add clip rows with strips, or tag the next untagged ones. */
+/** The computer that keeps the videos (media worker secret): add clip rows with strips, tag the next untagged ones, or send every kept clip back to be tagged again. */
 export async function POST(request: Request) {
   try {
     gate();
@@ -48,8 +48,9 @@ export async function POST(request: Request) {
     const input = z.discriminatedUnion("action", [
       z.object({ action: z.literal("add"), clips: z.array(brollClipSchema).min(1).max(40) }).strict(),
       z.object({ action: z.literal("tag") }).strict(),
+      z.object({ action: z.literal("retag") }).strict(),
     ]).parse(await parseJson(request, 4_000_000));
-    return NextResponse.json(input.action === "add" ? await addBrollClips(input.clips) : await tagBrollClips(), noStore);
+    return NextResponse.json(input.action === "add" ? await addBrollClips(input.clips) : input.action === "retag" ? await retagBrollClips() : await tagBrollClips(), noStore);
   } catch (error) {
     if (error instanceof ZodError) return apiErrorResponse(new ApiError(400, "INVALID_BROLL_CLIPS", "클립 정보를 확인해 주세요."));
     return apiErrorResponse(error);

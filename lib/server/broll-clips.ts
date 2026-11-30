@@ -40,11 +40,11 @@ const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.lengt
 - action: 하는 일 한두 단어(예: 걷기, 운전, 앉아 있음, 키보드 치기, 풍경만)
 - time: 낮 · 저녁 · 밤 · 실내 중 하나
 - mood: 분위기 한 단어(예: 차분함, 쓸쓸함, 활기, 따뜻함, 긴장)
-- people: 사람이 어떻게 보이는지(없음 · 뒷모습 · 손·몸 일부 · 옆모습 · 얼굴 정면). 세 장면 중 한 번이라도 얼굴이 정면으로 알아볼 만큼 보이면 「얼굴 정면」.
+- people: 사람이 어떻게 보이는지(없음 · 뒷모습 · 손·몸 일부 · 옆모습 · 얼굴 정면). 세 장면 중 한 번이라도 얼굴이 정면으로 알아볼 만큼 보이면 「얼굴 정면」, 옆에서라도 얼굴(눈 · 코 · 입 · 볼)이 보이면 「옆모습」. 뒤통수 · 등 · 손만 보이면 「뒷모습」이나 「손·몸 일부」.
 - otherFaces: 알아볼 수 있는 다른 사람 얼굴이 보이면 true
 - sign: 상호 · 간판 글자가 읽히면 true
 - plate: 자동차 번호판이 읽히면 true
-- screen: 휴대폰 · 모니터의 글자(메시지, 이름, 개인 정보)가 읽히면 true
+- screen: 휴대폰 · 모니터 · 노트북 · 태블릿 화면에 내용(글자 · 표 · 그림 · 앱 화면)이 보이거나, 화이트보드 · 칠판 · 메모 · 노트 · 서류 · 메뉴판에 글씨나 그림이 써 있으면 true. 다 읽히지 않을 만큼 작거나 흐려도 내용이 보이면 true. 꺼진 화면 · 빈 종이는 false
 - shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true
 - graphic: 카메라로 찍은 실제 장면이 아니면 true(발표 슬라이드, 화면 녹화, 자막·글자만 있는 화면, 그래픽·애니메이션 등)`;
 
@@ -145,6 +145,14 @@ export async function listBrollClips(client: ReturnType<typeof createServiceSupa
   const { data: signed } = paths.length ? await service.storage.from(BUCKET).createSignedUrls(paths, 3600) : { data: [] };
   return { total: count ?? 0, page, size, clips: (data ?? []).map((r, i) => ({ id: r.id, file: r.file, start: Number(r.start_s), end: Number(r.end_s), portrait: r.height > r.width,
     scene: r.tag_text, excluded: r.excluded, reason: r.exclude_reason, tagged: Boolean(r.tagged_at), thumb: signed?.[i]?.signedUrl ?? null })) };
+}
+
+/** 다시 태그 (대표 2026-11-30: 옆모습 · 화면과 글씨도 뺌): every kept clip goes back to untagged, so the next 「tag」 rounds read it with today's
+ * prompt and rules. Clips already left out stay out; a person's 빼 둠 survives the new tags (saveTags). */
+export async function retagBrollClips() {
+  const { count, error } = await createServiceSupabase().from("os_broll_clips").update({ tagged_at: null }, { count: "exact" }).eq("excluded", false).not("tagged_at", "is", null);
+  if (error) throw new ApiError(500, "BROLL_UPDATE_FAILED", "클립을 다시 태그하도록 바꾸지 못했습니다.");
+  return { reset: count ?? 0 };
 }
 
 /** 빼 두기 / 다시 쓰기 from the warehouse screen (a person's call overrides the AI's). */

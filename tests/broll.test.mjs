@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { brollExcludeReason, brollTagText, rankBrollClips } from "../lib/broll.ts";
+import { BROLL_AMBIENCE, brollExcludeReason, brollTagText, rankBrollClips } from "../lib/broll.ts";
 
 const tags = (over = {}) => ({ summary: "밤 물가 난간을 따라 걷는 뒷모습", place: "물가", action: "걷기", time: "밤", mood: "차분함", people: "뒷모습",
   otherFaces: false, sign: false, plate: false, screen: false, shaky: false, ...over });
@@ -10,13 +10,13 @@ test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () =>
   assert.equal(brollExcludeReason(tags()), "");
   assert.equal(brollExcludeReason(tags({ people: "얼굴 정면" })), "얼굴 정면");
   assert.equal(brollExcludeReason(tags({ otherFaces: true, plate: true })), "다른 사람 얼굴 · 번호판");
-  assert.equal(brollExcludeReason(tags({ people: "옆모습" })), "", "a side view is fine (대표 2026-11-29)");
+  assert.equal(brollExcludeReason(tags({ people: "옆모습" })), "옆모습 얼굴", "a face from the side goes too, anywhere (대표 2026-11-30 「옆모습도 그냥 빼는게 나을 듯」)");
   assert.equal(brollExcludeReason(tags({ graphic: true })), "실사 아님(슬라이드 · 화면)", "slides and screen recordings are not B-roll (대표 2026-11-29)");
   assert.equal(brollExcludeReason(tags(), { w: 848, h: 464 }), "화질 낮음", "a short side under 720 is too blurry (대표 2026-11-29)");
   assert.equal(brollExcludeReason(tags(), { w: 720, h: 1280 }), "", "720p portrait is fine");
-  assert.equal(brollExcludeReason(tags({ place: "강연장", people: "옆모습" })), "강연장 사람 얼굴", "the audience of a talk stays out (대표 2026-11-29)");
   assert.equal(brollExcludeReason(tags({ place: "강연장", people: "뒷모습" })), "", "a talk seen from behind is fine");
-  assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 읽히는 화면 글자");
+  assert.equal(brollExcludeReason(tags({ people: "손·몸 일부" })), "", "hands are fine");
+  assert.equal(brollExcludeReason(tags({ sign: true, screen: true })), "간판 · 상호 · 화면 · 글씨 정보", "any screen, board or paper with something on it (대표 2026-11-30)");
   // shaky is a tag the search can read, not a reason to keep it off screen
   assert.equal(brollExcludeReason(tags({ shaky: true })), "");
   assert.equal(brollTagText(tags({ shaky: true })), "밤 물가 난간을 따라 걷는 뒷모습 · 물가 · 걷기 · 밤 · 차분함 · 뒷모습 · 흔들림");
@@ -205,4 +205,41 @@ test("B-roll voice is its own Fish model (owner 2026-11-30, C1): id only from th
   assert.match(worker, /const brollFishVoice = process\.env\.BROLL_FISH_VOICE_ID\?\.trim\(\) \?\? "";/);
   assert.match(worker, /\.\.\.\(brollFishVoice \? \{ FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process\.env\.BROLL_VOICE_EQ\?\.trim\(\) \|\| "off" \} : \{\}\) \};/);
   assert.match(worker, /const brollVoiceClaim = brollRoot && brollFishVoice \? brollClaim : \{\};/);
+});
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("B-roll 11-30 feedback: side faces and any screen or writing stay out; kept clips can be tagged again under the new rules", () => {
+  const prompt = read("lib/server/broll-clips.ts");
+  assert.match(prompt, /옆에서라도 얼굴\(눈 · 코 · 입 · 볼\)이 보이면 「옆모습」/);
+  assert.match(prompt, /화이트보드 · 칠판 · 메모 · 노트 · 서류 · 메뉴판에 글씨나 그림이 써 있으면 true\. 다 읽히지 않을 만큼 작거나 흐려도 내용이 보이면 true/);
+  // retag: only kept, tagged clips go back to untagged (a clip left out stays out; a person's 빼 둠 survives the new tags)
+  assert.match(prompt, /update\(\{ tagged_at: null \}, \{ count: "exact" \}\)\.eq\("excluded", false\)\.not\("tagged_at", "is", null\)/);
+  assert.match(read("app/api/v1/content/youtube-automation/broll/route.ts"), /input\.action === "retag" \? await retagBrollClips\(\)/);
+  const imp = read("tools/broll/import.py");
+  assert.match(imp, /if sys\.argv\[1\] == "--retag":/);
+  assert.match(imp, /post\(\{'action': 'retag'\}\)\['reset'\]\}개"\); return tag_all\(\)/);
+  assert.match(read("lib/server/broll-storyboard-job.ts"), /얼굴이 보이는\(옆모습 포함\) 클립, 화면 · 화이트보드 · 메모에 내용이 보이는 클립/);
+});
+
+test("B-roll place sound and pen stroke (대표 2026-11-30): a scene may carry a listed place sound; the renderer levels each sound and puts a pen stroke under each handwritten line", async () => {
+  const { checkBroll } = await import("../lib/broll-storyboard.ts");
+  const words = [[0, 0.4, "밤늦게"], [0.4, 0.9, "집"], [0.9, 1.3, "앞에"], [3, 3.4, "차를"], [3.4, 3.9, "대고"], [6, 6.4, "한참"], [6.4, 7, "앉아"]];
+  const clips = new Map([["aaaaaaaaaaaa-001", { file: "a.mp4", start: 0, end: 10, place: "차 안", excluded: false, reason: "" }]]);
+  const board = (sound) => ({ scenes: [{ at: "밤늦게 집", black: "", sound: "amb_rain_window_1.mp3" }, { at: "차를 대고", clip: "aaaaaaaaaaaa-001", in: 0, ...(sound ? { sound } : {}) }] });
+  const ok = checkBroll(board("amb_rain_window_1.mp3"), { words, durationSeconds: 7, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.equal(ok.story.scenes[0].sound, "amb_rain_window_1.mp3");
+  assert.equal(ok.story.scenes[1].sound, "amb_rain_window_1.mp3");
+  assert.equal(checkBroll(board(), { words, durationSeconds: 7, clips }).story.scenes[1].sound, undefined, "no sound, no field");
+  assert.match(checkBroll(board("rain.mp3"), { words, durationSeconds: 7, clips }).issues.join(" "), /\[장면 2\] 목록에 없는 장소 소리: rain\.mp3/);
+  assert.ok(BROLL_AMBIENCE.every((s) => /^amb_[a-z_]+_\d\.mp3$/.test(s.file) && s.place));
+  const render = read("tools/broll/render.py"), theme = JSON.parse(read("tools/broll/theme.json"));
+  assert.match(render, /base, amb, pen = Path\(a\.music_dir\)\.parent, theme\["ambience"\], theme\["pen"\]/, "sounds sit next to the music in the engine package (assets/amb, assets/sfx)");
+  assert.match(render, /if runs and runs\[-1\]\[2\] == f: runs\[-1\]\[1\] = sc\["to"\]/, "a run of the same sound is one bed");
+  assert.match(render, /min\(30\.0, amb\["lufs"\] - level\)/, "each place sound is brought to one loudness (the package's run from −17 to −62 LUFS)");
+  assert.match(render, /\(under if ducked else over\)\.append/, "place sounds duck with the music; the pen stroke does not");
+  assert.equal(theme.ambience.lufs, -38);
+  assert.equal(theme.pen.file, "sfx_pen_write_loop_1.mp3");
+  assert.match(read("lib/server/broll-storyboard-job.ts"), /손글씨 문장이 뜰 때는 펜으로 쓰는 소리가 저절로 납니다/);
 });

@@ -5,13 +5,14 @@
 // canon's; the numbers here are only the ones the renderer needs.
 import { myinCueFinder, myinNorm } from "./myin-storyboard.ts";
 import { subtitleLines } from "./myin-subtitles.ts";
-import { BROLL_TRACKS } from "./broll.ts";
+import { BROLL_AMBIENCE_FILES, BROLL_TRACKS } from "./broll.ts";
 
 type Words = [number, number, string][];
 export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string; tagged?: boolean }
 export interface BrollStory {
   renderer: "broll"; duration: number;
-  scenes: ({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string } | { from: number; to: number; at: string; black: string })[];
+  /** sound: the place sound under that scene (BROLL_AMBIENCE, 대표 2026-11-30); the renderer plays a run of the same sound as one bed. */
+  scenes: (({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string } | { from: number; to: number; at: string; black: string }) & { sound?: string })[];
   hand: { from: number; to: number; at: string; text: string }[];
   music: { from: number; at: string; track: string; start: number }[];
   subtitles: [number, number, string][];
@@ -51,7 +52,9 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
   const starts = scenes.map((sc, n) => { const s = second(String(sc.at ?? ""), pos, 2500, `[장면 ${n + 1}]`); if (s) pos = s.char + 1; return s; });
   const seen = new Map<string, number>();
   const out: BrollStory["scenes"] = scenes.map((sc, n) => {
-    const where = `[장면 ${n + 1}]`, at = String(sc.at ?? "");
+    const where = `[장면 ${n + 1}]`, at = String(sc.at ?? ""), sound = typeof sc.sound === "string" && sc.sound ? sc.sound : "";
+    if (sound && !BROLL_AMBIENCE_FILES.includes(sound)) issues.push(`${where} 목록에 없는 장소 소리: ${sound}`);
+    const withSound = <T extends object>(scene: T) => sound ? { ...scene, sound } : scene;
     const from = n === 0 ? 0 : starts[n]?.at ?? 0, to = starts.slice(n + 1).find(Boolean)?.at ?? input.durationSeconds;
     if (starts[n] && n < scenes.length - 1 && to - from < BROLL_SCENE.min) issues.push(`${where} ${round(to - from)}초뿐이에요 — 앞뒤 장면과 합치거나 시작 문구를 바꿔요.`);
     if (starts[n] && to - from > BROLL_SCENE.max) issues.push(`${where} ${round(to - from)}초 동안 한 클립이 머물러요 — 두 장면으로 나눠요.`);
@@ -59,7 +62,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
       const text = sc.black.trim();
       // black: "" is a black screen with only the bottom subtitle (the reference videos' pause between clips, 대표 2026-11-29).
       if (text.length > BROLL_CARD_MAX) issues.push(`${where} 검은 화면 문장은 ${BROLL_CARD_MAX}자까지예요(자막만 둘 때는 "").`);
-      return { from: round(from), to: round(to), at, black: text };
+      return withSound({ from: round(from), to: round(to), at, black: text });
     }
     const id = String(sc.clip ?? ""), clip = input.clips.get(id), offset = Math.max(0, Number(sc.in ?? 0) || 0);
     if (!clip) { issues.push(`${where} 창고에 없는 클립: ${id || "(비어 있음)"} — broll_search로 찾은 id를 써요.`); return { from: round(from), to: round(to), at, id, clip: "", in: 0, place: "" }; }
@@ -74,7 +77,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
       seen.set(nextId, n + 1); length += next.end - next.start; last = next; piece = nextId;
     }
     if (length < to - from - 0.05) issues.push(`${where} ${id}는 이어지는 조각까지 ${round(length)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
-    return { from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place };
+    return withSound({ from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place });
   });
   for (let n = 2; n < out.length; n++) {
     const p = [out[n - 2], out[n - 1], out[n]].map((s) => "place" in s ? s.place : "");
