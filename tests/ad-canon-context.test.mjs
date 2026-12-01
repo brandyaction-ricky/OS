@@ -19,9 +19,9 @@ function moduleAt(file, modules) {
 }
 test("ad generation resolves only actor-readable canon and rejects stale or edited facts",async()=>{
   let rows=[product], seen;
-  const api=moduleAt("../lib/server/ad-canon-context.ts",{"@/lib/http":{ApiError},"@/lib/image-creative/products":{imageBriefMatchesProduct},"./image-ad-products":{readImageAdProducts:async actor=>{seen=actor;return rows;}}});
+  const api=moduleAt("../lib/server/ad-canon-context.ts",{"@/lib/http":{ApiError},"@/lib/youtube-process/canon-trace":{PRODUCT_CANON_SECTIONS:["0. 한눈에 보기","1. 상품 사실"]},"@/lib/image-creative/products":{imageBriefMatchesProduct},"./image-ad-products":{readImageAdProducts:async actor=>{seen=actor;return rows;}}});
   const actor={ownerId:"fictional-owner"};
-  assert.equal(JSON.stringify(await api.adCanonContext(actor,project)),JSON.stringify([source]));assert.equal(seen,actor);
+  assert.equal(JSON.stringify(await api.adCanonContext(actor,project)),JSON.stringify([{...source,sections:["0. 한눈에 보기","1. 상품 사실"]}]));assert.equal(seen,actor);
   for(const changed of [[],[{...product,source:{...source,version:4}}],[{...product,offer:"변경된 제공 내용"}],[{...product,needsData:"원문 확인 필요"}]]) {
     rows=changed;await assert.rejects(api.adCanonContext(actor,project),error=>error.code==="IMAGE_PRODUCT_CHANGED");
   }
@@ -39,6 +39,8 @@ test("canon topic requests carry actual product facts, skip external evidence cl
   const card=await api.shortFormulaCard(db,state,45,undefined,true,[source]);
   assert(card.includes(product.offer));assert(card.includes(source.id));assert(card.includes("외부 레퍼런스 없이 정본에서 만든 초안"));
   assert(!card.includes("두 이미지를 반드시 내려받아"));assert(card.includes("picked는 []"));
+  const sectioned=await api.shortFormulaCard(db,state,45,undefined,true,[{...source,sections:["0. 한눈에 보기","1. 상품 사실"]}]);
+  assert(sectioned.includes("「0. 한눈에 보기」 · 「1. 상품 사실」 절만 읽습니다"),"a staff AI reads the same sections GPT is given");
   const changed={...state,project:{...project,yp:{...project.yp,adSetup:{...project.yp.adSetup,offer:"바뀐 제공 내용"}}}};
   assert.notEqual(api.shortFormulaInputKey(state),api.shortFormulaInputKey(changed));
 });
