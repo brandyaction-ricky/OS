@@ -2211,9 +2211,10 @@ export async function saveMyinSound(actor: RequestActor, runId: string, plan: My
   return presentMyinRun(await save(service, record, "done", "prep_ready", saved));
 }
 
-// A 숏폼 has no handouts (한장정리 · 덱): it has no summary scene.
+// A 숏폼 has no handouts (한장정리 · 덱): it has no summary scene. Neither does a video drawn by the web or B-roll renderer (only Logan's
+// engine makes them): asked for them, the render PC finished the video and then failed on the missing 한장정리.png, and drew it all again.
 const finalFiles = (record: OsRecord, run: MyinRun, lease: string) => ({ video: outPath(record, run, `final_myin-${tag(lease)}.mp4`), srt: outPath(record, run, `subs_youtube-${tag(lease)}.srt`),
-  ...(run.layout ? {} : { summary: outPath(record, run, `summary-${tag(lease)}.png`), deck: outPath(record, run, `deck-${tag(lease)}.pdf`) }),
+  ...(run.layout || run.renderer ? {} : { summary: outPath(record, run, `summary-${tag(lease)}.png`), deck: outPath(record, run, `deck-${tag(lease)}.pdf`) }),
   ...(run.renderer === "web" && run.feedSizes ? { sizes: { "1:1": outPath(record, run, `final_1x1-${tag(lease)}.mp4`), "4:5": outPath(record, run, `final_4x5-${tag(lease)}.mp4`) } } : {}) });
 
 /** Render PC: where the finished video, the handouts, the YouTube subtitles and the check report go. */

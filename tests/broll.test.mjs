@@ -254,3 +254,7 @@ test("B-roll pen stroke marks only the numbered part cards (대표 2026-12-01), 
   assert.match(render, /cards = \[\(sc\["from"\], sc\["black"\]\) for sc in story\["scenes"\] if isinstance\(sc\.get\("black"\), str\) and re\.match\(r"\^\\s\*\\d\+\\\.", sc\["black"\]\)\]/);
   assert.doesNotMatch(render, /for h in story\["hand"\]:\n\s+beds\.append/);
 });
+
+test("B-roll final asks for no handouts (11-30 1편): only Logan's engine draws 한장정리 · 덱, so the render PC is never sent their upload addresses", () => {
+  assert.match(read("lib/server/myin-run.ts"), /const finalFiles = [^\n]+\n  \.\.\.\(run\.layout \|\| run\.renderer \? \{\} : \{ summary:/);
+});
