@@ -300,7 +300,7 @@ test("풀링형: no subscribe line at all; 키풀링형 still needs exactly one"
   assert.match(read("lib/server/myin-storyboard-job.ts"), /\$\{input\.pulling \? `- 이 영상은 풀링형[^`]*cta는 빈 목록 \[\]으로 둡니다/);
   const jobs = read("lib/server/youtube-ai-jobs.ts");
   assert.match(jobs, /pulling: await pullingProject\(myin\.run\.sourceId\)/, "the card asks with the project's 기획안 형식");
-  assert.match(jobs, /checkMyinStoryboardResult\(input\.result, myin\.words, catalogTypes, myin\.speech, pulling\)/, "and the check uses the same");
+  assert.match(jobs, /checkMyinStoryboardResult\(input\.result, myin\.words, catalogTypes, myin\.speech, pulling, await frontBack\(myin\.run\.sourceId\)\)/, "and the check uses the same");
 });
 
 test("풀링형 관점형 (정본 v0.9): no reel and no 잠깐 멈춤 (hold 3 s or more); a short diagram hold stays; 강의형 keeps its reel", async () => {

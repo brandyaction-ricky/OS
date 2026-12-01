@@ -59,6 +59,10 @@ async function readLab(service: Service, projectId: string) {
   const row = data?.[0] as { id: string; version: number; metadata: { yp?: Partial<ThumbLab> } } | undefined;
   return { id: row?.id ?? null, version: row?.version ?? 0, lab: { candidates: row?.metadata.yp?.candidates ?? [], feed: row?.metadata.yp?.feed ?? [] } as ThumbLab };
 }
+/** A candidate's text-free picture (its path in the media bucket), or null. */
+export async function thumbCandidatePicture(service: Service, projectId: string, candidateId: string) {
+  return (await readLab(service, projectId)).lab.candidates.find((candidate) => candidate.id === candidateId)?.path ?? null;
+}
 /** One writer at a time per project: a version mismatch reads again (the AI hands in candidates one after another). */
 async function changeLab(service: Service, project: { id: string; team?: string | null; ownerId: string }, change: (lab: ThumbLab) => ThumbLab) {
   for (let attempt = 0; attempt < 4; attempt++) {
