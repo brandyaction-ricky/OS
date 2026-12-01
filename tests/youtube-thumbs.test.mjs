@@ -285,4 +285,8 @@ test("콜라주형 다듬기 (썸네일 요청 2026-12-01): the two lines move a
   assert.match(editor, /재생시간 배지는 미리보기에만 얹고 PNG에는 없어요/);
   assert.match(editor, /else if \(target === "block"\)[\s\S]*?else if \(target === "kicker"\)/);
   assert.match(editor, /끝 부호 「\{thumbEndMark/);
+  // The previews are grid items holding a 1280 px frame: without min-width 0 they drew at full size (production check 2026-12-01).
+  const css = read("components/youtube-process.css");
+  assert.match(css, /\.yp-te-stage\{cursor:grab;touch-action:none;user-select:none;min-width:0\}/);
+  assert.match(css, /\.yp-te-feedpic\{position:relative;min-width:0\}/);
 });
