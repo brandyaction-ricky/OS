@@ -23,22 +23,27 @@ export const PREFACE = `아래 작업 카드는 직원 AI에게 주는 것과 �
 - 승인 · 업로드 · 게시는 하지 않습니다.`;
 type Owner = { id: string; name: string; team: string };
 
-/** The job owner's "AI" played by the OS: the service client, never a staff member's key. */
+/** The job owner's "AI" played by the OS: the service client, never a staff member's key.
+ * It reads the shared documents a staff AI key reads (an ad's product canon is checked through them) and writes none. */
 const gptActor = (owner: Owner) => ({ type: "agent", id: owner.id, ownerId: owner.id, name: owner.name, team: owner.team, user: null, role: "member", brand: null,
-  allowedStatuses: [], scopes: [], organizationId: null, mustChangePassword: false, supabase: createServiceSupabase() }) as unknown as RequestActor;
+  allowedStatuses: ["team", "review", "reviewed", "canonical"], writableStatuses: [], scopes: [], organizationId: null, mustChangePassword: false, supabase: createServiceSupabase() }) as unknown as RequestActor;
 
-/** The documents a card tells its AI to open, pasted in (each up to 40,000 letters, 160,000 in all). */
+// ponytail: letters, not tokens; Korean runs about a letter per token, so this stays under GPT's 272K long-prompt price step.
+const COMPLETE_CANON_LETTERS = 272_000;
+/** The documents a card tells its AI to open, pasted in (each up to 40,000 letters, 160,000 in all).
+ * A card that must read its canon whole gets every letter, up to 272,000 in all (an ad reads its product canon whole), or stops. */
 export async function cardDocs(instructions: string, expected?: CanonTrace[], requireComplete = false) {
   const ids = expected?.map(ref => ref.id) ?? [...new Set([...instructions.matchAll(/doc_id: ([0-9a-f-]{36})/gi)].map((match) => match[1]))];
   if (!ids.length) return "";
   const { data } = await createServiceSupabase().from("os_documents").select("id,title,current_version,content_md").in("id", ids).neq("status", "archived");
   if (expected?.some(ref => !data?.some(doc => String(doc.id) === ref.id && Number(doc.current_version) === ref.version)))
     throw new ApiError(409, "CANON_VERSION_CHANGED", "작업을 시작한 뒤 정본이 바뀌었어요. 최신 정본으로 다시 요청해 주세요.");
-  if (requireComplete && ((data ?? []).some(doc => String(doc.content_md ?? "").length > 40_000) || (data ?? []).reduce((sum, doc) => sum + String(doc.content_md ?? "").length, 0) > 160_000))
+  const perDoc = requireComplete ? COMPLETE_CANON_LETTERS : 40_000;
+  if (requireComplete && (data ?? []).reduce((sum, doc) => sum + String(doc.content_md ?? "").length, 0) > COMPLETE_CANON_LETTERS)
     throw new ApiError(409, "CANON_TOO_LONG", "정본 전체가 AI 입력 한도를 넘었어요. 일부만 읽고 만들지 않도록 중단했습니다. 문서 구성을 확인해 주세요.");
-  let left = 160_000;
+  let left = requireComplete ? COMPLETE_CANON_LETTERS : 160_000;
   return (data ?? []).map((doc) => {
-    const text = String(doc.content_md ?? "").slice(0, Math.max(0, Math.min(40_000, left)));
+    const text = String(doc.content_md ?? "").slice(0, Math.max(0, Math.min(perDoc, left)));
     left -= text.length;
     return `=== [${doc.title}] (doc_id: ${doc.id}) ===\n${text}`;
   }).join("\n\n");
