@@ -182,7 +182,7 @@ test("콜라주형 틀 (썸네일 정본 2026-11-28): collage, noise, fade, silh
   const thumbs = read("lib/server/youtube-thumbs.ts");
   assert.match(thumbs, /if \(frame === "collage"\) return collageThumbsCard\(/);
   assert.match(thumbs, /if \(actor\.role !== "admin"\) throw new ApiError\(403, "THUMB_REF_ADMIN"/);
-  assert.match(read("next.config.ts"), /"\.\/lib\/cardnews\/fonts\/Pretendard-300\.woff", "\.\/public\/thumb-collage\/\*\.png"/);
+  assert.match(read("next.config.ts"), /"\.\/lib\/cardnews\/fonts\/Pretendard-\*\.woff", "\.\/public\/thumb-collage\/\*\.png"/);
   // The PNG is drawn by next/og from the same component the screen shows (noise tile, mask, stroke and all).
   const require = createRequire(import.meta.url);
   const { ImageResponse } = require("next/og");
@@ -235,4 +235,54 @@ test("콜라주형 작은 서브 카피 (대표 2026-11-29, A_2처럼): a third 
   assert.match(picker, /const tags = frame === "collage" && style \? collageLabelExtras\(current\?\.labels, style\) : \[\];/);
   assert.match(picker, /\.\.\.\(look\.extras \? \{ extras: look\.extras \} : \{\}\)/, "the pick keeps the tags");
   assert.match(read("lib/server/youtube-process-stages.ts"), /flip: z\.boolean\(\)\.optional\(\), extras: thumbEditSchema\.shape\.extras \}\)\.strict\(\)\.optional\(\)/);
+});
+
+test("콜라주형 다듬기 (썸네일 요청 2026-12-01): the two lines move and scale together, the 한마디 sits apart, each line is tuned, the PNG matches", async () => {
+  const copy = { text: "다 괜찮아 보이는데..\n직무 고민하느라\n공고만 보는 사람?", accent: "공고만" };
+  // D안's 재현값: lines from 51 px left and 74 px up, thin 106 px, heavy 163 px at 90 % width, the 한마디 SemiBold 53 px beside the head.
+  const edit = { frame: "collage", block: { x: 8, y: -34, scale: 1 }, kickerAt: { x: 735, y: 105 },
+    tune: { sub: { size: 106 }, main: { size: 163, width: 0.9, endGap: 6 }, kicker: { size: 53, weight: 600 } } };
+  const clean = cleanThumbEdit(edit, style);
+  assert.deepEqual(clean, edit, "in range: kept as is");
+  const layout = thumbLayout(copy, style, clean);
+  assert.equal(layout.collage.left, 51);
+  assert.deepEqual(layout.collage.kicker, { text: "다 괜찮아 보이는데..", size: 53, top: 105, left: 735 });
+  assert.equal(720 - layout.collage.main.top - Math.round(163 * THUMB_COLLAGE.lineHeight), 74, "the heavy line ends 74 px above the bottom");
+  assert.equal(layout.collage.sub.size, 106);
+  assert.ok(layout.checks.every((c) => c.ok), JSON.stringify(layout.checks));
+  // Moved off the frame: one clear line, and the save button stays off (it needs every check).
+  const off = thumbLayout(copy, style, { ...clean, kickerAt: { x: 1200, y: 105 } }).checks.find((c) => c.id === "inside");
+  assert.match(off?.text ?? "", /노랑 한마디이 화면 밖으로 나가요/);
+  // Out of range values come back inside; a weight the PNG has no font for and empty settings are left out.
+  assert.deepEqual(cleanThumbEdit({ frame: "collage", block: { x: 9999, y: 0.4, scale: 3 }, tune: { main: { size: 500, weight: 700, tracking: -1, width: 2, endGap: 0 }, sub: {} } }, style),
+    { frame: "collage", block: { x: 1280, y: 0, scale: 1.5 }, tune: { main: { size: 240, tracking: -0.12, width: 1.1 } } });
+  assert.deepEqual(cleanThumbEdit({ block: { x: 5, y: 5, scale: 1 }, tune: { main: { size: 150 } } }, style), {}, "기본형 · 인물형 keep none of it");
+  assert.ok(thumbSavedEditSchema.safeParse({ ...edit, copy }).success);
+  assert.ok(!thumbSavedEditSchema.safeParse({ ...edit, copy, tune: { main: { weight: 700 } } }).success);
+  assert.deepEqual(thumbStyle.thumbEndMark("공고만 보는 사람?"), ["공고만 보는 사람", "?"]);
+  assert.deepEqual(thumbStyle.thumbEndMark("다 괜찮아 보이는데.."), ["다 괜찮아 보이는데", ".."]);
+  // The PNG: next/og draws the same frame with all five weights 다듬기 offers.
+  assert.match(read("lib/server/youtube-thumbs.ts"), /\(\[900, 300, 400, 500, 600\] as const\)\.map\(async \(weight\) =>/);
+  const require = createRequire(import.meta.url);
+  const { ImageResponse } = require("next/og");
+  const view = { exports: {} };
+  const frameSource = await readFile(new URL("../lib/youtube-process/thumb-frame.tsx", import.meta.url), "utf8");
+  runInNewContext(ts.transpileModule(frameSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, {
+    module: view, exports: view.exports, require: (name) => name === "./thumb-style.ts" ? thumbStyle : require(name),
+  });
+  const file = async (path) => readFile(new URL(`../${path}`, import.meta.url));
+  const data = async (path) => `data:image/png;base64,${(await file(path)).toString("base64")}`;
+  const fonts = await Promise.all([900, 300, 400, 500, 600].map(async (weight) => ({ name: "Pretendard", weight, style: "normal",
+    data: await file(`lib/cardnews/fonts/Pretendard-${weight}.${weight === 900 ? "otf" : "woff"}`) })));
+  const assets = { noise: await data("public/thumb-collage/noise.png"), silhouette: await data("public/thumb-collage/silhouette.png") };
+  const png = Buffer.from(await new ImageResponse(createElement(view.exports.ThumbFrame, { style, image: assets.silhouette, copy, edit, collageAssets: assets }),
+    { width: 1280, height: 720, fonts }).arrayBuffer());
+  assert.deepEqual([png.toString("ascii", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", 1280, 720]);
+  if (process.env.THUMB_PNG_OUT) await import("node:fs/promises").then((fs) => fs.writeFile(process.env.THUMB_PNG_OUT, png));
+  // 다듬기: drag targets for the two lines and the 한마디, the per-line controls, and the two feed widths with the duration badge.
+  const editor = read("components/youtube-thumb-editor.tsx");
+  assert.match(editor, /const FEED_WIDTHS = \[168, 276\] as const;/);
+  assert.match(editor, /재생시간 배지는 미리보기에만 얹고 PNG에는 없어요/);
+  assert.match(editor, /else if \(target === "block"\)[\s\S]*?else if \(target === "kicker"\)/);
+  assert.match(editor, /끝 부호 「\{thumbEndMark/);
 });
