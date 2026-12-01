@@ -1,5 +1,6 @@
 import { validWarehouseBrand, sameImageBrief, type ImageBrief } from "./model.ts";
 import { markdownBlocks, markdownSections, type MarkdownSection } from "../markdown-sections.ts";
+import { productFactRows } from "../youtube-process/product-facts.ts";
 
 export interface ImageAdProductSource { id: string; title: string; version: number }
 export interface ImageAdProduct {
@@ -40,7 +41,8 @@ export function briefForImageProduct(brief:ImageBrief, row:ImageAdProduct):Image
 const channelTitle = "마이인 유입용 직원 자동화 채널 — 운영 정본";
 const audienceTitle = "BRANDYACTION 핵심 컨텍스트";
 const listTitle = "이미지 광고 상품 목록";
-export const IMAGE_PRODUCT_CANON_TITLES = [channelTitle, audienceTitle, listTitle];
+export const PRODUCT_FACTS_TITLE = "상품 사실 정본";
+export const IMAGE_PRODUCT_CANON_TITLES = [channelTitle, audienceTitle, listTitle, PRODUCT_FACTS_TITLE];
 // Explicitly approved operating titles may be team-shared. This is not a blanket promotion of team documents to canon.
 export const IMAGE_PRODUCT_OPERATING_SOURCES = {
   core: {title:"마이인 맞춤형 핵심 보고서 — 현재 운영 기준 (상품·맞춤 장·동선·환불)"},
@@ -52,7 +54,7 @@ export const IMAGE_PRODUCT_OPERATING_TITLES = Object.values(IMAGE_PRODUCT_OPERAT
 /** Missing source content remains visible as a choice, never as a usable offer or a successful canon read. */
 export function withImageProductChoices(products:ImageAdProduct[]):ImageAdProduct[] {
   const choices = [
-    {id:"myin-free",product:"무료 진단",source:{title:channelTitle}},
+    {id:"myin-free",product:"무료 진단",source:{title:PRODUCT_FACTS_TITLE}},
     {id:"myin-core",product:"맞춤형 핵심 보고서",source:IMAGE_PRODUCT_OPERATING_SOURCES.core},
     {id:"myin-precision",product:"맞춤형 정밀 보고서",source:IMAGE_PRODUCT_OPERATING_SOURCES.precision},
     {id:"myin-strength",product:"강점 공략집",source:IMAGE_PRODUCT_OPERATING_SOURCES.strength},
@@ -98,7 +100,7 @@ export function imageAdProductsFromCanon(documents: ImageProductDocument[]): Ima
     }
   }
 
-  const channel = canon(channelTitle), target = canon(audienceTitle);
+  const target = canon(audienceTitle);
   if (!target) return products;
   const targetRoot = unique(sections(markdownSections(target.content_md)).filter(s=>s.title.startsWith("마이인 핵심 타겟·포지셔닝·메시지")));
   const audience = targetRoot && value(table(targetRoot,/^타겟 우선순위$/,"구분"),"구분","주력 타겟","대상");
@@ -130,28 +132,13 @@ export function imageAdProductsFromCanon(documents: ImageProductDocument[]): Ima
     if (name && pages && parts.length && name.length <= 2000 && offer.length <= 2000)
       products.push({id:"myin-strength",product:name,brand:"마이인",audience,offer,objective:name+" 확인",source:source(guide),audienceSource:source(target)});
   }
-  if (!channel) return products;
-  const root = markdownSections(channel.content_md);
-  const catalogSection = unique(sections(root).filter(s=>/^12\. myinlab 개발 상품 기준과 출시 준비/.test(s.title)));
-  const catalog = catalogSection ? table(catalogSection,/^확인 범위와 적용$/,"구성") : [];
-  const evidence = table(root,/^(?:\d+(?:\.\d+)*\.?\s+)?상품과 구매 설득의 실제 근거$/,"항목");
-  const contract = table(root,/^(?:\d+(?:\.\d+)*\.?\s+)?무료·정밀 두 경로의 역할$/,"계약");
-  const goals = table(root,/^(?:\d+(?:\.\d+)*\.?\s+)?화면별 설계와 구매 연결$/,"화면");
-  for (const entry of [
-    {id:"myin-free", product:"무료 진단", column:"F: 무료 경험 경로", page:"무료 소개"},
-  ]) {
-    if (products.some(product=>product.id===entry.id)) continue;
-    const adminOffer = value(catalog,"구성",entry.product,"제공 내용·확인 범위");
-    if (!adminOffer) continue;
-    const sample = value(evidence,"항목","무료 결과","실제 확인");
-    if (entry.id === "myin-free" && !sample) continue;
-    const offer = entry.id === "myin-free" ? "공개 결과 견본 기준 · " + sample : adminOffer;
-    if (offer.length > 2000 || products.some(p=>p.brand==="마이인" && p.product===entry.product)) continue;
-    const objective = value(goals,"화면",entry.page,"주 행동");
-    if (objective && objective.length > 2000) continue;
-    const funnel = contract.some(row=>row["계약"]==="기본 동선" && row[entry.column]) ? entry.column.slice(3) : undefined;
-    products.push({id:entry.id, brand:"마이인", product:entry.product, audience, offer, objective, funnel,
-      source:source(channel), audienceSource:source(target)});
+  // 무료 진단: its row of the 상품 사실 정본 (what it shows, questions, time). The channel canon's 10-01 notes are history, not an offer.
+  const facts = canon(PRODUCT_FACTS_TITLE);
+  const free = facts && productFactRows(facts.content_md).find(row=>row["상품명"]==="무료 진단");
+  if (free && !products.some(product=>product.id==="myin-free" || (product.brand==="마이인" && product.product==="무료 진단"))) {
+    const offer = [free["무료·유료 범위"], free["문항 수"], free["소요 시간"]].join(" · ");
+    if (offer.length <= 2000) products.push({id:"myin-free", brand:"마이인", product:"무료 진단", audience, offer, objective:"무료 진단 시작", funnel:"무료 경험 경로",
+      source:source(facts), audienceSource:source(target)});
   }
   return products.sort((a,b)=>["myin-free","myin-core","myin-precision","myin-strength"].indexOf(a.id)-["myin-free","myin-core","myin-precision","myin-strength"].indexOf(b.id));
 }
