@@ -246,5 +246,11 @@ test("B-roll place sound and pen stroke (대표 2026-11-30): a scene may carry a
   assert.equal(theme.ambience.lufs, -38);
   assert.equal(theme.pen.file, "pencil_short.mp3", "the owner's pick of five pencil takes (11-30); the package's pen loop was 6 dB over its own hiss");
   assert.match(render, /Path\(a\.clips\) \/ "_sounds" \/ pen\["file"\], base \/ "sfx" \/ pen\["file"\]/, "the B-roll PC's warehouse folder first, then the package");
-  assert.match(read("lib/server/broll-storyboard-job.ts"), /손글씨 문장이 뜰 때는 펜으로 쓰는 소리가 저절로 납니다/);
+  assert.match(read("lib/server/broll-storyboard-job.ts"), /번호 카드\(「1\. …」 「2\. …」\)가 뜰 때 연필로 쓰는 소리가 저절로 납니다/);
+});
+
+test("B-roll pen stroke marks only the numbered part cards (대표 2026-12-01), not each handwritten line", () => {
+  const render = read("tools/broll/render.py");
+  assert.match(render, /cards = \[\(sc\["from"\], sc\["black"\]\) for sc in story\["scenes"\] if isinstance\(sc\.get\("black"\), str\) and re\.match\(r"\^\\s\*\\d\+\\\.", sc\["black"\]\)\]/);
+  assert.doesNotMatch(render, /for h in story\["hand"\]:\n\s+beds\.append/);
 });
