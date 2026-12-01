@@ -1768,7 +1768,7 @@ export async function completeMyinPrep(input: { runId: string; lease: string }, 
   // as its 수정 요청 (the next staff-AI pass gets the list); ④ still stops for a person, who sees the same list.
   // 덱 배치 v2 (2026-11-10): the render PC also times each cut against the voice with the engine's scene times (늦게 바뀜 · 빈 화면 · N초 미만 장면).
   // 2026-11-17: a hold the engine could not put at a sentence end (멈춤이 문장 중간) too.
-  const gate = draft ? bundle.misses.filter((line) => /못 찾음|빈 화면|그리기 오류|늦게 바뀜|초 미만 장면|문장 중간/.test(line)) : [];
+  const gate = draft ? bundle.misses.filter((line) => /못 찾음|빈 화면|그리기 오류|늦게 바뀜|초 미만 장면|문장 중간|글자 겹침/.test(line)) : [];
   // 로건 11-13: the same problem sent back again and again stops nothing — past MYIN_GATE_ROUNDS it goes on, marked for a person.
   const rounds = gate.length ? (run.gateRounds ?? 0) + 1 : 0;
   const goOn = gate.length > 0 && rounds > MYIN_GATE_ROUNDS;

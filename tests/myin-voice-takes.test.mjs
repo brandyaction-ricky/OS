@@ -53,7 +53,7 @@ test("take and pause fixes skip the paid plan, go back where the video was, and 
 });
 
 test("a hold off a sentence end stops the preview (렌더 전 관문), and a scene pushed to a sentence end is not counted late", () => {
-  assert.match(read("lib/server/myin-run.ts"), /\/못 찾음\|빈 화면\|그리기 오류\|늦게 바뀜\|초 미만 장면\|문장 중간\/\.test\(line\)/);
+  assert.match(read("lib/server/myin-run.ts"), /\/못 찾음\|빈 화면\|그리기 오류\|늦게 바뀜\|초 미만 장면\|문장 중간\|글자 겹침\/\.test\(line\)/);
   const check = read("tools/myin_frame_check.py");
   assert.match(check, /sc\["t0"\] - sc\.get\("_pushed", 0\) - ta > LATE/);
   assert.match(check, /멈춤이 문장 중간: \{t\}초 — \{why\}/);
