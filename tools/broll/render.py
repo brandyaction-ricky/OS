@@ -1,7 +1,7 @@
 """B-roll 에세이형 렌더러 (「B-roll 에세이형 정본」 §2): the owner's own footage under the voice. Every scene is one clip from the clip
 warehouse (or a black card), graded to one look and joined with short dissolves; the small subtitles, the big handwritten lines and the
 black-card lines are one ASS file; the music runs under the voice and ducks while it speaks, with a scene's place sound very low under it
-(scenes' sound) and a pen stroke as each handwritten line comes in (대표 2026-11-30). Plain ffmpeg (with libass): no frame capture.
+(scenes' sound) and a pen stroke as each numbered part card comes in (대표 2026-11-30 · 12-01). Plain ffmpeg (with libass): no frame capture.
 usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--fonts DIR …] [--theme theme.json] [--music FILE] [--sheets DIR] [--preview]
   --fonts: one or more folders (the engine package's Pretendard, a folder with Nanum Pen Script); libass reads them as one.
   story.json: { duration, scenes: [{ from, to, clip, in, sound? } | { from, to, black: "1. 한 줄", sound? }], hand: [{ from, to, text }], subtitles: [[a, b, text]] }
@@ -151,7 +151,7 @@ def loudness(f, length):
 
 def sound_beds(story, a, theme):
     """[(at, length, file, gain dB, fade, under)]: each run of scenes with the same place sound as one quiet bed (under = ducks with the music),
-    and a pen stroke while each handwritten line comes in; plus a line for every file the package does not have. The package's sounds were
+    and a pen stroke while each numbered part card comes in; plus a line for every file the package does not have. The package's sounds were
     recorded from −17 to −62 LUFS, so each one is brought to the theme's loudness (at most +30 dB) instead of one fixed volume."""
     if not a.music_dir: return [], []
     base, amb, pen = Path(a.music_dir).parent, theme["ambience"], theme["pen"]
@@ -169,11 +169,13 @@ def sound_beds(story, a, theme):
         beds.append((at, to - at, base / "amb" / f, min(30.0, amb["lufs"] - level), amb["fade"], True))
     # B-roll's own sounds sit in the warehouse folder (--clips/_sounds: only the B-roll PC renders these videos), else the package's sfx.
     stroke = next((p for p in (Path(a.clips) / "_sounds" / pen["file"], base / "sfx" / pen["file"]) if p.is_file()), base / "sfx" / pen["file"])
-    if story.get("hand") and not stroke.is_file(): missing.append(f"펜 소리 파일이 없어 뺐어요: {pen['file']}")
-    elif story.get("hand"):
+    # The stroke marks only the numbered part cards (「1. …」 · 「2. …」), not every handwritten line (대표 2026-12-01).
+    cards = [(sc["from"], sc["black"]) for sc in story["scenes"] if isinstance(sc.get("black"), str) and re.match(r"^\s*\d+\.", sc["black"])]
+    if cards and not stroke.is_file(): missing.append(f"펜 소리 파일이 없어 뺐어요: {pen['file']}")
+    elif cards:
         gain = min(30.0, pen["lufs"] - (loudness(stroke, pen["max"]) or pen["lufs"]))
-        for h in story["hand"]:
-            beds.append((h["from"], min(pen["max"], max(pen["min"], pen["perChar"] * len(h["text"].replace(" ", "")))), stroke, gain, 0.15, False))
+        for at, text in cards:
+            beds.append((at, min(pen["max"], max(pen["min"], pen["perChar"] * len(text.replace(" ", "")))), stroke, gain, 0.15, False))
     return beds, missing
 
 
