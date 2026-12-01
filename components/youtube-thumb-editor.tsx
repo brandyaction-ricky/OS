@@ -5,15 +5,19 @@ import { apiRequest } from "@/lib/api-client";
 import type { YpSlot } from "@/lib/youtube-process/stages";
 import type { ThumbSavedEdit } from "@/lib/youtube-process/thumb-edit";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { THUMB_COLLAGE, THUMB_EXTRA_COLORS, THUMB_PERSON, THUMB_STYLES, thumbLayout, type ThumbEdit, type ThumbExtraColor, type ThumbSubject } from "@/lib/youtube-process/thumb-style";
+import { THUMB_COLLAGE, THUMB_EXTRA_COLORS, THUMB_PERSON, THUMB_STYLES, THUMB_WEIGHTS, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbEdit, type ThumbExtraColor, type ThumbLineTune,
+  type ThumbSubject, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
 import type { YpPage } from "./youtube-process-frame";
 import { Scaled } from "./youtube-thumb-picker";
 
 // 제작 「최종 썸네일」 다듬기 (썸네일 자동 제작 P2): the picked thumbnail opened in the same frame — 글자 · 사진 · 장치 — with drag,
 // undo, a phone-size view and the frame's checks. 저장 renders the PNG with the same frame and puts it in the slot.
-type Target = "photo" | string;
+type Target = "photo" | "block" | "kicker" | string;
+const LINE_NAME: Record<ThumbCollageLine, string> = { kicker: "노랑 한마디", sub: "가는 줄", main: "굵은 줄" };
+/** 휴대폰 피드에서 썸네일이 보이는 두 너비 (썸네일 요청 2026-12-01): 재생시간 배지를 얹어 마지막 글자 · 부호까지 보이는지 본다. */
+const FEED_WIDTHS = [168, 276] as const;
 const style = THUMB_STYLES.anim;
-const EDIT_KEYS = ["frame", "flip", "size", "photo", "extras"] as const;
+const EDIT_KEYS = ["frame", "flip", "size", "photo", "extras", "block", "kickerAt", "tune"] as const;
 const editOf = (draft: ThumbSavedEdit): ThumbEdit => Object.fromEntries(EDIT_KEYS.filter((key) => draft[key] !== undefined).map((key) => [key, draft[key]]));
 const newId = () => crypto.randomUUID().slice(0, 8);
 
@@ -29,6 +33,8 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
   const [candidate, setCandidate] = useState<{ url: string | null; subject?: ThumbSubject } | null>(null);
   const [ownUrl, setOwnUrl] = useState<string | null>(null);
   const [newLine, setNewLine] = useState({ text: "", color: "accent" as ThumbExtraColor, size: 72 });
+  const [tuneLine, setTuneLine] = useState<ThumbCollageLine>("main");
+  const [badge, setBadge] = useState("10:00");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const drag = useRef<{ x: number; y: number; from: ThumbSavedEdit; width: number } | null>(null);
@@ -54,7 +60,19 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
   const change = (next: ThumbSavedEdit) => { setHistory((list) => [...list.slice(-40), draft]); setDraft(next); };
   const undo = () => { const last = history.at(-1); if (!last) return; setHistory(history.slice(0, -1)); setDraft(last); };
   const photo = draft.photo ?? { scale: 1, x: 0, y: 0, brightness: 1 };
-  const checks = thumbLayout(draft.copy, style, editOf(draft), subject).checks;
+  const look = thumbLayout(draft.copy, style, editOf(draft), subject), checks = look.checks;
+  // 콜라주형 줄 조절: the lines this copy has, the chosen one's settings, and a change to them (an empty setting is left out).
+  const lineText: Partial<Record<ThumbCollageLine, { text: string; size: number }>> = look.collage
+    ? { ...(look.collage.kicker ? { kicker: look.collage.kicker } : {}), ...(look.collage.sub ? { sub: look.collage.sub } : {}), main: look.collage.main } : {};
+  const shownLine: ThumbCollageLine = lineText[tuneLine] ? tuneLine : "main";
+  const tuned: ThumbLineTune = draft.tune?.[shownLine] ?? {};
+  const setTune = (patch: ThumbLineTune | null) => {
+    const next: ThumbLineTune = patch ? { ...tuned, ...patch } : {};
+    const rest = Object.fromEntries(Object.entries(draft.tune ?? {}).filter(([key]) => key !== shownLine));
+    const tune = Object.keys(next).length ? { ...rest, [shownLine]: next } : rest;
+    change({ ...draft, tune: Object.keys(tune).length ? tune : undefined });
+  };
+  const blockScale = draft.block?.scale ?? 1;
   const person = draft.frame === "person", collage = draft.frame === "collage";
   const sizeRange = person ? [THUMB_PERSON.minPx, THUMB_PERSON.maxPx] : collage ? [THUMB_COLLAGE.main.minPx, THUMB_COLLAGE.main.maxPx] : [style.title.minPx, style.title.maxPx];
 
@@ -62,11 +80,19 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, y: event.clientY, from: draft, width: event.currentTarget.getBoundingClientRect().width };
   };
+  // 한마디 따로 놓기: the first drag starts it from where it stands above the two lines.
+  const kickerFrom = (from: ThumbSavedEdit) => {
+    if (from.kickerAt) return from.kickerAt;
+    const at = thumbLayout(from.copy, style, editOf(from), subject).collage;
+    return { x: at?.left ?? THUMB_COLLAGE.left + (from.block?.x ?? 0), y: at?.kicker?.top ?? 0 };
+  };
   const onMove = (event: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
     const k = style.width / d.width, dx = Math.round((event.clientX - d.x) * k), dy = Math.round((event.clientY - d.y) * k);
     if (target === "photo") { const p = d.from.photo ?? { scale: 1, x: 0, y: 0, brightness: 1 }; setDraft({ ...d.from, photo: { ...p, x: p.x + dx, y: p.y + dy } }); }
+    else if (target === "block") { const b = d.from.block ?? { x: 0, y: 0, scale: 1 }; setDraft({ ...d.from, block: { ...b, x: b.x + dx, y: b.y + dy } }); }
+    else if (target === "kicker") { const k = kickerFrom(d.from); setDraft({ ...d.from, kickerAt: { x: k.x + dx, y: k.y + dy } }); }
     else setDraft({ ...d.from, extras: (d.from.extras ?? []).map((x) => x.id === target ? { ...x, x: x.x + dx, y: x.y + dy } : x) });
   };
   const onUp = () => { const d = drag.current; drag.current = null; if (d && d.from !== draft) setHistory((list) => [...list.slice(-40), d.from]); };
@@ -95,11 +121,16 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
     <div className="yp-te-body">
       <div className="yp-te-view">
         <div className="yp-te-stage" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-          title={target === "photo" ? "끌면 사진이 움직여요" : "끌면 고른 문구가 움직여요"}><Scaled>{frame}</Scaled></div>
+          title={target === "photo" ? "끌면 사진이 움직여요" : target === "block" ? "끌면 두 줄이 함께 움직여요" : "끌면 고른 문구가 움직여요"}><Scaled>{frame}</Scaled></div>
         <div className="yp-te-target" role="group" aria-label="끌어 옮길 것">끌어 옮기기:
           <button type="button" className={`yp-btn yp-sm${target === "photo" ? " yp-on" : ""}`} onClick={() => setTarget("photo")}>사진</button>
+          {collage ? <button type="button" className={`yp-btn yp-sm${target === "block" ? " yp-on" : ""}`} onClick={() => setTarget("block")}>두 줄</button> : null}
+          {collage && look.collage?.kicker ? <button type="button" className={`yp-btn yp-sm${target === "kicker" ? " yp-on" : ""}`} onClick={() => setTarget("kicker")}>노랑 한마디</button> : null}
           {(draft.extras ?? []).map((x) => <button key={x.id} type="button" className={`yp-btn yp-sm${target === x.id ? " yp-on" : ""}`} onClick={() => setTarget(x.id)}>「{x.text}」</button>)}</div>
-        <div className="yp-te-phone"><span className="yp-muted">휴대폰 피드 크기</span><div className="yp-tp-phonewrap"><Scaled>{frame}</Scaled></div></div>
+        <div className="yp-te-phone"><span className="yp-muted">휴대폰 피드 크기 · 재생시간 배지는 미리보기에만 얹고 PNG에는 없어요</span>
+          <div className="yp-te-feeds">{FEED_WIDTHS.map((width) => <div key={width} className={`yp-te-feed yp-te-feed-${width}`}>
+            <div className="yp-te-feedpic"><Scaled>{frame}</Scaled><span className="yp-te-badge">{badge}</span></div><small className="yp-muted">{width}px</small></div>)}</div>
+          <label className="yp-lbl yp-te-badgein">재생시간 배지 <input className="yp-in" maxLength={8} value={badge} onChange={(event) => setBadge(event.target.value)} /></label></div>
       </div>
       <div className="yp-te-side">
         <div className="yp-seg2 yp-sm" role="tablist">{([["text", "글자"], ["photo", "사진"], ["extras", "장치"]] as const).map(([key, label]) =>
@@ -111,9 +142,26 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
             <textarea className="yp-in" rows={person ? 3 : 2} maxLength={60} value={draft.copy.text} onChange={(event) => change({ ...draft, copy: { ...draft.copy, text: event.target.value } })} /></label>
           {person ? null : <label className="yp-lbl">{collage ? "노랑 강조" : "파랑 강조"} <span className="yp-gq">{collage ? "둘째 줄 안의 말 그대로" : "문구 안의 말 그대로"}</span>
             <input className="yp-in" maxLength={20} value={draft.copy.accent ?? ""} onChange={(event) => change({ ...draft, copy: { ...draft.copy, accent: event.target.value } })} /></label>}
+          {collage ? <>
+            <label className="yp-lbl">두 줄 함께 크기 {Math.round(blockScale * 100)}% <span className="yp-gq">옮기기는 미리보기에서 「두 줄」을 고르고 끌어요</span>
+              <input type="range" min={70} max={150} value={Math.round(blockScale * 100)} onChange={(event) => change({ ...draft, block: { x: draft.block?.x ?? 0, y: draft.block?.y ?? 0, scale: Number(event.target.value) / 100 } })} /></label>
+            <div className="yp-row-btns">{draft.block ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, block: undefined })}>두 줄 제자리로</button> : null}
+              {draft.kickerAt ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, kickerAt: undefined })}>노랑 한마디 제자리로</button> : null}</div>
+            <div className="yp-seg2 yp-sm" role="group" aria-label="조절할 줄">{(Object.keys(lineText) as ThumbCollageLine[]).map((key) =>
+              <button key={key} type="button" className={shownLine === key ? "yp-on" : ""} onClick={() => setTuneLine(key)}>{LINE_NAME[key]}</button>)}</div>
+            <label className="yp-lbl">크기 {lineText[shownLine]?.size}px<input type="range" min={24} max={240} value={lineText[shownLine]?.size ?? 100} onChange={(event) => setTune({ size: Number(event.target.value) })} /></label>
+            <label className="yp-lbl">굵기<select className="yp-in yp-sel1" value={tuned.weight ?? ""} onChange={(event) => setTune({ weight: event.target.value ? Number(event.target.value) as ThumbWeight : undefined })}>
+              <option value="">틀 그대로</option>{(Object.keys(THUMB_WEIGHTS) as unknown as ThumbWeight[]).map((w) => <option key={w} value={w}>{THUMB_WEIGHTS[w]} ({w})</option>)}</select></label>
+            <label className="yp-lbl">자간 {Math.round((tuned.tracking ?? THUMB_COLLAGE.tracking) * 1000) / 10}%<input type="range" min={-120} max={80} value={Math.round((tuned.tracking ?? THUMB_COLLAGE.tracking) * 1000)} onChange={(event) => setTune({ tracking: Number(event.target.value) / 1000 })} /></label>
+            <label className="yp-lbl">가로 비율 {Math.round((tuned.width ?? 1) * 100)}%<input type="range" min={70} max={110} value={Math.round((tuned.width ?? 1) * 100)} onChange={(event) => setTune({ width: Number(event.target.value) / 100 })} /></label>
+            {thumbEndMark(lineText[shownLine]?.text ?? "")[1] ? <label className="yp-lbl">끝 부호 「{thumbEndMark(lineText[shownLine]?.text ?? "")[1]}」 앞 간격 {tuned.endGap ?? 0}px
+              <input type="range" min={-30} max={60} value={tuned.endGap ?? 0} onChange={(event) => setTune({ endGap: Number(event.target.value) })} /></label> : null}
+            {draft.tune?.[shownLine] ? <button type="button" className="yp-lnk" onClick={() => setTune(null)}>{LINE_NAME[shownLine]} 처음대로</button> : null}
+          </> : <>
           <label className="yp-lbl">크기 {draft.size ? `${draft.size}px` : "자동"}
             <input type="range" min={sizeRange[0]} max={sizeRange[1]} value={draft.size ?? thumbLayout(draft.copy, style, editOf(draft)).size} onChange={(event) => change({ ...draft, size: Number(event.target.value) })} /></label>
           {draft.size ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, size: undefined })}>크기 자동으로</button> : null}
+          </>}
         </div> : null}
         {tab === "photo" ? <div className="yp-te-fields">
           <label className="yp-lbl">크기 {Math.round(photo.scale * 100)}%<input type="range" min={50} max={160} value={Math.round(photo.scale * 100)} onChange={(event) => change({ ...draft, photo: { ...photo, scale: Number(event.target.value) / 100 } })} /></label>

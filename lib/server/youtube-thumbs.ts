@@ -10,7 +10,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import { SLOTS } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { THUMB_COLLAGE, THUMB_FRAMES, THUMB_PERSON, thumbLayout, thumbStyleFor, type ThumbCopy, type ThumbFrameKind, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
+import { THUMB_COLLAGE, THUMB_FRAMES, THUMB_PERSON, thumbLayout, thumbStyleFor, type ThumbCopy, type ThumbFrameKind, type ThumbSubject, type ThumbTool, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
 import { thumbCopySchema, thumbEditSchema } from "@/lib/youtube-process/thumb-edit";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
@@ -303,12 +303,12 @@ export async function youtubeThumbsView(actor: RequestActor, projectId: string) 
   return { style: style.id, feed: lab.feed, candidates: lab.candidates.map(c => ({ ...c, url: urls.get(c.path) ?? null })) };
 }
 
-let fonts: { name: string; data: ArrayBuffer; weight: 300 | 900; style: "normal" }[] | null = null;
+let fonts: { name: string; data: ArrayBuffer; weight: ThumbWeight; style: "normal" }[] | null = null;
 const fileBuffer = async (path: string) => { const data = await readFile(join(process.cwd(), path)); return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer; };
 async function frameFonts() {
-  // 콜라주형's first line is Pretendard Light (300).
-  fonts ??= [{ name: "Pretendard", data: await fileBuffer("lib/cardnews/fonts/Pretendard-900.otf"), weight: 900, style: "normal" },
-    { name: "Pretendard", data: await fileBuffer("lib/cardnews/fonts/Pretendard-300.woff"), weight: 300, style: "normal" }];
+  // 콜라주형's first line is Pretendard Light (300); 다듬기 may set any line to the weights 다듬기 offers (THUMB_WEIGHTS, 2026-12-01).
+  fonts ??= await Promise.all(([900, 300, 400, 500, 600] as const).map(async (weight) =>
+    ({ name: "Pretendard", data: await fileBuffer(`lib/cardnews/fonts/Pretendard-${weight}.${weight === 900 ? "otf" : "woff"}`), weight, style: "normal" as const })));
   return fonts;
 }
 let collageAssets: { noise: string; silhouette: string } | null = null;

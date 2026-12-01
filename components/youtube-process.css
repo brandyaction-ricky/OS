@@ -1588,6 +1588,16 @@
 .linear-shell .ui-v2.yp .yp-te-stage:active{cursor:grabbing}
 .linear-shell .ui-v2.yp .yp-te-target{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px}
 .linear-shell .ui-v2.yp .yp-te-phone{display:grid;gap:4px;font-size:12px}
+/* 휴대폰 피드 두 너비 (썸네일 요청 2026-12-01): YouTube's own feed sizes with its duration badge on the bottom right. */
+.linear-shell .ui-v2.yp .yp-te-feeds{display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px}
+.linear-shell .ui-v2.yp .yp-te-feed{position:relative;display:grid;gap:2px;flex:none}
+.linear-shell .ui-v2.yp .yp-te-feed .yp-tp-frame{border-radius:8px}
+.linear-shell .ui-v2.yp .yp-te-feed-168{width:168px}
+.linear-shell .ui-v2.yp .yp-te-feed-276{width:276px}
+.linear-shell .ui-v2.yp .yp-te-feedpic{position:relative}
+.linear-shell .ui-v2.yp .yp-te-badge{position:absolute;right:4px;bottom:4px;padding:1px 4px;border-radius:4px;background:var(--media-overlay);color:var(--media-text);font-size:12px;font-weight:600;line-height:16px;pointer-events:none}
+.linear-shell .ui-v2.yp .yp-te-badgein{display:flex;align-items:center;gap:6px}
+.linear-shell .ui-v2.yp .yp-te-badgein .yp-in{width:72px}
 .linear-shell .ui-v2.yp .yp-te-side{display:grid;gap:10px;min-width:0}
 .linear-shell .ui-v2.yp .yp-te-fields{display:grid;gap:8px}
 .linear-shell .ui-v2.yp .yp-te-fields input[type=range]{width:100%}

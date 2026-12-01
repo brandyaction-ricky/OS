@@ -58,7 +58,21 @@ export interface ThumbEdit {
   size?: number;
   photo?: { scale: number; x: number; y: number; brightness: number };
   extras?: ThumbExtra[];
+  /** 콜라주형 (썸네일 요청 2026-12-01): the thin and the heavy line moved together (px) and scaled. */
+  block?: { x: number; y: number; scale: number };
+  /** 콜라주형: the small yellow 한마디 on its own spot (left · top px), e.g. beside the person's head. */
+  kickerAt?: { x: number; y: number };
+  /** 콜라주형: each line's own size, weight, tracking, width and the gap before its closing mark. */
+  tune?: Partial<Record<ThumbCollageLine, ThumbLineTune>>;
 }
+export type ThumbCollageLine = "kicker" | "sub" | "main";
+export interface ThumbLineTune { size?: number; weight?: ThumbWeight; tracking?: number; width?: number; endGap?: number }
+/** The weights the PNG renderer has fonts for (lib/cardnews/fonts): the screen shows only these, so both match. */
+export const THUMB_WEIGHTS = { 300: "가늘게", 400: "보통", 500: "중간", 600: "약간 굵게", 900: "아주 굵게" } as const;
+export type ThumbWeight = 300 | 400 | 500 | 600 | 900;
+export const THUMB_TUNE_LIMITS = { size: [24, 240], tracking: [-0.12, 0.08], width: [0.7, 1.1], endGap: [-30, 60], scale: [0.7, 1.5], move: [-1280, 1280] } as const;
+/** A line's closing marks (?, !, ., …, ~), so the gap before them can be set on its own (「람」과 「?」가 붙어 보였다). */
+export const thumbEndMark = (line: string): [string, string] => { const m = line.match(/[?!.…~]+$/); return m ? [line.slice(0, m.index), m[0]] : [line, ""]; };
 export interface ThumbExtra { id: string; text: string; color: ThumbExtraColor; size: number; x: number; y: number }
 export const THUMB_EXTRA_COLORS = { ink: "잉크", accent: "파랑", red: "빨강", white: "흰 글자", tag: "이름표" } as const;
 export type ThumbExtraColor = keyof typeof THUMB_EXTRA_COLORS;
@@ -74,8 +88,10 @@ export interface ThumbBox { left: number; top: number; width: number; height: nu
 /** photoBox: where the picture goes (objectFit contain inside it); clipBottom: the picture is cut there, just above the title's letters. */
 export interface ThumbLayout { lines: string[]; size: number; titleTop: number; subjectBox: { top: number; height: number }; photoBox: ThumbBox; clipBottom: number; checks: ThumbCheck[];
   person?: { band: { text: string; top: number; size: number } | null; boxes: { text: string; top: number; height: number; bg: string }[] };
-  collage?: { kicker: { text: string; top: number; size: number } | null; sub: { text: string; top: number; size: number } | null; main: { text: string; top: number; size: number }; silhouette: ThumbBox } }
-export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "extras"; ok: boolean; text: string }
+  /** left: where the two lines start when moved (px); a kicker with its own left sits apart from them. */
+  collage?: { kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null; main: { text: string; top: number; size: number };
+    silhouette: ThumbBox; left?: number } }
+export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "extras" | "inside"; ok: boolean; text: string }
 
 /** Glyph width in em (Pretendard Black): Hangul and wide symbols ≈ 1, Latin and digits narrower, spaces a third. */
 const glyph = (ch: string) => /\s/.test(ch) ? 0.3 : /[가-힣ㄱ-ㅎㅏ-ㅣ一-龥]/.test(ch) ? 1 : /[A-Z0-9%?!]/.test(ch) ? 0.66 : 0.56;
@@ -149,15 +165,29 @@ function collageLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): Th
   const kickerText = all.length >= 3 ? all[0] : null, rest = kickerText ? all.slice(1) : all;
   const [subText, mainText] = rest.length >= 2 ? [rest[0], rest[1]] : [null, rest[0] ?? ""];
   const room = style.width - C.left - C.right;
+  // 다듬기 (썸네일 요청 2026-12-01): the two lines move and scale together, each line may set its own size, and the 한마디 may sit apart.
+  const tune = edit?.tune ?? {}, block = edit?.block, scale = block?.scale ?? 1, bx = block?.x ?? 0, by = block?.y ?? 0;
   const fitMain = Math.floor(room / Math.max(1, thumbLineEm(mainText, C.tracking) * C.widthK));
-  const size = Math.max(C.main.minPx, Math.min(C.main.maxPx, fitMain, edit?.size ?? C.main.maxPx));
+  const size = tune.main?.size ?? Math.round(Math.max(C.main.minPx, Math.min(C.main.maxPx, fitMain, edit?.size ?? C.main.maxPx)) * scale);
   const fitSub = subText ? Math.floor(room / Math.max(1, thumbLineEm(subText, C.tracking) * C.widthK)) : C.sub.maxPx;
-  const subSize = Math.max(C.sub.minPx, Math.min(C.sub.maxPx, fitSub));
-  const mainTop = Math.round(style.height - C.bottom - size * C.lineHeight);
+  const subSize = tune.sub?.size ?? Math.round(Math.max(C.sub.minPx, Math.min(C.sub.maxPx, fitSub)) * scale);
+  const mainTop = Math.round(style.height - C.bottom + by - size * C.lineHeight);
   const sub = subText ? { text: subText, size: subSize, top: Math.round(mainTop - C.gap - subSize * C.lineHeight) } : null;
   const fitKicker = kickerText ? Math.floor(room / Math.max(1, thumbLineEm(kickerText, C.tracking) * C.widthK)) : C.kicker.maxPx;
-  const kickerSize = Math.max(C.kicker.minPx, Math.min(C.kicker.maxPx, fitKicker));
-  const kicker = kickerText ? { text: kickerText, size: kickerSize, top: Math.round((sub?.top ?? mainTop) - C.kicker.gap - kickerSize * C.lineHeight) } : null;
+  const kickerSize = tune.kicker?.size ?? Math.round(Math.max(C.kicker.minPx, Math.min(C.kicker.maxPx, fitKicker)) * (edit?.kickerAt ? 1 : scale));
+  const kicker = kickerText ? (edit?.kickerAt ? { text: kickerText, size: kickerSize, top: edit.kickerAt.y, left: edit.kickerAt.x }
+    : { text: kickerText, size: kickerSize, top: Math.round((sub?.top ?? mainTop) - C.kicker.gap - kickerSize * C.lineHeight) }) : null;
+  // Every line inside the frame, read at its own tracking, width and closing-mark gap.
+  const span = (line: ThumbCollageLine, text: string, px: number) => {
+    const t = tune[line] ?? {};
+    return thumbLineEm(text, t.tracking ?? C.tracking) * px * C.widthK * (t.width ?? 1) + (thumbEndMark(text)[1] ? t.endGap ?? 0 : 0);
+  };
+  const left = C.left + bx;
+  const rows: [string, number, number, number, number][] = [
+    ...(kicker ? [["노랑 한마디", kicker.left ?? left, kicker.top, span("kicker", kicker.text, kicker.size), kicker.size] as [string, number, number, number, number]] : []),
+    ...(sub ? [["가는 줄", left, sub.top, span("sub", sub.text, sub.size), sub.size] as [string, number, number, number, number]] : []),
+    ["굵은 줄", left, mainTop, span("main", mainText, size), size]];
+  const outside = rows.filter(([, x, top, width, px]) => x < 0 || top < 0 || x + width > style.width || top + px * C.lineHeight > style.height).map(([name]) => name);
   const S = C.silhouette, width = Math.round(S.height * S.ratio);
   const silhouette = { left: Math.round(S.anchor - width * S.shift), top: style.height - S.bottom - S.height, width, height: S.height };
   const photoBox = scalePhoto({ left: 0, top: 0, width: style.width, height: style.height }, edit?.photo, null);
@@ -167,10 +197,12 @@ function collageLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): Th
     { id: "chars", ok: fitMain >= C.main.minPx && fitSub >= C.sub.minPx && fitKicker >= C.kicker.minPx, text: fitMain < C.main.minPx ? "굵은 줄이 길어 화면에 다 안 들어가요 — 줄여 주세요"
       : fitSub < C.sub.minPx ? "가는 줄이 길어 화면에 다 안 들어가요 — 줄여 주세요" : fitKicker < C.kicker.minPx ? "노랑 한마디가 길어 화면에 다 안 들어가요 — 줄여 주세요" : `굵은 줄 ${size}px` },
     { id: "phone", ok: phonePx >= C.phoneMinPx, text: `휴대폰 피드 글자 ${Math.round(phonePx)}px (기준 ${C.phoneMinPx}px 이상)` },
+    ...(outside.length ? [{ id: "inside" as const, ok: false, text: `${outside.join(" · ")}이 화면 밖으로 나가요 — 옮기거나 줄여 주세요` }] : []),
     ...(edit?.extras?.length ? [extrasCheck(edit.extras, style)] : []),
   ];
   return { lines: [...(kicker ? [kicker.text] : []), ...(sub ? [sub.text] : []), mainText], size, titleTop: kicker?.top ?? sub?.top ?? mainTop,
-    subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height, checks, collage: { kicker, sub, main: { text: mainText, top: mainTop, size }, silhouette } };
+    subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height, checks,
+    collage: { kicker, sub, main: { text: mainText, top: mainTop, size }, silhouette, ...(bx || by ? { left } : {}) } };
 }
 /** The AI's 이름표 as lines the PD can move in 다듬기 (「장치」), kept inside the frame and above the copy's dark zone. */
 export function collageLabelExtras(labels: ThumbLabel[] | undefined, style: ThumbStyle): ThumbExtra[] {
@@ -273,6 +305,25 @@ export function cleanThumbEdit(edit: ThumbEdit | undefined, style: ThumbStyle): 
     ...(edit.size ? { size: clamp(Math.round(edit.size), sizes) } : {}),
     ...(edit.photo ? { photo: { scale: clamp(edit.photo.scale, L.scale), x: Math.round(clamp(edit.photo.x, L.x)), y: Math.round(clamp(edit.photo.y, L.y)), brightness: clamp(edit.photo.brightness, L.brightness) } } : {}),
     ...(edit.extras?.length ? { extras: edit.extras.slice(0, 4).map((x) => ({ ...x, size: clamp(Math.round(x.size), [36, 140]), x: Math.round(x.x), y: Math.round(x.y) })) } : {}),
+    ...(collage ? cleanCollageTune(edit) : {}),
+  };
+}
+/** 콜라주형 다듬기: moves in whole px, sizes and gaps in range, weights the renderer has; empty settings left out. */
+function cleanCollageTune(edit: ThumbEdit): Pick<ThumbEdit, "block" | "kickerAt" | "tune"> {
+  const T = THUMB_TUNE_LIMITS, px = (value: number) => Math.round(clamp(value, T.move));
+  const line = (t: ThumbLineTune | undefined) => {
+    if (!t) return null;
+    const out: ThumbLineTune = {
+      ...(t.size ? { size: Math.round(clamp(t.size, T.size)) } : {}), ...(t.weight && t.weight in THUMB_WEIGHTS ? { weight: t.weight } : {}),
+      ...(t.tracking !== undefined ? { tracking: Math.round(clamp(t.tracking, T.tracking) * 1000) / 1000 } : {}),
+      ...(t.width !== undefined ? { width: Math.round(clamp(t.width, T.width) * 100) / 100 } : {}), ...(t.endGap ? { endGap: Math.round(clamp(t.endGap, T.endGap)) } : {}) };
+    return Object.keys(out).length ? out : null;
+  };
+  const tune = Object.fromEntries((["kicker", "sub", "main"] as const).map((key) => [key, line(edit.tune?.[key])]).filter(([, value]) => value));
+  return {
+    ...(edit.block ? { block: { x: px(edit.block.x), y: px(edit.block.y), scale: Math.round(clamp(edit.block.scale, T.scale) * 100) / 100 } } : {}),
+    ...(edit.kickerAt ? { kickerAt: { x: px(edit.kickerAt.x), y: px(edit.kickerAt.y) } } : {}),
+    ...(Object.keys(tune).length ? { tune } : {}),
   };
 }
 

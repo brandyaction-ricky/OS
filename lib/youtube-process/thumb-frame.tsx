@@ -1,7 +1,8 @@
 // 썸네일 합성 틀: one component draws the thumbnail both on screen (the 기획안 picker, the 제작 editor) and as the final PNG (next/og on the
 // server), so what the PD picks and edits is what goes up. Only styles next/og understands (flex, absolute positions, px sizes,
 // filter brightness, overflow hidden — checked on its renderer 2026-11-11). The picture's place is worked out in thumbLayout.
-import { cleanThumbEdit, THUMB_COLLAGE, THUMB_PERSON, thumbAccentParts, thumbLayout, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
+import type { ReactNode } from "react";
+import { cleanThumbEdit, THUMB_COLLAGE, THUMB_PERSON, thumbAccentParts, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
 
 const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string; band?: string; edge?: string }> => ({
   ink: { color: style.title.ink }, accent: { color: style.title.accent }, red: { color: "#D92B2B" }, white: { color: "#FFFFFF", band: style.title.ink },
@@ -86,8 +87,19 @@ function PersonFrame({ style, image, edit, layout, titleFamily, extraColor }: { 
 function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColor, assets }: { style: ThumbStyle; image?: string | null; copy: ThumbCopy; edit: ThumbEdit;
   layout: ReturnType<typeof thumbLayout>; titleFamily: string; extraColor: ReturnType<typeof EXTRA_COLOR>; assets: { noise: string; silhouette: string } }) {
   const C = THUMB_COLLAGE, box = layout.photoBox, { kicker, sub, main, silhouette: s } = layout.collage!;
-  const line = (size: number) => ({ display: "flex", fontFamily: titleFamily, fontSize: size, lineHeight: C.lineHeight, letterSpacing: Math.round(C.tracking * size * 10) / 10,
-    whiteSpace: "pre" as const, WebkitTextStrokeColor: C.stroke, paintOrder: "stroke" as const });
+  // 다듬기 (썸네일 요청 2026-12-01): each line's own weight, tracking and width (scaled from its left edge — next/og reads only 「left center」, not 「0 50%」), the closing mark set apart.
+  const line = (key: ThumbCollageLine, size: number, weight: number) => {
+    const t = edit.tune?.[key] ?? {};
+    return { display: "flex", fontFamily: titleFamily, fontSize: size, fontWeight: t.weight ?? weight, lineHeight: C.lineHeight,
+      letterSpacing: Math.round((t.tracking ?? C.tracking) * size * 10) / 10, whiteSpace: "pre" as const, WebkitTextStrokeColor: C.stroke, paintOrder: "stroke" as const,
+      ...(t.width !== undefined && t.width !== 1 ? { transform: `scaleX(${t.width})`, transformOrigin: "left center" } : {}) };
+  };
+  const ending = (key: ThumbCollageLine, text: string, render: (body: string) => ReactNode) => {
+    const [body, mark] = thumbEndMark(text), gap = edit.tune?.[key]?.endGap ?? 0;
+    return mark && gap ? <><span>{render(body)}</span><span style={{ marginLeft: gap }}>{mark}</span></> : render(text);
+  };
+  const kickerLine = kicker ? <div style={{ ...line("kicker", kicker.size, C.kicker.weight), color: C.kicker.color, WebkitTextStrokeWidth: C.kicker.strokePx,
+    ...(kicker.left !== undefined ? { position: "absolute" as const, left: kicker.left, top: kicker.top } : { marginBottom: C.kicker.gap }) }}>{ending("kicker", kicker.text, (t) => t)}</div> : null;
   return (
     <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: "#15171C" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- the same element is drawn by next/og, which takes no Image component */}
@@ -100,11 +112,14 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
       {/* eslint-disable-next-line @next/next/no-img-element -- the same element is drawn by next/og */}
       <img src={assets.silhouette} alt="" width={s.width} height={s.height}
         style={{ position: "absolute", left: s.left, top: s.top, width: s.width, height: s.height, filter: `brightness(${C.silhouette.brightness})` }} />
-      <div style={{ position: "absolute", left: C.left, right: C.right, bottom: C.bottom, display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
-        {kicker ? <div style={{ ...line(kicker.size), fontWeight: C.kicker.weight, color: C.kicker.color, WebkitTextStrokeWidth: C.kicker.strokePx, marginBottom: C.kicker.gap }}>{kicker.text}</div> : null}
-        {sub ? <div style={{ ...line(sub.size), fontWeight: C.sub.weight, color: C.sub.color, WebkitTextStrokeWidth: C.sub.strokePx, marginBottom: C.gap }}>{sub.text}</div> : null}
-        <div style={{ ...line(main.size), fontWeight: C.main.weight, color: C.main.color, WebkitTextStrokeWidth: C.main.strokePx }}>
-          {thumbAccentParts(main.text, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? C.main.accent : C.main.color }}>{part.text}</span>)}
+      {kicker?.left !== undefined ? kickerLine : null}
+      {/* moved: the block's left edge and its bottom (y down = lower); the right edge stays open so a bigger line is not wrapped */}
+      <div style={{ position: "absolute", left: layout.collage!.left ?? C.left, ...(layout.collage!.left === undefined && !edit.block ? { right: C.right } : {}),
+        bottom: C.bottom - (edit.block?.y ?? 0), display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+        {kicker?.left === undefined ? kickerLine : null}
+        {sub ? <div style={{ ...line("sub", sub.size, C.sub.weight), color: C.sub.color, WebkitTextStrokeWidth: C.sub.strokePx, marginBottom: C.gap }}>{ending("sub", sub.text, (t) => t)}</div> : null}
+        <div style={{ ...line("main", main.size, C.main.weight), color: C.main.color, WebkitTextStrokeWidth: C.main.strokePx }}>
+          {ending("main", main.text, (body) => thumbAccentParts(body, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? C.main.accent : C.main.color }}>{part.text}</span>))}
         </div>
       </div>
       {(edit.extras ?? []).map((extra) => (
