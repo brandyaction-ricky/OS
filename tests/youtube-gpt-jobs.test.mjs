@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import * as gptDraft from "../lib/youtube-process/gpt-draft.ts";
+import * as canonTrace from "../lib/youtube-process/canon-trace.ts";
 
 // GPT 초안 (owner 2026-10-29, ③): the OS does a staff-AI job card with the company's GPT credit — the card's documents pasted in,
 // one retry with the OS's format problems, and the job failed (not left hanging) when GPT cannot meet the format.
@@ -16,7 +17,7 @@ function load({ answers, complete, task, onPhase = () => {}, docText = "정본 �
   const supabase = { from: () => ({ select: () => ({ in: (_col, ids) => ({ neq: async () => ({ data: docs.filter((doc) => ids.includes(doc.id)) }) }) }) }) };
   const modules = {
     "next/server": { after: () => undefined }, "@/lib/http": { ApiError }, "@/lib/supabase/server": { createServiceSupabase: () => supabase },
-    "@/lib/youtube-process/gpt-draft": gptDraft, "./openai-credit": { creditTier: async () => "precise" }, "./youtube-process-ai": { displayName: async () => "PD" },
+    "@/lib/youtube-process/gpt-draft": gptDraft, "@/lib/youtube-process/canon-trace": canonTrace, "./openai-credit": { creditTier: async () => "precise" }, "./youtube-process-ai": { displayName: async () => "PD" },
     "./youtube-process-stages": { readStages: async () => ({}) },
     "./content-model": { generateContentText: async (request) => { calls.prompts.push(request); return answers.shift(); } },
     "./youtube-ai-jobs": {
@@ -88,17 +89,25 @@ test("제작 GPT는 수령한 정본 버전만 열고 중간에 바뀐 문서는
 });
 
 test("ad AI stops before generation when it cannot read the complete canon", async () => {
-  const h=load({answers:[],complete:()=>({}),task:"short",docText:"x".repeat(272_001)});
+  const h=load({answers:[],complete:()=>({}),task:"short",docText:"x".repeat(40_001)});
   await assert.rejects(h.jobs.runGptJob("job",owner,"saving"), /정본 전체/);
   assert.equal(h.calls.prompts.length,0); assert.equal(h.calls.failed.length,1);
-  // A 54,000-letter channel canon is read whole, not cut at 40,000 or refused.
-  const whole=load({answers:[JSON.stringify({desc:"d"})],complete:()=>({done:true}),task:"short-formula",docText:"x".repeat(54_000)+"§TAIL§"});
-  await whole.jobs.runGptJob("job",owner,"saving");
-  assert.ok(whole.calls.prompts[0].cachedPrefix.includes("x".repeat(54_000)+"§TAIL§"));
-  // Other tasks keep the 40,000-letter cut.
+  // Other tasks keep the 40,000-letter cut instead of stopping.
   const cut=load({answers:[JSON.stringify({desc:"d"})],complete:()=>({done:true}),task:"kit",docText:"x".repeat(40_000)+"§TAIL§"});
   await cut.jobs.runGptJob("job",owner,"saving");
   assert.ok(!cut.calls.prompts[0].cachedPrefix.includes("§TAIL§"));
+});
+
+test("an ad reads a long product canon by its overview and facts sections only", async () => {
+  const md=["# 정밀 보고서 정본\n머리말","## 판 기록\n"+"판".repeat(30_000),"## 0. 한눈에 보기\n가격 68,000원","## 1. 상품 사실\n17개 장","## 2. 장 목차\n"+"목".repeat(30_000)].join("\n");
+  const { jobs }=load({answers:[],complete:()=>({}),docText:md});
+  const ref={id:"11111111-2222-3333-4444-555555555555",title:"정밀 보고서 정본",version:2,sections:canonTrace.PRODUCT_CANON_SECTIONS};
+  const pasted=await jobs.cardDocs("",[ref],true);
+  assert.ok(pasted.includes("머리말")&&pasted.includes("가격 68,000원")&&pasted.includes("17개 장"));
+  assert.ok(!pasted.includes("판 기록")&&!pasted.includes("장 목차"),"how the report is built stays out");
+  assert.ok(pasted.length<200);
+  // A document without those headings is read whole.
+  assert.equal(canonTrace.canonSections("# 채널\n## 0. 지금 볼 운영판\n규칙",canonTrace.PRODUCT_CANON_SECTIONS),"# 채널\n## 0. 지금 볼 운영판\n규칙");
 });
 
 test("the OS's GPT reads the shared documents a staff AI key reads (an ad's product canon) and writes none", async () => {
@@ -114,7 +123,7 @@ function loadFollow({ stages, myin = [], made = [], fail = new Set() }) {
   let after;
   const modules = {
     "next/server": { after: (fn) => { after = fn; } }, "@/lib/http": { ApiError }, "@/lib/supabase/server": { createServiceSupabase: () => ({}) },
-    "@/lib/youtube-process/gpt-draft": gptDraft, "./openai-credit": { creditTier: async () => "saving" }, "./youtube-process-ai": { displayName: async () => "PD" },
+    "@/lib/youtube-process/gpt-draft": gptDraft, "@/lib/youtube-process/canon-trace": canonTrace, "./openai-credit": { creditTier: async () => "saving" }, "./youtube-process-ai": { displayName: async () => "PD" },
     "@/lib/seo-column": { columnEmptyPlaces: (html, fills, auto) => (html.match(/data-slot="([^"]+)"/g) ?? []).map((m) => m.slice(11, -1)).filter((slot) => !fills[slot] && !(slot === "hero" && auto.hero) && !(slot === "video" && auto.video)) },
     "./youtube-process-stages": {
       readStages: async () => stages,

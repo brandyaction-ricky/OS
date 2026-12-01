@@ -37,9 +37,10 @@ export const shortScriptRefs = async (db: Service, required=false, ad=false) => 
 };
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const locked = (message: string) => new ApiError(409, "STAGE_LOCKED", message);
-const docLines = (docs: { id: string; title: string }[], titles: string[]) => titles.map(title => {
+const docLines = (docs: { id: string; title: string; sections?: string[] }[], titles: string[]) => titles.map(title => {
   const doc = docs.find(row => row.title === title);
-  return doc ? `- ${title} (doc_id: ${doc.id})` : `- ${title} — search_knowledge로 찾아 엽니다. 열지 못하면 쓰지 말고 fail로 끝냅니다.`;
+  const only = doc?.sections?.length ? ` — ${doc.sections.map(head => `「${head}」`).join(" · ")} 절만 읽습니다` : "";
+  return doc ? `- ${title} (doc_id: ${doc.id})${only}` : `- ${title} — search_knowledge로 찾아 엽니다. 열지 못하면 쓰지 말고 fail로 끝냅니다.`;
 }).join("\n");
 
 // ── 공식 창고 (§2-4): one shared record; the newest formulas first, each with how often a 대본 used it ──
