@@ -22,7 +22,7 @@ function load({ answers, complete, task, onPhase = () => {}, docText = "정본 �
     "./youtube-ai-jobs": {
       staffJobRequestSchema: { parse: (value) => value },
       cardJobPhase: async (_agent, _id, _lease, phase) => { calls.phases.push(phase); onPhase(phase); },
-      claimStaffJob: async (_agent, jobId, byGpt) => { assert.equal(byGpt, true, "GPT takes its own jobs only"); return { task, jobId, lease: "lease-1", instructions: "## 먼저 끝까지 열 문서 (doc_id로 엽니다)\n- 발행 키트 정본 (doc_id: 11111111-2222-3333-4444-555555555555)\nresult = { desc }" }; },
+      claimStaffJob: async (agent, jobId, byGpt) => { calls.agent = agent; assert.equal(byGpt, true, "GPT takes its own jobs only"); return { task, jobId, lease: "lease-1", instructions: "## 먼저 끝까지 열 문서 (doc_id로 엽니다)\n- 발행 키트 정본 (doc_id: 11111111-2222-3333-4444-555555555555)\nresult = { desc }" }; },
       completeStaffJob: async (_agent, input) => { calls.completed.push(input); return complete(input); },
       failStaffJob: async (_agent, input) => { calls.failed.push(input); return { closed: true }; },
       requestStaffJob: async () => ({ id: "job", status: "backlog" }),
@@ -88,9 +88,24 @@ test("제작 GPT는 수령한 정본 버전만 열고 중간에 바뀐 문서는
 });
 
 test("ad AI stops before generation when it cannot read the complete canon", async () => {
-  const h=load({answers:[],complete:()=>({}),task:"short",docText:"x".repeat(40_001)});
+  const h=load({answers:[],complete:()=>({}),task:"short",docText:"x".repeat(272_001)});
   await assert.rejects(h.jobs.runGptJob("job",owner,"saving"), /정본 전체/);
   assert.equal(h.calls.prompts.length,0); assert.equal(h.calls.failed.length,1);
+  // A 54,000-letter channel canon is read whole, not cut at 40,000 or refused.
+  const whole=load({answers:[JSON.stringify({desc:"d"})],complete:()=>({done:true}),task:"short-formula",docText:"x".repeat(54_000)+"§TAIL§"});
+  await whole.jobs.runGptJob("job",owner,"saving");
+  assert.ok(whole.calls.prompts[0].cachedPrefix.includes("x".repeat(54_000)+"§TAIL§"));
+  // Other tasks keep the 40,000-letter cut.
+  const cut=load({answers:[JSON.stringify({desc:"d"})],complete:()=>({done:true}),task:"kit",docText:"x".repeat(40_000)+"§TAIL§"});
+  await cut.jobs.runGptJob("job",owner,"saving");
+  assert.ok(!cut.calls.prompts[0].cachedPrefix.includes("§TAIL§"));
+});
+
+test("the OS's GPT reads the shared documents a staff AI key reads (an ad's product canon) and writes none", async () => {
+  const h=load({answers:[JSON.stringify({desc:"d"})],complete:()=>({done:true})});
+  await h.jobs.runGptJob("job",owner,"saving");
+  assert.deepEqual([...h.calls.agent.allowedStatuses],["team","review","reviewed","canonical"]);
+  assert.deepEqual([...h.calls.agent.writableStatuses],[]);
 });
 
 // 업로드 뒤 저절로 (요청 11-25): after a longform's upload the 칼럼 goes public on MYIN and the 숏폼 5편 are made, with nothing made twice.

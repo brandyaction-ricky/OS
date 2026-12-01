@@ -31,7 +31,9 @@ export const SHORT_SCRIPT_CANON = "숏폼 대본 정본";
 const TONE_CANON = "원고 말투 정본";
 export const shortScriptRefs = async (db: Service, required=false, ad=false) => {
   const script=await namedProcedures(db, [SHORT_SCRIPT_CANON, TONE_CANON], required);
-  return ad ? [...script,...await namedProcedures(db,IMAGE_PRODUCT_CANON_TITLES,required)] : script;
+  // The product list was folded into each product's own canon; read it when it exists, never require it.
+  const [channel, audience, list] = IMAGE_PRODUCT_CANON_TITLES;
+  return ad ? [...script,...await namedProcedures(db,[channel,audience],required),...await namedProcedures(db,[list])] : script;
 };
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const locked = (message: string) => new ApiError(409, "STAGE_LOCKED", message);
