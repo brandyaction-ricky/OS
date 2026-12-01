@@ -31,7 +31,7 @@ test("comment cards, keyword pops and photo moves enter the storyboard card only
   const require = createRequire(import.meta.url);
   const libs = { "@/lib/http": { ApiError: class extends Error {} }, "@/lib/diagram-catalog": await import("../lib/diagram-catalog.ts"),
     "@/lib/myin-storyboard": await import("../lib/myin-storyboard.ts"), "@/lib/myin-short-storyboard": await import("../lib/myin-short-storyboard.ts"),
-    "@/lib/web-short-storyboard": await import("../lib/web-short-storyboard.ts") };
+    "@/lib/web-short-storyboard": await import("../lib/web-short-storyboard.ts"), "@/lib/myin-front-back": await import("../lib/myin-front-back.ts") };
   const compiled = { exports: {} };
   const source = await readFile(new URL("../lib/server/myin-storyboard-job.ts", import.meta.url), "utf8");
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,

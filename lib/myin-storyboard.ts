@@ -571,6 +571,8 @@ export function myinPhotoFetchUrl(link: string) {
   try { url = new URL(link); } catch { return null; }
   if (url.protocol !== "https:") return null;
   if (url.hostname === "images.unsplash.com" || url.hostname === "upload.wikimedia.org") return link;
+  // 다음 영상 카드 (영상 시스템 피드백 8번, 2026-12-01): our own video's thumbnail, which the OS puts in the end card itself.
+  if (url.hostname === "i.ytimg.com" && /^\/vi\/[\w-]{11}\/(hq|sd|maxres)default\.jpg$/.test(url.pathname)) return link;
   if (url.hostname === "commons.wikimedia.org" && url.pathname.startsWith("/wiki/File:")) return `https://commons.wikimedia.org/wiki/Special:FilePath/${url.pathname.slice("/wiki/File:".length)}`;
   return null;
 }

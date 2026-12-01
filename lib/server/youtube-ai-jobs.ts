@@ -20,7 +20,9 @@ import { checkPronunciation, pronunciationPrompt, PRONUNCIATION_JSON_SCHEMA } fr
 import { YOUTUBE_VISUAL_TEMPLATE_VERSION } from "@/lib/youtube-visual-template";
 import { columnMaterials, myinRecyclePhotos, myinRunWithWords, pullingProject, saveMyinStoryboard, storyboardJson } from "./myin-run";
 import { myinPhotoForQuery } from "./myin-photo-candidates";
-import { checkMyinStoryboardResult, checkShortStoryboardResult, checkWebShortResult, MYIN_CARD_DOCS, MYIN_CARD_REFERENCE_DOCS, myinStoryboardCard, myinStoryboardInputKey, SHORT_CARD_DOCS, shortStoryboardCard, WEB_SHORT_CARD_DOCS, webShortCard, recyclePhotoIssues, type RecyclePhoto } from "./myin-storyboard-job";
+import { NEXT_FALLBACK } from "@/lib/myin-front-back";
+import { nextVideoCandidates, thumbOpeningPicture } from "./myin-front-back";
+import { checkMyinStoryboardResult, checkShortStoryboardResult, checkWebShortResult, MYIN_CARD_DOCS, MYIN_CARD_REFERENCE_DOCS, myinStoryboardCard, myinStoryboardInputKey, SHORT_CARD_DOCS, shortStoryboardCard, WEB_SHORT_CARD_DOCS, webShortCard, recyclePhotoIssues, type FrontBack, type RecyclePhoto } from "./myin-storyboard-job";
 import { myinCleanScript } from "@/lib/myin-script";
 import { webShortSpoken } from "@/lib/web-short-storyboard";
 import { DIAGRAM_CATALOG } from "@/lib/shortform-diagram-catalog";
@@ -57,6 +59,12 @@ import { assertCardJobOpen, cardCanon, cardDesignSource, cardRequiredProcedures,
 
 /** The name a job carries: the adopted title, or a v1 project's confirmed A. */
 const jobTitle = (state: Awaited<ReturnType<typeof readPipeline>>) => isYoutubeV1(state.source) ? v1Title(v1Stages(state)) : state.writing.packageTitle || state.source.title;
+
+/** 첫 화면 · 끝 화면 (영상 시스템 피드백 8번): whether thumbnail A's picture is there, and the videos the end card may point to. */
+async function frontBack(projectId: string): Promise<FrontBack> {
+  const [thumb, next] = await Promise.all([thumbOpeningPicture(service(), projectId).catch(() => null), nextVideoCandidates(service()).catch(() => NEXT_FALLBACK)]);
+  return { thumb: Boolean(thumb), next };
+}
 
 // Staff AI jobs (owner decision 2026-10-17, method B): the requester's own Claude or Codex reaches the OS through
 // MCP with a personal agent key, takes a job, does the text work on its own plan and submits; the OS only checks and stores.
@@ -802,7 +810,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: myinStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: sceneNotes ? undefined : note, sceneNotes, leaseMinutes: minutes, catalog: await readDiagramCatalog(), docIds: await myinCardDocIds([...MYIN_CARD_DOCS, ...MYIN_CARD_REFERENCE_DOCS]),
-        pulling: await pullingProject(myin.run.sourceId) }) };
+        pulling: await pullingProject(myin.run.sourceId), front: await frontBack(myin.run.sourceId) }) };
   }
   if (m.task === "niche") {
     const lease = await take();
@@ -1137,7 +1145,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
         photos && [...photos, ...queried!.found.map((url) => ({ url }))], queried?.issues)
       : myin.run.layout === "short"
       ? checkShortStoryboardResult(input.result, { words: myin.words, speech: myin.speech, headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, diagrams: DIAGRAM_CATALOG })
-      : checkMyinStoryboardResult(input.result, myin.words, catalogTypes, myin.speech, pulling));
+      : checkMyinStoryboardResult(input.result, myin.words, catalogTypes, myin.speech, pulling, await frontBack(myin.run.sourceId)));
     await saveMyinStoryboard(service(), myin.record, myin.run, { storyboard: checked.storyboard, assets: checked.assets, reasons: checked.reasons,
       fuzzy: checked.fuzzy, notes: checked.notes, reading: (checked as { reading?: string[] }).reading, model: input.model });
     if (myin.run.renderer === "broll") await markBrollUsed(checked.storyboard, myin.record.id).catch(() => undefined);

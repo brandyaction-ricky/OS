@@ -29,6 +29,8 @@ import { digestVoiceValue, voiceRunId, YOUTUBE_VOICE_BUCKET, YOUTUBE_VOICE_TIMIN
 import { readVoiceDictionary, reportVoiceDictionary } from "./youtube-voice-dictionary";
 import { dictionaryFiles, type VoiceDictionaryFiles } from "@/lib/youtube-process/voice-dictionary";
 import { STAGE_RECORD, ypPullStyle, type YpPlan } from "@/lib/youtube-process/stages";
+import { THUMB_OPENING } from "@/lib/myin-front-back";
+import { thumbOpeningPicture } from "./myin-front-back";
 
 // 마이인 v13 (owner decision 2026-10-19: the default format; design https://claude.ai/artifact/NCJ5qjYNeBYgfwjCnm1JgQ).
 // One run per approved script. Stage 1: the render PC picks each paragraph's breath commas with Logan's model (breath_pending, 로건
@@ -342,6 +344,12 @@ export async function saveMyinStoryboard(service: Service, record: OsRecord, run
   const next: MyinRun = { ...run, storyboard: storyboardEntry(await storyboardFile(service, record, run, value.storyboard), { ...value, carried }) };
   delete next.review;
   delete next.aiPhotos;
+  // 첫 화면 (영상 시스템 피드백 8번): a first scene on ours_thumb.png is thumbnail A's own picture — kept as the run's image, like an upload.
+  if (myinPhotoFolders(value.storyboard).has(THUMB_OPENING) && !run.ours?.[THUMB_OPENING]) {
+    const thumb = await thumbOpeningPicture(service, run.sourceId).catch(() => null);
+    const by = record.owner_id ?? record.created_by;
+    if (thumb && by) next.ours = { ...run.ours, [THUMB_OPENING]: { path: thumb.path, bytes: thumb.bytes, by, name: "썸네일 A", at: new Date().toISOString() } };
+  }
   const missing = aiPhotosMissing(next);
   if (missing.length) next.aiPhotos = { state: "drawing", at: new Date().toISOString(), files: missing.map((asset) => asset.file) };
   const saved = await save(service, record, "backlog", "storyboard_review", next);
