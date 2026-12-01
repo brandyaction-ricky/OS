@@ -7,6 +7,7 @@ import test from "node:test";
 import ts from "typescript";
 import * as zod from "zod";
 import { imageFileInfo, IMAGE_FILE_MAX } from "../lib/image-creative/storage.ts";
+import * as adStudio from "../lib/ad-source-studio.ts";
 
 const sharpModule=createRequire(import.meta.url)("next/dist/server/image-optimizer"),sharp=sharpModule.getSharp();
 class ApiError extends Error { constructor(status,code,message) {super(message);this.status=status;this.code=code;} }
@@ -44,7 +45,7 @@ async function harness({approved=true,key=true,photo=true,detail=false,guide=fal
   let release,started;
   const providerGate=new Promise(resolve=>{release=resolve;}),providerStarted=new Promise(resolve=>{started=resolve;});
   const modules={"node:crypto":crypto,"next/dist/server/image-optimizer":sharpModule,zod,"@/lib/http":{ApiError},
-    "@/lib/supabase/server":{createServiceSupabase:()=>({})},"@/lib/image-creative/storage":{imageFileInfo,IMAGE_FILE_MAX},
+    "@/lib/supabase/server":{createServiceSupabase:()=>({})},"@/lib/image-creative/storage":{imageFileInfo,IMAGE_FILE_MAX},"@/lib/ad-source-studio":adStudio,
     "@/lib/image-creative/placement":{resolvePlacement:()=>({width:20,height:25})},
     "./image-prompt-edit":{promptEditProviderSize:()=>"1024x1280"},
     "./card-draw":{drawImageBytes:async args=>{
@@ -85,8 +86,10 @@ test("selected original is first provider input unchanged, product second, and a
   assert.match(args.files[0].name,/selected-reference/);assert.match(args.files[1].name,/product-source/);
   assert.deepEqual(Buffer.from(await args.files[0].arrayBuffer()),h.original,"selected source must not be replaced with the generic overlay preview");
   assert.deepEqual(Buffer.from(await args.files[1].arrayBuffer()),h.product);
-  for(const text of ["다른 템플릿으로 다시 디자인하지 마세요","검정 그라데이션을 임의로 얹지 마세요","가장자리와 상품 자료를 자르지 마세요","승인한 제목","승인한 본문","확인하기"])
+  // The first draft is drawn the way 내 광고's 이미지 소재 draws: the chosen original leads as the reference, the confirmed copy is the only text.
+  for(const text of ["Create one Korean advertising image draft.","Use only the supplied message as visible Korean copy","선택한 레퍼런스 원본","승인한 제목","승인한 본문","확인하기"])
     assert.ok(args.prompt.includes(text),text);
+  assert.ok(!args.prompt.includes("다른 템플릿으로 다시 디자인하지 마세요"),"the strict keep-the-original wording stays for copy and image tests only");
   const after=result.state.variants[0],prior=before.variants[0];
   assert.deepEqual(after.copy,prior.copy);assert.deepEqual(after.asset,prior.asset);assert.deepEqual(after.referenceLayout.source,prior.referenceLayout.source);
   assert.deepEqual(result.state.batches,before.batches,"generating artwork does not approve preview or final output");
@@ -105,11 +108,11 @@ test("generated picture is fitted to exact output size with both edges retained 
 
 test("no product photo is required and an existing batch design is supplied last for consistent variants",async()=>{
   const noPhoto=await harness({photo:false});await noPhoto.api.generateReferenceArtwork(actor,projectId,input);
-  assert.equal(noPhoto.getArgs().files.length,1);assert.ok(noPhoto.getArgs().prompt.includes("별도 상품 사진은 없습니다"));
+  assert.equal(noPhoto.getArgs().files.length,1);assert.ok(noPhoto.getArgs().prompt.includes("Create one Korean advertising image draft."));
   const h=await harness({guide:true,detail:true});await h.api.generateReferenceArtwork(actor,projectId,input);
   const args=h.getArgs();assert.equal(args.files.length,4);
   for(const [index,expected] of [h.original,h.product,h.extra,h.previous].entries())assert.deepEqual(Buffer.from(await args.files[index].arrayBuffer()),expected);
-  assert.match(args.files[3].name,/same-test-design/);assert.ok(args.prompt.includes("같은 테스트 묶음에서 먼저 만든 시안"));
+  assert.match(args.files[3].name,/same-test-design/);assert.ok(args.prompt.includes("Attached images are visual references only"));
 });
 
 test("copy tests send their selected winner as the control instead of another candidate and only allow selected copy fields",async()=>{
