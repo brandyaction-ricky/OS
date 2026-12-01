@@ -78,6 +78,11 @@ export function adSourcePlan(input: AdSourceInput): AdSourceItem[] {
 export function adSourceTitle(input: AdSourceInput) {
   return (input.mode === "image" ? input.message : adScriptScenes(input.script)[0]).slice(0, 70);
 }
+/** One Korean ad image draft from references and one message: 내 광고's 이미지 소재 and 이미지 광고's first draft from a chosen reference. */
+export function adImageDraftPrompt(input: { aspect: AdSourceAspect; audience: string; appeal: string; message: string; direction: string }) {
+  return adSourcePrompt({ mode: "image", aspect: input.aspect, audience: input.audience, appeal: input.appeal, message: input.message, count: 1, referenceCount: 0 } as AdSourceInput,
+    { id: "source-1", label: "소재 1", narration: input.message, direction: input.direction, status: "pending", attempts: 0 });
+}
 export function adSourcePrompt(input: AdSourceInput, item: AdSourceItem) {
   const size = AD_SOURCE_SIZES[input.aspect];
   return [

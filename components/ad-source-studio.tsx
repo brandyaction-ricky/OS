@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowDownToLine, Film, Image as ImageIcon, Sparkles, Upload, X } from "lucide-react";
+import { ArrowDownToLine, Image as ImageIcon, Sparkles, Upload, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import {
   AD_REFERENCE_MAX, AD_SOURCE_SIZES, adScriptScenes, adSourceInputSchema, adSourcePlan, adSourceTitle,
@@ -34,8 +34,9 @@ export function AdSourceStudio() {
   const { demo, accessToken } = useSession();
   const search = useSearchParams();
   const sourceId = search.get("source");
-  const [mode, setMode] = useState<AdSourceMode>("image");
-  const [aspect, setAspect] = useState<AdSourceAspect>("4:5");
+  // 이미지 광고는 「이미지 광고」 화면 하나에서 만든다(12-01 요청). 여기서는 영상 소스만 새로 만들고, 예전 이미지 소재는 열어 보고 내려받을 수 있다.
+  const [mode, setMode] = useState<AdSourceMode>("video");
+  const [aspect, setAspect] = useState<AdSourceAspect>("9:16");
   const [message, setMessage] = useState(""), [appeal, setAppeal] = useState(""), [audience, setAudience] = useState("");
   const [count, setCount] = useState(3), [script, setScript] = useState(""), [style, setStyle] = useState("");
   const [visuals, setVisuals] = useState<string[]>([]), [files, setFiles] = useState<File[]>([]);
@@ -117,7 +118,6 @@ export function AdSourceStudio() {
     setVisuals(previous => nextScenes.map((line, i) => line === scenes[i] ? previous[i] || "" : ""));
     setScript(next);
   }
-  function selectMode(next: AdSourceMode) { if (next !== mode) setCanon(undefined); setMode(next); setAspect(next === "video" ? "9:16" : "4:5"); setError(""); }
   async function draftTopic() {
     if (draftRunning.current || !topic.trim() || !productId || !accessToken || demo) return;
     draftRunning.current = true; setDrafting(true); setError(""); setStatus("");
@@ -210,13 +210,12 @@ export function AdSourceStudio() {
     setCanon(copy ? project?.input.canon : undefined); setTopic(copy ? project?.input.canon?.topic ?? "" : "");
     setEntry(copy && !project?.input.canon ? "manual" : "topic");
     if (copy && project?.input.canon) setProductId(project.input.canon.productId);
-    if (project && copy) {
+    if (project && copy && project.input.mode === "video") {
       const input = project.input;
       setMode(input.mode); setAspect(input.aspect); setAudience(input.audience);
-      if (input.mode === "image") { setMessage(input.message); setAppeal(input.appeal); setCount(input.count); }
-      else { setScript(input.script); setStyle(input.style); setVisuals(input.visuals); }
+      setScript(input.script); setStyle(input.style); setVisuals(input.visuals);
     } else {
-      setMode("image"); setAspect("4:5"); setAudience(""); setMessage(""); setAppeal(""); setCount(3); setScript(""); setStyle(""); setVisuals([]);
+      setMode("video"); setAspect("9:16"); setAudience(""); setMessage(""); setAppeal(""); setCount(3); setScript(""); setStyle(""); setVisuals([]);
     }
     setFiles([]); remember(null); setLocation(null); setError(""); setStatus(copy && project?.references.length ? "참고 이미지는 다시 선택해 주세요." : ""); setReadRevision(0);
   }
@@ -258,10 +257,6 @@ export function AdSourceStudio() {
     {error && <div className="ad-studio-error" role="alert">{error}{sourceId && <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => setReadRevision(n => n + 1)}>다시 불러오기</button>}</div>}
     {status && <p role="status" className="ad-studio-status">{status}</p>}
     {!project && <>
-      <div className="ad-studio-modes" role="group" aria-label="만들 소재 선택">
-        <button type="button" aria-pressed={mode === "image"} onClick={() => selectMode("image")} disabled={working}><ImageIcon size={23} /><span><strong>이미지 소재</strong><small>하나의 주제로 여러 광고 시안 만들기</small></span></button>
-        <button type="button" aria-pressed={mode === "video"} onClick={() => selectMode("video")} disabled={working}><Film size={23} /><span><strong>영상 소스</strong><small>AI 스크립트 작성부터 장면 이미지까지</small></span></button>
-      </div>
       <form onSubmit={submit} className="ad-studio-form" noValidate>
         <fieldset disabled={working}>
           <legend className="sr-only">소재 제작 내용</legend>
@@ -322,7 +317,7 @@ export function AdSourceStudio() {
     {project && <div className="ad-studio-results">
       {project.input.canon && <details className="ad-studio-options"><summary>제작 주제 · 참고한 정본</summary><p>{project.input.canon.topic}</p>{project.input.canon.sources.map(ref => <p key={ref.id}>{ref.title} · v{ref.version}</p>)}<p className="ad-studio-help">작성 당시 참고한 정본입니다. 초안은 제작 전에 직접 수정할 수 있습니다.</p></details>}
       <div className="ad-studio-result-head"><div><strong>{project.input.mode === "image" ? "이미지 소재" : "영상용 장면 이미지"} · {completed}/{project.items.length}개 완료</strong><p className="ad-studio-help">{AD_SOURCE_SIZES[project.input.aspect].label} · {demo ? "구성 미리보기" : "AI 생성 초안 · 문구·제품 표현을 확인한 뒤 사용하세요."}</p></div>
-        <div className="ad-studio-actions"><button className="yp-btn" onClick={() => fresh(true)} disabled={working}>입력 바꿔 새로 만들기</button><button className="yp-btn" disabled={!completed || downloading} onClick={() => void download()}><ArrowDownToLine size={16} />{downloading ? "다운로드 준비 중…" : `완료된 ${completed}개 ZIP`}</button></div>
+        <div className="ad-studio-actions">{project.input.mode === "video" && <button className="yp-btn" onClick={() => fresh(true)} disabled={working}>입력 바꿔 새로 만들기</button>}<button className="yp-btn" disabled={!completed || downloading} onClick={() => void download()}><ArrowDownToLine size={16} />{downloading ? "다운로드 준비 중…" : `완료된 ${completed}개 ZIP`}</button></div>
       </div>
       {project.references.length > 0 && <details className="ad-studio-saved-refs"><summary>사용한 참고 이미지 {project.references.length}장</summary><div>{project.references.map((ref, i) => <img key={ref.path} src={ref.url} alt={`사용한 참고 이미지 ${i + 1}`} /> /* eslint-disable-line @next/next/no-img-element */)}</div></details>}
       {!demo && missingRefs > 0 && <div className="ad-studio-notice"><p>참고 이미지 {missingRefs}장을 더 올려야 제작을 시작할 수 있어요. 선택한 파일은 아래 버튼으로 다시 올릴 수 있어요.</p><input aria-label="누락된 참고 이미지 선택" type="file" accept="image/png,image/jpeg" multiple disabled={working} onChange={e => { chooseFiles(e.target.files, missingRefs); e.target.value = ""; }} />
