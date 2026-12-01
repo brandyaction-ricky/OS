@@ -12,6 +12,8 @@ test("the card puts the deck rules first, drops the half-diagrams default and na
   const docs = job.slice(job.indexOf("export const MYIN_CARD_DOCS"), job.indexOf("export const MYIN_CARD_REFERENCE_DOCS"));
   const titles = [...docs.matchAll(/^  \["([^"]+)"/gm)].map((m) => m[1]);
   assert.deepEqual(titles.slice(0, 2), ["마이인 덱 배치 기준 v2 (로건 원문)", "도식 뜻 관계표 — 요약·역표 (로건 원문)"]);
+  // The designer's style guide r5 (2026-12-01) is read right after them; its scene-style rules outrank the deck doc.
+  assert.equal(titles[2], "MYIN 유튜브 영상 스타일 가이드 r5 (디자이너 원문)");
   assert.ok(titles.includes("마이인 예시 기획표 v2 — 낮은 자존감 (로건 원문)"));
   assert.ok(!titles.some((title) => /남들보다 v11/.test(title)));
   assert.doesNotMatch(job, /절반 이상을 도식|50% 아래면/);
