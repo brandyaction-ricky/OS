@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { imageAdProductsFromCanon, withImageProductChoices, IMAGE_PRODUCT_CANON_TITLES, IMAGE_PRODUCT_OPERATING_TITLES, IMAGE_PRODUCT_OPERATING_SOURCES } from "../lib/image-creative/products.ts";
+import { imageAdProductsFromCanon, withImageProductChoices, IMAGE_PRODUCT_CANON_TITLES, IMAGE_PRODUCT_OPERATING_TITLES, IMAGE_PRODUCT_OPERATING_SOURCES, PRODUCT_FACTS_TITLE } from "../lib/image-creative/products.ts";
 
 const [channel, target, registry] = IMAGE_PRODUCT_CANON_TITLES;
 const document = (id,title,content_md,version=1) => ({id,title,content_md,status:"canonical",current_version:version});
@@ -26,6 +26,12 @@ const channelDoc = document("channel",channel,`
 | 무료 소개 | 무료 시작 |
 | 정밀 소개 | 정밀 신청 |
 `);
+const factsDoc = document("facts",PRODUCT_FACTS_TITLE,`# 상품 사실
+
+| 상품명 | 가격 | 무료·유료 범위 | 문항 수 | 소요 시간 | 근거 URL | 확인일 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 무료 진단 | 0원 | 내 유형과 1위 강점 | 123문항 | 약 15분 | https://example.com/free | 2026-12-01 |
+`);
 const audienceDoc = document("audience",target,`
 ## 과거 기록
 ### 타겟 우선순위
@@ -47,16 +53,20 @@ const table = `## 상품 목록
 | bad | 꽃 | 없는 값 |  | |
 `;
 
-test("추천 브리프가 최신 정본 표에서 타겟·제공 내용을 읽고 무료 견본과 실제 제공 내용을 구분한다", () => {
-  const [free] = imageAdProductsFromCanon([channelDoc,audienceDoc]);
-  assert.equal(free.offer,"공개 결과 견본 기준 · 공개된 견본의 요약");
+test("추천 브리프가 최신 정본 표에서 타겟을, 상품 사실 정본에서 무료 진단의 제공 내용을 읽는다", () => {
+  const [free] = imageAdProductsFromCanon([factsDoc,audienceDoc]);
+  assert.equal(free.id,"myin-free");
+  assert.equal(free.offer,"내 유형과 1위 강점 · 123문항 · 약 15분");
   assert.equal(free.audience,"새 직원 교육 중인 팀");
-  assert.equal(free.funnel,"무료 경험 경로");assert.equal(free.objective,"무료 시작");
-  assert.equal(free.source.version,1);assert.equal(free.audienceSource.version,2);
+  assert.equal(free.funnel,"무료 경험 경로");assert.equal(free.objective,"무료 진단 시작");
+  assert.equal(free.source.id,"facts");assert.equal(free.source.version,1);assert.equal(free.audienceSource.version,2);
   const updated={...audienceDoc,current_version:3,content_md:audienceDoc.content_md.replace("새 직원 교육 중인 팀","교육을 준비하는 팀")};
-  assert.equal(imageAdProductsFromCanon([channelDoc,updated])[0].audience,"교육을 준비하는 팀");
-  assert.deepEqual(imageAdProductsFromCanon([channelDoc]),[]);
-  assert.deepEqual(imageAdProductsFromCanon([channelDoc,{...audienceDoc,status:"draft"}]),[]);
+  assert.equal(imageAdProductsFromCanon([factsDoc,updated])[0].audience,"교육을 준비하는 팀");
+  assert.deepEqual(imageAdProductsFromCanon([factsDoc]),[]);
+  assert.deepEqual(imageAdProductsFromCanon([factsDoc,{...audienceDoc,status:"draft"}]),[]);
+  // The channel canon's 10-01 notes no longer make an offer.
+  assert.deepEqual(imageAdProductsFromCanon([channelDoc,audienceDoc]),[]);
+  assert.deepEqual(imageAdProductsFromCanon([{...factsDoc,status:"team"},audienceDoc]),[]);
 });
 
 test("등록부의 새 SKU와 새 버전을 읽고 예시 코드, 중복된 정본·상품 ID, 제공 내용이 없는 행을 제외한다", () => {
@@ -110,7 +120,7 @@ test("routed team operating documents supply distinct core and precision offers 
     "## 0. 한눈에 보기\n\n| 항목 | 지금 운영 코드의 사실 | 근거 |\n|---|---|---|\n"+fields.map(([a,b])=>`| ${a} | ${b} | 코드 |`).join("\n")),status:"team"});
   const core=operating("core",[["이름","「핵심 상품」"],["고객에게 여는 것","맞춤 장 한 개"],["잠그는 것","나머지는 미리보기"],["보는 방식","웹"]]);
   const precise=operating("precision",[["이름","「정밀 상품」"],["분량","전체 장"],["장 순서","분석에서 행동으로"],["보는 방식","웹·파일"],["함께 주는 것","별도 해설"]]);
-  const rows=imageAdProductsFromCanon([channelDoc,audienceDoc,core,precise]);
+  const rows=imageAdProductsFromCanon([factsDoc,audienceDoc,core,precise]);
   assert.deepEqual(rows.map(row=>row.id),["myin-free","myin-core","myin-precision"]);
   assert.equal(rows[1].offer,"맞춤 장 한 개 · 나머지는 미리보기 · 웹");
   assert.equal(rows[2].offer,"전체 장 · 분석에서 행동으로 · 웹·파일 · 별도 해설");
@@ -123,14 +133,14 @@ test("routed team operating documents supply distinct core and precision offers 
 
 test("four MYIN choices keep unknown offers empty and unusable instead of inventing product facts",async()=>{
   const {briefForImageProduct,imageBriefMatchesProduct}=await import("../lib/image-creative/products.ts");
-  const choices=withImageProductChoices(imageAdProductsFromCanon([channelDoc,audienceDoc]));
+  const choices=withImageProductChoices(imageAdProductsFromCanon([factsDoc,audienceDoc]));
   assert.deepEqual(choices.slice(0,4).map(row=>row.id),["myin-free","myin-core","myin-precision","myin-strength"]);
   assert.ok(choices[2].needsData,"do not substitute old channel precision facts when its operating source is unreadable");
   assert.equal(choices[3].product,"강점 공략집");assert.ok(choices[3].needsData);
   assert.equal(choices[3].offer,"");assert.equal(choices[3].source.version,0);
   const brief=briefForImageProduct({product:"",audience:"",offer:"",objective:"",message:""},choices[3]);
   assert.equal(imageBriefMatchesProduct(brief,choices[3]),false);
-  assert.equal(choices[0].offer,"공개 결과 견본 기준 · 공개된 견본의 요약");
+  assert.equal(choices[0].offer,"내 유형과 1위 강점 · 123문항 · 약 15분");
 });
 
 test("the strength guide supplies its customer name and current page list, never the September price table",()=>{
