@@ -22,7 +22,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { adRuntimeDigest, processAdRender } from "./image-ad-renderer.mjs";
 import { shortformDiagramCapabilities } from "./shortform-diagrams.mjs";
-import { checkShortformRuntime,renderShortform } from "./shortform-renderer.mjs";
+import { checkShortformRuntime,probeShortform,renderShortform } from "./shortform-renderer.mjs";
+import { adWebStory,adWebTheme } from "../lib/ad-web-short.mjs";
 import { parseHelpers, splitPieces } from "./myin-split.mjs";
 
 const osUrl = (process.env.OS_URL ?? "").replace(/\/$/, "");
@@ -341,7 +342,7 @@ export function engine() {
   h.update("#worker\n");
   for (const name of readdirSync(tools).filter((name) => /\.(mjs|py)$/.test(name)).sort()) h.update(`${name}\0${createHash("sha256").update(readFileSync(path.join(tools, name))).digest("hex")}\n`);
   h.update("#image-renderer\n" + adFingerprint());
-  for(const name of ["shortform-diagram-catalog.json", "ad-video-editing.mjs"]){
+  for(const name of ["shortform-diagram-catalog.json", "ad-video-editing.mjs", "ad-web-short.mjs"]){
     const dependency = path.join(tools, "..", "lib", name);
     if (existsSync(dependency)) h.update(`lib/${name}\0${createHash("sha256").update(readFileSync(dependency)).digest("hex")}\n`);
   }
@@ -1523,7 +1524,8 @@ export async function processShortform(){
   // Version 6 also supports the dynamic ad motion/caption contract. Older workers skip these jobs.
   const diagramTypes=shortformDiagramCapabilities();
   const onlyRenderId=process.env.SHORTFORM_RENDER_ID;
-  const job=await call({action:"shorts_claim",layoutVersion:6,...(onlyRenderId?{renderId:onlyRenderId}:{}),...(diagramTypes.length?{diagramTypes}:{})});
+  // 7 = also the ads drawn by the web short renderer; it needs the short package's fonts (MYIN_PKG_SHORT).
+  const job=await call({action:"shorts_claim",layoutVersion:adWebReady()?7:6,...(onlyRenderId?{renderId:onlyRenderId}:{}),...(diagramTypes.length?{diagramTypes}:{})});
   if(job.idle)return false;
   const dir=mkdtempSync(path.join(os.tmpdir(),"brandyaction-shorts-")),lease={renderId:job.renderId,lease:job.lease};
   current={renderId:job.renderId,step:"drawing"};void heartbeat();
@@ -1540,7 +1542,7 @@ export async function processShortform(){
       }
       scenes.push(input);
     }
-    const result=await renderShortform({mode:job.mode,scenes,sourceFile,dir,ad1080:job.ad1080===true,adEditing:job.adEditing,aspect:job.aspect??"9:16"});
+    const result=job.renderer==="web"?await renderAdWeb(job,scenes,dir):await renderShortform({mode:job.mode,scenes,sourceFile,dir,ad1080:job.ad1080===true,adEditing:job.adEditing,aspect:job.aspect??"9:16"});
     await upload(job.uploadUrl,result.file,"video/mp4");
     const bytes=readFileSync(result.file);
     await call({action:"shorts_complete",...lease,bytes:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex"),duration:result.duration});
@@ -1551,6 +1553,32 @@ export async function processShortform(){
     await call({action:"shorts_fail",...lease,code}).catch(()=>{});
   }finally{current=null;rmSync(dir,{recursive:true,force:true});}
   return true;
+}
+const adWebReady=()=>Boolean(myinPkgShort&&existsSync(path.join(myinPkgShort,"assets","fonts")));
+/** 광고 영상 (2026-12-02): the scenes' Fish lines joined at their scene times into one voice, the scenes into the web short's story. */
+async function renderAdWeb(job,scenes,dir){
+  const ffmpeg=process.env.SHORTFORM_FFMPEG||"ffmpeg",fail=(code)=>Object.assign(new Error(code),{code});
+  for(const scene of scenes){
+    if(!scene.audioFile)throw fail("SHORTFORM_VOICE_MISSING");
+    if(probeShortform(scene.audioFile).duration>scene.end-scene.start+0.1)throw fail("SHORTFORM_VOICE_TOO_LONG");
+  }
+  const voice=path.join(dir,"voice.wav"),story=path.join(dir,"story.json"),theme=path.join(dir,"theme.json"),out=path.join(dir,"ad.mp4");
+  const join=scenes.map((s,i)=>`[${i}:a]aresample=48000,aformat=channel_layouts=mono,apad=whole_dur=${s.end-s.start},atrim=0:${s.end-s.start}[a${i}]`).join(";")
+    +";"+scenes.map((_,i)=>`[a${i}]`).join("")+`concat=n=${scenes.length}:v=0:a=1[v]`;
+  if(await runCode(ffmpeg,["-v","error","-y",...scenes.flatMap(s=>["-i",s.audioFile]),"-filter_complex",join,"-map","[v]",voice])!==0)throw fail("SHORTFORM_RENDER_FAILED");
+  writeFileSync(story,JSON.stringify(adWebStory({scenes:scenes.map(s=>({seconds:s.end-s.start,text:s.text,photo:path.basename(s.imageFile)})),...job.endcard})));
+  writeFileSync(theme,JSON.stringify(adWebTheme(JSON.parse(readFileSync(path.join(webShortDir,"theme.json"),"utf8")))));
+  current.step="drawing";
+  const code=await runCode(myinPython,[path.join(webShortDir,"render.py"),story,voice,out,"--fonts",path.join(myinPkgShort,"assets","fonts"),"--photos",dir,
+    "--theme",theme,"--format",job.aspect??"9:16"],{env:myinEnv()});
+  if(code!==0&&code!==2)throw fail("SHORTFORM_RENDER_FAILED");
+  // ponytail: render.py writes crf 17; a long ad past the OS's 50 MB is encoded once more, smaller
+  if(statSync(out).size>45_000_000){
+    const small=path.join(dir,"ad-small.mp4");
+    if(await runCode(ffmpeg,["-v","error","-y","-i",out,"-c:v","libx264","-crf","23","-preset","medium","-pix_fmt","yuv420p","-c:a","copy","-movflags","+faststart",small])!==0)throw fail("SHORTFORM_RENDER_FAILED");
+    return {file:small,duration:probeShortform(small).duration};
+  }
+  return {file:out,duration:probeShortform(out).duration};
 }
 async function fetchShortformTo(url,file,max){
   const response=await fetch(url,{signal:AbortSignal.timeout(180_000)});

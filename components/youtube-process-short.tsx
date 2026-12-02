@@ -34,6 +34,7 @@ const REASON: Record<string, string> = {
   SHORTFORM_FILES_UNAVAILABLE: "이미지나 원본 파일을 열지 못했어요. 이미지를 다시 올리고 만들어 주세요.",
   SHORTFORM_DOWNLOAD_FAILED: "이미지나 원본 파일을 받지 못했어요. 다시 만들어 주세요.",
   SHORTFORM_RANGE_INVALID: "구간이 영상 길이를 넘어요. 구간을 다시 골라 주세요.",
+  SHORTFORM_VOICE_REQUIRED: "광고는 장면마다 내레이션이 있어야 해요. 빈 장면의 내레이션을 써 주세요.",
   SHORTFORM_RUNTIME_MISSING: "영상 만드는 컴퓨터가 준비되지 않았어요. 관리자에게 알려 주세요.",
 };
 const working = (render: YpRenderView | null | undefined) => Boolean(render && ["backlog", "in_progress"].includes(render.status));
@@ -392,7 +393,7 @@ function SceneRow({ compact, showEditor, index, scene, last, remain, count, imag
           {count > 1 ? <button type="button" className="yp-ib yp-xs" aria-label="장면 빼기" onClick={onRemove}><X size={12} /></button> : null}</span> : null}</div>
       {diagramsEnabled || scene.diagram ? <ShortformDiagramFields value={scene.diagram} duration={last?remain:scene.seconds} disabled={!editable} onChange={diagram=>onChange({diagram,...(diagram?{assetId:undefined}:{})})}/> : null}
       <textarea className="yp-in" rows={2} aria-label={`장면 ${index + 1} 자막`} value={scene.text} readOnly={!editable} maxLength={240} placeholder={scene.diagram?"화면 자막 (두 줄 안 · 도식 글자를 그대로 옮기지 말고 도식에 없는 한 줄)":"화면 자막 (네 줄 안)"} onChange={event => onChange({ text: event.target.value })} />
-      <input className="yp-in" aria-label={`장면 ${index + 1} 내레이션`} value={scene.voice} readOnly={!editable} maxLength={1800} placeholder="내레이션 (선택 · 1초에 6자 안팎)" onChange={event => onChange({ voice: event.target.value })} />
+      <input className="yp-in" aria-label={`장면 ${index + 1} 내레이션`} value={scene.voice} readOnly={!editable} maxLength={1800} placeholder={compact ? "내레이션 (필수 · 1초에 6자 안팎)" : "내레이션 (선택 · 1초에 6자 안팎)"} onChange={event => onChange({ voice: event.target.value })} />
       </AdOptional>
     </div>
     <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onUpload(file); }} />

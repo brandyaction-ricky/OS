@@ -60,7 +60,7 @@ const {buildAdRuntime,adRuntimeDigest}=await import(pathToFileURL(path.join(tool
 if (adRuntimeDigest(root)) buildAdRuntime(root,path.join(process.env.STAGE,"image-renderer"));'
 
 # The worker reads the shortform diagram list from ../lib when it loads.
-mkdir -p "$STAGE/lib" && cp "$TOOLS/../lib/shortform-diagram-catalog.json" "$TOOLS/../lib/ad-video-editing.mjs" "$STAGE/lib/"
+mkdir -p "$STAGE/lib" && cp "$TOOLS/../lib/shortform-diagram-catalog.json" "$TOOLS/../lib/ad-video-editing.mjs" "$TOOLS/../lib/ad-web-short.mjs" "$STAGE/lib/"
 "$MYIN_PYTHON" -s -m pip freeze > "$STAGE/requirements.lock"
 # 음성도 내 컴퓨터에서 (로건 요청 11-16): the voice Python's packages (torch · librosa · transformers · faster-whisper), so a staff computer can
 # make a video's voice too. Local paths (editable or file:// installs) cannot be installed elsewhere and are left out.

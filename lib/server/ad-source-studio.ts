@@ -164,7 +164,8 @@ export async function generateAdSource(actor: RequestActor, id: string, input: z
     const size = AD_SOURCE_SIZES[meta.input.aspect];
     const generated = await drawImageBytes({ prompt: adSourcePrompt(meta.input, item), files, size: size.provider, quality: "high" });
     const bytes = await getSharp(undefined)(generated.bytes, { limitInputPixels: 20_000_000 }).rotate()
-      .resize(size.w, size.h, { fit: "contain", background: "#ffffff" }).png().toBuffer();
+      // 12-02 QA: contain left white bands on 9:16 and a transparent draw stayed see-through; fill the frame, never transparent
+      .flatten({ background: "#ffffff" }).resize(size.w, size.h, { fit: "cover" }).png().toBuffer();
     const current = await adSourceRecord(actor, id), state = adSourceMeta(current);
     if (current.version !== reserved.version || state.lease?.id !== lease.id) throw new ApiError(409, "AD_SOURCE_CHANGED", "작업 상태가 바뀌어 결과를 반영하지 않았어요. 다시 불러와 주세요.");
     unlinked = await storeImage(current, bytes, size.w, size.h);
