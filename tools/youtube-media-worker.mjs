@@ -342,7 +342,7 @@ export function engine() {
   h.update("#worker\n");
   for (const name of readdirSync(tools).filter((name) => /\.(mjs|py)$/.test(name)).sort()) h.update(`${name}\0${createHash("sha256").update(readFileSync(path.join(tools, name))).digest("hex")}\n`);
   h.update("#image-renderer\n" + adFingerprint());
-  for(const name of ["shortform-diagram-catalog.json", "ad-video-editing.mjs"]){
+  for(const name of ["shortform-diagram-catalog.json", "ad-video-editing.mjs", "ad-web-short.mjs"]){
     const dependency = path.join(tools, "..", "lib", name);
     if (existsSync(dependency)) h.update(`lib/${name}\0${createHash("sha256").update(readFileSync(dependency)).digest("hex")}\n`);
   }

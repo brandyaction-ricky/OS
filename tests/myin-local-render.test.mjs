@@ -88,6 +88,7 @@ test("the engine fingerprint follows the worker's own files, wherever the releas
     for (const name of ["youtube-media-worker.mjs", "myin-split.mjs", "shortform-diagrams.mjs", "shortform-renderer.mjs", "image-ad-renderer.mjs"]) copyFileSync(path.join("tools", name), path.join(root, "tools", name));
     copyFileSync(path.join("lib", "shortform-diagram-catalog.json"), path.join(root, "lib", "shortform-diagram-catalog.json"));
     writeFileSync(path.join(root,"lib","ad-video-editing.mjs"),readFileSync(path.join("lib","ad-video-editing.mjs"),"utf8")+captionChange);
+    copyFileSync(path.join("lib", "ad-web-short.mjs"), path.join(root, "lib", "ad-web-short.mjs"));
     if (extra) writeFileSync(path.join(root, "tools", "extra.mjs"), extra);
     return root;
   };
