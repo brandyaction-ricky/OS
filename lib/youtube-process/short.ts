@@ -58,6 +58,7 @@ export function shortMissing(brief: YpShortBrief, scenes: YpShortScene[]) {
     if (!brief.product.trim()) missing.push("광고할 상품 · 서비스를 써 주세요");
     if (!brief.evidence.trim()) missing.push("광고에 쓸 실제 근거를 써 주세요");
     if (!brief.appeal.trim()) missing.push("구매 이유를 하나 골라 주세요");
+    if (scenes.some(scene => !scene.diagram && !scene.voice.trim())) missing.push("광고는 장면마다 내레이션을 써 주세요 (비우면 소리 없는 영상이 돼요)");
   }
   if (!scenes.length) missing.push("장면을 만들어 주세요");
   const before = scenes.slice(0, -1).reduce((total, scene) => total + scene.seconds, 0);

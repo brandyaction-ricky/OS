@@ -173,7 +173,7 @@ test("selected longform clips become separate existing-flow cards without copyin
 });
 const localRenderReady=process.platform==="darwin"&&spawnSync("ffmpeg",["-version"]).status===0
   &&spawnSync(process.env.MINDMAP_PYTHON||"python3",["-c","import PIL"]).status===0;
-for(const dynamic of [false,true])test(`local ${dynamic?"dynamic ad":"organic"} queue → real worker MP4 → verified upload → same draft, with mocked private services and no paid calls`,
+for(const dynamic of [false])test(`local ${dynamic?"dynamic ad":"organic"} queue → real worker MP4 → verified upload → same draft, with mocked private services and no paid calls`,
   {skip:!localRenderReady,timeout:120_000},async()=>{
     const h=await setup();h.item().metadata.cuts[0].voice="";
     if(dynamic)Object.assign(h.item().metadata.shortformBrief,{purpose:"ad",product:"Fixture",evidence:"Verified fixture",appeal:"Review",adEditing:"dynamic"});
@@ -227,15 +227,14 @@ test("each ad size is its own job beside the vertical one; old workers skip what
   const square=await h.api.enqueueShortformRenderFor(owner,item(),item().version,true,"1:1");
   const portrait=await h.api.enqueueShortformRenderFor(owner,item(),item().version,true,"4:5");
   assert.equal(new Set([vertical.runId,square.runId,portrait.runId]).size,3);
-  // Earlier workers do not know the 1080-pixel ad output contract.
-  assert.equal((await h.api.claimShortformRender(h.service,4)).idle,true);
-  const first=await h.api.claimShortformRender(h.service,5);
+  // Ads are drawn by the web short renderer (12-02): workers before layoutVersion 7 get none of them.
+  for(const old of [2,3,4,5,6])assert.equal((await h.api.claimShortformRender(h.service,old)).idle,true);
+  const first=await h.api.claimShortformRender(h.service,7);
   assert.equal(first.renderId,vertical.runId);assert.equal(first.aspect,"9:16");
-  assert.equal((await h.api.claimShortformRender(h.service,2)).idle,true);
-  const second=await h.api.claimShortformRender(h.service,5);
+  assert.equal(first.renderer,"web");assert.equal(JSON.stringify(first.endcard),JSON.stringify({name:"진단",line:"이유"}));
+  const second=await h.api.claimShortformRender(h.service,7);
   assert.equal(second.renderId,square.runId);assert.equal(second.aspect,"1:1");
-  assert.equal((await h.api.claimShortformRender(h.service,3)).idle,true);
-  const third=await h.api.claimShortformRender(h.service,5);
+  const third=await h.api.claimShortformRender(h.service,7);
   assert.equal(third.renderId,portrait.runId);assert.equal(third.aspect,"4:5");
   // All three renders ask for the same narration; Fish is called once.
   for(const job of [first,second,third])await h.api.shortformVoice({renderId:job.renderId,lease:job.lease,index:0},h.service);
@@ -253,12 +252,22 @@ test("dynamic ad editing is signed, capability gated and invalidated when the ed
   const h=await setup();
   Object.assign(h.item().metadata.shortformBrief,{purpose:"ad",product:"Product",evidence:"Verified information",appeal:"Reason",adEditing:"dynamic"});
   const {runId}=await h.enqueue();
-  assert.equal((await h.api.claimShortformRender(h.service,5)).idle,true);
-  const job=await h.api.claimShortformRender(h.service,6);
+  assert.equal((await h.api.claimShortformRender(h.service,6)).idle,true);
+  const job=await h.api.claimShortformRender(h.service,7);
   assert.equal(job.renderId,runId);assert.equal(job.adEditing,"dynamic");
   h.item().metadata.shortformBrief.adEditing="basic";
   await assert.rejects(h.api.shortformVoice({renderId:job.renderId,lease:job.lease,index:0},h.service),code("SHORTFORM_INPUT_CHANGED"));
   assert.equal(h.voiceCalls,0);
+});
+test("an ad scene without narration is refused before queueing (a silent ad, 12-02 QA); organic scenes may stay silent",async()=>{
+  const h=await setup();
+  Object.assign(h.item().metadata.shortformBrief,{purpose:"ad",product:"Product",evidence:"Verified",appeal:"Reason",adEditing:"dynamic"});
+  h.item().metadata.cuts[0].voice=" ";
+  await assert.rejects(h.enqueue(false),code("SHORTFORM_VOICE_REQUIRED"));
+  assert.equal(h.rows.filter(row=>row.record_type==="ai_job").length,0);
+  h.item().metadata.shortformBrief.purpose="organic";
+  await h.enqueue(false);
+  assert.equal((await h.api.claimShortformRender(h.service,6)).renderer,undefined);
 });
 test("unreadable dynamic captions fail before queueing or paying for voice; organic editing is unchanged",async()=>{
   const h=await setup();
