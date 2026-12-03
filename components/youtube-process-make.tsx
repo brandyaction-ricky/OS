@@ -78,7 +78,14 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
     setProgress(0); page.setError(""); setFinalError("");
     try {
       const saved = await page.client.uploadAsset(project.id, "final", file, setProgress);
-      if (await save({ addFinal: saved }, "final")) await page.reload();
+      // 긴급 요청 2026-12-02: a version clash must not throw the uploaded file away — read the 제작 record again and save the same file once more.
+      const put = (version: number) => page.client!.saveStage(project.id, "make", version, { addFinal: saved });
+      await put(make?.version ?? 0).catch(async (reason: unknown) => {
+        if ((reason as { code?: string } | null)?.code !== "RECORD_VERSION_CONFLICT") throw reason;
+        const fresh = await page.client!.bundle(project.id);
+        return put(fresh.stages.make.version);
+      });
+      await page.reload();
     } catch (reason) { setFinalError(reason instanceof Error ? reason.message : "최종본을 올리지 못했어요."); page.fail(reason); } finally { setProgress(null); }
   };
   const uploadThumb = async (slot: YpSlot, file: File) => {

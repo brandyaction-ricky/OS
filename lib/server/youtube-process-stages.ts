@@ -8,7 +8,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import type { OsRecord } from "@/lib/record-types";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
-import { parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject } from "@/lib/youtube-process/project";
+import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject } from "@/lib/youtube-process/project";
 import { oneArrow, pickFrame,
   confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, scriptFromPlan, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
@@ -313,9 +313,35 @@ export async function saveYoutubeStage(actor: RequestActor, id: string, kind: Yp
     if (stages.upload.data.run?.status === "done") throw locked("이미 유튜브에 올린 영상이에요.");
     data = nextUpload(stages.upload.data, patch, project.id);
   }
-  const saved = await writeStage(actor.supabase, actor.id, actor.team, project, kind, current, data);
+  const saved = await writeStage(actor.supabase, actor.id, actor.team, project, kind, current, data).catch(error => othersStepRecord(actor, project, kind, current, data, error));
+  if (kind === "make" && (input.patch as Patch<"make">).addFinal) await endRunsForUpload(project.id);
   const next = await touchProject(actor, project);
   return { stage: { ...saved, data }, project: next };
+}
+
+/** 긴급 요청 2026-12-02: a step record someone else made (here 제작, made by the 대표 account when the project was set up) can be read
+ *  but not updated under the row rules, and that read as 「다른 사람이 먼저 고쳤어요」 on every try. When the record is still at the
+ *  version this person read and they own, are assigned to, or administer the project, the same write goes through with the service client. */
+async function othersStepRecord(actor: RequestActor, project: YpProject, kind: YpStageKind, current: { id: string | null; version: number }, data: unknown, error: unknown) {
+  if (!(error instanceof ApiError && error.code === "RECORD_VERSION_CONFLICT") || !current.id || !mayTrash(project, actor.id, actor.role === "admin")) throw error;
+  const service = createServiceSupabase();
+  const { data: row } = await service.from("os_records").select("version").eq("id", current.id).is("archived_at", null).maybeSingle();
+  if (row?.version !== current.version) throw error;
+  return writeStage(service, actor.id, actor.team, project, kind, current, data);
+}
+
+/** 직접 올린 최종본 (긴급 요청 2026-12-02): an automatic production still waiting or working on this project ends here, marked as ended by
+ *  the uploaded final (MYIN_MANUAL_FINAL), so nothing is left 「진행 중」 and a later run starts fresh. A finished run keeps its finals. */
+async function endRunsForUpload(projectId: string) {
+  const service = createServiceSupabase();
+  const { data } = await service.from("os_records").select("id,version,metadata").eq("parent_id", projectId).eq("record_type", "ai_job")
+    .eq("metadata->>kind", MYIN_RUN_KIND).is("archived_at", null).not("status", "in", "(done,blocked,cancelled)").limit(10);
+  const at = new Date().toISOString();
+  for (const row of data ?? []) {
+    const { lease: _lease, ...run } = (row.metadata ?? {}) as Record<string, unknown>;
+    await service.from("os_records").update({ status: "blocked", metadata: { ...run, lastError: { code: "MYIN_MANUAL_FINAL", at } } })
+      .eq("id", row.id).eq("version", row.version).then(() => undefined, () => undefined);
+  }
 }
 
 // ── 마이인 칼럼 (owner request 2026-10-25, 「초안 → 공개 버튼」): a column goes to the MYIN 아티클 as a draft with its uploaded

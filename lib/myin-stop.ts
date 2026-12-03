@@ -12,6 +12,8 @@ export const MYIN_STOPS: Record<string, Stop> = {
   WORKER_UPLOAD_TOO_LARGE: { why: "결과 파일이 너무 커서 OS에 올리지 못했어요.", again: false },
   WORKER_BREATH_FAILED: { why: "숨 자리를 고르는 프로그램이 멈췄어요.", again: true },
   MYIN_RUN_STALE: { why: "원고가 바뀌었어요. v13 음성을 다시 시작해 주세요.", again: false },
+  MYIN_MANUAL_FINAL: { why: "직접 올린 영상이 최종본이 되어 자동 제작은 여기서 끝냈어요.", again: false,
+    next: "최종 썸네일 A · B를 올리고 [다음: 최종 검토]로 넘어가면 돼요. 자동 제작을 다시 쓰려면 새로 시작해 주세요." },
   MYIN_PARAGRAPHS_MISMATCH: { why: "영상 만드는 컴퓨터가 읽은 문단이 OS 원고와 달라요.", again: false },
   MYIN_VOICE_KEY_MISSING: { why: "영상 만드는 컴퓨터에 목소리 설정이 없어요.", again: false },
   MYIN_VOICE_MISMATCH: { why: "내 컴퓨터가 받은 음성이 영상 만드는 컴퓨터의 것과 달라요. 영상 만드는 컴퓨터로 보내 주세요.", again: false },
