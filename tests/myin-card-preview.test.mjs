@@ -21,3 +21,12 @@ test('preview does not accept remote images, arbitrary storage paths, unknown fi
 test('generated art and public report are explicitly assigned, not inferred from slide position',()=>{
  const draft=myinExample(); assert.equal(draft.slides[1].myinVisual,'observation'); assert.equal(draft.slides[5].myinVisual,'report'); assert.equal(draft.slides[2].myinVisual,undefined);
 });
+test('new MYIN list outlines reserve writing space without changing older saved drafts', () => {
+  const original = myinExample();
+  const parsed = productionSchema.parse(original.production);
+  assert.equal(parsed.worksheetLayout, undefined);
+  const next = productionOutline(parsed, 'new', 'qa', 'now');
+  assert.equal(productionSchema.parse(next.production).worksheetLayout, 'ruled');
+  const plain = productionOutline({ ...parsed, design: undefined }, 'plain', 'qa', 'now');
+  assert.equal(plain.production.worksheetLayout, undefined);
+});

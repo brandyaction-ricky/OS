@@ -25,10 +25,17 @@ export const productionSchema = z.object({
     explanation: z.string().max(800).optional(),
     comic: z.string().max(800).optional(),
   }).strict().optional(),
+  worksheetLayout: z.literal("ruled").optional(),
   canonInsight: z.string().max(800).optional(),
   reference: z.object({ purpose: z.enum(["design", "use"]), photo: photoSchema }).optional(),
 }).strict();
 export type ProductionInput = z.infer<typeof productionSchema>;
+// Stamp new drafts only. Earlier MYIN worksheets may already have their questions baked into a photo.
+export function productionLayout(input: ProductionInput): ProductionInput {
+  return input.format === "list" && input.design?.startsWith("myin-")
+    ? { ...input, worksheetLayout: "ruled" }
+    : input;
+}
 export function productionStyle(input: ProductionInput) {
   return input.styleNotes?.[FORMAT_INPUT[input.format].type]?.trim() || undefined;
 }
@@ -42,7 +49,7 @@ export function formatRange(id: CardFormatId) {
 export function productionOutline(input: ProductionInput, id: string, by: string, at: string) {
   const draft = emptyCardDraft(input.format, id, by, at);
   draft.outline = true;
-  draft.production = input;
+  draft.production = productionLayout(input);
   const lines = input.memo.split(/\n+/).map(line => line.trim()).filter(Boolean);
   const details = input.detail.split(/\n+/).map(line => line.trim()).filter(Boolean);
   let item = 0;

@@ -1063,7 +1063,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   }
   if (m.task === "card") {
     const { record, project, cards, canon, formats } = await currentCardInput(job);
-    const checked = await keepIssues(job, m, () => checkCardResult(input.result, formats));
+    const checked = await keepIssues(job, m, () => checkCardResult(input.result, formats, cards.production?.format === "list" && Boolean(cards.production.design?.startsWith("myin-"))));
     const committing = await saveJob(job, { stage: "card_committing", metadata: m });
     const saved = await saveCardDrafts(service(), agent.ownerId, record.team ?? "", project, checked,
       { production: cards.production, by: await displayName(service(), agent.ownerId, agent.name), model: input.model, jobId: job.id, trace: m.canonTrace, canon: canon?.version ?? "정본 없음" });

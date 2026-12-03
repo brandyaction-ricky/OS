@@ -1,7 +1,7 @@
 // 카드뉴스 초안 (설계서 2026-10-30 §4-2): the staff-AI job card (also done by the company GPT) that writes one draft per format the PD
 // picked, from the copy of the source text the cards record keeps. The OS counts every field against the format list before
 // anything is saved, and new drafts are only ever added beside the ones already there.
-import { productionStyle } from "@/lib/cardnews/production";
+import { productionLayout, productionStyle } from "@/lib/cardnews/production";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
@@ -106,7 +106,7 @@ const MYIN_INFORMATION_COPY = `독자의 마음속 1인칭 질문으로 시작�
 export function cardFormatSpec(formats: CardFormatId[], myin = false) {
   return formats.map(id => {
     const format = CARD_FORMATS[id];
-    const editorial = id === "webtoon" || id === "steps" ? "" : (myin ? MYIN_SCENE_CANON.replace("검정 바탕, 연두색 제목, 흰 본문과 하단 장면.", "MYIN 선택 디자인: #2F65D9 블루, #EEF4FF·흰 배경, #1E2430 본문. 캐릭터 원본과 공개 보고서 견본을 쓰고 문구는 별도 조판.") : MYIN_SCENE_CANON) + `\n각 장에 scene을 제출합니다. character는 ${GUIDE_CAST.join(" · ")} 중 선택, reason은 배역 이유, action은 해당 주제의 장소·손동작·시선·소품을 포함한 독립된 그림 설명입니다. kind는 일반 장면 character, 전후 대비 comparison, 기록 양식 worksheet입니다. 정리형 기록 장의 fields.worksheet는 짧은 질문 3개를 줄바꿈해 넣으세요. 예시에 나오는 회의·시계·달력은 입력과 관련 있을 때만 씁니다.`;
+    const editorial = id === "webtoon" || id === "steps" ? "" : (myin ? MYIN_SCENE_CANON.replace("검정 바탕, 연두색 제목, 흰 본문과 하단 장면.", "MYIN 선택 디자인: #2F65D9 블루, #EEF4FF·흰 배경, #1E2430 본문. 캐릭터 원본과 공개 보고서 견본을 쓰고 문구는 별도 조판.") : MYIN_SCENE_CANON) + `\n각 장에 scene을 제출합니다. character는 ${GUIDE_CAST.join(" · ")} 중 선택, reason은 배역 이유, action은 해당 주제의 장소·손동작·시선·소품을 포함한 독립된 그림 설명입니다. kind는 일반 장면 character, 전후 대비 comparison, 기록 양식 worksheet입니다. MYIN 정리형에는 정리 장(6장 구성이면 5장)의 fields.worksheet에 이번 주제에 답할 짧은 질문 3개를 줄바꿈해 넣으세요. scene.kind는 worksheet, 그림 설명은 글자·선 없이 펜이나 도구를 든 단독 인물입니다. 질문과 필기선은 렌더러가 그립니다. 각 장의 scene.action에는 장별 장소, 구체적인 동사, 시선, 카메라 거리·각도를 명시하세요. 인접한 두 장의 행동 또는 구도가 반복되면 제출 전에 고치세요. 예시에 나오는 회의·시계·달력은 입력과 관련 있을 때만 씁니다.`;
     const informationCopy = id === "steps" || id === "webtoon" ? "" : MYIN_INFORMATION_COPY;
     const slides = format.slides.map(spec => `- ${spec.type} · ${spec.label}: ${spec.min === spec.max ? `${spec.min}장` : `${spec.min}~${spec.max}장`} — `
       + spec.fields.map(field => `${field.key}(${field.label}, ${field.max}자까지${field.optional ? ", 선택" : ""})`).join(", ") + (NOTES[spec.type] ? ` · ${NOTES[spec.type]}` : ""));
@@ -172,7 +172,7 @@ const resultSchema = z.object({
 });
 export type CardResult = { recommend: { formats: CardFormatId[]; why: string }; drafts: Pick<CardDraft, "format" | "slides" | "caption" | "hashtags">[] };
 /** The submitted drafts, or a 422 listing every problem (format, slide kinds, unknown fields, letters over the limit). */
-export function checkCardResult(value: unknown, formats: CardFormatId[]): CardResult {
+export function checkCardResult(value: unknown, formats: CardFormatId[], myinList = false): CardResult {
   const parsed = resultSchema.safeParse(value);
   if (!parsed.success) throw new ApiError(422, "CARD_RESULT_INVALID", `result는 { "recommend": { "formats", "why" }, "drafts": [{ "format", "slides", "caption", "hashtags" }] }예요: ${parsed.error.issues.slice(0, 8).map(issue => `${issue.path.join(".") || "result"} ${issue.message}`).join(" / ")}`);
   const issues: string[] = [];
@@ -186,7 +186,13 @@ export function checkCardResult(value: unknown, formats: CardFormatId[]): CardRe
       if (spec) for (const key of Object.keys(slide.fields)) if (!spec.fields.some(field => field.key === key)) issues.push(`${CARD_FORMATS[format].name} ${index + 1}장에 없는 칸 "${key}"이 있어요`);
       return { type: slide.type, ...(format !== "webtoon" && format !== "steps" && slide.scene ? { scene: slide.scene } : {}), ...(slide.layout && ["item", "step", "part"].includes(slide.type) ? { layout: slide.layout } : {}), fields: Object.fromEntries(Object.entries(slide.fields).map(([key, text]) => [key, text.trim()])) } as CardSlide;
     });
-    if (slides.some(slide => slide.scene?.action)) {
+    if (myinList && format === "list") {
+      const sheet = slides.find(slide => slide.type === "summary");
+      const questions = sheet?.fields.worksheet?.split("\n").map(line => line.trim()).filter(Boolean) ?? [];
+      if (sheet?.scene?.kind !== "worksheet" || questions.length !== 3 || new Set(questions).size !== 3)
+        issues.push("정리 장에는 worksheet 장면과 서로 다른 질문 세 줄을 넣어 주세요");
+    }
+    if ((myinList && format === "list") || slides.some(slide => slide.scene?.action)) {
       const actions = new Set<string>();
       for (const [index, slide] of slides.entries()) {
         const plan = slide.scene;
@@ -222,7 +228,7 @@ export async function saveCardDrafts(supabase: Supabase, ownerId: string, team: 
     const existing = current.data.drafts.filter(draft => draft.ai?.jobId === author.jobId);
     if (existing.length) return { drafts: existing.length, picked: current.data.picked };
     const at = new Date().toISOString();
-    const fresh: CardDraft[] = result.drafts.map(draft => ({ ...draft, formatVersion: 1, ...(author.production?.format === draft.format ? { outline: true, production: author.production,
+    const fresh: CardDraft[] = result.drafts.map(draft => ({ ...draft, formatVersion: 1, ...(author.production?.format === draft.format ? { outline: true, production: productionLayout(author.production),
         slides: draft.slides.map((slide, i) => i === 0 && author.production?.reference?.purpose === "use" ? { ...slide, photo: author.production.reference.photo } : slide) } : {}), id: randomUUID().slice(0, 8), at, by: author.by,
       ai: { by: author.by, model: author.model, at, jobId: author.jobId, trace: author.trace, canon: author.canon, sig: cardSignature(draft) } }));
     const firstOutline = !current.data.drafts.length && fresh.length === 1 && fresh[0].outline;

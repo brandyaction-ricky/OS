@@ -305,7 +305,7 @@ export function CardSlideView(props: CardViewProps) {
 }
 function renderV1({ draft, index, photos, characterSrc, theme = CARD_THEME }: CardViewProps) {
   const slide = draft.slides[index];
-  if (draft.format === "list" && draft.production?.design?.startsWith("myin-")) return renderMyin(draft, index, photos);
+  if (draft.format === "list" && draft.production?.design?.startsWith("myin-")) return renderMyin(draft, index, photos, characterSrc);
   if (slide?.scene?.action && draft.format !== "webtoon" && draft.format !== "steps") {
     const plan = slide.scene;
     const spec = slideSpec(draft.format, slide.type);
@@ -362,21 +362,31 @@ function renderV1({ draft, index, photos, characterSrc, theme = CARD_THEME }: Ca
 
 
 /** Opt-in MYIN report/character design. Legacy cards retain their original renderer. */
-function renderMyin(draft: CardDraft, index: number, photos?: Record<string, string>) {
+function renderMyin(draft: CardDraft, index: number, photos?: Record<string, string>, characterSrc?: string) {
   const slide = draft.slides[index], f = slide.fields;
   const cover = slide.type === "cover", end = slide.type === "end", worksheet = slide.type === "summary";
   const blue = end || (cover && draft.production?.design === "myin-question");
+  const ruled = worksheet && draft.production?.worksheetLayout === "ruled" && f.worksheet?.trim();
+  const guide = GUIDE_CAST.find(name => name === slide.scene?.character);
+  const worksheetArt = (slide.photo && photos?.[slide.photo.path]) || characterSrc || (guide && "/myin-2d/" + guide + ".png");
   const report = (cover && draft.production?.design === "myin-report") || slide.myinVisual === "report";
   const ink = blue ? "#FFFFFF" : "#1E2430", accent = blue ? "#DCE7FF" : "#2F65D9";
   const src = (name: string) => photos?.["/myin-cards/" + name] ?? "/myin-cards/" + name;
   const label = (text: string) => <div style={{ display: "flex", fontSize: 24, color: accent, fontWeight: 500, marginBottom: 24 }}>{text}</div>;
   const field = (key: string, size: number, weight = 400) => f[key] ? <div data-card-field={key} style={{ display: "flex", flexDirection: "column", fontSize: size, fontWeight: weight, lineHeight: 1.4, color: ink, whiteSpace: "pre-wrap", wordBreak: "keep-all" }}>{plainCardText(f[key]).split("\n").map((line, i) => <span key={i}>{line}</span>)}</div> : null;
   return <div style={{ display: "flex", flexDirection: "column", width: 1080, height: 1350, padding: "76px 96px 56px", fontFamily: "Pretendard", textAlign: "left", letterSpacing: 0, color: ink, background: blue ? "#2F65D9" : cover ? draft.production?.design === "myin-report" ? "#FFFFFF" : "#EEF4FF" : worksheet ? "#FBF7EE" : "#FFFFFF" }}>
-    {label(cover ? "MYIN · 나를 알아가는 질문" : worksheet ? "SAVE THIS · 경험 기록" : end ? "MYIN · 다음 선택을 위한 자기이해" : `MYIN · 경험에서 찾는 강점`)}
+    {label(draft.production?.worksheetLayout === "ruled" ? (worksheet ? "MYIN · 나의 기록" : "MYIN · 정보 카드") : cover ? "MYIN · 나를 알아가는 질문" : worksheet ? "SAVE THIS · 경험 기록" : end ? "MYIN · 다음 선택을 위한 자기이해" : `MYIN · 경험에서 찾는 강점`)}
     {field(cover ? "head" : end || worksheet ? "line" : "title", cover ? 72 : 56, 600)}
     {cover && <div style={{ display: "flex", marginTop: 28 }}>{field("sub", 32)}</div>}
     <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", flex: 1, marginTop: 42, marginBottom: 36 }}>
-      {slide.photo && photos?.[slide.photo.path] ? <img alt="선택한 이미지" src={photos[slide.photo.path]} width={864} height={580} style={{ objectFit: "contain", alignSelf: "center" }} /> : worksheet ? <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>{(f.worksheet || "").split("\n").map((line, i) => <div key={i} style={{ display: "flex", flexDirection: "column", gap: 42 }}><div style={{ display: "flex", fontSize: 36, fontWeight: 500 }}><span style={{ color: "#2F65D9", marginRight: 24 }}>0{i+1}</span><span>{line}</span></div><div style={{ height: 2, background: "#D9DFEA", width: "100%" }} /></div>)}</div>
+      {ruled ? <div data-card-field="worksheet" style={{ display: "flex", flexDirection: "column", padding: 36, borderRadius: 22, border: "2px solid #D9DFEA", background: "#FFFFFF" }}>
+        {worksheetArt && <img alt={slide.scene?.character || "기록 안내"} src={worksheetArt} width={150} height={114} style={{ alignSelf: "flex-end", objectFit: "contain" }} />}
+        {f.worksheet.split("\n").filter(line => line.trim()).map((line, i) => <div key={i} style={{ display: "flex", flexDirection: "column", marginBottom: 14 }}>
+          <div style={{ display: "flex", fontSize: 34, color: "#1E2430", lineHeight: 1.4 }}><span style={{ color: "#2F65D9", marginRight: 18 }}>{String(i + 1).padStart(2, "0")}</span><span>{plainCardText(line)}</span></div>
+          {/* Two equal writing lines with room for one handwritten line each (about 1.8x the question size). */}
+          <div style={{ marginTop: 62, height: 2, background: "#C2CDDE" }} /><div style={{ marginTop: 62, height: 2, background: "#C2CDDE" }} />
+        </div>)}
+      </div> : slide.photo && photos?.[slide.photo.path] ? <img alt="선택한 이미지" src={photos[slide.photo.path]} width={864} height={580} style={{ objectFit: "contain", alignSelf: "center" }} /> : worksheet ? <div style={{ display: "flex", flexDirection: "column", gap: 40 }}>{(f.worksheet || "").split("\n").map((line, i) => <div key={i} style={{ display: "flex", flexDirection: "column", gap: 42 }}><div style={{ display: "flex", fontSize: 36, fontWeight: 500 }}><span style={{ color: "#2F65D9", marginRight: 24 }}>0{i+1}</span><span>{line}</span></div><div style={{ height: 2, background: "#D9DFEA", width: "100%" }} /></div>)}</div>
         : report ? <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}><div style={{ display: "flex", width: 420, height: 574, overflow: "hidden", border: "1px solid #D9DFEA", borderRadius: 12 }}><img alt="MYIN 공개 보고서 견본" src={src("report-sample.jpg")} width={420} height={614} /></div><span style={{ fontSize: 22, color: "#5B6472", marginTop: 16 }}>MYIN 공식 홈페이지 · 공개 견본</span></div>
         : cover || end ? <img alt="마이인 안내 캐릭터 원본" src={src("character.png")} width={540} height={620} style={{ objectFit: "contain", alignSelf: "center" }} />
         : slide.myinVisual === "observation" ? <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>{label(f.before || "") }<img alt="업무 경험을 살펴보는 설명용 생성 일러스트" src={src("work-observation.png")} width={864} height={480} style={{ objectFit: "contain", alignSelf: "center" }} /></div>
