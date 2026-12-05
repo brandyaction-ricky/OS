@@ -34,7 +34,7 @@ const SUB: Partial<Record<YoutubeV1Screen | "shorts", string>> = {
   "short-canon": "대본을 확정한 숏폼을 지금 정본으로 다시 쓰고, 정본 판정 검사로 채점해 정본 버전끼리 비교해요.",
   "threads-canon": "확정한 스레드 주제를 지금 정본으로 다시 쓰고, 정본의 검수 관문으로 채점해 정본 버전끼리 비교해요.",
   "column-canon": "원고를 확정한 롱폼을 지금 정본으로 SEO 칼럼으로 다시 써요. 칼럼을 올리는 작업자가 평가표로 채점하고 정본을 다듬어요.",
-  "script-canon": "롱폼 원고마다 받은 두 번째 검수를 원고 정본 묶음별로 모아, 어느 관문에서 자주 반려되는지 보고 정본을 다듬어요.",
+  "script-canon": "롱폼 원고마다 받은 두 번째 검수와 PD 체크표의 「정본 문제」를 모아, 어디서 자주 반려되는지 보고 정본을 다듬어요.",
 };
 
 const TITLES: Record<YoutubeV1Screen | "shorts", string> = { canon: "제작 정본 현황", overview: "한눈에 보기", projects: "내 영상", plan: "기획", make: "제작", "final-check": "최종 검토", upload: "업로드", shorts: "쇼츠 · 칼럼", schedule: "콘텐츠 일정", confirm: "컨펌", links: "채널/링크 관리", archive: "아카이브", "voice-dictionary": "음성 사전", broll: "클립 창고", "card-canon": "카드뉴스 정본 다듬기", "short-canon": "숏폼 대본 정본 다듬기", "threads-canon": "스레드 정본 다듬기", "column-canon": "SEO 칼럼 정본 다듬기", "script-canon": "롱폼 원고 정본 다듬기" };

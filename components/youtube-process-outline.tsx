@@ -13,6 +13,7 @@ import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { GateBanner, hhmm, LockedStep, stepAction, Subject, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
 import { ScriptReview2 } from "./youtube-process-review2";
+import { PdCheck } from "./youtube-process-pd-check";
 import { ScriptNotes } from "./youtube-script-notes";
 
 /** Each note's passage as a DOM range in the editor: its quote matched with marks and spaces left out, the words before it deciding
@@ -336,6 +337,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {checked.length && editable && !viewing ? <details className="yp-note yp-warn" role="status" style={{ display: "block" }}><summary style={{ cursor: "pointer" }}>원고 형식 검사에서 걸린 곳 {checked.length}건 — 고쳐야 제작·음성으로 넘어가요</summary>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13 }}>{checked.map(issue => <li key={issue}>{issue}</li>)}</ul></details> : null}
           {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty || noteBusy} saveDecision={notePatch} onRewrite={id => setAskIds([id])} /> : null}
+          {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} script={form.script} editable={editable} busy={noteBusy} save={notePatch}
+            lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}
           {form.ai ? <details className="yp-card" open={notesOpen} onToggle={event => setNotesOpen((event.target as HTMLDetailsElement).open)} style={{ marginTop: 8 }}>
             <summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 13 }}>AI 작업 기록 보기</summary>
             {notesOpen ? <div style={{ padding: "0 12px 12px", fontSize: 13 }}>{([["자료", form.ai.materials], ["축", form.ai.axis], ["설계", form.ai.design], ["검토 기록", form.ai.review]] as const).map(([label, value]) =>

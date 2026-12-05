@@ -1,6 +1,7 @@
 // 유튜브 공정 v1 stage records (지시서 6-1 · 6-2): 기획안 · 구성안 · 제작 · 업로드 (+ SEO 칼럼, 2026-10-25), one child record each under the project.
 // Rules here are shared by the API, the screens and the demo store.
 import type { CanonTrace } from "./canon-trace";
+import type { YpPdCheck } from "./pd-check";
 import type { YpReviewer } from "./reviewers";
 import type { YpKind, YpRef } from "./project";
 import type { ThumbSavedEdit } from "./thumb-edit.ts";
@@ -88,6 +89,8 @@ export interface YpOutline {
   spec: { runtimeMin: number | null; res: string; fps: string; ratio: string };
   script: string; versions: YpScriptVersion[];
   notes?: YpScriptNote[];
+  /** PD 체크표: the PD's eleven-line check of the 원고 (one, the newest; its key says which 원고 it was). */
+  pdCheck?: YpPdCheck;
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
   ai?: { trace?: CanonTrace[]; jobId: string; model: string; at: string; by: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[]; head?: string };
 }

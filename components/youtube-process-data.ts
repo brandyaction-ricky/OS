@@ -11,6 +11,7 @@ import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicL
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
 import { columnSignature, confirmPlan, draftMissing, emptyStage, outlineMissing, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
+import type { YpPdCheck } from "@/lib/youtube-process/pd-check";
 import { columnMeta } from "@/lib/seo-column";
 import { markReviewed, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import { applyFeedback, cleanMarks, FEEDBACK_FILE_MAX, FEEDBACK_FILE_TYPES, FeedbackRuleError, type FeedbackAction, type FeedbackFile, type FeedbackMark, type FeedbackReply } from "@/lib/youtube-process/feedback";
@@ -575,8 +576,9 @@ function demoClient(): YpClient {
       const now = new Date().toISOString();
       let data = { ...current.data, ...patch } as YpStageData[typeof kind];
       if (kind === "outline") {
-        const { saveVersion, restore, note, noteState, applyNote, ...fields } = patch as { saveVersion?: boolean; restore?: number } & YpNotePatch;
+        const { saveVersion, restore, note, noteState, applyNote, pdCheck, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests"> } & YpNotePatch;
         const outline = { ...current.data, ...fields } as YpStageData["outline"];
+        if (pdCheck) outline.pdCheck = { ...pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: "리키" };
         const versioned = restore ? withScriptVersion(outline, outline.versions.find(item => item.v === restore)?.md ?? outline.script, "리키", now, "restore")
           : saveVersion ? withScriptVersion(outline, outline.script, "리키", now, "manual") : outline;
         data = withNotePatch(versioned, { note, noteState, applyNote }, "리키", now, crypto.randomUUID().slice(0, 8)) as YpStageData[typeof kind];
