@@ -9,7 +9,8 @@ const stages = readFileSync(new URL('../lib/server/youtube-process-stages.ts', i
 
 test('the check lists the eleven lines in order and the five running tests', () => {
   assert.deepEqual(PD_LINES.map(line => line.n), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-  assert.match(PD_LINES[3].fail, /반영 대기/);
+  assert.doesNotMatch(PD_LINES.map(line => line.fail).join(' '), /반영 대기/, '정본 v3.3 · 풀링형 v1.0 applied');
+  assert.match(PD_LINES[3].fail, /풀링 강의형 = 번호 마디 6~9개/);
   assert.equal(PD_TESTS.length, 5);
 });
 

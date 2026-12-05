@@ -297,23 +297,25 @@ test("풀링형: no subscribe line at all; 키풀링형 still needs exactly one"
   assert.match(reelCtaIssues(board([]), long)[0], /구독 대사 cta 1개가 필요해요/);
   const { readFileSync } = await import("node:fs");
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  assert.match(read("lib/server/myin-storyboard-job.ts"), /\$\{input\.pulling \? `- 이 영상은 풀링형[^`]*cta는 빈 목록 \[\]으로 둡니다/);
+  assert.match(read("lib/server/myin-storyboard-job.ts"), /: input\.pulling \? `## 쇼릴 · 구독 · 잠깐 멈춤 \(풀링형 강의형[^`]*reel을 쓰지 않고, cta는 빈 목록 \[\]으로 둡니다/);
   const jobs = read("lib/server/youtube-ai-jobs.ts");
   assert.match(jobs, /pulling: await pullingProject\(myin\.run\.sourceId\)/, "the card asks with the project's 기획안 형식");
   assert.match(jobs, /checkMyinStoryboardResult\(input\.result, myin\.words, catalogTypes, myin\.speech, pulling, await frontBack\(myin\.run\.sourceId\)\)/, "and the check uses the same");
 });
 
-test("풀링형 관점형 (정본 v0.9): no reel and no 잠깐 멈춤 (hold 3 s or more); a short diagram hold stays; 강의형 keeps its reel", async () => {
+test("풀링형 관점형 (정본 v0.9): no reel and no 잠깐 멈춤 (hold 3 s or more); a short diagram hold stays; 강의형 (정본 v1.0) has no reel but keeps its pause", async () => {
   const { reelCtaIssues } = await import("../lib/myin-storyboard.ts");
   const long = Array.from({ length: 300 }, (_, i) => [i, i + 0.9, `말${i}`]);
   const board = (reel, holds = []) => ({ end: 310, cta: [], ...(reel ? { reel } : {}), scenes: [{ type: "hero", at: "말0" }, ...holds.map((hold, i) => ({ type: "hero", at: `말${10 + i}`, hold }))] });
   assert.deepEqual(reelCtaIssues(board(null, [1, 1.5]), long, "view"), [], "7편: no reel, short holds only");
   assert.match(reelCtaIssues(board({ after: "말90", dur: 3.5 }), long, "view")[0], /^\[쇼릴\] 관점형 영상은 쇼릴이 없어요/);
   assert.match(reelCtaIssues(board(null, [3.5]), long, "view")[0], /^\[장면 2\] 관점형 영상은 잠깐 멈춤이 없어요 — hold 3\.5초/);
-  assert.deepEqual(reelCtaIssues(board({ after: "말90", dur: 3.5 }, [3.5, 3.5]), long, "lecture"), [], "강의형: reel + two pauses as 3편");
+  assert.deepEqual(reelCtaIssues(board(null, [3.5, 3.5]), long, "lecture"), [], "강의형: 멈춤 질문 뒤 3~4초 hold");
+  assert.match(reelCtaIssues(board({ after: "말90", dur: 3.5 }), long, "lecture")[0], /^\[쇼릴\] 강의형 영상은 쇼릴이 없어요/);
   const { readFileSync } = await import("node:fs");
   const job = readFileSync(new URL("../lib/server/myin-storyboard-job.ts", import.meta.url), "utf8");
   assert.match(job, /\$\{input\.pulling === "view" \? `## 쇼릴 · 구독 · 잠깐 멈춤 \(풀링형 관점형[\s\S]*?reel을 쓰지 않고, cta는 빈 목록 \[\]으로 두고/);
+  assert.match(job, /\$\{pulling === "view" \? "" : `\n- 진단은 원고가 진단을 말하는 문장에서/, "강의형's one 진단 line gets the 고정 댓글 screen; 관점형 has none");
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(run, /return ypPullStyle\(\(data\?\.\[0\]\?\.metadata/, "the run asks the 기획안 for its 갈래");
 });

@@ -143,7 +143,9 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   const groups = useMemo(() => {
     const rows = groupMetricDimension(filtered, dimension).filter((group) => !find.trim() || group.title.toLowerCase().includes(find.trim().toLowerCase()))
       .map((group) => dimension === "video" && salesByVideo && group.purchases === null && /^[A-Za-z0-9_-]{11}$/.test(group.key)
-        ? { ...group, purchases: salesByVideo.get(group.key)?.orders ?? 0, revenue: salesByVideo.get(group.key)?.net ?? 0 } : group);
+        ? { ...group, purchases: salesByVideo.get(group.key)?.orders ?? 0, revenue: salesByVideo.get(group.key)?.net ?? 0 } : group)
+      // 매출/1k (원고 공정 정본 §11-1, 정본 묶음 v3.3): the 전환형's main 발행 후 판정 figure, from this table's own views and revenue.
+      .map((group) => ({ ...group, perK: group.revenue !== null && group.views ? Math.round(group.revenue / group.views * 1000) : null }));
     const value = (group: typeof rows[number]) => sort.key === "title" ? null : sort.key === "count" ? group.count : (group as unknown as Record<string, number | null>)[sort.key];
     return rows.sort((a, b) => sort.key === "title" ? (sort.desc ? -1 : 1) * a.title.localeCompare(b.title, "ko") : ((value(b) ?? -Infinity) - (value(a) ?? -Infinity)) * (sort.desc ? 1 : -1));
   }, [filtered, dimension, find, sort, salesByVideo]);
@@ -252,8 +254,8 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
           <span className="os-spacer" />
           <input type="search" className="perf-find" aria-label="이름으로 찾기" placeholder="이름으로 찾기" value={find} onChange={(event) => setFind(event.target.value)} />
         </div>
-        {groups.length ? <div className="perf-table-wrap"><table className="data-table"><thead><tr>{sortHead("title", "구분", false)}{sortHead("count", "측정")}{METRICS.map((item) => sortHead(item.key, item.label))}</tr></thead>
-          <tbody>{groups.map((group) => <tr key={group.key}><td className="cell-title">{group.title}</td><td className="perf-num">{group.count}</td>{METRICS.map((item) => <td key={item.key} className="perf-num">{group[item.key] === null ? "—" : metricDisplay(group[item.key], item.suffix)}</td>)}</tr>)}</tbody></table></div>
+        {groups.length ? <div className="perf-table-wrap"><table className="data-table"><thead><tr>{sortHead("title", "구분", false)}{sortHead("count", "측정")}{METRICS.map((item) => sortHead(item.key, item.label))}{sortHead("perK", "1천 조회당 매출")}</tr></thead>
+          <tbody>{groups.map((group) => <tr key={group.key}><td className="cell-title">{group.title}</td><td className="perf-num">{group.count}</td>{METRICS.map((item) => <td key={item.key} className="perf-num">{group[item.key] === null ? "—" : metricDisplay(group[item.key], item.suffix)}</td>)}<td className="perf-num">{group.perK === null ? "—" : metricDisplay(group.perK, "원")}</td></tr>)}</tbody></table></div>
           : <div className="empty-state">{find ? "찾는 이름이 없어요." : "선택 기간에 측정된 성과가 없습니다."}</div>}
         <p className="section-meta">같은 영상의 시간별 기록은 하나로 묶었어요 · ‘—’는 아직 안 잰 값이에요 · 머리글을 누르면 정렬돼요</p>
       </section> : null}
