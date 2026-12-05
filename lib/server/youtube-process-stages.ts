@@ -10,7 +10,7 @@ import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject } from "@/lib/youtube-process/project";
 import { oneArrow, pickFrame,
-  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, scriptFromPlan, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
+  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
 } from "@/lib/youtube-process/stages";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
@@ -28,6 +28,7 @@ const shortRefsModule = () => import("./youtube-process-short-refs");
 const gptJobsModule = () => import("./youtube-gpt-jobs");
 const cardsModule = () => import("./youtube-process-cards");
 import { shortScriptMissing } from "@/lib/youtube-process/short-script";
+import { PD_TESTS } from "@/lib/youtube-process/pd-check";
 import { withLegacyCardEvidence, actOnGate, confirmActionSchema, confirmYoutubeGate, conflict, gateActionSchema, getYoutubeProject, notify, readFailed, saveProject } from "./youtube-process";
 
 // 유튜브 공정 v1 stage records (지시서 6-1): each step keeps its own child record, so a 대표 decision on the project and a PD
@@ -112,7 +113,10 @@ export const stagePatchSchemas = {
     // 구간 의견: write one, set one aside (or back), or put the AI's text for one into the 원고.
     note: z.object({ quote: z.string().trim().min(1).max(600), before: text(80), after: text(80), text: z.string().trim().min(1).max(1000),
       decision: z.object({ key: z.string().regex(/^[a-f0-9]{8}$/), issue: z.string().regex(/^[a-f0-9]{8}$/), action: z.enum(["adopt", "revise", "ignore"]) }).strict().optional() }).strict(),
-    noteState: z.object({ id: text(40), state: z.enum(["open", "dismissed"]) }).strict(), applyNote: text(40) }).partial().strict(),
+    noteState: z.object({ id: text(40), state: z.enum(["open", "dismissed"]) }).strict(), applyNote: text(40),
+    // PD 체크표: the eleven lines (✓ · ✗ · 해당 없음, a ✗ with its reason), the length note and the tests this video carries.
+    pdCheck: z.object({ rows: z.record(z.string().regex(/^(?:[1-9]|1[01])$/), z.object({ mark: z.enum(["ok", "bad", "na"]), why: z.enum(["script", "canon"]).optional(), memo: text(300).optional() }).strict()
+      .refine(row => row.mark !== "bad" || row.why, "✗에는 사유(원고 문제 · 정본 문제)를 골라 주세요.")), length: text(300), tests: z.array(z.enum(PD_TESTS)).max(PD_TESTS.length) }).strict() }).partial().strict(),
   make: z.object({ editDue: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/), editDueWhy: text(200), status: z.enum(["prep", "shoot", "edit", "done"]),
     thumb: z.object({ slot: z.enum(SLOTS), path: text(300), name: text(240), edit: thumbSavedEditSchema.optional() }).strict(), addFinal: z.object({ path: text(300), name: text(240), bytes: z.number().int().positive() }).strict(),
     aTitle: text(100), aReason: text(200),
@@ -167,6 +171,12 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
   if (patch.note || patch.noteState || patch.applyNote) {
     try { outline = withNotePatch(outline, patch, actor.name, now, randomUUID().slice(0, 8)); }
     catch (error) { throw new ApiError(409, "NOTE_NOT_SAVED", error instanceof Error ? error.message : "의견을 저장하지 못했어요."); }
+  }
+  if (patch.pdCheck) {
+    // The 정본 묶음 of the AI draft this 원고 grew from, so a PD's 정본 문제 lands beside the AI 검수 of the same 묶음.
+    const ai = [...outline.versions].reverse().find(item => item.why === "ai");
+    const bundle = ai?.trace?.find(ref => ref.title === "원고 공정 정본")?.bundle ?? (ai && ai.at === outline.ai?.at ? outline.ai.canonBundle || undefined : undefined);
+    outline = { ...outline, pdCheck: { ...patch.pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: actor.name, ...(bundle ? { bundle } : {}) } };
   }
   return outline;
 }

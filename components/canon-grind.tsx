@@ -7,8 +7,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { apiRequest } from "@/lib/api-client";
 import { MYIN_SCENE_CANON, CARD_FORMAT_IDS, CARD_FORMATS, type CardFormatId } from "@/lib/cardnews/formats";
-import { experimentPrompt, type GrindPrompts, BENCH_MAX, CARD_GRADES, fixList, GRADUATION, graduatedTwice, GRIND_KINDS, mergedGrades, resultKey, runSummary, scriptBundles, scriptFixes, scriptGraduated,
-  type ScriptVerdict, type Bench, type BenchResult, type BenchRun, type CardCriterion, type CardDraftPart, type CardGrade, type ColumnDraft, type GrindKind, type ShortDraft, type ThreadsDraft } from "@/lib/canon-grind/grind";
+import { experimentPrompt, type GrindPrompts, BENCH_MAX, CARD_GRADES, fixList, GRADUATION, graduatedTwice, GRIND_KINDS, mergedGrades, pdCanonFixes, resultKey, runSummary, scriptBundles, scriptFixes, scriptGraduated,
+  type PdVerdict, type ScriptVerdict, type Bench, type BenchResult, type BenchRun, type CardCriterion, type CardDraftPart, type CardGrade, type ColumnDraft, type GrindKind, type ShortDraft, type ThreadsDraft } from "@/lib/canon-grind/grind";
 import { tokenEstimate } from "@/lib/cost";
 import { columnMeta, columnSlots, renderColumn } from "@/lib/seo-column";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
@@ -368,7 +368,7 @@ function ColumnDraftView({ draft, title }: { draft: ColumnDraft; title: string }
   </>;
 }
 
-interface ScriptView { excluded?: number; verdicts: ScriptVerdict[]; canon: { id: string; version: string } | null; me: string }
+interface ScriptView { excluded?: number; verdicts: ScriptVerdict[]; pd?: PdVerdict[]; canon: { id: string; version: string } | null; me: string }
 const DEMO_VERDICT = (projectId: string, title: string, at: string, bundle: string, failed: (2 | 3 | 4 | 5 | 6)[]): ScriptVerdict => ({ projectId, title, at, by: "[예시] 유쓰", bundle,
   pass: !failed.length, gates: ([2, 3, 4, 5, 6] as const).map(gate => ({ gate, pass: !failed.includes(gate),
     items: failed.includes(gate) ? [{ paragraph: gate * 3, quote: "[예시] 문장", grade: "상" as const, reason: `[예시] 관문 ${gate}에서 비었던 것`, fix: "" }] : [] })) });
@@ -376,7 +376,8 @@ const DEMO_SCRIPT: ScriptView = { canon: { id: "demo", version: "v2.5" }, me: "d
   DEMO_VERDICT("demo-1", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "2026-10-30T09:23:00Z", "v2.5", [4, 5]),
   DEMO_VERDICT("demo-2", "[예시] 해야 하는 걸 알면서도 실행을 못 하는 이유", "2026-10-30T04:58:00Z", "v2.5", [2, 5, 6]),
   DEMO_VERDICT("demo-3", "[예시] 내가 진짜 원하는 것을 알아내는 방법", "2026-10-27T05:00:00Z", "v2.4", []),
-] };
+], pd: [{ projectId: "demo-2", title: "[예시] 해야 하는 걸 알면서도 실행을 못 하는 이유", at: "2026-10-30T06:00:00Z", by: "[예시] PD", bundle: "v2.5",
+  rows: { 3: { mark: "bad", why: "canon", memo: "[예시] 1분 안 첫 답은 이 주제에서 너무 이르다" }, 6: { mark: "bad", why: "script" } } }] };
 
 /** 롱폼 원고 정본 다듬기 (설계서 §9): nothing is drawn again — each 원고's 두 번째 검수 is its score, compared 정본 묶음 by 정본 묶음. */
 export function ScriptCanonScreen() {
@@ -392,6 +393,7 @@ export function ScriptCanonScreen() {
   const bundles = scriptBundles(view.verdicts);
   const latest = bundles[0];
   const fixes = latest ? scriptFixes(latest.scripts) : [];
+  const pdFixes = pdCanonFixes(view.pd ?? []);
   const graduated = scriptGraduated(bundles);
   return <>
     <section className="yp-card yp-grind-canon"><div className="yp-card-b">
@@ -403,7 +405,7 @@ export function ScriptCanonScreen() {
     <YpSection n={1} title="정본 묶음끼리 비교" gq="원고마다 받은 두 번째 검수(관문 2~6)를 모아요 · 다시 뽑지 않아 비용이 들지 않아요">
       {view.excluded ? <p className="yp-muted">검수 원고와 생성 정본을 확인할 수 없거나 사람이 수정한 원고 {view.excluded}건은 통계에서 제외했어요.</p> : null}
       {bundles.length ? bundles.map(row => <div key={row.bundle} className="yp-grind-bundle">
-        <div className="yp-grind-head"><b>정본 묶음 {row.bundle}</b><small>원고 {row.scripts.length} · 통과 {row.passed} {row.scripts.length < GRADUATION.minimum ? `· 판단 보류 ${row.scripts.length}건` : `(${Math.round(row.passRate * 100)}%)`}</small></div>
+        <div className="yp-grind-head"><b>정본 묶음 {row.bundle}</b><small>원고 {row.scripts.length} · 통과 {row.passed} {row.scripts.length < GRADUATION.minimum ? `· 판단 보류 ${row.scripts.length}건` : `(${Math.round(row.passRate * 100)}%)`}{(view.pd ?? []).some(check => check.bundle === row.bundle) ? ` · PD 체크 ${(view.pd ?? []).filter(check => check.bundle === row.bundle).length}편` : ""}</small></div>
         <div className="yp-chips">{row.gates.map(gate => <span key={gate.gate} className={gate.failed ? "yp-tag yp-bad" : "yp-tag yp-ok"}>관문 {gate.gate} {gate.name} {row.scripts.length - gate.failed}/{row.scripts.length}</span>)}</div>
         <ul className="yp-hist">{row.scripts.map(script => { const back = script.gates.filter(gate => !gate.pass).map(gate => gate.gate);
           return <li key={script.projectId}><span className="yp-grow"><Link className="yp-lnk" href={stepHref(2, script.projectId)}><b>{script.title}</b></Link> <small className="yp-muted">{day(script.at)}{script.by ? ` · ${script.by.includes("@") ? "담당자" : script.by}` : ""}</small></span>
@@ -411,13 +413,17 @@ export function ScriptCanonScreen() {
       </div>) : <p className="yp-pempty">아직 두 번째 검수를 받은 원고가 없어요. 롱폼 구성안 단계에서 두 번째 검수를 받으면 여기에 모여요.</p>}
     </YpSection>
 
-    <YpSection n={2} title="고칠 점" gq={latest ? `정본 묶음 ${latest.bundle} 원고에서` : "판정이 생기면 보여요"}>
+    <YpSection n={2} title="고칠 점" gq={latest ? `AI 검수는 정본 묶음 ${latest.bundle} 원고에서 · PD 체크는 모든 원고에서` : "판정이 생기면 보여요"}>
       {fixes.length ? <ul className="yp-grind-fix">{fixes.map(row => <li key={row.gate}>
-        <div><b>관문 {row.gate}. {row.name}</b> <span className={row.canonIssue ? "yp-tag yp-bad" : "yp-tag"}>{row.canonIssue ? `원고 ${row.scripts}편에서 반려 · 정본 문제` : "원고 1편에서 반려 · 그 원고 문제"}</span></div>
+        <div><span className="yp-tag">AI 검수</span> <b>관문 {row.gate}. {row.name}</b> <span className={row.canonIssue ? "yp-tag yp-bad" : "yp-tag"}>{row.canonIssue ? `원고 ${row.scripts}편에서 반려 · 정본 문제` : "원고 1편에서 반려 · 그 원고 문제"}</span></div>
         <ul>{row.notes.map((note, at) => <li key={at}><span className={note.grade === "상" ? "yp-bad" : "yp-warn"}>{note.grade}</span> {note.title} · {note.paragraph}번 문단 — {note.reason}</li>)}</ul></li>)}</ul>
-        : <p className="yp-pempty">아직 지적이 없어요.</p>}
+        : <p className="yp-pempty">아직 AI 검수 지적이 없어요.</p>}
+      {pdFixes.length ? <ul className="yp-grind-fix">{pdFixes.map(row => <li key={row.n}>
+        <div><span className="yp-tag yp-acc">PD 체크</span> <b>{row.n}. {row.at} · {row.check}</b> <span className="yp-tag yp-bad">원고 {row.scripts}편에서 정본 문제</span></div>
+        <ul>{row.notes.map(note => <li key={note.projectId}><Link className="yp-lnk" href={stepHref(2, note.projectId)}>{note.title}</Link> <small className="yp-muted">묶음 {note.bundle}</small>{note.memo ? ` — ${note.memo}` : ""}</li>)}</ul></li>)}</ul>
+        : <p className="yp-pempty">아직 PD가 「정본 문제」로 고른 줄이 없어요. 원고 단계의 PD 체크표에서 ✗ · 정본 문제를 고르면 여기에 모여요.</p>}
       <ol className="yp-grind-how">
-        <li>‘정본 문제’로 표시된 관문만 골라, 원고 정본(공정 · 구조 · 말투 · 검수)에 넣을 문장(지금 문장 → 새 문장)을 정해요.</li>
+        <li>‘정본 문제’로 표시된 관문과 PD 체크 줄만 골라, 원고 정본(공정 · 구조 · 말투 · 검수)에 넣을 문장(지금 문장 → 새 문장)을 정해요.</li>
         <li>대표 승인을 받은 뒤 OS의 원고 정본을 고치고, 원고 공정 정본 맨 위 「정본 묶음」 줄을 올리고, 변경 이력에 이유를 적어요.</li>
         <li>다음 원고들이 새 묶음으로 쌓이면 여기서 이전 묶음과 통과율을 비교해요. 떨어지면 OS 문서의 이전 버전으로 되돌려요.</li></ol>
     </YpSection>

@@ -5,6 +5,7 @@ import { cardProblems, type CardDraft } from "../cardnews/formats.ts";
 import { checkShortScript, headCopyProblem } from "../youtube-process/short-script.ts";
 import type { YpCardSource, YpReview2 } from "../youtube-process/stages.ts";
 import { REVIEW2_GATE_NAME, REVIEW2_GATES } from "../youtube-script-review2.ts";
+import { PD_LINES, type YpPdCheck } from "../youtube-process/pd-check.ts";
 import { threadsPostsProblem } from "../threads-posts.ts";
 import { checkColumnHtml } from "../seo-column.ts";
 
@@ -170,5 +171,16 @@ export function scriptFixes(scripts: ScriptVerdict[]) {
     const failed = scripts.filter(script => turnedBack(script, gate));
     const notes = failed.flatMap(script => (script.gates.find(row => row.gate === gate)?.items ?? []).map(item => ({ projectId: script.projectId, title: script.title, ...item })));
     return { gate, name: REVIEW2_GATE_NAME[gate], scripts: failed.length, canonIssue: failed.length >= 2, notes };
+  }).filter(row => row.scripts).sort((a, b) => b.scripts - a.scripts);
+}
+
+/** A PD 체크표 on one 원고 (PD 개발요청 2026-12-01): its ✗ marked 「정본 문제」 sit beside the AI 검수's 고칠 점. */
+export interface PdVerdict extends Pick<YpPdCheck, "at" | "by" | "rows"> { projectId: string; title: string; bundle: string }
+/** Each 체크표 line a PD turned back because the rule itself is wrong, with the 원고 and the memo; most 원고 first. */
+export function pdCanonFixes(checks: PdVerdict[]) {
+  return PD_LINES.map(line => {
+    const notes = checks.filter(check => check.rows[line.n]?.mark === "bad" && check.rows[line.n]?.why === "canon")
+      .map(check => ({ projectId: check.projectId, title: check.title, bundle: check.bundle, by: check.by, memo: check.rows[line.n]?.memo?.trim() ?? "" }));
+    return { n: line.n, at: line.at, check: line.check, scripts: notes.length, notes };
   }).filter(row => row.scripts).sort((a, b) => b.scripts - a.scripts);
 }

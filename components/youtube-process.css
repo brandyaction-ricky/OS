@@ -1699,4 +1699,18 @@
 .linear-shell .ui-v2.yp .yp-broll-scene{margin:0;font-weight:600}
 .linear-shell .ui-v2.yp .yp-broll-why{color:var(--danger)}
 .linear-shell .ui-v2.yp .yp-broll-pages{justify-content:center;align-items:center;margin-top:12px}
+/* PD 체크표 (원고 단계): eleven lines, each ✓ · ✗ · 해당 없음 with a reason for ✗ and a memo */
+.linear-shell .ui-v2.yp .yp-pd-card{margin-top:8px}
+.linear-shell .ui-v2.yp .yp-pd-card>summary{padding:8px 10px;cursor:pointer;font-size:13px}
+.linear-shell .ui-v2.yp .yp-pd{padding:0 12px 12px;display:grid;gap:10px}
+.linear-shell .ui-v2.yp .yp-pd-meta{margin:0}
+.linear-shell .ui-v2.yp .yp-pd-lbl{color:var(--muted);font-size:12px}
+.linear-shell .ui-v2.yp .yp-pd-list{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.linear-shell .ui-v2.yp .yp-pd-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line-soft)}
+.linear-shell .ui-v2.yp .yp-pd-q{display:grid;gap:2px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-pd-q small{color:var(--muted);font-size:12px}
+.linear-shell .ui-v2.yp .yp-pd-acts{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.linear-shell .ui-v2.yp .yp-pd-row .yp-in{grid-column:1 / -1}
+.linear-shell .ui-v2.yp .yp-pd-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media (max-width:820px){.linear-shell .ui-v2.yp .yp-pd-row{grid-template-columns:minmax(0,1fr)}.linear-shell .ui-v2.yp .yp-pd-acts{align-items:flex-start}}
 }
