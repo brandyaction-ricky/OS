@@ -49,3 +49,9 @@ test("the OS reads MYIN through its server key, keeps the last good figures when
   assert.match(read("components/content-performance-dashboard.tsx"), /\{tab === "sales" \? youtubeOnly \? <VideoSalesPanel from=\{from\} to=\{to\} \/>/);
   assert.doesNotMatch(read("components/video-sales-panel.tsx"), /style=\{\{/);
 });
+
+test("1천 조회당 매출 stays blank under 1,000 views, so one sale on a few views does not top the sort", () => {
+  const page = read("components/content-performance-dashboard.tsx");
+  assert.match(page, /perK: group\.revenue !== null && group\.views !== null && group\.views >= 1000 \? Math\.round\(group\.revenue \/ group\.views \* 1000\) : null/);
+  assert.match(page, /1천 조회당 매출은 조회 1,000회부터 보여요/);
+});
