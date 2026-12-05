@@ -41,11 +41,12 @@ export interface YpPick { title: string; thumb: YpThumb | null }
  *  and the 원고 and the 설명란 [인용 및 출처] use it as written. */
 export interface YpStat { fact: string; value: string; unit: string; period: string; table: string; organization: string; sourceUrl: string }
 /** 롱폼 형식 (원고 공정 정본 §10, 대표 2026-11-24): 키풀링형 = 진단으로 잇는 설명형(기본), 풀링형 = 원리 하나를 쉽게 푸는 낭독형,
- *  B-roll 에세이형 (대표 2026-11-29) = 대표가 찍은 실사 영상 위의 1인칭 에세이 낭독(B-roll 에세이형 정본; 화면은 클립 창고). */
-export type YpFormat = "keypulling" | "pulling" | "broll";
-export const ypFormat = (plan: Pick<YpPlan, "format"> | null | undefined): YpFormat => plan?.format === "pulling" || plan?.format === "broll" ? plan.format : "keypulling";
+ *  B-roll 에세이형 (대표 2026-11-29) = 대표가 찍은 실사 영상 위의 1인칭 에세이 낭독(B-roll 에세이형 정본; 화면은 클립 창고),
+ *  키형 (대표 2026-12-05) = 진단을 사게 하는 영상(키형 정본) — 키풀링형과 같은 빠르기 · 공정에 키형 정본의 짜임을 더한다. */
+export type YpFormat = "keypulling" | "pulling" | "broll" | "key";
+export const ypFormat = (plan: Pick<YpPlan, "format"> | null | undefined): YpFormat => plan?.format === "pulling" || plan?.format === "broll" || plan?.format === "key" ? plan.format : "keypulling";
 /** Read at the 낭독형 pace (풀링형 · B-roll 에세이형): length estimates and the manuscript check. */
-export const ypNarrated = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) !== "keypulling";
+export const ypNarrated = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) === "pulling" || ypFormat(plan) === "broll";
 /** The reading pace a 원고 is measured at: B-roll 에세이형 is the calm one (대표 2026-11-30), 풀링형 낭독 D, else 키-풀링형. */
 export type YpPace = boolean | "broll";
 export const ypPace = (plan: Pick<YpPlan, "format"> | null | undefined): YpPace => ypFormat(plan) === "broll" ? "broll" : ypNarrated(plan);
@@ -54,9 +55,14 @@ export const ypPace = (plan: Pick<YpPlan, "format"> | null | undefined): YpPace 
 export type YpPullStyle = "view" | "lecture";
 export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpPullStyle | null =>
   ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" ? "lecture" : "view";
+/** 키형의 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 = 단계로 풀고 반전 자리에 진단 한 번(기본, 정본 §1),
+ *  소개형 = 진단 받는 순서를 견본 인물 한 명과 따라감(정본 §2). null = 키형이 아님. PD가 고르지 않았으면 방법형. */
+export type YpKeyStyle = "method" | "intro";
+export const ypKeyStyle = (plan: Pick<YpPlan, "format" | "keyStyle"> | null | undefined): YpKeyStyle | null =>
+  ypFormat(plan) !== "key" ? null : plan?.keyStyle === "intro" ? "intro" : "method";
 export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
-  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle;
+  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle;
   /** The staff AI's last draft: who made it, and (when the PD had already written) the draft waiting beside the fields. */
   ai?: { by: string; model: string; at: string; jobId: string; patterns?: YpPatterns };
   aiDraft?: Pick<YpPlan, "titles" | "thumbs" | "opening" | "body" | "closing" | "note" | "stats">;
@@ -361,8 +367,8 @@ export function confirmPlan(plan: YpPlan, at: string): NonNullable<YpPlan["confi
   return confirmed;
 }
 /** Plan fields → the keys the approver ticks in 수정 요청 (GATE_FIELDS.draft). */
-export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
-  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
+export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "keyStyle" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
+  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", keyStyle: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
 };
 
 // ── 구성안 (S4) ──

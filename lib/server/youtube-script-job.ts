@@ -55,9 +55,9 @@ export async function scriptCanonTrace(supabase: Client["supabase"]): Promise<Ca
   return (await scriptCanonRows(supabase)).map(doc => ({ id: String(doc.id), title: String(doc.title), version: Number(doc.current_version), bundle: canonVersion(String(doc.content_md), Number(doc.current_version)) }));
 }
 
-/** 풀링형 정본 (원고 공정 정본 §10) · B-roll 에세이형 정본 (대표 2026-11-29): found by title so a new version (the title carries it) needs no change here. */
-async function formatCanonRef(supabase: Client["supabase"], broll: boolean) {
-  const [prefix, name] = broll ? ["B-roll 에세이형 롱폼", "B-roll 에세이형"] : ["풀링형 롱폼", "풀링형"];
+/** 풀링형 정본 (원고 공정 정본 §10) · B-roll 에세이형 정본 (대표 2026-11-29) · 키형 정본 (대표 2026-12-05): found by title so a new version (the title carries it) needs no change here. */
+async function formatCanonRef(supabase: Client["supabase"], broll: boolean, key = false) {
+  const [prefix, name] = key ? ["키형 롱폼", "키형"] : broll ? ["B-roll 에세이형 롱폼", "B-roll 에세이형"] : ["풀링형 롱폼", "풀링형"];
   const { data } = await supabase.from("os_documents").select("id,title").ilike("title", `${prefix}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
   const doc = data?.[0];
   return doc ? `- ${doc.title} (doc_id: ${doc.id}) — 이 영상이 ${name}이라 함께 엽니다.` : `- ${name} 정본: 제목이 「${prefix}」으로 시작하는 문서를 search_knowledge로 찾아 엽니다.`;
@@ -88,6 +88,9 @@ export async function scriptJobCard(supabase: Client["supabase"], state: Pipelin
   const lecture = v1?.pullStyle === "lecture";
   const part = broll ? "§1(대본)" : lecture ? "§8(강의형 — §8이 같다고 한 절 포함)" : "§0~§7(관점형)";
   const checklist = broll ? "§4" : lecture ? "§8-3" : "§7";
+  // 키형 (키형 정본 v0.2, 대표 2026-12-05): the 원고형 공정 and gates as they are; the 갈래's part of the 키형 정본 leads the 짜임.
+  const keyStyle = v1?.keyStyle ?? null;
+  const keyName = keyStyle === "intro" ? "키형 소개형" : "키형 방법형", keyPart = keyStyle === "intro" ? "§0 · §2(소개형)" : "§0 · §1(방법형)";
   const kind = broll ? "B-roll 에세이형" : `풀링형 ${lecture ? "강의형" : "관점형"}`, canon = broll ? "B-roll 에세이형 정본" : "풀링형 정본";
   // 원고 공정 정본 v2.9 (대표 2026-11-24): 축 1개 + 대안 1개를 작성 AI가 직접 고르고, 관문 2~6은 독립 검수 한 번. 풀링형은
   // 풀링형 정본대로 쓰고 관문은 1(OS가 셈)과 6(말투)만 본다 — 3편 OS 제작이 키풀링 공정을 그대로 돌려 22분 · 후기 출처 바꿔 말하기가 났다.
@@ -102,11 +105,12 @@ ${pulling ? `이 영상은 ${kind}입니다(기획안에서 PD가 고름). [${ca
 - 축: 축 1개 + 대안 1개를 세워 작성 AI가 채점표(§3)로 직접 고릅니다. 축 후보를 여러 개 두고 별도 판정에 채점시키지 않습니다.
 - 검수: 관문 1(형식)은 OS가 제출 때 셉니다. 관문 2~6은 독립 검수 한 번으로 한꺼번에 판정합니다(§6) — 작성 맥락 · 설계표 · 기대 답을 넘기지 않은 별도 판정(§12-3) 하나에게 원고와 [원고 검수 정본](관문 6에는 [원고 말투 정본]도)을 줍니다. 관문마다 판정자를 따로 세우지 않습니다.
 - 반려되면 그 문단만 고치고 걸린 관문만 같은 방식으로 다시 봅니다. 같은 관문 2번 반려면 그 문단을 새 장면 · 새 문장으로 다시 쓰고(축으로 돌아가지 않음), 3번이면 그 상태로 제출하고 걸린 관문 · 문단을 review에 적어 담당 직원에게 넘깁니다.
-- 현재기준은 원고 공정 정본이 정한 범위만 읽습니다.`}
+- 현재기준은 원고 공정 정본이 정한 범위만 읽습니다.${keyStyle ? `
+- 이 영상은 ${keyName}입니다(기획안에서 PD가 고름). 짜임은 [키형 정본] ${keyPart}이 먼저이고, 그 밖은 원고 구조 정본을 따릅니다. 독립 검수에도 원고 검수 정본과 함께 키형 정본 ${keyPart}을 주고, 둘이 부딪히면 키형 정본이 앞섭니다.` : ""}`}
 
 ## 먼저 끝까지 열 문서
 ${(card.trace ?? await scriptCanonTrace(supabase)).map(ref => `- ${ref.title} (doc_id: ${ref.id}, 문서 v${ref.version})`).join("\n")}
-${pulling ? `\n${await formatCanonRef(supabase, broll)}\n${broll ? "B-roll 에세이형" : "풀링형"}은 이 가운데 원고 공정 정본 · 원고 말투 정본 · ${canon}을 끝까지 읽고, 원고 검수 정본은 관문 1 · 6만 읽습니다. 원고 구조 정본과 현재기준은 열지 않습니다(${canon}이 짜임을 정합니다).` : ""}
+${pulling ? `\n${await formatCanonRef(supabase, broll)}\n${broll ? "B-roll 에세이형" : "풀링형"}은 이 가운데 원고 공정 정본 · 원고 말투 정본 · ${canon}을 끝까지 읽고, 원고 검수 정본은 관문 1 · 6만 읽습니다. 원고 구조 정본과 현재기준은 열지 않습니다(${canon}이 짜임을 정합니다).` : ""}${keyStyle ? `\n${await formatCanonRef(supabase, false, true)}\n키형 정본은 ${keyPart}을 끝까지 읽습니다.` : ""}
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다(정본 §12-2).
 ${pulling ? "" : `
 ## 재료 — 쓸 것만 찾습니다 (원고 공정 정본 §2-1)
@@ -121,7 +125,7 @@ ${JSON.stringify(inputs, null, 2)}
 - 제목은 잠겨 있습니다. 원고 첫 줄 "# ${title}"에 그대로 씁니다.
 - 목표 길이는 ${targetMinutes}분(${pulling ? `공백 제외 약 ${targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : PULLING_CHARS_PER_MINUTE)}자 — ${canon} ${broll ? "§1 길이" : lecture ? "§8-1" : "§2-1"}` : `공백 포함 약 ${targetMinutes * CHARS_PER_MINUTE}자`})입니다. 길이는 반려 사유가 아닙니다. 시간을 맞추려고 좋은 내용을 빼거나 늘리지 않고, 목표와 15% 넘게 다르면 제출 정보에 실제 길이(분)를 적습니다.
 ${v1?.planNote ?? "- plan은 ① 기획 승인 기록(OS 기록, recordId·version) 원문 그대로라 get_document로 따로 열지 않습니다. 이 칸이 정본 §2의 '① 기획 승인본'입니다."}
-- 역할은 담당 직원이 보낼 때 고른 ${role}이고, 형식은 ${pulling ? `${kind}입니다(위 「할 일」)` : "원고형입니다(자동 영상은 원고형 · 풀링형 · B-roll 에세이형만 만듭니다)"}.
+- 역할은 담당 직원이 보낼 때 고른 ${role}이고, 형식은 ${pulling ? `${kind}입니다(위 「할 일」)` : keyStyle ? `${keyName}입니다(위 「할 일」)` : "원고형입니다(자동 영상은 원고형 · 키형 · 풀링형 · B-roll 에세이형만 만듭니다)"}.
 - 중심 질문·우리 답은 ① 기획에 따로 칸이 없습니다. coreMessage가 비어 있으면 plan.adopted(제목·내러티브·썸네일 카피)와 summary에서 한 문장씩 세워 axis 맨 위에 "기획에서 세움"으로 적고 진행합니다. 이것만으로 fail하지 않습니다.
 - staffMaterials(② 자료 칸)와 staffAttachments(보낼 때 붙인 자료)는 담당 직원이 준 자료입니다. 있으면 그것부터 봅니다. 댓글 원문이 없거나 적어도 원고를 씁니다 — 타겟 장면으로 흔한 생각 · 바람을 세우고, 댓글이 없었다는 것을 materials에 적습니다(정본 §2). ${pulling && !lecture && !broll ? "관점형에서 우리 채널 댓글을 쓸 때는 풀링형 정본이 말한 대로 찾아 씁니다(쓸 수 있는 댓글 수집 도구가 없으면 댓글 없이 씁니다)." : "댓글을 직접 채집하려고 우회하지 않습니다."}
 

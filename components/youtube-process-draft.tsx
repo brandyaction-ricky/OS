@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { parseYoutubeRef, projectName, sameRef, topicKeywords } from "@/lib/youtube-process/project";
-import { draftMissing, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypPullStyle, type YpPlan, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { draftMissing, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypKeyStyle, ypPullStyle, type YpPlan, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -170,12 +170,16 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
         </YpSection>
         <YpSection n={2} title="영상 흐름 (뼈대)" gq="어떤 순서로 보여 주나요?" need>
           {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">어떤 영상인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
-            <div className="yp-seg2" role="radiogroup" aria-label="영상 형식">{([["keypulling", "키풀링형"], ["pulling", "풀링형"], ["broll", "B-roll 에세이형"]] as const).map(([value, label]) =>
+            <div className="yp-seg2" role="radiogroup" aria-label="영상 형식">{([["keypulling", "키풀링형"], ["key", "키형"], ["pulling", "풀링형"], ["broll", "B-roll 에세이형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypFormat(form) === value} className={ypFormat(form) === value ? "yp-on" : ""} disabled={!can("format")} onClick={() => edit({ format: value }, true)}>{label}</button>)}</div>
             {ypFormat(form) === "pulling" ? <div className="yp-seg2" role="radiogroup" aria-label="풀링형 갈래">{([["view", "관점형"], ["lecture", "강의형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypPullStyle(form) === value} className={ypPullStyle(form) === value ? "yp-on" : ""} disabled={!can("pullStyle")} onClick={() => edit({ pullStyle: value }, true)}>{label}</button>)}</div> : null}
+            {ypFormat(form) === "key" ? <div className="yp-seg2" role="radiogroup" aria-label="키형 갈래">{([["method", "방법형"], ["intro", "소개형"]] as const).map(([value, label]) =>
+              <button key={value} type="button" role="radio" aria-checked={ypKeyStyle(form) === value} className={ypKeyStyle(form) === value ? "yp-on" : ""} disabled={!can("keyStyle")} onClick={() => edit({ keyStyle: value }, true)}>{label}</button>)}</div> : null}
             <p className="yp-hint">{ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
               : ypPullStyle(form) === "lecture" ? "1~4편처럼 가상 인물 장면과 원리 쪼개기로 설명해요. 잠깐 멈춤 · 쇼릴이 들어가고, 말로 구독·진단을 권하지 않아요."
+              : ypKeyStyle(form) === "method" ? "「이 순서대로」처럼 방법을 단계로 알려 주고, 끝의 반전 자리에 진단을 한 번 걸어요(약 10분). 구독 요청 한 곳이 들어가요."
+              : ypKeyStyle(form) === "intro" ? "진단 받는 순서(검사 → 무료 → 핵심 → 정밀)를 견본 인물 한 명과 따라가요(12~13분). 진단 화면은 실제 화면을 「우리 이미지」로 올려요."
               : ypFormat(form) === "broll" ? "처음부터 다르게 보는 사람의 시선으로, 답을 먼저 말하고 일상 장면과 쉬운 말로 담백하게 풀어요(13~16분). 화면은 클립 창고의 실사 영상 · 손글씨 문장이고, 말로 구독·진단을 권하지 않아요."
               : "진단으로 이어지는 설명 영상이에요. 구독 요청 한 곳과 진단 안내가 들어가요."}</p></div> : null}
           <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>오프닝 (첫 30초)</b><span className="yp-gq">처음 30초에 뭘 보여 주나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>

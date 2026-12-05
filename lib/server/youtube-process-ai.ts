@@ -6,7 +6,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypNarrated, ypPace, ypPullStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { descWritten, diagnosisLink, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -112,13 +112,13 @@ export function v1ScriptInputKey(state: Pipeline) {
 export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: number; role: string; attachments?: string }) {
   const { project, plan } = v1Stages(state);
   const confirmed = plan.data.confirmed;
-  const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle), broll = ypFormat(plan.data) === "broll";
+  const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle), broll = ypFormat(plan.data) === "broll", keyStyle = ypKeyStyle(plan.data);
   return {
-    pulling, pullStyle, broll,
+    pulling, pullStyle, broll, keyStyle,
     title: confirmed?.A?.title ?? projectName(project),
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
-      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: card.role, format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : "원고형",
+      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: card.role, format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : keyStyle === "intro" ? "키형 · 소개형" : keyStyle ? "키형 · 방법형" : "원고형",
       topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url),
       plan: { opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing, note: [project.yp.topic.note, plan.data.note].filter(Boolean).join("\n") },
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
@@ -126,6 +126,8 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     planNote: "- plan은 컨펌된 기획안(제목 A · B · C, 오프닝 · 본론 · 클로징)이며 이것이 정본 §2의 '① 기획 승인본'입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다.\n- officialStats는 담당 PD가 남긴 국가 공식 통계입니다. 원고에 숫자를 쓸 때는 이 값만, 기준 시점과 함께 씁니다."
       // 관점형 · 강의형 (풀링형 정본 v0.9): the rules themselves stay in the canon, so a canon edit never disagrees with this card.
       + (pullStyle ? `\n- 이 영상은 풀링형 ${pullStyle === "lecture" ? "강의형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §8(강의형)" : "관점형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §0~§7(관점형)"}대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 원고 공정 정본과 같습니다.` : "")
+      // 키형 (키형 정본 v0.2, 대표 2026-12-05): 키풀링형 공정 그대로, 짜임만 키형 정본의 그 갈래가 먼저.
+      + (keyStyle ? `\n- 이 영상은 키형 ${keyStyle === "intro" ? "소개형입니다(기획안에서 PD가 고름). 짜임은 [키형 정본] §0 · §2(소개형)" : "방법형입니다(기획안에서 PD가 고름). 짜임은 [키형 정본] §0 · §1(방법형)"}이 먼저이고, 입력 · 축 · 관문 · 제출 묶음은 원고 공정 정본과 같습니다.` : "")
       + (broll ? "\n- 이 영상은 B-roll 에세이형입니다(기획안에서 PD가 고름). 대본은 [B-roll 에세이형 정본] §1대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 원고 공정 정본과 같습니다." : ""),
   };
 }
