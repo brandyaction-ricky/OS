@@ -51,7 +51,7 @@ export const ypNarrated = (plan: Pick<YpPlan, "format"> | null | undefined) => y
 /** The reading pace a 원고 is measured at: B-roll 에세이형 is the calm one (대표 2026-11-30), 풀링형 낭독 D, else 키-풀링형. */
 export type YpPace = boolean | "broll";
 export const ypPace = (plan: Pick<YpPlan, "format"> | null | undefined): YpPace => ypFormat(plan) === "broll" ? "broll" : ypNarrated(plan);
-/** 풀링형의 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형 = 옆에서 이야기하듯(기본, 정본 §0~§7), 강의형 = 1~4편 방식(정본 §8).
+/** 풀링형의 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형 = 옆에서 이야기하듯(기본, 정본 §0~§7), 강의형 = 번호 마디 6~9개(정본 v1.0 §8, 6편 시험 2026-12-05).
  *  null = 풀링형이 아님. PD가 고르지 않았으면 관점형. */
 export type YpPullStyle = "view" | "lecture";
 export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpPullStyle | null =>

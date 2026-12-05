@@ -177,7 +177,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
             {ypFormat(form) === "key" ? <div className="yp-seg2" role="radiogroup" aria-label="키형 갈래">{([["method", "방법형"], ["intro", "소개형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypKeyStyle(form) === value} className={ypKeyStyle(form) === value ? "yp-on" : ""} disabled={!can("keyStyle")} onClick={() => edit({ keyStyle: value }, true)}>{label}</button>)}</div> : null}
             <p className="yp-hint">{ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
-              : ypPullStyle(form) === "lecture" ? "1~4편처럼 가상 인물 장면과 원리 쪼개기로 설명해요. 잠깐 멈춤 · 쇼릴이 들어가고, 말로 구독·진단을 권하지 않아요."
+              : ypPullStyle(form) === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문, 진단은 마무리 앞 한 줄(15초)만. 쇼릴 없이, 말로 구독을 권하지 않아요."
               : ypKeyStyle(form) === "method" ? "「이 순서대로」처럼 방법을 단계로 알려 주고, 끝의 반전 자리에 진단을 한 번 걸어요(약 10분). 구독 요청 한 곳이 들어가요."
               : ypKeyStyle(form) === "intro" ? "진단 받는 순서(검사 → 무료 → 핵심 → 정밀)를 견본 인물 한 명과 따라가요(12~13분). 진단 화면은 실제 화면을 「우리 이미지」로 올려요."
               : ypFormat(form) === "broll" ? "처음부터 다르게 보는 사람의 시선으로, 답을 먼저 말하고 일상 장면과 쉬운 말로 담백하게 풀어요(13~16분). 화면은 클립 창고의 실사 영상 · 손글씨 문장이고, 말로 구독·진단을 권하지 않아요."
