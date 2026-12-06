@@ -39,6 +39,8 @@ export const thumbCandidateSchema = z.object({
   frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(),
   // 콜라주형 이름표 (대표 2026-11-29): a small white tag beside a thing in the picture, at x · y % of the frame; the OS draws it.
   labels: z.array(z.object({ text: z.string().trim().min(1).max(12), x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).strict()).max(2).optional(),
+  // 콜라주형 역할별 배치 (2026-12-06): where the 속마음 goes in this picture — its line's top-left at x · y % (beside the head, over the thing).
+  kicker: z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100) }).strict().optional(),
   // Where the subject is (px), so the frame can put it big above the title. Candidates from before 2026-11-11 have none.
   subject: z.object({ box: z.tuple([px, px, px, px]), size: z.tuple([px, px]) }).strict()
     .refine(({ box: [x0, y0, x1, y1], size: [w, h] }) => x0 < x1 && y0 < y1 && x1 <= w && y1 <= h && (x1 - x0) * (y1 - y0) >= w * h * 0.02, "box는 그림 안의 [왼, 위, 오른, 아래] 픽셀, size는 [가로, 세로] 픽셀이에요.").optional(),
@@ -196,8 +198,9 @@ ${JSON.stringify(inputs, null, 2)}
 }
 
 /**
- * 콜라주형 후보 (「회사냐 일이냐」 썸네일 정본, 대표 2026-11-28): one text-free photo collage per candidate, made from the canon's
- * common block, this video's scene, and the style's reference picture attached; the OS adds the noise, the fade, the silhouette and the copy.
+ * 콜라주형 후보 (대표 2026-11-28; 2026-12-06 기준 = 직무 선택 편 D안): one photo per candidate — the worried person from behind and the
+ * thing they look at — made from the common block, this video's scene and the reference picture attached, plus three copies whose lines
+ * each have a role and the spot for the 속마음 in this picture; the OS adds the noise, the fade and the copy where each role goes.
  */
 async function collageThumbsCard(state: Pipeline, leaseMinutes: number, tool: ThumbTool, count: number, market?: PackagingMarket) {
   const C = THUMB_COLLAGE;
@@ -208,25 +211,29 @@ async function collageThumbsCard(state: Pipeline, leaseMinutes: number, tool: Th
     : "참고 그림이 아직 OS에 없어요 — 공통 블록 첫 문장(「첨부된 참고 그림은…」)을 빼고 만듭니다.";
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
-## 할 일 — 롱폼 썸네일 후보 ${count}개 (콜라주형)
-콜라주형 틀은 글자 없는 실제 사진 콜라주 한 장이 화면을 채우고, OS가 그 위에 필름 노이즈 · 아래쪽 어둠 · 오른쪽 익명 고민 실루엣 · 왼쪽 아래 두 줄 문구를 얹는 틀입니다(썸네일 정본, 대표 확정). 후보 하나 = 글자 없는 콜라주 1장 + 문구 3개입니다.
-OS가 그림에 문구를 얹어 합성하고, 담당 PD가 기획안 화면에서 그림과 문구를 따로 넘기며 A · B · C를 고릅니다. 만든 후보는 하나씩 바로 올립니다.
+## 할 일 — 롱폼 썸네일 후보 ${count}개 (콜라주형 · 2026-12-06 기준)
+기준 썸네일(대표 2026-12-06, 직무 선택 편): 어두운 방에서 머리를 짚은 사람의 뒷모습과 그 사람이 보는 채용공고 화면 · 「지원하기」 버튼이 화면을 채우고, 사람 머리 옆에 속마음 「'다 괜찮아 보이는데..'」, 왼쪽 아래에 「직무 고민하느라」(가는 줄) · 「공고만 보는 사람?」(굵은 줄, 「공고만」 노랑)이 크게 얹힌 썸네일입니다.
+후보 하나 = 사진 1장 + 문구 3개 + 그 사진에서 속마음이 놓일 자리입니다. OS가 필름 노이즈 · 아래쪽 어둠을 얹고, 문구를 줄마다 맡은 역할의 자리에 얹습니다. 담당 PD가 기획안 화면에서 그림과 문구를 따로 넘기며 A · B · C를 고릅니다. 만든 후보는 하나씩 바로 올립니다.
 그림은 ${TOOL_NAME[tool]}로 이 컴퓨터에서 담당자 계정으로 만듭니다.
 
 ## 순서
 1. 레퍼런스(market · references)에서 「누르는 이유」(타겟 · 순간 · 감정 · 궁금증 빈칸 · 제목과 문구의 짝)를 읽습니다. 연출은 베끼지 않습니다.
-2. 장면: 이 영상의 고민을 한눈에 말하는 사물 하나(예: 퇴사 고민 → 덮개 열린 빨간 퇴사 버튼, 회사냐 일이냐 → 사옥 모양 키캡 · 두 렌즈 속 사옥과 노트북)를 왼쪽 위 절반 가까이 크게, 다른 단서 하나를 오른쪽 뒤에 겹쳐 둡니다. 사람은 넣지 않습니다. 후보끼리, 그리고 already와 사물 · 구도가 겹치지 않게 합니다.
-3. 문구 3개: 각 문구는 두 줄입니다(줄바꿈 \\n) — ① 첫 줄(가는 흰 글자): 누구 · 어떤 순간인지(「퇴사를 고민하고 있다면」) ② 둘째 줄(굵은 흰 글자): 궁금증 질문이나 답의 약속(「회사만 바꾸면 될까?」). accent = 둘째 줄 안에서 노랑으로 칠할 한 어절(「회사만」). 첫 줄 12자 안팎, 둘째 줄 10자 안팎
-   작은 노랑 한마디(대표 2026-11-29): 두 줄 위에 얹는 짧은 속말 · 덧말(「저만 이런가요?」처럼 14자 안팎)이나 레퍼런스 제목 · 썸네일에 자주 나오는 서브 키워드가 클릭 이유를 더하면 맨 앞 줄로 씁니다 — "한마디\\n첫 줄\\n둘째 줄". 두 줄과 같은 말을 되풀이하면 넣지 않습니다. 3개 중 1~2개에만 넣어 PD가 비교하게 합니다.
-   이름표: 그림 속 사물 옆에 붙는 작은 흰 이름표 0~2개(8자 안팎)를 labels에 적습니다. 사물 이름을 그대로 쓰지 않습니다 — 그림이 이미 보여 줍니다(키캡 옆 「사옥 키캡」, 커피 옆 「식은 커피」는 안 됨). 그 사물이 이 영상의 고민에서 무엇인지 말하는 상황 낱말(사옥 키캡 옆 「회사」, 빈 스위치 자리 옆 「내 일」)이나, 레퍼런스 제목 · 썸네일에 자주 나오는 서브 키워드(「3년 차」 · 「현실」처럼)를 씁니다. x · y는 그 사물 옆(겹치지 않게) 이름표 왼쪽 위의 자리(화면 가로 · 세로 %)이고, 화면 아래 40%와 오른쪽 실루엣 자리는 피합니다. 그림에는 글자를 넣지 않습니다(OS가 얹어요).(OS가 화면 안에 들어가는지 셉니다). 첫 문구는 기획안 문구(planCopies)를 이 두 줄로 옮긴 것입니다.
-4. 프롬프트 = 아래 「공통 블록」 그대로 + 빈 줄 + 이 장면 문단(큰 사물의 자리(x · y %) · 크기 · 각도 · 재질 · 색, 둘째 단서와 겹치는 방식, 색 대비)으로 그림 1장을 만듭니다(Flow 16:9 · ChatGPT 3:2). 그림에는 글자를 넣지 않습니다.
+2. 장면: 타겟 본인이 이 영상의 고민을 하는 순간을 뒤나 비스듬한 뒤에서 본 장면 하나 — 얼굴은 보이지 않게(뒤통수 · 어깨 · 머리를 짚은 손), 사람은 화면 오른쪽 3분의 1. 그 사람이 보고 있는 고민의 물건(예: 직무 고민 → 모니터 속 채용공고 목록과 「지원하기」 버튼, 퇴사 고민 → 사직서 파일이 열린 노트북)을 화면 왼쪽 · 가운데 위쪽에 크고 또렷하게 둡니다. 후보끼리, 그리고 already와 장소 · 물건이 겹치지 않게 합니다.
+3. 문구 3개 — 줄마다 역할이 있습니다. 각 문구는 세 줄 "속마음\\n첫 줄\\n둘째 줄"입니다.
+   ① 속마음: 그 사람이 속으로 하는 말, 작은따옴표로 감쌉니다(「'다 괜찮아 보이는데..'」, 14자 안팎). 두 줄과 같은 말을 되풀이하지 않습니다. OS가 흰 글자로 머리 옆에 얹어요.
+   ② 첫 줄(가는 흰 글자): 누구 · 어떤 상황인지(「직무 고민하느라」, 10자 안팎).
+   ③ 둘째 줄(굵은 흰 글자): 그 사람을 부르는 말이나 궁금증(「공고만 보는 사람?」, 9자 안팎). accent = 둘째 줄 안에서 노랑으로 칠할 한 어절(「공고만」).
+   첫 문구는 기획안 문구(planCopies)를 이 세 줄로 옮긴 것입니다. 속마음이 클릭 이유를 더하지 못하는 문구에서만 속마음 없이 두 줄로 씁니다(OS가 화면 안에 들어가는지 셉니다).
+4. 속마음 자리(kicker): 이 사진에서 속마음 줄이 놓일 왼쪽 위 자리를 화면 가로 · 세로 %로 적습니다. 그 말을 하는 사람의 머리 옆(왼쪽 위)이나, 그 사람이 보는 물건 바로 위(「지원하기」 버튼 위처럼)에 둡니다. 얼굴 · 머리와 핵심 물건을 가리지 않고, 화면 위쪽 55% 안입니다. 기준 썸네일은 { "x": 57, "y": 15 }. OS가 줄 끝이 화면 밖으로 나가지 않게 맞춥니다.
+   이름표(labels): 기준 썸네일에는 없습니다. 넣지 않는 게 기본이고, 그림만으로는 무엇인지 모를 물건이 있을 때만 1개 적습니다. 물건 이름을 그대로 쓰지 않습니다 — 그림이 이미 보여 줍니다. 그 물건이 이 영상의 고민에서 무엇인지 말하는 상황 낱말(사옥 키캡 옆 「회사」)을 8자 안팎으로 쓰고, x · y는 그 물건 옆 이름표 왼쪽 위 자리(%)입니다.
+5. 프롬프트 = 아래 「공통 블록」 그대로 + 빈 줄 + 이 장면 문단(사람의 자세 · 자리, 고민의 물건과 화면 속 UI 낱말, 방과 빛)으로 사진 1장을 만듭니다(Flow 16:9 · ChatGPT 3:2). 문구는 그림에 넣지 않습니다(OS가 얹어요).
    ${refLine}
-5. 다듬기: 오른쪽 아래 AI 표시(✦ · 글자)는 옆 배경 질감으로 지우고, 사람 · 글자가 없는지, 실사 · 전체 컬러인지 확인합니다. 가로 168px로 줄여도 핵심 사물이 읽혀야 합니다 — 안 읽히면 그 사물만 더 크고 분명하게 다시 만듭니다. PNG 또는 JPEG, 8MB 이하.
-6. 올리기: process_youtube_ai_job에 action=upload, job_id, lease, mime_type, file_size → 받은 upload_url에 그 파일을 PUT 합니다.
-7. 등록: process_youtube_ai_job에 action=add, job_id, lease, candidate. 등록하면 바로 PD 화면에 뜹니다.
-   candidate = { "path": "upload가 준 path", "scene": "장면 설명 한두 문장", "prompt": "그림에 쓴 프롬프트(장면 문단)", "copies": [{ "text": "(한마디\\n)첫 줄\\n둘째 줄", "accent": "둘째 줄의 노랑 어절" }, … 3개], "labels": [{ "text": "이름표", "x": 가로 %, "y": 세로 % }, … 0~2개], "refs": ["근거 레퍼런스 영상 id"], "why": "왜 눌릴지 한 줄", "checks": { "sparkle": true, "white": false, "color": true, "photo": true } }
-   콜라주형은 subject를 보내지 않고, checks.white는 false로 둡니다(흰 바탕이 아닙니다).
-8. ${count}개를 다 올렸으면 action=complete, result = { "made": 올린 수, "notes": "남길 말(없으면 빈 문자열)" }.
+6. 다듬기: 오른쪽 아래 AI 표시(✦ · 글자)는 옆 배경 질감으로 지우고, 얼굴이 보이지 않는지, 화면 속 낱말이 맞춤법에 맞는지(틀리면 흐리게), 실사 · 전체 컬러인지 확인합니다. 가로 168px로 줄여도 사람과 물건이 읽혀야 합니다 — 안 읽히면 물건을 더 크고 분명하게 다시 만듭니다. PNG 또는 JPEG, 8MB 이하.
+7. 올리기: process_youtube_ai_job에 action=upload, job_id, lease, mime_type, file_size → 받은 upload_url에 그 파일을 PUT 합니다.
+8. 등록: process_youtube_ai_job에 action=add, job_id, lease, candidate. 등록하면 바로 PD 화면에 뜹니다.
+   candidate = { "path": "upload가 준 path", "scene": "장면 설명 한두 문장", "prompt": "그림에 쓴 프롬프트(장면 문단)", "copies": [{ "text": "'속마음'\\n첫 줄\\n둘째 줄", "accent": "둘째 줄의 노랑 어절" }, … 3개], "kicker": { "x": 가로 %, "y": 세로 % }, "refs": ["근거 레퍼런스 영상 id"], "why": "왜 눌릴지 한 줄", "checks": { "sparkle": true, "white": false, "color": true, "photo": true } }
+   콜라주형은 subject를 보내지 않고, checks.white는 false로 둡니다(흰 바탕이 아닙니다). 이름표를 넣을 때만 "labels": [{ "text": "이름표", "x": 가로 %, "y": 세로 % }]를 더합니다.
+9. ${count}개를 다 올렸으면 action=complete, result = { "made": 올린 수, "notes": "남길 말(없으면 빈 문자열)" }.
 
 ## 콜라주형 규칙
 ${C.rules.map(rule => `- ${rule}`).join("\n")}
@@ -286,7 +293,7 @@ export async function addThumbCandidate(job: OsRecord, tool: ThumbTool, by: stri
     if (current.candidates.some(c => c.path === input.path)) { added = current.candidates.find(c => c.path === input.path)!; return current; }
     if (current.candidates.length >= MAX_CANDIDATES) throw new ApiError(409, "THUMB_LAB_FULL", `후보가 ${MAX_CANDIDATES}개라 더 받지 않아요.`);
     added = { ...input, copies: input.copies.map(c => ({ text: c.text, ...(c.accent ? { accent: c.accent } : {}) })), id: randomUUID(), frame, flip: frame === "person" && input.flip ? true : undefined,
-      labels: frame === "collage" && input.labels?.length ? input.labels : undefined,
+      labels: frame === "collage" && input.labels?.length ? input.labels : undefined, kicker: frame === "collage" ? input.kicker : undefined,
       n: Math.max(0, ...current.candidates.map(c => c.n)) + 1, at: new Date().toISOString(), jobId: job.id, by, tool };
     return { ...current, candidates: [...current.candidates, added] };
   });
@@ -315,10 +322,9 @@ async function frameFonts() {
     ({ name: "Pretendard", data: await fileBuffer(`lib/cardnews/fonts/Pretendard-${weight}.${weight === 900 ? "otf" : "woff"}`), weight, style: "normal" as const })));
   return fonts;
 }
-let collageAssets: { noise: string; silhouette: string } | null = null;
+let collageAssets: { noise: string } | null = null;
 async function frameCollageAssets() {
-  const png = async (src: string) => `data:image/png;base64,${Buffer.from(await fileBuffer(`public${src}`)).toString("base64")}`;
-  collageAssets ??= { noise: await png(THUMB_COLLAGE.noise.src), silhouette: await png(THUMB_COLLAGE.silhouette.src) };
+  collageAssets ??= { noise: `data:image/png;base64,${Buffer.from(await fileBuffer(`public${THUMB_COLLAGE.noise.src}`)).toString("base64")}` };
   return collageAssets;
 }
 // 고르기 sends a candidate and a copy; 제작's 다듬기 also sends its edits, and 사진만 바꾸기 a photo of the PD's own (image) instead.

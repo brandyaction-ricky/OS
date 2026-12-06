@@ -13,7 +13,7 @@ import { Scaled } from "./youtube-thumb-picker";
 // 제작 「최종 썸네일」 다듬기 (썸네일 자동 제작 P2): the picked thumbnail opened in the same frame — 글자 · 사진 · 장치 — with drag,
 // undo, a phone-size view and the frame's checks. 저장 renders the PNG with the same frame and puts it in the slot.
 type Target = "photo" | "block" | "kicker" | string;
-const LINE_NAME: Record<ThumbCollageLine, string> = { kicker: "노랑 한마디", sub: "가는 줄", main: "굵은 줄" };
+const LINE_NAME: Record<ThumbCollageLine, string> = { kicker: "속마음", sub: "가는 줄", main: "굵은 줄" };
 /** 휴대폰 피드에서 썸네일이 보이는 두 너비 (썸네일 요청 2026-12-01): 재생시간 배지를 얹어 마지막 글자 · 부호까지 보이는지 본다. */
 const FEED_WIDTHS = [168, 276] as const;
 const style = THUMB_STYLES.anim;
@@ -66,6 +66,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
     ? { ...(look.collage.kicker ? { kicker: look.collage.kicker } : {}), ...(look.collage.sub ? { sub: look.collage.sub } : {}), main: look.collage.main } : {};
   const shownLine: ThumbCollageLine = lineText[tuneLine] ? tuneLine : "main";
   const tuned: ThumbLineTune = draft.tune?.[shownLine] ?? {};
+  const shown: ThumbLineTune = { ...THUMB_COLLAGE.lineDefault[shownLine], ...tuned };
   const setTune = (patch: ThumbLineTune | null) => {
     const next: ThumbLineTune = patch ? { ...tuned, ...patch } : {};
     const rest = Object.fromEntries(Object.entries(draft.tune ?? {}).filter(([key]) => key !== shownLine));
@@ -125,7 +126,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
         <div className="yp-te-target" role="group" aria-label="끌어 옮길 것">끌어 옮기기:
           <button type="button" className={`yp-btn yp-sm${target === "photo" ? " yp-on" : ""}`} onClick={() => setTarget("photo")}>사진</button>
           {collage ? <button type="button" className={`yp-btn yp-sm${target === "block" ? " yp-on" : ""}`} onClick={() => setTarget("block")}>두 줄</button> : null}
-          {collage && look.collage?.kicker ? <button type="button" className={`yp-btn yp-sm${target === "kicker" ? " yp-on" : ""}`} onClick={() => setTarget("kicker")}>노랑 한마디</button> : null}
+          {collage && look.collage?.kicker ? <button type="button" className={`yp-btn yp-sm${target === "kicker" ? " yp-on" : ""}`} onClick={() => setTarget("kicker")}>속마음</button> : null}
           {(draft.extras ?? []).map((x) => <button key={x.id} type="button" className={`yp-btn yp-sm${target === x.id ? " yp-on" : ""}`} onClick={() => setTarget(x.id)}>「{x.text}」</button>)}</div>
         <div className="yp-te-phone"><span className="yp-muted">휴대폰 피드 크기 · 재생시간 배지는 미리보기에만 얹고 PNG에는 없어요</span>
           <div className="yp-te-feeds">{FEED_WIDTHS.map((width) => <div key={width} className={`yp-te-feed yp-te-feed-${width}`}>
@@ -138,7 +139,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
         {tab === "text" ? <div className="yp-te-fields">
           <div className="yp-seg2 yp-sm" role="group" aria-label="틀">{([["collage", "콜라주형"], ["", "기본형"], ["person", "인물형"]] as const).map(([key, label]) =>
             <button key={label} type="button" className={(draft.frame ?? "") === key ? "yp-on" : ""} onClick={() => change({ ...draft, frame: key || undefined, flip: key === "person" ? draft.flip : undefined, size: undefined, photo: undefined })}>{label}</button>)}</div>
-          <label className="yp-lbl">문구 <span className="yp-gq">{person ? "세 줄까지: 작은 띠 · 파랑 박스 · 검정 박스 (두 줄이면 파랑 · 검정)" : collage ? "두 줄: 가는 첫 줄 · 굵은 둘째 줄 (세 줄이면 맨 위가 작은 노랑 한마디)" : "두 줄까지 · 줄바꿈으로 나눠요"}</span>
+          <label className="yp-lbl">문구 <span className="yp-gq">{person ? "세 줄까지: 작은 띠 · 파랑 박스 · 검정 박스 (두 줄이면 파랑 · 검정)" : collage ? "두 줄: 가는 첫 줄 · 굵은 둘째 줄 (세 줄이면 맨 위가 속마음 — 머리 옆 등 따로 옮겨요)" : "두 줄까지 · 줄바꿈으로 나눠요"}</span>
             <textarea className="yp-in" rows={person ? 3 : 2} maxLength={60} value={draft.copy.text} onChange={(event) => change({ ...draft, copy: { ...draft.copy, text: event.target.value } })} /></label>
           {person ? null : <label className="yp-lbl">{collage ? "노랑 강조" : "파랑 강조"} <span className="yp-gq">{collage ? "둘째 줄 안의 말 그대로" : "문구 안의 말 그대로"}</span>
             <input className="yp-in" maxLength={20} value={draft.copy.accent ?? ""} onChange={(event) => change({ ...draft, copy: { ...draft.copy, accent: event.target.value } })} /></label>}
@@ -146,16 +147,16 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
             <label className="yp-lbl">두 줄 함께 크기 {Math.round(blockScale * 100)}% <span className="yp-gq">옮기기는 미리보기에서 「두 줄」을 고르고 끌어요</span>
               <input type="range" min={70} max={150} value={Math.round(blockScale * 100)} onChange={(event) => change({ ...draft, block: { x: draft.block?.x ?? 0, y: draft.block?.y ?? 0, scale: Number(event.target.value) / 100 } })} /></label>
             <div className="yp-row-btns">{draft.block ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, block: undefined })}>두 줄 제자리로</button> : null}
-              {draft.kickerAt ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, kickerAt: undefined })}>노랑 한마디 제자리로</button> : null}</div>
+              {draft.kickerAt ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, kickerAt: undefined })}>속마음을 두 줄 위로</button> : null}</div>
             <div className="yp-seg2 yp-sm" role="group" aria-label="조절할 줄">{(Object.keys(lineText) as ThumbCollageLine[]).map((key) =>
               <button key={key} type="button" className={shownLine === key ? "yp-on" : ""} onClick={() => setTuneLine(key)}>{LINE_NAME[key]}</button>)}</div>
             <label className="yp-lbl">크기 {lineText[shownLine]?.size}px<input type="range" min={24} max={240} value={lineText[shownLine]?.size ?? 100} onChange={(event) => setTune({ size: Number(event.target.value) })} /></label>
             <label className="yp-lbl">굵기<select className="yp-in yp-sel1" value={tuned.weight ?? ""} onChange={(event) => setTune({ weight: event.target.value ? Number(event.target.value) as ThumbWeight : undefined })}>
               <option value="">틀 그대로</option>{(Object.keys(THUMB_WEIGHTS) as unknown as ThumbWeight[]).map((w) => <option key={w} value={w}>{THUMB_WEIGHTS[w]} ({w})</option>)}</select></label>
             <label className="yp-lbl">자간 {Math.round((tuned.tracking ?? THUMB_COLLAGE.tracking) * 1000) / 10}%<input type="range" min={-120} max={80} value={Math.round((tuned.tracking ?? THUMB_COLLAGE.tracking) * 1000)} onChange={(event) => setTune({ tracking: Number(event.target.value) / 1000 })} /></label>
-            <label className="yp-lbl">가로 비율 {Math.round((tuned.width ?? 1) * 100)}%<input type="range" min={70} max={110} value={Math.round((tuned.width ?? 1) * 100)} onChange={(event) => setTune({ width: Number(event.target.value) / 100 })} /></label>
-            {thumbEndMark(lineText[shownLine]?.text ?? "")[1] ? <label className="yp-lbl">끝 부호 「{thumbEndMark(lineText[shownLine]?.text ?? "")[1]}」 앞 간격 {tuned.endGap ?? 0}px
-              <input type="range" min={-30} max={60} value={tuned.endGap ?? 0} onChange={(event) => setTune({ endGap: Number(event.target.value) })} /></label> : null}
+            <label className="yp-lbl">가로 비율 {Math.round((shown.width ?? 1) * 100)}%<input type="range" min={70} max={110} value={Math.round((shown.width ?? 1) * 100)} onChange={(event) => setTune({ width: Number(event.target.value) / 100 })} /></label>
+            {thumbEndMark(lineText[shownLine]?.text ?? "")[1] ? <label className="yp-lbl">끝 부호 「{thumbEndMark(lineText[shownLine]?.text ?? "")[1]}」 앞 간격 {shown.endGap ?? 0}px
+              <input type="range" min={-30} max={60} value={shown.endGap ?? 0} onChange={(event) => setTune({ endGap: Number(event.target.value) })} /></label> : null}
             {draft.tune?.[shownLine] ? <button type="button" className="yp-lnk" onClick={() => setTune(null)}>{LINE_NAME[shownLine]} 처음대로</button> : null}
           </> : <>
           <label className="yp-lbl">크기 {draft.size ? `${draft.size}px` : "자동"}

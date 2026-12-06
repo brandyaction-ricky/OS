@@ -10,14 +10,14 @@ const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string
   tag: { color: "#111316", band: "#FFFFFF", edge: "#111316" },
 });
 
-/** collageAssets: the noise tile and the silhouette — their public addresses on screen, data URLs where next/og draws the PNG. */
+/** collageAssets: the noise tile — its public address on screen, a data URL where next/og draws the PNG. */
 export function ThumbFrame({ style, image, copy, edit: raw, subject, titleFamily = "Pretendard", collageAssets }: { style: ThumbStyle; image?: string | null; copy: ThumbCopy; edit?: ThumbEdit;
-  subject?: ThumbSubject | null; titleFamily?: string; collageAssets?: { noise: string; silhouette: string } }) {
+  subject?: ThumbSubject | null; titleFamily?: string; collageAssets?: { noise: string } }) {
   const edit = cleanThumbEdit(raw, style);
   const layout = thumbLayout(copy, style, edit, subject), t = style.title;
   const box = layout.photoBox, extraColor = EXTRA_COLOR(style);
   if (layout.collage) return <CollageFrame style={style} image={image} copy={copy} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor}
-    assets={collageAssets ?? { noise: THUMB_COLLAGE.noise.src, silhouette: THUMB_COLLAGE.silhouette.src }} />;
+    assets={collageAssets ?? { noise: THUMB_COLLAGE.noise.src }} />;
   if (layout.person) return <PersonFrame style={style} image={image} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor} />;
   return (
     <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: style.background }}>
@@ -81,24 +81,25 @@ function PersonFrame({ style, image, edit, layout, titleFamily, extraColor }: { 
 }
 
 /**
- * 콜라주형: the collage over the whole frame → film noise (fading to the bottom) → dark fade → 고민 silhouette → the two lines, each outlined
+ * 콜라주형: the photo over the whole frame → film noise (fading to the bottom) → dark fade → the 속마음 and the two lines, each outlined
  * behind its letters (paint-order stroke — next/og does it for any stroked text, the browser by paintOrder).
  */
 function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColor, assets }: { style: ThumbStyle; image?: string | null; copy: ThumbCopy; edit: ThumbEdit;
-  layout: ReturnType<typeof thumbLayout>; titleFamily: string; extraColor: ReturnType<typeof EXTRA_COLOR>; assets: { noise: string; silhouette: string } }) {
-  const C = THUMB_COLLAGE, box = layout.photoBox, { kicker, sub, main, silhouette: s } = layout.collage!;
+  layout: ReturnType<typeof thumbLayout>; titleFamily: string; extraColor: ReturnType<typeof EXTRA_COLOR>; assets: { noise: string } }) {
+  const C = THUMB_COLLAGE, box = layout.photoBox, { kicker, sub, main } = layout.collage!;
   // 다듬기 (썸네일 요청 2026-12-01): each line's own weight, tracking and width (scaled from its left edge — next/og reads only 「left center」, not 「0 50%」), the closing mark set apart.
+  const tuneOf = (key: ThumbCollageLine) => ({ ...C.lineDefault[key], ...edit.tune?.[key] });
   const line = (key: ThumbCollageLine, size: number, weight: number) => {
-    const t = edit.tune?.[key] ?? {};
+    const t = tuneOf(key);
     return { display: "flex", fontFamily: titleFamily, fontSize: size, fontWeight: t.weight ?? weight, lineHeight: C.lineHeight,
       letterSpacing: Math.round((t.tracking ?? C.tracking) * size * 10) / 10, whiteSpace: "pre" as const, WebkitTextStrokeColor: C.stroke, paintOrder: "stroke" as const,
       ...(t.width !== undefined && t.width !== 1 ? { transform: `scaleX(${t.width})`, transformOrigin: "left center" } : {}) };
   };
   const ending = (key: ThumbCollageLine, text: string, render: (body: string) => ReactNode) => {
-    const [body, mark] = thumbEndMark(text), gap = edit.tune?.[key]?.endGap ?? 0;
+    const [body, mark] = thumbEndMark(text), gap = tuneOf(key).endGap ?? 0;
     return mark && gap ? <><span>{render(body)}</span><span style={{ marginLeft: gap }}>{mark}</span></> : render(text);
   };
-  const kickerLine = kicker ? <div style={{ ...line("kicker", kicker.size, C.kicker.weight), color: C.kicker.color, WebkitTextStrokeWidth: C.kicker.strokePx,
+  const kickerLine = kicker ? <div style={{ ...line("kicker", kicker.size, C.kicker.weight), color: C.kicker.color, WebkitTextStrokeWidth: C.kicker.strokePx, textShadow: C.kicker.shadow,
     ...(kicker.left !== undefined ? { position: "absolute" as const, left: kicker.left, top: kicker.top } : { marginBottom: C.kicker.gap }) }}>{ending("kicker", kicker.text, (t) => t)}</div> : null;
   return (
     <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: "#15171C" }}>
@@ -109,13 +110,9 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
       <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: `url(${assets.noise})`,
         backgroundSize: `${C.noise.tile}px ${C.noise.tile}px`, backgroundRepeat: "repeat", maskImage: C.noise.mask }} />
       <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: C.shade }} />
-      {/* eslint-disable-next-line @next/next/no-img-element -- the same element is drawn by next/og */}
-      <img src={assets.silhouette} alt="" width={s.width} height={s.height}
-        style={{ position: "absolute", left: s.left, top: s.top, width: s.width, height: s.height, filter: `brightness(${C.silhouette.brightness})` }} />
       {kicker?.left !== undefined ? kickerLine : null}
-      {/* moved: the block's left edge and its bottom (y down = lower); the right edge stays open so a bigger line is not wrapped */}
-      <div style={{ position: "absolute", left: layout.collage!.left ?? C.left, ...(layout.collage!.left === undefined && !edit.block ? { right: C.right } : {}),
-        bottom: C.bottom - (edit.block?.y ?? 0), display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
+      {/* the block's left edge and its bottom (y down = lower); the right edge stays open so a big line is never squeezed or wrapped (the layout keeps it inside) */}
+      <div style={{ position: "absolute", left: layout.collage!.left ?? C.left, bottom: C.bottom - (edit.block?.y ?? 0), display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
         {kicker?.left === undefined ? kickerLine : null}
         {sub ? <div style={{ ...line("sub", sub.size, C.sub.weight), color: C.sub.color, WebkitTextStrokeWidth: C.sub.strokePx, marginBottom: C.gap }}>{ending("sub", sub.text, (t) => t)}</div> : null}
         <div style={{ ...line("main", main.size, C.main.weight), color: C.main.color, WebkitTextStrokeWidth: C.main.strokePx }}>
