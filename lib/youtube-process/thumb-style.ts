@@ -51,7 +51,7 @@ export interface ThumbCopy { text: string; accent?: string }
  */
 export interface ThumbEdit {
   /** 인물형 (마이인 가이드, 대표 확정 2026-11-24): the photo fills the frame, the copy sits in a blue and a black box on its left. */
-  /** 콜라주형 (썸네일 정본, 대표 2026-11-28): a text-free photo collage, film noise, the 고민 silhouette and two lines bottom-left. */
+  /** 콜라주형 (대표 2026-11-28, 2026-12-06 기준 D안): the worried person's photo, film noise, the 속마음 by the head and two lines bottom-left. */
   frame?: ThumbFrameKind;
   /** The photo mirrored, so the person stands on the right of the boxes. */
   flip?: boolean;
@@ -60,7 +60,7 @@ export interface ThumbEdit {
   extras?: ThumbExtra[];
   /** 콜라주형 (썸네일 요청 2026-12-01): the thin and the heavy line moved together (px) and scaled. */
   block?: { x: number; y: number; scale: number };
-  /** 콜라주형: the small yellow 한마디 on its own spot (left · top px), e.g. beside the person's head. */
+  /** 콜라주형: the 속마음 한마디 on its own spot (left · top px), e.g. beside the person's head — the AI's pick, or moved in 다듬기. */
   kickerAt?: { x: number; y: number };
   /** 콜라주형: each line's own size, weight, tracking, width and the gap before its closing mark. */
   tune?: Partial<Record<ThumbCollageLine, ThumbLineTune>>;
@@ -90,7 +90,7 @@ export interface ThumbLayout { lines: string[]; size: number; titleTop: number; 
   person?: { band: { text: string; top: number; size: number } | null; boxes: { text: string; top: number; height: number; bg: string }[] };
   /** left: where the two lines start when moved (px); a kicker with its own left sits apart from them. */
   collage?: { kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null; main: { text: string; top: number; size: number };
-    silhouette: ThumbBox; left?: number } }
+    left?: number } }
 export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "extras" | "inside"; ok: boolean; text: string }
 
 /** Glyph width in em (Pretendard Black): Hangul and wide symbols ≈ 1, Latin and digits narrower, spaces a third. */
@@ -127,82 +127,100 @@ export const THUMB_PERSON = { blue: "#315FFA", black: "#000000", text: "#FFFFFF"
 } as const;
 
 /**
- * 콜라주형 틀 (「회사냐 일이냐」 썸네일 정본, 대표 2026-11-28): the AI's text-free photo collage over the whole frame, the shared film
- * noise (fading to the bottom), a dark fade under the copy, the anonymous 고민 silhouette on the right cut by the bottom edge, and two
- * lines from the bottom-left — a thin white line, then a heavy white line with one yellow word, both outlined behind the letters. A third
- * line given first is a small yellow 한마디 above them, and the AI's 이름표 sit beside things in the picture (대표 2026-11-29, as in A_2).
- * The numbers are the canon's 실제 렌더 기준; the silhouette sits at the average of its nine test renders.
+ * 콜라주형 틀, 2026-12-06 기준 (대표: 직무 선택 편 D안 「직무 고민하느라 / 공고만 보는 사람?」이 최신 기준). The AI's photo of the worried
+ * person seen from behind with the thing they worry over (no OS silhouette any more — the person is in the photo), the shared film noise
+ * (fading to the bottom), a dark fade under the copy, and the copy set by role (썸네일 요청 2026-12-01): the 속마음 in quotes, white, at the
+ * spot the AI picks beside the head or over the thing it is about; the thin and the heavy line bottom-left, one yellow word, outlined.
+ * Sizes are D안's (thin 106 px, heavy 163 px at 90 % width, 51 px from the left, 74 px from the bottom, 속마음 SemiBold 53 px).
  */
 export const THUMB_COLLAGE = {
-  left: 43, right: 180, bottom: 40, lineHeight: 1.03, tracking: -0.052, gap: 8, stroke: "#111316",
+  left: 51, right: 60, bottom: 65, lineHeight: 1.03, tracking: -0.052, gap: -1, stroke: "#111316",
   // Pretendard's Hangul is 0.86 em wide (measured 2026-11-28) where thumbLineEm counts 1: lines are read at 0.9 of that, so a copy that
   // fits on the frame is not refused and the size reaches the canon's 120–132 px.
   widthK: 0.9,
-  sub: { weight: 300, minPx: 72, maxPx: 94, color: "#F8F8F5", strokePx: 3 },
-  main: { weight: 900, minPx: 104, maxPx: 132, color: "#FFFDF7", accent: "#F9FF98", strokePx: 5 },
-  kicker: { weight: 300, minPx: 40, maxPx: 54, color: "#F9FF98", strokePx: 3, gap: 4 },
+  sub: { weight: 300, minPx: 72, maxPx: 106, color: "#F8F8F5", strokePx: 3 },
+  main: { weight: 900, minPx: 104, maxPx: 163, color: "#FFFDF7", accent: "#F9FF98", strokePx: 5 },
+  // 속마음: white SemiBold with a soft dark shadow (D안), on its own spot (kicker) or, without one, right above the two lines.
+  kicker: { weight: 600, minPx: 36, maxPx: 53, color: "#FFFFFF", strokePx: 2, gap: 4, shadow: "0 2px 10px rgba(0,0,0,0.85)" },
+  /** Each line's look before 다듬기 changes it: D안's heavy line is 90 % wide with a 6 px gap before 「?」 (「람」과 「?」가 붙어 보였다). */
+  lineDefault: { kicker: {}, sub: {}, main: { width: 0.91, endGap: 14 } } as Record<ThumbCollageLine, ThumbLineTune>,
+  // The AI's 속마음 spot is kept in the top 55 % (the copy's dark zone starts below) and 24 px inside the frame.
+  kickerSpot: { maxTop: 0.55, pad: 24 },
   // 이름표: kept in the top 58 % (the copy's dark zone starts below) and inside the frame.
   label: { px: 36, maxTop: 0.58 },
   phoneMinPx: 26, maxLines: 3,
   shade: "linear-gradient(180deg, rgba(11,12,16,0) 44%, rgba(11,12,16,0.05) 52%, rgba(11,12,16,0.41) 62%, rgba(9,10,14,0.79) 82%, rgba(8,10,16,0.93) 100%)",
   // soft-light 94 % in the canon: the tile is that noise baked into black and white specks, so screen and PNG (no blend modes) match.
   noise: { src: "/thumb-collage/noise.png", tile: 256, mask: "linear-gradient(180deg, #000 0%, #000 62%, rgba(0,0,0,0.73) 80%, rgba(0,0,0,0.33) 100%)" },
-  // ponytail: one fixed spot for every collage; add a nudge in 다듬기 if PDs find it covering the main prop.
-  silhouette: { src: "/thumb-collage/silhouette.png", ratio: 1159 / 1356, anchor: 1170, height: 620, bottom: -22, shift: 0.52, brightness: 1.43 },
-  /** The canon's common block: said before the scene the AI writes for this video (Korean works on Flow too). */
-  prompt: "첨부된 참고 그림은 디자인 참고용이다. 인물, 사진, 로고, 모든 글자는 빼고, 그 레퍼런스에서 입체적으로 겹친 큰 피사체들, 거친 사진 콜라주, 화면 끝까지 차는 비대칭 배치, 질감 있는 사무실·건물 배경만 이 이미지의 장면에 옮긴다. 가로 16:9, 유튜브 썸네일에 들어갈 무문자 완성 배경. 전체 캔버스를 실제 사진 콜라주로 채운다. 배경은 어두운 차콜과 채도를 낮춘 유리 청회색, 입자가 섬세한 편집 사진. 면을 넓게 차지하는 밝은 문서색과 코발트 사물을 앞에 두어 대비와 영상의 색 연속성이 있도록 한다. 윗부분에 가장 알아보기 쉬운 전경 사물을 크게, 중경의 다른 단서는 비대칭으로 겹쳐 두되 서로 다른 덩어리로 보인다. 오른쪽은 브랜드 로고나 사람이 없는 사무 공간과 보조 소재. 인물, 얼굴, 손, 사람의 실루엣이나 반사, 회사 로고, 유튜브 아이콘, 글자와 숫자, 무늬가 복잡한 소품, 화살표 그래픽 없이. 화면 아래 37%에는 나중에 두 줄 큰 흰색과 노란색 한글이 올라가므로 어두운 분위기를 만들되 위와 단절된 검정 띠나 액자, 둥근 카드, 칸은 그리지 않는다. 참고 그림처럼 화면 가장자리에 닿는 사물과 자연스럽게 이어지는 사진의 깊이와 선명한 대비. 작은 썸네일에서도 핵심 장면이 완전히 읽혀야 한다.",
+  /** The common block: said before the scene the AI writes for this video (Korean works on Flow too). */
+  prompt: "첨부된 참고 그림은 구도 · 빛 · 질감 참고용이다. 참고 그림 위의 큰 문구는 옮기지 않는다. 가로 16:9 유튜브 썸네일 배경이 될 실제 사진 한 장. 어두운 방에서 고민하는 한국인 한 사람을 뒤나 비스듬한 뒤에서 본다 — 얼굴은 보이지 않고, 뒤통수 · 어깨 · 머리를 짚은 손이 화면 오른쪽 3분의 1에 크게 들어온다. 그 사람이 보고 있는 고민의 물건(아래 장면 문단의 것)이 화면 왼쪽과 가운데 위쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다. 색은 어두운 차콜과 차가운 청회색 빛, 물건은 밝고 또렷하게. 사람 머리 왼쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다. 화면 아래 37%는 나중에 큰 흰색 · 노란색 한글 두 줄이 올라가므로 책상 · 어두운 앞쪽으로 자연스럽게 어둡게 하고, 검정 띠 · 액자 · 카드는 그리지 않는다. 정면 얼굴, 실존 인물, 회사 로고, 유튜브 아이콘, 화살표 그래픽, 워터마크 없이. 화면 속 글자는 장면을 말해 주는 UI 낱말 한두 개(예: 「채용공고」 제목, 「지원하기」 버튼)만 또렷하고 맞춤법에 맞게, 나머지 글자는 회색 줄로 흐리게. 작은 썸네일에서도 사람과 물건이 한눈에 읽혀야 한다.",
   rules: [
-    "그림 = 글자 없는 실제 사진 콜라주 한 장. 이 영상의 고민을 한눈에 말하는 큰 사물 하나(왼쪽 위 절반 가까이) + 다른 단서 하나(오른쪽 뒤에 겹쳐), 화면 끝까지 비대칭으로 채워요.",
-    "사람 · 얼굴 · 손 · 실루엣 · 로고 · 글자 · 숫자 · 화살표 없이. 사람 자리는 OS가 오른쪽에 익명 고민 실루엣으로 얹어요 — 오른쪽 3분의 1은 보조 소재만.",
-    "화면 아래 37%는 어둡게 이어지게(검정 띠 · 액자 · 카드 없이). 문구 두 줄은 OS가 왼쪽 아래에 흰 글자(첫 줄 가늘게 · 둘째 줄 굵게, 노랑 한 어절)로 얹어요. 그 위 작은 노랑 한마디와 그림 속 사물 옆 흰 이름표도 OS가 얹어요 — 그림에는 글자를 넣지 않아요.",
-    "어두운 차콜 · 채도 낮은 청회색 바탕에 밝은 문서색과 코발트 사물로 대비. 필름 노이즈는 OS가 얹어요.",
+    "그림 = 고민하는 사람의 뒷모습(얼굴 없이, 오른쪽 3분의 1) + 그 사람이 보고 있는 고민의 물건(왼쪽 · 가운데 위, 크고 또렷하게)이 함께 보이는 실제 장면 한 장.",
+    "실사 · 전체 컬러. 정면 얼굴 · 실존 인물 · 회사 로고 · 화살표 없이. 화면 속 글자는 장면을 말하는 UI 낱말 한두 개만, 또렷하고 맞춤법에 맞게.",
+    "화면 아래 37%는 어둡게 이어지게(검정 띠 · 액자 · 카드 없이). 문구는 OS가 역할별 자리에 얹어요 — 속마음(작은따옴표 · 흰 글자)은 머리 옆이나 그 사람이 보는 물건 위 kicker 자리에, 두 줄(가는 첫 줄 · 굵은 둘째 줄, 노랑 한 어절)은 왼쪽 아래에 크게.",
+    "필름 노이즈는 OS가 얹어요. 사람이 사진 안에 있으니 실루엣은 얹지 않아요.",
   ],
 } as const;
+/** The 속마음's size: 53 px, smaller only when the line would not fit across the frame. */
+const kickerPx = (text: string, width: number) => {
+  const C = THUMB_COLLAGE;
+  return Math.max(C.kicker.minPx, Math.min(C.kicker.maxPx, Math.floor((width - C.left - C.right) / Math.max(1, thumbLineEm(text, C.tracking) * C.widthK))));
+};
+/**
+ * 역할별 배치 (썸네일 요청 2026-12-01, 대표 2026-12-06): the spot the AI picked for the 속마음 (% of the frame, its line's top-left) in px,
+ * moved left or up just enough that the whole line stays inside the frame and above the copy's dark zone. null when the copy has no 속마음.
+ */
+export function collageKickerAt(spot: { x: number; y: number } | undefined, copy: ThumbCopy, style: ThumbStyle) {
+  const C = THUMB_COLLAGE, all = collageRows(copy.text);
+  if (!spot || all.length < 3) return null;
+  const size = kickerPx(all[0], style.width), width = thumbLineEm(all[0], C.tracking) * size * C.widthK, pad = C.kickerSpot.pad;
+  return { x: Math.round(clamp(spot.x / 100 * style.width, [pad, style.width - width - pad])), y: Math.round(clamp(spot.y / 100 * style.height, [pad, style.height * C.kickerSpot.maxTop])) };
+}
+const collageRows = (text: string) => text.replace(/\r/g, "").split(/\n|\s\/\s/).map((line) => line.trim()).filter(Boolean);
 
 function collageLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): ThumbLayout {
   const C = THUMB_COLLAGE;
-  const all = copy.text.replace(/\r/g, "").split(/\n|\s\/\s/).map((line) => line.trim()).filter(Boolean);
+  const all = collageRows(copy.text);
   const kickerText = all.length >= 3 ? all[0] : null, rest = kickerText ? all.slice(1) : all;
   const [subText, mainText] = rest.length >= 2 ? [rest[0], rest[1]] : [null, rest[0] ?? ""];
   const room = style.width - C.left - C.right;
   // 다듬기 (썸네일 요청 2026-12-01): the two lines move and scale together, each line may set its own size, and the 한마디 may sit apart.
-  const tune = edit?.tune ?? {}, block = edit?.block, scale = block?.scale ?? 1, bx = block?.x ?? 0, by = block?.y ?? 0;
-  const fitMain = Math.floor(room / Math.max(1, thumbLineEm(mainText, C.tracking) * C.widthK));
-  const size = tune.main?.size ?? Math.round(Math.max(C.main.minPx, Math.min(C.main.maxPx, fitMain, edit?.size ?? C.main.maxPx)) * scale);
+  const tune: Record<ThumbCollageLine, ThumbLineTune> = { kicker: { ...C.lineDefault.kicker, ...edit?.tune?.kicker }, sub: { ...C.lineDefault.sub, ...edit?.tune?.sub }, main: { ...C.lineDefault.main, ...edit?.tune?.main } };
+  const block = edit?.block, scale = block?.scale ?? 1, bx = block?.x ?? 0, by = block?.y ?? 0;
+  const fitMain = Math.floor(room / Math.max(1, thumbLineEm(mainText, C.tracking) * C.widthK * (tune.main.width ?? 1)));
+  const size = tune.main.size ?? Math.round(Math.max(C.main.minPx, Math.min(C.main.maxPx, fitMain, edit?.size ?? C.main.maxPx)) * scale);
   const fitSub = subText ? Math.floor(room / Math.max(1, thumbLineEm(subText, C.tracking) * C.widthK)) : C.sub.maxPx;
-  const subSize = tune.sub?.size ?? Math.round(Math.max(C.sub.minPx, Math.min(C.sub.maxPx, fitSub)) * scale);
+  const subSize = tune.sub.size ?? Math.round(Math.max(C.sub.minPx, Math.min(C.sub.maxPx, fitSub)) * scale);
   const mainTop = Math.round(style.height - C.bottom + by - size * C.lineHeight);
   const sub = subText ? { text: subText, size: subSize, top: Math.round(mainTop - C.gap - subSize * C.lineHeight) } : null;
   const fitKicker = kickerText ? Math.floor(room / Math.max(1, thumbLineEm(kickerText, C.tracking) * C.widthK)) : C.kicker.maxPx;
-  const kickerSize = tune.kicker?.size ?? Math.round(Math.max(C.kicker.minPx, Math.min(C.kicker.maxPx, fitKicker)) * (edit?.kickerAt ? 1 : scale));
+  const kickerSize = tune.kicker.size ?? (kickerText ? Math.round(kickerPx(kickerText, style.width) * (edit?.kickerAt ? 1 : scale)) : 0);
   const kicker = kickerText ? (edit?.kickerAt ? { text: kickerText, size: kickerSize, top: edit.kickerAt.y, left: edit.kickerAt.x }
     : { text: kickerText, size: kickerSize, top: Math.round((sub?.top ?? mainTop) - C.kicker.gap - kickerSize * C.lineHeight) }) : null;
   // Every line inside the frame, read at its own tracking, width and closing-mark gap.
   const span = (line: ThumbCollageLine, text: string, px: number) => {
-    const t = tune[line] ?? {};
+    const t = tune[line];
     return thumbLineEm(text, t.tracking ?? C.tracking) * px * C.widthK * (t.width ?? 1) + (thumbEndMark(text)[1] ? t.endGap ?? 0 : 0);
   };
   const left = C.left + bx;
   const rows: [string, number, number, number, number][] = [
-    ...(kicker ? [["노랑 한마디", kicker.left ?? left, kicker.top, span("kicker", kicker.text, kicker.size), kicker.size] as [string, number, number, number, number]] : []),
+    ...(kicker ? [["속마음 한마디", kicker.left ?? left, kicker.top, span("kicker", kicker.text, kicker.size), kicker.size] as [string, number, number, number, number]] : []),
     ...(sub ? [["가는 줄", left, sub.top, span("sub", sub.text, sub.size), sub.size] as [string, number, number, number, number]] : []),
     ["굵은 줄", left, mainTop, span("main", mainText, size), size]];
   const outside = rows.filter(([, x, top, width, px]) => x < 0 || top < 0 || x + width > style.width || top + px * C.lineHeight > style.height).map(([name]) => name);
-  const S = C.silhouette, width = Math.round(S.height * S.ratio);
-  const silhouette = { left: Math.round(S.anchor - width * S.shift), top: style.height - S.bottom - S.height, width, height: S.height };
   const photoBox = scalePhoto({ left: 0, top: 0, width: style.width, height: style.height }, edit?.photo, null);
   const phonePx = size * style.phone.widthPx / style.width;
   const checks: ThumbCheck[] = [
-    { id: "lines", ok: all.length >= 1 && all.length <= C.maxLines, text: `${all.length}줄 (콜라주형은 최대 ${C.maxLines}줄: 작은 노랑 한마디(있으면) · 가는 줄 · 굵은 줄)` },
+    { id: "lines", ok: all.length >= 1 && all.length <= C.maxLines, text: `${all.length}줄 (콜라주형은 최대 ${C.maxLines}줄: 속마음 한마디(있으면) · 가는 줄 · 굵은 줄)` },
     { id: "chars", ok: fitMain >= C.main.minPx && fitSub >= C.sub.minPx && fitKicker >= C.kicker.minPx, text: fitMain < C.main.minPx ? "굵은 줄이 길어 화면에 다 안 들어가요 — 줄여 주세요"
-      : fitSub < C.sub.minPx ? "가는 줄이 길어 화면에 다 안 들어가요 — 줄여 주세요" : fitKicker < C.kicker.minPx ? "노랑 한마디가 길어 화면에 다 안 들어가요 — 줄여 주세요" : `굵은 줄 ${size}px` },
+      : fitSub < C.sub.minPx ? "가는 줄이 길어 화면에 다 안 들어가요 — 줄여 주세요" : fitKicker < C.kicker.minPx ? "속마음 한마디가 길어 화면에 다 안 들어가요 — 줄여 주세요" : `굵은 줄 ${size}px` },
     { id: "phone", ok: phonePx >= C.phoneMinPx, text: `휴대폰 피드 글자 ${Math.round(phonePx)}px (기준 ${C.phoneMinPx}px 이상)` },
-    ...(outside.length ? [{ id: "inside" as const, ok: false, text: `${outside.join(" · ")}이 화면 밖으로 나가요 — 옮기거나 줄여 주세요` }] : []),
+    ...(outside.length ? [{ id: "inside" as const, ok: false, text: `화면 밖으로 나가는 줄: ${outside.join(" · ")} — 옮기거나 줄여 주세요` }] : []),
     ...(edit?.extras?.length ? [extrasCheck(edit.extras, style)] : []),
   ];
   return { lines: [...(kicker ? [kicker.text] : []), ...(sub ? [sub.text] : []), mainText], size, titleTop: kicker?.top ?? sub?.top ?? mainTop,
     subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height, checks,
-    collage: { kicker, sub, main: { text: mainText, top: mainTop, size }, silhouette, ...(bx || by ? { left } : {}) } };
+    collage: { kicker, sub, main: { text: mainText, top: mainTop, size }, ...(bx || by ? { left } : {}) } };
 }
 /** The AI's 이름표 as lines the PD can move in 다듬기 (「장치」), kept inside the frame and above the copy's dark zone. */
 export function collageLabelExtras(labels: ThumbLabel[] | undefined, style: ThumbStyle): ThumbExtra[] {

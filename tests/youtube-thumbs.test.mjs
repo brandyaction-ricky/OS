@@ -164,20 +164,21 @@ test("인물형 틀 (대표 확정 2026-11-24): photo over the frame, band · bl
   assert.match(read("components/youtube-thumb-picker.tsx"), /setFrame\(current\?\.frame \?\? ""\); setFlip\(Boolean\(current\?\.flip\)\);/);
 });
 
-test("콜라주형 틀 (썸네일 정본 2026-11-28): collage, noise, fade, silhouette and two outlined lines at the canon's numbers", async () => {
+test("콜라주형 틀 (2026-12-06 기준 D안): photo, noise, fade and two outlined lines at D안's numbers — no silhouette", async () => {
   const layout = thumbLayout({ text: "퇴사를 고민하고 있다면\n회사만 바꾸면 될까?", accent: "회사만" }, style, { frame: "collage" });
-  assert.deepEqual(layout.collage, { kicker: null, sub: { text: "퇴사를 고민하고 있다면", size: 94, top: 439 }, main: { text: "회사만 바꾸면 될까?", top: 544, size: 132 },
-    silhouette: { left: 894, top: 122, width: 530, height: 620 } });
-  assert.equal(720 - layout.collage.main.top - Math.round(132 * THUMB_COLLAGE.lineHeight), THUMB_COLLAGE.bottom, "the heavy line ends 40 px above the bottom");
+  assert.deepEqual(layout.collage, { kicker: null, sub: { text: "퇴사를 고민하고 있다면", size: 106, top: 379 }, main: { text: "회사만 바꾸면 될까?", top: 487, size: 163 } });
+  assert.equal(720 - layout.collage.main.top - Math.round(163 * THUMB_COLLAGE.lineHeight), 65, "the heavy line ends 65 px above the bottom, as in D안");
+  assert.equal(THUMB_COLLAGE.left, 51);
+  assert.deepEqual(THUMB_COLLAGE.lineDefault.main, { width: 0.91, endGap: 14 }, "D안's heavy line: 91 % wide, 14 px before 「?」");
   // Read at Pretendard's real Hangul width: a 10-letter line with three spaces fits (it was refused at 1 em a letter).
   assert.ok(thumbLayout({ text: "두 경험을 나란히 보세요" }, style, { frame: "collage" }).checks.every((c) => c.ok));
   assert.deepEqual(layout.photoBox, { left: 0, top: 0, width: 1280, height: 720 });
   assert.ok(layout.checks.every((c) => c.ok), layout.checks.filter((c) => !c.ok).map((c) => c.text).join());
-  assert.equal(thumbLayout({ text: "그만둘지 고민될 때 / 회사 탓? 일 탓?" }, style, { frame: "collage" }).collage.main.size, 132, "short lines stop at the canon's 132 px");
+  assert.equal(thumbLayout({ text: "그만둘지 고민될 때 / 회사 탓? 일 탓?" }, style, { frame: "collage" }).collage.main.size, 163, "short lines stop at D안's 163 px");
   assert.equal(thumbLayout({ text: "회사만 바꾸면 될까?" }, style, { frame: "collage" }).collage.sub, null);
   assert.ok(thumbLayout({ text: "가\n나\n다\n라" }, style, { frame: "collage" }).checks.some((c) => !c.ok), "four lines do not fit the 콜라주형");
   assert.ok(thumbLayout({ text: "아주아주아주아주아주아주아주아주 긴 둘째 줄입니다 정말로" }, style, { frame: "collage" }).checks.some((c) => !c.ok));
-  assert.deepEqual(cleanThumbEdit({ frame: "collage", flip: true, size: 300 }, style), { frame: "collage", size: 132 });
+  assert.deepEqual(cleanThumbEdit({ frame: "collage", flip: true, size: 300 }, style), { frame: "collage", size: 163 });
   assert.ok(thumbSavedEditSchema.safeParse({ frame: "collage", copy: { text: "a\nb" } }).success);
   const thumbs = read("lib/server/youtube-thumbs.ts");
   assert.match(thumbs, /if \(frame === "collage"\) return collageThumbsCard\(/);
@@ -195,8 +196,8 @@ test("콜라주형 틀 (썸네일 정본 2026-11-28): collage, noise, fade, silh
   const data = async (path) => `data:image/png;base64,${(await file(path)).toString("base64")}`;
   const fonts = [{ name: "Pretendard", weight: 900, style: "normal", data: await file("lib/cardnews/fonts/Pretendard-900.otf") },
     { name: "Pretendard", weight: 300, style: "normal", data: await file("lib/cardnews/fonts/Pretendard-300.woff") }];
-  const assets = { noise: await data("public/thumb-collage/noise.png"), silhouette: await data("public/thumb-collage/silhouette.png") };
-  const png = Buffer.from(await new ImageResponse(createElement(view.exports.ThumbFrame, { style, image: assets.silhouette, copy: { text: "퇴사를 고민하고 있다면\n회사만 바꾸면 될까?", accent: "회사만" },
+  const assets = { noise: await data("public/thumb-collage/noise.png") };
+  const png = Buffer.from(await new ImageResponse(createElement(view.exports.ThumbFrame, { style, image: assets.noise, copy: { text: "퇴사를 고민하고 있다면\n회사만 바꾸면 될까?", accent: "회사만" },
     edit: { frame: "collage" }, collageAssets: assets }), { width: 1280, height: 720, fonts }).arrayBuffer());
   assert.equal(png.toString("ascii", 1, 4), "PNG");
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1280, 720]);
@@ -207,11 +208,12 @@ test("콜라주형 다듬기: the photo tab says the lower and lower-left part i
   assert.match(editor, /\{collage \? " 콜라주형은 아래쪽과 왼쪽 아래가 글자 자리라 어둡게 덮여요\. 사진 속 사람 · 물건은 위나 오른쪽으로 옮겨 주세요\." : ""\}/);
 });
 
-test("콜라주형 작은 서브 카피 (대표 2026-11-29, A_2처럼): a third line first is a small yellow 한마디; the AI's 이름표 become movable tags", async () => {
+test("콜라주형 속마음 (대표 2026-11-29 → 2026-12-06 D안): a third line first is the 속마음, white; the AI's 이름표 become movable tags", async () => {
   const layout = thumbLayout({ text: "저만 이런가요?\n퇴사를 고민하고 있다면\n회사만 바꾸면 될까?", accent: "회사만" }, style, { frame: "collage" });
   assert.ok(layout.checks.every((c) => c.ok), JSON.stringify(layout.checks));
-  assert.deepEqual(layout.collage.kicker, { text: "저만 이런가요?", size: 54, top: 379 }, "small yellow line right above the thin line");
-  assert.equal(layout.collage.sub.top, 439, "the two lines stay where the canon put them");
+  assert.deepEqual(layout.collage.kicker, { text: "저만 이런가요?", size: 53, top: 320 }, "without a spot it sits right above the thin line");
+  assert.equal(layout.collage.sub.top, 379, "the two lines stay where D안 put them");
+  assert.deepEqual([THUMB_COLLAGE.kicker.color, THUMB_COLLAGE.kicker.weight], ["#FFFFFF", 600], "D안's 속마음: white SemiBold");
   assert.ok(thumbLayout({ text: `${"아주".repeat(20)} 긴 한마디\n가\n나` }, style, { frame: "collage" }).checks.some((c) => !c.ok));
   // 이름표: % of the frame → px, kept inside the frame and out of the copy's dark zone; at most two.
   const tags = thumbStyle.collageLabelExtras([{ text: "사옥 키캡", x: 30, y: 12 }, { text: "식은 커피", x: 99, y: 95 }, { text: "셋째", x: 1, y: 1 }], style);
@@ -227,32 +229,34 @@ test("콜라주형 작은 서브 카피 (대표 2026-11-29, A_2처럼): a third 
   const thumbs = read("lib/server/youtube-thumbs.ts");
   assert.match(thumbs, /labels: z\.array\(z\.object\(\{ text: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(12\), x: z\.number\(\)\.min\(0\)\.max\(100\), y: z\.number\(\)\.min\(0\)\.max\(100\) \}\)\.strict\(\)\)\.max\(2\)\.optional\(\)/);
   assert.match(thumbs, /labels: frame === "collage" && input\.labels\?\.length \? input\.labels : undefined/);
-  assert.match(thumbs, /작은 노랑 한마디\(대표 2026-11-29\)[\s\S]*?서브 키워드[\s\S]*?3개 중 1~2개에만 넣어/);
-  // 대표 2026-11-29: a tag never just names what the picture shows; it says what the thing is in this worry, or a reference sub-keyword.
-  assert.match(thumbs, /사물 이름을 그대로 쓰지 않습니다[\s\S]*?상황 낱말\(사옥 키캡 옆 「회사」[\s\S]*?레퍼런스 제목 · 썸네일에 자주 나오는 서브 키워드/);
+  // 대표 2026-11-29: a tag never just names what the picture shows; it says what the thing is in this worry (D안 has none: 0 by default).
+  assert.match(thumbs, /이름표\(labels\): 기준 썸네일에는 없습니다\. 넣지 않는 게 기본[\s\S]*?물건 이름을 그대로 쓰지 않습니다[\s\S]*?상황 낱말\(사옥 키캡 옆 「회사」\)/);
   assert.doesNotMatch(thumbs, /「사옥 키캡」 · 「퇴사 버튼」처럼/);
   const picker = read("components/youtube-thumb-picker.tsx");
   assert.match(picker, /const tags = frame === "collage" && style \? collageLabelExtras\(current\?\.labels, style\) : \[\];/);
   assert.match(picker, /\.\.\.\(look\.extras \? \{ extras: look\.extras \} : \{\}\)/, "the pick keeps the tags");
-  assert.match(read("lib/server/youtube-process-stages.ts"), /flip: z\.boolean\(\)\.optional\(\), extras: thumbEditSchema\.shape\.extras \}\)\.strict\(\)\.optional\(\)/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /flip: z\.boolean\(\)\.optional\(\), extras: thumbEditSchema\.shape\.extras, kickerAt/);
 });
 
 test("콜라주형 다듬기 (썸네일 요청 2026-12-01): the two lines move and scale together, the 한마디 sits apart, each line is tuned, the PNG matches", async () => {
   const copy = { text: "다 괜찮아 보이는데..\n직무 고민하느라\n공고만 보는 사람?", accent: "공고만" };
-  // D안's 재현값: lines from 51 px left and 74 px up, thin 106 px, heavy 163 px at 90 % width, the 한마디 SemiBold 53 px beside the head.
+  // D안's 재현값 (lines 51 px from the left and 65 px up, thin 106 px, heavy 163 px at 91 % width, the 속마음 SemiBold 53 px beside the
+  // head) are the frame's own look since 2026-12-06: only the 속마음's spot comes with the candidate.
+  const own = thumbLayout(copy, style, { frame: "collage", kickerAt: { x: 735, y: 105 } });
+  assert.deepEqual(own.collage, { kicker: { text: "다 괜찮아 보이는데..", size: 53, top: 105, left: 735 }, sub: { text: "직무 고민하느라", size: 106, top: 379 }, main: { text: "공고만 보는 사람?", top: 487, size: 163 } });
+  assert.ok(own.checks.every((c) => c.ok), JSON.stringify(own.checks));
+  // 다듬기 still moves and tunes everything.
   const edit = { frame: "collage", block: { x: 8, y: -34, scale: 1 }, kickerAt: { x: 735, y: 105 },
-    tune: { sub: { size: 106 }, main: { size: 163, width: 0.9, endGap: 6 }, kicker: { size: 53, weight: 600 } } };
+    tune: { sub: { size: 106 }, main: { size: 163, width: 0.91, endGap: 14 }, kicker: { size: 53, weight: 600 } } };
   const clean = cleanThumbEdit(edit, style);
   assert.deepEqual(clean, edit, "in range: kept as is");
   const layout = thumbLayout(copy, style, clean);
-  assert.equal(layout.collage.left, 51);
-  assert.deepEqual(layout.collage.kicker, { text: "다 괜찮아 보이는데..", size: 53, top: 105, left: 735 });
-  assert.equal(720 - layout.collage.main.top - Math.round(163 * THUMB_COLLAGE.lineHeight), 74, "the heavy line ends 74 px above the bottom");
-  assert.equal(layout.collage.sub.size, 106);
+  assert.equal(layout.collage.left, 59);
+  assert.equal(720 - layout.collage.main.top - Math.round(163 * THUMB_COLLAGE.lineHeight), 99, "moved 34 px up");
   assert.ok(layout.checks.every((c) => c.ok), JSON.stringify(layout.checks));
   // Moved off the frame: one clear line, and the save button stays off (it needs every check).
   const off = thumbLayout(copy, style, { ...clean, kickerAt: { x: 1200, y: 105 } }).checks.find((c) => c.id === "inside");
-  assert.match(off?.text ?? "", /노랑 한마디이 화면 밖으로 나가요/);
+  assert.match(off?.text ?? "", /화면 밖으로 나가는 줄: 속마음 한마디 — 옮기거나 줄여 주세요/);
   // Out of range values come back inside; a weight the PNG has no font for and empty settings are left out.
   assert.deepEqual(cleanThumbEdit({ frame: "collage", block: { x: 9999, y: 0.4, scale: 3 }, tune: { main: { size: 500, weight: 700, tracking: -1, width: 2, endGap: 0 }, sub: {} } }, style),
     { frame: "collage", block: { x: 1280, y: 0, scale: 1.5 }, tune: { main: { size: 240, tracking: -0.12, width: 1.1 } } });
@@ -274,8 +278,8 @@ test("콜라주형 다듬기 (썸네일 요청 2026-12-01): the two lines move a
   const data = async (path) => `data:image/png;base64,${(await file(path)).toString("base64")}`;
   const fonts = await Promise.all([900, 300, 400, 500, 600].map(async (weight) => ({ name: "Pretendard", weight, style: "normal",
     data: await file(`lib/cardnews/fonts/Pretendard-${weight}.${weight === 900 ? "otf" : "woff"}`) })));
-  const assets = { noise: await data("public/thumb-collage/noise.png"), silhouette: await data("public/thumb-collage/silhouette.png") };
-  const png = Buffer.from(await new ImageResponse(createElement(view.exports.ThumbFrame, { style, image: assets.silhouette, copy, edit, collageAssets: assets }),
+  const assets = { noise: await data("public/thumb-collage/noise.png") };
+  const png = Buffer.from(await new ImageResponse(createElement(view.exports.ThumbFrame, { style, image: assets.noise, copy, edit, collageAssets: assets }),
     { width: 1280, height: 720, fonts }).arrayBuffer());
   assert.deepEqual([png.toString("ascii", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", 1280, 720]);
   if (process.env.THUMB_PNG_OUT) await import("node:fs/promises").then((fs) => fs.writeFile(process.env.THUMB_PNG_OUT, png));
@@ -289,4 +293,31 @@ test("콜라주형 다듬기 (썸네일 요청 2026-12-01): the two lines move a
   const css = read("components/youtube-process.css");
   assert.match(css, /\.yp-te-stage\{cursor:grab;touch-action:none;user-select:none;min-width:0\}/);
   assert.match(css, /\.yp-te-feedpic\{position:relative;min-width:0\}/);
+});
+
+test("역할별 배치 (썸네일 요청 2026-12-01, 대표 2026-12-06 D안 기준): the AI picks the 속마음's spot in its picture; it is kept inside and goes with the pick", async () => {
+  const copy = { text: "'다 괜찮아 보이는데..'\n직무 고민하느라\n공고만 보는 사람?", accent: "공고만" };
+  // D안's spot (57 %, 15 %) lands beside the head where Yuth set it by hand (735, 105).
+  assert.deepEqual(thumbStyle.collageKickerAt({ x: 57, y: 15 }, copy, style), { x: 730, y: 108 });
+  // Too far right or down: moved left until the whole line is inside, and up out of the copy's dark zone (top 55 %).
+  const edge = thumbStyle.collageKickerAt({ x: 95, y: 90 }, copy, style);
+  assert.equal(edge.y, Math.round(720 * 0.55));
+  assert.ok(thumbLayout(copy, style, { frame: "collage", kickerAt: edge }).checks.every((c) => c.ok), "the clamped line is inside the frame");
+  assert.equal(thumbStyle.collageKickerAt({ x: 57, y: 15 }, { text: "직무 고민하느라\n공고만 보는 사람?" }, style), null, "a copy without a 속마음 has nothing to place");
+  assert.equal(thumbStyle.collageKickerAt(undefined, copy, style), null, "older candidates: the 속마음 sits above the two lines");
+  // The AI hands the spot in; the OS keeps it with a collage candidate only.
+  const thumbs = read("lib/server/youtube-thumbs.ts");
+  assert.match(thumbs, /kicker: z\.object\(\{ x: z\.number\(\)\.min\(0\)\.max\(100\), y: z\.number\(\)\.min\(0\)\.max\(100\) \}\)\.strict\(\)\.optional\(\),/);
+  assert.match(thumbs, /kicker: frame === "collage" \? input\.kicker : undefined/);
+  assert.match(thumbs, /각 문구는 세 줄 "속마음\\\\n첫 줄\\\\n둘째 줄"[\s\S]*?속마음 자리\(kicker\)[\s\S]*?기준 썸네일은 \{ "x": 57, "y": 15 \}/);
+  assert.doesNotMatch(thumbs, /사람은 넣지 않습니다/, "the person is in the photo now");
+  assert.doesNotMatch(read("lib/youtube-process/thumb-frame.tsx"), /silhouette/, "no OS silhouette over the photo");
+  // The picker sets it on the shown candidate and the pick carries it into 제작's 다듬기.
+  const picker = read("components/youtube-thumb-picker.tsx");
+  assert.match(picker, /const voice = frame === "collage" && style \? collageKickerAt\(current\?\.kicker, copy, style\) : null;/);
+  assert.match(picker, /\.\.\.\(look\.kickerAt \? \{ kickerAt: look\.kickerAt \} : \{\}\)/);
+  const { pickFrame } = await import("../lib/youtube-process/stages.ts");
+  assert.deepEqual(pickFrame({ candidate: "c", frame: "collage", kickerAt: { x: 730, y: 108 } }), { frame: "collage", kickerAt: { x: 730, y: 108 } });
+  assert.deepEqual(pickFrame({ candidate: "c", frame: "person", kickerAt: { x: 730, y: 108 } }), { frame: "person" });
+  assert.match(read("lib/server/youtube-process-stages.ts"), /extras: thumbEditSchema\.shape\.extras, kickerAt: thumbEditSchema\.shape\.kickerAt \}\)\.strict\(\)\.optional\(\)/);
 });
