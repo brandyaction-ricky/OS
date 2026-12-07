@@ -472,6 +472,20 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
   return saveProject(actor, project, input.expectedVersion, { yp: { ...project.yp, stage: input.to, stageEnteredAt: now, contentUpdatedAt: now } });
 }
 
+/**
+ * 최종본이 나오면 바로 최종 검토로 (대표 2026-12-07, 생산성 4번): an OS-made final of a longform still in 제작 moves the project on by itself
+ * once both 최종 썸네일 are there, as 「다음: 최종 검토」 would. 최종 검토 still takes 원고 edits, a new final and other thumbnails.
+ */
+export async function finalToReview(projectId: string, by: string) {
+  const actor = { supabase: createServiceSupabase(), id: by } as unknown as RequestActor;
+  const project = await getYoutubeProject(actor, projectId).catch(() => null);
+  if (!project || project.yp.stage !== "make" || project.yp.topic.type !== "anim") return null;
+  const make = (await readStages(actor.supabase, project)).make.data;
+  if (thumbsMissing(make) || !(await readFinals(actor.supabase, project.id, make, "anim")).length) return null;
+  const now = new Date().toISOString();
+  return saveProject(actor, project, project.version, { yp: { ...project.yp, stage: "review", stageEnteredAt: now, contentUpdatedAt: now } });
+}
+
 // ── Confirms on 기획안 and 최종 검수 ──
 /** Why a 기획안 or 최종 검수 confirm cannot be requested yet, or "". */
 async function gateMissing(actor: RequestActor, project: YpProject, gate: YpGate) {

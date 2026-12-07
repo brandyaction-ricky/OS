@@ -1,5 +1,5 @@
 import { DIAGRAM_TYPES } from "@/lib/shortform-diagram-catalog";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { imageMacActions, imageMacWork, isImageMacAction } from "@/lib/server/image-mac-render";
 import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
@@ -89,6 +89,8 @@ export async function POST(request: Request) {
     if (expected.length < 32 || !safeSecretMatch(received, expected)) throw new ApiError(401, "INVALID_WORKER_SECRET", "미디어 워커 인증에 실패했습니다.");
     // A 레퍼런스 받기 result carries up to ten transcripts.
     const input = inputSchema.parse(await parseJson(request, 120_000));
+    // 생산성 3번 (2026-12-07): a heartbeat also hands storyboards no AI took in 10 minutes to the company GPT, after it is answered.
+    if (input.action === "heartbeat") after(() => import("@/lib/server/youtube-ai-jobs").then((jobs) => jobs.handOffStaleStoryboards()).then(() => undefined, (error) => console.error(`storyboard handoff failed: ${error instanceof Error ? error.message : error}`)));
     const result = isImageMacAction(input) ? await imageMacWork({target:"render-pc"},input)
       // stopRun: the render PC is working on a run a newer one replaced; it stops it (and the run stops as stale).
       : input.action === "heartbeat" ? { ...await saveRenderPcSignal(input), ...(input.job?.runId && await myinRunReplaced(input.job.runId) ? { stopRun: input.job.runId } : {}) }

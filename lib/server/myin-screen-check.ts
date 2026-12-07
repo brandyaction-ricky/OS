@@ -4,7 +4,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { projectFromRecord } from "@/lib/youtube-process/project";
 import type { YpScreenCheck } from "@/lib/youtube-process/stages";
-import { carriedScreens, parseScreen, sceneHints, SCREEN_SCHEMA, screenPrompt } from "@/lib/youtube-screen-check";
+import { carriedScreens, parseScreen, sceneHints, SCREEN_SCHEMA, screenPrompt, withoutRests } from "@/lib/youtube-screen-check";
 import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
 import { myinSheetSources } from "./myin-run";
@@ -48,6 +48,7 @@ export async function checkMyinScreens(runId: string, tier: GptTier, timeoutMs =
       result.note = (part.fresh.length ? `${result.note} (바뀐 장면 ${part.fresh.length}개만 새로 봤어요 · 나머지 ${part.kept}개는 전 검사 그대로)`
         : `바뀐 장면이 없어 전 검사 그대로예요. ${part.note}`).slice(0, 400);
     }
+    if (result) result.scenes = withoutRests(result, source.scenes).scenes;
     data = result ? { ...base, state: "done", ...result } : { ...base, state: "failed", error: "GPT 답을 읽지 못했어요. 다시 검사해 주세요." };
   } catch (error) {
     data = { ...base, state: "failed", error: error instanceof ApiError ? error.message : "화면 검사를 끝내지 못했어요. 다시 검사해 주세요." };

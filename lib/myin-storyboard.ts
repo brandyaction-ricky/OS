@@ -135,6 +135,12 @@ export function myinCueMisses(story: MyinStoryboard, words: [number, number, str
  * exactly is found in the script, carried over the alignment to the words it was read as, and written as those — only when the engine
  * will then find exactly that place. Scene starts, cue / cue_* keys, [text, cue] pieces and CTA anchors; shown text is never touched.
  */
+/** The scene a check problem names: 「[장면 7] …」, or the middle one of 「[장면 6 → 7 → 8] 같은 화면이 … 되돌아와요」 (the one to change); 0 for the whole storyboard. */
+export const MYIN_ISSUE_SCENE = /^\[장면 (\d+)(?: → (\d+) → \d+)?\] /;
+export const myinIssueScene = (issue: string) => { const m = issue.match(MYIN_ISSUE_SCENE); return m ? Number(m[2] ?? m[1]) : 0; };
+/** A problem without its times and counts, so the same problem before and after an edit of the 원고 compares equal. */
+export const myinIssueKind = (issue: string) => issue.replace(/\d+(?:[.:]\d+)*/g, "#");
+
 export function anchorMyinCues(raw: unknown, words: [number, number, string][], speech: string) {
   const changed: string[] = [];
   const S = myinNorm(speech.split("\n").filter((line) => !line.startsWith("#SECTION")).join(""));
