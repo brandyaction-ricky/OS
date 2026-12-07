@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { PD_LINES, PD_MARK, PD_TESTS, PD_WHY, pdCheckProblem, pdCheckSummary, type PdMark, type PdRow, type PdWhy, type YpPdCheck } from "@/lib/youtube-process/pd-check";
-import { scriptKey } from "@/lib/youtube-process/stages";
+import { scriptKey, type YpFormat } from "@/lib/youtube-process/stages";
+import { CanonFeedback } from "./canon-feedback";
 
 type Draft = Pick<YpPdCheck, "rows" | "length" | "tests">;
 const MARKS: PdMark[] = ["ok", "bad", "na"];
@@ -11,7 +12,7 @@ const WHYS: PdWhy[] = ["script", "canon"];
  * PD 체크표 (PD 개발요청 2026-12-01): the PD reads the 원고 opening to ending by the same eleven lines. A ✗ says whether the 원고
  * (다시 쓰기) or the 정본 (규칙이 틀림) is wrong; the 정본 ones gather on 원고 정본 다듬기 beside the AI 검수.
  */
-export function PdCheck({ check, script, editable, busy, lengthNow, save }: { check?: YpPdCheck; script: string; editable: boolean; busy: boolean; lengthNow: string; save: (patch: Record<string, unknown>) => Promise<boolean> }) {
+export function PdCheck({ check, script, editable, busy, lengthNow, save, projectId, format }: { check?: YpPdCheck; script: string; editable: boolean; busy: boolean; lengthNow: string; save: (patch: Record<string, unknown>) => Promise<boolean>; projectId: string; format: YpFormat }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const saved: Draft = check ? { rows: check.rows, length: check.length, tests: check.tests } : { rows: {}, length: "", tests: [] };
   const current = draft ?? saved;
@@ -47,6 +48,7 @@ export function PdCheck({ check, script, editable, busy, lengthNow, save }: { ch
           </div>
           {row || editable ? <input className="yp-in" maxLength={300} aria-label={`${line.n}번 메모`} placeholder="한 줄 메모" value={row?.memo ?? ""} readOnly={!editable || !row}
             title={row ? undefined : "판정을 먼저 골라 주세요"} onChange={event => { const memo = event.target.value; setRow(line.n, was => was ? { ...was, memo } : null); }} /> : null}
+          {check?.rows[line.n]?.mark === "bad" && !draft ? <CanonFeedback projectId={projectId} format={format} feedback={`${line.check}${check.rows[line.n].memo ? ` — ${check.rows[line.n].memo}` : ""}`} /> : null}
         </li>; })}
         <li className="yp-pd-row">
           <div className="yp-pd-q"><span><b>—</b> <span className="yp-muted">전체</span> · 길이 {lengthNow ? `(${lengthNow})` : ""}</span><small>목표와 차이를 적어 둬요 · 구조 §1 · 반려 사유 아님(기록만)</small></div>

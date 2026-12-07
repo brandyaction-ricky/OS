@@ -15,7 +15,7 @@ test("an AI key's edit of a document it did not write becomes a proposal the doc
   assert.match(route, /proposalId: proposal\.id, proposal, indexing: "queued",[\s\S]{0,40}message:/);
   assert.match(route, /actor\.type === "agent" && current\.status !== "canonical" && actor\.allowedStatuses\.includes\(current\.status\)/);
   // the owner is the approver; people still only propose to canon
-  assert.match(proposals, /if \(team && actor\.type !== "agent"\) throw new ApiError\(400, "CANONICAL_REQUIRED"/);
+  assert.match(proposals, /if \(team && actor\.type !== "agent" && !options\.teamFromUser\) throw new ApiError\(400, "CANONICAL_REQUIRED"/);
   assert.match(proposals, /let approver:string\|null=team\?current\.owner_id\?\?null:null;/);
   // approving saves with the decider's own edit right
   assert.match(proposals, /actor\.supabase\.rpc\("os_knowledge_command", \{ p: \{ action: "document\.commit", id: doc\.id, expectedVersion: doc\.current_version/);

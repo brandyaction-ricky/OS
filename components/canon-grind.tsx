@@ -17,6 +17,7 @@ import { threadsPostLength, threadsPostRole } from "@/lib/threads-posts";
 import { checkShortScript } from "@/lib/youtube-process/short-script";
 import { CostTag, useCostConfirm } from "./cost-notice";
 import { useSession } from "./session-provider";
+import { CanonFeedback } from "./canon-feedback";
 import { CardPreview } from "./youtube-process-card";
 import { errorMessage, youtubeProcessClient } from "./youtube-process-data";
 import { YpSection } from "./youtube-process-frame";
@@ -420,10 +421,11 @@ export function ScriptCanonScreen() {
         : <p className="yp-pempty">아직 AI 검수 지적이 없어요.</p>}
       {pdFixes.length ? <ul className="yp-grind-fix">{pdFixes.map(row => <li key={row.n}>
         <div><span className="yp-tag yp-acc">PD 체크</span> <b>{row.n}. {row.at} · {row.check}</b> <span className="yp-tag yp-bad">원고 {row.scripts}편에서 정본 문제</span></div>
-        <ul>{row.notes.map(note => <li key={note.projectId}><Link className="yp-lnk" href={stepHref(2, note.projectId)}>{note.title}</Link> <small className="yp-muted">묶음 {note.bundle}</small>{note.memo ? ` — ${note.memo}` : ""}</li>)}</ul></li>)}</ul>
+        <ul>{row.notes.map(note => <li key={note.projectId}><Link className="yp-lnk" href={stepHref(2, note.projectId)}>{note.title}</Link> <small className="yp-muted">묶음 {note.bundle}</small>{note.memo ? ` — ${note.memo}` : ""}
+          {demo ? null : <CanonFeedback projectId={note.projectId} feedback={`${row.check}${note.memo ? ` — ${note.memo}` : ""}`} />}</li>)}</ul></li>)}</ul>
         : <p className="yp-pempty">아직 PD가 「정본 문제」로 고른 줄이 없어요. 원고 단계의 PD 체크표에서 ✗ · 정본 문제를 고르면 여기에 모여요.</p>}
       <ol className="yp-grind-how">
-        <li>‘정본 문제’로 표시된 관문과 PD 체크 줄만 골라, 원고 정본(공정 · 구조 · 말투 · 검수)에 넣을 문장(지금 문장 → 새 문장)을 정해요.</li>
+        <li>‘정본 문제’로 표시된 관문과 PD 체크 줄만 골라, 원고 정본(공정 · 구조 · 말투 · 검수)에 넣을 문장(지금 문장 → 새 문장)을 정해요. PD 체크 줄과 원고 화면의 의견은 「정본에 반영」으로 바로 정본 검토에 올릴 수 있어요.</li>
         <li>대표 승인을 받은 뒤 OS의 원고 정본을 고치고, 원고 공정 정본 맨 위 「정본 묶음」 줄을 올리고, 변경 이력에 이유를 적어요.</li>
         <li>다음 원고들이 새 묶음으로 쌓이면 여기서 이전 묶음과 통과율을 비교해요. 떨어지면 OS 문서의 이전 버전으로 되돌려요.</li></ol>
     </YpSection>

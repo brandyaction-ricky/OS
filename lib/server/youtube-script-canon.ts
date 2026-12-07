@@ -4,6 +4,10 @@ import { checkScriptBody } from "@/lib/youtube-script-check";
 import type { RequestActor } from "./auth";
 
 export const SCRIPT_CANON = ["원고 공정 정본", "원고 구조 정본", "원고 말투 정본", "원고 검수 정본"];
+/** The format canon of each 롱폼 형식 is found by its title prefix, so a new version (the title carries it) needs no change here. */
+export const FORMAT_CANON_PREFIX = { pulling: "풀링형 롱폼", broll: "B-roll 에세이형 롱폼", key: "키형 롱폼" } as const;
+/** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. Found by title like the 형식 정본. */
+export const SPEAKER_DOC_PREFIX = "화자 설정집";
 export const canonIds = () => (process.env.YOUTUBE_SCRIPT_CANON_IDS ?? "").split(",").map((value) => value.trim()).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
 
 /** The four 원고 정본 (현재기준 is not one of them) by title. */

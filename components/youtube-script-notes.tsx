@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { MessageSquare, Sparkles } from "lucide-react";
-import { noteSpot, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { noteSpot, type YpFormat, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { CanonFeedback } from "./canon-feedback";
 
 const STATE: Record<YpScriptNote["state"], string> = { open: "의견", proposed: "수정안 도착", applied: "반영함", dismissed: "반영 안 함" };
 const day = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -10,8 +11,10 @@ const day = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "num
  * 구간 의견 모아 보기 (수정 요청 2026-11-12): every comment on a passage of the 원고 with who wrote it, on which version and where it
  * stands. Several can go to 내 AI at once; an AI 수정안 sits beside the original until the PD applies it or sets it aside.
  */
-export function ScriptNotes({ notes, script, editable, busy, inJob, jobOpen, onState, onApply, onAsk, onShow }: {
+export function ScriptNotes({ notes, script, editable, busy, inJob, jobOpen, onState, onApply, onAsk, onShow, projectId, format }: {
   notes: YpScriptNote[]; script: string; editable: boolean; busy: boolean;
+  /** 원고 피드백 → 정본 (대표 2026-12-07): any comment can become a 정본 rule, whoever reads it. */
+  projectId: string; format: YpFormat;
   /** Notes in the 내 AI job that is still waiting or running. */
   inJob: string[]; jobOpen: boolean;
   onState: (id: string, state: "open" | "dismissed") => void; onApply: (note: YpScriptNote) => void; onAsk: (ids: string[]) => void; onShow: (note: YpScriptNote) => void;
@@ -43,6 +46,7 @@ export function ScriptNotes({ notes, script, editable, busy, inJob, jobOpen, onS
         {note.state === "open" || note.state === "proposed" ? <button type="button" className="yp-btn yp-sm" disabled={busy || working} onClick={() => onState(note.id, "dismissed")}>반영 안 함</button> : null}
         {note.state === "dismissed" ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => onState(note.id, "open")}>다시 열기</button> : null}
       </div> : null}
+      <CanonFeedback projectId={projectId} feedback={note.text} format={format} />
     </li>;
   };
   return <section className="yp-card yp-snotes" aria-label="구간 의견">

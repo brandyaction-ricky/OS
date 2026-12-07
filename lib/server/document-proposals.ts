@@ -22,11 +22,12 @@ export async function isDesignatedApprover(userId: string) {
 
 export async function createCanonicalProposal(actor: RequestActor, current: {
   id: string; current_version: number; status: string; owner_id?: string; steward_id?: string | null;
-}, expectedVersion: number, next: DocumentProposalInput, note = "") {
+}, expectedVersion: number, next: DocumentProposalInput, note = "", options: { teamFromUser?: boolean } = {}) {
   // 대표 11-28: an AI key's change to a document it did not write (a team document, one in 정본 요청, the owner's own note) is a
   // proposal too; the document's owner decides it on 정본 검토 and it is applied with their own edit right.
+  // 대표 12-07: so is a person's 원고 피드백 on a 형식 정본 still in 정본 요청 (teamFromUser) — decided the same way.
   const team = current.status !== "canonical";
-  if (team && actor.type !== "agent") throw new ApiError(400, "CANONICAL_REQUIRED", "회사 정본만 변경 제안을 만듭니다.");
+  if (team && actor.type !== "agent" && !options.teamFromUser) throw new ApiError(400, "CANONICAL_REQUIRED", "회사 정본만 변경 제안을 만듭니다.");
   if (current.current_version !== expectedVersion) throw new ApiError(409, "VERSION_CONFLICT", "문서가 먼저 변경됐습니다. 다시 열어 확인해 주세요.");
   const service=createServiceSupabase();
   let approver:string|null=team?current.owner_id??null:null;

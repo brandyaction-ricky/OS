@@ -144,7 +144,8 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : keyStyle === "intro" \? "키형 · 소개형" : keyStyle \? "키형 · 방법형" : "원고형"/);
   assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypPace\(stages\.plan\.data\) \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
-  assert.match(job, /broll \? \["B-roll 에세이형 롱폼", "B-roll 에세이형"\] : \["풀링형 롱폼", "풀링형"\]/, "found by title, so its doc id is not in the code");
+  assert.match(job, /broll \? \[FORMAT_CANON_PREFIX\.broll, "B-roll 에세이형"\] : \[FORMAT_CANON_PREFIX\.pulling, "풀링형"\]/, "found by title, so its doc id is not in the code");
+  assert.match(read("lib/server/youtube-script-canon.ts"), /FORMAT_CANON_PREFIX = \{ pulling: "풀링형 롱폼", broll: "B-roll 에세이형 롱폼", key: "키형 롱폼" \}/);
   assert.match(job, /\.ilike\("title", `\$\{prefix\}%`\)\.neq\("status", "archived"\)/);
   assert.match(job, /card\.trace \?\? await scriptCanonTrace\(supabase\)/, "keeps the versioned canon trace");
   assert.match(job, /pulling \? `\\n\$\{await formatCanonRef\(supabase, broll\)\}/, "adds the format canon only for 풀링형 · B-roll videos");
@@ -212,7 +213,7 @@ test("키형 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 by de
   assert.match(read("lib/youtube-process/stages.ts"), /keyStyle: "draft\.format"/, "the 영상 형식 review tick covers the 갈래");
   assert.match(read("components/youtube-process-draft.tsx"), /\["key", "키형"\][\s\S]*?aria-label="키형 갈래"[\s\S]*?\["method", "방법형"\], \["intro", "소개형"\][\s\S]*?edit\(\{ keyStyle: value \}, true\)/);
   const job = read("lib/server/youtube-script-job.ts");
-  assert.match(job, /key \? \["키형 롱폼", "키형"\]/, "found by title, so its doc id is not in the code");
+  assert.match(job, /key \? \[FORMAT_CANON_PREFIX\.key, "키형"\]/, "found by title, so its doc id is not in the code");
   assert.match(job, /짜임은 \[키형 정본\] \$\{keyPart\}이 먼저이고/);
   assert.match(job, /\$\{keyStyle \? `\\n\$\{await formatCanonRef\(supabase, false, true\)\}/);
 });

@@ -117,7 +117,7 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
   const confirmed = plan.data.confirmed;
   const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle), broll = ypFormat(plan.data) === "broll", keyStyle = ypKeyStyle(plan.data);
   return {
-    pulling, pullStyle, broll, keyStyle,
+    pulling, pullStyle, broll, keyStyle, format: ypFormat(plan.data),
     title: confirmed?.A?.title ?? projectName(project),
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
