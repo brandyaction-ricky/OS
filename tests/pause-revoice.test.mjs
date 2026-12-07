@@ -14,14 +14,14 @@ test("a pause-check memo finds its sentence the way voice_fix does (words around
   assert.equal(plan.fixes.length, 1);
 });
 
-test("쉼 점검 → 다시 낭독: only a new voice, only when paid steps were approved, at most twice; the start confirm counts it", () => {
+test("쉼 점검 → 다시 낭독: only a new voice, only when paid steps were approved, once (twice before 12-07); the start confirm counts it", () => {
   const run = read("lib/server/myin-run.ts");
   assert.match(run, /const pauseFixes = stage === "words_ready" \? autoPauseFixes\(record, run, bundle\.data\) : \[\];/);
   assert.match(run, /if \(!run\.paidOk \|\| run\.layout \|\| !voiceFixable\(record, run\) \|\| \(run\.pauseRounds \?\? 0\) >= MYIN_PAUSE_ROUNDS\s/);
-  assert.match(run, /export const MYIN_PAUSE_ROUNDS = 2;/);
+  assert.match(run, /export const MYIN_PAUSE_ROUNDS = 1;/, "one automatic round (대표 2026-12-07 생산성 5번)");
   assert.match(run, /Date\.parse\(record\.created_at\) < Date\.parse\(MYIN_PAUSE_REVOICE_SINCE\)\) return \[\];/, "only runs cloned with the fixed pause check");
   assert.match(run, /const MYIN_PAUSE_REVOICE_SINCE = "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z";/);
   assert.match(run, /await save\(service, record, "backlog", "words_pending", again\);/, "back to the render PC, which redoes only those sentences");
-  assert.match(read("components/myin-v13-panel.tsx"), /\+ 쉼 · 음이탈 점검에 걸린 문단 다시 낭독\(2번까지\)/);
+  assert.match(read("components/myin-v13-panel.tsx"), /\+ 쉼 · 음이탈 점검에 걸린 문단 다시 낭독\(1번\)/);
   assert.match(read("components/myin-voice-check.tsx"), /걸린 문장을 저절로 \{data\.pauseRounds\}번 다시 낭독했어요/);
 });

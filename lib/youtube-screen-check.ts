@@ -6,10 +6,20 @@ import type { YpScreenCheck } from "./youtube-process/stages.ts";
 export const SCREEN_KINDS = ["넘침", "겹침", "잘림", "빈 화면", "깨진 글자", "로고", "글자 많음", "가림 가능", "기타"] as const;
 
 /** Each scene's type and its words (cut short), so GPT can say which storyboard field to change. */
+/** B-roll 「black: ""」 (대표 2026-11-29): a black screen with only the bottom subtitle, the pause between clips the reference videos have — on purpose. */
+const isRest = (scene: Record<string, unknown>) => typeof scene.black === "string" && !scene.black.trim();
 export function sceneHints(scenes: Record<string, unknown>[]) {
   const words = (value: unknown): string[] => typeof value === "string" ? [value] : Array.isArray(value) ? value.flatMap(words)
     : value && typeof value === "object" ? Object.entries(value).filter(([key]) => !/^(image|images|file|photo|cam|t|t\d|at|src|url|key|focus_[xy])$/i.test(key)).flatMap(([, item]) => words(item)) : [];
-  return scenes.map((scene, i) => `#${i + 1} ${String(scene.type ?? "")}: ${words(scene).join(" / ").replace(/\s+/g, " ").slice(0, 160)}`).join("\n");
+  return scenes.map((scene, i) => isRest(scene) ? `#${i + 1} 검은 화면 · 자막만 두는 쉼(일부러 비움)`
+    : `#${i + 1} ${String(scene.type ?? (typeof scene.black === "string" ? "검은 화면 글자" : ""))}: ${words(scene).join(" / ").replace(/\s+/g, " ").slice(0, 160)}`).join("\n");
+}
+/**
+ * 생산성 2번 (2026-12-07): the check called those pauses 「자막만 남은 검은 화면」 on every B-roll draft (10~21 a run). They are left out of
+ * the result whatever GPT says, so the list holds only real problems.
+ */
+export function withoutRests<T extends { scenes: { scene: number; kind: string; issue: string }[] }>(result: T, scenes: Record<string, unknown>[]): T {
+  return { ...result, scenes: result.scenes.filter((item) => !(scenes[item.scene - 1] && isRest(scenes[item.scene - 1]) && (item.kind === "빈 화면" || /검은|검정|비어|빈 화면|자막만/.test(item.issue)))) };
 }
 
 export function screenPrompt(hints: string, short: boolean) {
@@ -27,6 +37,7 @@ ${short ? "- 가림 가능: 꼭 읽어야 할 글자 · 버튼 문구가 화면 
 
 지킬 것
 - 확실히 보이는 것만 적습니다. 작아서 판단이 어려우면 적지 않습니다. 디자인 취향(색 · 글꼴 · 배치 선호)은 적지 않습니다.
+- 아래 목록에 「자막만 두는 쉼(일부러 비움)」으로 적힌 검은 화면은 일부러 비운 장면이라 빈 화면으로 적지 않습니다.
 - issue는 무엇이 어디서 문제인지 한 문장, fix는 장면 기획표에서 바꿀 것 한 문장(예: 「항목을 3개로 줄여요」, 「제목을 12자 안으로」, 「사진 세로 위치를 위로」).
 - 문제가 없으면 scenes는 빈 목록입니다. note에는 전체를 한 줄로 적습니다.
 - 쉬운 한국어로 씁니다.

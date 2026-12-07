@@ -257,8 +257,9 @@ export function WaitBar({ minutes, typical }: { minutes: number; typical: number
 
 /** 화면 설계 by the requester's own AI: send, then the job's state in words (대기 · 처리 중 · 확인 필요 · 못 함). */
 /** [내 AI에 보내기] and where the job stands; shared by ② 원고 and ③ 화면 설계. */
-export function StaffDesign({ status, busy, onSend, typical, gpt }: { status: StaffJobStatus | null; busy: boolean; onSend: () => void; /** usual minutes, for the wait bar */ typical?: number;
-  /** 롱폼에서 나온 숏폼: the OS's GPT writes it (company credit), so the button asks GPT again instead of the staff AI. */ gpt?: boolean }) {
+export function StaffDesign({ status, busy, onSend, typical, gpt, handoff }: { status: StaffJobStatus | null; busy: boolean; onSend: () => void; /** usual minutes, for the wait bar */ typical?: number;
+  /** 롱폼에서 나온 숏폼: the OS's GPT writes it (company credit), so the button asks GPT again instead of the staff AI. */ gpt?: boolean;
+  /** 생산성 3번 (2026-12-07): minutes after which a job no AI took goes to the company GPT (the storyboard). */ handoff?: number }) {
   const job = status?.job;
   const lastSeen = sinceIso(status?.myAi.lastUsedAt ?? null);
   const connected = (status?.myAi.keys ?? 0) > 0;
@@ -269,9 +270,9 @@ export function StaffDesign({ status, busy, onSend, typical, gpt }: { status: St
   return <>
     {!open ? send : null}
     {job?.status === "backlog" ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status="waiting">대기</span>
-      <small>{lastSeen === null ? "내 AI가 아직 OS를 확인한 적이 없어요." : `내 AI가 ${ago(lastSeen)} 전에 마지막으로 확인했어요. 다음 확인 때 가져가요.`}</small></div></div> : null}
+      <small>{job.executor === "gpt" ? "회사 GPT가 곧 시작해요." : `${lastSeen === null ? "내 AI가 아직 OS를 확인한 적이 없어요." : `내 AI가 ${ago(lastSeen)} 전에 마지막으로 확인했어요. 다음 확인 때 가져가요.`}${handoff ? ` ${handoff}분 넘게 안 가져가면 회사 GPT가 대신 써요.` : ""}`}</small></div></div> : null}
     {job?.status === "active" && !job.issues.length ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status="scheduled">처리 중</span>
-      {typical ? <WaitBar minutes={Math.floor((sinceIso(job.claimedAt) ?? 0) / 60)} typical={typical} /> : <small>내 AI가 처리 중 · {ago(sinceIso(job.claimedAt) ?? 0)}째</small>}</div></div> : null}
+      {typical ? <WaitBar minutes={Math.floor((sinceIso(job.claimedAt) ?? 0) / 60)} typical={typical} /> : <small>{job.executor === "gpt" ? "회사 GPT" : "내 AI"}가 처리 중 · {ago(sinceIso(job.claimedAt) ?? 0)}째</small>}</div></div> : null}
     {job?.status === "active" && job.issues.length ? <div className="yt-note yt-warn"><strong>확인 필요 · 검사에서 걸린 곳</strong>
       <ul className="yt-list">{job.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul><p>내 AI가 고쳐서 다시 제출하면 넘어갑니다.</p></div> : null}
     {job?.status === "blocked" ? <div className="yt-note yt-warn"><strong>못 함</strong><p>{job.failReason ?? "이유가 남지 않았어요."}</p></div> : null}

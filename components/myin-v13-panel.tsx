@@ -42,7 +42,7 @@ interface MyinRun { id: string; status: string; stage: string;
   assetDecisions: Record<string, { decision: "approved" | "excluded" }>; ctaReady: string | null;
   prepared: { misses: string[]; sheets: number; credits: string[]; at: string; redraw?: "pending" | "drawing" | "failed" | null; redrawnAt?: string | null; standIns?: string[]; needsPerson?: string[] } | null;
   /** 로건 11-13 자동 흐름: the storyboard confirms itself; the paid steps were approved at the start; 렌더 전 관문 sends in a row. */ autoConfirm?: boolean; paidOk?: boolean; gateRounds?: number; pauseRounds?: number;
-  /** Whose AI has the storyboard now (waiting or at work), while the run is at words_ready. */ storyboardJob?: { name: string; status: string; claimedAt: string | null; mine: boolean } | null;
+  /** Whose AI has the storyboard now (waiting or at work), while the run is at words_ready. */ storyboardJob?: { name: string; status: string; claimedAt: string | null; mine: boolean; gpt?: boolean } | null;
   clips: { name: string; label: string }[] | null; clipsReview: { name: string; note: string; at: string } | null;
   /** 장면 그림 v0 (편집기 3차 요청 11-09): a longform's ③ as each scene's finished picture, on the editor screen. */ stills?: { at: string; files: number } | null;
   screenCheckAuto?: boolean;
@@ -162,7 +162,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     // 쉼 · 음이탈 점검 → 다시 낭독: the caught paragraphs (up to ~1,600자) once more, twice. 풀링형 has no 구독 대사 (cta []).
     const again = voiceEstimate("가".repeat(Math.min(text.length, 1_600) * 2), myinVoice);
     return cost.confirm({ model: myinVoice, amount: voice.krw + (pulling ? 0 : cta.krw) + photos + again.krw, upTo: true, ok: "확인하고 시작",
-      detail: `${kept}음성 ${voice.chars.toLocaleString("ko-KR")}자${takes && !short ? "(문단마다 한 번에)" : takes ? "(끊긴 문장은 한 번 더)" : ""}${pulling ? "" : " + 구독 대사 음성(300자까지)"} + 기획표가 고른 AI 사진(${MYIN_AI_PHOTOS_MAX}장까지, 장당 약 ${AI_PHOTO_KRW.toLocaleString("ko-KR")}원) + 쉼 · 음이탈 점검에 걸린 문단 다시 낭독(2번까지) · 지금 한 번 확인하면 「완성」까지 다시 묻지 않아요 · 켜 둔 GPT 화면 검사는 GPT 크레딧에서 따로 빠져요` });
+      detail: `${kept}음성 ${voice.chars.toLocaleString("ko-KR")}자${takes && !short ? "(문단마다 한 번에)" : takes ? "(끊긴 문장은 한 번 더)" : ""}${pulling ? "" : " + 구독 대사 음성(300자까지)"} + 기획표가 고른 AI 사진(${MYIN_AI_PHOTOS_MAX}장까지, 장당 약 ${AI_PHOTO_KRW.toLocaleString("ko-KR")}원) + 쉼 · 음이탈 점검에 걸린 문단 다시 낭독(1번) · 지금 한 번 확인하면 「완성」까지 다시 묻지 않아요 · 켜 둔 GPT 화면 검사는 GPT 크레딧에서 따로 빠져요` });
   };
   const { accessToken } = useSession();
   const [run, setRun] = useState<MyinRun | null>(null);
@@ -401,9 +401,9 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         head = gate ? `2/4 렌더 전 관문 · 내 AI가 고치는 중 (${run.gateRounds ?? 1}회차)` : carry ? "2/4 장면 기획표 · 원고 고친 장면만 내 AI가 고쳐요" : "2/4 장면 기획표 · 내 AI가 써요";
         const other = run.storyboardJob && !run.storyboardJob.mine ? run.storyboardJob : null;
         body = <>{gate || carry ? <p className="yt-note">{run.review!.note}</p> : null}
-          {other ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={other.status === "active" ? "scheduled" : "waiting"}>{other.name}님 AI · {other.status === "active" ? "쓰는 중" : "가져가기를 기다리는 중"}</span>
+          {other ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={other.status === "active" ? "scheduled" : "waiting"}>{other.gpt ? "회사 GPT" : `${other.name}님 AI`} · {other.status === "active" ? "쓰는 중" : other.gpt ? "곧 시작해요" : "가져가기를 기다리는 중 · 10분 넘게 안 가져가면 회사 GPT가 대신 써요"}</span>
             {other.status === "active" && other.claimedAt ? <WaitBar minutes={Math.floor((Date.now() - Date.parse(other.claimedAt)) / 60_000)} typical={storyboardMinutes(run)} /> : null}</div></div>
-            : <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />}</>;
+            : <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={recycled || run.renderer === "broll" ? undefined : 10} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />}</>;
       }
     } else if (stepNo === 3) {
       if (run.stage === "clips_review" && run.stills) {

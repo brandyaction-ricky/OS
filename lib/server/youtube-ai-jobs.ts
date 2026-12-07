@@ -106,6 +106,8 @@ const jobMetaSchema = z.object({
   // 한눈에 보기: the AI's 결론 먼저 report, and who took the result (채택) so it leaves the list.
   report: jobReportSchema.optional(), adoptedAt: z.string().optional(), adoptedBy: z.string().optional(),
   auto: z.boolean().optional(),
+  /** A storyboard no staff AI took in time, written by the company GPT instead (생산성 3번, 2026-12-07). */
+  handoff: z.boolean().optional(),
 }).passthrough();
 type JobMeta = z.infer<typeof jobMetaSchema>;
 
@@ -230,7 +232,7 @@ function recycledWebShort<T extends ReturnType<typeof checkWebShortResult>>(chec
 }
 
 /** auto: started by the OS itself (업로드 뒤 저절로) — its completion goes on to the next step (칼럼 공개 · 숏폼 만들기) without a person. */
-export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof staffJobRequestSchema>, gpt?: { tier: GptTier }, auto = false) {
+export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof staffJobRequestSchema>, gpt?: { tier: GptTier; handoff?: boolean }, auto = false) {
   let source: OsRecord; let title: string; let inputKey: string;
   let myinRunId: string | undefined;
   let sceneRows: OsRecord[] = [];
@@ -416,7 +418,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     ...(input.task === "script-notes" || input.task === "scene-notes" ? { noteIds: [...new Set(input.notes)] } : {}),
     ...(input.task === "scene-notes" ? { myinRunId } : {}),
     ...(input.task === "image-creative" ? { space: "personal", ...(imagePhase ? {imagePhase} : {}), proc:"image-creative", targetId:input.sourceId, sub:"phase" in input.request ? "formats" : "copy", imageRequest: input.request, ...(input.target ? {target:input.target} : {}) } : {}),
-    ...(gpt ? { executor: "gpt" as const, tier: gpt.tier } : {}), ...(auto ? { auto: true } : {}) };
+    ...(gpt ? { executor: "gpt" as const, tier: gpt.tier, ...(gpt.handoff ? { handoff: true } : {}) } : {}), ...(auto ? { auto: true } : {}) };
   const writer = input.task === "image-creative" ? service() : actor.supabase;
   const { data, error } = await writer.from("os_records").insert({
     id: randomUUID(), record_type: "ai_job", title: `${title} · ${taskName}`.slice(0, 240),
@@ -446,8 +448,37 @@ export async function resendStoryboard(sourceId: string) {
   const { data } = await service().from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", STAFF_AI_JOB_KIND).eq("parent_id", sourceId)
     .eq("metadata->>task", "storyboard").is("archived_at", null).order("created_at", { ascending: false }).limit(1);
   const last = data?.[0] as OsRecord | undefined;
-  if (!last?.owner_id || meta(last).executor) return null;
+  // A storyboard GPT wrote because no AI took it (handoff) goes back to that person's AI; it is handed on again if it waits as long.
+  if (!last?.owner_id || (meta(last).executor && !meta(last).handoff)) return null;
   return requestStaffJob({ id: last.owner_id, supabase: service() } as unknown as RequestActor, { task: "storyboard", sourceId });
+}
+
+/** 스토리보드 일감 넘기기 (대표 2026-12-07, 생산성 3번 — 70~104분 기다린 일이 3번): no AI took it in this many minutes → the company GPT. */
+export const STORYBOARD_HANDOFF_MINUTES = 10;
+let handoffLookedAt = 0;
+/**
+ * Called on a render PC's heartbeat. A B-roll storyboard stays with the person's AI (its clips are picked with broll_search, which GPT
+ * here does not have), and so does a job whose video is no longer waiting for one.
+ */
+export async function handOffStaleStoryboards(now = Date.now()) {
+  // ponytail: one look a minute per server instance (every render PC beats); a scheduled job if the heartbeats ever stop.
+  if (now - handoffLookedAt < 60_000 || !process.env.OPENAI_API_KEY?.trim()) return 0;
+  handoffLookedAt = now;
+  const { data } = await service().from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", STAFF_AI_JOB_KIND).eq("metadata->>task", "storyboard")
+    .eq("status", "backlog").is("archived_at", null).lt("created_at", new Date(now - STORYBOARD_HANDOFF_MINUTES * 60_000).toISOString()).order("created_at", { ascending: false }).limit(20);
+  let moved = 0;
+  for (const job of (data ?? []) as OsRecord[]) {
+    const m = meta(job);
+    if (m.executor || !job.owner_id || !job.parent_id || !m.myinRunId) continue;
+    const { data: run } = await service().from("os_records").select("stage,renderer:metadata->>renderer").eq("id", m.myinRunId).is("archived_at", null).maybeSingle();
+    if (run?.stage !== "words_ready" || run.renderer === "broll") continue;
+    // The version check keeps a job an AI took in the meantime with that AI.
+    const closed = await saveJob(job, { status: "cancelled", metadata: { ...m, failReason: `${STORYBOARD_HANDOFF_MINUTES}분 동안 가져간 AI가 없어 회사 GPT가 대신 써요.` } }).catch(() => null);
+    if (!closed) continue;
+    await (await gptJobsModule()).requestGptStoryboard(job.parent_id, job.owner_id, true).then(() => { moved++; },
+      (error) => console.error(JSON.stringify({ event: "storyboard_handoff_failed", jobId: job.id, message: error instanceof Error ? error.message : String(error) })));
+  }
+  return moved;
 }
 
 /** 로건 11-13 자동 흐름: a video's first storyboard, asked of the AI of whoever started it once its words are ready (none yet asked). */

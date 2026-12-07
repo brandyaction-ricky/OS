@@ -23,7 +23,7 @@ test("words ready again send the storyboard to whoever asked for it last", () =>
   const jobs = read("lib/server/youtube-ai-jobs.ts");
   const resend = between(jobs, "export async function resendStoryboard", "export async function staffJobStatus");
   assert.match(resend, /\.eq\("metadata->>task", "storyboard"\)[\s\S]*\.order\("created_at", \{ ascending: false \}\)\.limit\(1\)/);
-  assert.match(resend, /if \(!last\?\.owner_id \|\| meta\(last\)\.executor\) return null;/, "nothing asked before, or a GPT one: not sent");
+  assert.match(resend, /if \(!last\?\.owner_id \|\| \(meta\(last\)\.executor && !meta\(last\)\.handoff\)\) return null;/, "nothing asked before, or a GPT one (not a handoff): not sent");
   assert.match(resend, /requestStaffJob\(\{ id: last\.owner_id, supabase: service\(\) \}/, "the same person's own request, so their AI takes it");
 });
 

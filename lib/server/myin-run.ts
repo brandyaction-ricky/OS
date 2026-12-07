@@ -9,7 +9,7 @@ import { myinStop } from "@/lib/myin-stop";
 import { planVoiceFix } from "@/lib/myin-voice-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
 import { brollSubtitles } from "@/lib/broll-storyboard";
-import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
+import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
 import type { OsRecord } from "@/lib/record-types";
@@ -665,10 +665,10 @@ async function storyboardJobNow(sourceId: string, viewer: string) {
   const service = createServiceSupabase();
   const { data } = await service.from("os_records").select("owner_id,status,metadata").eq("record_type", "ai_job").eq("metadata->>kind", "youtube_staff_ai_v1")
     .eq("parent_id", sourceId).eq("metadata->>task", "storyboard").in("status", ["backlog", "active"]).is("archived_at", null).order("created_at", { ascending: false }).limit(1);
-  const row = data?.[0] as { owner_id: string | null; status: string; metadata: { claimedAt?: string } } | undefined;
+  const row = data?.[0] as { owner_id: string | null; status: string; metadata: { claimedAt?: string; executor?: string } } | undefined;
   if (!row?.owner_id) return null;
   const { data: profile } = await service.from("os_profiles").select("display_name").eq("id", row.owner_id).maybeSingle();
-  return { name: String(profile?.display_name ?? ""), status: row.status, claimedAt: row.metadata?.claimedAt ?? null, mine: row.owner_id === viewer };
+  return { name: String(profile?.display_name ?? ""), status: row.status, claimedAt: row.metadata?.claimedAt ?? null, mine: row.owner_id === viewer, gpt: row.metadata?.executor === "gpt" };
 }
 
 /**
@@ -1004,19 +1004,26 @@ async function earlierLoan(service: Service, record: OsRecord, run: MyinRun, bun
   const subtitleEdits = edits.size && donor.subtitleEdits ? { lines: [...edits.values()].sort((a, b) => a.i - b.i), at: new Date().toISOString(), by: donor.subtitleEdits.by, name: donor.subtitleEdits.name } : undefined;
   const kept = new Set(donor.paragraphs.map((p) => p.textHash));
   const changed = run.paragraphs.filter((p) => !kept.has(p.textHash));
+  // Why the AI writes the whole storyboard again (log only), so the next look at redo times can count the reasons.
+  const skip = (reason: string) => console.info(JSON.stringify({ event: "myin_storyboard_loan_skipped", runId: record.id, reason: reason.slice(0, 200) }));
   // ponytail: past half the paragraphs it is a new script, not an edit — the AI writes it again; a share from use if this misjudges.
   const [{ data: file }, catalog] = await Promise.all([service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(donor.words.path), readDiagramCatalog().catch(() => null)]);
-  if (!file || changed.length * 2 > run.paragraphs.length) return subtitleEdits ? { subtitleEdits } : null;
+  if (!file) { skip("earlier words missing"); return subtitleEdits ? { subtitleEdits } : null; }
+  if (changed.length * 2 > run.paragraphs.length) { skip(`changed ${changed.length}/${run.paragraphs.length}`); return subtitleEdits ? { subtitleEdits } : null; }
   const earlier = JSON.parse(await file.text()) as { words: [number, number, string][]; speech?: string };
   const story = myinCuesAsScript(await storyboardJson(service, donor), earlier.words, earlier.speech ?? "") as Record<string, unknown>;
-  const checked = checkMyinStory(story, bundle.words, diagramCatalogTypes(catalog), bundle.speech);
+  const types = diagramCatalogTypes(catalog);
+  const checked = checkMyinStory(story, bundle.words, types, bundle.speech);
+  // 대표 2026-12-07 (생산성 1번): a check added after the earlier storyboard was accepted no longer throws the whole loan away — a
+  // problem of the whole storyboard it already had against its own voice stays as it was; only what the edit caused stops the loan.
+  const before = new Set(checkMyinStory(structuredClone(story), earlier.words, types, earlier.speech ?? "").issues.map(myinIssueKind));
   const scenes = new Map<number, string[]>();
   for (const issue of checked.issues) {
-    const n = Number(issue.match(/^\[장면 (\d+)\] /)?.[1]);
-    if (!n) return subtitleEdits ? { subtitleEdits } : null;
-    scenes.set(n, [...scenes.get(n) ?? [], issue.replace(/^\[장면 \d+\] /, "")]);
+    const n = myinIssueScene(issue);
+    if (!n) { if (before.has(myinIssueKind(issue))) continue; skip(`issue ${issue}`); return subtitleEdits ? { subtitleEdits } : null; }
+    scenes.set(n, [...scenes.get(n) ?? [], issue.replace(MYIN_ISSUE_SCENE, "")]);
   }
-  if (scenes.size > CARRY_SCENES_MAX) return subtitleEdits ? { subtitleEdits } : null;
+  if (scenes.size > CARRY_SCENES_MAX) { skip(`scenes ${scenes.size}`); return subtitleEdits ? { subtitleEdits } : null; }
   const files = myinReferencedFiles(checked.storyboard);
   const ours = Object.fromEntries(Object.entries(donor.ours ?? {}).filter(([file]) => files.has(file)));
   const changedText = spoken.filter((text) => !kept.has(sha(text))).map((text) => `「${text.slice(0, 80)}${text.length > 80 ? "…" : ""}」`).join(" ");
@@ -1116,7 +1123,9 @@ async function dropOldVoice(service: Service, run: MyinRun, next: MyinRun, input
     await service.storage.from(YOUTUBE_VOICE_BUCKET).remove([...Array.from({ length: old.parts }, (_, n) => voicePartPath(old.path, n)), ...(run.words?.preview ? [run.words.preview.path] : [])]).catch(() => undefined);
 }
 
-export const MYIN_PAUSE_ROUNDS = 2;
+// 대표 2026-12-07 (생산성 5번): one round — the second one reached its cap on 27 of 31 voiced runs (~3 min each) and seldom cleared what
+// the first left; what is still caught is the sentence's, for a person to rewrite (음성 확인 says so).
+export const MYIN_PAUSE_ROUNDS = 1;
 // A run keeps the engine it was cloned with: before this the render PC's pause check still caught «» quotes (Logan's fix went live on the
 // render PC then), and voicing those again would only spend Fish.
 const MYIN_PAUSE_REVOICE_SINCE = "2026-11-24T10:26:00Z";
@@ -2267,6 +2276,8 @@ export async function completeMyinFinal(input: { runId: string; lease: string; b
   // A final made from the scene pictures as they were keeps them as its own version on the editor screen (로건 11-13: v1 opens there at once);
   // one made after anything changed replaces them, and an editing computer puts that final up as its own version, as before.
   await syncDraftVersion(service, run, record.id, next.final!.at);
+  if (!run.layout) await import("./youtube-process-stages").then((stages) => stages.finalToReview(run.sourceId, run.settings?.by ?? record.owner_id ?? ""))
+    .catch((error) => console.error(JSON.stringify({ event: "final_to_review_failed", runId: record.id, message: error instanceof Error ? error.message : String(error) })));
   return { runId: record.id, stage: "final_ready" };
 }
 async function syncDraftVersion(service: Service, run: MyinRun, runId: string, at: string) {
