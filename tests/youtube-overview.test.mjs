@@ -154,3 +154,14 @@ test("only explicit tests are hidden and only cards with publication evidence co
   assert.equal(rows.some(row => row.id === marked.id), false);
   assert.equal(overviewRows(all, [], me, NOW, [], true).rows.some(row => row.id === marked.id), true);
 });
+
+test("unclaimed AI jobs wait, not running; blocked summaries hide internal errors", () => {
+  const projects = [project("queue", "live", "outline"), project("failure", "live", "outline")];
+  const { rows } = overviewRows(projects, [
+    {sourceId:"queue",task:"원고",status:"backlog",requestedAt:ago(60),claimedAt:null,failReason:null},
+    {sourceId:"failure",task:"원고",status:"blocked",requestedAt:ago(30),claimedAt:null,failReason:"/private/internal/file token=secret"},
+  ], {id:"me",canConfirm:false}, NOW);
+  assert.equal(rows.find(row => row.id === "queue").state, "wait");
+  assert.equal(overviewCounts(rows).ai, 0);
+  assert.doesNotMatch(rows.find(row => row.id === "failure").now, /private|secret/);
+});

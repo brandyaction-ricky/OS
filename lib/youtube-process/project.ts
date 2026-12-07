@@ -16,7 +16,7 @@ export interface YpRef { url: string; videoId?: string; title?: string }
  */
 export interface YpTopic { type: YpKind | null; target: string; note: string; refs: YpRef[]; purpose?: "ad" | null; channel?: string }
 export interface YpMeta {
-  v: 1; stage: YpStage; topic: YpTopic; gates: Record<YpGate, YpGateInfo>; contentUpdatedAt: string; multiFrom?: string;
+  v: 1; stage: YpStage; topic: YpTopic; gates: Record<YpGate, YpGateInfo>; contentUpdatedAt: string; multiFrom?: string; copiedFrom?: string;
   isTest?: boolean;
   cardCategory?: CardCategory | null;
   stageEnteredAt?: string;
