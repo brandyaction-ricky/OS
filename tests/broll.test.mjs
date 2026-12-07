@@ -332,7 +332,7 @@ print(json.dumps({"ass": render.build_ass(story, theme, 1920, 1080), "parts": pa
   const events = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
   const firstSub = events.findIndex((l) => l.includes(",Sub,"));
   assert.ok(events.slice(0, firstSub).filter((l) => l.includes(",Diagram,")).length >= 4 + 11, "veils and items come before the subtitles");
-  const veils = events.filter((l) => l.includes("\\1a&H8C&"));
+  const veils = events.filter((l) => l.includes("\\1a&H66&"));
   assert.equal(veils.length, 4);
   assert.match(veils[0], /\\fad\(400,400\)\\p1\}m 0 0 l 1920 0 1920 1080 0 1080/);
   assert.match(events.find((l) => l.includes("1. 말한 대로 한다")), /\\clip\(\d+,0,\d+,1080\)\\t\(0,700,\\clip\(\d+,0,\d+,1080\)\)\\fad\(0,400\)/);
