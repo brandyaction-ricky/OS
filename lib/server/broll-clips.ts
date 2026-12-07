@@ -25,10 +25,10 @@ export type BrollClipInput = z.infer<typeof brollClipSchema>;
 const tagSchema = {
   type: "object", additionalProperties: false, required: ["clips"],
   properties: { clips: { type: "array", items: { type: "object", additionalProperties: false,
-    required: ["id", "summary", "place", "action", "time", "mood", "people", "otherFaces", "sign", "plate", "screen", "shaky", "graphic"],
+    required: ["id", "summary", "place", "action", "time", "mood", "people", "otherFaces", "faceFocus", "sign", "plate", "screen", "shaky", "graphic"],
     properties: {
       id: { type: "string" }, summary: { type: "string" }, place: { type: "string" }, action: { type: "string" }, time: { type: "string" },
-      mood: { type: "string" }, people: { type: "string", enum: [...BROLL_PEOPLE] }, otherFaces: { type: "boolean" }, sign: { type: "boolean" },
+      mood: { type: "string" }, people: { type: "string", enum: [...BROLL_PEOPLE] }, otherFaces: { type: "boolean" }, faceFocus: { type: "boolean" }, sign: { type: "boolean" },
       plate: { type: "boolean" }, screen: { type: "boolean" }, shaky: { type: "boolean" }, graphic: { type: "boolean" },
     } } } },
 };
@@ -42,6 +42,7 @@ const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.lengt
 - mood: 분위기 한 단어(예: 차분함, 쓸쓸함, 활기, 따뜻함, 긴장)
 - people: 사람이 어떻게 보이는지(없음 · 뒷모습 · 손·몸 일부 · 옆모습 · 얼굴 정면). 세 장면 중 한 번이라도 얼굴이 정면으로 알아볼 만큼 보이면 「얼굴 정면」, 옆에서라도 얼굴(눈 · 코 · 입 · 볼)이 보이면 「옆모습」. 뒤통수 · 등 · 손만 보이면 「뒷모습」이나 「손·몸 일부」.
 - otherFaces: 알아볼 수 있는 다른 사람 얼굴이 보이면 true
+- faceFocus: 한 사람의 얼굴이 장면의 주인공처럼 잡히면 true — 얼굴이 크게(화면 높이의 5분의 1 넘게) 보이거나, 한 사람 얼굴에 초점 · 구도가 모여 있을 때. 여러 사람이 함께 잡혀 누구 한 사람에게 쏠리지 않거나(회의 · 강의 · 행사 전경), 얼굴이 작게 스치듯 보이면 false. 얼굴이 안 보이면 false
 - sign: 상호 · 간판 글자가 읽히면 true
 - plate: 자동차 번호판이 읽히면 true
 - screen: 휴대폰 · 모니터 · 노트북 · 태블릿 화면이나 화이트보드 · 메모 · 노트 · 서류에서 민감한 정보가 읽히면 true — 사람 이름 · 전화번호 · 이메일 · 주소 · 계좌, 메신저 · 문자 대화, 매출 · 금액 같은 회사 숫자, 고객 명단, 회사 내부 문서 · 회의 메모. 읽히지 않을 만큼 작거나 흐린 글자, 일반 웹페이지 · 코드 · 그림 · 디자인 작업 화면, 꺼진 화면은 false
@@ -116,7 +117,7 @@ async function saveTags(service: ReturnType<typeof createServiceSupabase>, rows:
   for (const { id, width, height, excluded, exclude_reason } of rows) {
     const t = clips.find((c) => c.id === id);
     if (!t) continue;
-    const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky, graphic: t.graphic };
+    const tags: BrollTags = { summary: t.summary, place: t.place, action: t.action, time: t.time, mood: t.mood, people: t.people, otherFaces: t.otherFaces, faceFocus: t.faceFocus, sign: t.sign, plate: t.plate, screen: t.screen, shaky: t.shaky, graphic: t.graphic };
     // A person's 빼 둠 (setBrollExcluded, possibly before the AI got to the clip) stays: it overrides the AI's call either way.
     const reason = excluded && exclude_reason?.endsWith(" 빼 둠") ? exclude_reason : brollExcludeReason(tags, { w: width, h: height });
     const { error: e } = await service.from("os_broll_clips").update({ tags, tag_text: brollTagText(tags), excluded: Boolean(reason), exclude_reason: reason, tagged_at: at, updated_at: at }).eq("id", id);

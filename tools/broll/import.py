@@ -1,10 +1,12 @@
 """B-roll 클립 창고 가져오기 (「B-roll 에세이형 정본」 §2): the owner's videos stay where they are, untouched. Each is cut into clips of
 3~10 s at its scene changes (long shots split evenly); a clip is only (file, start, end) plus a three-frame strip for the AI tags and the
 warehouse screen. Files already in the manifest (same content hash) are skipped, so a new download folder can be imported again.
-Faces are looked for on this Mac (faces.swift, Apple Vision) in three full-size frames per clip: a clip with a face never leaves it
-(`faces` > 0 is not sent by --push), so family videos and other people stay on the computer that keeps the videos.
+Faces are looked for on this Mac (faces.swift, Apple Vision) in three full-size frames per clip. A clip whose largest face fills
+FACE_FOCUS of the frame height or more (one person in focus) never leaves it; a group seen together, or faces small in the frame, may go
+(대표 2026-12-07 「다 같이 잡히거나 너무 한 사람만 포커싱 된 얼굴이 아니라면 충분히 나와도 돼」). The OS tagging still keeps out a single face in focus.
 usage: python import.py SRC_DIR OUT_DIR   →  OUT_DIR/manifest.jsonl (one clip per line) and OUT_DIR/thumbs/<clip id>.jpg
        python import.py --push OUT_DIR      →  sends the clips not yet sent to the OS (OS_URL, YOUTUBE_MEDIA_WORKER_SECRET) and has them tagged
+       python import.py --refaces SRC_DIR OUT_DIR →  measures the face size of clips cut before it was kept (face_max), so --push can send groups
        python import.py --retag [REASON]    →  every kept clip in the OS is tagged again with today's rules (clips left out stay out);
                                                 with REASON only the clips the AI left out for it (e.g. "화면 · 글씨 정보" after that rule got looser)"""
 import base64, hashlib, json, math, os, re, subprocess, sys, tempfile, urllib.request
@@ -16,6 +18,8 @@ VIDEO = {".mov", ".mp4", ".m4v", ".mkv", ".webm"}
 MIN, MAX, TARGET = 3.0, 10.0, 6.0   # clip seconds (정본 §2: 3~8 s on screen; up to 10 so a scene can start later in the clip)
 SHORT = 2.0                          # a whole video this short is still one clip
 STRIP_W, STRIP_H = 320, 180
+# ponytail: one number for "one person in focus" — the largest face's height over the frame height; tune on a contact sheet if it lets close-ups through
+FACE_FOCUS = float(os.environ.get("BROLL_FACE_FOCUS", "0.2"))
 
 
 def run(*args):
@@ -88,10 +92,25 @@ def face_frames(f, a, b, portrait, out_dir, cid):
 
 
 def face_counts(binary, paths):
-    """{path: faces} from the compiled faces.swift; -1 when Vision could not read the picture"""
+    """{path: (faces, largest face height)} from the compiled faces.swift; (-1, 1.0) when Vision could not read the picture"""
     if not paths: return {}
-    lines = run(binary, *paths).stdout.splitlines()
-    return {Path(l.split(" ", 1)[1]): int(l.split(" ", 1)[0]) for l in lines if " " in l}
+    out = {}
+    for l in run(binary, *paths).stdout.splitlines():
+        n, h, path = (l.split(" ", 2) + ["", ""])[:3]
+        if path: out[Path(path)] = (int(n), float(h))
+    return out
+
+
+def face_marks(row, frames, counts):
+    """faces (most in one frame, -1 = could not look) and face_max (largest face height) over a clip's frames"""
+    got = [counts.get(p, (-1, 1.0)) for p in frames] or [(-1, 1.0)]
+    row["faces"] = -1 if any(n < 0 for n, _ in got) else max(n for n, _ in got)
+    row["face_max"] = max(h for _, h in got)
+
+
+def sendable(r):
+    """no face, or faces that are small in the frame (a group); never a clip Vision could not read or not yet measured"""
+    return r.get("faces", -1) == 0 or (r.get("faces", -1) > 0 and r.get("face_max", 1.0) < FACE_FOCUS)
 
 
 def brightness(jpg):
@@ -111,8 +130,8 @@ def push(out):
     sent_file = out / "sent.txt"
     sent = set(sent_file.read_text().split()) if sent_file.exists() else set()
     rows = [json.loads(l) for l in (out / "manifest.jsonl").read_text().splitlines() if l.strip()]
-    todo = [r for r in rows if r["id"] not in sent and r.get("faces", -1) == 0]   # a face, or no look, stays on this computer
-    print(f"얼굴이 있어 보내지 않는 클립 {sum(1 for r in rows if r.get('faces', -1) != 0)}개")
+    todo = [r for r in rows if r["id"] not in sent and sendable(r)]   # one face in focus, or no look, stays on this computer
+    print(f"한 사람 얼굴이 크게 잡혀 보내지 않는 클립 {sum(1 for r in rows if not sendable(r))}개")
     for k in range(0, len(todo), 40):
         batch = todo[k:k + 40]
         clips = [{**{x: r[x] for x in ("id", "source", "file", "start", "end", "w", "h", "fps", "bitrate", "brightness")},
@@ -128,8 +147,32 @@ def tag_all():
         if not r["left"] or not r["tagged"]: break
 
 
+def refaces(src, out):
+    """face_max for clips cut before it was kept: only rows with a face and no face_max, written back to the manifest (a .b6 copy first)"""
+    manifest = out / "manifest.jsonl"
+    rows = [json.loads(l) for l in manifest.read_text().splitlines() if l.strip()]
+    todo = [r for r in rows if r.get("faces", -1) != 0 and "face_max" not in r]
+    print(f"얼굴 크기를 잴 클립 {len(todo)}개")
+    binary = out / "faces-bin"
+    if not binary.exists():
+        r = run("swiftc", "-O", Path(__file__).with_name("faces.swift"), "-o", binary)
+        if r.returncode: sys.exit("얼굴 찾기(faces.swift)를 만들지 못했어요: " + r.stderr[-300:])
+    (out / "manifest.jsonl.b6").write_text(manifest.read_text())
+    with tempfile.TemporaryDirectory() as tmp:
+        for k in range(0, len(todo), 30):
+            frames = {r["id"]: face_frames(src / r["file"], r["start"], r["end"], r["portrait"], Path(tmp), r["id"]) for r in todo[k:k + 30]}
+            counts = face_counts(binary, [p for ps in frames.values() for p in ps])
+            for r in todo[k:k + 30]:
+                face_marks(r, frames[r["id"]], counts)
+                for p in frames[r["id"]]: p.unlink(missing_ok=True)
+            if k % 600 == 0 or k + 30 >= len(todo):   # save as it goes, so a stop loses little
+                tmpf = out / "manifest.jsonl.tmp"; tmpf.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)); tmpf.replace(manifest)
+                print(f"잼 {min(k + 30, len(todo))}/{len(todo)} · 보낼 수 있게 된 클립 {sum(1 for r in todo[:k + 30] if sendable(r))}개", flush=True)
+
+
 def main():
     if sys.argv[1] == "--push": return push(Path(sys.argv[2]))
+    if sys.argv[1] == "--refaces": return refaces(Path(sys.argv[2]), Path(sys.argv[3]))
     if sys.argv[1] == "--retag":   # 기준이 바뀐 뒤: 남아 있는 클립을 모두 새 기준으로 다시 태그(빼 둔 클립은 그대로)
         body = {"action": "retag", **({"reason": sys.argv[2]} if len(sys.argv) > 2 else {})}
         print(f"다시 태그할 클립 {post(body)['reset']}개"); return tag_all()
@@ -158,7 +201,7 @@ def main():
                              "portrait": portrait, "fps": info["fps"], "bitrate": info["bitrate"], "brightness": brightness(thumb)})
             counts = face_counts(binary, [p for ps in frames.values() for p in ps])
             for r in rows:
-                r["faces"] = max([counts.get(p, -1) for p in frames[r["id"]]] or [-1])   # -1: could not look → treated as a face
+                face_marks(r, frames[r["id"]], counts)
                 m.write(json.dumps(r, ensure_ascii=False) + "\n"); added += 1
             for ps in frames.values():
                 for p in ps: p.unlink(missing_ok=True)
