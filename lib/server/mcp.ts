@@ -50,7 +50,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "broll_search",
-    description: "B-roll 클립 창고(대표가 찍은 실사 영상): 장면을 말로 넣으면(예: 「밤 물가 걷는 뒷모습」, 「키보드 치는 손」) 쓸 수 있는 클립 후보를 id · scene(장면 설명과 태그) · seconds(길이) · portrait(세로 영상) · fresh(한 번도 안 쓴 촬영본)로 돌려줍니다. 찾는 말은 문장에 나오는 사물 · 행동 · 장소로 넣습니다. 최근 5편에 쓴 촬영본(id 앞 12자리)과 얼굴 · 다른 사람 얼굴 · 간판 · 번호판이 보이는 클립은 나오지 않습니다. skip에는 이미 기획표에 넣은 클립 id를 모두 넣습니다(같은 촬영본을 2장면 쓰면 그 촬영본은 빠짐). B-roll 기획표 작업에서 씁니다. 읽기만 합니다. knowledge.read 범위가 필요합니다.",
+    description: "B-roll 클립 창고(대표가 찍은 실사 영상): 장면을 말로 넣으면(예: 「밤 물가 걷는 뒷모습」, 「키보드 치는 손」) 쓸 수 있는 클립 후보를 id · scene(장면 설명과 태그) · seconds(길이) · portrait(세로 영상) · fresh(한 번도 안 쓴 촬영본)로 돌려줍니다. 찾는 말은 문장에 나오는 사물 · 행동 · 장소로 넣습니다. 최근 5편에 쓴 촬영본(id 앞 12자리)과 한 사람 얼굴이 크게 잡힌 클립 · 간판 · 번호판이 보이는 클립은 나오지 않습니다(여러 사람이 함께 잡힌 장면은 나옴). skip에는 이미 기획표에 넣은 클립 id를 모두 넣습니다(같은 촬영본을 2장면 쓰면 그 촬영본은 빠짐). B-roll 기획표 작업에서 씁니다. 읽기만 합니다. knowledge.read 범위가 필요합니다.",
     inputSchema: { type: "object", properties: { query: { type: "string" }, skip: { type: "array", items: { type: "string" } }, limit: { type: "integer", minimum: 1, maximum: 30 } }, required: ["query"], additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },

@@ -2,7 +2,9 @@
 // gives. Kept free of server imports so the tests read it directly.
 export const BROLL_PEOPLE = ["없음", "뒷모습", "손·몸 일부", "옆모습", "얼굴 정면"] as const;
 export interface BrollTags { summary: string; place: string; action: string; time: string; mood: string; people: typeof BROLL_PEOPLE[number];
-  otherFaces: boolean; sign: boolean; plate: boolean; screen: boolean; shaky: boolean; graphic?: boolean }
+  otherFaces: boolean; sign: boolean; plate: boolean; screen: boolean; shaky: boolean; graphic?: boolean;
+  /** one person's face is the subject of the shot (close, centred, in focus); absent on clips tagged before 2026-12-07 */
+  faceFocus?: boolean }
 
 /** What the canon keeps off screen, as the 빼 둔 이유 the screen shows (empty = usable). A face seen from the side goes too, wherever it is
  * (대표 2026-11-30 「옆모습도 그냥 빼는게 나을 듯」 — backs and hands only), and so does a screen, board or paper whose readable content is
@@ -39,7 +41,11 @@ export const BROLL_AMBIENCE = [
 ] as const;
 export const BROLL_AMBIENCE_FILES: readonly string[] = BROLL_AMBIENCE.map((a) => a.file);
 export function brollExcludeReason(t: BrollTags, size?: { w: number; h: number }) {
-  return [t.people === "얼굴 정면" && "얼굴 정면", t.people === "옆모습" && "옆모습 얼굴", t.otherFaces && "다른 사람 얼굴", t.sign && "간판 · 상호", t.plate && "번호판",
+  // 대표 2026-12-07 「다른 사람 얼굴이라도 다 같이 잡히거나 너무 한 사람만 포커싱 된 얼굴이 아니라면 충분히 나와도 돼」: only one face in focus goes.
+  // Clips tagged before that (no faceFocus) keep the old face rules until they are tagged again.
+  const faces = t.faceFocus === undefined ? [t.people === "얼굴 정면" && "얼굴 정면", t.people === "옆모습" && "옆모습 얼굴", t.otherFaces && "다른 사람 얼굴"]
+    : [t.faceFocus && "한 사람 얼굴 클로즈업"];
+  return [...faces, t.sign && "간판 · 상호", t.plate && "번호판",
     t.screen && "민감한 화면 · 글씨", t.graphic && "실사 아님(슬라이드 · 화면)", size && Math.min(size.w, size.h) < BROLL_MIN_SIDE && "화질 낮음"]
     .filter(Boolean).join(" · ");
 }

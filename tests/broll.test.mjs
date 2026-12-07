@@ -9,6 +9,9 @@ const tags = (over = {}) => ({ summary: "밤 물가 난간을 따라 걷는 뒷�
 test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () => {
   assert.equal(brollExcludeReason(tags()), "");
   assert.equal(brollExcludeReason(tags({ people: "얼굴 정면" })), "얼굴 정면");
+  // 대표 2026-12-07: a group seen together, or a small face, may show; only one face in focus goes (clips tagged with faceFocus)
+  assert.equal(brollExcludeReason(tags({ people: "얼굴 정면", otherFaces: true, faceFocus: false })), "", "a meeting or lecture seen whole is fine");
+  assert.equal(brollExcludeReason(tags({ people: "옆모습", faceFocus: true })), "한 사람 얼굴 클로즈업");
   assert.equal(brollExcludeReason(tags({ otherFaces: true, plate: true })), "다른 사람 얼굴 · 번호판");
   assert.equal(brollExcludeReason(tags({ people: "옆모습" })), "옆모습 얼굴", "a face from the side goes too, anywhere (대표 2026-11-30 「옆모습도 그냥 빼는게 나을 듯」)");
   assert.equal(brollExcludeReason(tags({ graphic: true })), "실사 아님(슬라이드 · 화면)", "slides and screen recordings are not B-roll (대표 2026-11-29)");
@@ -49,6 +52,13 @@ test("B-roll: search goes by 촬영본 — resting shoots hidden, fresh first, a
   assert.ok(rankBrollClips(rows, "밤 물가 걷기", { skip: ["000000000008-001"] }).some((c) => c.id.startsWith("000000000008")), "one scene: one more may come");
   assert.equal(rankBrollClips(rows, "잔디밭").length, 0);
   assert.deepEqual([...restingOrigins(rows, "r7")].sort(), ["000000000092", "000000000093", "000000000094", "000000000095", "000000000096"], "a plan made again does not rest on itself");
+});
+
+test("B-roll import: a group or a small face may go to the OS, one face in focus or an unread clip stays (대표 2026-12-07)", () => {
+  const src = readFileSync(new URL("../tools/broll/import.py", import.meta.url), "utf8");
+  assert.match(src, /return r\.get\("faces", -1\) == 0 or \(r\.get\("faces", -1\) > 0 and r\.get\("face_max", 1\.0\) < FACE_FOCUS\)/);
+  assert.match(src, /todo = \[r for r in rows if r\["id"\] not in sent and sendable\(r\)\]/);
+  assert.match(readFileSync(new URL("../tools/broll/faces.swift", import.meta.url), "utf8"), /boundingBox\.height/);
 });
 
 test("B-roll: clip rows reach the table only through the server; staff read it", () => {
@@ -239,7 +249,7 @@ test("B-roll 11-30 feedback: side faces and any screen or writing stay out; kept
   const imp = read("tools/broll/import.py");
   assert.match(imp, /if sys\.argv\[1\] == "--retag":/);
   assert.match(imp, /body = \{"action": "retag", \*\*\(\{"reason": sys\.argv\[2\]\} if len\(sys\.argv\) > 2 else \{\}\)\}/);
-  assert.match(read("lib/server/broll-storyboard-job.ts"), /얼굴이 보이는\(옆모습 포함\) 클립, 화면 · 화이트보드 · 메모에 민감한 정보/);
+  assert.match(read("lib/server/broll-storyboard-job.ts"), /한 사람 얼굴이 크게 잡힌 클립\(여러 사람이 함께 잡힌 장면은 나옴\), 화면 · 화이트보드 · 메모에 민감한 정보/);
 });
 
 test("B-roll place sound and pen stroke (대표 2026-11-30): a scene may carry a listed place sound; the renderer levels each sound and puts a pen stroke under each handwritten line", async () => {
