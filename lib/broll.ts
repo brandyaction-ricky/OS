@@ -10,7 +10,7 @@ export interface BrollTags { summary: string; place: string; action: string; tim
  * (대표 2026-11-29: 「슬라이드는 빼자」); nor are blurry low-resolution copies (대표 2026-11-29: 「화질이 너무 떨어지는 건 안쓰는게 좋겠어」). */
 export const BROLL_MIN_SIDE = 720;
 /**
- * Calm tracks a B-roll 기획표 may pick, by mood (render PC package assets/bgm; all free to use without credit). The reference videos
+ * Calm tracks a B-roll 기획표 may pick, by mood (render PC package assets/bgm; the first eight free to use without credit, the SOUND MIX five under the company's licence). The reference videos
  * change the track as the story turns and let the music drop out at some section cards (measured 2026-11-30); when and how often is the
  * canon's (§2). `start` skips a track's intro, as the package catalog marks it.
  */
@@ -23,6 +23,12 @@ export const BROLL_TRACKS = [
   { file: "music_C4_light.mp3", mood: "가벼운 앰비언트 · 조금 밝음 (풀림 · 정리)", start: 0 },
   { file: "music_16_B_bright_recall_glass.mp3", mood: "포근함 · 감성적 · 조금 밝음 (따뜻한 전환)", start: 0 },
   { file: "music_05_B_mid_ending_daydreamer.mp3", mood: "포근함 · 그리움 · 벅참 (닫는 말 · 20대의 나에게)", start: 0 },
+  // SOUND MIX 5곡 (대표 2026-12-07 「bgm 반영」, 로건·제이 전달, 대표 확인 「라이선스 있음」): 위 곡들보다 존재감 있는 사운드트랙.
+  { file: "broll_revelry.mp3", mood: "차분함 · 어두움 · 은근히 차오름 (여는 말 · 항목 기본)", start: 0 },
+  { file: "broll_head_in_water.mp3", mood: "잔잔 · 몽환 · 생각에 잠김 (항목)", start: 0 },
+  { file: "broll_hey.mp3", mood: "조금 밝음 · 리듬 있음 (이야기가 꺾이는 자리)", start: 0 },
+  { file: "broll_pa6.mp3", mood: "비트 뚜렷 · 경쾌 (정리하면)", start: 0 },
+  { file: "broll_where_do_we_run.mp3", mood: "가장 밝음 · 벅참 (닫는 말)", start: 0 },
 ] as const;
 export const BROLL_TRACK_FILES: readonly string[] = BROLL_TRACKS.map((t) => t.file);
 /**
