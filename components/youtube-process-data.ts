@@ -2,6 +2,7 @@
 
 import { adCopyIssues, adDisposition, type AdDisposition } from "@/lib/ad-production";
 import { ctaPlan, type CtaVideo } from "@/lib/youtube-process/cta";
+import { applyScheduleEntryChange, type ScheduleEntry, type ScheduleEntryChange } from "@/lib/youtube-process/schedule-entries";
 import { rankAds, type AdHistoryRow, type AdResult } from "@/lib/youtube-process/ad-results";
 import { apiRequest, ApiRequestError, listMembers, listRecords, uploadContentMedia } from "@/lib/api-client";
 import type { ChannelConnection } from "@/lib/channel-types";
@@ -97,7 +98,9 @@ export interface YpClient {
   /** The connected YouTube channel's name for the list previews (유쓰 요청 6/8); null when none is connected. */
   channelName(): Promise<string | null>;
   legacy(): Promise<YpLegacyTopic[]>;
-  schedule(): Promise<YpScheduleItem[]>;
+  schedule(): Promise<{ items: YpScheduleItem[]; entries: ScheduleEntry[] }>;
+  /** 콘텐츠 일정 › 일정 추가 (2026-12-07): add, change or remove an upload put on the calendar by hand; the whole list back. */
+  scheduleEntry(change: ScheduleEntryChange): Promise<ScheduleEntry[]>;
   moveDates(id: string, makeVersion: number, patch: { editDue?: string; uploadPlan?: string; why?: string }): Promise<void>;
   /** 최종 검토 검토 담당 (유쓰 요청 8/8): the PD's list, or my own 검토 끝 · 다시 열기. */
   reviewers(id: string, makeVersion: number, input: { action: "set"; reviewers: Omit<YpReviewer, "doneAt">[] } | { action: "done" | "undo" }): Promise<YpStageView<"make">>;
@@ -205,7 +208,8 @@ function apiClient(token: string): YpClient {
     confirmList: async tab => (await apiRequest<{ items: { project: YpProject; gate: YpGate }[] }>(`/api/v1/content/youtube/confirm?tab=${tab}`, { token })).items,
     shorts: async (id, expectedVersion, input) => (await apiRequest<{ project: YpProject }>(`${base}/${id}/shorts`, { token, method: "POST", body: json({ ...input, expectedVersion }) })).project,
     legacy: async () => (await apiRequest<{ topics: YpLegacyTopic[] }>("/api/v1/content/youtube/legacy", { token })).topics,
-    schedule: async () => (await apiRequest<{ items: YpScheduleItem[] }>("/api/v1/content/youtube/schedule", { token })).items,
+    schedule: async () => { const body = await apiRequest<{ items: YpScheduleItem[]; entries?: ScheduleEntry[] }>("/api/v1/content/youtube/schedule", { token }); return { items: body.items, entries: body.entries ?? [] }; },
+    scheduleEntry: async change => (await apiRequest<{ entries: ScheduleEntry[] }>("/api/v1/content/youtube/schedule", { token, method: "POST", body: json(change) })).entries,
     moveDates: async (id, makeVersion, patch) => { await apiRequest(`${base}/${id}/dates`, { token, method: "PATCH", body: json({ expectedVersion: makeVersion, ...patch }) }); },
     reviewers: async (id, makeVersion, input) => (await apiRequest<{ stage: YpStageView<"make"> }>(`${base}/${id}/reviewers`, { token, method: "PATCH", body: json({ expectedVersion: makeVersion, ...input }) })).stage,
     saveAdResult: (id, uploadVersion, change) => apiRequest(`${base}/${id}/ads`, { token, method: "POST", body: json({ expectedVersion: uploadVersion, ...change }) }),
@@ -283,6 +287,7 @@ function demoProject(id: string, title: string, kind: YpKind, stage: YpProject["
 }
 let demoStore: YpProject[] | null = null;
 let demoTrash: YpTrashed[] = [];
+let demoScheduleEntries: ScheduleEntry[] = [];
 const demoProjects = () => demoStore ??= [
   demoProject("demo-p1", "[예시] 하루 일이 두 개뿐인데 저녁마다 지치는 이유", "anim", "topic", 0),
   selfDemo(demoProject("demo-p2", "[예시] 1인 창업 첫 달에 꼭 정해야 할 세 가지", "live", "draft", 1, "demo-logan")),
@@ -729,13 +734,18 @@ function demoClient(): YpClient {
     approvers: async () => [DEMO_ME],
     channelName: async () => "브랜디액션",
     legacy: async () => [],
-    schedule: async () => demoProjects().map(project => {
+    schedule: async () => ({ entries: structuredClone(demoScheduleEntries), items: demoProjects().map(project => {
       const make = stagesOf(project).make;
       const waiting = (["topic", "draft", "review"] as const).find(gate => project.yp.gates[gate].state === "wait");
       const upload = stagesOf(project).upload.data;
       return structuredClone({ project, makeVersion: make.version, editDue: make.data.editDue, uploadPlan: make.data.uploadPlan ?? "", publishAt: upload.run?.publishAt || upload.publishAt || "", log: make.data.log.filter(item => item.field).slice(0, 5),
         waiting: waiting ? { gate: waiting, requestedAt: project.yp.gates[waiting].requestedAt ?? "" } : null });
-    }),
+    }) }),
+    scheduleEntry: async change => {
+      try { demoScheduleEntries = applyScheduleEntryChange(demoScheduleEntries, change, { name: "리키", now: new Date().toISOString(), newId: crypto.randomUUID() }); }
+      catch (error) { throw demoError(400, "SCHEDULE_ENTRY_INVALID", (error as Error).message); }
+      return structuredClone(demoScheduleEntries);
+    },
     saveAdResult: async (id, uploadVersion, change) => {
       const project = find(id); const stages = stagesOf(project); const upload = stages.upload;
       checkVersion(upload.version, uploadVersion);
