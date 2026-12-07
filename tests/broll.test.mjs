@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { BROLL_AMBIENCE, brollExcludeReason, brollTagText, rankBrollClips } from "../lib/broll.ts";
+import { BROLL_AMBIENCE, brollExcludeReason, brollTagText, rankBrollClips, restingOrigins } from "../lib/broll.ts";
 
 const tags = (over = {}) => ({ summary: "밤 물가 난간을 따라 걷는 뒷모습", place: "물가", action: "걷기", time: "밤", mood: "차분함", people: "뒷모습",
   otherFaces: false, sign: false, plate: false, screen: false, shaky: false, ...over });
@@ -22,25 +22,33 @@ test("B-roll: what the canon keeps off screen is 빼 둠 with its reason", () =>
   assert.equal(brollTagText(tags({ shaky: true })), "밤 물가 난간을 따라 걷는 뒷모습 · 물가 · 걷기 · 밤 · 차분함 · 뒷모습 · 흔들림");
 });
 
-test("B-roll: search ranks by tag words, landscape first, last three videos' clips last, skips clips on the storyboard", () => {
+test("B-roll: search goes by 촬영본 — resting shoots hidden, fresh first, at most three per shoot, skip fills a shoot at two", () => {
   const row = (id, tag_text, used = [], w = 1920, h = 1080) => ({ id, tag_text, used, width: w, height: h, start_s: 0, end_s: 5.04 });
+  const use = (n, day) => [{ runId: `r${n}`, at: `2026-11-${String(day).padStart(2, "0")}T00:00:00Z` }];
   const rows = [
     row("000000000001-001", "카페 창가에 앉은 손 · 카페 · 앉아 있음 · 낮"),
     row("000000000002-001", "밤 물가를 걷는 뒷모습 · 물가 · 걷기 · 밤", [], 720, 1280),
     row("000000000003-001", "밤 물가를 걷는 뒷모습 · 물가 · 걷기 · 밤"),
-    row("000000000004-001", "밤 물가 난간 · 물가 · 풍경만 · 밤", [{ runId: "r4", at: "2026-11-28T00:00:00Z" }]),
-    row("000000000005-001", "밤 물가 벤치 · 물가 · 앉아 있음 · 밤", [{ runId: "r1", at: "2026-11-01T00:00:00Z" }]),
-    row("000000000006-001", "x", [{ runId: "r2", at: "2026-11-10T00:00:00Z" }]),
-    row("000000000007-001", "x", [{ runId: "r3", at: "2026-11-20T00:00:00Z" }]),
+    row("000000000004-001", "밤 물가 난간 · 물가 · 풍경만 · 밤", use(7, 28)),
+    row("000000000004-002", "밤 물가 걷기 · 물가 · 걷기 · 밤"),
+    row("000000000005-001", "밤 물가 벤치 · 물가 · 앉아 있음 · 밤", use(1, 1)),
+    ...[2, 3, 4, 5, 6].map((n) => row(`00000000009${n}-001`, "x", use(n, n + 5))),
+    ...[1, 2, 3, 4].map((n) => row(`000000000008-00${n}`, "밤 물가 걷기 · 물가 · 걷기 · 밤")),
   ];
-  const got = rankBrollClips(rows, "밤 물가 걷기");
-  assert.deepEqual(got.map((c) => c.id), ["000000000003-001", "000000000002-001", "000000000005-001", "000000000004-001"]);
-  assert.equal(got[1].portrait, true);
-  assert.equal(got[3].recent, true, "r4 is one of the last three videos (r4 · r3 · r2); r1 is not");
-  assert.equal(got[2].recent, false);
+  const got = rankBrollClips(rows, "밤에 물가를 걷기");
+  const ids = got.map((c) => c.id);
+  assert.ok(!ids.some((id) => id.startsWith("000000000004")), "a piece of a shoot used in the last five videos is hidden, even an unused piece");
+  assert.ok(ids.includes("000000000005-001"), "r1 is six videos back: its shoot is rested and comes back");
+  assert.equal(got.find((c) => c.id === "000000000005-001").fresh, false);
+  assert.ok(ids.indexOf("000000000003-001") < ids.indexOf("000000000005-001"), "fresh before used, at the same words");
+  assert.equal(ids.filter((id) => id.startsWith("000000000008")).length, 3, "one shoot fills at most three places");
+  assert.equal(got.find((c) => c.id === "000000000002-001").portrait, true);
   assert.equal(got[0].seconds, 5);
-  assert.deepEqual(rankBrollClips(rows, "밤 물가 걷기", { skip: ["000000000003-001"], limit: 1 }).map((c) => c.id), ["000000000002-001"]);
+  const skipTwo = rankBrollClips(rows, "밤 물가 걷기", { skip: ["000000000008-001", "000000000008-002"] }).map((c) => c.id);
+  assert.ok(!skipTwo.some((id) => id.startsWith("000000000008")), "two scenes of a shoot on the storyboard: the shoot is full");
+  assert.ok(rankBrollClips(rows, "밤 물가 걷기", { skip: ["000000000008-001"] }).some((c) => c.id.startsWith("000000000008")), "one scene: one more may come");
   assert.equal(rankBrollClips(rows, "잔디밭").length, 0);
+  assert.deepEqual([...restingOrigins(rows, "r7")].sort(), ["000000000092", "000000000093", "000000000094", "000000000095", "000000000096"], "a plan made again does not rest on itself");
 });
 
 test("B-roll: clip rows reach the table only through the server; staff read it", () => {
@@ -80,6 +88,14 @@ test("B-roll 기획표: phrases become seconds, clips become file + start, and w
   const places = { scenes: [{ at: "그때는", clip: "aaaaaaaaaaaa-001" }, { at: "축하하는", clip: "eeeeeeeeeeee-001" }, { at: "둘 다", clip: "ffffffffffff-001" }] };
   const same = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 0, 9, "물가")], ["eeeeeeeeeeee-001", clip("e.mov", 0, 9, "물가")], ["ffffffffffff-001", clip("f.mov", 0, 9, "물가")]]);
   assert.match(checkBroll(places, { words, durationSeconds: 15, clips: same }).issues.join("\n"), /같은 장소\(물가\)가 세 번 이어져요/);
+
+  // 대표 2026-12-07: one 촬영본 in two scenes at most; a 촬영본 resting from the last videos is sent back
+  const shoot = new Map(["001", "005", "009"].map((n, i) => [`gggggggggggg-${n}`, clip("g.mov", i * 20, i * 20 + 9, ["물가", "카페", "길"][i])]));
+  const thrice = { scenes: [{ at: "그때는", clip: "gggggggggggg-001" }, { at: "축하하는", clip: "gggggggggggg-005" }, { at: "둘 다", clip: "gggggggggggg-009" }] };
+  const t = checkBroll(thrice, { words, durationSeconds: 15, clips: shoot }).issues.join("\n");
+  assert.match(t, /\[장면 3\] 촬영본 gggggggggggg을 3번째 써요/);
+  assert.doesNotMatch(t, /\[장면 2\]/);
+  assert.match(checkBroll(good, { words, durationSeconds: 15, clips, resting: new Set(["bbbbbbbbbbbb"]) }).issues.join("\n"), /\[장면 3\] bbbbbbbbbbbb-001의 촬영본은 최근 5편 안에 썼어요/);
 });
 
 test("B-roll 기획표: a scene longer than its piece runs on into the next pieces of the same file, never past a missing, kept-out or used one", async () => {

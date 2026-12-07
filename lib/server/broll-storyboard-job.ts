@@ -2,7 +2,8 @@
 // part) and how to find clips (broll_search); what to show and how often is the canon's. The check is lib/broll-storyboard.ts.
 import { ApiError } from "@/lib/http";
 import { BROLL_CARD_MAX, BROLL_HAND, BROLL_MUSIC, BROLL_RUN, BROLL_SCENE, brollClipIds, checkBroll, type BrollClipInfo } from "@/lib/broll-storyboard";
-import { BROLL_AMBIENCE, BROLL_TRACKS } from "@/lib/broll";
+import { BROLL_AMBIENCE, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, BROLL_TRACKS, restingOrigins } from "@/lib/broll";
+import { usableBrollRows } from "./broll-clips";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 export const BROLL_STORYBOARD_SHAPE = `{"storyboard": {"scenes": [{"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "clip": "broll_search의 클립 id", "in": 0}, {"at": "…", "clip": "…", "in": 0, "sound": "amb_rain_window_1.mp3(선택)"}, {"at": "…", "black": ""}, {"at": "…", "black": "1. 소제목 한 줄"}], "hand": [{"at": "손글씨가 뜨는 말", "text": "손글씨 문장"}], "music": [{"at": "(첫 곡은 처음부터)", "track": "bgm_alt_dreamscape.mp3"}, {"at": "곡이 바뀌는 말", "track": "곡 파일 이름"}]}, "suggestions": ["로건, 유쓰에게 남길 말(선택)"]}`;
@@ -25,15 +26,17 @@ ${input.canon ? `- ${input.canon.title} (doc_id: ${input.canon.id}) — §2 화�
 열지 못하면 쓰지 말고 fail로 끝냅니다.
 
 ## 클립 찾기
-- broll_search 도구에 장면을 말로 넣습니다(예: 「밤 물가 걷는 뒷모습」, 「키보드 치는 손」, 「운전 중 차 안」). 창고 클립 후보가 id · 장면 · 길이(초) · 세로 여부 · 최근 3편에 썼는지와 함께 나옵니다.
+- 먼저 문장마다 화면에 보여 줄 것을 적습니다: 문장에 나오는 사물 · 행동 · 장소(「체중계」, 「휴대폰 시계를 보는 손」, 「보고서 종이」, 「식당에서 밥 먹는 손」). 대상이 없는 생각 · 감정 문장만 분위기(하늘 · 길 · 물가)로 찾습니다.
+- 그 말을 broll_search에 넣습니다(조사 없이 명사 · 동작으로). 한 문장에 찾는 말을 두세 가지로 바꿔 가며 찾습니다. 후보가 id · 장면 · 길이(초) · 세로 여부 · fresh(한 번도 안 쓴 촬영본)와 함께 나옵니다.
+- 촬영본(id 앞 12자리) 단위로 돌려 씁니다: 최근 ${BROLL_REST_VIDEOS}편에 쓴 촬영본은 검색에 나오지 않고, 한 영상에서 같은 촬영본은 ${BROLL_ORIGIN_MAX}장면까지입니다(skip에 지금까지 고른 id를 모두 넣으면 다 찬 촬영본은 빠져서 나옵니다). fresh 클립을 먼저 씁니다.
 - 얼굴이 보이는(옆모습 포함) 클립, 화면 · 화이트보드 · 메모에 민감한 정보(이름 · 연락처 · 대화 · 회사 숫자 · 내부 문서)가 읽히는 클립, 간판 · 번호판이 보이는 클립은 창고가 이미 빼 둬서 나오지 않습니다.
-- 가로 클립을 먼저, 최근 3편에 쓴 클립은 다른 후보가 없을 때만 씁니다. 찾는 말을 바꿔 가며 여러 번 찾아도 됩니다.
-- 맞는 클립이 없으면 가장 가까운 분위기의 클립을 쓰고 suggestions에 「○번 장면: 이런 클립이 있으면 좋겠음」을 적습니다.
+- 가로 클립을 먼저 씁니다.
+- 대상이 있는 문장에 그 대상 클립이 없으면 분위기 클립으로 때우지 않습니다: black: ""(자막만)로 두고 suggestions에 「○번 장면 「문장」: ○○ 클립이 있으면 좋겠음」을 적습니다.
 
 ## OS가 제출 때 보는 것
 - 장면은 받아쓰기의 말(at)에서 시작해 다음 장면 at까지입니다. 첫 장면 at은 원고 첫 말입니다. 장면 하나는 ${BROLL_SCENE.min}~${BROLL_SCENE.max}초입니다.
 - 클립이 장면보다 짧으면 같은 영상의 다음 조각으로 이어서 나옵니다(id 끝 번호 +1, ${BROLL_RUN}조각까지 — 다음 조각이 창고에 없거나 빼 뒀거나 이미 썼으면 거기서 멈춤). 그래도 모자라면 장면을 나눕니다. in은 클립 안에서 시작할 초(기본 0)입니다.
-- 한 영상에서 같은 클립은 한 번만, 같은 장소 클립이 세 장면 연달아 나오지 않게 합니다.
+- 한 영상에서 같은 클립은 한 번만, 같은 촬영본은 ${BROLL_ORIGIN_MAX}장면까지, 같은 장소 클립이 세 장면 연달아 나오지 않게 합니다.
 - 검은 화면은 두 가지예요. black: "" = 검은 화면에 아래 자막만(그 말에 맞는 클립이 없을 때 억지로 고르지 않고 이걸 씁니다), black: "1. 소제목" = 소제목 카드(${BROLL_CARD_MAX}자까지, 번호는 윗줄에 따로 그려져요). 얼마나 자주인지는 정본 §2를 따릅니다.
 - 손글씨 문장(text)은 1~${BROLL_HAND.max}자이고 손글씨는 클립 장면 위에만 ${BROLL_HAND.seconds}초쯤 떠 있습니다(장면이 바뀌기 ${BROLL_HAND.min}초 넘게 전에 시작).
 - 곡(music): 첫 곡은 처음부터 깔리고, 다음 곡은 그 at 말에서 바뀝니다(앞 곡이 줄고 잠깐 비었다가 새 곡이 올라와요). ${BROLL_MUSIC.most}곡까지, 바꾸는 사이는 ${BROLL_MUSIC.apart}초 넘게. 언제 · 몇 번 바꾸는지는 정본 §2를 따릅니다. 고를 수 있는 곡:
@@ -58,7 +61,7 @@ result = ${BROLL_STORYBOARD_SHAPE}
 }
 
 /** The submitted B-roll storyboard, checked against the warehouse and timed for the renderer, in the shape saveMyinStoryboard keeps. */
-export async function checkBrollResult(value: unknown, input: { words: [number, number, string][]; durationSeconds: number }) {
+export async function checkBrollResult(value: unknown, input: { words: [number, number, string][]; durationSeconds: number; runId?: string }) {
   const result = (value ?? {}) as { storyboard?: unknown; suggestions?: unknown };
   const board = result.storyboard;
   const ids = brollClipIds(board);
@@ -66,7 +69,9 @@ export async function checkBrollResult(value: unknown, input: { words: [number, 
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
   const clips = new Map<string, BrollClipInfo>((data ?? []).map((r) => [String(r.id), { file: String(r.file), start: Number(r.start_s), end: Number(r.end_s),
     place: String((r.tags as { place?: string } | null)?.place ?? ""), excluded: Boolean(r.excluded), reason: String(r.exclude_reason ?? ""), tagged: Boolean(r.tagged_at) }]));
-  const checked = checkBroll(board, { words: input.words, durationSeconds: input.durationSeconds, clips });
+  // 촬영본s resting from the last videos, this video's own earlier plan left out (a 수정 요청 plans it again).
+  const resting = restingOrigins(await usableBrollRows(), input.runId);
+  const checked = checkBroll(board, { words: input.words, durationSeconds: input.durationSeconds, clips, resting });
   if (checked.issues.length || !checked.story) throw new ApiError(422, "MYIN_STORYBOARD_ISSUES", `기획표 검사에서 걸린 곳 ${checked.issues.length}개: ${checked.issues.join(" / ")}`);
   const suggestions = Array.isArray(result.suggestions) ? result.suggestions.map(String).filter(Boolean).slice(0, 20) : [];
   return { storyboard: checked.story as unknown as Record<string, unknown>, assets: [], fuzzy: checked.fuzzy,
@@ -74,7 +79,7 @@ export async function checkBrollResult(value: unknown, input: { words: [number, 
     notes: suggestions.map((s) => `제안: ${s}`) };
 }
 
-/** Clips a saved B-roll storyboard uses, marked so the next three videos put them last (rankBrollClips). */
+/** Clips a saved B-roll storyboard uses, marked so their 촬영본s rest for the next BROLL_REST_VIDEOS videos (restingOrigins). */
 export async function markBrollUsed(story: Record<string, unknown>, runId: string) {
   const ids = ((story.scenes as { id?: string }[]) ?? []).map((s) => s.id).filter((id): id is string => Boolean(id));
   if (!ids.length) return;

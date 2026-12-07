@@ -1139,7 +1139,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
     const checked = await keepIssues(job, m, async () => myin.run.renderer === "broll"
-      ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds })
+      ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id })
       : myin.run.renderer === "web"
       ? recycledWebShort(checkWebShortResult(queried ? queried.result : input.result, { words: myin.words, script: webShortScript(myin.markdown), headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, ad: Boolean(ad) }),
         photos && [...photos, ...queried!.found.map((url) => ({ url }))], queried?.issues)

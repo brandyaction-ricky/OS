@@ -5,7 +5,7 @@
 // canon's; the numbers here are only the ones the renderer needs.
 import { myinCueFinder, myinNorm } from "./myin-storyboard.ts";
 import { subtitleLines } from "./myin-subtitles.ts";
-import { BROLL_AMBIENCE_FILES, BROLL_TRACKS } from "./broll.ts";
+import { BROLL_AMBIENCE_FILES, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, BROLL_TRACKS, brollOrigin } from "./broll.ts";
 
 type Words = [number, number, string][];
 export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string; tagged?: boolean }
@@ -35,7 +35,7 @@ function wordIndex(words: Words) {
 }
 
 /** The B-roll storyboard as the renderer takes it, or the problems for the staff AI (subtitles are added from stage 1's at the claim). */
-export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo> }) {
+export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo>; resting?: Set<string> }) {
   const issues: string[] = [], fuzzy: string[] = [];
   const board = (value ?? {}) as { scenes?: unknown; hand?: unknown; music?: unknown };
   const scenes = Array.isArray(board.scenes) ? board.scenes as Record<string, unknown>[] : [];
@@ -51,6 +51,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
   let pos = 0;
   const starts = scenes.map((sc, n) => { const s = second(String(sc.at ?? ""), pos, 2500, `[장면 ${n + 1}]`); if (s) pos = s.char + 1; return s; });
   const seen = new Map<string, number>();
+  const origins = new Map<string, number>();
   const out: BrollStory["scenes"] = scenes.map((sc, n) => {
     const where = `[장면 ${n + 1}]`, at = String(sc.at ?? ""), sound = typeof sc.sound === "string" && sc.sound ? sc.sound : "";
     if (sound && !BROLL_AMBIENCE_FILES.includes(sound)) issues.push(`${where} 목록에 없는 장소 소리: ${sound}`);
@@ -69,6 +70,10 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (clip.excluded) issues.push(`${where} ${id}는 빼 둔 클립이에요(${clip.reason || "사람이 빼 둠"}).`);
     if (seen.has(id)) issues.push(`${where} ${id}는 ${seen.get(id)}번 장면에서 이미 썼어요 — 한 영상에서 같은 클립은 한 번만.`);
     seen.set(id, n + 1);
+    const origin = brollOrigin(id), times = (origins.get(origin) ?? 0) + 1;
+    origins.set(origin, times);
+    if (times === BROLL_ORIGIN_MAX + 1) issues.push(`${where} 촬영본 ${origin}을 ${times}번째 써요 — 한 영상에서 같은 촬영본은 ${BROLL_ORIGIN_MAX}장면까지.`);
+    if (input.resting?.has(origin)) issues.push(`${where} ${id}의 촬영본은 최근 ${BROLL_REST_VIDEOS}편 안에 썼어요 — 다른 촬영본을 broll_search로 찾아요.`);
     // Run on into the next pieces while each is in the warehouse, tagged, kept, unused and starts where the last one ended.
     let length = clip.end - clip.start - offset, last = clip, piece = id;
     for (let k = 0; k < BROLL_RUN && length < to - from - 0.05; k++) {
