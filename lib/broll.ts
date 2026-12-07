@@ -23,7 +23,7 @@ export const BROLL_TRACKS = [
   { file: "music_C4_light.mp3", mood: "가벼운 앰비언트 · 조금 밝음 (풀림 · 정리)", start: 0 },
   { file: "music_16_B_bright_recall_glass.mp3", mood: "포근함 · 감성적 · 조금 밝음 (따뜻한 전환)", start: 0 },
   { file: "music_05_B_mid_ending_daydreamer.mp3", mood: "포근함 · 그리움 · 벅참 (닫는 말 · 20대의 나에게)", start: 0 },
-  // SOUND MIX 5곡 (대표 2026-12-07 「bgm 반영」, 로건·제이 전달, 대표 확인 「라이선스 있음」): 위 곡들보다 존재감 있는 사운드트랙.
+  // SOUND MIX 5곡 (대표 2026-12-07 「bgm 반영」, 대표 확인 「라이선스 있음」): 위 곡들보다 존재감 있는 사운드트랙.
   { file: "broll_revelry.mp3", mood: "차분함 · 어두움 · 은근히 차오름 (여는 말 · 항목 기본)", start: 0 },
   { file: "broll_head_in_water.mp3", mood: "잔잔 · 몽환 · 생각에 잠김 (항목)", start: 0 },
   { file: "broll_hey.mp3", mood: "조금 밝음 · 리듬 있음 (이야기가 꺾이는 자리)", start: 0 },
