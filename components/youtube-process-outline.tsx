@@ -6,7 +6,7 @@ import { apiRequest } from "@/lib/api-client";
 import { Clock, Eye, Info, MessageSquare, Sparkles } from "lucide-react";
 import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypPace, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody } from "@/lib/youtube-script-check";
 import { KnowledgeRichEditor, type KnowledgeRichEditorMethods } from "./knowledge-rich-editor";
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
@@ -14,6 +14,7 @@ import { GateBanner, hhmm, LockedStep, stepAction, Subject, useYpBundle, YpFrame
 import { YtCard, YtLookPicker } from "./youtube-process-media";
 import { ScriptReview2 } from "./youtube-process-review2";
 import { PdCheck } from "./youtube-process-pd-check";
+import { CanonFeedback } from "./canon-feedback";
 import { ScriptNotes } from "./youtube-script-notes";
 
 /** Each note's passage as a DOM range in the editor: its quote matched with marks and spaces left out, the words before it deciding
@@ -325,7 +326,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {!viewing && (noting || form.notes?.length) ? <>
             {notesJob.status?.job?.status === "blocked" ? <JobLine job={notesJob} onRetry={() => setAskIds(notesJob.status?.job?.notes ?? [])} /> : null}
             <ScriptNotes notes={form.notes ?? []} script={form.script} editable={noting} busy={noteBusy} jobOpen={notesJob.open} inJob={notesJob.open ? notesJob.status?.job?.notes ?? [] : []}
-              onState={(id, state) => void notePatch({ noteState: { id, state } })} onApply={applyNote} onAsk={setAskIds} onShow={showNote} /></> : null}
+              onState={(id, state) => void notePatch({ noteState: { id, state } })} onApply={applyNote} onAsk={setAskIds} onShow={showNote} projectId={project.id} format={ypFormat(plan)} /></> : null}
           {project.yp.topic.type === "live" ? <details className="yp-card" style={{ marginTop: 8 }}><summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 13 }}>촬영 콘티 ({shots.length}개)</summary>
             {shots.length ? <><table className="yp-shots"><thead><tr><th>문단</th><th>종류</th><th>내용</th><th>대사</th></tr></thead>
               <tbody>{shots.map((row, index) => <tr key={index}><td>{row.n || "—"}</td><td><span className={`yp-tag yp-shot-${row.kind === "B롤" ? "b" : row.kind === "인서트" ? "i" : "s"}`}>{row.kind}</span></td><td>{row.text || "—"}</td><td className="yp-muted">{row.line || "시작 전"}</td></tr>)}</tbody></table>
@@ -337,8 +338,9 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {checked.length && editable && !viewing ? <details className="yp-note yp-warn" role="status" style={{ display: "block" }}><summary style={{ cursor: "pointer" }}>원고 형식 검사에서 걸린 곳 {checked.length}건 — 고쳐야 제작·음성으로 넘어가요</summary>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13 }}>{checked.map(issue => <li key={issue}>{issue}</li>)}</ul></details> : null}
           {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty || noteBusy} saveDecision={notePatch} onRewrite={id => setAskIds([id])} /> : null}
-          {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} script={form.script} editable={editable} busy={noteBusy} save={notePatch}
+          {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} script={form.script} editable={editable} busy={noteBusy} save={notePatch} projectId={project.id} format={ypFormat(plan)}
             lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}
+          {!viewing && form.script.trim() && project ? <div className="yp-row-btns"><CanonFeedback projectId={project.id} format={ypFormat(plan)} label="원고 피드백을 정본에 반영" /></div> : null}
           {form.ai ? <details className="yp-card" open={notesOpen} onToggle={event => setNotesOpen((event.target as HTMLDetailsElement).open)} style={{ marginTop: 8 }}>
             <summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 13 }}>AI 작업 기록 보기</summary>
             {notesOpen ? <div style={{ padding: "0 12px 12px", fontSize: 13 }}>{([["자료", form.ai.materials], ["축", form.ai.axis], ["설계", form.ai.design], ["검토 기록", form.ai.review]] as const).map(([label, value]) =>

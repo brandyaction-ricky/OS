@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+
+test("원고 피드백 → 정본 (대표 2026-12-07): one rule line in its own section; the rest of the 정본 does not move", async () => {
+  const { FEEDBACK_HEADING, feedbackLine, withFeedbackRule } = await import("../lib/youtube-process/canon-feedback.ts");
+  const line = feedbackLine("  소제목을   질문으로 끝내지 않는다 ", { title: "잘하는 게 없다고요?", day: "2026-12-07", by: "PD" });
+  assert.equal(line, "- 소제목을 질문으로 끝내지 않는다 — 2026-12-07 「잘하는 게 없다고요?」 원고 피드백 · PD");
+  const canon = "# 원고 말투 정본\n\n## 1. 목소리\n본문\n\n## 2. 금지\n- 하나\n";
+  const once = withFeedbackRule(canon, line);
+  assert.ok(once.startsWith(canon.trimEnd()), "existing lines stay as they are");
+  assert.ok(once.endsWith(`${FEEDBACK_HEADING}\n\n> 원고에 남긴 피드백을 대표가 승인해 넣은 규칙이에요. 원고를 쓸 때 이 문서의 다른 절과 함께 따릅니다.\n\n${line}\n`));
+  const twice = withFeedbackRule(once, "- 둘째 규칙");
+  assert.equal(twice.split(FEEDBACK_HEADING).length, 2, "one section, not a second heading");
+  assert.ok(twice.endsWith(`${line}\n- 둘째 규칙\n`));
+  // A section someone added after it keeps its place; the new line goes inside the feedback section.
+  const later = withFeedbackRule(`${once}\n## 변경 이력\n- v2\n`, "- 셋째 규칙");
+  assert.ok(later.includes(`${line}\n- 셋째 규칙\n\n## 변경 이력\n- v2\n`));
+});
+
+test("원고 피드백 → 정본: a 정본 검토 proposal only (never a direct write), to the documents the 원고 card opens", () => {
+  const server = read("lib/server/script-canon-feedback.ts");
+  assert.match(server, /createCanonicalProposal\(actor,[\s\S]*\{ teamFromUser: true \}\)/, "always a proposal the 대표 approves");
+  assert.doesNotMatch(server, /document\.commit|os_apply_document_proposal/, "no direct write to a 정본");
+  assert.match(server, /targets\.some\(target => target\.id === input\.documentId\)/, "only the 원고 정본 family");
+  assert.match(server, /SCRIPT_CANON[\s\S]*FORMAT_CANON_PREFIX[\s\S]*SPEAKER_DOC_PREFIX/, "four 원고 정본 + 형식 정본 + 화자 설정집");
+  assert.match(server, /\.eq\("base_version", doc\.current_version\)[\s\S]*FEEDBACK_NOTE_MARK[\s\S]*status: "withdrawn"/, "a second feedback joins the open one");
+  const proposals = read("lib/server/document-proposals.ts");
+  assert.match(proposals, /team && actor\.type !== "agent" && !options\.teamFromUser/, "a person may propose on a 형식 정본 still in 정본 요청 only through this flow");
+  assert.match(read("app/api/v1/content/youtube/script-canon-feedback/route.ts"), /youtubeActor\(request\)/);
+  // The button sits beside every kind of 원고 comment.
+  assert.match(read("components/youtube-script-notes.tsx"), /<CanonFeedback projectId=\{projectId\} feedback=\{note\.text\}/);
+  assert.match(read("components/youtube-process-pd-check.tsx"), /check\?\.rows\[line\.n\]\?\.mark === "bad" && !draft \? <CanonFeedback/);
+  assert.match(read("components/youtube-process-outline.tsx"), /label="원고 피드백을 정본에 반영"/);
+  assert.match(read("components/canon-grind.tsx"), /<CanonFeedback projectId=\{note\.projectId\}/);
+  assert.match(read("components/canon-feedback.tsx"), /대표가 정본 검토에서 승인하기 전에는 정본이 그대로예요/);
+});
+
+test("원고 job card: 직전 편 원고 as context only, and the 화자 설정집 for every 형식 (대표 2026-12-07)", () => {
+  const job = read("lib/server/youtube-script-job.ts");
+  const previous = job.slice(job.indexOf("export async function previousEpisode"), job.indexOf("const FORMAT_NAME"));
+  assert.match(previous, /\.in\("metadata->yp->>stage", MADE\)/, "only 편 whose 원고 went on to 제작");
+  assert.match(previous, /\.lt\("created_at", current\.created_at\)/, "an earlier 편, never a later one");
+  assert.match(previous, /ypFormat\(\{ format: formatOf\.get\(String\(row\.id\)\) as YpFormat \}\) === format/, "the same 형식");
+  assert.match(previous, /row\.type !== "short" && row\.test !== "true" && !sameTopic/, "no 숏폼, 시험, or a (복사본) of this 편");
+  assert.match(job, /이어지는 편이 아닙니다\. 「지난 영상에서」처럼 직전 편을 불러오거나 직전 편에서 이어지는 흐름을 만들지 않고, 직전 편 때문에 다음 편 예고를 새로 넣지도 않습니다/);
+  assert.match(job, /\$\{previous && v1 \? previousEpisodePart\(previous, v1\.format\) : ""\}/);
+  assert.match(job, /previousEpisode\(supabase, [^)]*\)\.catch\(\(\) => null\)/, "a failed read never stops the job");
+  // 화자 설정집: in the card for every 형식 (not behind the 풀링형 branch), and only to keep the speaker consistent.
+  assert.match(job, /을 끝까지 읽습니다\.` : ""\}\$\{speaker \? `\\n\$\{speaker\}` : ""\}/);
+  assert.match(job, /대표 1인칭 일화를 넣을지는 형식 정본이 정합니다/);
+  assert.match(read("lib/server/youtube-script-canon.ts"), /SPEAKER_DOC_PREFIX = "화자 설정집"/, "found by title, so its doc id is not in the code");
+  assert.match(job, /ilike\("title", `\$\{SPEAKER_DOC_PREFIX\}%`\)/);
+});
