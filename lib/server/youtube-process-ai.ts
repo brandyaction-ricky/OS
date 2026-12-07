@@ -6,7 +6,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { descWritten, diagnosisLink, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -60,13 +60,16 @@ export function v1AutomationInput(state: Pipeline) {
   const scriptText = narrationFromMarkdown(markdown);
   const open = ["make", "review"].includes(stages.project.yp.stage);
   const ready = Boolean(open && outline && scriptText);
+  const voiceStyle = ypVoiceStyle(stages.plan.data);
   const missing = !open ? ["구성안을 마치고 제작 단계로 넘어오기"] : !scriptText ? ["구성안 원고"] : [];
   return {
     state, scriptText: ready ? scriptText : null, title: v1Title(stages), thumbnailCopy: v1ThumbCopy(stages),
     // B-roll 에세이형 (대표 2026-11-29): the run is drawn from the clip warehouse (tools/broll), not Logan's engine.
     ...(ypFormat(stages.plan.data) === "broll" ? { renderer: "broll" as const } : {}),
+    // 영상 목소리 (대표 2026-12-07): the voice is part of the input, so switching it asks for a new voice like a changed 원고 does.
+    ...(voiceStyle ? { voiceStyle } : {}),
     plan: { format: "narrated_visual" as const, privacyStatus: "private" as const, judgmentMode: "advisory_only" as const, sourceId: stages.project.id,
-      inputKey: ready ? digest(["yp-v1-voice", stages.project.id, digest(markdown)]) : null, currentStage: ready ? "ready_for_voice" as const : "needs_input" as const,
+      inputKey: ready ? digest(["yp-v1-voice", stages.project.id, digest(markdown), ...(voiceStyle ? [voiceStyle] : [])]) : null, currentStage: ready ? "ready_for_voice" as const : "needs_input" as const,
       missing, script: ready && outline ? { id: outline.id, version: outline.version } : null, packaging: null, kit: null },
   };
 }

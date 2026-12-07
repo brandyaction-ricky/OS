@@ -27,7 +27,7 @@ test("낭독 D: every new longform run keeps voiceTempo 1.1; the render PC passe
   assert.match(run, /longformRun\(\{ layout: input\.layout, renderer: input\.renderer, recycle: recycled\?\.recycle \}\) && input\.renderer !== "broll" \? \{ voiceTempo: LONGFORM_TEMPO \}/, "B-roll 에세이형 is the one longform kept calm (tests/broll.test.mjs)");
   assert.match(run, /\.\.\.\(tempo !== "1" \? \{ voiceTempo: tempo, pulling: true \} : \{\}\)/);
   assert.match(run, /return same\.filter\(\(_, i\) => paces\[i\] === tempo\)/);
-  assert.match(run, /await voiceDonors\(service, sourceId, run, run\.renderer === "broll" \? "1" : LONGFORM_TEMPO\)/, "a longform\'s next voice is found at 낭독 D, a B-roll one at 1");
+  assert.match(run, /await voiceDonors\(service, sourceId, \{ \.\.\.run, voiceStyle \}, run\.renderer === "broll" \? "1" : LONGFORM_TEMPO\)/, "a longform\'s next voice is found at 낭독 D, a B-roll one at 1");
   assert.match(worker, /job\.voiceTempo === D_TEMPO \|\| job\.pulling \? D_TEMPO : "1"/);
   assert.match(worker, /Object\.assign\(speaker\.env, \{ VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP \}\)/);
   assert.equal(worker.match(/ctaAtVoicePace\(myinVoiceEnv\(/g)?.length, 2);

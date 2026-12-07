@@ -107,6 +107,8 @@ const runSchema = z.object({
   voiceOn: z.literal("render_pc").optional(),
   // 낭독 D (대표 2026-11-25): a longform voice made 1.1× with short paragraph gaps; runs from before keep their old pace.
   voiceTempo: z.literal("1.1").optional(),
+  // 영상 목소리 (대표 2026-12-07, 시안 C): a 풀링형 · 키형 voice in the B-roll model read brightly, at the run's own pace (낭독 D).
+  voiceStyle: z.literal("bright").optional(),
   voiceModel: z.literal(MYIN_VOICE_MODEL), voiceReferenceFingerprint: hex,
   // 채널 목소리 (다채널 2단계, 2026-11-07): the Fish voice of the video's channel, when its card names one; none = the OS's own voice.
   voiceReference: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
@@ -260,7 +262,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; headCopy?: string; screenScript?: string;
+  const { layout, renderer, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; voiceStyle?: "bright"; headCopy?: string; screenScript?: string;
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
@@ -268,7 +270,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, headCopy, screenScript, recycle };
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, voiceStyle, headCopy, screenScript, recycle };
 }
 
 async function save(service: Service, record: OsRecord, status: string, stage: string, run: MyinRun) {
@@ -525,6 +527,7 @@ export async function setMyinVoicePlace(actor: RequestActor, runId: string, plac
   const next: MyinRun = { ...run, attempts: 0 };
   delete next.lease; delete next.lastError; delete next.localVoice;
   if (place === "local") {
+    if (brollModel(run)) throw new ApiError(409, "MYIN_LOCAL_VOICE_BROLL", "이 영상의 목소리는 영상 만드는 컴퓨터에서만 만들 수 있어요.");
     const blocker = localVoiceBlocker(await readLocalRenderStatus(actor.ownerId).catch(() => null));
     if (blocker) throw new ApiError(409, "MYIN_LOCAL_VOICE_NOT_READY", blocker);
     next.localVoice = { by: actor.ownerId, name: actor.name, at: new Date().toISOString() };
@@ -573,14 +576,14 @@ async function runTempo(service: Service, run: MyinRun, createdAt: string, pulli
   if (!longformRun(run) || createdAt < PULLING_D_SINCE) return "1";
   return (pulling ?? await pullingProject(run.sourceId, service).catch(() => null)) ? LONGFORM_TEMPO : "1";
 }
-async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout">, tempo: string, before?: string) {
+async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout" | "voiceStyle">, tempo: string, before?: string) {
   let query = service.from("os_records").select("id, metadata, created_at").eq("parent_id", sourceId).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .is("archived_at", null);
   if (before) query = query.lt("created_at", before);
   const { data } = await query.order("created_at", { ascending: false }).limit(10);
   const pulling = Boolean(await pullingProject(sourceId, service).catch(() => null));
   const same = ((data ?? []) as { id: string; metadata: MyinRun; created_at: string }[]).filter(({ metadata: m }) => m.voiceOn && m.words && m.voiceModel === like.voiceModel
-    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null));
+    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null) && (m.voiceStyle ?? null) === (like.voiceStyle ?? null));
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
   return same.filter((_, i) => paces[i] === tempo).slice(0, 3);
 }
@@ -625,10 +628,10 @@ async function voiceReuse(service: Service, sourceId: string, run: MyinRun) {
   if (!run.voiceOn || run.layout) return null;
   // The new run is voiced at the pace this video's runs are: 낭독 D for a longform, 1 for B-roll 에세이형 (its voice is never sped up — at
   // 1.1 the search found no earlier voice and the start confirm counted the whole 원고, 대표 2026-11-30: 31 of 37 paragraphs were kept).
-  const [donor] = await voiceDonors(service, sourceId, run, run.renderer === "broll" ? "1" : LONGFORM_TEMPO);
+  const { spoken, voiceStyle } = await currentInput(service, sourceId);   // the new run's voice, which a changed 영상 목소리 makes another
+  const [donor] = await voiceDonors(service, sourceId, { ...run, voiceStyle }, run.renderer === "broll" ? "1" : LONGFORM_TEMPO);
   if (!donor) return null;
   const kept = new Set(donor.metadata.paragraphs.map((p) => p.textHash));
-  const { spoken } = await currentInput(service, sourceId);
   const make = spoken.filter((text) => !kept.has(sha(text)));
   return { keep: spoken.length - make.length, make: make.length, text: make.join("\n") };
 }
@@ -721,9 +724,10 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
     voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
+    ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
     ...(settings ? { settings: { ...settings, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
-    ...(await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
+    ...(!brollModel(input) && await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(paidOk && actor.type === "user" ? { paidOk: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     paragraphs: input.spoken.map((text, index) => ({ index, textHash: sha(text), status: "pending" })) };
   const { data, error } = await actor.supabase.from("os_records").insert({
@@ -894,6 +898,8 @@ export const fishVoice = (run?: { voiceReference?: string }) => ({ referenceId: 
 const fits = (short: boolean) => (run: MyinRun) => short || !run.layout;
 /** Drawing (③ · ④): a B-roll run goes only to the PC that keeps the clip warehouse (its worker says `broll`); the voice goes anywhere. */
 const draws = (short: boolean, broll: boolean) => (run: MyinRun) => fits(short)(run) && (broll || run.renderer !== "broll");
+/** Voiced in the B-roll model (BROLL_FISH_VOICE_ID): only a render PC that has it (its words claim says `broll`), never a member's computer. */
+const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || run.voiceStyle === "bright";
 
 /** 음성도 내 컴퓨터에서: a longform's voice goes to the chooser's own computer only while that computer says it can make one. */
 async function voiceHere(actor: { ownerId: string }, choice: "pc" | "local" | undefined, layout?: string | null) {
@@ -912,7 +918,7 @@ export async function pullingProject(sourceId: string, service: Service = create
 
 /** A B-roll run is voiced on the PC that keeps the clip warehouse too, so its folder (the voice) is where its drawing happens. */
 export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false) {
-  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => draws(short, broll)(run) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
+  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => fits(short)(run) && (broll || !brollModel(run)) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   // 음성 시작 알림 (2026-11-17): a voice that waited for the render PC (another video's voice, a final render) tells who started it.
@@ -936,7 +942,7 @@ export async function claimMyinWords(service: Service = createServiceSupabase(),
     return { runId: record.id, lease: lease.token, ...voice, bundleUploadUrl: upload.signedUrl, ...(voiceUploadUrls.length === MYIN_VOICE_PARTS ? { voiceUploadUrls } : {}),
       ...(earlier.length ? { earlier } : {}), ...(run.recycle ? { recycle: run.recycle } : {}), ...(tempo !== "1" ? { voiceTempo: tempo, pulling: true } : {}),
       ...(preview ? { previewUploadUrl: preview.signedUrl } : {}), ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}),
-      ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
+      ...(run.voiceStyle ? { voiceStyle: run.voiceStyle } : {}), ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
       ...(run.voicePatch && run.final && !owner ? { patch: { videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, finalFiles(record, run, lease.token).video) } } : {}),
       ...(run.voiceFixes?.length ? { fixes: run.voiceFixes.map(({ memo, say, read, video, take, pause }) => ({ memo, ...(say ? { say } : {}), ...(read ? { read } : {}), ...(video ? { video } : {}),
         ...(take ? { take } : {}), ...(pause ? { pause } : {}) })) } : {}) };

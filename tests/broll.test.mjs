@@ -175,11 +175,11 @@ test("B-roll storyboard: black \"\" is a black screen with only the bottom subti
 test("B-roll voice: calm and never 1.1× (owner 2026-11-30, sample S4 + longer sentence pauses)", () => {
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
-  assert.match(worker, /const BROLL_VOICE = \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6",/);
+  assert.match(worker, /broll: \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6",/);
   assert.match(worker, /: job\.renderer === "broll" \? "1" : job\.voiceTempo === D_TEMPO/, "a fresh B-roll voice is made at 1.0");
-  assert.match(worker, /const calm = made \? brollVoiced\(voiceDir\) : job\.renderer === "broll";/, "an existing voice keeps the style it was made in");
-  assert.match(worker, /if \(calm\) writeFileSync\(path\.join\(voiceDir, "voice_style\.txt"\), "broll"\);/);
-  assert.equal((worker.match(/if \(brollVoiced\(.*?\)\) Object\.assign\(speaker\.env, BROLL_VOICE\);/g) ?? []).length, 2, "CTA lines and 「이 문장 다시」 takes speak in the same calm style");
+  assert.match(worker, /const style = made \? voiceStyleOf\(voiceDir\) : jobVoiceStyle\(job\);/, "an existing voice keeps the style it was made in");
+  assert.match(worker, /if \(style\) writeFileSync\(path\.join\(voiceDir, "voice_style\.txt"\), style\);/);
+  assert.equal((worker.match(/if \(style\) Object\.assign\(speaker\.env, VOICE_STYLES\[style\]\);/g) ?? []).length, 3, "the voice, CTA lines and 「이 문장 다시」 takes speak in the same style");
   assert.match(run, /if \(run\.renderer === "broll"\) return "1";/);
   assert.match(run, /&& input\.renderer !== "broll" \? \{ voiceTempo: LONGFORM_TEMPO \}/);
 });
@@ -229,7 +229,7 @@ test("B-roll ③ draft: a run with its own renderer is never handed Logan's scen
 test("B-roll voice is its own Fish model (owner 2026-11-30, C1): id only from the B-roll PC's env, engine EQ off unless that env gives a chain, no B-roll voice without it", () => {
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /const brollFishVoice = process\.env\.BROLL_FISH_VOICE_ID\?\.trim\(\) \?\? "";/);
-  assert.match(worker, /\.\.\.\(brollFishVoice \? \{ FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process\.env\.BROLL_VOICE_EQ\?\.trim\(\) \|\| "off" \} : \{\}\) \};/);
+  assert.match(worker, /const BROLL_MODEL = brollFishVoice \? \{ FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process\.env\.BROLL_VOICE_EQ\?\.trim\(\) \|\| "off" \} : \{\};/);
   assert.match(worker, /const brollVoiceClaim = brollRoot && brollFishVoice \? brollClaim : \{\};/);
 });
 
