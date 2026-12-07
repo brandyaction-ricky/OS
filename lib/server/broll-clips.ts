@@ -1,7 +1,7 @@
 // B-roll 클립 창고 (대표 2026-11-29, 「B-roll 에세이형 정본」 §2): the computer that keeps the owner's videos sends clip rows with their
 // three-frame strips (tools/broll/import.py); Claude Haiku tags each strip (place · action · time · mood · who is seen) and marks what the
 // canon keeps off screen (a face from the front, another person's face, a sign, a plate, a readable screen) as 빼 둠. The B-roll 기획표
-// finds clips by these tags; a clip used in one of the last three videos comes after the others.
+// finds clips by these tags; a 촬영본 used in one of the last five videos rests (restingOrigins).
 import { z } from "zod";
 import { CLAUDE_FAST_MODEL } from "@/lib/config";
 import { ApiError } from "@/lib/http";

@@ -48,19 +48,46 @@ export const brollTagText = (t: BrollTags) => [t.summary, t.place, t.action, t.t
 
 export interface BrollRow { id: string; tag_text: string; used: { runId: string; at: string }[]; width: number; height: number; start_s: number; end_s: number }
 
+/** 촬영본: one source video, the first 12 characters of a clip id (its pieces are <source>-NNN). Rotation goes by 촬영본, not by piece —
+ * a different piece of the same shoot still reads as 「the same scene again」 (대표 2026-12-07 3편 시안: 72% of the first five minutes
+ * came from shoots the earlier videos had used). */
+export const brollOrigin = (id: string) => id.slice(0, 12);
+/** A 촬영본 rests this many videos after it is used, then comes back (대표 2026-12-07 「몇 회 이상 업로드 이후부터 다시 쓸 수 있게」);
+ * one video uses a 촬영본 in at most BROLL_ORIGIN_MAX scenes (3편: the same two-person talk three times). */
+export const BROLL_REST_VIDEOS = 5;
+export const BROLL_ORIGIN_MAX = 2;
+
+/** 촬영본s used in the last BROLL_REST_VIDEOS videos (by `used`), leaving out `exceptRun` (the video being planned, when it is planned again). */
+export function restingOrigins(rows: Pick<BrollRow, "id" | "used">[], exceptRun?: string) {
+  const runs = [...new Map(rows.flatMap((r) => r.used ?? []).filter((u) => u.runId !== exceptRun).sort((a, b) => b.at.localeCompare(a.at)).map((u) => [u.runId, u.at])).keys()]
+    .slice(0, BROLL_REST_VIDEOS);
+  return new Set(rows.filter((r) => (r.used ?? []).some((u) => runs.includes(u.runId))).map((r) => brollOrigin(r.id)));
+}
+
+// Korean search words lose a trailing particle (「체중계를」 → 「체중계」) so they meet the tags.
+const PARTICLE = /(에서|으로|에게|한테|까지|부터|처럼|이랑|을|를|이|가|은|는|에|로|와|과|도|의|만)$/;
+const searchWords = (query: string) => query.split(/[\s,·/]+/).map((w) => w.trim()).filter(Boolean).map((w) => (w.length > 2 ? w.replace(PARTICLE, "") : w));
+// A stable shuffle per query, so ties do not always open on the same 촬영본 (the id order did).
+const mix = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
 /**
- * Clips for words like 「밤 물가 걷는 뒷모습」: the more words a clip's tags hold, the higher; landscape before portrait; a clip used in
- * one of the last three videos (by `used`) after every other. `skip` drops clips already on this storyboard.
+ * Clips for words like 「밤 물가 걷는 뒷모습」: the more words a clip's tags hold, the higher; a 촬영본 never used before, then landscape,
+ * first. A 촬영본 resting (restingOrigins) does not come at all, nor one `skip` (clips already on this storyboard) already holds
+ * BROLL_ORIGIN_MAX times; one 촬영본 fills at most three places in a list, so 30 places show ten shoots or more.
  */
 export function rankBrollClips(rows: BrollRow[], query: string, opts: { limit?: number; skip?: string[] } = {}) {
-  const words = query.split(/[\s,·/]+/).map((w) => w.trim()).filter((w) => w.length >= 1);
-  const recent = [...new Map(rows.flatMap((r) => r.used).sort((a, b) => b.at.localeCompare(a.at)).map((u) => [u.runId, u.at])).keys()].slice(0, 3);
+  const words = searchWords(query);
+  const resting = restingOrigins(rows);
   const skip = new Set(opts.skip ?? []);
-  return rows.filter((r) => !skip.has(r.id)).map((r) => {
+  const onBoard = new Map<string, number>();
+  for (const id of skip) onBoard.set(brollOrigin(id), (onBoard.get(brollOrigin(id)) ?? 0) + 1);
+  const everUsed = new Set(rows.filter((r) => r.used?.length).map((r) => brollOrigin(r.id)));
+  const perOrigin = new Map<string, number>();
+  return rows.filter((r) => !skip.has(r.id) && !resting.has(brollOrigin(r.id)) && (onBoard.get(brollOrigin(r.id)) ?? 0) < BROLL_ORIGIN_MAX).map((r) => {
     const hits = words.filter((w) => r.tag_text.includes(w)).length;
-    const stale = r.used.some((u) => recent.includes(u.runId));
-    return { r, hits, score: hits * 10 + (r.width >= r.height ? 2 : 0) - (stale ? 100 : 0) };
-  }).filter((x) => x.hits > 0 || !words.length).sort((a, b) => b.score - a.score || a.r.id.localeCompare(b.r.id)).slice(0, opts.limit ?? 12)
-    .map(({ r }) => ({ id: r.id, scene: r.tag_text, seconds: Math.round((Number(r.end_s) - Number(r.start_s)) * 10) / 10, portrait: r.height > r.width,
-      recent: r.used.some((u) => recent.includes(u.runId)) }));
+    const fresh = !everUsed.has(brollOrigin(r.id));
+    return { r, hits, fresh, score: hits * 10 + (fresh ? 3 : 0) + (r.width >= r.height ? 2 : 0), tie: mix(query + brollOrigin(r.id)) };
+  }).filter((x) => x.hits > 0 || !words.length).sort((a, b) => b.score - a.score || a.tie - b.tie || a.r.id.localeCompare(b.r.id))
+    .filter(({ r }) => { const o = brollOrigin(r.id), n = perOrigin.get(o) ?? 0; perOrigin.set(o, n + 1); return n < 3; }).slice(0, opts.limit ?? 12)
+    .map(({ r, fresh }) => ({ id: r.id, scene: r.tag_text, seconds: Math.round((Number(r.end_s) - Number(r.start_s)) * 10) / 10, portrait: r.height > r.width, fresh }));
 }
