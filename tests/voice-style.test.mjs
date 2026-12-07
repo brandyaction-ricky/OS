@@ -6,12 +6,10 @@ import { test } from "node:test";
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 
-test("영상 목소리 「밝은 B-roll 목소리」 (owner 2026-12-07, draft C): only 풀링형 · 키형, carried into the voice input", async () => {
+test("영상 목소리 「밝은 B-roll 목소리」 (owner 2026-12-07, draft C): every longform format may pick it, carried into the voice input", async () => {
   const { ypVoiceStyle } = await import("../lib/youtube-process/stages.ts");
-  assert.equal(ypVoiceStyle({ format: "pulling", voiceStyle: "bright" }), "bright");
-  assert.equal(ypVoiceStyle({ format: "key", voiceStyle: "bright" }), "bright");
-  assert.equal(ypVoiceStyle({ format: "keypulling", voiceStyle: "bright" }), null, "not offered for 키풀링형");
-  assert.equal(ypVoiceStyle({ format: "broll", voiceStyle: "bright" }), null, "B-roll 에세이형 keeps its calm voice");
+  for (const format of ["pulling", "key", "keypulling", "broll"]) assert.equal(ypVoiceStyle({ format, voiceStyle: "bright" }), "bright", format);
+  assert.equal(ypVoiceStyle({ format: "broll" }), null, "B-roll 에세이형 stays calm unless bright is picked");
   assert.equal(ypVoiceStyle({ format: "pulling", voiceStyle: "base" }), null);
   assert.equal(ypVoiceStyle({ format: "pulling" }), null);
   const ai = read("lib/server/youtube-process-ai.ts");
@@ -41,15 +39,26 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   assert.equal(bright.VOICE_PARA_GAP, undefined, "낭독 D paragraph gap stays");
   assert.equal(broll.SENT_GAP_MIN, "0.8");
   assert.equal(worker.jobVoiceStyle({ voiceStyle: "bright", voiceTempo: "1.1" }), "bright");
-  assert.equal(worker.jobVoiceStyle({ renderer: "broll", voiceStyle: "bright" }), "broll");
+  assert.equal(worker.jobVoiceStyle({ renderer: "broll" }), "broll", "an existing B-roll project keeps its calm voice");
+  assert.equal(worker.jobVoiceStyle({ renderer: "broll", voiceStyle: "bright" }), "broll-bright");
+  const brollBright = worker.VOICE_STYLES["broll-bright"];
+  assert.deepEqual([brollBright.VOICE_DIRECTION, brollBright.VOICE_TEMP], [bright.VOICE_DIRECTION, bright.VOICE_TEMP], "bright tone");
+  assert.deepEqual([brollBright.SENT_GAP_MIN, brollBright.VOICE_PARA_GAP], ["0.8", "0.6"], "B-roll pauses (and 1.0: the tempo stays the run's)");
+  assert.deepEqual([brollBright.FISH_VOICE_ID, brollBright.VOICE_EQ], ["test-model", "volume=0.8"]);
+  assert.equal(broll.VOICE_DIRECTION, "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", "the calm set is unchanged");
+  assert.equal(broll.VOICE_TEMP, "0.3");
   assert.equal(worker.jobVoiceStyle({}), "");
   const dir = mkdtempSync(path.join(os.tmpdir(), "voice-style-"));
   assert.equal(worker.voiceStyleOf(dir), "");
   writeFileSync(path.join(dir, "voice_style.txt"), "bright");
   assert.equal(worker.voiceStyleOf(dir), "bright");
+  writeFileSync(path.join(dir, "voice_style.txt"), "broll-bright");
+  assert.equal(worker.voiceStyleOf(dir), "broll-bright");
   writeFileSync(path.join(dir, "voice_style.txt"), "toString");
   assert.equal(worker.voiceStyleOf(dir), "", "only known styles");
   const src = read("tools/youtube-media-worker.mjs");
-  assert.match(src, /const styleTag = \(style\) => !style \|\| !brollVoiceTag \? "" : style === "broll" \? brollVoiceTag : `\$\{brollVoiceTag\}-\$\{style\}`;/, "B-roll tags unchanged; bright voices lend only to bright ones");
+  assert.match(src, /const styleTag = \(style\) => !style \|\| !brollVoiceTag \? "" : style === "broll" \? brollVoiceTag : `\$\{brollVoiceTag\}-\$\{style\}`;/, "B-roll tags unchanged; a bright voice lends only to the same bright style");
+  const ui = read("components/youtube-process-draft.tsx");
+  assert.match(ui, /\["base", ypFormat\(form\) === "broll" \? "차분한 B-roll 목소리" : "기본 목소리"\], \["bright", "밝은 B-roll 목소리"\]/);
   delete process.env.BROLL_FISH_VOICE_ID; delete process.env.BROLL_VOICE_EQ;
 });

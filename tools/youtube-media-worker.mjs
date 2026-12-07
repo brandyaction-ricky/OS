@@ -724,19 +724,23 @@ export function recycleVoice(job, voiceDir) {
 const brollFishVoice = process.env.BROLL_FISH_VOICE_ID?.trim() ?? "";
 const brollVoiceTag = brollFishVoice ? createHash("sha256").update(brollFishVoice).digest("hex").slice(0, 12) : "";   // voice_tag.txt (voiceDonor)
 const BROLL_MODEL = brollFishVoice ? { FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process.env.BROLL_VOICE_EQ?.trim() || "off" } : {};
-// 영상 목소리 「밝은 B-roll 목소리」 (대표 2026-12-07, 시안 C, 풀링형 · 키형): the same model and EQ read brightly — a livelier direction and
-// takes (temperature 0.6) but the run's own pulling pace (낭독 D 1.1×, its paragraph gap, the usual sentence gaps).
+// 영상 목소리 「밝은 B-roll 목소리」 (대표 2026-12-07, 시안 C, every longform format): the same model and EQ read brightly — a livelier
+// direction and takes (temperature 0.6) — at the format's own timing: a 낭독 D longform keeps 1.1×, its paragraph gap and the usual sentence
+// gaps; B-roll 에세이형 keeps 1.0 and its long pauses ("broll-bright").
+const BROLL_PAUSES = { SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6" };
+const BRIGHT_TONE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설명하듯, 적당히 힘 있게]", VOICE_TEMP: "0.6" };
 export const VOICE_STYLES = {
-  broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6", ...BROLL_MODEL },
-  bright: { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설명하듯, 적당히 힘 있게]", VOICE_TEMP: "0.6", ...BROLL_MODEL },
+  broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", ...BROLL_PAUSES, ...BROLL_MODEL },
+  bright: { ...BRIGHT_TONE, ...BROLL_MODEL },
+  "broll-bright": { ...BRIGHT_TONE, ...BROLL_PAUSES, ...BROLL_MODEL },
 };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
 // A voice folder made in a style says which (voice_style.txt), so a later 「이 문장 다시」 take, a CTA line or a voice fix speaks in the same
 // style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
 export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
-/** The style a fresh voice is made in: B-roll 에세이형 calm, else the run's 영상 목소리. */
-export const jobVoiceStyle = (job) => job.renderer === "broll" ? "broll" : job.voiceStyle === "bright" ? "bright" : "";
+/** The style a fresh voice is made in: B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
+export const jobVoiceStyle = (job) => job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll" : job.voiceStyle === "bright" ? "bright" : "";
 /** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */
 const styleTag = (style) => !style || !brollVoiceTag ? "" : style === "broll" ? brollVoiceTag : `${brollVoiceTag}-${style}`;
 const ctaAtVoicePace = (speaker, work) => {

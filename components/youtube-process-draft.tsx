@@ -182,9 +182,9 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               : ypKeyStyle(form) === "intro" ? "진단 받는 순서(검사 → 무료 → 핵심 → 정밀)를 견본 인물 한 명과 따라가요(12~13분). 진단 화면은 실제 화면을 「우리 이미지」로 올려요."
               : ypFormat(form) === "broll" ? "처음부터 다르게 보는 사람의 시선으로, 답을 먼저 말하고 일상 장면과 쉬운 말로 담백하게 풀어요(13~16분). 화면은 클립 창고의 실사 영상 · 손글씨 문장이고, 말로 구독·진단을 권하지 않아요."
               : "진단으로 이어지는 설명 영상이에요. 구독 요청 한 곳과 진단 안내가 들어가요."}</p>
-            {ypFormat(form) === "pulling" || ypFormat(form) === "key" ? <div className="yp-seg2" role="radiogroup" aria-label="영상 목소리">{([["base", "기본 목소리"], ["bright", "밝은 B-roll 목소리"]] as const).map(([value, label]) =>
-              <button key={value} type="button" role="radio" aria-checked={(ypVoiceStyle(form) ?? "base") === value} className={(ypVoiceStyle(form) ?? "base") === value ? "yp-on" : ""} disabled={!can("voiceStyle")} onClick={() => edit({ voiceStyle: value }, true)}>{label}</button>)}</div> : null}
-            {ypVoiceStyle(form) ? <p className="yp-hint">B-roll 영상의 목소리로 밝게 읽어요. 빠르기는 기본 목소리와 같고, 음성은 영상 만드는 컴퓨터에서만 만들어요.</p> : null}</div> : null}
+            <div className="yp-seg2" role="radiogroup" aria-label="영상 목소리">{([["base", ypFormat(form) === "broll" ? "차분한 B-roll 목소리" : "기본 목소리"], ["bright", "밝은 B-roll 목소리"]] as const).map(([value, label]) =>
+              <button key={value} type="button" role="radio" aria-checked={(ypVoiceStyle(form) ?? "base") === value} className={(ypVoiceStyle(form) ?? "base") === value ? "yp-on" : ""} disabled={!can("voiceStyle")} onClick={() => edit({ voiceStyle: value }, true)}>{label}</button>)}</div>
+            {ypVoiceStyle(form) ? <p className="yp-hint">B-roll 영상의 목소리로 밝게 읽어요. 빠르기와 쉼은 이 형식 그대로이고, 음성은 영상 만드는 컴퓨터에서만 만들어요.</p> : null}</div> : null}
           <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>오프닝 (첫 30초)</b><span className="yp-gq">처음 30초에 뭘 보여 주나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <textarea className="yp-in" rows={3} aria-label="오프닝" value={form.opening} readOnly={!can("opening")} placeholder="예) 회의에서 내 의견이 무시당했을 때, 그릇 큰 사람은 이렇게 반응한다" onChange={event => edit({ opening: event.target.value })} />
             <p className="yp-hint">제목 · 썸네일에서 한 약속을 바로 보여 줄 장면</p></div>
