@@ -286,3 +286,61 @@ test("B-roll pen stroke marks only the numbered part cards (대표 2026-12-01), 
 test("B-roll final asks for no handouts (11-30 1편): only Logan's engine draws 한장정리 · 덱, so the render PC is never sent their upload addresses", () => {
   assert.match(read("lib/server/myin-run.ts"), /const finalFiles = [^\n]+\n  \.\.\.\(run\.layout \|\| run\.renderer \? \{\} : \{ summary:/);
 });
+
+test("B-roll 스톡 위 도식 (대표 2026-12-07): a clip scene may carry a diagram whose items are timed by their phrases; what would not read goes back", async () => {
+  const { checkBroll } = await import("../lib/broll-storyboard.ts");
+  const words = "그때는 몰랐어요 축하하는 마음도 속 쓰린 마음도 둘 다 진짜였어요 그래서 오늘은 그 이야기를 해요".split(" ").map((w, i) => [i, i + 1, w]);
+  const clip = (file, end) => ({ file, start: 0, end, place: file, excluded: false, reason: "" });
+  const clips = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 6)], ["bbbbbbbbbbbb-001", clip("b.mov", 8)], ["cccccccccccc-001", clip("c.mov", 9)]]);
+  const board = (s2, s3 = {}, s1 = { clip: "aaaaaaaaaaaa-001" }, hand = []) => ({ scenes: [{ at: "그때는", ...s1 }, { at: "축하하는", clip: "bbbbbbbbbbbb-001", ...s2 }, { at: "둘 다", clip: "cccccccccccc-001", ...s3 }], hand });
+  const issues = (b) => checkBroll(b, { words, durationSeconds: 15, clips }).issues.join("\n");
+
+  const ok = checkBroll(board({ diagram: { kind: "compare", items: [{ at: "축하하는", text: "축하하는 마음" }, { at: "쓰린", text: "속 쓰린 마음" }] } }), { words, durationSeconds: 15, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.deepEqual(ok.story.scenes[1].diagram, { kind: "compare", items: [{ from: 2, at: "축하하는", text: "축하하는 마음" }, { from: 5, at: "쓰린", text: "속 쓰린 마음" }] });
+  assert.equal("diagram" in ok.story.scenes[0], false);
+
+  assert.match(issues(board({}, {}, { black: "", diagram: { kind: "define", items: [] } })), /\[장면 1\] 검은 화면 장면에는 도식을 얹지 않아요/);
+  assert.match(issues(board({ diagram: { kind: "pie", items: [] } })), /\[장면 2\] 도식 kind는 define · list · compare · flow 중 하나예요\(지금 pie\)/);
+  assert.match(issues(board({}, { diagram: { kind: "list", items: ["둘 다", "진짜였어요", "그래서", "오늘은"].map((at) => ({ at, text: at })) } })), /\[장면 3\] 도식 list는 항목 2~3개예요\(지금 4개\)/);
+  assert.match(issues(board({ diagram: { kind: "define", items: [{ at: "축하하는", text: "열세 글자를 넘는 도식 항목" }, { at: "쓰린", text: "속" }] } })), /\[장면 2\] 도식 항목 1은 1~12자로 써요\(지금 15자\)/);
+  assert.match(issues(board({ diagram: { kind: "define", items: [{ at: "축하하는", text: "축하" }, { at: "진짜였어요", text: "진짜" }] } })), /\[장면 2\] 도식 항목 2 문구를 이 장면 안에서 못 찾음: 진짜였어요/);
+  assert.match(issues(board({}, { diagram: { kind: "define", items: [{ at: "둘 다", text: "둘 다" }, { at: "해요", text: "진짜" }] } })), /\[장면 3\] 도식 마지막 항목이 장면 끝 1초 전에 나와 읽을 틈이 없어요/);
+  assert.match(issues(board({}, {}, { clip: "aaaaaaaaaaaa-001", diagram: { kind: "define", items: [{ at: "그때는", text: "그때" }, { at: "몰랐어요", text: "몰랐다" }] } })), /\[장면 1\] 도식 장면은 4~8초예요\(지금 2초\)/);
+  assert.match(issues(board({}, { diagram: { kind: "define", items: [{ at: "둘 다", text: "둘" }, { at: "진짜였어요", text: "진짜" }] } }, undefined, [{ at: "진짜였어요", text: "둘 다 진짜" }])), /\[손글씨 1\] 「진짜였어요」는 도식 장면이라 손글씨를 얹지 않아요/);
+
+  const card = read("lib/server/broll-storyboard-job.ts");
+  assert.match(card, /"diagram": \{"kind": "define", "items": \[\{"at": "항목이 그려지는 말"/);
+  assert.match(card, /define = 정의 「A = B」\(항목 2개\) · list = 목록 1·2·3\(항목 2~3개, 번호는 저절로\) · compare = 비교 왼쪽 \| 오른쪽\(항목 2개\) · flow = 흐름 → 화살표\(항목 2~4개\)/);
+});
+
+test("B-roll renderer draws each diagram over a dimmed clip: the veil and items before the subtitles, each item swept in from its phrase, all inside the frame above the subtitles", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const python = process.env.MINDMAP_PYTHON || "python3";
+  const script = `
+import json, sys
+sys.path.insert(0, "tools/broll"); import render
+theme = json.load(open("tools/broll/theme.json"))
+kinds = {"define": ["믿음", "중요한 걸 맡기는 것"], "list": ["말한 대로 한다", "못 하면 못 한다", "같은 행동 반복"], "compare": ["가끔 맞는 체중계", "매번 맞는 체중계"], "flow": ["약속", "금요일 어려움", "월요일 됨", "열두 글자를 꽉 채운다"]}
+scenes = [{"from": i * 6.0, "to": i * 6.0 + 6, "clip": "a.mp4", "diagram": {"kind": k, "items": [{"from": i * 6.0 + 0.5 + j, "text": t} for j, t in enumerate(v)]}} for i, (k, v) in enumerate(kinds.items())]
+story = {"scenes": scenes, "hand": [], "subtitles": [[0, 24, "자막"]]}
+parts = {sc["diagram"]["kind"]: [[x0, x1, [[x, y, size, text] for x, y, size, _, text in texts]] for _, x0, x1, texts, _ in render.diagram_parts(sc, theme, 1920, 1080)] for sc in scenes}
+print(json.dumps({"ass": render.build_ass(story, theme, 1920, 1080), "parts": parts}))`;
+  const run = spawnSync(python, ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const { ass, parts } = JSON.parse(run.stdout);
+  const events = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+  const firstSub = events.findIndex((l) => l.includes(",Sub,"));
+  assert.ok(events.slice(0, firstSub).filter((l) => l.includes(",Diagram,")).length >= 4 + 11, "veils and items come before the subtitles");
+  const veils = events.filter((l) => l.includes("\\1a&H8C&"));
+  assert.equal(veils.length, 4);
+  assert.match(veils[0], /\\fad\(400,400\)\\p1\}m 0 0 l 1920 0 1920 1080 0 1080/);
+  assert.match(events.find((l) => l.includes("1. 말한 대로 한다")), /\\clip\(\d+,0,\d+,1080\)\\t\(0,700,\\clip\(\d+,0,\d+,1080\)\)\\fad\(0,400\)/);
+  assert.ok(events.some((l) => l.includes("3. 같은 행동 반복")));
+  for (const [kind, items] of Object.entries(parts)) for (const [x0, x1, texts] of items) {
+    assert.ok(x0 >= 0 && x1 <= 1920 && x0 < x1, `${kind}: sweep inside the frame`);
+    for (const [x, y, size, text] of texts) assert.ok(x >= 0 && x <= 1920 && y + size < 1080 - 64 - 88 && size >= 40, `${kind} ${text}: above the subtitles, readable`);
+  }
+  assert.deepEqual(parts.flow.map(([, , [[x]]]) => x), [...parts.flow.map(([, , [[x]]]) => x)].sort((a, b) => a - b), "a flow reads left to right");
+  assert.match(read("tools/broll/render.py"), /if sc\.get\("diagram"\): t = max\(sc\["from"\], sc\["to"\] - 0\.5\)/, "the ③ sheet shows the diagram with every item drawn");
+});

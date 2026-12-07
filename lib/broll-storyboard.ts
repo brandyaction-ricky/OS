@@ -12,12 +12,17 @@ export interface BrollClipInfo { file: string; start: number; end: number; place
 export interface BrollStory {
   renderer: "broll"; duration: number;
   /** sound: the place sound under that scene (BROLL_AMBIENCE, 대표 2026-11-30); the renderer plays a run of the same sound as one bed. */
-  scenes: (({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string } | { from: number; to: number; at: string; black: string }) & { sound?: string })[];
+  scenes: (({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string; diagram?: BrollDiagram } | { from: number; to: number; at: string; black: string }) & { sound?: string })[];
   hand: { from: number; to: number; at: string; text: string }[];
   music: { from: number; at: string; track: string; start: number }[];
   subtitles: [number, number, string][];
 }
 
+/** 스톡 위 도식 (대표 2026-12-07): a clip scene dimmed, white lines and short words drawn in as each item's phrase is said. */
+export interface BrollDiagram { kind: BrollDiagramKind; items: { from: number; at: string; text: string }[] }
+export type BrollDiagramKind = keyof typeof BROLL_DIAGRAM.kinds;
+// items per kind (정의 A = B · 목록 1·2·3 · 비교 왼쪽 | 오른쪽 · 흐름 → → →); the seconds keep it readable, how many and where are the canon's.
+export const BROLL_DIAGRAM = { kinds: { define: [2, 2], list: [2, 3], compare: [2, 2], flow: [2, 4] }, chars: 12, min: 4, max: 8, most: 8, read: 1.5 } as const;
 export const BROLL_SCENE = { min: 1.5, max: 20 };   // seconds on screen (reference videos: median 7~9, p75 11~20; these only stop flicker and a stuck picture)
 // A scene longer than its piece plays on into the next pieces of the same source (import.py cuts files into contiguous <source>-NNN pieces).
 export const BROLL_RUN = 3;
@@ -48,6 +53,27 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (hit.fuzzy) fuzzy.push(`${where} ${phrase}`);
     return { char: hit.at, at: input.words[idx.at(hit.at)][0] };
   };
+  function brollDiagram(d: Record<string, unknown>, where: string, char: number, from: number, to: number): BrollDiagram | undefined {
+    const kind = String(d?.kind ?? "") as BrollDiagramKind, range = BROLL_DIAGRAM.kinds[kind];
+    const items = Array.isArray(d?.items) ? d.items as Record<string, unknown>[] : [];
+    const before = issues.length;
+    if (!range) { issues.push(`${where} 도식 kind는 ${Object.keys(BROLL_DIAGRAM.kinds).join(" · ")} 중 하나예요(지금 ${kind || "(비어 있음)"}).`); return; }
+    if (items.length < range[0] || items.length > range[1]) issues.push(`${where} 도식 ${kind}는 항목 ${range[0] === range[1] ? range[0] : `${range[0]}~${range[1]}`}개예요(지금 ${items.length}개).`);
+    if (to - from < BROLL_DIAGRAM.min || to - from > BROLL_DIAGRAM.max) issues.push(`${where} 도식 장면은 ${BROLL_DIAGRAM.min}~${BROLL_DIAGRAM.max}초예요(지금 ${round(to - from)}초).`);
+    let pos = char;
+    const out = items.map((item, k) => {
+      const text = String(item.text ?? "").trim(), at = String(item.at ?? "");
+      if (!text || text.length > BROLL_DIAGRAM.chars) issues.push(`${where} 도식 항목 ${k + 1}은 1~${BROLL_DIAGRAM.chars}자로 써요(지금 ${text.length}자).`);
+      const hit = find(at, pos, 600), second = hit ? input.words[idx.at(hit.at)][0] : -1;
+      if (!hit || second >= to) { issues.push(`${where} 도식 항목 ${k + 1} 문구를 이 장면 안에서 못 찾음: ${at}`); return { from: 0, at, text }; }
+      if (hit.fuzzy) fuzzy.push(`${where} 도식 ${at}`);
+      pos = hit.at + 1;
+      return { from: round(Math.max(from, second)), at, text };
+    });
+    const last = out.at(-1);
+    if (issues.length === before && last && to - last.from < BROLL_DIAGRAM.read) issues.push(`${where} 도식 마지막 항목이 장면 끝 ${round(to - last.from)}초 전에 나와 읽을 틈이 없어요 — 더 앞 문구로 옮겨요.`);
+    return issues.length === before ? { kind, items: out } : undefined;
+  }
   let pos = 0;
   const starts = scenes.map((sc, n) => { const s = second(String(sc.at ?? ""), pos, 2500, `[장면 ${n + 1}]`); if (s) pos = s.char + 1; return s; });
   const seen = new Map<string, number>();
@@ -62,9 +88,11 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (typeof sc.black === "string") {
       const text = sc.black.trim();
       // black: "" is a black screen with only the bottom subtitle (the reference videos' pause between clips, 대표 2026-11-29).
+      if (sc.diagram !== undefined) issues.push(`${where} 검은 화면 장면에는 도식을 얹지 않아요 — 클립 장면에 얹어요.`);
       if (text.length > BROLL_CARD_MAX) issues.push(`${where} 검은 화면 문장은 ${BROLL_CARD_MAX}자까지예요(자막만 둘 때는 "").`);
       return withSound({ from: round(from), to: round(to), at, black: text });
     }
+    const diagram = sc.diagram === undefined ? undefined : brollDiagram(sc.diagram as Record<string, unknown>, where, starts[n]?.char ?? 0, from, to);
     const id = String(sc.clip ?? ""), clip = input.clips.get(id), offset = Math.max(0, Number(sc.in ?? 0) || 0);
     if (!clip) { issues.push(`${where} 창고에 없는 클립: ${id || "(비어 있음)"} — broll_search로 찾은 id를 써요.`); return { from: round(from), to: round(to), at, id, clip: "", in: 0, place: "" }; }
     if (clip.excluded) issues.push(`${where} ${id}는 빼 둔 클립이에요(${clip.reason || "사람이 빼 둠"}).`);
@@ -82,8 +110,9 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
       seen.set(nextId, n + 1); length += next.end - next.start; last = next; piece = nextId;
     }
     if (length < to - from - 0.05) issues.push(`${where} ${id}는 이어지는 조각까지 ${round(length)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
-    return withSound({ from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place });
+    return withSound({ from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place, ...(diagram ? { diagram } : {}) });
   });
+  if (out.filter((sc) => "diagram" in sc).length > BROLL_DIAGRAM.most) issues.push(`[도식] 도식은 한 영상에 ${BROLL_DIAGRAM.most}곳까지예요.`);
   for (let n = 2; n < out.length; n++) {
     const p = [out[n - 2], out[n - 1], out[n]].map((s) => "place" in s ? s.place : "");
     if (p[0] && p[0] === p[1] && p[1] === p[2]) issues.push(`[장면 ${n - 1}~${n + 1}] 같은 장소(${p[0]})가 세 번 이어져요 — 가운데를 다른 장소 클립으로 바꿔요.`);
@@ -96,6 +125,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (!s) return;
     const scene = out.find((sc) => sc.from <= s.at + 0.01 && s.at < sc.to);
     if (!scene || "black" in scene) { issues.push(`${where} 「${at}」는 검은 화면 장면이라 손글씨를 얹지 않아요.`); return; }
+    if ("diagram" in scene) { issues.push(`${where} 「${at}」는 도식 장면이라 손글씨를 얹지 않아요.`); return; }
     const to = Math.min(scene.to, s.at + BROLL_HAND.seconds);
     if (to - s.at < BROLL_HAND.min) { issues.push(`${where} 장면이 바뀌기 ${round(to - s.at)}초 전이라 읽을 틈이 없어요 — 장면 앞쪽 문구로 옮겨요.`); return; }
     hand.push({ from: round(s.at), to: round(to), at, text });

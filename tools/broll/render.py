@@ -1,10 +1,13 @@
 """B-roll 에세이형 렌더러 (「B-roll 에세이형 정본」 §2): the owner's own footage under the voice. Every scene is one clip from the clip
 warehouse (or a black card), graded to one look and joined with short dissolves; the small subtitles, the big handwritten lines and the
 black-card lines are one ASS file; the music runs under the voice and ducks while it speaks, with a scene's place sound very low under it
-(scenes' sound) and a pen stroke as each numbered part card comes in (대표 2026-11-30 · 12-01). Plain ffmpeg (with libass): no frame capture.
+(scenes' sound) and a pen stroke as each numbered part card comes in (대표 2026-11-30 · 12-01). A clip scene may carry a diagram (스톡 위 도식,
+대표 2026-12-07): the clip dimmed, white lines and short words drawn in as each item is said; ASS drawings in the same file. Plain ffmpeg
+(with libass): no frame capture.
 usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--fonts DIR …] [--theme theme.json] [--music FILE] [--sheets DIR] [--preview]
   --fonts: one or more folders (the engine package's Pretendard, a folder with Nanum Pen Script); libass reads them as one.
-  story.json: { duration, scenes: [{ from, to, clip, in, sound? } | { from, to, black: "1. 한 줄", sound? }], hand: [{ from, to, text }], subtitles: [[a, b, text]] }
+  story.json: { duration, scenes: [{ from, to, clip, in, sound?, diagram? } | { from, to, black: "1. 한 줄", sound? }], hand: [{ from, to, text }], subtitles: [[a, b, text]] }
+    diagram: { kind: define | list | compare | flow, items: [{ from, text }] } (checked by the OS: lib/broll-storyboard.ts)
   --music-dir: the engine package's assets/bgm; the place sounds and the pen stroke are read from its neighbours assets/amb and assets/sfx.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes } in DIR.
   --preview: half size, fast encode (③ 미리보기).
@@ -41,6 +44,57 @@ def ass_time(t):
     t = max(0.0, t); cs = int(round(t * 100)); return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
 
 
+def text_width(text, size):
+    """About how wide a line of Nanum Pen Script is at an ASS font size: Hangul ~0.5 of the size, Latin, digits and spaces ~0.3 (measured)."""
+    return size * sum(0.5 if ord(ch) > 0x2000 else 0.3 for ch in text)
+
+
+def stroke(x1, y1, x2, y2, w):
+    """An ASS drawing of a straight line w wide (a thin four-point polygon)."""
+    L = math.hypot(x2 - x1, y2 - y1) or 1; nx, ny = -(y2 - y1) / L * w / 2, (x2 - x1) / L * w / 2
+    return "m {} {} l {} {} {} {} {} {} ".format(*(round(v) for v in (x1 + nx, y1 + ny, x2 + nx, y2 + ny, x2 - nx, y2 - ny, x1 - nx, y1 - ny)))
+
+
+def diagram_parts(sc, theme, W, H):
+    """[(from, x0, x1, [(x, y, size, align, text)], drawing)]: one part per item, its words and lines, swept in from x0 to x1 from its phrase.
+    define 「A = B」 · list 「1. …」 rows · compare left | right · flow A → B → C. Everything stays above the subtitles."""
+    d, k = theme["diagram"], H / 1080
+    kind, items = sc["diagram"]["kind"], sc["diagram"]["items"]
+    base, lw, cy, gap = d["size"] * k, d["line"] * k, d["y"] * H, 22 * k
+    fit = lambda text, width: min(base, width / max(1e-6, text_width(text, 1)))
+    under = lambda x, y, size, w: stroke(x, y + size * 0.5, x + w, y + size * 0.5, lw)
+    parts = []
+    if kind == "define":   # A = B, the three centred as one line; 「=」 drawn just before B
+        sizes = [fit(it["text"], W * 0.4) for it in items[:2]]; ws = [text_width(it["text"], z) for it, z in zip(items, sizes)]
+        eq, sp = 56 * k, 44 * k; x = (W - ws[0] - ws[1] - eq - 2 * sp) / 2
+        a, e, b = x, x + ws[0] + sp, x + ws[0] + 2 * sp + eq
+        bars = stroke(e, cy - 12 * k, e + eq, cy - 12 * k, lw) + stroke(e, cy + 12 * k, e + eq, cy + 12 * k, lw)
+        parts.append((items[0]["from"], a - gap, a + ws[0] + gap, [(a + ws[0] / 2, cy, sizes[0], 5, items[0]["text"])], under(a, cy, sizes[0], ws[0])))
+        parts.append((items[1]["from"], e - gap, b + ws[1] + gap, [(b + ws[1] / 2, cy, sizes[1], 5, items[1]["text"])], bars + under(b, cy, sizes[1], ws[1])))
+    elif kind == "compare":   # left | right; the dividing line drawn after the left one
+        for i, it in enumerate(items[:2]):
+            cx = W * (0.27 if i == 0 else 0.73); size = fit(it["text"], W * 0.36); w = text_width(it["text"], size)
+            draw = under(cx - w / 2, cy, size, w) + (stroke(W / 2, cy - 170 * k, W / 2, cy + 170 * k, lw) if i == 0 else "")
+            parts.append((it["from"], cx - w / 2 - gap, (W / 2 + lw if i == 0 else cx + w / 2) + gap, [(cx, cy, size, 5, it["text"])], draw))
+    elif kind == "list":
+        texts = [f"{i + 1}. {it['text']}" for i, it in enumerate(items)]
+        size = min(fit(t, W * 0.6) for t in texts); step = size * 1.45; x = W * 0.22
+        for i, (it, t) in enumerate(zip(items, texts)):
+            y = cy + (i - (len(items) - 1) / 2) * step; w = text_width(t, size)
+            parts.append((it["from"], x - gap, x + w + gap, [(x, y, size, 4, t)], under(x, y, size, w)))
+    else:   # flow
+        n = len(items); slot = W * 0.84 / n; arrow = 90 * k
+        size = min(fit(it["text"], slot - arrow) for it in items)
+        xs = [W * 0.08 + slot * (i + 0.5) for i in range(n)]; ws = [text_width(it["text"], size) for it in items]
+        for i, it in enumerate(items):
+            draw, x0 = "", xs[i] - ws[i] / 2 - gap
+            if i:
+                a, b = xs[i - 1] + ws[i - 1] / 2 + gap, xs[i] - ws[i] / 2 - gap; head = 18 * k
+                draw = stroke(a, cy, b, cy, lw) + stroke(b - head, cy - head, b, cy, lw) + stroke(b - head, cy + head, b, cy, lw); x0 = a
+            parts.append((it["from"], x0, xs[i] + ws[i] / 2 + gap, [(xs[i], cy, size, 5, it["text"])], draw))
+    return parts
+
+
 def build_ass(story, theme, W, H):
     s, h, c = theme["sub"], theme["hand"], theme["card"]
     k = H / 1080
@@ -50,7 +104,8 @@ def build_ass(story, theme, W, H):
              "[V4+ Styles]", "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
              style("Sub", s["font"], s["size"], s["outline"], s["shadow"], 2, s["marginV"]),
              style("Hand", h["font"], h["size"], 0, h["shadow"], 5, 0),
-             style("Card", c["font"], c["size"], 0, 0, 5, 0), "",
+             style("Card", c["font"], c["size"], 0, 0, 5, 0),
+             style("Diagram", theme["diagram"]["font"], theme["diagram"]["size"], 0, theme["diagram"]["shadow"], 5, 0), "",
              "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
     def ev(st, a, b, text, fade=0):
         tag = "{\\fad(%d,%d)}" % (fade, fade) if fade else ""
@@ -58,6 +113,17 @@ def build_ass(story, theme, W, H):
     for sc in story["scenes"]:
         if isinstance(sc.get("black"), str) and sc["black"].strip():   # 「2. 미래의 …」: the number on its own line, like the reference videos
             ev("Card", sc["from"], sc["to"], re.sub(r"^\s*(\d+\.)\s*", "\\1\n", sc["black"].strip()), c["fade"])
+    dg = theme["diagram"]
+    for sc in story["scenes"]:   # before the subtitles: same layer, drawn in file order, so the veil never dims them
+        if not sc.get("diagram"): continue
+        a, b, fade, sweep = sc["from"], sc["to"], dg["fade"], int(dg["draw"] * 1000)
+        lines.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Diagram,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H000000&\\1a&H{round(255 * (1 - dg['veil'])):02X}&"
+                     f"\\fad({fade},{fade})\\p1}}m 0 0 l {W} 0 {W} {H} 0 {H}{{\\p0}}")
+        for at, x0, x1, texts, draw in diagram_parts(sc, theme, W, H):
+            reveal = f"\\clip({round(x0)},0,{round(x0) + 1},{H})\\t(0,{sweep},\\clip({round(x0)},0,{round(x1)},{H}))\\fad(0,{fade})"
+            for x, y, size, align, text in texts:
+                lines.append(f"Dialogue: 0,{ass_time(at)},{ass_time(b)},Diagram,,0,0,0,,{{\\an{align}\\pos({round(x)},{round(y)})\\fs{round(size)}{reveal}}}{ass_text(text)}")
+            if draw: lines.append(f"Dialogue: 0,{ass_time(at)},{ass_time(b)},Diagram,,0,0,0,,{{\\an7\\pos(0,0)\\bord0{reveal}\\p1}}{draw.strip()}{{\\p0}}")
     for x in story.get("hand", []): ev("Hand", x["from"], x["to"], x["text"], h["fade"])
     for a, b, text in story.get("subtitles", []): ev("Sub", a, b, text)
     return "\n".join(lines) + "\n"
@@ -120,6 +186,7 @@ def sheets(video, story, out, theme):
         for i, sc in enumerate(scenes):
             hit = next((x for x in hands if x["from"] < sc["to"] and x["to"] > sc["from"]), None)   # show the handwritten line when it is on
             t = (max(hit["from"], sc["from"]) + min(hit["to"], sc["to"])) / 2 if hit else (sc["from"] + sc["to"]) / 2
+            if sc.get("diagram"): t = max(sc["from"], sc["to"] - 0.5)   # every item drawn
             p = Path(tmp) / f"{i + 1:04d}.png"
             ff("-ss", f"{t:.3f}", "-i", video, "-frames:v", "1", "-vf", f"scale={sh['w']}:{sh['h']}", p)
             cells.append(p)
