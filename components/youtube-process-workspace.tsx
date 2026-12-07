@@ -25,7 +25,7 @@ import { YoutubeOverviewScreen } from "./youtube-process-overview";
 // The step screens show this header only while they load, so only 스케줄 · 컨펌 carry a line under the title.
 const SUB: Partial<Record<YoutubeV1Screen | "shorts", string>> = {
   overview: "사람이 하는 일과 AI가 하는 일을 한곳에서 봐요. 고를 것은 오른쪽에 모여요.",
-  schedule: "영상별 업로드 예정일을 배치합니다. 왼쪽 목록을 달력으로 끌어 놓으세요.",
+  schedule: "영상별 업로드 예정일을 배치합니다. 왼쪽 목록을 달력으로 끌어 놓거나, 빈 날짜·「일정 추가」로 따로 올려 두세요.",
   confirm: "PD가 컨펌한 것을 보고 노트를 남기고, 요청받은 건 직접 컨펌해요.",
   links: "채널을 정하고, 회사 공용 선택값으로 UTM 링크를 만들어 링크 대장에 남기고, 마이인 단축 링크로 줄여요.",
   "voice-dictionary": "영상 만드는 컴퓨터가 음성을 만들 때마다 읽는 사전이에요.",
