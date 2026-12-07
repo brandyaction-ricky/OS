@@ -61,9 +61,13 @@ export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | 
 export type YpKeyStyle = "method" | "intro";
 export const ypKeyStyle = (plan: Pick<YpPlan, "format" | "keyStyle"> | null | undefined): YpKeyStyle | null =>
   ypFormat(plan) !== "key" ? null : plan?.keyStyle === "intro" ? "intro" : "method";
+/** 영상 목소리 (대표 2026-12-07, 시안 C): 롱폼 어느 형식이든 B-roll 목소리 모델을 밝게 읽은 목소리를 고를 수 있다. 빠르기 · 쉼은 형식 그대로
+ *  (풀링형 · 키형 · 키풀링형 = 낭독 D, B-roll 에세이형 = 1배 · 긴 쉼). null = 그 형식의 기본(B-roll 에세이형은 차분한 B-roll 목소리). */
+export type YpVoiceStyle = "base" | "bright";
+export const ypVoiceStyle = (plan: Pick<YpPlan, "voiceStyle"> | null | undefined): "bright" | null => plan?.voiceStyle === "bright" ? "bright" : null;
 export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
-  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle;
+  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle;
   /** The staff AI's last draft: who made it, and (when the PD had already written) the draft waiting beside the fields. */
   ai?: { by: string; model: string; at: string; jobId: string; patterns?: YpPatterns };
   aiDraft?: Pick<YpPlan, "titles" | "thumbs" | "opening" | "body" | "closing" | "note" | "stats">;
@@ -370,8 +374,8 @@ export function confirmPlan(plan: YpPlan, at: string): NonNullable<YpPlan["confi
   return confirmed;
 }
 /** Plan fields → the keys the approver ticks in 수정 요청 (GATE_FIELDS.draft). */
-export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "keyStyle" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
-  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", keyStyle: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
+export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "keyStyle" | "voiceStyle" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
+  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", keyStyle: "draft.format", voiceStyle: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
 };
 
 // ── 구성안 (S4) ──

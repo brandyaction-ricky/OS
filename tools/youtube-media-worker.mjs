@@ -723,17 +723,30 @@ export function recycleVoice(job, voiceDir) {
 // comes out in the other voice.
 const brollFishVoice = process.env.BROLL_FISH_VOICE_ID?.trim() ?? "";
 const brollVoiceTag = brollFishVoice ? createHash("sha256").update(brollFishVoice).digest("hex").slice(0, 12) : "";   // voice_tag.txt (voiceDonor)
-const BROLL_VOICE = { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6",
-  ...(brollFishVoice ? { FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process.env.BROLL_VOICE_EQ?.trim() || "off" } : {}) };
+const BROLL_MODEL = brollFishVoice ? { FISH_VOICE_ID: brollFishVoice, VOICE_REF: "1", VOICE_EQ: process.env.BROLL_VOICE_EQ?.trim() || "off" } : {};
+// 영상 목소리 「밝은 B-roll 목소리」 (대표 2026-12-07, 시안 C, every longform format): the same model and EQ read brightly — a livelier
+// direction and takes (temperature 0.6) — at the format's own timing: a 낭독 D longform keeps 1.1×, its paragraph gap and the usual sentence
+// gaps; B-roll 에세이형 keeps 1.0 and its long pauses ("broll-bright").
+const BROLL_PAUSES = { SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6" };
+const BRIGHT_TONE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설명하듯, 적당히 힘 있게]", VOICE_TEMP: "0.6" };
+export const VOICE_STYLES = {
+  broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", ...BROLL_PAUSES, ...BROLL_MODEL },
+  bright: { ...BRIGHT_TONE, ...BROLL_MODEL },
+  "broll-bright": { ...BRIGHT_TONE, ...BROLL_PAUSES, ...BROLL_MODEL },
+};
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
-// A B-roll voice folder says so (voice_style.txt), so a later 「이 문장 다시」 take, a CTA line or a voice fix speaks in the same calm style,
-// and a voice made before that style (1.1×) is never re-voiced in it.
-const brollVoiced = (voiceDir) => { try { return readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim() === "broll"; } catch { return false; } };
+// A voice folder made in a style says which (voice_style.txt), so a later 「이 문장 다시」 take, a CTA line or a voice fix speaks in the same
+// style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
+export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
+/** The style a fresh voice is made in: B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
+export const jobVoiceStyle = (job) => job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll" : job.voiceStyle === "bright" ? "bright" : "";
+/** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */
+const styleTag = (style) => !style || !brollVoiceTag ? "" : style === "broll" ? brollVoiceTag : `${brollVoiceTag}-${style}`;
 const ctaAtVoicePace = (speaker, work) => {
-  const voiceDir = path.join(work, "voice", "os_voice"), tempo = voiceTempoOf(voiceDir);
+  const voiceDir = path.join(work, "voice", "os_voice"), tempo = voiceTempoOf(voiceDir), style = voiceStyleOf(voiceDir);
   if (tempo !== "1") speaker.env.VOICE_TEMPO = tempo;
-  if (brollVoiced(voiceDir)) Object.assign(speaker.env, BROLL_VOICE);
+  if (style) Object.assign(speaker.env, VOICE_STYLES[style]);
   return speaker;
 };
 
@@ -756,8 +769,8 @@ export async function processMyinWords() {
     const made = existsSync(path.join(voiceDir, "voice.wav"));
     const tempo = made ? voiceTempoOf(voiceDir) : job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1";
     if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
-    const calm = made ? brollVoiced(voiceDir) : job.renderer === "broll";
-    if (calm) Object.assign(speaker.env, BROLL_VOICE);
+    const style = made ? voiceStyleOf(voiceDir) : jobVoiceStyle(job);
+    if (style) Object.assign(speaker.env, VOICE_STYLES[style]);
     for (const paragraph of speaker.onPc || job.recycle ? [] : job.paragraphs) {
       const n = String(paragraph.index).padStart(2, "0");
       const raw = path.join(voiceDir, `p${n}_raw.wav`), pcm = path.join(voiceDir, `p${n}.wav`);
@@ -820,7 +833,7 @@ export async function processMyinWords() {
       if (!hasVoice) throw Object.assign(new Error("the voice to fix is gone from this render PC"), { code: "MYIN_VOICE_FIX_NO_VOICE" });
     } else {
       const earlier = (Array.isArray(job.earlier) ? job.earlier : []).filter((id) => /^[0-9a-f-]{36}$/.test(id)).map((id) => path.join(myinWork, id));
-      const tag = calm ? brollVoiceTag : "";
+      const tag = styleTag(style);
       const reused = earlier.length && !existsSync(path.join(voiceDir, "voice.wav")) ? reuseEarlierVoice(work, job.paragraphs.map((p) => p.text), earlier, tempo, tag) : 0;
       if (reused) console.log(`myin voice: ${reused}/${job.paragraphs.length} paragraphs kept from an earlier voice of this video`);
       const donor = reused ? voiceDonor(earlier, tempo, tag) : null;   // as reuseEarlierVoice picks it
@@ -829,7 +842,7 @@ export async function processMyinWords() {
       try { await runAsync(speaker.python, ["stage_voice.py", script, voiceJob], { cwd: path.join(work, "tools", "mindmap_pipeline"), env }); }
       finally { for (const name of readdirSync(voiceDir)) if (name.endsWith(REUSE_MARK)) rmSync(path.join(voiceDir, name), { force: true }); }
       if (tempo !== "1") writeFileSync(path.join(voiceDir, "voice_tempo.txt"), tempo);
-      if (calm) writeFileSync(path.join(voiceDir, "voice_style.txt"), "broll");
+      if (style) writeFileSync(path.join(voiceDir, "voice_style.txt"), style);
       if (tag) writeFileSync(path.join(voiceDir, "voice_tag.txt"), tag);
     }
     // 들어 볼 문장 (his voice_audit): every sentence scored for breaks and long runs, worst first; stage 1 lists the ones worth a listen.
@@ -1007,7 +1020,7 @@ async function webShortSheets(job, work, videoDir) {
 // the same for a run every time. Package paths are read from MYIN_PKG at run time, since its folder name changes at each engine switch.
 const brollRoot = local ? "" : process.env.BROLL_ROOT ?? "";
 const brollClaim = brollRoot ? { broll: true } : {};
-const brollVoiceClaim = brollRoot && brollFishVoice ? brollClaim : {};   // voicing a B-roll run needs its own voice too (BROLL_VOICE above)
+const brollVoiceClaim = brollRoot && brollFishVoice ? brollClaim : {};   // a B-roll-model voice (VOICE_STYLES above: B-roll runs, 밝은 B-roll 목소리)
 const brollDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "broll");
 function brollMusic(runId) {
   const files = (process.env.BROLL_MUSIC || "bgm_alt_dreamscape.mp3").split(",").map((f) => f.trim()).filter(Boolean)
@@ -1305,7 +1318,8 @@ export async function processMyinTakes() {
     if (!existsSync(path.join(work, "voice", "os_voice", "voice.wav"))) throw Object.assign(new Error("no voice of this run on this PC"), { code: "MYIN_TAKES_NO_VOICE" });
     rmSync(out, { recursive: true, force: true });
     const speaker = myinVoiceEnv({ paragraphs: [], fishVoice: job.fishVoice });   // the voice comes with the job: this PC has no FISH_VOICE_ID of its own
-    if (brollVoiced(path.join(work, "voice", "os_voice"))) Object.assign(speaker.env, BROLL_VOICE);
+    const style = voiceStyleOf(path.join(work, "voice", "os_voice"));
+    if (style) Object.assign(speaker.env, VOICE_STYLES[style]);
     const result = await runOut(speaker.python, [voiceEditScript, "os_voice", "takes", String(job.p), job.text, out], { cwd: path.join(work, "tools", "mindmap_pipeline"), env: speaker.env });
     if (!result.ok) throw Object.assign(new Error(fixReport(result.out) || "takes failed"), { code: /테이크 바꾸기/.test(result.out) ? "MYIN_TAKES_UNAVAILABLE" : "MYIN_TAKES_FAILED" });
     const listed = JSON.parse(readFileSync(path.join(out, "takes.json"), "utf8")).takes;
