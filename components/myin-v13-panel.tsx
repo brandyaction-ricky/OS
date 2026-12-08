@@ -46,7 +46,8 @@ interface MyinRun { id: string; status: string; stage: string;
   clips: { name: string; label: string }[] | null; clipsReview: { name: string; note: string; at: string } | null; finalStart?: { name: string; at: string } | null;
   /** 장면 그림 v0 (편집기 3차 요청 11-09): a longform's ③ as each scene's finished picture, on the editor screen. */ stills?: { at: string; files: number } | null;
   screenCheckAuto?: boolean;
-  final: { bytes: number; durationSeconds: number; lufs: number; peak: number; at: string; sizes?: boolean } | null; feedSizes?: boolean; scriptChanged?: boolean; workingSince?: string | null; pc?: string | null;
+  final: { bytes: number; durationSeconds: number; lufs: number; peak: number; at: string; sizes?: boolean; quick?: boolean } | null; feedSizes?: boolean;
+  /** 빠른 미리보기 (540p 10fps) being made now. */ quickFinal?: boolean; scriptChanged?: boolean; workingSince?: string | null; pc?: string | null;
   /** 고친 문장만 다시 (2026-11-16): with a changed script, how many paragraphs the earlier voice already has, and the text to make. */
   voiceReuse?: { keep: number; make: number; text: string } | null;
   sound: { report: string; at: string; edited?: { name: string; at: string } } | null; local: { by: string; name: string } | null; localFinish?: { by: string; name: string } | null; localReady: boolean;
@@ -72,13 +73,15 @@ const TYPICAL_MIN: Record<string, number> = { words_pending: 10, prep_pending: 5
 const finalWhere = (run: MyinRun) => run.localFinish ? `${run.localFinish.name}님 컴퓨터에서 만들어요 · 영상 만드는 컴퓨터로는 ${finalMinutes(run)}분쯤 걸려요 · 끝날 때까지 켜 두세요`
   : `영상 만드는 컴퓨터에서 ${finalMinutes(run)}분쯤 걸려요`;
 const finalMinutes = (run: MyinRun) => Math.ceil((run.words?.durationSeconds ?? 780) / 60 * FINAL_MIN_PER_MIN);
+// 빠른 미리보기: 10 fps draws a third of the frames; with the sound and finish it took 0.45 of the 30 fps time (30 s test, office mini, 2026-12-08)
+const quickMinutes = (run: MyinRun) => Math.ceil(finalMinutes(run) * 0.45);
 // ponytail: a 숏폼's minutes are guesses from the A1 pilot (40 s, one draft of the whole short); measure after the first ones.
 const SHORT_MIN: Record<string, number> = { words_pending: 6, prep_pending: 3, clips_pending: 5, final_pending: 8 };
 // 롱폼 음성은 문단마다 한 번에 만든다(대표 2026-11-25, 맥미니 pkg-staging-20261125-guide): 3편 42문단 음성 약 3분 + 들어 볼 문장 ·
 // 발음 확인 · 쉼 점검 약 10분(11-25 실측). 예전 방식(문장마다 네 테이크, 1문단 1.4분)은 55분쯤 걸렸다.
 const typicalMinutes = (run: MyinRun) => run.voiceOnPc && run.stage === "words_pending" ? (run.layout === "short" ? 8 : 8 + Math.ceil(run.paragraphs * 0.2))
   : run.layout === "short" ? SHORT_MIN[run.stage] : run.stage === "clips_pending" ? Math.ceil(((run.storyboard?.metaphors.length ?? 0) + 1) * 1.5)
-  : run.stage === "final_pending" ? finalMinutes(run) : TYPICAL_MIN[run.stage];
+  : run.stage === "final_pending" ? run.quickFinal ? quickMinutes(run) : finalMinutes(run) : TYPICAL_MIN[run.stage];
 // What a stop means and what 다시 하기 redoes, so a staff member knows whether pressing again can help (2026-10-26: three presses hit
 // the same stop; 유쓰 요청 3/8 2026-11-02: every code in plain words, with what is kept).
 function StopNote({ run }: { run: MyinRun }) {
@@ -103,7 +106,7 @@ const refixLabel = (run: MyinRun) => { const fixes = run.voiceFixes ?? [], who =
 const phaseLabel = (run: MyinRun) => run.words && run.stage === "words_pending" ? refixLabel(run)
   : run.voiceOnPc && run.stage === "words_pending" ? `${run.localVoice ? `${run.localVoice.name}님 컴퓨터` : "영상 만드는 컴퓨터"}가 음성 · 받아쓰기 · 자막 만드는 중`
   : run.stage === "cta_pending" && run.localFinish && run.voiceOnPc ? `영상 만드는 컴퓨터가 구독 대사 음성을 만들어요 · 그다음 ${maker(run)}가 자료 준비`
-  : run.stage === "final_pending" ? `${maker(run)}가 전체 영상 만드는 중`
+  : run.stage === "final_pending" ? `${maker(run)}가 ${run.quickFinal ? "빠른 미리보기(540p)" : "전체 영상"} 만드는 중`
   : run.stage === "prep_pending" ? run.clipsReview ? `${maker(run)}가 자료 준비 · 다시 점검 중` : `${maker(run)}가 미리보기 준비 · ${run.layout === "short" ? "" : "자동 선곡 · "}점검 중`
   : run.stage === "clips_pending" ? `${maker(run)}가 ${run.layout === "short" ? "미리보기 영상" : "미리보기(장면 그림)"} 만드는 중`
   : run.stage === "prep_ready" ? run.clipsReview ? "자료 준비 끝 · 사운드 확인 대기" : "미리보기 점검 끝" : PHASE[run.stage] ?? run.stage;
@@ -615,10 +618,16 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {run.voiceChanged ? <p className="yt-note yt-warn">최종 검토 피드백 {run.voiceChanged.count}곳의 음성을 다시 만들었어요 · {when(run.voiceChanged.at)}. 전체 영상을 다시 만들어야 새 음성이 들어가요.</p> : null}
         <div className="yt-run"><div className="yt-run-head">
           <span><strong>다 확인했으면 전체 영상을 만들어요</strong><br /><small>{finalWhere(run)} · 저장하지 않은 사운드 변경은 들어가지 않아요</small></span>
+          <span className="yt-actions">
+          {/* 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③): watch and note the whole video first, then 1080p once */}
+          {!short && !run.renderer ? <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void (async () => {
+            if (!await cost.confirm({ text: `지금 사진과 사운드로 빠른 미리보기(540p · 10fps)를 만들어요. 영상 만드는 컴퓨터에서 ${quickMinutes(run)}분쯤 걸려요. 최종 검토에서 보고 의견을 남기는 용도라 유튜브에는 올라가지 않아요. 다 고쳤으면 [고화질로 만들기]로 1080p를 만들어요. 만들까요?`, ok: "만들기" })) return;
+            await act("quick", () => post("/myin", "PATCH", { action: "final", runId: run.id, quick: true }));
+          })()}>{busy === "quick" ? "시작하는 중…" : "빠른 미리보기 (540p)"}</button> : null}
           <button type="button" className="primary-button" disabled={Boolean(busy)} onClick={() => void (async () => {
             if (!await cost.confirm({ text: `지금 사진과 사운드로 1080p 30fps 전체 영상을 만들어요. ${finalWhere(run)}. 저장하지 않은 사운드 변경은 들어가지 않아요. 만들까요?`, ok: "만들기" })) return;
             await act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }));
-          })()}>{busy === "final" ? "시작하는 중…" : "전체 영상 만들기"}</button></div></div>
+          })()}>{busy === "final" ? "시작하는 중…" : "전체 영상 만들기"}</button></span></div></div>
       </> : null}
       {run?.finalStart && materials ? <small>{personName(run.finalStart.name)} 전체 영상 시작 · {when(run.finalStart.at)}</small> : null}
       {run?.prepared && materials ? <details className="yt-details"><summary>출처 목록 {run.prepared.credits.length}개 (⑥ 발행 설명란용)</summary>
@@ -634,9 +643,9 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.stage === "final_pending" ? <div className="yt-run"><div className="yt-run-head">
         <RunState run={run} /></div>
         {finishWaiting && !run.workingSince ? placeButtons(run) : null}
-        {run.status === "blocked" ? <div className="yt-actions"><button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }))}>{busy === "final" ? "시작하는 중…" : "전체 영상 다시 만들기"}</button></div> : null}</div> : null}
+        {run.status === "blocked" ? <div className="yt-actions"><button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id, ...(run.quickFinal ? { quick: true } : {}) }))}>{busy === "final" ? "시작하는 중…" : run.quickFinal ? "빠른 미리보기 다시 만들기" : "전체 영상 다시 만들기"}</button></div> : null}</div> : null}
       {run?.final ? <div className="yt-run"><div className="yt-run-head">
-        <span className="status-pill" data-status={Math.abs(run.final.lufs + 14) <= 1 && run.final.peak <= -1 ? "approved" : "review"}>완성 · {short ? `${Math.round(run.final.durationSeconds)}초` : `${Math.floor(run.final.durationSeconds / 60)}분 ${Math.round(run.final.durationSeconds % 60)}초`}</span>
+        <span className="status-pill" data-status={run.final.quick ? "review" : Math.abs(run.final.lufs + 14) <= 1 && run.final.peak <= -1 ? "approved" : "review"}>{run.final.quick ? "빠른 미리보기 540p" : "완성"} · {short ? `${Math.round(run.final.durationSeconds)}초` : `${Math.floor(run.final.durationSeconds / 60)}분 ${Math.round(run.final.durationSeconds % 60)}초`}</span>
         <small>{(run.final.bytes / 1e6).toFixed(1)}MB · 음량 {run.final.lufs} LUFS · 최대 {run.final.peak} dB · {when(run.final.at)}</small></div></div> : null}
       {outputs?.video && !folded ? <video src={outputs.video} controls preload="metadata" style={short ? { width: "100%", maxWidth: 360, aspectRatio: "9 / 16", borderRadius: 8, background: "#000" } : { width: "100%", borderRadius: 8, background: "#000" }} /> : null}
       {run?.final && outputs ? <ul className="yt-list">
@@ -646,12 +655,18 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {outputs.sizes?.["1:1"] ? <li><a href={outputs.sizes["1:1"]} target="_blank" rel="noreferrer">피드용 정사각형 1:1 (MP4)</a></li> : null}
         {outputs.sizes?.["4:5"] ? <li><a href={outputs.sizes["4:5"]} target="_blank" rel="noreferrer">피드용 4:5 세로 (MP4)</a></li> : null}
       </ul> : null}
+      {run?.stage === "final_ready" && run.final?.quick && !short ? <div className="yt-actions">
+        <button type="button" className="primary-button" disabled={Boolean(busy)} onClick={() => void (async () => {
+          if (!await cost.confirm({ text: `미리보기와 같은 사진 · 사운드 · 자막으로 1080p 30fps 영상을 만들어요. ${finalWhere(run)}. 유튜브에는 이 영상이 올라가요. 만들까요?`, ok: "만들기" })) return;
+          await act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }));
+        })()}>{busy === "final" ? "시작하는 중…" : "고화질로 만들기 (1080p)"}</button>
+        <small>지금 영상은 빠른 미리보기(540p · 10fps)라 유튜브에 올라가지 않고 최종 검토 컨펌도 기다려요. 최종 검토에서 보고 고칠 곳이 없으면 1080p를 만들어요.</small></div> : null}
       {run?.stage === "final_ready" && run.renderer === "web" && run.final && !run.final.sizes ? <div className="yt-actions">
         <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("sizes", () => post("/myin", "PATCH", { action: "final", runId: run.id, sizes: true }))}>{busy === "sizes" ? "시작하는 중…" : "피드용 1:1 · 4:5도 만들기"}</button>
         <small>인스타그램 · 페이스북 피드용이에요. 같은 장면을 정사각형과 4:5 화면에 맞춰 그리고, 세로 영상도 함께 새 버전으로 만들어요(2분쯤).</small></div> : null}
       {run?.stage === "final_ready" && run.clipsReview && !short ? <div className="yt-actions">
         <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("reopen", () => post("/myin", "PATCH", { action: "reopen", runId: run.id }))}>{busy === "reopen" ? "여는 중…" : "4단계로 돌아가 사운드 고치기"}</button>
-        <small>고친 뒤 [전체 영상 만들기]를 누르면 새 완성본이 다음 버전으로 올라와요.</small></div> : null}
+        <small>고친 뒤 [빠른 미리보기] 또는 [전체 영상 만들기]를 누르면 새 영상이 다음 버전으로 올라와요.</small></div> : null}
       {run?.final ? finalNote ?? <p className="yt-note">이어폰으로 소리를 확인한 뒤 <a href={`/content/production?sourceId=${sourceId}`}>제작 현황 › 제작 자산·전체 승인 현황</a>에서 대표가 최종 영상·업로드 자료를 승인하고, <a href={`/content/publishing?sourceId=${sourceId}`}>⑥ 발행·업로드</a>에서 [OS 완성본 쓰기]로 올립니다. 업로드 자료는 ⑦ 유튜브 관리에서 만듭니다. 자막 파일과 엔드 스크린은 유튜브 스튜디오에서 사람이 합니다.</p> : null}
     </Step>
     </>)}

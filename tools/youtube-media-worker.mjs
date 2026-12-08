@@ -1497,7 +1497,9 @@ export async function processMyinFinal() {
     // ④ sound edits made after the preparation reach the render in the storyboard the OS hands out with the job.
     if (job.storyboard) writeFileSync(path.join(videoDir, "myin_storyboard.json"), JSON.stringify(job.storyboard, null, 1));
     writeSubtitles(videoDir, job.subtitlesAss);
-    const drawEnv = { ...env, STORY: styleStoryboard(videoDir, myinDir, job.style) };
+    // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③, 대표 2026-12-08): Logan's engine draws 10 frames a second (the split helpers get the
+    // same MYIN_FINAL_FPS), the finished video goes up at 960×540 and the handouts wait for the 1080p video after it.
+    const drawEnv = { ...env, STORY: styleStoryboard(videoDir, myinDir, job.style), ...(job.quick ? { MYIN_FINAL_FPS: "10" } : {}) };
     const video = path.join(videoDir, "final_myin_v1.mp4");
     if (job.renderer === "web" || job.renderer === "broll") {
       // the picture and the voice (brought to −14 LUFS) in one pass; its subtitles are drawn in and also go to YouTube as SRT
@@ -1522,7 +1524,12 @@ export async function processMyinFinal() {
       stamp("drawn", job.runId);
       await runAsync(myinPython, ["render_myin.py", "os_myin", "remix", "../../voice/os_myin/myin_video_final_myin_v1_raw.mp4", "final_myin_v1.mp4"], { cwd: myinDir, env: drawEnv });
       stamp("mixed", job.runId);
-      await runAsync(myinPython, ["render_myin.py", "os_myin", "handouts"], { cwd: myinDir, env: drawEnv });
+      if (job.quick) {
+        const small = path.join(videoDir, "final_quick.mp4");
+        await runAsync("ffmpeg", ["-y", "-loglevel", "error", "-i", video, "-vf", "scale=960:540", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
+          "-c:a", "copy", "-movflags", "+faststart", small], { env });
+        renameSync(small, video);
+      } else await runAsync(myinPython, ["render_myin.py", "os_myin", "handouts"], { cwd: myinDir, env: drawEnv });
     }
     const { lufs, peak } = loudness(video, env);
     current.step = "upload";

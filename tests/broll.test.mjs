@@ -304,7 +304,7 @@ test("B-roll pen stroke marks only the numbered part cards (대표 2026-12-01), 
 });
 
 test("B-roll final asks for no handouts (11-30 1편): only Logan's engine draws 한장정리 · 덱, so the render PC is never sent their upload addresses", () => {
-  assert.match(read("lib/server/myin-run.ts"), /const finalFiles = [^\n]+\n  \.\.\.\(run\.layout \|\| run\.renderer \? \{\} : \{ summary:/);
+  assert.match(read("lib/server/myin-run.ts"), /const finalFiles = [^\n]+\n  \.\.\.\(run\.layout \|\| run\.renderer(?: \|\| run\.quickFinal)? \? \{\} : \{ summary:/);
 });
 
 test("B-roll 스톡 위 도식 (대표 2026-12-07): a clip scene may carry a diagram whose items are timed by their phrases; what would not read goes back", async () => {
