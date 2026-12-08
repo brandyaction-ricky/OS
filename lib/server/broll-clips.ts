@@ -47,7 +47,7 @@ const tagPrompt = (ids: string[]) => `B-roll 영상 창고의 클립 ${ids.lengt
 - plate: 자동차 번호판이 읽히면 true
 - screen: 휴대폰 · 모니터 · 노트북 · 태블릿 화면이나 화이트보드 · 메모 · 노트 · 서류에서 민감한 정보가 읽히면 true — 사람 이름 · 전화번호 · 이메일 · 주소 · 계좌, 메신저 · 문자 대화, 매출 · 금액 같은 회사 숫자, 고객 명단, 회사 내부 문서 · 회의 메모. 읽히지 않을 만큼 작거나 흐린 글자, 일반 웹페이지 · 코드 · 그림 · 디자인 작업 화면, 꺼진 화면은 false
 - shaky: 화면이 심하게 흔들리거나 초점이 나가 있으면 true
-- graphic: 카메라로 찍은 실제 장면이 아니면 true(발표 슬라이드, 화면 녹화, 자막·글자만 있는 화면, 그래픽·애니메이션 등)`;
+- graphic: 카메라로 찍은 실제 장면이 아니면 true(발표 슬라이드, 화면 녹화, 자막·글자만 있는 화면, 그래픽·애니메이션 등). 크로마키 촬영본도 true — 배경 전체가 초록 · 파란 단색이거나, 휴대폰 · 모니터 · 노트북 화면 부분만 초록 · 파란 단색으로 비어 있는 장면(나중에 합성하려고 찍은 것)`;
 
 /** Rows and strips from the warehouse computer; a clip already in the table keeps its tags. */
 export async function addBrollClips(clips: BrollClipInput[]) {
