@@ -21,7 +21,7 @@ import { readSoundCatalog } from "./sound-catalog";
 import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { fasterPcIdle, readLocalRenderStatus, RENDER_PC_NAME, renderPcEngine, renderPcGone, renderPcJobs } from "./youtube-render-pc";
 import { readChannelStyles } from "./youtube-channel-styles";
-import { channelOf, channelToneSchema, pinStyle, type ChannelStyle } from "@/lib/youtube-process/channel-style";
+import { channelOf, channelToneSchema, KIT_SCOPES, kitDraftSchema, kitScopeOf, pinKit, pinStyle, type ChannelStyle } from "@/lib/youtube-process/channel-style";
 import { assertSpokenScript } from "./youtube-script-canon";
 import { notify } from "./youtube-process";
 import { drawImageBytes } from "./card-draw";
@@ -240,6 +240,9 @@ const runSchema = z.object({
   resumeFinal: z.literal(true).optional(),
   /** The full video being made now is a 빠른 미리보기 (until it lands as final.quick). */
   quickFinal: z.literal(true).optional(),
+  /** 채널 스타일 보드: the channel's confirmed bundle for this video's format when its voice started (later 확정 never reach it). */
+  kit: z.object({ channel: z.string().uuid(), name: z.string(), scope: z.enum(KIT_SCOPES), version: z.number().int().min(1),
+    parts: z.array(z.object({ id: z.string(), note: z.string() }).strict()).max(40), defaults: kitDraftSchema.shape.defaults }).strict().optional(),
   lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional() }).strict().optional(),
 }).strict();
 type MyinRun = z.infer<typeof runSchema>;
@@ -724,6 +727,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   // The way the voice is made is part of the run: the same script voiced on the render PC is a new run (new voice), not the old one.
   // 롱폼에서 나온 숏폼: its voice is the longform's, on the render PC that made it — that PC takes the run from the start.
   const recycled = input.recycle ? await recycleFrom(input.recycle) : null;
+  const kit = pinKit(channel, kitScopeOf(input, input.layout || input.renderer ? null : await pullingProject(sourceId).catch(() => null)));
   const onPc = myinVoiceOnRenderPc() || Boolean(recycled);
   const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : [])]);
   const id = voiceRunId(runKey);
@@ -731,7 +735,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
     voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
-    ...(picked ? { style: pinStyle(picked) } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
+    ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
     ...(settings ? { settings: { ...settings, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(!brollModel(input) && await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(paidOk && actor.type === "user" ? { paidOk: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),

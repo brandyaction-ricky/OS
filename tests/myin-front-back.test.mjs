@@ -51,7 +51,7 @@ test("the card tells the AI what it has, the check runs on long-form v13 only, a
   assert.match(card, /시청자 말풍선 = 유튜브 댓글 칸/);
   assert.match(card, /return front \? withNextVideo\(done\) : done;/);
   const jobs = read("lib/server/youtube-ai-jobs.ts");
-  assert.match(jobs, /pulling: await pullingProject\(myin\.run\.sourceId\), front: await frontBack\(myin\.run\.sourceId\) \}\) \};/);
+  assert.match(jobs, /pulling: await pullingProject\(myin\.run\.sourceId\), front: await frontBack\(myin\.run\.sourceId\), kit \}\) \};/);
   assert.match(jobs, /: checkMyinStoryboardResult\(input\.result, myin\.words, catalogTypes, myin\.speech, pulling, await frontBack\(myin\.run\.sourceId\)\)\);/);
   const run = read("lib/server/myin-run.ts");
   assert.match(run, /if \(myinPhotoFolders\(value\.storyboard\)\.has\(THUMB_OPENING\) && !run\.ours\?\.\[THUMB_OPENING\]\)/);

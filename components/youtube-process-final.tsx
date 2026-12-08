@@ -16,6 +16,7 @@ import { VoiceFeedbackBox } from "./youtube-process-voice-feedback";
 import { FeedbackTodo } from "./youtube-process-feedback-todo";
 import { FixedCheck } from "./youtube-process-fixed-check";
 import { ReviewersBar } from "./youtube-process-reviewers";
+import { StyleFixPanel } from "./youtube-style-fix";
 
 /** 영상 편집기 (v2 ④ · v3 6-6): where a 최종 검토 video comment is on the way to a fixed video. */
 const EDIT_STATE = { reading: "AI가 읽는 중", fixing: "고치는 중", made: "고친 영상 나옴 · 완성 기다림", failed: "못 만들었어요", cannot: "못 함" } as const;
@@ -340,6 +341,14 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
               <ul>{align.changes.map(change => <li key={`${change.a[0]}-${change.b[0]}`}><button type="button" className="yp-lnk" onClick={() => {
                 video.current?.pause(); videoB.current?.pause(); hold.current = change.a[0]; seek(change.a[0]); if (videoB.current) videoB.current.currentTime = change.b[0];
               }}>A {fmt(change.a[0])} · B {fmt(change.b[0])}</button> <span>{change.bText ? `B 「${change.bText.slice(0, 60)}${change.bText.length > 60 ? "…" : ""}」` : ""}{change.aText ? `${change.bText ? " · " : ""}A에만 「${change.aText.slice(0, 40)}${change.aText.length > 40 ? "…" : ""}」` : ""}</span></li>)}</ul></details> : null}
+            {/* 고치기 (채널 스타일 보드 1단계): scene strip + 말로 고치기, saved as an ordinary note so the editing AI takes it. */}
+            {marks.length && project && (project.yp.stage === "review" || project.yp.stage === "upload") ? <StyleFixPanel projectId={project.id} marks={marks} duration={duration} time={time}
+              onSeek={seconds => { video.current?.pause(); seek(seconds); }}
+              onNote={async (note, t) => {
+                if (!page.client) return false;
+                try { const item = await page.client.addFeedback(project.id, { target: "video", ver, t, range: null, text: note, reaction: false, marks: [], files: [] }); setItems(list => [...list, item]); return true; }
+                catch (reason) { page.fail(reason); return false; }
+              }} /> : null}
           </> : <div className="yp-tview2" style={{ padding: 12, display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
             <div className="yp-yt-pick yp-yt-pick-row"><YtLookPicker /></div>
             {SLOTS.filter(slot => confirmed?.[slot]).map(slot => <button key={slot} type="button" className={`yp-abc${thumbTarget === slot || thumbTarget === "all" ? " yp-on" : ""}`} style={{ textAlign: "left" }} onClick={() => setThumbTarget(slot)}>
