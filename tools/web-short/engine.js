@@ -3,6 +3,9 @@
 // so a new design is a theme edit. The page is seeked frame by frame by render.py (window.__seek) and checks itself (window.__qaAll).
 (() => {
   const story = window.__STORY, T = window.__THEME, C = T.colors, M = T.motion, G = T.grid;
+  // the format (12-08, OS 포맷 선택): classic = the 「롱폼 재활용 숏폼 정본」 look below; the others draw their own frame, subtitles and
+  // safe zone from theme.looks (measured on 1M+ view references) with their own scene templates further down
+  const look = story.look || "classic", L = T.looks?.[look] ?? {};
   const stage = document.getElementById("stage");
   const $ = (s, r = document) => r.querySelector(s);
   const mk = (tag, cls, parent, html, style) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (style) Object.assign(e.style, style); parent.appendChild(e); return e; };
@@ -33,6 +36,7 @@
 
   // a scene's photo: the whole frame under the title, drifting slowly; blurred behind a card
   const backdrop = (img, a, b, blur = false) => {
+    if (!img) return mk("div", "", bg);   // explainer: the format's own flat ground instead of a photo
     const ph = mk("div", "photo", bg, null, { backgroundImage: photoUrl(img), opacity: 0, ...(blur ? { filter: `blur(${T.photo.blur}px) saturate(1.05)` } : {}) });
     const v = mk("div", "layer", bg, null, { opacity: 0, background: T.photo.veil });
     tl.to([ph, v], { opacity: 1, duration: 0.35 }, a).fromTo(ph, { scale: M.drift }, { scale: 1, duration: b - a + 0.4, ease: "none" }, a).to([ph, v], { opacity: 0, duration: 0.3 }, b);
@@ -50,8 +54,9 @@
   // ── title: words pop over the first photo, then it flies to the top and stays (no band) ──
   const title = mk("div", "abs", heroBox, null, { left: "60px", right: "60px", top: `${G.heroTop}px`, textAlign: "center", fontWeight: 900, color: "#fff", letterSpacing: "-0.02em", transformOrigin: "50% 0", textShadow: "0 4px 18px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.6)" });
   qa(title, "제목", "title");
+  if (look !== "classic") title.style.display = "none";
   const titleWords = [], accents = [];
-  (story.title?.lines ?? []).forEach(line => {
+  (look === "classic" ? story.title?.lines ?? [] : []).forEach(line => {
     const l = mk("div", "", title, null, { fontSize: `${T.type.title}px`, lineHeight: 1.22 });
     line.forEach(piece => (piece.accent ? [piece.text] : piece.text.split(" ").filter(Boolean)).forEach(w => {
       const s = mk("span", "w", l, null, { display: "inline-block", position: "relative", padding: piece.accent ? "0 12px" : 0 });
@@ -59,6 +64,48 @@
       mk("span", "", s, esc(w), { position: "relative" }); titleWords.push(s); s.after(" ");
     }));
   });
+
+  // ── the format's frame (theme.looks): what stays on screen the whole video ──
+  const POP = [0.62, 1.17, 1.47, 1.23, 1.0, 0.87, 0.88, 0.97, 1.02, 1.03, 1.0];   // F3 word pop, one value per 30 fps frame (measured)
+  const popFrames = (e, at) => POP.forEach((v, j) => tl.set(e, { scale: v }, at + j / 30));
+  const POSE = Object.fromEntries(Object.entries({   // stick figure joints from the feet: neck, hip, elbows, hands, knees, feet
+    stand:   [0, -250, 0, -130, -40, -180, -50, -120, 40, -180, 50, -120, -20, -65, -30, 0, 20, -65, 30, 0],
+    strainA: [30, -235, -10, -125, 70, -200, 115, -170, 80, -185, 120, -150, -10, -65, -45, 0, 25, -70, 40, 0],
+    strainB: [42, -225, -5, -120, 88, -188, 132, -158, 92, -172, 136, -138, -5, -60, -48, 0, 30, -65, 42, 0],
+    slump:   [14, -168, 0, -62, -22, -118, -12, -66, 44, -120, 56, -70, -42, -30, -64, 0, 42, -30, 62, 0],
+    cheer:   [0, -250, 0, -130, -60, -300, -84, -362, 60, -300, 84, -362, -20, -65, -30, 0, 20, -65, 30, 0],
+  }).map(([k, v]) => [k, Object.fromEntries(["n", "h", "el", "hl", "er", "hr", "kl", "fl", "kr", "fr"].flatMap((j, i) => [[j + "x", v[2 * i]], [j + "y", v[2 * i + 1]]]))]));
+  let band = null, quiz = null;
+  const titlePieces = (line, color) => line.map(p => p.accent ? `<span style="color:${color}">${esc(p.text)}</span>` : esc(p.text)).join(" ");
+  if (look === "letterbox") {
+    stage.style.background = L.bg;
+    band = mk("div", "abs", bg, null, { left: 0, top: `${L.band.top}px`, width: "1080px", height: `${L.band.bottom - L.band.top}px`, overflow: "hidden", background: "#000" });
+    const t = mk("div", "abs", box, (story.title?.lines ?? []).map((l, i) => `<div style="color:${i === (story.title.accentLine ?? L.accentLine) ? L.accent : "#fff"}">${titlePieces(l, L.accent)}</div>`).join(""),
+      { left: "90px", right: "90px", top: `${L.titleTop}px`, textAlign: "center", fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: `${L.titlePitch}px`, letterSpacing: "-0.015em", whiteSpace: "nowrap", zIndex: 50 });
+    qa(t, "제목");
+    const endAt = story.scenes.find(s => s.type === "endcard")?.from;
+    if (endAt) tl.set(t, { opacity: 0 }, endAt);
+  } else if (look === "kinetic") {
+    stage.style.background = "#000";
+    stage.insertBefore(mk("div", "layer", stage, null, { background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 45%, rgba(0,0,0,.6) 100%)", zIndex: 1 }), box);
+    box.style.zIndex = 2;
+    const hook = qa(mk("div", "abs", box, (story.title?.lines ?? []).map(l => `<div>${titlePieces(l, L.accent)}</div>`).join(""),
+      { left: "90px", right: "130px", top: `${L.hook.top}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: `${L.hook.size}px`, lineHeight: 1.16, letterSpacing: "-0.01em", textShadow: "0 0 18px rgba(212,170,83,.75), 0 3px 10px rgba(0,0,0,.7)", wordBreak: "keep-all" }), "제목");
+    tl.set(hook, { opacity: 0 }, story.scenes[0]?.to ?? 2.5);
+    const black = mk("div", "layer", box, null, { background: "#000", opacity: 0, zIndex: 90 });
+    tl.to(black, { opacity: 1, duration: 0.3, ease: "none" }, story.duration - 0.3);
+  } else if (look === "quiz") {
+    stage.style.background = "#0C0D18"; bg.style.background = L.bg;
+    for (let i = 0; i < 14; i++) {   // slow white bokeh, the same every render
+      const r = (i * 9301 + 49297) % 233280 / 233280, d = 40 + Math.round(r * 120), x = (i * 211) % 1080, y = (i * 389) % 1920;
+      const b = mk("div", "abs", bg, null, { left: `${x}px`, top: `${y}px`, width: `${d}px`, height: `${d}px`, borderRadius: "50%", background: "#fff", filter: "blur(18px)", opacity: 0.15 + r * 0.3 });
+      tl.to(b, { x: (i % 2 ? 1 : -1) * 12 * story.duration, y: -8 * story.duration, duration: story.duration, ease: "none" }, 0);
+    }
+  } else if (look === "explainer") {
+    bg.style.background = L.ground;
+  } else if (look === "listcard") {
+    stage.style.background = L.grounds.light.bg;
+  }
 
   const scenes = {
     opening(s) {
@@ -314,26 +361,219 @@
         .fromTo(bt, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.45, ease: M.pop }, at)
         .to(bt, { scale: 1.07, duration: 0.45, yoyo: true, repeat: Math.max(1, Math.floor((s.to - at - 0.5) / 0.45)), ease: "sine.inOut" }, at + 0.5);
     },
+
+    // ── F1 letterbox (Korean letterbox illustration): one image per sentence in the square band, Ken Burns, cut / dissolve / blur / black beat ──
+    panel(s) {
+      const n = story.scenes.filter(x => x.type === "panel").indexOf(s), zIn = (s.zoom ?? (n % 4 === 3 ? "out" : "in")) === "in", z = L.kenBurns ?? 1.06;
+      const ph = mk("div", "photo", band, null, { backgroundImage: photoUrl(s.photo), opacity: 0, transformOrigin: s.origin ?? "50% 40%" });
+      const a = s.from, b = s.to, enter = s.enter ?? "cut";
+      tl.fromTo(ph, { scale: zIn ? 1 : z }, { scale: zIn ? z : 1, duration: b - a + 0.4, ease: "none" }, a);
+      if (enter === "dissolve") tl.fromTo(ph, { opacity: 0 }, { opacity: 1, duration: L.dissolve ?? 0.3, ease: "none" }, a);
+      else if (enter === "black") tl.set(ph, { opacity: 1 }, a + (s.black ?? 1));
+      else tl.set(ph, { opacity: 1 }, a);
+      if (enter === "blur") tl.fromTo(ph, { filter: "blur(40px)" }, { filter: "blur(0px)", duration: L.blurReveal ?? 1.2, ease: "power2.out" }, a);
+      tl.set(ph, { opacity: 0 }, b + (L.dissolve ?? 0.3) + 0.05);   // stays under the next image while it dissolves in
+    },
+    // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
+    sheet(s) {
+      const gr = L.grounds[s.ground ?? "light"] ?? L.grounds.light, still = !!s.static;
+      const g = mk("div", "layer", bg, null, { background: gr.bg, opacity: 0 });
+      tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
+      if (s.photo) {
+        const ph = mk("div", "abs", g, null, { left: 0, top: 0, width: "1080px", height: "700px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center 35%" });
+        mk("div", "abs", g, null, { left: 0, top: "300px", width: "1080px", height: "400px", background: `linear-gradient(180deg, rgba(0,0,0,0), ${gr.bg})` });
+        tl.fromTo(ph, { scale: 1 }, { scale: 1.04, duration: s.to - s.from, ease: "none" }, s.from);
+      }
+      const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
+      const head = s.title ?? (story.title?.lines ?? []).map(l => l.map(p => p.text).join(" ")).join(" ");
+      const pill = qa(mk("div", "abs", wrap, esc(head), { left: "71px", width: "934px", top: "228px", background: L.pill, borderRadius: "30px", color: "#fff", fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: 1.18, padding: "14px 30px 18px", textAlign: "center", wordBreak: "keep-all" }), head);
+      if (!still) tl.fromTo(pill, { y: -420, filter: "blur(6px)" }, { keyframes: [{ y: 127, filter: "blur(0px)", duration: 0.14 * L.drop }, { y: -97, duration: 0.33 * L.drop }, { y: 12, duration: 0.28 * L.drop }, { y: 0, duration: 0.25 * L.drop }], ease: "power1.inOut" }, s.from);
+      // the list fills y listTop–listBottom (measured): the biggest size up to itemSize, then the gaps grow up to 1.2 em
+      const n = s.items.length, room = L.listBottom - L.listTop, fs = Math.round(Math.max(L.itemMin, Math.min(L.itemSize, room / (n * 2.0)))), gapEm = Math.min(1.2, Math.max(0.5, (room / n - fs * 1.24) / fs));
+      const list = mk("div", "abs", wrap, null, { left: `${L.left}px`, width: `${1024 - L.left}px`, top: `${L.listTop}px`, color: gr.ink, fontSize: `${fs}px`, lineHeight: 1.24 });
+      s.items.forEach((it, i) => {
+        const mark = s.marker === "dash" ? "–" : `${i + 1}.`;
+        const html = it.accent && it.text.includes(it.accent) ? esc(it.text).replace(esc(it.accent), `<span style="color:${gr.accent};font-weight:800">${esc(it.accent)}</span>`) : esc(it.text);
+        const row = mk("div", "", list, `<span style="position:absolute;left:0;font-weight:800">${mark}</span>${html}`, { position: "relative", paddingLeft: `${1.3 * fs}px`, marginBottom: `${gapEm * fs}px`, fontWeight: 500, wordBreak: "keep-all" });
+        qa(row, it.text);
+        if (!still) tl.fromTo(row, { x: -1100, opacity: 1, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, it.at ?? s.from + 0.6 + i * 0.6);
+      });
+    },
+    // ── F3 explainer: two panels run the same action; one quits, the other keeps going; a two-line moral at the end ──
+    versus(s) {
+      const D = L.dark, F = L.figure, half = 958;
+      const g = mk("div", "layer", bg, `<div class="abs" style="left:0;top:0;width:1080px;height:${half}px;background:${D.top}"></div>
+        <div class="abs" style="left:0;top:${half + 4}px;width:1080px;height:${1920 - half - 4}px;background:${D.bottom}"></div>
+        <div class="abs" style="left:0;top:${half}px;width:1080px;height:4px;background:${D.divider}"></div>`, { opacity: 0 });
+      tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
+      const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
+      const panel = (d, y0, quits) => {
+        const lb = qa(mk("div", "abs", wrap, esc(d.label), { left: "60px", right: "60px", top: `${y0 + 140}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: "74px", letterSpacing: "0.04em", textShadow: "0 3px 0 rgba(0,0,0,.6)" }), d.label);
+        const floor = y0 + 855, svg = mk("div", "layer", wrap, `<svg viewBox="0 0 1080 1920" width="1080" height="1920" style="position:absolute;inset:0">
+          <line x1="140" y1="${floor}" x2="940" y2="${floor}" stroke="rgba(255,255,255,.25)" stroke-width="6" stroke-linecap="round"/>
+          <rect x="720" y="${floor - 430}" width="120" height="430" rx="14" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="6"/>
+          <rect class="fill" x="726" y="${floor - 424}" width="108" height="418" rx="10" fill="${D.divider}"/>
+          <g class="fig" transform="translate(420 ${floor - 6})"><path class="limbs" fill="none" stroke="#F4F4F4" stroke-width="${F.limb}" stroke-linecap="round" stroke-linejoin="round"/><circle class="head" r="${F.head}" fill="#F4F4F4"/></g></svg>`);
+        const fill = svg.querySelector(".fill"), limbs = svg.querySelector(".limbs"), head = svg.querySelector(".head");
+        const P = { ...POSE.stand }, draw = () => {
+          const p = k => `${P[k + "x"]} ${P[k + "y"]}`;
+          limbs.setAttribute("d", `M${p("n")} L${p("h")} M${p("n")} L${p("el")} L${p("hl")} M${p("n")} L${p("er")} L${p("hr")} M${p("h")} L${p("kl")} L${p("fl")} M${p("h")} L${p("kr")} L${p("fr")}`);
+          const dx = P.nx - P.hx, dy = P.ny - P.hy, l = Math.hypot(dx, dy) || 1;
+          head.setAttribute("cx", P.nx + dx / l * 50); head.setAttribute("cy", P.ny + dy / l * 50);
+        }; draw();
+        const pose = (name, at, dur = 0.2) => tl.to(P, { ...POSE[name], duration: dur, ease: "power1.inOut", onUpdate: draw }, at);
+        const stop = quits ? (d.quitAt ?? s.from + (s.to - s.from) * 0.4) : s.to - 2.4;
+        for (let t = s.from + 0.2, k = 0; t < stop - 0.2; t += 0.4, k++) pose(k % 2 ? "strainB" : "strainA", t);
+        pose(quits ? "slump" : "cheer", stop, 0.3);
+        tl.fromTo(fill, { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: quits ? 0.35 : 1, duration: stop - s.from, ease: quits ? "power1.out" : "power1.in" }, s.from);
+        if (!quits) tl.to(fill, { fill: "#FFF7B0", duration: 0.2, yoyo: true, repeat: 3 }, stop);
+        return lb;
+      };
+      panel(s.top, 0, true); panel(s.bottom, half + 4, false);
+      if (s.bubble) {
+        const hold = Math.max(1.2, 0.4 + 0.06 * s.bubble.text.length), at = s.bubble.at ?? s.from + 1.6;
+        const bb = qa(mk("div", "abs", wrap, esc(s.bubble.text), { left: "460px", top: "330px", maxWidth: "520px", background: "#fff", color: "#111", border: "4px solid #111", borderRadius: "28px", padding: "22px 30px", fontWeight: 800, fontSize: "52px", lineHeight: 1.15, wordBreak: "keep-all", opacity: 0 }), s.bubble.text);
+        tl.fromTo(bb, { opacity: 1, scale: 0, transformOrigin: "0% 100%" }, { keyframes: [{ scale: 1.08, duration: 0.14 }, { scale: 1, duration: 0.06 }] }, at).set(bb, { opacity: 0 }, at + hold);
+      }
+      if (s.moral?.length) {
+        const mb = mk("div", "abs", wrap, s.moral.map((l, i) => `<div class="m${i}" style="color:${i ? L.moral.line2 : "#fff"};${i ? `text-shadow:0 0 18px ${L.moral.line2}99` : ""};opacity:0">${esc(l)}</div>`).join(""),
+          { left: "80px", width: "920px", top: `${half - 150}px`, height: "300px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(0,0,0,.92)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
+        mb.dataset.box = "교훈 상자";
+        tl.set(mb, { opacity: 1 }, s.to - 2.05);
+        s.moral.forEach((l, i) => { const e = qa(mb.querySelector(`.m${i}`), l); tl.set(e, { opacity: 1 }, s.to - (i ? 1.35 : 2.0)); popFrames(e, s.to - (i ? 1.35 : 2.0)); });
+      }
+    },
+    // F3: a number counts up (0 → value in 1.6 s) under a keyword label
+    counter(s) {
+      backdrop(s.photo, s.from - 0.1, s.to, true);
+      const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
+      if (s.label) { const lb = qa(mk("div", "abs", wrap, esc(s.label), { left: "60px", right: "60px", top: "560px", textAlign: "center", color: "#F5DC50", fontWeight: 900, fontSize: "96px", WebkitTextStroke: "12px #3A2A10", paintOrder: "stroke fill", textShadow: "0 6px 8px rgba(0,0,0,.4)" }), s.label);
+        tl.fromTo(lb, { scale: 0.8 }, { keyframes: [{ scale: 1.06, duration: 0.12 }, { scale: 1, duration: 0.08 }] }, s.from + 0.1); }
+      const num = qa(mk("div", "abs", wrap, "", { left: "40px", right: "40px", top: "740px", textAlign: "center", color: "#fff", fontWeight: 900, fontSize: "210px", letterSpacing: "-0.03em",
+        textShadow: [1, 2, 3, 4, 5, 6].map(i => `${i * 2}px ${i * 2}px 0 #2A2F6E`).join(",") }), `${s.prefix ?? ""}${s.value}${s.suffix ?? ""}`);
+      const v = { n: 0 }, at = s.at ?? s.from + 0.3, show = () => { num.textContent = `${s.prefix ?? ""}${Math.round(v.n).toLocaleString("ko-KR")}${s.suffix ?? ""}`; }; show();
+      tl.fromTo(v, { n: 0 }, { n: s.value, duration: 1.6, ease: "power3.out", onUpdate: show }, at).to(num, { scale: 1.06, duration: 0.12, yoyo: true, repeat: 1 }, at + 1.6);
+    },
+    // ── F4 cinematic kinetic: graded full-bleed photo, slow push, hard cut (flash / zoom punch / blur open at most twice) ──
+    shot(s) {
+      const ph = mk("div", "photo", bg, null, { backgroundImage: photoUrl(s.photo), opacity: 0, filter: L.grades[s.grade ?? story.grade ?? "mono"] ?? L.grades.mono });
+      tl.set(ph, { opacity: 1 }, s.from).fromTo(ph, { scale: 1 }, { scale: L.push, duration: s.to - s.from, ease: "none" }, s.from).set(ph, { opacity: 0 }, s.to);
+      const f = L.grades[s.grade ?? story.grade ?? "mono"] ?? L.grades.mono;
+      if (s.cut === "flash") tl.fromTo(ph, { filter: `${f} brightness(1.6)` }, { filter: `${f} brightness(1)`, duration: 0.2, ease: "power2.out" }, s.from);
+      if (s.cut === "zoom") tl.fromTo(ph, { scale: 1.08 }, { scale: 1, duration: 0.2, ease: "power2.out" }, s.from);
+      if (s.cut === "blur") tl.fromTo(ph, { filter: `${f} blur(16px) brightness(1.4)` }, { filter: `${f} blur(0px) brightness(1)`, duration: 0.4, ease: "power2.out" }, s.from);
+    },
+    // ── F5 personality test: question + numbered option grid on frame 0, a timer bar, the commit circles; results reveal 1 → N ──
+    question(s) {
+      const n = s.options.length, cell = n === 2 ? [440, 440, 40] : [420, 420, 30], [cw, ch, gap] = cell;
+      const cols = 2, rows = Math.ceil(n / 2), bw = cols * cw + gap, bh = rows * ch + (rows - 1) * gap, bx = (1080 - bw) / 2, by = n === 2 ? 700 : 690;
+      const grid = mk("div", "abs", vis, null, { left: `${bx}px`, top: `${by}px`, width: `${bw}px`, height: `${bh}px`, opacity: 0 });
+      tl.set(grid, { opacity: 1 }, s.from);
+      const cards = s.options.map((o, i) => {
+        const r = Math.floor(i / 2), last = n % 2 && i === n - 1, x = last ? (bw - cw) / 2 : (i % 2) * (cw + gap);
+        const c = mk("div", "abs", grid, null, { left: `${x}px`, top: `${r * (ch + gap)}px`, width: `${cw}px`, height: `${ch}px`, background: "#fff", border: "3px solid #222", borderRadius: "8px" });
+        c.dataset.box = "보기 카드";
+        if (o.photo) mk("div", "abs", c, null, { inset: "24px 24px 70px", backgroundImage: photoUrl(o.photo), backgroundSize: "cover", backgroundPosition: "center", borderRadius: "4px" });
+        const lb = o.photo
+          ? mk("div", "abs", c, esc(o.label), { left: "50%", bottom: "16px", transform: "translateX(-50%)", height: "56px", lineHeight: "56px", padding: "0 20px", background: L.label, color: "#fff", fontWeight: 800, fontSize: "40px", borderRadius: "8px", whiteSpace: "nowrap" })
+          : mk("div", "abs", c, esc(o.label), { left: "36px", right: "36px", top: "50%", transform: "translateY(-50%)", textAlign: "center", color: "#111", fontWeight: 900, fontSize: "60px", lineHeight: 1.2, wordBreak: "keep-all" });
+        qa(lb, o.label);
+        // a picture card gets its name tag one by one as it is said; a card that is only its name shows it from the first frame
+        if (o.photo) tl.fromTo(lb, { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.1, ease: "power2.out" }, (s.labelsAt ?? s.from + 0.4) + i * 0.45);
+        mk("div", "abs", c, `${i + 1}`, { left: "-8px", top: "-8px", width: "84px", height: "84px", borderRadius: "50%", background: L.badge, color: "#fff", fontWeight: 800, fontSize: "56px", lineHeight: "84px", textAlign: "center" });
+        return c;
+      });
+      const sec = s.timer ?? L.timer_sec, at = s.timerAt ?? s.to - sec - 1;
+      const bar = mk("div", "abs", vis, null, { left: "228px", top: "600px", width: "624px", height: "20px", background: L.timer, borderRadius: "2px", opacity: 0 });
+      tl.set(bar, { opacity: 1 }, at).fromTo(bar, { scaleX: 1, transformOrigin: "100% 50%" }, { scaleX: 0, duration: sec, ease: "none" }, at).set(bar, { opacity: 0 }, at + sec);
+      const cAt = s.commitAt ?? at + sec;
+      cards.forEach(c => {
+        const ring = mk("div", "abs", c, `<svg width="124" height="124" viewBox="0 0 124 124"><circle cx="62" cy="62" r="56" fill="none" stroke="${L.commit}" stroke-width="5" stroke-linecap="round" stroke-dasharray="352" stroke-dashoffset="352" transform="rotate(-80 62 62)"/></svg>`, { left: "-28px", top: "-28px", width: "124px", height: "124px" });
+        tl.to(ring.querySelector("circle"), { attr: { "stroke-dashoffset": 0 }, duration: 0.15, ease: "none" }, cAt).set(ring, { opacity: 0 }, s.to);
+      });
+      quiz = { grid, cards, by, bh, shrunk: false };
+    },
+    result(s) {
+      if (!quiz) throw new Error("result needs a question scene before it");
+      if (!quiz.shrunk) {
+        const sc = Math.min(1, 522 / quiz.bh);
+        tl.to(quiz.grid, { scale: sc, y: 640 - quiz.by, transformOrigin: "50% 0%", duration: 0.4, ease: "power3.out" }, s.from - 0.2); quiz.shrunk = true;
+      }
+      tl.to(quiz.cards, { opacity: 0.35, boxShadow: "0 0 0 0 rgba(0,0,0,0)", duration: 0.25, ease: "power2.out" }, s.from)
+        .to(quiz.cards[s.pick], { opacity: 1, boxShadow: `0 0 0 8px ${L.ring}`, duration: 0.25, ease: "power2.out" }, s.from);
+      const c = mk("div", "card", vis, `<div class="abs" style="left:34px;top:34px;width:84px;height:84px;border-radius:50%;background:${L.badge};color:#fff;font-weight:800;font-size:56px;line-height:84px;text-align:center">${s.pick + 1}</div>
+        <div style="position:absolute;left:146px;right:40px;top:32px;bottom:32px;display:flex;flex-direction:column;justify-content:center;gap:18px">
+        <div class="hd" style="font-weight:900;font-size:72px;line-height:1.16;color:#111;word-break:keep-all">${esc(s.head)}</div>
+        <div class="ds" style="font-weight:600;font-size:48px;line-height:1.3;color:#3A3A44;word-break:keep-all">${esc(s.desc ?? "")}</div></div>`,
+        { left: "90px", top: "1180px", width: "900px", height: "380px", opacity: 0 });
+      c.dataset.box = "결과 카드"; qa(c.querySelector(".hd"), s.head); if (s.desc) qa(c.querySelector(".ds"), s.desc);
+      tl.fromTo(c, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" }, s.from).set(c, { opacity: 0 }, s.to);
+    },
+    comment(s) {
+      if (quiz) tl.to(quiz.grid, { opacity: 0, duration: 0.2 }, s.from);
+      const t = qa(mk("div", "abs", vis, esc(s.text), { left: "80px", right: "80px", top: "820px", textAlign: "center", color: "#fff", fontWeight: 900, fontSize: "88px", lineHeight: 1.2, wordBreak: "keep-all", opacity: 0 }), s.text);
+      const ar = mk("div", "abs", vis, `<svg viewBox="0 0 350 170" width="350" height="170"><path d="M10 85 H250 M190 20 L270 85 L190 150" stroke="#2BE02B" stroke-width="34" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`, { left: "560px", top: "1330px", opacity: 0 });
+      tl.set([t, ar], { opacity: 1 }, s.from).fromTo(ar, { x: -40 }, { x: 0, duration: 0.4, yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), ease: "sine.inOut" }, s.from).set([t, ar], { opacity: 0 }, s.to);
+    },
   };
+  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment"]);
   for (const s of story.scenes) {
     if (!scenes[s.type]) throw new Error(`unknown scene type ${s.type}`);
+    if (look === "classic" && LOOK_ONLY.has(s.type)) throw new Error(`scene ${s.type} belongs to a format (story.look)`);
     scenes[s.type](s);
   }
 
-  // subtitles: one line each, shown from one frame before the first word (theme subtitle.lead; 대본 맞춤 gives the word's own start) until the next line
-  const subEls = [];
-  (story.subtitles ?? []).forEach(([a, b, text], i, all) => {
-    const e = qa(mk("div", "sub", subs, null, { fontSize: `${T.type.subtitle}px`, fontWeight: T.subtitle.weight, background: T.subtitle.bg, borderRadius: `${T.subtitle.radius}px`, padding: T.subtitle.pad }), text, "sub");
+  // subtitles: one line each, shown from one frame before the first word (theme subtitle.lead; 대본 맞춤 gives the word's own start) until the next line.
+  // The formats draw them their own way: letterbox = stroked white in the image band (instant swap, accent word yellow), explainer = one
+  // big word at a time with the measured pop, kinetic = the phrase builds word by word in the middle, quiz = the question header,
+  // listcard = none (the list items are the words). A line's 4th value is its accent word.
+  const subEls = [], mode = { letterbox: "stroke", explainer: "word", kinetic: "build", quiz: "header", listcard: "none" }[look] ?? "box";
+  const accentHtml = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
+  if (mode === "stroke") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
+  if (mode === "header") Object.assign(subs.style, { left: `${L.header.left}px`, width: `${L.header.width}px`, bottom: "auto", top: "200px", height: "380px", alignItems: "center" });
+  if (mode === "build") Object.assign(subs.style, { left: `${L.phrase.left}px`, width: `${L.phrase.width}px`, bottom: "auto", top: `${L.phrase.top}px`, justifyContent: "flex-start" });
+  if (mode === "word") Object.assign(subs.style, { left: "60px", width: "960px", bottom: `${1920 - L.word.cy - L.word.size * 0.6}px` });
+  (mode === "none" ? [] : story.subtitles ?? []).forEach(([a, b, text, accent], i, all) => {
+    const next = all[i + 1], on = Math.max(0, a - T.subtitle.lead), off = next && next[0] - b < (mode === "box" ? 0.12 : 0.4) ? next[0] - (mode === "box" ? 0.05 : T.subtitle.lead) : b + 0.1;
+    if (mode === "word") {   // one word (or a short pair) at a time, timed by its letters
+      const words = text.split(" ").filter(Boolean), chunks = [];
+      for (const w of words) { const l = chunks[chunks.length - 1]; if (l && (l + w).length <= 4) chunks[chunks.length - 1] = `${l} ${w}`; else chunks.push(w); }
+      const total = chunks.reduce((n, c) => n + c.length, 0); let t = on;
+      chunks.forEach((c, j) => {
+        const e = qa(mk("div", "sub", subs, accentHtml(c, accent, L.word.colors[i % 3]), { fontSize: `${Math.min(L.word.size, Math.floor(900 / c.length))}px`, fontWeight: 900, color: accent && c.includes(accent) && c.trim() === accent ? L.word.colors[i % 3] : "#fff", WebkitTextStroke: `${L.word.stroke}px #000`, paintOrder: "stroke fill", textShadow: "0 6px 0 rgba(0,0,0,.35)", lineHeight: 1.1 }), c, "sub");
+        subEls.push(e);
+        const end = j === chunks.length - 1 ? off : t + (off - on) * c.length / total;
+        tl.set(e, { opacity: 1 }, t + 0.03); popFrames(e, t + 0.03); tl.set(e, { opacity: 0 }, end); t = end;
+      });
+      return;
+    }
+    const style = {
+      box: { fontSize: `${T.type.subtitle}px`, fontWeight: T.subtitle.weight, background: T.subtitle.bg, borderRadius: `${T.subtitle.radius}px`, padding: T.subtitle.pad },
+      stroke: { fontSize: `${L.caption?.size}px`, fontWeight: L.caption?.weight, lineHeight: `${L.caption?.pitch}px`, whiteSpace: "normal", wordBreak: "keep-all", maxWidth: `${L.caption?.width}px`, WebkitTextStroke: `${L.caption?.stroke}px #000`, paintOrder: "stroke fill", filter: "drop-shadow(0 3px 4px rgba(0,0,0,.6))" },
+      header: { bottom: "auto", width: "100%", textWrap: "balance", fontSize: `${L.header?.size}px`, fontWeight: 900, lineHeight: 1.25, whiteSpace: "normal", wordBreak: "keep-all", WebkitTextStroke: "10px rgba(16,16,26,.92)", paintOrder: "stroke fill", textShadow: "0 4px 0 rgba(0,0,0,.55)" },
+      build: { bottom: "auto", width: "100%", textAlign: "left", fontSize: `${L.phrase?.size}px`, fontWeight: 900, lineHeight: `${L.phrase?.pitch}px`, whiteSpace: "normal", wordBreak: "keep-all", textShadow: "0 2px 8px rgba(0,0,0,.6)" },
+    }[mode];
+    const e = qa(mk("div", "sub", subs, null, style), text, "sub");
     subEls.push(e);
-    e.textContent = text;
-    tl.fromTo(e, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" }, Math.max(0, a - T.subtitle.lead));
-    const next = all[i + 1];
-    tl.set(e, { opacity: 0 }, next && next[0] - b < 0.12 ? next[0] - 0.05 : b + 0.1);
+    const color = mode === "header" ? L.keyword : L.accent;
+    if (mode === "build") {   // each word hard-on at its share of the line's time
+      const ws = text.split(" ").filter(Boolean), total = ws.reduce((n, w) => n + w.length, 0); let t = on;
+      const hot = new Set((accent ?? "").split(" ").filter(Boolean));   // an accent of two words colours both
+      e.innerHTML = ws.map(w => `<span style="opacity:0${[...hot].some(h => w.includes(h)) ? `;color:${color}` : ""}">${esc(w)}</span>`).join(" ");
+      [...e.children].forEach((sp, j) => { tl.set(sp, { opacity: 1 }, t); t += (b - on) * ws[j].length / total; });
+      tl.set(e, { opacity: 1 }, on).set(e, { opacity: 0 }, off);
+    } else if (mode === "box") {
+      e.textContent = text;
+      tl.fromTo(e, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" }, on).set(e, { opacity: 0 }, off);
+    } else {
+      e.innerHTML = accentHtml(text, accent, color);
+      tl.set(e, { opacity: 1 }, on).set(e, { opacity: 0 }, off);   // the references swap instantly
+    }
   });
   tl.to({}, { duration: 0.01 }, story.duration);
 
   // QA: text glyphs stay out of the Shorts UI, never overlap the subtitle, subtitles stay one line and readable
-  const S = T.safe, W = F.w, H = F.h;
+  const S = { ...T.safe, ...(L.safe ?? {}) }, W = F.w, H = F.h;
   const opacityOf = el => { let o = 1; for (let n = el; n && n !== document.body; n = n.parentElement || n.parentNode) { if (n.nodeType !== 1) break; const cs = getComputedStyle(n); if (cs.display === "none" || cs.visibility === "hidden") return 0; o *= parseFloat(cs.opacity); } return o; };
   const glyphs = el => { if (el instanceof SVGElement || el.dataset.qa === "sub") return el.getBoundingClientRect(); const rg = document.createRange(); rg.selectNodeContents(el); const rs = [...rg.getClientRects()].filter(r => r.width > 1); if (!rs.length) return el.getBoundingClientRect(); const l = Math.min(...rs.map(r => r.left)), t = Math.min(...rs.map(r => r.top)), r = Math.max(...rs.map(r => r.right)), b = Math.max(...rs.map(r => r.bottom)); return { left: l, top: t, right: r, bottom: b, width: r - l, height: b - t }; };
   window.__qa = t => {
@@ -352,7 +592,7 @@
       }
       const box = i.el.closest?.("[data-box]");
       if (box && i.kind === "text") { const b = box.getBoundingClientRect(); if (i.r.left < b.left - 2 || i.r.right > b.right + 2 || i.r.top < b.top - 2 || i.r.bottom > b.bottom + 2) out.push([t, i.label, `${box.dataset.box} 밖으로 나감`]); }
-      if (i.kind === "sub") { if (i.r.height > (T.type.subtitle * 1.32 + 40) * k) out.push([t, i.label, "자막이 두 줄"]); if (i.label.replace(/\s/g, "").length > 14) out.push([t, i.label, "자막 14자 넘음"]); }
+      if (i.kind === "sub") { if (mode === "box" && i.r.height > (T.type.subtitle * 1.32 + 40) * k) out.push([t, i.label, "자막이 두 줄"]); if (i.label.replace(/\s/g, "").length > 14) out.push([t, i.label, "자막 14자 넘음"]); }
     }
     const subsOn = items.filter(i => i.kind === "sub"), texts = items.filter(i => i.kind === "text");
     for (const s of subsOn) for (const x of texts) { const a = s.box, b = x.box; const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t); if (w > 4 && h > 4) out.push([t, `${x.label} ↔ 자막`, `겹침 ${Math.round(w)}×${Math.round(h)}`]); }
@@ -367,7 +607,7 @@
   const fitSubs = () => {
     const room = 2 * (T.safe.right - T.frame.w / 2) - 4;
     for (const e of subEls) {
-      if (e.offsetWidth <= room) continue;
+      if (mode !== "box" || e.offsetWidth <= room) continue;
       const cs = getComputedStyle(e), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
       e.style.fontSize = `${Math.floor(T.type.subtitle * (room - pad) / (e.offsetWidth - pad))}px`;
     }

@@ -4,13 +4,17 @@
 // script, timed by aligning the script with the transcript. Layout problems the letter limits miss are caught again by the page's own check.
 import { matchingBlocks, myinCueFinder, myinNorm } from "./myin-storyboard.ts";
 import { shortLineWidth } from "./myin-short-storyboard.ts";
+import { isWebShortFormat, WEB_SHORT_FORMATS, type WebShortFormat } from "./web-short-formats.ts";
+export { isWebShortFormat, WEB_SHORT_FORMAT_KEYS, WEB_SHORT_FORMATS, type WebShortFormat } from "./web-short-formats.ts";
 
 type Words = [number, number, string][];
-type F = { opt?: boolean } & ({ k: "text"; max: number } | { k: "cue" } | { k: "photo" } | { k: "enum"; of: readonly (string | number | boolean)[] }
+type F = { opt?: boolean } & ({ k: "text"; max: number } | { k: "cue" } | { k: "photo" } | { k: "num"; min: number; max: number } | { k: "enum"; of: readonly (string | number | boolean)[] }
   | { k: "obj"; f: Record<string, F> } | { k: "list"; min: number; max: number; item: F });
 const text = (max: number, opt = false): F => ({ k: "text", max, opt });
 const cue = (opt = false): F => ({ k: "cue", opt });
 const photo: F = { k: "photo" };
+const photoOpt: F = { k: "photo", opt: true };
+const num = (min: number, max: number): F => ({ k: "num", min, max });
 const obj = (f: Record<string, F>, opt = false): F => ({ k: "obj", f, opt });
 const list = (min: number, max: number, item: F, opt = false): F => ({ k: "list", min, max, item, opt });
 const oneOf = (of: readonly (string | number | boolean)[]): F => ({ k: "enum", of, opt: true });
@@ -37,6 +41,22 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   push: { name: "빠르게 다가가기", use: "[장면] 강조 줄. 사진으로 확 다가가며 속도선이 지나가요(cue_push).", f: { photo, cue_push: cue(true) } },
   vignette: { name: "천천히 어두워짐", use: "[장면] 무거운 줄. 사진에 천천히 다가가며 가장자리가 어두워져요(cue_dark).", f: { photo, cue_dark: cue(true) } },
   split: { name: "위아래 두 사진", use: "앞에서 나온 두 장면을 다시 묶는 줄(정리). 위 사진, 아래 사진이 차례로 들어와요.", f: { top: obj({ photo, cue: cue() }), bottom: obj({ photo, cue: cue() }) } },
+  // ── 포맷 장면 (2026-12-08, 대표 「포맷별로 선택 · 포맷 그대로」): 조회수 100만+ 레퍼런스 50편 실측(개발/임시/숏폼레퍼런스/spec)의 화면 문법 ──
+  panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) · black(검은 화면 1초 뒤, 결론 직전 한 번만). zoom: in(기본) · out.",
+    f: { photo, enter: oneOf(["cut", "dissolve", "blur", "black"]), zoom: oneOf(["in", "out"]) } },
+  sheet: { name: "목록 한 장", use: "리스트 카드 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요.",
+    f: { title: text(12), items: list(2, 8, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt } },
+  versus: { name: "두 사람 비교", use: "그림 설명 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈.",
+    f: { top: obj({ label: text(7), cue_quit: cue() }), bottom: obj({ label: text(7) }), bubble: obj({ text: text(10), cue: cue() }, true), moral: list(2, 2, text(8), true) } },
+  counter: { name: "숫자 올라감", use: "그림 설명 포맷. 큰 숫자가 cue에서 0부터 value까지 1.6초 동안 올라가요. 위에 label(무엇의 숫자인지), 앞뒤에 prefix · suffix(원 · % · 일).",
+    f: { value: num(1, 99999999), label: text(10, true), prefix: text(3, true), suffix: text(3, true), cue: cue(), photo: photoOpt } },
+  shot: { name: "시네마틱 컷", use: "시네마틱 글자 포맷. 어둡게 보정한 사진 한 장이 화면을 채우고 천천히 다가가요. 컷 하나에 자막 한 줄. grade: mono(흑백, 기본) · cold · film. cut: hard(기본) · flash · zoom · blur — hard가 아닌 컷은 영상 전체에서 두 번까지(결론 컷에 하나).",
+    f: { photo, grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "flash", "zoom", "blur"]) } },
+  question: { name: "질문과 보기", use: "성향 테스트 포맷의 첫 장면(하나만). 보기 2~4개가 번호 카드로 첫 화면부터 떠 있고, 보기 이름이 cue_labels부터 차례로 붙어요. cue_timer의 말이 끝나면 목소리가 멈추고 타이머 막대가 timer초(기본 5) 동안 줄어든 뒤 「고른 번호를 기억하세요」 동그라미가 그려져요. 자막은 위쪽 질문 자리에 크게 떠요.",
+    f: { options: list(2, 4, obj({ label: text(8), photo: photoOpt })), cue_labels: cue(true), cue_timer: cue(), timer: oneOf([3, 5]) } },
+  result: { name: "결과 한 개", use: "성향 테스트 포맷. 보기 순서대로(1번부터) 결과를 하나씩 — pick(0부터)번 카드가 노랗게 밝아지고, 아래 결과 카드에 head(그 번호의 유형)와 desc(한 줄 풀이)가 떠요. 결과 하나에 3.5~4.5초.",
+    f: { pick: oneOf([0, 1, 2, 3]), head: text(10), desc: text(16, true) } },
+  comment: { name: "댓글 유도", use: "성향 테스트 포맷의 마지막 장면(선택). 가운데 큰 글자와 댓글 버튼 쪽을 가리키는 화살표.", f: { text: text(12) } },
   endcard: { name: "마지막 행동 카드", use: "광고 숏폼의 마지막 장면(꼭 하나). 상품 이름(name), 한 줄 설명(line), 할 행동 버튼(button)이 사진 위 카드로 뜨고 버튼이 계속 살짝 뛰어요.",
     f: { photo, name: text(10), line: text(16, true), button: text(10), cue_button: cue(true) } },
 };
@@ -53,19 +73,24 @@ function limits(f: Record<string, F>, path = ""): string[] {
     const at = path ? `${path}.${key}` : key, opt = spec.opt ? "(선택)" : "";
     if (spec.k === "text") return [`${at} ≤ ${spec.max}자${opt}`];
     if (spec.k === "cue" || spec.k === "photo") return [`${at}${opt}`];
+    if (spec.k === "num") return [`${at}: 숫자${opt}`];
     if (spec.k === "enum") return [`${at}: ${spec.of.join("|")}${opt}`];
     if (spec.k === "obj") return [...(opt ? [`${at}${opt}`] : []), ...limits(spec.f, at)];
     return [`${at} ${spec.min}~${spec.max}개${opt}`, ...(spec.item.k === "obj" ? limits(spec.item.f, at) : spec.item.k === "text" ? [`${at} 한 줄 ≤ ${spec.item.max}자`] : [])];
   });
 }
-export const webShortSceneList = () => Object.entries(WEB_SHORT_SCENES).map(([type, s]) => `- ${type} (${s.name}): ${limits(s.f).join(" · ")} — ${s.use}`).join("\n");
+/** The scene list the staff AI picks from: every template, or only the chosen format's (and the endcard). */
+export const webShortSceneList = (format?: WebShortFormat) => Object.entries(WEB_SHORT_SCENES)
+  .filter(([type]) => !format || (WEB_SHORT_FORMATS[format].scenes as readonly string[]).includes(type) || type === "endcard")
+  .map(([type, s]) => `- ${type} (${s.name}): ${limits(s.f).join(" · ")} — ${s.use}`).join("\n");
 
-function slotIssues(f: Record<string, F>, value: Record<string, unknown>, where: string, path = ""): string[] {
+function slotIssues(f: Record<string, F>, value: Record<string, unknown>, where: string, path = "", photoOptional = false): string[] {
   const out: string[] = [];
   for (const key of Object.keys(value)) if (!(key in f) && !(path === "" && (key === "type" || key === "at"))) out.push(`${where} ${path}${key}: 이 장면에는 없는 칸이에요.`);
   for (const [key, spec] of Object.entries(f)) {
     const v = value[key], at = `${path}${key}`;
-    if (v === undefined || v === null) { if (!spec.opt) out.push(`${where} ${at} 칸이 없어요.`); continue; }
+    if (v === undefined || v === null) { if (!spec.opt && !(photoOptional && spec.k === "photo")) out.push(`${where} ${at} 칸이 없어요.`); continue; }
+    if (spec.k === "num") { if (typeof v !== "number" || !Number.isFinite(v) || v < spec.min || v > spec.max) out.push(`${where} ${at}는 ${spec.min}~${spec.max} 숫자예요.`); continue; }
     if (spec.k === "text" && !(typeof v === "string" && v.trim())) out.push(`${where} ${at}는 글자예요.`);
     else if (spec.k === "text" && letters(v as string) > spec.max) out.push(`${where} ${at} 「${v}」은 ${spec.max}자 이하로 줄여요(띄어쓰기 빼고).`);
     else if ((spec.k === "cue" || spec.k === "photo") && !(typeof v === "string" && v.trim())) out.push(`${where} ${at}는 ${spec.k === "cue" ? "받아쓰기 문구" : "사진 파일 이름"}예요.`);
@@ -96,8 +121,9 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * The 웹 숏폼 storyboard as the renderer takes it (seconds, subtitles timed), or the problems for the staff AI. ad: the last scene is the
  * endcard (and only an ad has one). script: the spoken script the subtitles must cover, in order, letter for letter.
  */
-export function checkWebShort(value: unknown, input: { words: Words; script: string; headCopy: string; durationSeconds: number; ad: boolean }) {
+export function checkWebShort(value: unknown, input: { words: Words; script: string; headCopy: string; durationSeconds: number; ad: boolean; format?: WebShortFormat }) {
   const issues: string[] = [], notes: string[] = [], fuzzy: string[] = [];
+  const format: WebShortFormat = input.format && isWebShortFormat(input.format) ? input.format : "classic", allowed = WEB_SHORT_FORMATS[format].scenes as readonly string[];
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
   // title: the confirmed head copy in one or two lines, an optional accent inside one line
   const title = raw.title && typeof raw.title === "object" ? raw.title as { lines?: unknown; accent?: unknown } : {};
@@ -107,6 +133,8 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   else if (myinNorm(lines.join("")) !== myinNorm(input.headCopy)) issues.push(`title.lines는 확정한 헤드 카피 「${input.headCopy}」 그대로예요(줄 나눔만 자유, 지금 「${lines.join(" / ")}」).`);
   for (const line of lines) if (shortLineWidth(line, TITLE_SIZE) > TITLE_MAX_PX) issues.push(`title 줄 「${line}」이 화면보다 넓어요 — 줄을 다시 나눠요(한 줄 11자 안팎).`);
   if (accent && !lines.some((l) => l.includes(accent))) issues.push(`title.accent 「${accent}」는 한 줄 안에 그대로 있는 말이에요.`);
+  if (format === "letterbox" && lines.length !== 2) issues.push("레터박스 포맷의 제목은 꼭 두 줄이에요(윗줄 주제, 아랫줄 궁금증 — 아랫줄이 노란색).");
+  if (format === "letterbox") for (const line of lines) if (line.length > 13) issues.push(`레터박스 제목 줄 「${line}」은 띄어쓰기 포함 13자 이하예요.`);
 
   const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).filter((sc): sc is Record<string, unknown> => Boolean(sc) && typeof sc === "object");
   const sent = Array.isArray(raw.scenes) ? raw.scenes : [];
@@ -115,15 +143,27 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   scenes.forEach((sc, n) => {
     const where = `[장면 ${n + 1}]`, spec = WEB_SHORT_SCENES[String(sc.type)];
     if (!spec) { issues.push(`${where} "${String(sc.type)}"는 없는 장면 종류예요. 목록에 있는 것만 써요.`); return; }
+    if (!allowed.includes(String(sc.type)) && sc.type !== "endcard") { issues.push(`${where} "${String(sc.type)}"는 ${WEB_SHORT_FORMATS[format].name} 포맷의 장면이 아니에요. 쓸 수 있는 장면: ${allowed.join(", ")}.`); return; }
     if (typeof sc.at !== "string" || !sc.at.trim()) issues.push(`${where} at(시작 문구)이 없어요.`);
     if (sc.type === "opening" && n > 0) issues.push(`${where} opening은 첫 장면에만 써요. 큰 글자는 첫 화면 제목뿐이에요.`);
     if (sc.type === "endcard" && (!input.ad || n !== scenes.length - 1)) issues.push(`${where} endcard는 광고 숏폼의 마지막 장면에만 써요.`);
-    issues.push(...slotIssues(spec.f, sc, where));
+    issues.push(...slotIssues(spec.f, sc, where, "", format === "explainer"));
   });
-  if (scenes.length && scenes[0].type !== "opening") issues.push("첫 장면은 opening이에요.");
+  if (format === "classic" && scenes.length && scenes[0].type !== "opening") issues.push("첫 장면은 opening이에요.");
+  if (format === "quiz") {   // one question first, then one result per option in option order, a comment at most last
+    const q = scenes[0], n = Array.isArray(q?.options) ? q.options.length : 0, rs = scenes.filter((sc) => sc.type === "result");
+    if (q?.type !== "question" || scenes.filter((sc) => sc.type === "question").length !== 1) issues.push("성향 테스트는 첫 장면 question 하나로 시작해요.");
+    else if (rs.length !== n || rs.some((r, i) => r.pick !== i)) issues.push(`result는 보기 순서대로 하나씩이에요(pick 0부터 ${n - 1}까지, 지금 ${rs.map((r) => r.pick).join(", ") || "없음"}).`);
+    const c = scenes.findIndex((sc) => sc.type === "comment");
+    if (c >= 0 && c < scenes.length - (input.ad ? 2 : 1)) issues.push("comment는 마지막 장면(광고면 endcard 바로 앞)이에요.");
+  }
+  if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("시네마틱 글자 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
+  if (format === "kinetic" && input.durationSeconds > 20) notes.push(`시네마틱 글자 포맷 레퍼런스는 8~15초예요(지금 ${round(input.durationSeconds)}초).`);
   if (input.ad && scenes.length && scenes.at(-1)!.type !== "endcard") issues.push("광고 숏폼의 마지막 장면은 endcard(마지막 행동 카드)예요.");
 
-  const subs = Array.isArray(raw.subtitles) && raw.subtitles.every((s) => typeof s === "string" && s.trim()) ? (raw.subtitles as string[]).map((s) => s.trim()) : [];
+  // a subtitle may mark its accent word with *별표* (the formats colour it); the marks are not part of the line
+  const marked = Array.isArray(raw.subtitles) && raw.subtitles.every((s) => typeof s === "string" && s.trim()) ? (raw.subtitles as string[]).map((s) => s.trim()) : [];
+  const subs = marked.map((s) => s.replace(/\*/g, "").replace(/\s+/g, " ").trim()), subAccents = marked.map((s) => s.match(/\*([^*]+)\*/)?.[1].trim() ?? "");
   if (!subs.length) issues.push("subtitles는 대본을 의미 단위로 끊은 한 줄 자막 목록이에요.");
   for (const s of subs) if (letters(s) > WEB_SUB_MAX) issues.push(`자막 「${s}」은 ${WEB_SUB_MAX}자 이하로 끊어요(띄어쓰기 빼고).`);
   const script = myinNorm(input.script), joined = myinNorm(subs.join(""));
@@ -157,6 +197,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
           if (s && (s.from < from - 0.3 || s.from > to)) issues.push(`${where} 「${v}」는 이 장면 밖에서 나오는 말이에요. 이 장면 시작 문구와 다음 장면 시작 문구 사이의 말로 써요.`);
           else if (s && n < scenes.length - 1 && s.from > to - 0.3) issues.push(`${where} 「${v}」는 장면이 넘어가는 순간의 말이라 보이지 않아요. 이 장면 안의 더 앞 말로 써요.`);
           if (k === "cue") { r.at = round(s?.from ?? from); r.atEnd = round(s?.to ?? from); } else r[camelAt(k)] = round(s?.from ?? from);
+          if (k === "cue_timer") r.timerAtEnd = round(s?.to ?? from);   // the timer starts when this phrase has been said
           r[k] = v;
         } else r[k] = timed(v);
       }
@@ -175,21 +216,39 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   const subStarts = subs.map((s) => { const at = input.words[idx.at(toWords(char))][0]; char += myinNorm(s).length; return at; });
   const timedSubs = subs.map((s, i) => {
     const a = i === 0 ? 0 : Math.max(subStarts[i], subStarts[i - 1] + 0.2), b = i + 1 < subs.length ? Math.max(a + 0.2, subStarts[i + 1] - 0.02) : input.durationSeconds;
-    return [round(a), round(b), s] as [number, number, string];
+    return (subAccents[i] ? [round(a), round(b), s, subAccents[i]] : [round(a), round(b), s]) as [number, number, string, string?];
   });
   const quick = timedSubs.filter(([a, b]) => b - a < 0.5).map(([, , s]) => s);
   if (quick.length) notes.push(`0.5초 안에 지나가는 자막 ${quick.length}줄: ${quick.slice(0, 6).join(" · ")} — 읽기 어려우면 앞뒤 줄과 합쳐요.`);
 
   const titleLines = lines.map((line) => { const k = accent ? line.indexOf(accent) : -1; return k < 0 ? [{ text: line }]
     : [{ text: line.slice(0, k).trim() }, { text: accent, accent: true }, { text: line.slice(k + accent.length).trim() }].filter((p) => p.text); });
-  const story = { renderer: "web", duration: round(input.durationSeconds), title: { lines: titleLines }, scenes: out, subtitles: timedSubs, cta: [] as never[] };
+  const story = { renderer: "web", ...(format === "classic" ? {} : { look: format }), duration: round(input.durationSeconds), title: { lines: titleLines }, scenes: out, subtitles: timedSubs, cta: [] as never[] };
+  // the personality test's timer: the voice stops after the cue_timer phrase for timer seconds (render.py puts the silence in), so
+  // everything after it moves later by that much
+  const q = format === "quiz" ? out[0] as Record<string, unknown> : null;
+  if (q && typeof q.timerAt === "number") {
+    // the pause goes 0.25 s after the phrase, or right before the next word when the reader goes on sooner (never inside a word)
+    const end = (q as { timerAtEnd?: number }).timerAtEnd ?? q.timerAt as number, next = input.words.find(([a]) => a >= end - 0.001)?.[0];
+    const sec = Number(q.timer ?? 5), at = round(Math.min(end + 0.25, next ?? Infinity));
+    const later = (o: unknown): unknown => {
+      if (Array.isArray(o)) return o.map(later);
+      if (!o || typeof o !== "object") return o;
+      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && (k === "from" || k === "to" || k === "at" || k.endsWith("At") || k === "atEnd") ? (v >= at ? round(v + sec) : v) : later(v)]));
+    };
+    story.scenes = out.map((sc, n) => { const r = later(sc) as typeof sc; if (n === 0) Object.assign(r, { timerAt: round(at), timer: sec }); return r; });
+    story.subtitles = timedSubs.map(([a, b, ...rest]) => [a >= at ? round(a + sec) : a, b >= at - 0.05 ? round(b + sec) : b, ...rest] as [number, number, string, string?]);
+    story.duration = round(input.durationSeconds + sec);
+    Object.assign(story, { silences: [[round(at), sec]] });
+  }
   return { issues, story, notes, fuzzy };
 }
 
 // ── 장면 글자 고치기 (대표 2026-11-19 「자동 흐름에서도 장면을 직접 고칠 수 있게」): the text slots of a saved scene, edited in place. ──
 const SLOT_NAMES: Record<string, string> = { name: "이름", desc: "설명", label: "이름표", text: "글자", title: "제목", line: "한 줄 설명", button: "버튼",
   stamp: "도장", lines: "꼬리표", items: "항목", steps: "단계", messages: "메시지", stimulus: "자극", bubble: "말풍선", progress: "막대",
-  persona: "인물 카드", tape: "꼬리표", a: "왼쪽", b: "오른쪽" };
+  persona: "인물 카드", tape: "꼬리표", a: "왼쪽", b: "오른쪽", head: "유형", moral: "교훈", options: "보기", top: "위 사람", bottom: "아래 사람",
+  prefix: "앞 글자", suffix: "뒤 글자", accent: "강조" };
 const REACT_SIDES: Record<string, string> = { a: "알아챈 사람", b: "다른 사람들" };
 /** Every text slot of a scene as the editor shows it: "items.0.text" → 「항목 1 · 글자」, with its letter limit and value now. */
 export function webShortTextSlots(scene: Record<string, unknown>) {
@@ -235,7 +294,8 @@ export const webShortSpoken = (paragraphs: string[]) => paragraphs.join(" ").rep
 
 /** Photo file names a web storyboard uses (for the assets check and the render PC's download). */
 export const webShortPhotos = (story: { scenes: Record<string, unknown>[] }) => [...new Set(story.scenes.flatMap((sc) =>
-  [sc.photo, (sc.top as { photo?: unknown } | undefined)?.photo, (sc.bottom as { photo?: unknown } | undefined)?.photo].filter((p): p is string => typeof p === "string")))];
+  [sc.photo, (sc.top as { photo?: unknown } | undefined)?.photo, (sc.bottom as { photo?: unknown } | undefined)?.photo,
+    ...(Array.isArray(sc.options) ? sc.options.map((o: { photo?: unknown }) => o?.photo) : [])].filter((p): p is string => typeof p === "string")))];
 
 /**
  * The storyboard as an AI may hand it (first GPT runs 11-21: 「장면 0개」 with a good title): scenes or subtitles beside the storyboard instead

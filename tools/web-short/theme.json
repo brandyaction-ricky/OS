@@ -1,19 +1,272 @@
 {
   "_설명": "숏폼 웹 렌더러 디자인 값(「롱폼 재활용 숏폼 정본」 §3~§8). 색·글꼴·크기·여백·자막·움직임은 여기만 고치면 모든 장면 틀에 함께 적용된다. 장면의 순서와 움직임 구조는 engine.js의 틀이 정한다.",
-  "frame": { "w": 1080, "h": 1920, "fps": 30 },
-  "formats": { "9:16": { "w": 1080, "h": 1920 }, "1:1": { "w": 1080, "h": 1080 }, "4:5": { "w": 1080, "h": 1350 } },
-  "_formats": "피드용 1:1 · 4:5는 세로 화면의 글자 · 카드 · 자막 자리(band, 위아래 px)를 그 화면에 맞춰 줄이고 가운데 놓아요. 사진은 화면 전체를 채워요. 쇼츠 아이콘 자리 검사는 9:16만 해요.",
-  "band": { "top": 110, "bottom": 1270 },
-  "colors": {
-    "brand": "#212CB0", "brand2": "#3340E6", "ink": "#15172A", "gray": "#7B80A8", "soft": "#EEF0FB", "line": "#E3E6F8",
-    "paper": "#FFFFFF", "tape": "#F4F1E6", "accentText": "#D2D8F5", "stamp": "#FF5A5F", "muted": "#C9CCE0", "mutedInk": "#9AA0E8"
+  "frame": {
+    "w": 1080,
+    "h": 1920,
+    "fps": 30
   },
-  "fonts": { "family": "P", "files": { "500": "Pretendard-Medium.otf", "600": "Pretendard-SemiBold.otf", "700": "Pretendard-Bold.otf", "900": "Pretendard-Black.otf" } },
-  "type": { "title": 96, "titleTopScale": 0.86, "subtitle": 52, "chip": 50, "tape": 74, "cardHead": 50, "cardBody": 54, "label": 50, "big": 96 },
-  "grid": { "left": 72, "right": 1008, "top": 420, "bottom": 1068, "titleTop": 152, "heroTop": 640 },
-  "card": { "radius": 36, "shadow": "0 30px 70px rgba(25,30,100,.22), 0 4px 12px rgba(25,30,100,.10)" },
-  "photo": { "saturate": 1.08, "contrast": 1.04, "blur": 8, "veil": "rgba(10,12,30,.36)", "topShade": "linear-gradient(180deg, rgba(6,8,22,.72) 0%, rgba(6,8,22,.38) 60%, rgba(6,8,22,0) 100%)" },
-  "subtitle": { "bottom": 684, "width": 700, "weight": 600, "bg": "rgba(13,14,30,.88)", "radius": 18, "pad": "12px 26px 14px", "lead": 0.033 },
-  "safe": { "top": 130, "bottom": 1248, "right": 888, "rightFrom": 900 },
-  "motion": { "enter": "back.out(1.8)", "pop": "back.out(2.2)", "move": "power3.inOut", "out": "power3.in", "ease": "power3.out", "stagger": 0.08, "whip": 0.38, "drift": 1.12 }
+  "formats": {
+    "9:16": {
+      "w": 1080,
+      "h": 1920
+    },
+    "1:1": {
+      "w": 1080,
+      "h": 1080
+    },
+    "4:5": {
+      "w": 1080,
+      "h": 1350
+    }
+  },
+  "_formats": "피드용 1:1 · 4:5는 세로 화면의 글자 · 카드 · 자막 자리(band, 위아래 px)를 그 화면에 맞춰 줄이고 가운데 놓아요. 사진은 화면 전체를 채워요. 쇼츠 아이콘 자리 검사는 9:16만 해요.",
+  "band": {
+    "top": 110,
+    "bottom": 1270
+  },
+  "colors": {
+    "brand": "#212CB0",
+    "brand2": "#3340E6",
+    "ink": "#15172A",
+    "gray": "#7B80A8",
+    "soft": "#EEF0FB",
+    "line": "#E3E6F8",
+    "paper": "#FFFFFF",
+    "tape": "#F4F1E6",
+    "accentText": "#D2D8F5",
+    "stamp": "#FF5A5F",
+    "muted": "#C9CCE0",
+    "mutedInk": "#9AA0E8"
+  },
+  "fonts": {
+    "family": "P",
+    "files": {
+      "500": "Pretendard-Medium.otf",
+      "600": "Pretendard-SemiBold.otf",
+      "700": "Pretendard-Bold.otf",
+      "900": "Pretendard-Black.otf"
+    }
+  },
+  "type": {
+    "title": 96,
+    "titleTopScale": 0.86,
+    "subtitle": 52,
+    "chip": 50,
+    "tape": 74,
+    "cardHead": 50,
+    "cardBody": 54,
+    "label": 50,
+    "big": 96
+  },
+  "grid": {
+    "left": 72,
+    "right": 1008,
+    "top": 420,
+    "bottom": 1068,
+    "titleTop": 152,
+    "heroTop": 640
+  },
+  "card": {
+    "radius": 36,
+    "shadow": "0 30px 70px rgba(25,30,100,.22), 0 4px 12px rgba(25,30,100,.10)"
+  },
+  "photo": {
+    "saturate": 1.08,
+    "contrast": 1.04,
+    "blur": 8,
+    "veil": "rgba(10,12,30,.36)",
+    "topShade": "linear-gradient(180deg, rgba(6,8,22,.72) 0%, rgba(6,8,22,.38) 60%, rgba(6,8,22,0) 100%)"
+  },
+  "subtitle": {
+    "bottom": 684,
+    "width": 700,
+    "weight": 600,
+    "bg": "rgba(13,14,30,.88)",
+    "radius": 18,
+    "pad": "12px 26px 14px",
+    "lead": 0.033
+  },
+  "safe": {
+    "top": 130,
+    "bottom": 1248,
+    "right": 888,
+    "rightFrom": 900
+  },
+  "motion": {
+    "enter": "back.out(1.8)",
+    "pop": "back.out(2.2)",
+    "move": "power3.inOut",
+    "out": "power3.in",
+    "ease": "power3.out",
+    "stagger": 0.08,
+    "whip": 0.38,
+    "drift": 1.12
+  },
+  "_looks": "포맷별 화면 문법(2026-12-08, 조회수 100만+ 레퍼런스 50편 실측 → 개발/임시/숏폼레퍼런스/spec). story.look이 고른 포맷의 값이 여기서 오고, 틀은 engine.js의 그 포맷 장면들이 그린다. safe는 그 포맷의 레퍼런스가 실제로 쓰는 자리(쇼츠 버튼 자리만 비움). music: 엔진 패키지 assets/bgm의 곡과 목소리 대비 음량(dB).",
+  "looks": {
+    "letterbox": {
+      "bg": "#000000",
+      "accent": "#FCD000",
+      "band": {
+        "top": 430,
+        "bottom": 1510
+      },
+      "titleTop": 196,
+      "titleSize": 96,
+      "titlePitch": 112,
+      "accentLine": 1,
+      "caption": {
+        "size": 70,
+        "weight": 900,
+        "stroke": 12,
+        "bottom": 1410,
+        "width": 860,
+        "pitch": 84
+      },
+      "kenBurns": 1.06,
+      "dissolve": 0.3,
+      "blurReveal": 1.2,
+      "safe": {
+        "top": 130,
+        "bottom": 1430,
+        "right": 960,
+        "rightFrom": 1430
+      },
+      "music": {
+        "file": "music_20_B_mid_research_moonlight_magic.mp3",
+        "gain": -19
+      }
+    },
+    "listcard": {
+      "grounds": {
+        "light": {
+          "bg": "#FDFDFD",
+          "ink": "#111111",
+          "accent": "#7E0C06"
+        },
+        "dark": {
+          "bg": "#001036",
+          "ink": "#FFFFFF",
+          "accent": "#E03A30"
+        },
+        "paper": {
+          "bg": "#F0EDE6",
+          "ink": "#1A1714",
+          "accent": "#7E0C06"
+        }
+      },
+      "pill": "#212CB0",
+      "titleSize": 78,
+      "itemSize": 70,
+      "itemMin": 40,
+      "listTop": 450,
+      "listBottom": 1600,
+      "left": 75,
+      "drop": 0.47,
+      "slide": 0.27,
+      "safe": {
+        "top": 160,
+        "bottom": 1620,
+        "right": 1024,
+        "rightFrom": 1620
+      },
+      "music": {
+        "file": "music_14_B_mid_recall_june_time.mp3",
+        "gain": -18
+      }
+    },
+    "explainer": {
+      "ground": "radial-gradient(circle at 50% 38%, #22405E 0%, #0B1622 78%)",
+      "dark": {
+        "top": "radial-gradient(circle at 50% 60%,#2C1518,#120C10)",
+        "bottom": "radial-gradient(circle at 50% 60%,#142B37,#081C2C)",
+        "divider": "#DAC154"
+      },
+      "word": {
+        "size": 118,
+        "stroke": 30,
+        "cy": 1320,
+        "colors": [
+          "#00F0FF",
+          "#42FA14",
+          "#FFF01A"
+        ]
+      },
+      "moral": {
+        "size": 96,
+        "line2": "#F8E840"
+      },
+      "figure": {
+        "limb": 26,
+        "head": 38,
+        "ink": "#111111"
+      },
+      "safe": {
+        "top": 130,
+        "bottom": 1600,
+        "right": 900,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_10_A_bright_case_this_close.mp3",
+        "gain": -10
+      }
+    },
+    "kinetic": {
+      "grades": {
+        "mono": "grayscale(1) contrast(1.15) brightness(0.78)",
+        "cold": "saturate(0.55) contrast(1.1) brightness(0.8)",
+        "film": "saturate(0.9) contrast(1.12) brightness(0.85)"
+      },
+      "accent": "#F8F302",
+      "push": 1.04,
+      "phrase": {
+        "size": 70,
+        "pitch": 96,
+        "top": 883,
+        "left": 150,
+        "width": 780
+      },
+      "hook": {
+        "size": 88,
+        "top": 420
+      },
+      "safe": {
+        "top": 200,
+        "bottom": 1540,
+        "right": 950,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_39_D_dark_problem_fire_in_the_sky.mp3",
+        "gain": -8
+      }
+    },
+    "quiz": {
+      "bg": "radial-gradient(circle at 50% 35%,#24263F 0%,#0C0D18 75%)",
+      "keyword": "#F9DE1E",
+      "timer": "#FBCB49",
+      "badge": "#111111",
+      "label": "#F0B828",
+      "commit": "#E53935",
+      "ring": "#F9DE1E",
+      "header": {
+        "size": 96,
+        "cy": 390,
+        "left": 90,
+        "width": 900
+      },
+      "timer_sec": 5,
+      "safe": {
+        "top": 150,
+        "bottom": 1600,
+        "right": 960,
+        "rightFrom": 1300
+      },
+      "music": {
+        "file": "music_26_A_mid_tip_mission.mp3",
+        "gain": -26
+      }
+    }
+  }
 }

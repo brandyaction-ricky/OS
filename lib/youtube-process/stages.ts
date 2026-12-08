@@ -210,8 +210,10 @@ export interface YpShortScript {
   research?: { origin?: "canon"; trace?: CanonTrace[]; by: string; model: string; at: string; jobId: string; market?: { query: string; count: number }; picked: { title: string; url: string; views: number }[]; formulas: YpShortFormula[]; topics: YpShortTopicPick[]; notes: string };
   /** The AI's script when the PD had already written: shown beside the fields, applied only on [이 초안으로 바꾸기]. */
   aiDraft?: Pick<YpShortScript, "text" | "hooks" | "insight" | "formula" | "headCopy">;
+  /** 숏폼 포맷 (대표 2026-12-08): the web short's format, picked before 대본 확정 (absent = classic, the 「롱폼 재활용 숏폼 정본」 look). */
+  shortFormat?: "classic" | "letterbox" | "listcard" | "explainer" | "kinetic" | "quiz";
   /** Copied when the 대본 확정 is made: what 제작 starts from (headCopy since 2026-10-28; older ones read the step's headCopy). */
-  confirmed?: { at: string; text: string; headCopy?: string };
+  confirmed?: { at: string; text: string; headCopy?: string; shortFormat?: YpShortScript["shortFormat"] };
 }
 /** 원고 검수 정본 관문 2~6 as GPT judged them (owner 2026-10-29: the 별도 판정 of 공정 정본 §12-3 by another company's model). Its own
  * record beside the 구성안, so a judgement landing while the PD types never bumps the 구성안 version. */

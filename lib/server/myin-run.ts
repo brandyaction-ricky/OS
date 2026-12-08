@@ -12,6 +12,7 @@ import { brollSubtitles } from "@/lib/broll-storyboard";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
+import { WEB_SHORT_FORMAT_KEYS, type WebShortFormat } from "@/lib/web-short-formats";
 import type { OsRecord } from "@/lib/record-types";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import type { RequestActor } from "./auth";
@@ -100,6 +101,8 @@ const runSchema = z.object({
   // 웹 숏폼 (2026-11-19): a 숏폼 drawn by the web short renderer (tools/web-short) from a scene-template storyboard, not the vertical engine.
   // B-roll 에세이형 (대표 2026-11-29): a longform drawn by tools/broll from the owner's own clips, only on the PC that keeps them (`broll` claims).
   renderer: z.enum(["web", "broll"]).optional(),
+  // 숏폼 포맷 (대표 2026-12-08 「OS에서 포맷별로 선택 · 포맷 그대로」): the web short's format picked on the 대본 step (absent = classic).
+  shortFormat: z.enum(WEB_SHORT_FORMAT_KEYS).optional(),
   // 피드용 1:1 · 4:5 (대표 2026-11-19): asked for once, every later final of this web short comes in the two feed sizes too.
   feedSizes: z.literal(true).optional(),
   // 롱폼에서 나온 숏폼 (「롱폼 재활용 숏폼 정본」 §1): no new voice — the render PC cuts the longform run's voice at these voice times
@@ -268,7 +271,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; voiceStyle?: "bright"; headCopy?: string; screenScript?: string;
+  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; shortFormat?: WebShortFormat; voiceStyle?: "bright"; headCopy?: string; screenScript?: string;
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
@@ -276,7 +279,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, voiceStyle, headCopy, screenScript, recycle };
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
 }
 
 async function save(service: Service, record: OsRecord, status: string, stage: string, run: MyinRun) {
@@ -725,10 +728,10 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   // 롱폼에서 나온 숏폼: its voice is the longform's, on the render PC that made it — that PC takes the run from the start.
   const recycled = input.recycle ? await recycleFrom(input.recycle) : null;
   const onPc = myinVoiceOnRenderPc() || Boolean(recycled);
-  const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : [])]);
+  const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : [])]);
   const id = voiceRunId(runKey);
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
-    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
+    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
@@ -2196,6 +2199,7 @@ export async function startMyinFinal(actor: RequestActor, runId: string, sizes =
   // 피드용 1:1 · 4:5: a finished web short is made again with its two feed sizes (a new version; the earlier one stays)
   const feed = sizes && run.renderer === "web" && record.stage === "final_ready" && Boolean(run.final && !run.final.sizes);
   if (sizes && run.renderer !== "web") throw new ApiError(409, "MYIN_SIZES_WEB_ONLY", "1:1 · 4:5는 새 편집 스타일 숏폼만 만들 수 있어요.");
+  if (sizes && run.shortFormat) throw new ApiError(409, "MYIN_SIZES_CLASSIC_ONLY", "1:1 · 4:5는 기본 포맷 숏폼만 만들 수 있어요(다른 포맷은 세로 화면 그대로가 그 포맷이에요).");
   // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③): Logan's engine at 10 fps, sent at 960×540 — a longform only (a 숏폼 and the web and
   // B-roll renderers have their own speed). After one, 고화질로 만들기 makes the same pictures and sound at 1080p 30fps (a new version).
   if (quick && (run.layout || run.renderer)) throw new ApiError(409, "MYIN_QUICK_LONGFORM_ONLY", "빠른 미리보기는 롱폼 애니메이션 영상만 만들 수 있어요.");

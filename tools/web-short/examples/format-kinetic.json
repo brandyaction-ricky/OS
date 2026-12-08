@@ -1,0 +1,75 @@
+{
+ "renderer": "web",
+ "look": "kinetic",
+ "duration": 10.07,
+ "title": {
+  "lines": [
+   [
+    {
+     "text": "늦었다고",
+     "accent": true
+    }
+   ],
+   [
+    {
+     "text": "느껴질 때"
+    }
+   ]
+  ]
+ },
+ "scenes": [
+  {
+   "type": "shot",
+   "from": 0,
+   "to": 2.35,
+   "photo": "treadmill_silhouette.jpg"
+  },
+  {
+   "type": "shot",
+   "from": 2.35,
+   "to": 4.55,
+   "photo": "tired.jpg",
+   "cut": "flash"
+  },
+  {
+   "type": "shot",
+   "from": 4.55,
+   "to": 7.4,
+   "photo": "office_room.jpg"
+  },
+  {
+   "type": "shot",
+   "from": 7.4,
+   "to": 10.07,
+   "photo": "clipboard_night.jpg",
+   "cut": "zoom"
+  }
+ ],
+ "subtitles": [
+  [
+   0.15,
+   2.05,
+   "남들보다 늦어도 괜찮다",
+   "괜찮다"
+  ],
+  [
+   2.4,
+   4.25,
+   "비교는 남의 기준이다",
+   "남의 기준"
+  ],
+  [
+   4.6,
+   7.1,
+   "내 강점은 내 속도로 자란다",
+   "내 속도"
+  ],
+  [
+   7.45,
+   9.12,
+   "멈추지만 않으면 된다",
+   "멈추지만"
+  ]
+ ],
+ "cta": []
+}

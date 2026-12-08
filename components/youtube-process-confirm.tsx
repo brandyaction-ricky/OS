@@ -209,7 +209,7 @@ function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGat
 /** A 숏폼's 대본 확정 (2026-10-28): the 통찰, the formula it used and the script as confirmed, with its length. */
 function ShortScriptDetail({ script }: { script: YpShortScript }) {
   const text = script.confirmed?.text ?? script.text;
-  const check = checkShortScript(text);
+  const check = checkShortScript(text, { format: script.confirmed?.shortFormat ?? script.shortFormat });
   return <div style={{ marginBottom: 12 }}>
     <dl className="yp-kv" style={{ gridTemplateColumns: "64px minmax(0,1fr)" }}>
       <dt>통찰</dt><dd>{script.insight || "—"}</dd>

@@ -14,6 +14,7 @@ import { GateBanner, gateAction, gateSub, hhmm, LockedStep, Subject, useGate, us
 import { AdBrief } from "./youtube-process-short";
 import { JobLine, SendDialog, useStaffJob, type SendTab } from "./youtube-process-ai";
 import { draftTag, isGptModel } from "@/lib/youtube-process/gpt-draft";
+import { WEB_SHORT_FORMATS, type WebShortFormat } from "@/lib/web-short-formats";
 
 const blankRef: YpShortRef = { url: "", title: "", script: "" };
 
@@ -69,8 +70,8 @@ function useShortForm(page: YpPage, onProject?: (project: YpProject) => void) {
     const run = queue.current.then(async () => {
       if (!page.client || !project || version.current === null || !next) return false;
       try {
-        const { query, refs: own, text, hooks, insight, formula, headCopy } = next;
-        const result = await page.client.saveStage(project.id, "shortScript", version.current, { query, refs: own, text, hooks, insight, formula, headCopy });
+        const { query, refs: own, text, hooks, insight, formula, headCopy, shortFormat } = next;
+        const result = await page.client.saveStage(project.id, "shortScript", version.current, { query, refs: own, text, hooks, insight, formula, headCopy, ...(shortFormat ? { shortFormat } : {}) });
         version.current = result.stage.version;
         page.setBundle(current => current ? { ...current, project: result.project, stages: { ...current.stages, shortScript: result.stage } } : current);
         onProject?.(result.project);
@@ -178,7 +179,7 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
   };
 
   const done = shortRefs.done;
-  const check = form ? checkShortScript(form.text, { refs: refTexts(form, done) }) : null;
+  const check = form ? checkShortScript(form.text, { refs: refTexts(form, done), format: form.shortFormat }) : null;
   const [evidence,setEvidence]=useState<string>();
   const adIssues=form && project?.yp.topic.purpose==="ad" ? adCopyIssues(form.headCopy+"\n"+form.text,evidence??project.yp.adSetup?.evidence??"") : [];
   const missing = !form ? "" : dirty ? "저장한 뒤에 확정해요" : adIssues[0] || shortScriptMissing(form, done);
@@ -216,6 +217,13 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
       {ad && started && <section className="ad-script-preview" aria-label="광고 대본 미리보기"><span className="ad-auto-label">확인하고 확정하면 제작으로 넘어가요</span><h2>{head}</h2><p className="ad-script-insight">{form.insight}</p><p>{form.text}</p></section>}
       <div className={ad ? "ad-script-layout" : "yp-wrap2"}><div>
         <AdOptional enabled={ad} title={started ? "대본 · 첫 화면 문구 수정" : "직접 대본 입력"} open={manual || Boolean(started && (check?.problems.length || adIssues.length))}>
+        {ad ? null : <YpSection n={0} title="포맷" gq="어떤 화면으로 만들까요? 고른 포맷 그대로 장면이 짜이고 그려져요.">
+          <div className="yp-chips" role="radiogroup" aria-label="숏폼 포맷">{(Object.entries(WEB_SHORT_FORMATS) as [WebShortFormat, (typeof WEB_SHORT_FORMATS)[WebShortFormat]][]).map(([key, f]) => {
+            const on = (form.shortFormat ?? "classic") === key;
+            return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-chip${on ? " yp-on" : ""}`} disabled={!can || Boolean(form.confirmed)} title={f.desc}
+              onClick={() => edit({ shortFormat: key }, true)}><b>{f.name}</b> {f.desc}</button>;
+          })}</div>
+        </YpSection>}
         <YpSection n={1} title="첫 화면" gq="넘기지 않게 할 첫 3초는?" need>
           <div className="yp-field"><div className="yp-fld-h"><b>헤드 카피</b><span className="yp-gq">화면 맨 위 큰 글자</span><span className="yp-sp" />
             <span className={head.trim().length > SHORT_SCRIPT.head ? "yp-errline" : "yp-muted"} style={{ fontSize: 12, margin: 0 }}>{head.trim().length}/{SHORT_SCRIPT.head}</span></div>

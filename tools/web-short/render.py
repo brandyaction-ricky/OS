@@ -6,6 +6,8 @@ usage: python render.py story.json voice.wav out.mp4 --fonts DIR --photos DIR [-
   video is drawn without it.
   --format: the frame (theme "formats"); 1:1 · 4:5 are feed sizes that fit the vertical design's text band into the frame.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { cells, scenes } in DIR.
+  --music-dir: the engine package's assets/bgm; a format (story.look) plays its theme.looks[look].music track under the voice, ducked.
+  story.silences [[at, seconds]] (output time): silence put into the voice there — the personality test's timer runs over it.
   Prints the check; writes out.qa.json { errors, issues, lines }. Exit 1 when the page fails, 2 when the check finds problems."""
 import argparse, io, json, os, subprocess, sys, time
 from pathlib import Path
@@ -16,7 +18,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
 ap.add_argument("--fonts", required=True); ap.add_argument("--photos", required=True); ap.add_argument("--theme", default=str(HERE / "theme.json"))
 ap.add_argument("--qa-only", action="store_true"); ap.add_argument("--sheets"); ap.add_argument("--format", default="9:16")
-ap.add_argument("--preview", action="store_true")
+ap.add_argument("--preview", action="store_true"); ap.add_argument("--music-dir")
 a = ap.parse_args()
 Path(a.out).parent.mkdir(parents=True, exist_ok=True)
 
@@ -28,6 +30,38 @@ FMT = theme["formats"][a.format]
 FPS, DUR, W, H = theme["frame"]["fps"], float(story["duration"]), FMT["w"], FMT["h"]
 if a.preview: FPS = FPS / 2
 FF = os.environ.get("FFMPEG", "ffmpeg")
+
+
+def audio_in(voice, out_dir):
+    """the voice as it goes into the video: the story's silences put in, and the format's music under it (ducked while the voice speaks).
+    Without either the voice file itself (and the old mono pan)."""
+    sil = sorted((float(at), float(d)) for at, d in story.get("silences") or [])
+    look = (theme.get("looks") or {}).get(story.get("look") or "", {})
+    track = Path(a.music_dir) / look["music"]["file"] if a.music_dir and look.get("music") else None
+    if track and not track.exists(): track = None
+    if not sil and not track: return voice, "pan=stereo|c0=c0|c1=c0,"
+    g, parts, t_voice, shift = ["[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono[v]"], [], 0.0, 0.0
+    if sil:
+        g.append(f"[v]asplit={len(sil) + 1}" + "".join(f"[v{i}]" for i in range(len(sil) + 1)))
+        for i, (at, d) in enumerate(sil):
+            cut = at - shift   # the same moment in the voice's own time
+            g.append(f"[v{i}]atrim={t_voice:.3f}:{cut:.3f},asetpts=PTS-STARTPTS[s{i}]"); g.append(f"aevalsrc=0:d={d:.3f}:s=48000:c=mono[z{i}]")
+            parts += [f"[s{i}]", f"[z{i}]"]; t_voice, shift = cut, shift + d
+        g.append(f"[v{len(sil)}]atrim=start={t_voice:.3f},asetpts=PTS-STARTPTS[s{len(sil)}]"); parts.append(f"[s{len(sil)}]")
+        g.append("".join(parts) + f"concat=n={len(parts)}:v=0:a=1[vc]")
+    else:
+        g.append("[v]anull[vc]")
+    g.append(f"[vc]loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur={DUR:.3f}[vn]")
+    if track:
+        gain = float(look["music"].get("gain", -18))
+        g.append(f"[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,atrim=0:{DUR:.3f},loudnorm=I={-16 + gain:.1f},afade=t=out:st={max(0, DUR - 1.2):.3f}:d=1.2[m]")
+        g.append("[vn]asplit[vx][sc]"); g.append("[m][sc]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=350[md]")
+        g.append("[vx][md]amix=inputs=2:duration=first:normalize=0[out]")
+    else:
+        g.append("[vn]anull[out]")
+    wav = Path(out_dir) / (Path(a.out).stem + ".audio.wav")
+    subprocess.run([FF, "-y", "-loglevel", "error", "-i", voice, *(["-i", str(track)] if track else []), "-filter_complex", ";".join(g), "-map", "[out]", "-t", f"{DUR:.3f}", str(wav)], check=True)
+    return str(wav), "pan=stereo|c0=c0|c1=c0,"
 
 
 def brief(issues):
@@ -99,9 +133,10 @@ with sync_playwright() as p:
     if a.sheets:
         sheets(pg, a.sheets)
     elif not a.qa_only:
-        ff = subprocess.Popen([FF, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-i", "-", "-i", a.voice,
+        voice, pan = audio_in(a.voice, Path(a.out).parent)
+        ff = subprocess.Popen([FF, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-i", "-", "-i", voice,
                                "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", *(["-crf", "26", "-preset", "veryfast"] if a.preview else ["-crf", "17", "-preset", "medium"]),
-                               "-af", "pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
+                               "-af", f"{pan}loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
                                "-t", str(DUR), a.out], stdin=subprocess.PIPE)
         t0 = time.time(); n = int(DUR * FPS)
         for i in range(n):
