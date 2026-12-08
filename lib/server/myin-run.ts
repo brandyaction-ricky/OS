@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { myinBreathText, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown } from "@/lib/myin-script";
-import { localOwner, localVoiceBlocker, movePinned, pinnedElsewhere, placeFilter, settingsPlace, voiceFilter } from "@/lib/myin-local";
+import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, settingsPlace, voiceFilter } from "@/lib/myin-local";
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { planVoiceFix } from "@/lib/myin-voice-plan";
@@ -2296,6 +2296,24 @@ export async function completeMyinFinal(input: { runId: string; lease: string; b
   if (!run.layout) await import("./youtube-process-stages").then((stages) => stages.finalToReview(run.sourceId, run.settings?.by ?? record.owner_id ?? ""))
     .catch((error) => console.error(JSON.stringify({ event: "final_to_review_failed", runId: record.id, message: error instanceof Error ? error.message : String(error) })));
   return { runId: record.id, stage: "final_ready" };
+}
+/** 재작업 정리 (대표 2026-12-08): of the run folders a render PC names, the ones a later full video of the same video made unneeded. */
+export async function myinSupersededFolders(have: string[], service: Service = createServiceSupabase()) {
+  type Row = { id: string; parentId: string; createdAt: string; fa: string | null; fq: string | null; leaseUntil: string | null };
+  const cols = "id, parentId:parent_id, createdAt:created_at, fa:metadata->final->>at, fq:metadata->final->>quick, leaseUntil:metadata->lease->>expiresAt";
+  const runs = () => service.from("os_records").select(cols).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND);
+  const folder = (row: Row) => ({ ...row, fullAt: row.fq ? null : row.fa });
+  const { data: mine, error } = await runs().in("id", have);
+  if (error) throw new ApiError(500, "MYIN_CLEANUP_READ_FAILED", "작업 폴더 정리 정보를 읽지 못했습니다.");
+  if (!mine?.length) return { drop: [] as string[] };
+  const [{ data: all, error: allError }, { data: cuts, error: cutError }] = await Promise.all([
+    runs().in("parent_id", [...new Set((mine as unknown as Row[]).map((row) => row.parentId))]).is("archived_at", null),
+    // a short cut from a longform reads that longform's voice.wav until the short has its own finished video
+    service.from("os_records").select("from:metadata->recycle->>from, fa:metadata->final->>at").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
+      .in("metadata->recycle->>from", have).is("archived_at", null)]);
+  if (allError || cutError) throw new ApiError(500, "MYIN_CLEANUP_READ_FAILED", "작업 폴더 정리 정보를 읽지 못했습니다.");
+  const keep = new Set(((cuts ?? []) as { from: string; fa: string | null }[]).filter((cut) => !cut.fa).map((cut) => cut.from));
+  return { drop: myinSupersededRuns((mine as unknown as Row[]).map(folder), ((all ?? []) as unknown as Row[]).map(folder), keep) };
 }
 async function syncDraftVersion(service: Service, run: MyinRun, runId: string, at: string) {
   if (!run.layout) await import("./myin-edit").then((edit) => run.stills && (changedSince(run.stills.used, run) ?? ["?"]).length === 0

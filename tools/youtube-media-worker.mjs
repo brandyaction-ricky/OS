@@ -995,6 +995,24 @@ export async function reportSoundCatalog() {
   } catch (error) { console.error(`sound catalog: ${error.message}`); } // never stops the worker (an older OS answers 404)
 }
 
+// 재작업 정리 (대표 2026-12-08): once a video made again has its full video in the OS, the older run folders of that video go from every
+// render PC. The OS decides which (a later full video, nothing at work, no short still cutting its voice); this PC only deletes run
+// folders it named itself, never the one it is working on.
+const RUN_FOLDER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export async function dropSupersededFolders(work = myinWork, ask = (body) => call(body)) {
+  try {
+    const have = existsSync(work) ? readdirSync(work).filter((name) => RUN_FOLDER.test(name)).sort().slice(0, 200) : [];
+    if (!have.length) return [];
+    const { drop } = await ask({ action: "myin_superseded", have });
+    const gone = (Array.isArray(drop) ? drop : []).filter((id) => have.includes(id) && id !== current?.runId);
+    for (const id of gone) {
+      rmSync(path.join(work, id), { recursive: true, force: true });
+      console.log(`myin cleanup: removed work folder ${id} (a newer full video of the same video is in the OS)`);
+    }
+    return gone;
+  } catch (error) { console.error(`myin cleanup: ${error.message}`); return []; } // never stops the worker (an older OS answers 400)
+}
+
 // 웹 숏폼 (2026-11-19, 광고용부터): a 숏폼 whose run is marked renderer "web" is drawn by tools/web-short — scene templates on colour
 // photos in the 「롱폼 재활용 숏폼 정본」 editing style — instead of the vertical engine: ③ sheets with the page's own layout check, the
 // preview, and ④ the video with the voice. Photos land where the engine's would (assets/situations); fonts come from the short package.
@@ -1561,6 +1579,7 @@ export async function processMyinFinal() {
     stamp("uploaded", job.runId);
     await call({ action: "myin_final_complete", ...lease, bytes: readFileSync(video).length, durationSeconds: seconds(video), lufs, peak, ...(sizes.length ? { sizes: true } : {}) });
     console.log(`myin final ready: ${job.runId} (${lufs} LUFS, peak ${peak})`);
+    if (!local) void dropSupersededFolders();   // this render PC at once; the others within the hour (staff computers keep theirs)
   } catch (error) {
     console.error(`myin final failed: ${job.runId}: ${error.message}${error.cause ? ` · cause: ${error.cause.code ?? error.cause.message}` : ""}`);
     await call({ action: "myin_stage_fail", ...lease, code: String(error.code ?? "WORKER_MYIN_FAILED") }).catch(() => {});
@@ -1717,6 +1736,8 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).h
   setInterval(() => void reportDiagramCatalog(), 60 * 60_000).unref();
   void reportSoundCatalog();
   setInterval(() => void reportSoundCatalog(), 60 * 60_000).unref();
+  void dropSupersededFolders();
+  setInterval(() => void dropSupersededFolders(), 60 * 60_000).unref();
   do {
     // No render ready? Advance the voice queue one step (review or one paragraph) so no separate scheduler is needed.
     const worked = held ? false : await (shortsOnly?processShortform():processOne().then((rendered) => rendered || processMyinBreath()).then((rendered) => rendered || processShortRefs()).then((rendered) => rendered || processMyinWords()).then((rendered) => rendered || processMyinTakes()).then((rendered) => rendered || processMyinSay()).then((rendered) => rendered || processMyinCta()).then((rendered) => rendered || processMyinRedraw()).then((rendered) => rendered || processMyinPrep())

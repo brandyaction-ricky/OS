@@ -57,3 +57,18 @@ export function localVoiceBlocker(status: LocalRenderStatus | null) {
 export function settingsPlace(settings: { place: "pc" | "local" } | undefined, run: { layout?: string | null; words?: { voice?: unknown } | null }) {
   return settings?.place === "local" && !run.layout && run.words?.voice ? "local" as const : "pc" as const;
 }
+
+/** 재작업 정리 (대표 2026-12-08): only a later full video landed from this time on clears older folders; folders made before stay. */
+export const MYIN_CLEANUP_SINCE = "2026-12-09T00:00:00+09:00";
+interface FolderRun { id: string; parentId: string; createdAt: string; fullAt?: string | null; leaseUntil?: string | null }
+
+/**
+ * The run folders a render PC may delete: a later run of the same video has a full video (`fullAt`, not a 빠른 미리보기) from
+ * MYIN_CLEANUP_SINCE on. A run at work, or a longform a short still cuts its voice from (`keep`), keeps its folder.
+ */
+export function myinSupersededRuns(have: FolderRun[], runs: FolderRun[], keep: Set<string>, now = Date.now()) {
+  const since = Date.parse(MYIN_CLEANUP_SINCE);
+  return have.filter((x) => !keep.has(x.id) && !(x.leaseUntil && Date.parse(x.leaseUntil) > now)
+    && runs.some((y) => y.parentId === x.parentId && y.id !== x.id && Date.parse(y.createdAt) > Date.parse(x.createdAt) && Boolean(y.fullAt) && Date.parse(y.fullAt!) >= since))
+    .map((x) => x.id);
+}
