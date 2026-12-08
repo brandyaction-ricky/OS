@@ -320,13 +320,13 @@
     scenes[s.type](s);
   }
 
-  // subtitles: one line each, shown from a little before the first word until the next line
+  // subtitles: one line each, shown from one frame before the first word (theme subtitle.lead; 대본 맞춤 gives the word's own start) until the next line
   const subEls = [];
   (story.subtitles ?? []).forEach(([a, b, text], i, all) => {
     const e = qa(mk("div", "sub", subs, null, { fontSize: `${T.type.subtitle}px`, fontWeight: T.subtitle.weight, background: T.subtitle.bg, borderRadius: `${T.subtitle.radius}px`, padding: T.subtitle.pad }), text, "sub");
     subEls.push(e);
     e.textContent = text;
-    tl.fromTo(e, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" }, Math.max(0, a - 0.05));
+    tl.fromTo(e, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" }, Math.max(0, a - T.subtitle.lead));
     const next = all[i + 1];
     tl.set(e, { opacity: 0 }, next && next[0] - b < 0.12 ? next[0] - 0.05 : b + 0.1);
   });
