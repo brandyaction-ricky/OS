@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, FileText, Images, Table2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink, FileText, Images, Plus, Table2, X } from "lucide-react";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
 import { parseYoutubeRef, stepHref } from "@/lib/youtube-process/project";
@@ -69,6 +69,11 @@ export function YoutubeArchiveScreen() {
   const [sent, setSent] = useState<{ id: string; text: string; href: string } | null>(null);
   // 회의 안건으로 · 썸네일 참고로: what the card goes onto, picked on the card.
   const [pickFor, setPickFor] = useState<{ id: string; kind: keyof typeof PICKS; items: Pickable[] | null; chosen: string } | null>(null);
+  // 새로 만들기 (대표 2026-12-08 「노션처럼」): 제목 · 본문 · 영상 링크, typed in a page that opens over the list.
+  const pageDialog = useRef<HTMLDialogElement>(null);
+  const [page, setPage] = useState({ title: "", body: "", link: "", topic: "" });
+  const [pageError, setPageError] = useState("");
+  const [made, setMade] = useState("");
   const load = useCallback(async () => {
     if (demo) { setList((now) => now ?? DEMO); return; }
     try { setList(await apiRequest<ArchiveList>("/api/v1/content/archive", { token: accessToken })); setError(""); }
@@ -134,6 +139,22 @@ export function YoutubeArchiveScreen() {
     finally { setBusy(""); }
   };
 
+  const openPage = () => {
+    setPage({ title: "", body: "", link: "", topic: topic === ALL ? "" : topic }); setPageError(""); setMade("");
+    pageDialog.current?.showModal();
+  };
+  const savePage = async () => {
+    setBusy("page"); setPageError("");
+    try {
+      if (demo) setList((now) => now && { ...now, cards: [{ ...DEMO.cards[2], id: `demo-${Date.now()}`, title: page.title.trim(), note: page.body.trim(), link: page.link.trim(),
+        topic: page.topic, room: "직접 작성", who: "나", platform: page.link.trim() ? "기타" : "직접 작성", format: page.link.trim() ? "툴·기타" : "메모", at: new Date().toISOString() }, ...now.cards] });
+      else { await apiRequest("/api/v1/content/archive", { method: "POST", token: accessToken, body: JSON.stringify(page) }); await load(); }
+      setMade(`「${page.title.trim()}」 페이지를 만들었어요.`);
+      pageDialog.current?.close();
+    } catch (reason) { setPageError(reason instanceof Error ? reason.message : "만들지 못했어요."); }
+    finally { setBusy(""); }
+  };
+
   const cards = useMemo(() => list?.cards ?? [], [list]);
   const options = (key: keyof typeof pick) => [...new Set(cards.map((card) => card[key]).filter(Boolean))].sort();
   const since = period === "all" ? 0 : Date.now() - Number(period) * 86_400_000;
@@ -179,8 +200,9 @@ export function YoutubeArchiveScreen() {
 
   return <div className="yp-arc">
     <p className="yp-hint">텔레그램 아카이브 방(인스타 아카이빙 · 썸네일 아카이빙 · AI방)에 올라온 링크와 사진이 여기 모여요. 같은 링크는 한 장으로 합치고 「추가 언급」으로 세요.
-      주제 폴더는 AI가 먼저 고르고, 사람이 옮기면 그게 정답이에요.</p>
+      주제 폴더는 AI가 먼저 고르고, 사람이 옮기면 그게 정답이에요. 「새로 만들기」로 제목·본문·영상 링크를 직접 써서 넣을 수도 있어요.</p>
     {error ? <p className="yp-errline" role="alert">{error}</p> : null}
+    {made ? <p className="yp-hint" role="status">{made}</p> : null}
     <div className="yp-arc-topics" role="group" aria-label="주제 폴더">
       {[ALL, ...(list?.topics ?? [])].map((value) => { const n = value === ALL ? cards.length : cards.filter((card) => card.topic === value).length;
         return <button key={value} type="button" className={`yp-arc-topic${topic === value ? " yp-on" : ""}`} aria-pressed={topic === value} onClick={() => setTopic(value)}>{value} <b>{n}</b></button>; })}
@@ -194,6 +216,7 @@ export function YoutubeArchiveScreen() {
         <button type="button" className={view === "gallery" ? "yp-on" : ""} aria-pressed={view === "gallery"} onClick={() => setView("gallery")}><Images size={13} aria-hidden="true" /> 갤러리</button>
         <button type="button" className={view === "table" ? "yp-on" : ""} aria-pressed={view === "table"} onClick={() => setView("table")}><Table2 size={13} aria-hidden="true" /> 표</button>
       </div>
+      <button type="button" className="yp-btn yp-pri" disabled={!list} onClick={openPage}><Plus size={14} aria-hidden="true" /> 새로 만들기</button>
     </div>
     {!list ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : !shown.length ? <p className="yp-hint">{cards.length ? "조건에 맞는 카드가 없어요." : "아직 모인 링크가 없어요. 아카이브 방에 링크를 올리면 1분 안에 여기 나타나요."}</p>
@@ -210,11 +233,27 @@ export function YoutubeArchiveScreen() {
           {card.note ? <p className="yp-arc-note">{card.note}</p> : null}
           {controls(card)}{ways(card)}{links(card)}
         </div>
-      </li>)}</ul>
+      </li>)}
+        <li><button type="button" className="yp-arc-new" onClick={openPage}><Plus size={16} aria-hidden="true" /> 새 페이지</button></li></ul>
       : <div className="yp-arc-table"><table><thead><tr><th>제목</th><th>주제</th><th>형식</th><th>플랫폼</th><th>올린 사람</th><th>방</th><th>시각</th><th>상태</th><th>원본</th></tr></thead>
         <tbody>{shown.map((card) => <tr key={card.id}><td>{nameOf(card)}{card.mentions ? <small> · 추가 언급 {card.mentions}</small> : null}</td><td>{card.topic}</td><td>{card.format}</td>
           <td>{card.platform}</td><td>{card.who}</td><td>{card.room}</td><td>{day(card.at || card.createdAt)}</td><td>{card.state}</td>
           <td>{card.link ? <a href={card.link} target="_blank" rel="noreferrer">열기</a> : "–"}</td></tr>)}</tbody></table></div>}
     {list?.truncated ? <p className="yp-hint">최근 2,000장까지 보여요.</p> : null}
+    <dialog ref={pageDialog} className="yp-modal yp-arc-page" aria-label="새 페이지" onClose={() => setPageError("")}>
+      <div className="yp-modal-h"><span>새 페이지</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={() => pageDialog.current?.close()}><X size={14} /></button></div>
+      <div className="yp-modal-b">
+        <input className="yp-arc-page-title" aria-label="제목" placeholder="제목 없음" maxLength={120} value={page.title} onChange={(event) => setPage((now) => ({ ...now, title: event.target.value }))} />
+        <label className="yp-lbl">영상 링크<input className="yp-in" type="url" inputMode="url" placeholder="https://youtube.com/watch?v=… · 인스타 · 틱톡 · 스레드" value={page.link}
+          onChange={(event) => setPage((now) => ({ ...now, link: event.target.value }))} /></label>
+        <label className="yp-lbl">주제 폴더<select className="yp-in" value={page.topic} onChange={(event) => setPage((now) => ({ ...now, topic: event.target.value }))}>
+          <option value="" disabled>폴더를 골라 주세요</option>{(list?.topics ?? []).map((value) => <option key={value}>{value}</option>)}</select></label>
+        <label className="yp-lbl">본문<textarea className="yp-in" rows={10} maxLength={20_000} placeholder="왜 담았는지, 어디가 좋은지 자유롭게 써 주세요." value={page.body}
+          onChange={(event) => setPage((now) => ({ ...now, body: event.target.value }))} /></label>
+        {pageError ? <p className="yp-errline" role="alert">{pageError}</p> : null}
+      </div>
+      <div className="yp-modal-f"><button type="button" className="yp-btn" onClick={() => pageDialog.current?.close()}>취소</button>
+        <button type="button" className="yp-btn yp-pri" disabled={busy === "page" || !page.title.trim() || !page.topic} onClick={() => void savePage()}>{busy === "page" ? "만드는 중…" : "만들기"}</button></div>
+    </dialog>
   </div>;
 }

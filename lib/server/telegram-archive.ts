@@ -4,7 +4,7 @@
 import { CLAUDE_FAST_MODEL } from "@/lib/config";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { ARCHIVE_FOLDER, ARCHIVE_TOPICS, archiveDocument, commentOf, formatOf, handleOf, linkKey, messageLinks, normalizeLink, platformOf, safeComment, tagTopic, usefulFact, withMention,
+import { ARCHIVE_FOLDER, ARCHIVE_SOURCES, ARCHIVE_TOPICS, archiveDocument, commentOf, formatOf, handleOf, linkKey, messageLinks, normalizeLink, platformOf, safeComment, tagTopic, usefulFact, withMention,
   type ArchiveMention, type ArchiveTopic } from "@/lib/telegram-archive";
 import { generateContentText, hasClaudeKey } from "./content-model";
 
@@ -116,7 +116,7 @@ export async function archiveTelegramMessage(supabase: Service, message: Archive
   let saved = 0, merged = 0;
   for (const [index, link] of (links.length ? links : [null]).entries()) {
     const key = link ? linkKey(link) : `img:${receipt}`;
-    const { data: existing, error: readError } = await supabase.from("os_documents").select("id,content_md,current_version").eq("source", "telegram")
+    const { data: existing, error: readError } = await supabase.from("os_documents").select("id,content_md,current_version").in("source", [...ARCHIVE_SOURCES])
       .contains("tags", [key]).neq("status", "archived").limit(1).maybeSingle();
     if (readError) throw new ApiError(500, "ARCHIVE_READ_FAILED", "보관함을 확인하지 못했어요.");
     if (existing) {

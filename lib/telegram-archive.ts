@@ -4,6 +4,9 @@
 import { createHash } from "node:crypto";
 
 export const ARCHIVE_FOLDER = "03_Content/레퍼런스";
+/** Where a card came from: a Telegram room, or 「새로 만들기」 on the archive screen (2026-12-08). The same link is one card either way. */
+export const ARCHIVE_SOURCES = ["telegram", "archive"] as const;
+export const ARCHIVE_PAGE_ROOM = "직접 작성";
 /** The eight topic folders (2026-11-13 decision); a person moving a card to another folder is the answer. */
 export const ARCHIVE_TOPICS = ["후킹·대본 구조", "썸네일·제목", "채널·계정 포맷", "영상 연출·편집", "AI 툴·자동화", "마케팅·세일즈 사례", "콘텐츠 주제 소재", "미분류"] as const;
 export type ArchiveTopic = (typeof ARCHIVE_TOPICS)[number];
@@ -100,13 +103,13 @@ const line = (key: string, value: string | number | null) => value === null || v
 const mentionLine = (m: ArchiveMention) => `- ${m.at.slice(0, 16).replace("T", " ")} · ${m.room} · ${m.who}${m.comment ? ` — ${m.comment.replace(/\n+/g, " ")}` : ""} (${m.receipt})`;
 
 /** The reference document: a header block the archive screen reads (링크 · 플랫폼 · 형식 · 주제 · 방 · 올린 사람 · 상태 …), then the note. */
-export function archiveDocument(card: ArchiveCard) {
+export function archiveDocument(card: ArchiveCard, source: (typeof ARCHIVE_SOURCES)[number] = "telegram") {
   const title = (card.title || card.first.comment.split("\n")[0] || `${card.platform} ${card.format}`).slice(0, 120);
-  const header = ["---", "source: telegram", ...line("링크", card.link), ...line("플랫폼", card.platform), ...line("형식", card.format), ...line("주제", card.topic),
+  const header = ["---", `source: ${source}`, ...line("링크", card.link), ...line("플랫폼", card.platform), ...line("형식", card.format), ...line("주제", card.topic),
     ...line("방", card.first.room), ...line("올린 사람", card.first.who), ...line("올린 시각", card.first.at), ...line("채널", card.channel), ...line("썸네일", card.thumbnail),
     ...line("이미지", card.image), ...line("수집 시점 조회수", card.views), ...line("수집 시점 좋아요", card.likes), "상태: 새로 들어옴", "---"];
   const body = [`# ${title}`, "", card.first.comment ? card.first.comment.split("\n").map((row) => `> ${row}`).join("\n") : "", "",
-    card.link ? `[원본 열기](${card.link})` : "", "", "## 올린 기록", mentionLine(card.first)];
+    card.link ? `[원본 열기](${card.link})` : "", "", "## 올린 기록", mentionLine(source === "telegram" ? card.first : { ...card.first, comment: "" })];
   return { title, content: [...header, "", ...body].filter((row, i, rows) => row !== "" || rows[i - 1] !== "").join("\n").trim() + "\n" };
 }
 
