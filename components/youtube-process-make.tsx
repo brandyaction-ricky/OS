@@ -171,7 +171,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
       </details> : <>
       <YpSection n={++n} title={auto ? "최종본 만들기" : "최종본 올리기"} gq={short ? "확정한 대본으로 자동으로 만들어요" : anim ? "원고로 영상을 자동으로 만들어요" : undefined} need>
         {finals.length ? <ul className="yp-hist" style={{ marginBottom: 10 }}>{[...finals].reverse().map(final => <li key={final.v}><time>v{final.v}{final.v === finals.length ? " 최신" : ""}</time>{confirmedAt && final.at > confirmedAt ? <span className="yp-tag yp-warn">컨펌 뒤 올림</span> : null}
-          <span>{final.source === "myin" ? "자동 제작" : final.name} · {md(final.at)} · {sizeLabel(final.bytes)}{final.durationSeconds ? ` · ${Math.floor(final.durationSeconds / 60)}분 ${Math.round(final.durationSeconds % 60)}초` : ""}</span></li>)}</ul> : null}
+          <span>{final.source === "myin" ? final.quick ? "빠른 미리보기 540p" : "자동 제작" : final.name} · {md(final.at)} · {sizeLabel(final.bytes)}{final.durationSeconds ? ` · ${Math.floor(final.durationSeconds / 60)}분 ${Math.round(final.durationSeconds % 60)}초` : ""}</span></li>)}</ul> : null}
         {auto && page.demo ? <div className="yp-note yp-gray"><div>데모에서는 자동 제작을 하지 않아요.</div></div> : null}
         {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={projectName(project)} embedded onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"}
           folded={!short} finals={finals.some(final => final.source === "myin") ? finals.length : 0}

@@ -328,8 +328,9 @@ export function stageData<K extends YpStageKind>(kind: K, stored: unknown, proje
  * The final that goes up: the newest one, except a video the OS made after the 최종 검토 컨펌 — it waits as a candidate until the PD
  * reopens and confirms again. A file put in by hand after the confirm stays the exception it is today (lateMakeOk).
  */
-export function uploadFinal<T extends { at: string; source: string; aspect?: string }>(finals: T[], reviewOkAt?: string | null): T | null {
-  return finals.filter(final => !final.aspect && (final.source === "upload" || !reviewOkAt || final.at <= reviewOkAt)).at(-1) ?? null;
+export function uploadFinal<T extends { at: string; source: string; aspect?: string; quick?: boolean }>(finals: T[], reviewOkAt?: string | null): T | null {
+  // a 빠른 미리보기 (540p 10fps) never goes to YouTube
+  return finals.filter(final => !final.aspect && !final.quick && (final.source === "upload" || !reviewOkAt || final.at <= reviewOkAt)).at(-1) ?? null;
 }
 /** When the 최종 검토 was confirmed, if it is. */
 export const reviewOkAt = (gate: { state: string; decidedAt?: string }) => gate.state === "ok" ? gate.decidedAt ?? null : null;

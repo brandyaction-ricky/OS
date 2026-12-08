@@ -83,7 +83,9 @@ const finalSchema = z.object({ video: z.string(), summary: z.string().optional()
   /** Which subtitle edits it was made with (자막 한꺼번에 고치기); none = the subtitles as stage 1 made them. */
   subtitles: hex.optional(), used: materialsSchema.optional(), engine: engineFp.optional(), edit: editFinalSchema.optional(),
   /** 피드용 크기 (대표 2026-11-19): a web short's 1:1 and 4:5 copies of the same video, made with it. */
-  sizes: z.object({ "1:1": z.string(), "4:5": z.string() }).strict().optional() }).strict();
+  sizes: z.object({ "1:1": z.string(), "4:5": z.string() }).strict().optional(),
+  /** 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③, 대표 2026-12-08): drawn at 10 fps and sent at 960×540 to watch and note, never uploaded. */
+  quick: z.literal(true).optional() }).strict();
 // input: what the job was handed (the materials key; before 2026-11-03 a preparation's our images) — a result made from other input is
 // not taken (유쓰 요청 2/8 · 3/8). stage: the stage it was claimed at; a run that moved on (수정 요청, a new start) takes no late result.
 const leaseSchema = z.object({ token: z.string().uuid(), expiresAt: z.string().datetime(), startedAt: z.string().datetime().optional(), input: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -236,6 +238,8 @@ const runSchema = z.object({
   pc: z.string().regex(RENDER_PC_NAME).optional(),
   // The full video was asked for when its PC went away: after ④ preparation on the next PC it starts without another press.
   resumeFinal: z.literal(true).optional(),
+  /** The full video being made now is a 빠른 미리보기 (until it lands as final.quick). */
+  quickFinal: z.literal(true).optional(),
   lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional() }).strict().optional(),
 }).strict();
 type MyinRun = z.infer<typeof runSchema>;
@@ -294,8 +298,8 @@ export function presentMyinRun(record: OsRecord) {
       needsPerson: run.prepared.needsPerson ?? [] } : null,
     clips: run.clips ? run.clips.items.map(({ name, label }) => ({ name, label })) : null, clipsReview: run.clipsReview ?? null, finalStart: run.finalStart ?? null, sound: run.sound ?? null,
     stills: run.stills ? { at: run.stills.at, files: run.stills.files } : null, screenCheckAuto: !run.screenCheckOff,
-    final: run.final ? { bytes: run.final.bytes, durationSeconds: run.final.durationSeconds, lufs: run.final.lufs, peak: run.final.peak, at: run.final.at, sizes: Boolean(run.final.sizes) } : null,
-    feedSizes: Boolean(run.feedSizes),
+    final: run.final ? { bytes: run.final.bytes, durationSeconds: run.final.durationSeconds, lufs: run.final.lufs, peak: run.final.peak, at: run.final.at, sizes: Boolean(run.final.sizes), quick: Boolean(run.final.quick) } : null,
+    feedSizes: Boolean(run.feedSizes), quickFinal: Boolean(run.quickFinal),
     voiceFixes: (run.voiceFixes ?? []).map(({ memo, say, read, name }) => ({ memo, say: say ?? null, read: read ?? null, name })), voiceCheck: run.voiceCheck ?? null,
     voiceFixable: voiceFixable(record, run), voiceChanged: run.voiceChanged ?? null, voicePatch: Boolean(run.voicePatch), subtitleEdits: run.subtitleEdits ? run.subtitleEdits.lines.length : 0,
     style: run.style ? { id: run.style.id, name: run.style.name, version: run.style.version, channel: run.style.channel } : null,
@@ -2129,6 +2133,7 @@ export async function confirmMyinClips(actor: RequestActor, runId: string, note:
   retireFinal(next);
   // 장면 그림: 완성 runs ④ and ⑤ in one go (the sound is checked in the editor screen, before), as a 숏폼's ④ does.
   if (run.stills) next.resumeFinal = true;
+  delete next.quickFinal;
   // 2026-10-27 대표: 시안 확인이 사진 허락 — ④ 자료 준비(사진 받기 · 구독 대사 음성)를 바로 시작한다.
   const saved = await save(service, record, "done", "clips_review", next);
   return presentMyinRun(await beginPrep(service, saved, parse(saved), actor.id));
@@ -2150,6 +2155,7 @@ export async function finishMyinDraft(actor: RequestActor, sourceId: string, edi
   const at = new Date().toISOString();
   const next: MyinRun = { ...run, attempts: 0, resumeFinal: true, clipsReview: { by: actor.id, name: actor.name, note: edited ? "편집 화면에서 고쳐 완성" : "편집 화면에서 완성", at } };
   if (run.local) next.localFinish = { ...run.local, at }; else delete next.localFinish;
+  delete next.quickFinal;
   if (edited) {
     const used = myinReferencedFiles(edited.storyboard);
     for (const image of edited.images.filter((i) => used.has(i.file)))
@@ -2179,7 +2185,7 @@ export async function myinDraftState(service: Service, sourceId: string) {
 }
 
 /** ④ 끝: after the sound and photos check, the 1080p full video; the same button restarts a stopped one. */
-export async function startMyinFinal(actor: RequestActor, runId: string, sizes = false) {
+export async function startMyinFinal(actor: RequestActor, runId: string, sizes = false, quick = false) {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
   await assertCurrent(service, run);
@@ -2190,9 +2196,15 @@ export async function startMyinFinal(actor: RequestActor, runId: string, sizes =
   // 피드용 1:1 · 4:5: a finished web short is made again with its two feed sizes (a new version; the earlier one stays)
   const feed = sizes && run.renderer === "web" && record.stage === "final_ready" && Boolean(run.final && !run.final.sizes);
   if (sizes && run.renderer !== "web") throw new ApiError(409, "MYIN_SIZES_WEB_ONLY", "1:1 · 4:5는 새 편집 스타일 숏폼만 만들 수 있어요.");
-  if (!ready && !subtitles && !feed && !(record.stage === "final_pending" && record.status === "blocked"))
+  // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③): Logan's engine at 10 fps, sent at 960×540 — a longform only (a 숏폼 and the web and
+  // B-roll renderers have their own speed). After one, 고화질로 만들기 makes the same pictures and sound at 1080p 30fps (a new version).
+  if (quick && (run.layout || run.renderer)) throw new ApiError(409, "MYIN_QUICK_LONGFORM_ONLY", "빠른 미리보기는 롱폼 애니메이션 영상만 만들 수 있어요.");
+  const full = !quick && record.stage === "final_ready" && Boolean(run.final?.quick && run.clipsReview && run.prepared);
+  if (!ready && !subtitles && !feed && !full && !(record.stage === "final_pending" && record.status === "blocked"))
     throw new ApiError(409, "MYIN_FINAL_NOT_OPEN", "④ 자료 준비가 끝난 뒤에 전체 영상을 만들 수 있습니다.");
-  const next: MyinRun = { ...run, attempts: 0, finalStart: { by: actor.id, name: actor.name, at: new Date().toISOString() }, ...(sizes ? { feedSizes: true as const } : {}) };
+  const next: MyinRun = { ...run, attempts: 0, finalStart: { by: actor.id, name: actor.name, at: new Date().toISOString() }, ...(sizes ? { feedSizes: true as const } : {}),
+    ...(quick ? { quickFinal: true as const } : {}) };
+  if (!quick) delete next.quickFinal;
   delete next.lastError; delete next.lease; retireFinal(next);
   return presentMyinRun(await save(service, record, "backlog", "final_pending", next));
 }
@@ -2239,8 +2251,9 @@ export async function saveMyinSound(actor: RequestActor, runId: string, plan: My
 
 // A 숏폼 has no handouts (한장정리 · 덱): it has no summary scene. Neither does a video drawn by the web or B-roll renderer (only Logan's
 // engine makes them): asked for them, the render PC finished the video and then failed on the missing 한장정리.png, and drew it all again.
+// A 빠른 미리보기 skips them too (the 1080p video after it makes them).
 const finalFiles = (record: OsRecord, run: MyinRun, lease: string) => ({ video: outPath(record, run, `final_myin-${tag(lease)}.mp4`), srt: outPath(record, run, `subs_youtube-${tag(lease)}.srt`),
-  ...(run.layout || run.renderer ? {} : { summary: outPath(record, run, `summary-${tag(lease)}.png`), deck: outPath(record, run, `deck-${tag(lease)}.pdf`) }),
+  ...(run.layout || run.renderer || run.quickFinal ? {} : { summary: outPath(record, run, `summary-${tag(lease)}.png`), deck: outPath(record, run, `deck-${tag(lease)}.pdf`) }),
   ...(run.renderer === "web" && run.feedSizes ? { sizes: { "1:1": outPath(record, run, `final_1x1-${tag(lease)}.mp4`), "4:5": outPath(record, run, `final_4x5-${tag(lease)}.mp4`) } } : {}) });
 
 /** Render PC: where the finished video, the handouts, the YouTube subtitles and the check report go. */
@@ -2251,8 +2264,8 @@ export async function claimMyinFinal(service: Service = createServiceSupabase(),
   try {
     const files = finalFiles(record, run, lease.token);
     // The storyboard as ④ left it (sound edits made after the preparation), written into the render PC's copy before the render.
-    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), storyboard: await drawStory(service, run, await storyboardJson(service, run)),
-      videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, files.video), srtUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.srt),
+    return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), ...(run.quickFinal ? { quick: true as const } : {}),
+      storyboard: await drawStory(service, run, await storyboardJson(service, run)), videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, files.video), srtUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.srt),
       ...(files.summary && files.deck ? { summaryUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.summary), deckUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.deck) } : {}),
       ...(files.sizes ? { sizeUploadUrls: { "1:1": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["1:1"]), "4:5": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["4:5"]) } } : {}),
       ...(owner ? { seed: await localSeed(service, run) } : {}), ...await subtitlesFor(service, run), ...styleFor(run) };
@@ -2273,12 +2286,13 @@ export async function completeMyinFinal(input: { runId: string; lease: string; b
   // the feed sizes count only when the render PC says it made them (an older worker gets the addresses and leaves them empty)
   const { sizes, ...files } = finalFiles(record, run, input.lease);
   const next: MyinRun = { ...run, attempts: 0, final: { ...files, ...(sizes && input.sizes ? { sizes } : {}), bytes: input.bytes, durationSeconds: input.durationSeconds, lufs: input.lufs, peak: input.peak,
-    at: new Date().toISOString(), ...(subtitles ? { subtitles } : {}), used: materials(run), ...drewWith(run) } };
-  delete next.lease; delete next.lastError; delete next.voiceChanged;
+    at: new Date().toISOString(), ...(subtitles ? { subtitles } : {}), used: materials(run), ...drewWith(run), ...(run.quickFinal ? { quick: true as const } : {}) } };
+  delete next.lease; delete next.lastError; delete next.voiceChanged; delete next.quickFinal;
   await save(service, record, "done", "final_ready", next);
   // A final made from the scene pictures as they were keeps them as its own version on the editor screen (로건 11-13: v1 opens there at once);
   // one made after anything changed replaces them, and an editing computer puts that final up as its own version, as before.
-  await syncDraftVersion(service, run, record.id, next.final!.at);
+  // (a 빠른 미리보기 leaves the editor's version as it is: the editing computer works from the 1080p video)
+  if (!run.quickFinal) await syncDraftVersion(service, run, record.id, next.final!.at);
   if (!run.layout) await import("./youtube-process-stages").then((stages) => stages.finalToReview(run.sourceId, run.settings?.by ?? record.owner_id ?? ""))
     .catch((error) => console.error(JSON.stringify({ event: "final_to_review_failed", runId: record.id, message: error instanceof Error ? error.message : String(error) })));
   return { runId: record.id, stage: "final_ready" };

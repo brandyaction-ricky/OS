@@ -39,7 +39,7 @@ export interface YpStageView<K extends YpStageKind = YpStageKind> { id: string |
 export type YpStagesView = { [K in YpStageKind]: YpStageView<K> };
 /** ④ 부품 번호: a storyboard scene in a finished video — its number, where it starts (s) and its r5 part ("" when r5 has none). */
 export interface SceneMark { n: number; start: number; part: string }
-export interface YpFinalView { v: number; at: string; source: "myin" | "short" | "upload"; name: string; bytes: number; durationSeconds: number | null; runId?: string; path?: string; aspect?: "1:1" | "4:5" }
+export interface YpFinalView { v: number; at: string; source: "myin" | "short" | "upload"; name: string; bytes: number; durationSeconds: number | null; runId?: string; path?: string; aspect?: "1:1" | "4:5"; quick?: true }
 /** A render PC job for a 숏폼 or a clip: backlog (기다림) · in_progress (만드는 중) · done · blocked (멈춤, with the reason code). */
 export interface YpRenderView { id: string; status: string; error: string | null; at: string; duration: number }
 export interface YpShortView {

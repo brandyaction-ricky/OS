@@ -59,8 +59,8 @@ export async function readStages(supabase: Supabase, project: YpProject): Promis
   return stages;
 }
 
-export interface YpFinal { v: number; at: string; source: "myin" | "short" | "upload"; name: string; bytes: number; durationSeconds: number | null; runId?: string; path?: string; aspect?: "1:1" | "4:5" }
-type RunFinal = { at: string; bytes: number; durationSeconds: number };
+export interface YpFinal { v: number; at: string; source: "myin" | "short" | "upload"; name: string; bytes: number; durationSeconds: number | null; runId?: string; path?: string; aspect?: "1:1" | "4:5"; quick?: true }
+type RunFinal = { at: string; bytes: number; durationSeconds: number; quick?: true };
 /** Every final in time order: the OS-made 마이인 finals (from their runs), a 숏폼's MP4s from the render PC, and the files uploaded by hand. */
 export async function readFinals(supabase: Supabase, projectId: string, make: YpMake, kind?: YpKind | null): Promise<YpFinal[]> {
   const { data, error } = await supabase.from("os_records").select("id,stage,metadata").eq("parent_id", projectId).eq("record_type", "ai_job")
@@ -70,7 +70,8 @@ export async function readFinals(supabase: Supabase, projectId: string, make: Yp
   // 완성본 후보 (유쓰 요청 2/8, 2026-11-02): every finished video a run made stays a version — the earlier ones too, and the last one
   // while the video is being made again.
   const runs = (data ?? []).flatMap(row => [...((row.metadata?.finals ?? []) as RunFinal[]), ...(row.metadata?.final ? [row.metadata.final as RunFinal] : [])].map(final =>
-    ({ at: final.at, source: "myin" as const, name: kind === "short" ? "숏폼 MP4" : "final_myin.mp4", bytes: final.bytes, durationSeconds: final.durationSeconds, runId: row.id as string })));
+    ({ at: final.at, source: "myin" as const, name: kind === "short" ? "숏폼 MP4" : "final_myin.mp4", bytes: final.bytes, durationSeconds: final.durationSeconds, runId: row.id as string,
+      ...(final.quick ? { quick: true as const } : {}) })));
   if (kind === "short") {
     // The 숏폼 card belongs to the project owner; the caller has already been allowed to the project. The video link checks the run's signature.
     const { data: renders, error: renderError } = await createServiceSupabase().from("os_records").select("id,updated_at,metadata").eq("record_type", "ai_job").eq("metadata->>kind", SHORT_RENDER_KIND)
@@ -497,7 +498,11 @@ async function gateMissing(actor: RequestActor, project: YpProject, gate: YpGate
     if (issue) return issue;
   }
   if (gate === "draft") return project.yp.topic.type === "short" ? shortScriptMissing(stages.shortScript.data, await (await shortRefsModule()).doneShortRefs(createServiceSupabase(), project.id, 60)) : draftMissing(stages.plan.data, project.yp.topic.type);
-  if (gate === "review") return (await readFinals(actor.supabase, project.id, stages.make.data, project.yp.topic.type)).length ? "" : "최종본을 올려 주세요";
+  if (gate === "review") {
+    const finals = await readFinals(actor.supabase, project.id, stages.make.data, project.yp.topic.type);
+    // 빠른 미리보기 (540p 10fps) is for watching and notes: the confirm waits for the 1080p video, which is what goes to YouTube
+    return !finals.length ? "최종본을 올려 주세요" : finals.filter(final => !final.aspect).at(-1)?.quick ? "최신 버전이 빠른 미리보기예요. 제작에서 [고화질로 만들기]로 1080p 영상을 만든 뒤 컨펌해 주세요" : "";
+  }
   return "";
 }
 /** The clips picked for 쇼츠 (채택), as the 쇼츠 확정 sees them. */
