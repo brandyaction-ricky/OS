@@ -156,6 +156,20 @@ test("B-roll stock footage: Pixabay and Mixkit next to Pexels; Mixkit only under
   assert.doesNotMatch(src, /print\([^)]*\bk\b[^)]*\)/);
 });
 
+test("B-roll green screen (대표 2026-12-08): stock clips titled or tagged green screen / chroma are skipped before download; the tagger calls chroma-key footage graphic", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const script = `
+import sys; sys.path.insert(0, "tools/broll"); import stock
+hit = ["https://www.pexels.com/video/woman-talking-on-green-screen-1234/", "greenscreen, phone, mockup", "Chroma key monitor", "green_screen laptop"]
+miss = ["night, city, green, trees", "https://www.pexels.com/video/green-field-at-sunset-55/", "screen, laptop, typing"]
+print([bool(stock.CHROMA.search(t)) for t in hit + miss])`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { encoding: "utf8" });
+  assert.equal(run.stdout.trim(), "[True, True, True, True, False, False, False]", run.stderr);
+  const src = readFileSync(new URL("../tools/broll/stock.py", import.meta.url), "utf8");
+  assert.match(src, /if CHROMA\.search\(v\.get\("words", ""\)\): print\(f"건너뜀 \{v\['id'\]\}: 초록 화면"\); continue\n\s+w, h, link = v\["file"\]/, "checked before the download starts");
+  assert.match(readFileSync(new URL("../lib/server/broll-clips.ts", import.meta.url), "utf8"), /- graphic: [^\n]*크로마키 촬영본도 true — 배경 전체가 초록 · 파란 단색이거나, 휴대폰 · 모니터 · 노트북 화면 부분만/);
+});
+
 test("B-roll storyboard saves: the ③ summary of a broll storyboard never reads a scene type (B-roll scenes have none)", () => {
   const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(src, /const drawn = storyboard\.renderer === "broll" \? \(\) => false/);

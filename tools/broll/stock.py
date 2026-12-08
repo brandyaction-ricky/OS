@@ -23,6 +23,8 @@ QUERIES = [
 
 
 UA = {"User-Agent": "Mozilla/5.0 (broll-stock/2)"}
+# 대표 2026-12-08: green-screen footage (a chroma-key plate, or a phone/monitor left green to composite later) is not a real scene — skipped before download.
+CHROMA = re.compile(r"green[\s_-]*screen|chroma", re.I)
 
 
 def key(source):
@@ -49,7 +51,7 @@ def pexels(k, query, per):
     for v in get(url, {"Authorization": k}).get("videos", []):
         f = best([(x.get("width") or 0, x.get("height") or 0, x.get("link")) for x in v.get("video_files", []) if x.get("file_type") == "video/mp4"])
         yield {"id": f"pexels-{v['id']}", "duration": v.get("duration") or 0, "file": f, "url": v.get("url"),
-               "user": (v.get("user") or {}).get("name"), "user_url": (v.get("user") or {}).get("url")}
+               "user": (v.get("user") or {}).get("name"), "user_url": (v.get("user") or {}).get("url"), "words": v.get("url") or ""}
 
 
 def pixabay(k, query, per):
@@ -57,7 +59,7 @@ def pixabay(k, query, per):
     for v in get(url).get("hits", []):
         f = best([(x.get("width") or 0, x.get("height") or 0, x.get("url")) for x in (v.get("videos") or {}).values()])
         yield {"id": f"pixabay-{v['id']}", "duration": v.get("duration") or 0, "file": f, "url": v.get("pageURL"),
-               "user": v.get("user"), "user_url": f"https://pixabay.com/users/{v.get('user')}-{v.get('user_id')}/"}
+               "user": v.get("user"), "user_url": f"https://pixabay.com/users/{v.get('user')}-{v.get('user_id')}/", "words": v.get("tags") or ""}
 
 
 def mixkit(_k, query, per):
@@ -77,7 +79,8 @@ def mixkit(_k, query, per):
                                             "-user_agent", UA["User-Agent"], link], capture_output=True, text=True, timeout=60).stdout.strip().split("x"))
         except Exception: continue
         yield {"id": f"mixkit-{vid}", "duration": int(m[1]) * 60 + int(m[2]) if m else 0, "file": best([(w, h, link)]),
-               "url": "https://mixkit.co" + path[0], "user": "Mixkit", "user_url": "https://mixkit.co/license/#videoFree"}
+               "url": "https://mixkit.co" + path[0], "user": "Mixkit", "user_url": "https://mixkit.co/license/#videoFree",
+               "words": " ".join(str(video.get(f) or "") for f in ("name", "description", "keywords")) + " " + path[0]}
         time.sleep(0.3)
 
 
@@ -98,6 +101,7 @@ def main():
         for v in found:
             if got >= a.per: break
             if v["id"] in have or not v["file"] or not (6 <= v["duration"] <= 40): continue
+            if CHROMA.search(v.get("words", "")): print(f"건너뜀 {v['id']}: 초록 화면"); continue
             w, h, link = v["file"]; dest = out / f"{v['id']}.mp4"; part = dest.with_suffix(".part")
             try:
                 with urllib.request.urlopen(urllib.request.Request(link, headers=UA), timeout=300) as r, part.open("wb") as fh:
