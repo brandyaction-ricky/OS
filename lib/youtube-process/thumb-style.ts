@@ -3,8 +3,8 @@
 import type { YpKind } from "./project.ts";
 
 export type ThumbTool = "flow" | "chatgpt";
-/** The frames a candidate can be set in besides the 기본형: 인물형 (2026-11-24) and 콜라주형 (2026-11-28). */
-export const THUMB_FRAMES = ["person", "collage"] as const;
+/** The frames a candidate can be set in besides the 기본형: 인물형 (2026-11-24), 콜라주형 (2026-11-28) and 규격형 (정본, 2026-12-08). */
+export const THUMB_FRAMES = ["person", "collage", "spec"] as const;
 export type ThumbFrameKind = typeof THUMB_FRAMES[number];
 export interface ThumbStyle {
   id: string; name: string; kinds: readonly YpKind[];
@@ -90,7 +90,10 @@ export interface ThumbLayout { lines: string[]; size: number; titleTop: number; 
   person?: { band: { text: string; top: number; size: number } | null; boxes: { text: string; top: number; height: number; bg: string }[] };
   /** left: where the two lines start when moved (px); a kicker with its own left sits apart from them. */
   collage?: { kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null; main: { text: string; top: number; size: number };
-    left?: number } }
+    left?: number };
+  /** 규격형: one line (밝은 사진) or two (어두운 사진) with the 소문구 above; tops are the line boxes' tops (px), kicker.left absent = right-aligned. */
+  spec?: { kind: "one" | "two"; kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null;
+    main: { text: string; top: number; size: number } } }
 export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "extras" | "inside"; ok: boolean; text: string }
 
 /** Glyph width in em (Pretendard Black): Hangul and wide symbols ≈ 1, Latin and digits narrower, spaces a third. */
@@ -161,6 +164,80 @@ export const THUMB_COLLAGE = {
     "필름 노이즈는 OS가 얹어요. 사람이 사진 안에 있으니 실루엣은 얹지 않아요.",
   ],
 } as const;
+/**
+ * 규격형 (정본 「[MYIN] 유튜브 썸네일 글자 규격 정본 v1」 2026-12-08, 대표: 롱폼 썸네일의 새 기본 기준). 1280×720, 1 pt = 1 px, every number
+ * from the canon. 2줄형 (어두운 사진): 윗줄 Paperlogy 5 Medium 85 white, 아랫줄 Paperlogy 7 Bold 140 all yellow, baselines y 516 and 665,
+ * 50 from the left, both with the same shadow, a dark fade from y 420 to y 640; the optional 소문구 is 부크크 명조 Bold 45 yellow with a
+ * 3 px black outline, right-aligned 100 from the right and 125 from the top. 1줄형 (밝은 사진): one Paperlogy 7 Bold 140 line centred,
+ * black with one blue word, no shadow, a white fade from y 400 to y 600. An 아랫줄 of 10 letters is 127; from 11 the copy is cut, not shrunk.
+ */
+export const THUMB_SPEC = {
+  font: "Paperlogy", left: 50, right: 50, tracking: -0.02,
+  // Paperlogy (units 900, ascent 880, descent 180) at line-height 1: the baseline sits 0.889 em below the top of the line box.
+  baselineK: 0.889,
+  sub: { weight: 500, px: 85, baseline: 516, color: "#FFFFFF", maxChars: 10 },
+  main: { weight: 700, px: 140, px10: 127, baseline: 665, color: "#FFFD74", maxChars: 10 },
+  shadow: "5px 5px 10px rgba(0,0,0,0.4)",
+  shade: "linear-gradient(180deg, rgba(10,12,18,0) 58.33%, rgba(10,12,18,1) 88.89%)",
+  one: { color: "#000000", accent: "#2F65D9", fade: "linear-gradient(180deg, rgba(255,255,255,0) 55.56%, rgba(255,255,255,1) 83.33%)" },
+  // 소문구: 부크크 명조 Bold, a 3 px outline outside the letters (paint-order stroke: half of the stroke shows), its own shadow.
+  kicker: { font: "BookkMyungjo", weight: 700, px: 45, color: "#FFFD74", stroke: "#000000", strokePx: 6, shadow: "1px 1px 6px rgba(0,0,0,0.85)", right: 100, top: 125, pad: 24, maxTop: 0.55 },
+  phoneMinPx: 26, maxLines: 3,
+  prompt: "가로 16:9 유튜브 썸네일 배경이 될 실제 사진 한 장. 이 영상의 타겟 본인이 그 고민을 하는 실제 순간 — 장소 · 행동 · 표정이 읽히게. 사람은 화면 오른쪽이나 가운데 위쪽에 크게, 화면 아래 3분의 1은 글자가 올라갈 자리라 비슷한 밝기로 차분하게 이어지게. 정면 클로즈업 · 실존 인물 · 회사 로고 · 유튜브 아이콘 · 화살표 · 워터마크 · 글자 없이. 실사 · 전체 컬러.",
+  rules: [
+    "사진 한 장 + 문구. 2줄 문구(윗줄 · 아랫줄, 맨 위에 소문구를 더하면 3줄)는 어두운 사진, 1줄 문구는 밝은 사진이에요 — 한 후보의 문구 3개는 모두 그 사진에 맞는 줄 수로 써요.",
+    "실사 · 전체 컬러. 실존 인물을 AI로 만들지 않고 대표 얼굴 · 회사 로고를 넣지 않아요. 그림에는 글자를 넣지 않아요 — 문구는 OS가 정본 규격(Paperlogy · 부크크 명조)으로 얹어요.",
+    "아랫줄(1줄형은 그 한 줄)은 한글 9자까지 140, 10자는 127. 11자부터는 크기를 줄이지 않고 글자를 줄여요. 윗줄은 7~10자.",
+  ],
+} as const;
+/** Paperlogy widths in em, as the canon measured them at 140 pt: a Hangul letter 120 px, a space 28 px. Latin and digits about 0.6. */
+const specGlyph = (ch: string) => /\s/.test(ch) ? 0.2 : /[가-힣ㄱ-ㅎㅏ-ㅣ一-龥]/.test(ch) ? 0.857 : /[A-Z0-9%?!]/.test(ch) ? 0.62 : 0.5;
+const specEm = (line: string, glyph: (ch: string) => number = specGlyph) => [...line].reduce((sum, ch) => sum + glyph(ch) + THUMB_SPEC.tracking, 0);
+/** 부크크 명조: Hangul a full em. */
+const bookkGlyph = (ch: string) => /\s/.test(ch) ? 0.25 : /[가-힣ㄱ-ㅎㅏ-ㅣ一-龥]/.test(ch) ? 1 : 0.55;
+const specLetters = (line: string) => [...line.replace(/\s/g, "")].length;
+/** The 아랫줄's size by the canon's table: 140 up to 9 letters, 127 at 10 (from 11 the check asks for a shorter line). */
+const specMainPx = (line: string) => specLetters(line) <= 9 ? THUMB_SPEC.main.px : THUMB_SPEC.main.px10;
+/** The 소문구's width (px), so 다듬기 can start a drag from where the right-aligned line stands. */
+export const specKickerWidth = (text: string) => specEm(text, bookkGlyph) * THUMB_SPEC.kicker.px;
+/** The 소문구 spot the AI picked (% of the frame, its top-left) in px, kept inside the frame and in its top 55 %. */
+export function specKickerAt(spot: { x: number; y: number } | undefined, copy: ThumbCopy, style: ThumbStyle) {
+  const K = THUMB_SPEC.kicker, rows = collageRows(copy.text);
+  if (!spot || rows.length < 3) return null;
+  const width = specEm(rows[0], bookkGlyph) * K.px;
+  return { x: Math.round(clamp(spot.x / 100 * style.width, [K.pad, style.width - width - K.pad])), y: Math.round(clamp(spot.y / 100 * style.height, [K.pad, style.height * K.maxTop])) };
+}
+
+function specLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): ThumbLayout {
+  const S = THUMB_SPEC, rows = collageRows(copy.text), room = style.width - S.left - S.right;
+  const kickerText = rows.length >= 3 ? rows[0] : null, rest = kickerText ? rows.slice(1) : rows;
+  const kind = rest.length >= 2 ? "two" as const : "one" as const;
+  const [subText, mainText] = kind === "two" ? [rest[0], rest[1]] : [null, rest[0] ?? ""];
+  const size = specMainPx(mainText);
+  const main = { text: mainText, size, top: Math.round(S.main.baseline - S.baselineK * size) };
+  const sub = subText ? { text: subText, size: S.sub.px, top: Math.round(S.sub.baseline - S.baselineK * S.sub.px) } : null;
+  const K = S.kicker, kickerWidth = kickerText ? specEm(kickerText, bookkGlyph) * K.px : 0;
+  const kicker = kickerText ? edit?.kickerAt ? { text: kickerText, size: K.px, left: edit.kickerAt.x, top: edit.kickerAt.y } : { text: kickerText, size: K.px, top: K.top } : null;
+  const mainWidth = specEm(mainText) * size, subWidth = subText ? specEm(subText) * S.sub.px : 0;
+  const kickerLeft = kicker ? kicker.left ?? style.width - K.right - kickerWidth : 0;
+  const outside = kicker && (kickerLeft < 0 || kicker.top < 0 || kickerLeft + kickerWidth > style.width || kicker.top + K.px > style.height) ? ["소문구"] : [];
+  const phonePx = size * style.phone.widthPx / style.width;
+  const lineName = kind === "two" ? "아랫줄" : "한 줄";
+  const checks: ThumbCheck[] = [
+    { id: "lines", ok: rows.length >= 1 && rows.length <= S.maxLines && !(kind === "one" && kickerText), text: `${rows.length}줄 (규격형: 1줄(밝은 사진) · 2줄(어두운 사진) · 맨 위 소문구를 더한 3줄)` },
+    { id: "chars", ok: specLetters(mainText) <= S.main.maxChars && mainWidth <= room && (!subText || (specLetters(subText) <= S.sub.maxChars && subWidth <= room)) && kickerWidth <= room,
+      text: specLetters(mainText) > S.main.maxChars ? `${lineName} ${specLetters(mainText)}자 — 정본은 11자부터 크기를 줄이지 않고 글자를 줄여요(10자까지)`
+        : mainWidth > room ? `${lineName}이 화면에 다 안 들어가요 — 줄여 주세요` : subText && specLetters(subText) > S.sub.maxChars ? `윗줄 ${specLetters(subText)}자 — 10자까지 줄여 주세요`
+        : subText && subWidth > room ? "윗줄이 화면에 다 안 들어가요 — 줄여 주세요" : kickerWidth > room ? "소문구가 길어 화면에 다 안 들어가요 — 줄여 주세요" : `${lineName} ${size}px` },
+    { id: "phone", ok: phonePx >= S.phoneMinPx, text: `휴대폰 피드 글자 ${Math.round(phonePx)}px (기준 ${S.phoneMinPx}px 이상)` },
+    ...(outside.length ? [{ id: "inside" as const, ok: false, text: "소문구가 화면 밖으로 나가요 — 옮기거나 줄여 주세요" }] : []),
+    ...(edit?.extras?.length ? [extrasCheck(edit.extras, style)] : []),
+  ];
+  const photoBox = scalePhoto({ left: 0, top: 0, width: style.width, height: style.height }, edit?.photo, null);
+  return { lines: [...(kicker ? [kicker.text] : []), ...(sub ? [sub.text] : []), mainText], size, titleTop: kicker?.top ?? sub?.top ?? main.top,
+    subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height, checks, spec: { kind, kicker, sub, main } };
+}
+
 /** The 속마음's size: 53 px, smaller only when the line would not fit across the frame. */
 const kickerPx = (text: string, width: number) => {
   const C = THUMB_COLLAGE;
@@ -261,6 +338,7 @@ function personLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): Thu
 export function thumbLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit, subject?: ThumbSubject | null): ThumbLayout {
   if (edit?.frame === "person") return personLayout(copy, style, edit);
   if (edit?.frame === "collage") return collageLayout(copy, style, edit);
+  if (edit?.frame === "spec") return specLayout(copy, style, edit);
   const t = style.title, lines = thumbLines(copy.text, style);
   const widest = Math.max(1, ...lines.map((line) => thumbLineEm(line, t.tracking)));
   const fit = Math.floor((style.width - 2 * t.sidePx) / widest);
@@ -316,11 +394,12 @@ const clamp = (value: number, [low, high]: readonly [number, number]) => Math.mi
 export function cleanThumbEdit(edit: ThumbEdit | undefined, style: ThumbStyle): ThumbEdit {
   if (!edit) return {};
   const L = THUMB_PHOTO_LIMITS;
-  const person = edit.frame === "person", collage = edit.frame === "collage";
+  const person = edit.frame === "person", collage = edit.frame === "collage", spec = edit.frame === "spec";
   const sizes: readonly [number, number] = person ? [THUMB_PERSON.minPx, THUMB_PERSON.maxPx] : collage ? [THUMB_COLLAGE.main.minPx, THUMB_COLLAGE.main.maxPx] : [style.title.minPx, style.title.maxPx];
   return {
-    ...(person || collage ? { frame: edit.frame } : {}), ...(person && edit.flip ? { flip: true } : {}),
-    ...(edit.size ? { size: clamp(Math.round(edit.size), sizes) } : {}),
+    ...(person || collage || spec ? { frame: edit.frame } : {}), ...(person && edit.flip ? { flip: true } : {}),
+    ...(spec && edit.kickerAt ? { kickerAt: { x: Math.round(clamp(edit.kickerAt.x, THUMB_TUNE_LIMITS.move)), y: Math.round(clamp(edit.kickerAt.y, THUMB_TUNE_LIMITS.move)) } } : {}),
+    ...(edit.size && !spec ? { size: clamp(Math.round(edit.size), sizes) } : {}),
     ...(edit.photo ? { photo: { scale: clamp(edit.photo.scale, L.scale), x: Math.round(clamp(edit.photo.x, L.x)), y: Math.round(clamp(edit.photo.y, L.y)), brightness: clamp(edit.photo.brightness, L.brightness) } } : {}),
     ...(edit.extras?.length ? { extras: edit.extras.slice(0, 4).map((x) => ({ ...x, size: clamp(Math.round(x.size), [36, 140]), x: Math.round(x.x), y: Math.round(x.y) })) } : {}),
     ...(collage ? cleanCollageTune(edit) : {}),

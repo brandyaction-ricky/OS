@@ -5,10 +5,10 @@ import { apiRequest } from "@/lib/api-client";
 import type { YpSlot } from "@/lib/youtube-process/stages";
 import type { ThumbSavedEdit } from "@/lib/youtube-process/thumb-edit";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { THUMB_COLLAGE, THUMB_EXTRA_COLORS, THUMB_PERSON, THUMB_STYLES, THUMB_WEIGHTS, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbEdit, type ThumbExtraColor, type ThumbLineTune,
+import { specKickerWidth, THUMB_COLLAGE, THUMB_EXTRA_COLORS, THUMB_PERSON, THUMB_SPEC, THUMB_STYLES, THUMB_WEIGHTS, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbEdit, type ThumbExtraColor, type ThumbLineTune,
   type ThumbSubject, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
 import type { YpPage } from "./youtube-process-frame";
-import { Scaled } from "./youtube-thumb-picker";
+import { Scaled, SpecKickerFont } from "./youtube-thumb-picker";
 
 // 제작 「최종 썸네일」 다듬기 (썸네일 자동 제작 P2): the picked thumbnail opened in the same frame — 글자 · 사진 · 장치 — with drag,
 // undo, a phone-size view and the frame's checks. 저장 renders the PNG with the same frame and puts it in the slot.
@@ -31,6 +31,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
   const [tab, setTab] = useState<"text" | "photo" | "extras">("text");
   const [target, setTarget] = useState<Target>("photo");
   const [candidate, setCandidate] = useState<{ url: string | null; subject?: ThumbSubject } | null>(null);
+  const [kickerFont, setKickerFont] = useState<string | null>(null);
   const [ownUrl, setOwnUrl] = useState<string | null>(null);
   const [newLine, setNewLine] = useState({ text: "", color: "accent" as ThumbExtraColor, size: 72 });
   const [tuneLine, setTuneLine] = useState<ThumbCollageLine>("main");
@@ -43,8 +44,8 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
   useEffect(() => {
     if (!projectId || !page.accessToken || !draft.candidate) return;
     let live = true;
-    apiRequest<{ candidates: { id: string; url: string | null; subject?: ThumbSubject }[] }>(`/api/v1/content/youtube/projects/${projectId}/thumbs`, { token: page.accessToken })
-      .then((view) => { if (live) setCandidate(view.candidates.find((c) => c.id === draft.candidate) ?? null); }, () => undefined);
+    apiRequest<{ candidates: { id: string; url: string | null; subject?: ThumbSubject }[]; kickerFont?: string | null }>(`/api/v1/content/youtube/projects/${projectId}/thumbs`, { token: page.accessToken })
+      .then((view) => { if (live) { setCandidate(view.candidates.find((c) => c.id === draft.candidate) ?? null); setKickerFont(view.kickerFont ?? null); } }, () => undefined);
     return () => { live = false; };
   }, [projectId, page.accessToken, draft.candidate]);
   useEffect(() => {
@@ -74,7 +75,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
     change({ ...draft, tune: Object.keys(tune).length ? tune : undefined });
   };
   const blockScale = draft.block?.scale ?? 1;
-  const person = draft.frame === "person", collage = draft.frame === "collage";
+  const person = draft.frame === "person", collage = draft.frame === "collage", spec = draft.frame === "spec";
   const sizeRange = person ? [THUMB_PERSON.minPx, THUMB_PERSON.maxPx] : collage ? [THUMB_COLLAGE.main.minPx, THUMB_COLLAGE.main.maxPx] : [style.title.minPx, style.title.maxPx];
 
   const onDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -84,6 +85,8 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
   // 한마디 따로 놓기: the first drag starts it from where it stands above the two lines.
   const kickerFrom = (from: ThumbSavedEdit) => {
     if (from.kickerAt) return from.kickerAt;
+    const specAt = thumbLayout(from.copy, style, editOf(from), subject).spec?.kicker;
+    if (specAt) return { x: Math.round(style.width - THUMB_SPEC.kicker.right - specKickerWidth(specAt.text)), y: specAt.top };
     const at = thumbLayout(from.copy, style, editOf(from), subject).collage;
     return { x: at?.left ?? THUMB_COLLAGE.left + (from.block?.x ?? 0), y: at?.kicker?.top ?? 0 };
   };
@@ -116,6 +119,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
 
   const frame = <ThumbFrame style={style} image={image} copy={draft.copy} edit={editOf(draft)} subject={subject} />;
   return <div ref={panel} className="yp-card yp-te">
+    <SpecKickerFont url={kickerFont} />
     <div className="yp-te-h"><span className={`yp-ltag${slot === "C" ? " yp-c" : ""}`}>{slot}</span><b>{slot} 썸네일 다듬기</b><span className="yp-sp" />
       <button type="button" className="yp-btn yp-sm" disabled={!history.length} onClick={undo}><Undo2 size={13} /> 되돌리기</button>
       <button type="button" className="yp-ib" aria-label="닫기" onClick={onClose}><X size={14} /></button></div>
@@ -126,7 +130,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
         <div className="yp-te-target" role="group" aria-label="끌어 옮길 것">끌어 옮기기:
           <button type="button" className={`yp-btn yp-sm${target === "photo" ? " yp-on" : ""}`} onClick={() => setTarget("photo")}>사진</button>
           {collage ? <button type="button" className={`yp-btn yp-sm${target === "block" ? " yp-on" : ""}`} onClick={() => setTarget("block")}>두 줄</button> : null}
-          {collage && look.collage?.kicker ? <button type="button" className={`yp-btn yp-sm${target === "kicker" ? " yp-on" : ""}`} onClick={() => setTarget("kicker")}>속마음</button> : null}
+          {(collage && look.collage?.kicker) || (spec && look.spec?.kicker) ? <button type="button" className={`yp-btn yp-sm${target === "kicker" ? " yp-on" : ""}`} onClick={() => setTarget("kicker")}>{spec ? "소문구" : "속마음"}</button> : null}
           {(draft.extras ?? []).map((x) => <button key={x.id} type="button" className={`yp-btn yp-sm${target === x.id ? " yp-on" : ""}`} onClick={() => setTarget(x.id)}>「{x.text}」</button>)}</div>
         <div className="yp-te-phone"><span className="yp-muted">휴대폰 피드 크기 · 재생시간 배지는 미리보기에만 얹고 PNG에는 없어요</span>
           <div className="yp-te-feeds">{FEED_WIDTHS.map((width) => <div key={width} className={`yp-te-feed yp-te-feed-${width}`}>
@@ -137,11 +141,11 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
         <div className="yp-seg2 yp-sm" role="tablist">{([["text", "글자"], ["photo", "사진"], ["extras", "장치"]] as const).map(([key, label]) =>
           <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{label}</button>)}</div>
         {tab === "text" ? <div className="yp-te-fields">
-          <div className="yp-seg2 yp-sm" role="group" aria-label="틀">{([["collage", "콜라주형"], ["", "기본형"], ["person", "인물형"]] as const).map(([key, label]) =>
+          <div className="yp-seg2 yp-sm" role="group" aria-label="틀">{([["spec", "규격형"], ["collage", "콜라주형"], ["", "기본형"], ["person", "인물형"]] as const).map(([key, label]) =>
             <button key={label} type="button" className={(draft.frame ?? "") === key ? "yp-on" : ""} onClick={() => change({ ...draft, frame: key || undefined, flip: key === "person" ? draft.flip : undefined, size: undefined, photo: undefined })}>{label}</button>)}</div>
-          <label className="yp-lbl">문구 <span className="yp-gq">{person ? "세 줄까지: 작은 띠 · 파랑 박스 · 검정 박스 (두 줄이면 파랑 · 검정)" : collage ? "두 줄: 가는 첫 줄 · 굵은 둘째 줄 (세 줄이면 맨 위가 속마음 — 머리 옆 등 따로 옮겨요)" : "두 줄까지 · 줄바꿈으로 나눠요"}</span>
+          <label className="yp-lbl">문구 <span className="yp-gq">{spec ? "한 줄(밝은 사진) · 두 줄: 윗줄 · 아랫줄(어두운 사진) · 세 줄이면 맨 위가 소문구 — 아랫줄 9자까지(10자는 127px)" : person ? "세 줄까지: 작은 띠 · 파랑 박스 · 검정 박스 (두 줄이면 파랑 · 검정)" : collage ? "두 줄: 가는 첫 줄 · 굵은 둘째 줄 (세 줄이면 맨 위가 속마음 — 머리 옆 등 따로 옮겨요)" : "두 줄까지 · 줄바꿈으로 나눠요"}</span>
             <textarea className="yp-in" rows={person ? 3 : 2} maxLength={60} value={draft.copy.text} onChange={(event) => change({ ...draft, copy: { ...draft.copy, text: event.target.value } })} /></label>
-          {person ? null : <label className="yp-lbl">{collage ? "노랑 강조" : "파랑 강조"} <span className="yp-gq">{collage ? "둘째 줄 안의 말 그대로" : "문구 안의 말 그대로"}</span>
+          {person ? null : <label className="yp-lbl">{collage ? "노랑 강조" : "파랑 강조"} <span className="yp-gq">{collage ? "둘째 줄 안의 말 그대로" : spec ? "한 줄일 때 뒤쪽 핵심 단어 하나(두 줄은 아랫줄 전체가 노랑)" : "문구 안의 말 그대로"}</span>
             <input className="yp-in" maxLength={20} value={draft.copy.accent ?? ""} onChange={(event) => change({ ...draft, copy: { ...draft.copy, accent: event.target.value } })} /></label>}
           {collage ? <>
             <label className="yp-lbl">두 줄 함께 크기 {Math.round(blockScale * 100)}% <span className="yp-gq">옮기기는 미리보기에서 「두 줄」을 고르고 끌어요</span>
@@ -158,7 +162,8 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
             {thumbEndMark(lineText[shownLine]?.text ?? "")[1] ? <label className="yp-lbl">끝 부호 「{thumbEndMark(lineText[shownLine]?.text ?? "")[1]}」 앞 간격 {shown.endGap ?? 0}px
               <input type="range" min={-30} max={60} value={shown.endGap ?? 0} onChange={(event) => setTune({ endGap: Number(event.target.value) })} /></label> : null}
             {draft.tune?.[shownLine] ? <button type="button" className="yp-lnk" onClick={() => setTune(null)}>{LINE_NAME[shownLine]} 처음대로</button> : null}
-          </> : <>
+          </> : spec ? <div className="yp-row-btns">{draft.kickerAt ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, kickerAt: undefined })}>소문구를 오른쪽 위 기본 자리로</button> : null}
+            <span className="yp-hint">크기 · 자리는 정본 규격 그대로예요. 소문구만 미리보기에서 끌어 옮겨요.</span></div> : <>
           <label className="yp-lbl">크기 {draft.size ? `${draft.size}px` : "자동"}
             <input type="range" min={sizeRange[0]} max={sizeRange[1]} value={draft.size ?? thumbLayout(draft.copy, style, editOf(draft)).size} onChange={(event) => change({ ...draft, size: Number(event.target.value) })} /></label>
           {draft.size ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, size: undefined })}>크기 자동으로</button> : null}
@@ -167,7 +172,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
         {tab === "photo" ? <div className="yp-te-fields">
           <label className="yp-lbl">크기 {Math.round(photo.scale * 100)}%<input type="range" min={50} max={160} value={Math.round(photo.scale * 100)} onChange={(event) => change({ ...draft, photo: { ...photo, scale: Number(event.target.value) / 100 } })} /></label>
           <label className="yp-lbl">밝기 {Math.round(photo.brightness * 100)}%<input type="range" min={60} max={140} value={Math.round(photo.brightness * 100)} onChange={(event) => change({ ...draft, photo: { ...photo, brightness: Number(event.target.value) / 100 } })} /></label>
-          <p className="yp-hint">위치는 미리보기에서 「사진」을 고르고 끌어서 옮겨요.{collage ? " 콜라주형은 아래쪽과 왼쪽 아래가 글자 자리라 어둡게 덮여요. 사진 속 사람 · 물건은 위나 오른쪽으로 옮겨 주세요." : ""}</p>
+          <p className="yp-hint">위치는 미리보기에서 「사진」을 고르고 끌어서 옮겨요.{collage ? " 콜라주형은 아래쪽과 왼쪽 아래가 글자 자리라 어둡게 덮여요. 사진 속 사람 · 물건은 위나 오른쪽으로 옮겨 주세요." : spec ? " 규격형은 아래쪽이 글자 자리라 두 줄이면 어둡게, 한 줄이면 희게 덮여요. 사람은 위쪽으로 옮겨 주세요." : ""}</p>
           <div className="yp-row-btns"><button type="button" className="yp-btn yp-sm" onClick={() => change({ ...draft, photo: undefined })}><RotateCcw size={13} /> 처음 자리로</button>
             {person ? <button type="button" className={`yp-btn yp-sm${draft.flip ? " yp-on" : ""}`} aria-pressed={Boolean(draft.flip)} onClick={() => change({ ...draft, flip: draft.flip ? undefined : true })}>좌우 뒤집기</button> : null}
             <label className="yp-btn yp-sm"><ImagePlus size={13} /> {busy === "photo" ? "올리는 중…" : "사진만 바꾸기"}<input type="file" hidden accept="image/jpeg,image/png" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ownPhoto(file); }} /></label>

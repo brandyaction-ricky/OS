@@ -2,7 +2,7 @@
 // server), so what the PD picks and edits is what goes up. Only styles next/og understands (flex, absolute positions, px sizes,
 // filter brightness, overflow hidden — checked on its renderer 2026-11-11). The picture's place is worked out in thumbLayout.
 import type { ReactNode } from "react";
-import { cleanThumbEdit, THUMB_COLLAGE, THUMB_PERSON, thumbAccentParts, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
+import { cleanThumbEdit, THUMB_COLLAGE, THUMB_PERSON, THUMB_SPEC, thumbAccentParts, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
 
 const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string; band?: string; edge?: string }> => ({
   ink: { color: style.title.ink }, accent: { color: style.title.accent }, red: { color: "#D92B2B" }, white: { color: "#FFFFFF", band: style.title.ink },
@@ -18,6 +18,7 @@ export function ThumbFrame({ style, image, copy, edit: raw, subject, titleFamily
   const box = layout.photoBox, extraColor = EXTRA_COLOR(style);
   if (layout.collage) return <CollageFrame style={style} image={image} copy={copy} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor}
     assets={collageAssets ?? { noise: THUMB_COLLAGE.noise.src }} />;
+  if (layout.spec) return <SpecFrame style={style} image={image} copy={copy} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor} />;
   if (layout.person) return <PersonFrame style={style} image={image} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor} />;
   return (
     <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: style.background }}>
@@ -119,6 +120,44 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
           {ending("main", main.text, (body) => thumbAccentParts(body, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? C.main.accent : C.main.color }}>{part.text}</span>))}
         </div>
       </div>
+      {(edit.extras ?? []).map((extra) => (
+        <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
+          lineHeight: style.title.lineHeight, whiteSpace: "pre", color: extraColor[extra.color].color,
+          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}),
+          ...(extraColor[extra.color].edge ? { border: `2px solid ${extraColor[extra.color].edge}` } : {}) }}>
+          {extra.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 규격형 (정본 2026-12-08): the photo over the whole frame → the dark fade (2줄형) or the white fade (1줄형) → the lines in Paperlogy at the
+ * canon's baselines (each line box at line-height 1, its top worked out in thumbLayout) → the 소문구 in 부크크 명조, outlined.
+ */
+function SpecFrame({ style, image, copy, edit, layout, titleFamily, extraColor }: { style: ThumbStyle; image?: string | null; copy: ThumbCopy; edit: ThumbEdit;
+  layout: ReturnType<typeof thumbLayout>; titleFamily: string; extraColor: ReturnType<typeof EXTRA_COLOR> }) {
+  const S = THUMB_SPEC, box = layout.photoBox, { kind, kicker, sub, main } = layout.spec!, two = kind === "two";
+  const line = (size: number, weight: number) => ({ display: "flex", fontFamily: S.font, fontSize: size, fontWeight: weight, lineHeight: 1,
+    letterSpacing: Math.round(S.tracking * size * 10) / 10, whiteSpace: "pre" as const });
+  return (
+    <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: two ? "#0A0C12" : "#FFFFFF" }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the same element is drawn by next/og, which takes no Image component */}
+      {image ? <img src={image} alt="" width={box.width} height={box.height}
+        style={{ position: "absolute", left: box.left, top: box.top, width: box.width, height: box.height, objectFit: "cover",
+          ...(edit.photo ? { filter: `brightness(${edit.photo.brightness})` } : {}) }} /> : null}
+      <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: two ? S.shade : S.one.fade }} />
+      {sub ? <div style={{ ...line(sub.size, S.sub.weight), position: "absolute", left: S.left, top: sub.top, color: S.sub.color, textShadow: S.shadow }}>{sub.text}</div> : null}
+      {two ? <div style={{ ...line(main.size, S.main.weight), position: "absolute", left: S.left, top: main.top, color: S.main.color, textShadow: S.shadow }}>{main.text}</div>
+        : <div style={{ position: "absolute", left: 0, top: main.top, width: style.width, display: "flex", justifyContent: "center" }}>
+          <div style={{ ...line(main.size, S.main.weight), color: S.one.color }}>
+            {thumbAccentParts(main.text, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? S.one.accent : S.one.color }}>{part.text}</span>)}
+          </div>
+        </div>}
+      {kicker ? <div style={{ display: "flex", position: "absolute", top: kicker.top, ...(kicker.left !== undefined ? { left: kicker.left } : { right: S.kicker.right }),
+        fontFamily: S.kicker.font, fontSize: kicker.size, fontWeight: S.kicker.weight, lineHeight: 1, letterSpacing: Math.round(S.tracking * kicker.size * 10) / 10, whiteSpace: "pre",
+        color: S.kicker.color, WebkitTextStrokeWidth: S.kicker.strokePx, WebkitTextStrokeColor: S.kicker.stroke, paintOrder: "stroke", textShadow: S.kicker.shadow }}>{kicker.text}</div> : null}
       {(edit.extras ?? []).map((extra) => (
         <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
           lineHeight: style.title.lineHeight, whiteSpace: "pre", color: extraColor[extra.color].color,

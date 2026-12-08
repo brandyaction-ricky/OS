@@ -35,7 +35,7 @@ export const slotOf = (index: number): YpSlot | "예비" => index < SLOTS.length
 export interface YpThumbPick { candidate: string; accent?: string; diff?: "카피" | "그림" | "배치"; frame?: ThumbFrameKind; flip?: boolean; extras?: ThumbExtra[]; kickerAt?: { x: number; y: number } }
 /** The frame a picked thumbnail was made in, carried into 제작's 다듬기 (인물형 2026-11-24) — with a collage's 이름표 (2026-11-29) and its 속마음 spot (2026-12-06). */
 export const pickFrame = (pick?: YpThumbPick | null) => pick?.frame ? { frame: pick.frame, ...(pick.frame === "person" && pick.flip ? { flip: true } : {}),
-  ...(pick.frame === "collage" && pick.extras?.length ? { extras: pick.extras } : {}), ...(pick.frame === "collage" && pick.kickerAt ? { kickerAt: pick.kickerAt } : {}) } : {};
+  ...(pick.frame === "collage" && pick.extras?.length ? { extras: pick.extras } : {}), ...((pick.frame === "collage" || pick.frame === "spec") && pick.kickerAt ? { kickerAt: pick.kickerAt } : {}) } : {};
 export interface YpThumb { id: string; mode: "img" | "text"; path?: string; screen?: string; copy?: string; pick?: YpThumbPick }
 export interface YpPick { title: string; thumb: YpThumb | null }
 /** One national figure the staff AI read from KOSIS for the 기획안 (owner decision 2026-11-01): the PD keeps or removes it,

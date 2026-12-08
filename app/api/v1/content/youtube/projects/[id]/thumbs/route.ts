@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { youtubeActor } from "@/lib/server/youtube-process";
-import { renderThumbPick, thumbCollageRefUpload, thumbRefSchema, thumbRenderSchema, youtubeThumbsView } from "@/lib/server/youtube-thumbs";
+import { renderThumbPick, thumbCollageRefUpload, thumbFontSchema, thumbRefSchema, thumbRenderSchema, thumbSpecFontUpload, youtubeThumbsView } from "@/lib/server/youtube-thumbs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +26,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const actor = await youtubeActor(request);
     const body = await parseJson(request, 4_000), id = projectId.parse((await params).id);
     if (body && typeof body === "object" && "ref" in body) return NextResponse.json(await thumbCollageRefUpload(actor, thumbRefSchema.parse(body).ref), { headers });
+    // { font }: an admin puts the 규격형 소문구 font (부크크 명조 Bold) in its one private place.
+    if (body && typeof body === "object" && "font" in body) return NextResponse.json(await thumbSpecFontUpload(actor, thumbFontSchema.parse(body).font), { headers });
     return NextResponse.json(await renderThumbPick(actor, id, thumbRenderSchema.parse(body)), { headers });
   } catch (error) {
     if (error instanceof ZodError) return apiErrorResponse(new ApiError(400, "THUMB_RENDER_INPUT", "고른 후보와 문구를 확인해 주세요."));
