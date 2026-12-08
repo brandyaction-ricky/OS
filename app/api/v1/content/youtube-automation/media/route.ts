@@ -5,7 +5,7 @@ import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { safeSecretMatch } from "@/lib/server/auth";
 import { buildYoutubeRenderBrief, claimYoutubeRender, completeYoutubeRender, failYoutubeRender } from "@/lib/server/youtube-render-run";
-import { MYIN_VOICE_PARTS, myinPatchedSchema, myinRunReplaced, claimMyinTakes, completeMyinTakes, failMyinTakes, myinTakeFile, myinTakesUpload, claimMyinBreath, claimMyinClips, claimMyinCta, claimMyinFinal, claimMyinPrep, claimMyinWords, completeMyinBreath, completeMyinClips, completeMyinCta, completeMyinFinal, completeMyinPrep, completeMyinVoiceBackfill, completeMyinWords, failMyinPrep, failMyinStage, failMyinWords, claimMyinRedraw, completeMyinRedraw, failMyinRedraw, redrawResultSchema, myinStillsUpload, myinVoiceBackfill, stillFiles, stills } from "@/lib/server/myin-run";
+import { MYIN_VOICE_PARTS, myinPatchedSchema, myinRunReplaced, claimMyinTakes, completeMyinTakes, failMyinTakes, myinTakeFile, myinTakesUpload, claimMyinBreath, claimMyinClips, claimMyinCta, claimMyinFinal, claimMyinPrep, claimMyinWords, completeMyinBreath, completeMyinClips, completeMyinCta, completeMyinFinal, completeMyinPrep, myinSupersededFolders, completeMyinVoiceBackfill, completeMyinWords, failMyinPrep, failMyinStage, failMyinWords, claimMyinRedraw, completeMyinRedraw, failMyinRedraw, redrawResultSchema, myinStillsUpload, myinVoiceBackfill, stillFiles, stills } from "@/lib/server/myin-run";
 import { RENDER_PC_NAME, renderPcSignalSchema, saveRenderPcSignal } from "@/lib/server/youtube-render-pc";
 import { assetsReadySchema, assetsUploadSchema, assetsUploadUrls, engineReadySchema, engineUploadSchema, engineUploadUrls, saveAssetsManifest, saveEngineManifest } from "@/lib/server/render-engine";
 import { canUseYoutubeAutomationPilot } from "@/lib/youtube-automation-gate";
@@ -69,6 +69,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("myin_stills_upload"), runId: z.string().uuid(), lease: z.string().uuid(), files: stillFiles }).strict(),
   // One clip per metaphor scene plus the opening; a storyboard has at most 200 scenes, and stage diagrams make most of them metaphors.
   z.object({ action: z.literal("myin_clips_complete"), runId: z.string().uuid(), lease: z.string().uuid(), names: z.array(z.string().max(40)).max(201).optional(), stills }).strict(),
+  z.object({ action: z.literal("myin_superseded"), have: z.array(z.string().uuid()).max(200) }).strict(),
   z.object({ action: z.literal("myin_final_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_final_complete"), runId: z.string().uuid(), lease: z.string().uuid(), bytes: z.number().int().positive(),
     durationSeconds: z.number().positive().max(14_400), lufs: z.number().min(-70).max(0), peak: z.number().min(-70).max(6), sizes: z.boolean().optional() }).strict(),
@@ -129,6 +130,7 @@ export async function POST(request: Request) {
       : input.action === "myin_clips_complete" ? await completeMyinClips(input)
       : input.action === "myin_final_claim" ? await claimMyinFinal(undefined, Boolean(input.short), undefined, input.pc, Boolean(input.broll))
       : input.action === "myin_final_complete" ? await completeMyinFinal(input)
+      : input.action === "myin_superseded" ? await myinSupersededFolders(input.have)
       : input.action === "myin_stage_fail" ? await failMyinStage(input)
       : input.action === "short_refs_claim" ? await claimShortRefs()
       : input.action === "short_refs_complete" ? await completeShortRefs(input)
