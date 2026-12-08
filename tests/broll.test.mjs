@@ -212,7 +212,11 @@ test("B-roll music plan: tracks change as the story turns — first from the sta
   const none = checkBroll({ scenes }, { words, durationSeconds: 200, clips });
   assert.deepEqual(none.story.music, [], "no plan: the render PC's default track for the whole video");
   const render = readFileSync(new URL("../tools/broll/render.py", import.meta.url), "utf8");
-  assert.match(render, /def music_bed\(tracks, duration, gap=0\.4\)/);
+  assert.match(render, /def music_bed\(tracks, duration, lufs, gap=0\.4\)/);
+  assert.match(render, /db = min\(30\.0, lufs - \(loudness\(f, length, start\) or -12\.5\)\)/, "each song is brought to one loudness over the part it plays");
+  const theme = JSON.parse(readFileSync(new URL("../tools/broll/theme.json", import.meta.url), "utf8"));
+  assert.deepEqual(theme.music, { lufs: -34.5, duck: { threshold: 0.03, ratio: 8, attack: 30, release: 1000 } },
+    "owner 12-08 「뒤로갈수록 bgm이 너무 시끄러워서」: about 5 dB under the old fixed −17 dB, ducked deeper and held through short pauses");
   assert.match(readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8"), /"--music-dir", path\.join\(myinPkg, "assets", "bgm"\)/);
 });
 

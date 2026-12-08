@@ -208,9 +208,10 @@ def music_tracks(story, a):
     return [(0.0, Path(a.music), 0.0)] if a.music else []
 
 
-def loudness(f, length):
-    """Integrated loudness (LUFS) of the first `length` seconds of a sound file, looped; None when it is silent."""
-    r = subprocess.run([FF, "-hide_banner", "-nostats", "-stream_loop", "-1", "-t", f"{length:.3f}", "-i", str(f), "-af", "ebur128", "-f", "null", "-"],
+def loudness(f, length, start=0.0):
+    """Integrated loudness (LUFS) of `length` seconds of a sound file from `start` (or to its end); None when it is silent.
+    Not looped: a looped sound is as loud as the sound itself, and -stream_loop never ended on a song whose timestamps jump (broll_hey.mp3)."""
+    r = subprocess.run([FF, "-hide_banner", "-nostats", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(f), "-af", "ebur128", "-f", "null", "-"],
                        capture_output=True, text=True)
     m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
     return float(m[-1]) if m and float(m[-1]) > -70 else None
@@ -246,14 +247,16 @@ def sound_beds(story, a, theme):
     return beds, missing
 
 
-def music_bed(tracks, duration, gap=0.4):
-    """Each track from its place to the next: it fades out, ~0.8 s of quiet, the next fades in (the reference videos' change at a card)."""
+def music_bed(tracks, duration, lufs, gap=0.4):
+    """Each track from its place to the next: it fades out, ~0.8 s of quiet, the next fades in (the reference videos' change at a card).
+    Each track is brought to the theme's loudness over the part it plays, so no song sits louder than the others (대표 2026-12-08)."""
     parts, n = [], len(tracks)
-    for i, (start_at, _, _) in enumerate(tracks):
+    for i, (start_at, f, start) in enumerate(tracks):
         a = start_at + (gap if i else 0)
         b = (tracks[i + 1][0] - gap) if i < n - 1 else duration
         length, fin, fout = max(0.5, b - a), (2.0 if i else 1.0), (2.0 if i < n - 1 else 3.0)
-        parts.append(f"[{i + 2}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{length:.3f},asetpts=PTS-STARTPTS,"
+        db = min(30.0, lufs - (loudness(f, length, start) or -12.5))  # unmeasurable: as loud as a usual song (−11.6…−13.1), never full volume
+        parts.append(f"[{i + 2}:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:{length:.3f},asetpts=PTS-STARTPTS,volume={db:.2f}dB,"
                      f"afade=t=in:st=0:d={fin},afade=t=out:st={max(0.0, length - fout):.3f}:d={fout},adelay={int(a * 1000)}:all=1[t{i}];")
     mix = "".join(f"[t{i}]" for i in range(n)) + (f"amix=inputs={n}:normalize=0:duration=longest" if n > 1 else "anull")
     return "".join(parts) + mix
@@ -305,7 +308,7 @@ def main():
                 audio, graph, n = ["-i", a.voice], [f"[0:v]{vf}[v]", "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2]"], 2
                 for _, f, start in tracks: audio += ["-ss", f"{start:.3f}", "-stream_loop", "-1", "-i", str(f)]
                 under, over = ([f"[mu]"] if tracks else []), []
-                if tracks: graph.append(f"{music_bed(tracks, float(story['duration']))},volume={m['db']}dB[mu]")
+                if tracks: graph.append(f"{music_bed(tracks, float(story['duration']), m['lufs'])}[mu]")
                 n += len(tracks)
                 for j, (at, length, f, db, fade, ducked) in enumerate(beds):
                     audio += ["-stream_loop", "-1", "-i", str(f)]
