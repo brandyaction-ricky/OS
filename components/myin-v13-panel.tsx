@@ -43,7 +43,7 @@ interface MyinRun { id: string; status: string; stage: string;
   prepared: { misses: string[]; sheets: number; credits: string[]; at: string; redraw?: "pending" | "drawing" | "failed" | null; redrawnAt?: string | null; standIns?: string[]; needsPerson?: string[] } | null;
   /** 로건 11-13 자동 흐름: the storyboard confirms itself; the paid steps were approved at the start; 렌더 전 관문 sends in a row. */ autoConfirm?: boolean; paidOk?: boolean; gateRounds?: number; pauseRounds?: number;
   /** Whose AI has the storyboard now (waiting or at work), while the run is at words_ready. */ storyboardJob?: { name: string; status: string; claimedAt: string | null; mine: boolean; gpt?: boolean } | null;
-  clips: { name: string; label: string }[] | null; clipsReview: { name: string; note: string; at: string } | null;
+  clips: { name: string; label: string }[] | null; clipsReview: { name: string; note: string; at: string } | null; finalStart?: { name: string; at: string } | null;
   /** 장면 그림 v0 (편집기 3차 요청 11-09): a longform's ③ as each scene's finished picture, on the editor screen. */ stills?: { at: string; files: number } | null;
   screenCheckAuto?: boolean;
   final: { bytes: number; durationSeconds: number; lufs: number; peak: number; at: string; sizes?: boolean } | null; feedSizes?: boolean; scriptChanged?: boolean; workingSince?: string | null; pc?: string | null;
@@ -582,7 +582,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {short ? null : <SettingsLine text={`자료 준비 · 전체 영상은 ${placeName(run.settings, run)}에서 만들어요`} onChange={openSettings} />}
         {/* 시안 확인 = 사진 허락: the photos and the 구독 대사 voice (paid) start at once, so ask once and offer 수정 요청 beside it. */}
         <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy) || Boolean(run.clipsStale?.length)} onClick={() => void (async () => {
-          if (!window.confirm(short ? "이 미리보기로 확정하고 숏폼 전체 영상을 만들어요. 시작할까요?" : "이 미리보기로 확정하고 4단계 자료 준비를 시작해요. 미리보기의 사진을 확정하고 구독 대사 음성을 만들어요. 시작할까요?")) return;
+          if (!await cost.confirm({ text: short ? "이 미리보기로 확정하고 숏폼 전체 영상을 만들어요. 시작할까요?" : "이 미리보기로 확정하고 4단계 자료 준비를 시작해요. 미리보기의 사진을 확정하고 구독 대사 음성을 만들어요. 시작할까요?", ok: "시작하기" })) return;
           if (board && !await askVoice(board.cta.map((c) => c.line).join("\n"), "이미 만든 문장은 다시 들지 않아요", Boolean(run.voiceOnPc))) return;
           await act("clips", () => post("/myin", "PATCH", { action: "clips_ok", runId: run.id, note }));
         })()}>{busy === "clips" ? "저장 중…" : short ? "미리보기 확인 완료 · 전체 영상 만들기" : "미리보기 확인 완료 · 자료 준비 시작"}</button>
@@ -615,11 +615,12 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {run.voiceChanged ? <p className="yt-note yt-warn">최종 검토 피드백 {run.voiceChanged.count}곳의 음성을 다시 만들었어요 · {when(run.voiceChanged.at)}. 전체 영상을 다시 만들어야 새 음성이 들어가요.</p> : null}
         <div className="yt-run"><div className="yt-run-head">
           <span><strong>다 확인했으면 전체 영상을 만들어요</strong><br /><small>{finalWhere(run)} · 저장하지 않은 사운드 변경은 들어가지 않아요</small></span>
-          <button type="button" className="primary-button" disabled={Boolean(busy)} onClick={() => {
-            if (!window.confirm(`지금 사진과 사운드로 1080p 30fps 전체 영상을 만들어요. ${finalWhere(run)}. 저장하지 않은 사운드 변경은 들어가지 않아요. 만들까요?`)) return;
-            void act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }));
-          }}>{busy === "final" ? "시작하는 중…" : "전체 영상 만들기"}</button></div></div>
+          <button type="button" className="primary-button" disabled={Boolean(busy)} onClick={() => void (async () => {
+            if (!await cost.confirm({ text: `지금 사진과 사운드로 1080p 30fps 전체 영상을 만들어요. ${finalWhere(run)}. 저장하지 않은 사운드 변경은 들어가지 않아요. 만들까요?`, ok: "만들기" })) return;
+            await act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }));
+          })()}>{busy === "final" ? "시작하는 중…" : "전체 영상 만들기"}</button></div></div>
       </> : null}
+      {run?.finalStart && materials ? <small>{personName(run.finalStart.name)} 전체 영상 시작 · {when(run.finalStart.at)}</small> : null}
       {run?.prepared && materials ? <details className="yt-details"><summary>출처 목록 {run.prepared.credits.length}개 (⑥ 발행 설명란용)</summary>
         <ul className="yt-list">{run.prepared.credits.map((c) => <li key={c}>{c}</li>)}</ul></details> : null}
       {run && materials && ((run.stage === "prep_ready" && run.prepared?.misses.length) || (run.status === "blocked" && ["cta_pending", "prep_pending"].includes(run.stage))) ? <div className="yt-actions">

@@ -42,6 +42,8 @@ export function useCostModels() {
 /** `amount` in 원 (null when the model is not in the price table); `upTo` for an upper bound; `detail` is what it is counted on;
  * `note` is one more line the person must read first (e.g. 참석자 동의 before a recording). */
 export interface CostAsk { model: string; amount: number | null; upTo?: boolean; detail?: string; note?: string; ok: string }
+/** A plain yes/no with no cost: drawn in the page, so the app browser (which cancels window.confirm) can answer it too. */
+export interface PlainAsk { text: string; ok: string }
 type Ask = Omit<CostAsk, "ok">;
 
 // The asks several screens share.
@@ -79,18 +81,19 @@ export function useCostConfirm() {
   const dialog = useRef<HTMLDialogElement>(null), [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const answer = useRef<(ok: boolean) => void>(() => undefined);
-  const [ask, setAsk] = useState<CostAsk | null>(null);
+  const [ask, setAsk] = useState<CostAsk | PlainAsk | null>(null);
   const close = (ok: boolean) => { answer.current(ok); answer.current = () => undefined; dialog.current?.close(); };
-  const confirm = (next: CostAsk) => new Promise<boolean>(resolve => { answer.current = resolve; setAsk(next); dialog.current?.showModal(); });
-  const amount = ask?.amount == null ? "가격표에 없는 AI예요" : `${ask.upTo ? "최대 " : ""}약 ${ask.amount.toLocaleString("ko-KR")}원`;
+  const confirm = (next: CostAsk | PlainAsk) => new Promise<boolean>(resolve => { answer.current = resolve; setAsk(next); dialog.current?.showModal(); });
+  const paid = ask && "model" in ask ? ask : null;
+  const amount = paid?.amount == null ? "가격표에 없는 AI예요" : `${paid.upTo ? "최대 " : ""}약 ${paid.amount.toLocaleString("ko-KR")}원`;
   const element = !mounted ? null : createPortal(<dialog ref={dialog} className="cost-dlg" aria-labelledby="cost-dlg-title" onClose={() => close(false)}>
-    <div className="cost-dlg-h"><Coins size={16} aria-hidden="true" /><span id="cost-dlg-title">비용이 들어요</span>
+    <div className="cost-dlg-h">{paid ? <Coins size={16} aria-hidden="true" /> : null}<span id="cost-dlg-title">{paid ? "비용이 들어요" : "확인해 주세요"}</span>
       <button type="button" className="cost-x" aria-label="닫기" onClick={() => close(false)}><X size={14} /></button></div>
-    <dl className="cost-dlg-b">
-      <dt>사용하는 AI</dt><dd>{ask ? modelName(ask.model) : ""}</dd>
-      <dt>예상 비용</dt><dd><b>{amount}</b>{ask?.detail ? <small> · {ask.detail}</small> : null}</dd>
-    </dl>
-    {ask?.note ? <p className="cost-dlg-note">{ask.note}</p> : null}
+    {paid ? <dl className="cost-dlg-b">
+      <dt>사용하는 AI</dt><dd>{modelName(paid.model)}</dd>
+      <dt>예상 비용</dt><dd><b>{amount}</b>{paid.detail ? <small> · {paid.detail}</small> : null}</dd>
+    </dl> : null}
+    {paid?.note ? <p className="cost-dlg-note">{paid.note}</p> : ask && "text" in ask ? <p className="cost-dlg-note">{ask.text}</p> : null}
     <div className="cost-dlg-f"><button type="button" className="cost-btn" onClick={() => close(false)}>취소</button>
       <button type="button" className="cost-btn cost-btn-go" autoFocus onClick={() => close(true)}>{ask?.ok}</button></div>
   </dialog>, document.body);

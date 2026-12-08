@@ -196,6 +196,8 @@ const runSchema = z.object({
   clips: z.object({ items: z.array(z.object({ name: z.string(), label: z.string(), path: z.string() }).strict()), at: z.string().datetime(), used: materialsSchema.optional(),
     engine: engineFp.optional() }).strict().optional(),
   clipsReview: z.object({ by: z.string().uuid(), name: z.string(), note: z.string(), at: z.string().datetime() }).strict().optional(),
+  // Who last pressed 「전체 영상 만들기」 (a session may press it for the owner in the app browser, so the screen shows who and when).
+  finalStart: z.object({ by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict().optional(),
   // 장면 그림 (편집기 3차 요청, 2026-11-09): a longform's ③ drawn as each scene's finished look (no clips), put on the editor screen as its
   // first version v0; the moving video is made once, at 「완성」 (④ · ⑤ without a stop).
   stills: z.object({ at: z.string().datetime(), files: z.number().int().min(1), bytes: z.number().int().min(0), used: materialsSchema.optional(), engine: engineFp.optional() }).strict().optional(),
@@ -290,7 +292,7 @@ export function presentMyinRun(record: OsRecord) {
     prepared: run.prepared ? { misses: run.prepared.misses, sheets: run.prepared.sheets.length, credits: run.prepared.credits.length ? run.prepared.credits : myinPhotoCreditLines(run), at: run.prepared.at,
       redraw: run.prepared.redraw?.state ?? null, redrawnAt: run.prepared.drawn?.at ?? null, standIns: (run.prepared.standIns ?? []).filter((file) => !run.ours?.[file]),
       needsPerson: run.prepared.needsPerson ?? [] } : null,
-    clips: run.clips ? run.clips.items.map(({ name, label }) => ({ name, label })) : null, clipsReview: run.clipsReview ?? null, sound: run.sound ?? null,
+    clips: run.clips ? run.clips.items.map(({ name, label }) => ({ name, label })) : null, clipsReview: run.clipsReview ?? null, finalStart: run.finalStart ?? null, sound: run.sound ?? null,
     stills: run.stills ? { at: run.stills.at, files: run.stills.files } : null, screenCheckAuto: !run.screenCheckOff,
     final: run.final ? { bytes: run.final.bytes, durationSeconds: run.final.durationSeconds, lufs: run.final.lufs, peak: run.final.peak, at: run.final.at, sizes: Boolean(run.final.sizes) } : null,
     feedSizes: Boolean(run.feedSizes),
@@ -2190,7 +2192,8 @@ export async function startMyinFinal(actor: RequestActor, runId: string, sizes =
   if (sizes && run.renderer !== "web") throw new ApiError(409, "MYIN_SIZES_WEB_ONLY", "1:1 · 4:5는 새 편집 스타일 숏폼만 만들 수 있어요.");
   if (!ready && !subtitles && !feed && !(record.stage === "final_pending" && record.status === "blocked"))
     throw new ApiError(409, "MYIN_FINAL_NOT_OPEN", "④ 자료 준비가 끝난 뒤에 전체 영상을 만들 수 있습니다.");
-  const next: MyinRun = { ...run, attempts: 0, ...(sizes ? { feedSizes: true as const } : {}) }; delete next.lastError; delete next.lease; retireFinal(next);
+  const next: MyinRun = { ...run, attempts: 0, finalStart: { by: actor.id, name: actor.name, at: new Date().toISOString() }, ...(sizes ? { feedSizes: true as const } : {}) };
+  delete next.lastError; delete next.lease; retireFinal(next);
   return presentMyinRun(await save(service, record, "backlog", "final_pending", next));
 }
 
