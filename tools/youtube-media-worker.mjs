@@ -884,13 +884,17 @@ export async function processMyinWords() {
       throw Object.assign(new Error("speech.txt differs from the OS paragraphs"), { code: "MYIN_PARAGRAPHS_MISMATCH" });
     current.step = "drawing";
     const myinDir = path.join(work, "tools", "myin_pipeline");
-    const heard = existsSync(before) && (await runOut(myinPython, [wordsScript, "words", voiceDir, out, before], { cwd: myinDir, env })).ok;
-    if (!heard) await runAsync(myinPython, ["stage_words.py", voiceJob, videoJob], { cwd: myinDir, env });
-    await runAsync(myinPython, ["stage_subs_myin.py", voiceJob, videoJob, script], { cwd: myinDir, env });
+    // 대본 맞춤: the script's words timed in the sound; a run heard before (or a PC without the aligner) is heard as before.
+    const aligned = alignsWords(out) && (await runOut(path.join(alignRoot, "python", "bin", "python3"), [alignScript, voiceDir, out], { env: { ...env, MYIN_ALIGN: alignRoot } })).ok;
+    if (aligned) writeFileSync(path.join(out, WORDS_KIND), "script\n"); else rmSync(path.join(out, WORDS_KIND), { force: true });
+    const heard = !aligned && existsSync(before) && (await runOut(myinPython, [wordsScript, "words", voiceDir, out, before], { cwd: myinDir, env })).ok;
+    if (!aligned && !heard) await runAsync(myinPython, ["stage_words.py", voiceJob, videoJob], { cwd: myinDir, env });
+    // 자막 1프레임 앞 (요청 ②): with the script's words the package's subtitles start one frame before the word (MYIN_WORDS=script).
+    await runAsync(myinPython, ["stage_subs_myin.py", voiceJob, videoJob, script], { cwd: myinDir, env: aligned ? { ...env, MYIN_WORDS: "script" } : env });
     const bundle = path.join(out, "myin-words.json");
     writeFileSync(bundle, JSON.stringify({ words: JSON.parse(readFileSync(path.join(out, "words.json"), "utf8")),
       subtitlesAss: readFileSync(path.join(out, "subs_myin.ass"), "utf8"), subtitleQc: readFileSync(path.join(out, "subs_qc.md"), "utf8"),
-      speech, durationSeconds: seconds(path.join(voiceDir, "voice.wav")), ...(Array.isArray(audit) ? { audit } : {}), ...(Array.isArray(misreads) ? { misreads } : {}), ...(Array.isArray(pauses) ? { pauses } : {}), ...(fixed.length ? { fixes: fixed } : {}),
+      speech, durationSeconds: seconds(path.join(voiceDir, "voice.wav")), wordsKind: aligned ? "script" : "heard", ...(Array.isArray(audit) ? { audit } : {}), ...(Array.isArray(misreads) ? { misreads } : {}), ...(Array.isArray(pauses) ? { pauses } : {}), ...(fixed.length ? { fixes: fixed } : {}),
       ...(readVoiceDictionaries(timing) ? { dictionary: readVoiceDictionaries(timing) } : {}) }));
     current.step = "upload";
     await upload(job.bundleUploadUrl, bundle, "application/json");
@@ -1305,6 +1309,14 @@ const voiceEditScript = path.join(path.dirname(fileURLToPath(import.meta.url)), 
 const wordsScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "myin_words.py");
 const readCheckScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "myin_read_check.py");
 const crackScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "myin_crack_check.py");
+// 대본 맞춤 (영상 편집 반복 방식 v0.1 E, 대표 2026-12-08): the script's own words timed in the sound (tools/myin_align.py), run by the
+// aligner folder's own Python (WhisperX + the Korean wav2vec2 model, synced to every render PC like the engine). Unset = heard as before.
+const alignScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "myin_align.py");
+const alignRoot = process.env.MYIN_ALIGN?.trim() ?? "";
+/** A run's words are the script's (aligned) or heard: chosen once, at its first words, and kept for every later voice fix of the run,
+ * because its storyboard cues are written in that spelling (heard: 「브라우는」 for 브라우니는). A run without words yet is aligned. */
+export const alignsWords = (videoDir, root = alignRoot) => Boolean(root) && (!existsSync(path.join(videoDir, "words.json")) || readText(path.join(videoDir, WORDS_KIND)).trim() === "script");
+export const WORDS_KIND = "words_kind.txt";
 
 /** 테이크 고르기: one sentence's takes from a voice this PC made, up to the OS to listen to (nothing paid). */
 export async function processMyinTakes() {
