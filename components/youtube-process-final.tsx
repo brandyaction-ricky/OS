@@ -7,7 +7,7 @@ import { personName, stepHref } from "@/lib/youtube-process/project";
 import { finalPair, reviewOkAt, SLOTS, uploadFinal, type YpSlot } from "@/lib/youtube-process/stages";
 import { GateBanner, gateAction, gateSub, LockedStep, ReplyForm, Subject, useGate, useYpBundle, YpFrame } from "./youtube-process-frame";
 import { CardReviewScreen } from "./youtube-process-card";
-import type { YpFeedbackView } from "./youtube-process-data";
+import type { SceneMark, YpFeedbackView } from "./youtube-process-data";
 import { useSession } from "./session-provider";
 import { ApiRequestError } from "@/lib/api-client";
 import { feedbackNotice, compareTime, parseClock, FEEDBACK_KIND_LABEL, feedbackKind, FEEDBACK_FILES_PER_ITEM, FEEDBACK_FILTER_LABEL, feedbackClosed, feedbackMatches, type FeedbackAction, type FeedbackFile, type FeedbackFilter, type FeedbackMark } from "@/lib/youtube-process/feedback";
@@ -195,6 +195,20 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+  // ④ 부품 번호 (「영상 편집 반복 방식 v0.1」, 대표 2026-12-08): the storyboard scene at the playhead and its style guide r5 number,
+  // so a note names it (「12장면 S19 강조가 안 보임」) and the fixer reads that part. Longform render-PC versions only.
+  const [marks, setMarks] = useState<SceneMark[]>([]);
+  const longform = project?.yp.topic.type !== "short";
+  useEffect(() => {
+    let active = true;
+    const current = shownFinal.current;
+    setMarks([]);
+    if (!client || !projectId || !current || current.source !== "myin" || !duration || !longform) return;
+    client.sceneMarks(projectId, current, duration).then(list => { if (active) setMarks(list); }, () => undefined);
+    return () => { active = false; };
+  }, [client, projectId, finalKey, duration, longform]);
+  const here = marks.filter(mark => mark.start <= time + 0.05).at(-1);
+  const sceneTag = here ? `${here.n}장면${here.part ? ` ${here.part}` : ""}` : "";
   const fullscreen = () => {
     if (document.fullscreenElement) { void document.exitFullscreen(); return; }
     const box = playerBox.current;
@@ -274,7 +288,7 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
                 onTimeUpdate={event => setTime(event.currentTarget.currentTime)} onLoadedMetadata={event => { setDuration(event.currentTarget.duration); event.currentTarget.playbackRate = rate; }} />
                 : <div className="yp-muted" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--media-muted)" }}>{final ? "영상을 불러오는 중이에요…" : "아직 최종본이 없어요"}</div>}
               {loadingCover(src)}
-              <span className={`yp-badge${playing ? "" : " yp-pz"}`}>{compareVer !== null ? `A · v${ver} · ` : ""}{playing ? "재생 중" : `멈춤 · ${fmt(time)}`}{old ? ` · v${ver} 이전 버전` : ""}</span>
+              <span className={`yp-badge${playing ? "" : " yp-pz"}`}>{compareVer !== null ? `A · v${ver} · ` : ""}{playing ? "재생 중" : `멈춤 · ${fmt(time)}`}{sceneTag ? ` · ${sceneTag}` : ""}{old ? ` · v${ver} 이전 버전` : ""}</span>
               <MarksLayer marks={frameMarks} tool={tool} onAdd={mark => setDraftMarks(list => [...list, mark].slice(0, 20))} />
               {/* 로건 QA 10/30: a 9:16 video meets the Reels · Shorts buttons and caption — the shaded parts may be covered after posting. */}
               {short && safe ? <><span className="yp-safe yp-safe-top">위 14% · 가릴 수 있어요</span><span className="yp-safe yp-safe-bottom">아래 35% · 설명 · 버튼에 가릴 수 있어요</span></> : null}
@@ -358,7 +372,7 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
             {notices.map(item => <FeedbackItem key={item.id} item={item} open={open === item.id} latest={latest} onOpen={() => setOpen(open === item.id ? null : item.id)} onSeek={() => seek(item.t ?? 0)} onAct={(action, value, replyId) => act(item, action, value, replyId)} onOpenFile={openFile} />)}</details> : null}</div>}
         {project.yp.stage === "review" || project.yp.stage === "upload" ? <div className="yp-comp">
             {old ? <p className="yp-muted" style={{ margin: "0 0 6px", fontSize: 12 }}>이전 버전 v{ver}에 남겨요. <button type="button" className="yp-lnk" onClick={() => setVerSel(null)}>최신 v{latest} 보기</button></p> : null}
-            <div className="yp-comp-h">{view === "video" && playing ? <span className="yp-muted">재생 중. 영상을 누르면 멈추고 시간이 붙어요</span> : <>지금 쓰기 <span className="yp-at">{stamp}</span></>}<span style={{ flex: 1 }} />
+            <div className="yp-comp-h">{view === "video" && playing ? <span className="yp-muted">재생 중. 영상을 누르면 멈추고 시간이 붙어요</span> : <>지금 쓰기 <span className="yp-at">{stamp}</span>{view === "video" && sceneTag ? <button type="button" className="yp-lnk" title="의견 앞에 장면 번호와 r5 부품 번호를 넣어요" onClick={() => setText(value => value.startsWith(sceneTag) ? value : `${sceneTag} ${value}`)}>{sceneTag} 넣기</button> : null}</>}<span style={{ flex: 1 }} />
               {view === "thumb" ? <div className="yp-kseg" role="group" aria-label="어느 썸네일">{(["all", ...SLOTS.filter(slot => confirmed?.[slot])] as ThumbTarget[]).map(slot => <button key={slot} type="button" className={thumbTarget === slot ? "yp-on" : ""} onClick={() => setThumbTarget(slot)}>{slot === "all" ? "전체" : slot}</button>)}</div> : null}</div>
             {view === "thumb" ? <><div className="yp-chips" style={{ marginBottom: 6 }}>{KINDS.map(item => <button key={item} type="button" className={`yp-chip${kind === item ? " yp-on" : ""}`} onClick={() => setKind(kind === item ? "" : item)}>{item}</button>)}<span className="yp-muted" style={{ fontSize: 12, alignSelf: "center" }}>안 골라도 돼요</span></div>
               {kind === "제목" || kind === "썸네일 문구" ? <input className="yp-in" style={{ marginBottom: 6 }} value={sug} onChange={event => setSug(event.target.value)} placeholder={kind === "제목" ? "바꿀 제목을 직접 써요" : "바꿀 큰 글자를 직접 써요"} aria-label="직접 제안" /> : null}</> : null}

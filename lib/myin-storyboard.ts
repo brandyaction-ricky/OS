@@ -85,6 +85,38 @@ export function myinCueFinder(words: [number, number, string][]) {
   };
 }
 
+/** A scene's cue phrases in the order resolve() reads them: cue / cue_* keys and the second value of [text, cue] pieces, at any depth. */
+function sceneCues(scene: unknown) {
+  const cues: string[] = [];
+  const walk = (o: unknown) => {
+    if (Array.isArray(o)) {
+      for (const v of o) {
+        if (Array.isArray(v) && v.length >= 2 && typeof v[0] === "string" && typeof v[1] === "string") cues.push(v[1]);
+        else walk(v);
+      }
+    } else if (o && typeof o === "object") {
+      for (const [k, v] of Object.entries(o)) {
+        if ((k === "cue" || k.startsWith("cue_")) && typeof v === "string") cues.push(v);
+        else walk(v);
+      }
+    }
+  };
+  walk(scene);
+  return cues;
+}
+
+/** The voice time of a character position in the words joined as myinCueFinder joins them. */
+function charTime(words: [number, number, string][]) {
+  const offsets: number[] = [];
+  let length = 0;
+  for (const [, , word] of words) { offsets.push(length); length += myinNorm(word).length; }
+  return (at: number) => {
+    let k = 0;
+    while (k + 1 < offsets.length && offsets[k + 1] <= at) k++;
+    return words[k]?.[0] ?? 0;
+  };
+}
+
 /**
  * What Logan's resolve() reports as "문구 못 찾음" (misses), and the phrases it only placed by similarity (fuzzy), which can
  * sit on the wrong sentence: scene starts, cue / cue_* keys, [text, cue] title pieces and the CTA anchors.
@@ -106,21 +138,7 @@ export function myinCueMisses(story: MyinStoryboard, words: [number, number, str
     const start = find(String(sc.at), pos, 2500);
     if (start === null) misses.push(`[장면 ${n + 1}] 시작 문구 못 찾음: ${sc.at}`);
     const scp = start ?? pos;
-    const missed: string[] = [];
-    const walk = (o: unknown) => {
-      if (Array.isArray(o)) {
-        for (const v of o) {
-          if (Array.isArray(v) && v.length >= 2 && typeof v[0] === "string" && typeof v[1] === "string") { if (find(v[1], scp, 1400) === null) missed.push(v[1]); }
-          else walk(v);
-        }
-      } else if (o && typeof o === "object") {
-        for (const [k, v] of Object.entries(o)) {
-          if ((k === "cue" || k.startsWith("cue_")) && typeof v === "string") { if (find(v, scp, 1400) === null) missed.push(v); }
-          else walk(v);
-        }
-      }
-    };
-    walk(sc);
+    const missed = sceneCues(sc).filter((cue) => find(cue, scp, 1400) === null);
     if (missed.length) misses.push(`[장면 ${n + 1}] 문구 못 찾음: ${missed.join(" / ")}`);
     pos = scp + 1;
   });
@@ -260,19 +278,13 @@ export function myinCuesAsScript(raw: unknown, words: [number, number, string][]
 
 /** When each scene starts (seconds), found the way resolve() finds its at; at_time scenes keep theirs, an unfound one is null. */
 export function myinSceneStarts(scenes: { at?: unknown; at_time?: unknown }[], words: [number, number, string][]) {
-  const lookup = myinCueFinder(words);
-  const offsets: number[] = [];
-  let length = 0;
-  for (const [, , word] of words) { offsets.push(length); length += myinNorm(word).length; }
+  const lookup = myinCueFinder(words), time = charTime(words);
   let pos = 0;
   return scenes.map((sc) => {
     if (typeof sc.at_time === "number") return sc.at_time;
     const hit = lookup(String(sc.at ?? ""), pos, 2500);
     pos = (hit?.at ?? pos) + 1;
-    if (!hit) return null;
-    let k = 0;
-    while (k + 1 < offsets.length && offsets[k + 1] <= hit.at) k++;
-    return words[k]?.[0] ?? 0;
+    return hit ? time(hit.at) : null;
   });
 }
 
@@ -549,6 +561,32 @@ export function myinReadingNotes(scenes: Record<string, unknown>[], words: [numb
   });
 }
 
+/**
+ * 12초 규칙 (「영상 편집 반복 방식 v0.1」 ⑥, 대표 2026-12-08 — a quarter of our scenes held 17–28 s): a scene whose screen stays the
+ * same for more than MYIN_STILL_SECONDS, nothing it shows coming in by a cue meanwhile. A photo drifts 4 % by itself, so a scene with
+ * one moves; opening · outro · 한 장 정리 · end card hold by design. Notes only, like the reading ones.
+ */
+export const MYIN_STILL_SECONDS = 12;
+export function myinStillNotes(scenes: Record<string, unknown>[], words: [number, number, string][], end?: number) {
+  const find = myinCueFinder(words), time = charTime(words), last = end ?? words.at(-1)?.[1] ?? 0;
+  let pos = 0;
+  const marks = scenes.map((sc) => {
+    if (typeof sc.at_time === "number") return { start: sc.at_time, cues: [] as number[] };
+    const hit = find(String(sc.at ?? ""), pos, 2500);
+    pos = (hit?.at ?? pos) + 1;
+    return hit ? { start: time(hit.at), cues: sceneCues(sc).flatMap((cue) => { const at = find(cue, hit.at, 1400); return at ? [time(at.at)] : []; }) } : null;
+  });
+  return scenes.flatMap((sc, i) => {
+    const mark = marks[i];
+    if (!mark || FRAME_TYPES.has(String(sc.type)) || sc.type === "situation" || sc.photo) return [];
+    const until = marks.slice(i + 1).find((next) => next)?.start ?? last;
+    const times = [mark.start, ...mark.cues.filter((at) => at > mark.start && at < until).sort((a, b) => a - b), until];
+    let gap = 0, from = mark.start;
+    for (let k = 1; k < times.length; k++) if (times[k] - times[k - 1] > gap) { gap = times[k] - times[k - 1]; from = times[k - 1]; }
+    return gap > MYIN_STILL_SECONDS ? [`${i + 1}번 장면 (${mmss(mark.start)}) · ${mmss(from)}부터 ${gap.toFixed(1)}초 동안 화면이 그대로예요 — 12초 안에 바뀌는 것 하나(두 번째 요소 · 강조 · 사진 컷)를 넣을지 정해 주세요`] : [];
+  });
+}
+
 export function checkMyinStoryboard(value: unknown, words: [number, number, string][], catalogTypes: readonly string[] = [], speech = "", options: { deck?: boolean } = {}) {
   const parsed = myinStoryboardSchema.safeParse(value);
   if (!parsed.success) return { issues: parsed.error.issues.slice(0, 20).map((issue) => `${issue.path.join(".") || "기획표"}: ${issue.message}`), notes: [] as string[], fuzzy: [] as string[], reading: [] as string[], story: null };
@@ -569,7 +607,9 @@ export function checkMyinStoryboard(value: unknown, words: [number, number, stri
   issues.push(...screenOrderIssues(story, words), ...openingTextIssues(story, words, speech), ...statListIssues(story), ...ctaWordingIssues(story), ...photoFocusIssues(story));
   const notes = unknown.filter((type) => !type.startsWith("lib_"))
     .map((type) => `새 장면 종류 "${type}": 로건님 코드에 그리는 방법을 먼저 추가해야 합니다.`);
-  return { issues: issues.slice(0, 40), notes, fuzzy: cues.fuzzy, reading: myinReadingNotes(story.scenes as Record<string, unknown>[], words, typeof story.end === "number" ? story.end : undefined), story };
+  const end = typeof story.end === "number" ? story.end : undefined, scenes = story.scenes as Record<string, unknown>[];
+  // reading = notes for the PD that never block: screen text faster than it can be read, and screens still for more than 12 s.
+  return { issues: issues.slice(0, 40), notes, fuzzy: cues.fuzzy, reading: [...myinReadingNotes(scenes, words, end), ...myinStillNotes(scenes, words, end)], story };
 }
 
 /** Where the render PC fetches a storyboard photo, or null when it cannot fetch it by itself. An Unsplash page link is refused:

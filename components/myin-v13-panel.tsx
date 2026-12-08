@@ -518,7 +518,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <MyinOurImages key={run.id} runId={run.id} token={accessToken} open={Boolean(run.waitingPhotos?.length)} onSaved={() => void load()} onScene={(scene) => void showSheet(scene)} />
         {board.fuzzy.length ? <details className="yt-details"><summary>받아쓰기와 비슷한 구간으로만 찾은 문구 {board.fuzzy.length}개</summary>
           <ul className="yt-list">{board.fuzzy.map((f) => <li key={f}>{f}</li>)}</ul></details> : null}
-        {board.reading?.length ? <details className="yt-details"><summary>읽을 시간이 짧을 수 있는 장면 {board.reading.length}개 (참고 · 막지 않아요)</summary>
+        {board.reading?.length ? <details className="yt-details"><summary>참고할 장면 {board.reading.length}개 · 읽을 시간 · 12초 넘게 그대로인 화면 (막지 않아요)</summary>
           <ul className="yt-list">{board.reading.map((line) => <li key={line}>{line}</li>)}</ul>
           <p className="yt-note">화면 글자 수를 그 장면이 머무는 시간(음성 기준)으로 나눠 1초에 8자를 넘는 곳이에요. 음성 · 자막 · 장면 시간은 바꾸지 않아요.</p></details> : null}
         {board.notes.length ? <details className="yt-details"><summary>AI가 남긴 제안 {board.notes.length}개</summary>
