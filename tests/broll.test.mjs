@@ -215,7 +215,9 @@ test("B-roll music plan: tracks change as the story turns — first from the sta
   assert.match(render, /def music_bed\(tracks, duration, lufs, gap=0\.4\)/);
   assert.match(render, /db = min\(30\.0, lufs - \(loudness\(f, length, start\) or -12\.5\)\)/, "each song is brought to one loudness over the part it plays");
   const theme = JSON.parse(readFileSync(new URL("../tools/broll/theme.json", import.meta.url), "utf8"));
-  assert.deepEqual(theme.music, { lufs: -34.5, duck: { threshold: 0.03, ratio: 8, attack: 30, release: 1000 } },
+  assert.match(render, /acompressor=threshold=\{c\['threshold'\]\}dB:ratio=\{c\['ratio'\]\}:attack=\{c\['attack'\]\}:release=\{c\['release'\]\}\" if c else \"\"/);
+  assert.match(render, /music_bed\(tracks, float\(story\['duration'\]\), m\['lufs'\]\)\}\{comp\}\[mu\]/, "the song is held down before the voice ducks it");
+  assert.deepEqual(theme.music, { lufs: -34.5, comp: { threshold: -36, ratio: 4, attack: 200, release: 1500 }, duck: { threshold: 0.03, ratio: 8, attack: 30, release: 1000 } },
     "owner 12-08 「뒤로갈수록 bgm이 너무 시끄러워서」: about 5 dB under the old fixed −17 dB, ducked deeper and held through short pauses");
   assert.match(readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8"), /"--music-dir", path\.join\(myinPkg, "assets", "bgm"\)/);
 });

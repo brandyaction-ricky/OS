@@ -308,7 +308,9 @@ def main():
                 audio, graph, n = ["-i", a.voice], [f"[0:v]{vf}[v]", "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2]"], 2
                 for _, f, start in tracks: audio += ["-ss", f"{start:.3f}", "-stream_loop", "-1", "-i", str(f)]
                 under, over = ([f"[mu]"] if tracks else []), []
-                if tracks: graph.append(f"{music_bed(tracks, float(story['duration']), m['lufs'])}[mu]")
+                c = m.get("comp")   # a song that keeps building is held down before ducking (대표 2026-12-08)
+                comp = f",acompressor=threshold={c['threshold']}dB:ratio={c['ratio']}:attack={c['attack']}:release={c['release']}" if c else ""
+                if tracks: graph.append(f"{music_bed(tracks, float(story['duration']), m['lufs'])}{comp}[mu]")
                 n += len(tracks)
                 for j, (at, length, f, db, fade, ducked) in enumerate(beds):
                     audio += ["-stream_loop", "-1", "-i", str(f)]
