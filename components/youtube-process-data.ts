@@ -5,6 +5,8 @@ import { ctaPlan, type CtaVideo } from "@/lib/youtube-process/cta";
 import { applyScheduleEntryChange, type ScheduleEntry, type ScheduleEntryChange } from "@/lib/youtube-process/schedule-entries";
 import { rankAds, type AdHistoryRow, type AdResult } from "@/lib/youtube-process/ad-results";
 import { apiRequest, ApiRequestError, listMembers, listRecords, uploadContentMedia } from "@/lib/api-client";
+import { finalSceneMarks, voiceCues } from "@/lib/myin-parts";
+import { srtCues } from "@/lib/youtube-process/compare";
 import type { ChannelConnection } from "@/lib/channel-types";
 import type { OsRecord } from "@/lib/record-types";
 import type { OvJob } from "@/lib/youtube-process/overview";
@@ -35,6 +37,8 @@ export interface YpMember { id: string; name: string }
 export interface YpTopicInput { cardCategory?: CardCategory | null; isTest?: boolean; title?: string; kind?: YpKind | null; target?: string; note?: string; refs?: YpRef[]; purpose?: "ad" | null; channel?: string | null; assigneeId?: string | null }
 export interface YpStageView<K extends YpStageKind = YpStageKind> { id: string | null; version: number; data: YpStageData[K] }
 export type YpStagesView = { [K in YpStageKind]: YpStageView<K> };
+/** ④ 부품 번호: a storyboard scene in a finished video — its number, where it starts (s) and its r5 part ("" when r5 has none). */
+export interface SceneMark { n: number; start: number; part: string }
 export interface YpFinalView { v: number; at: string; source: "myin" | "short" | "upload"; name: string; bytes: number; durationSeconds: number | null; runId?: string; path?: string; aspect?: "1:1" | "4:5" }
 /** A render PC job for a 숏폼 or a clip: backlog (기다림) · in_progress (만드는 중) · done · blocked (멈춤, with the reason code). */
 export interface YpRenderView { id: string; status: string; error: string | null; at: string; duration: number }
@@ -78,6 +82,8 @@ export interface YpClient {
   finalUrl(id: string, final: YpFinalView): Promise<string | null>;
   /** A render-PC version's subtitles (SRT text), for lining up two versions; null for an uploaded file. */
   finalSrt(final: YpFinalView): Promise<string | null>;
+  /** ④ 부품 번호: where each storyboard scene starts in a render-PC version, with its r5 number; [] when that cannot be worked out. */
+  sceneMarks(id: string, final: YpFinalView, duration: number): Promise<SceneMark[]>;
   feedback(id: string): Promise<YpFeedbackView[]>;
   addFeedback(id: string, input: YpFeedbackInput): Promise<YpFeedbackView>;
   actFeedback(id: string, itemId: string, expectedVersion: number, action: FeedbackAction, text?: string, replyId?: string): Promise<YpFeedbackView>;
@@ -161,6 +167,11 @@ function apiClient(token: string): YpClient {
   const gate: YpClient["gate"] = (id, name, action, expectedVersion, reply, to) => apiRequest(`${base}/${id}/gates/${name}`, { token, method: "POST", body: json({ action, expectedVersion, ...(reply ? { reply } : {}), ...(to ? { to } : {}) }) });
   const assetUrl = async (id: string, path: string) => (await apiRequest<{ url: string }>(`${base}/${id}/assets?path=${encodeURIComponent(path)}`, { token })).url;
   const shortVideoUrl = async (id: string, renderId: string, download = false) => (await apiRequest<{ url: string }>(`${base}/${id}/short?video=${renderId}${download ? "&download=1" : ""}`, { token })).url;
+  const finalSrt = async (final: YpFinalView) => {
+    if (final.source !== "myin" || !final.runId) return null;
+    const url = (await apiRequest<{ srt: string | null }>(`/api/v1/content/youtube-automation/myin?outputs=${final.runId}&at=${encodeURIComponent(final.at)}`, { token })).srt;
+    return url ? await fetch(url).then(response => response.ok ? response.text() : null, () => null) : null;
+  };
   return {
     demo: false,
     list: async include => (await apiRequest<{ projects: YpProject[] }>(include ? base + "?cardLibrary=1" : base, { token })).projects,
@@ -181,10 +192,13 @@ function apiClient(token: string): YpClient {
       return { path: upload.path, name: file.name, bytes: file.size };
     },
     assetUrl,
-    finalSrt: async final => {
-      if (final.source !== "myin" || !final.runId) return null;
-      const url = (await apiRequest<{ srt: string | null }>(`/api/v1/content/youtube-automation/myin?outputs=${final.runId}&at=${encodeURIComponent(final.at)}`, { token })).srt;
-      return url ? await fetch(url).then(response => response.ok ? response.text() : null, () => null) : null;
+    finalSrt,
+    sceneMarks: async (id, final, duration) => {
+      const editor = `/api/v1/content/youtube-automation/editor?projectId=${id}&view=`;
+      const [scenes, subtitles, srt] = await Promise.all([apiRequest<{ runId: string; scenes: (Record<string, unknown> & { n: number; voiceStart: number | null })[] }>(`${editor}scenes`, { token }),
+        apiRequest<{ lines: { start: string; end: string; text: string }[] }>(`${editor}subtitles`, { token }), finalSrt(final)]);
+      // the scenes of the run that made this version only (an older run's storyboard numbers its scenes otherwise)
+      return srt && scenes.runId === final.runId ? finalSceneMarks(scenes.scenes, voiceCues(subtitles.lines), srtCues(srt), duration) : [];
     },
     finalUrl: async (id, final) => final.source === "short" && final.runId ? shortVideoUrl(id, final.runId)
       // A run keeps its earlier finished videos (유쓰 요청 2/8): each version is found by when it was made.
@@ -680,6 +694,7 @@ function demoClient(): YpClient {
     assetUrl: (_id, path) => demoAssetUrl(path),
     finalUrl: async (_id, final) => final.path ? demoFiles.get(final.path) ?? null : null,
     finalSrt: async () => null,
+    sceneMarks: async () => [],
     feedback: async id => structuredClone(demoFeedback.get(id) ?? []),
     addFeedback: async (id, input) => {
       const item: YpFeedbackView = { id: crypto.randomUUID(), version: 1, text: input.text ?? "", who: "리키", whoId: DEMO_ME, at: new Date().toISOString(), target: input.target, ver: input.ver,
