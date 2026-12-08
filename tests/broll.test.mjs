@@ -315,6 +315,14 @@ test("B-roll 스톡 위 도식 (대표 2026-12-07): a clip scene may carry a dia
   assert.match(issues(board({}, {}, { clip: "aaaaaaaaaaaa-001", diagram: { kind: "define", items: [{ at: "그때는", text: "그때" }, { at: "몰랐어요", text: "몰랐다" }] } })), /\[장면 1\] 도식 장면은 4~8초예요\(지금 2초\)/);
   assert.match(issues(board({}, { diagram: { kind: "define", items: [{ at: "둘 다", text: "둘" }, { at: "진짜였어요", text: "진짜" }] } }, undefined, [{ at: "진짜였어요", text: "둘 다 진짜" }])), /\[손글씨 1\] 「진짜였어요」는 도식 장면이라 손글씨를 얹지 않아요/);
 
+  // 대표 2026-12-08 (정본 v0.13 §2): about one a minute (16 at most), 20 s apart, never the same kind twice in a row.
+  const { brollDiagramMost } = await import("../lib/broll-storyboard.ts");
+  assert.deepEqual([15, 681.5, 3600].map(brollDiagramMost), [1, 14, 16]);
+  const rhythm = issues(board({ diagram: { kind: "define", items: [{ at: "축하하는", text: "축하" }, { at: "쓰린", text: "쓰림" }] } }, { diagram: { kind: "define", items: [{ at: "둘 다", text: "둘" }, { at: "진짜였어요", text: "진짜" }] } }));
+  assert.match(rhythm, /\[도식\] 도식은 이 영상\([^)]*분\)에 1곳까지예요\(지금 2곳\)/);
+  assert.match(rhythm, /\[장면 2 · 3\] 도식 사이가 0초예요 — 20초 이상 띄워요/);
+  assert.match(rhythm, /\[장면 2 · 3\] 같은 종류 도식\(define\)이 연달아 나와요/);
+
   const card = read("lib/server/broll-storyboard-job.ts");
   assert.match(card, /"diagram": \{"kind": "define", "items": \[\{"at": "항목이 그려지는 말"/);
   assert.match(card, /define = 정의 「A = B」\(항목 2개\) · list = 목록 1·2·3\(항목 2~3개, 번호는 저절로\) · compare = 비교 왼쪽 \| 오른쪽\(항목 2개\) · flow = 흐름 → 화살표\(항목 2~4개\)/);

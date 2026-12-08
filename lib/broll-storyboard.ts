@@ -21,8 +21,12 @@ export interface BrollStory {
 /** 스톡 위 도식 (대표 2026-12-07): a clip scene dimmed, white lines and short words drawn in as each item's phrase is said. */
 export interface BrollDiagram { kind: BrollDiagramKind; items: { from: number; at: string; text: string }[] }
 export type BrollDiagramKind = keyof typeof BROLL_DIAGRAM.kinds;
-// items per kind (정의 A = B · 목록 1·2·3 · 비교 왼쪽 | 오른쪽 · 흐름 → → →); the seconds keep it readable, how many and where are the canon's.
-export const BROLL_DIAGRAM = { kinds: { define: [2, 2], list: [2, 3], compare: [2, 2], flow: [2, 4] }, chars: 12, min: 4, max: 8, most: 8, read: 1.5 } as const;
+// items per kind (정의 A = B · 목록 1·2·3 · 비교 왼쪽 | 오른쪽 · 흐름 → → →); the seconds keep it readable, where they go is the canon's.
+// 대표 2026-12-08 「스톡이 너무 많아, 도식이 훨씬 많이 — 거슬리지 않을 정도로」 (정본 v0.13 §2): about one a minute, at most
+// perMinute × minutes (16 at most), gap seconds with no diagram between two, and never the same kind twice in a row.
+export const BROLL_DIAGRAM = { kinds: { define: [2, 2], list: [2, 3], compare: [2, 2], flow: [2, 4] }, chars: 12, min: 4, max: 8, read: 1.5,
+  perMinute: 1.3, cap: 16, gap: 20 } as const;
+export const brollDiagramMost = (seconds: number) => Math.min(BROLL_DIAGRAM.cap, Math.max(1, Math.floor(seconds / 60 * BROLL_DIAGRAM.perMinute)));
 export const BROLL_SCENE = { min: 1.5, max: 20 };   // seconds on screen (reference videos: median 7~9, p75 11~20; these only stop flicker and a stuck picture)
 // A scene longer than its piece plays on into the next pieces of the same source (import.py cuts files into contiguous <source>-NNN pieces).
 export const BROLL_RUN = 3;
@@ -112,7 +116,15 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (length < to - from - 0.05) issues.push(`${where} ${id}는 이어지는 조각까지 ${round(length)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
     return withSound({ from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place, ...(diagram ? { diagram } : {}) });
   });
-  if (out.filter((sc) => "diagram" in sc).length > BROLL_DIAGRAM.most) issues.push(`[도식] 도식은 한 영상에 ${BROLL_DIAGRAM.most}곳까지예요.`);
+  const diagrams = out.flatMap((sc, n) => "diagram" in sc && sc.diagram ? [{ n: n + 1, from: sc.from, to: sc.to, kind: sc.diagram.kind }] : []);
+  const most = brollDiagramMost(input.durationSeconds);
+  if (diagrams.length > most) issues.push(`[도식] 도식은 이 영상(${round(input.durationSeconds / 60)}분)에 ${most}곳까지예요(지금 ${diagrams.length}곳).`);
+  diagrams.forEach((d, k) => {
+    const prev = diagrams[k - 1];
+    if (!prev) return;
+    if (d.from - prev.to < BROLL_DIAGRAM.gap) issues.push(`[장면 ${prev.n} · ${d.n}] 도식 사이가 ${round(d.from - prev.to)}초예요 — ${BROLL_DIAGRAM.gap}초 이상 띄워요.`);
+    if (d.kind === prev.kind) issues.push(`[장면 ${prev.n} · ${d.n}] 같은 종류 도식(${d.kind})이 연달아 나와요 — 하나를 다른 종류로 바꾸거나 빼요.`);
+  });
   for (let n = 2; n < out.length; n++) {
     const p = [out[n - 2], out[n - 1], out[n]].map((s) => "place" in s ? s.place : "");
     if (p[0] && p[0] === p[1] && p[1] === p[2]) issues.push(`[장면 ${n - 1}~${n + 1}] 같은 장소(${p[0]})가 세 번 이어져요 — 가운데를 다른 장소 클립으로 바꿔요.`);
