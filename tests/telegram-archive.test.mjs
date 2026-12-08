@@ -152,3 +152,19 @@ test("cards the temporary collection wrote read like the room hook's: link-deriv
   // 주제 = the folder the card sits in, not only its header line (most temporary-collection cards have none)
   assert.match(read("lib/server/content-archive.ts"), /topic: topicOf\(folderTopic, card\.topic\)/);
 });
+
+test("새로 만들기: a page typed on the screen is kept like a room's card, and the same link stays one card", () => {
+  const { content, title } = archiveDocument({ link: "https://youtube.com/watch?v=AB", platform: "YouTube", format: "롱폼", topic: "후킹·대본 구조", title: "도입 30초 구조",
+    channel: "", thumbnail: "", views: null, likes: null, image: "", first: { at: "2026-12-08T01:00:00.000Z", room: "직접 작성", who: "직원A", comment: "첫 줄\n\n둘째 문단", receipt: "archive:x" } }, "archive");
+  assert.equal(title, "도입 30초 구조");
+  assert.match(content, /^source: archive$/m);
+  const card = readArchive(content);
+  assert.equal(card.note, "첫 줄\n\n둘째 문단");
+  assert.equal(card.room, "직접 작성");
+  assert.equal(card.topic, "후킹·대본 구조");
+  assert.match(content, /^- 2026-12-08 01:00 · 직접 작성 · 직원A \(archive:x\)$/m, "the body is not written twice");
+  const server = read("lib/server/content-archive.ts");
+  assert.match(server, /source: "archive"/);
+  assert.match(server, /ARCHIVE_PAGE_SAME_LINK/);
+  assert.match(read("lib/server/telegram-archive.ts"), /\.in\("source", \[\.\.\.ARCHIVE_SOURCES\]\)/, "a room's link finds a typed page too");
+});

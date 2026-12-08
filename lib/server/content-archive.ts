@@ -4,10 +4,13 @@
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { ARCHIVE_FOLDER, ARCHIVE_STATES, ARCHIVE_TOPICS, cardTitle, readArchive, withArchiveChange } from "@/lib/telegram-archive";
+import { randomUUID } from "node:crypto";
+import { ARCHIVE_FOLDER, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, formatOf, linkKey, normalizeLink, platformOf, readArchive,
+  safeComment, withArchiveChange } from "@/lib/telegram-archive";
 import { parseYoutubeRef, projectName, sameRef, YP_KIND_LABEL } from "@/lib/youtube-process/project";
 import { teamV1Enabled } from "@/lib/team/gate";
 import type { RequestActor } from "./auth";
+import { linkFacts } from "./telegram-archive";
 import { getYoutubeProject, listYoutubeProjects, youtubeV1Allowed } from "./youtube-process";
 import { readStages, saveYoutubeStage } from "./youtube-process-stages";
 
@@ -173,4 +176,33 @@ export async function changeArchive(actor: RequestActor, input: z.infer<typeof a
     .eq("id", input.id).eq("current_version", input.version).select("id,current_version").maybeSingle();
   if (error || !data) throw new ApiError(409, "ARCHIVE_CARD_CHANGED", "다른 사람이 먼저 바꿨어요. 목록을 새로 불러왔어요.");
   return { id: data.id as string, version: data.current_version as number };
+}
+
+// ── 새로 만들기 (대표 2026-12-08 「노션처럼 새 페이지」): a card typed on the screen — 제목 · 본문 · 영상 링크 — kept like a room's card
+// (same folder, same header), so every filter, button and the Telegram rooms' 「같은 링크는 한 장」 treat it the same.
+export const archivePageSchema = z.object({ title: z.string().trim().min(1, "제목을 써 주세요.").max(120, "제목은 120자 안으로 써 주세요."),
+  body: z.string().max(20_000, "본문은 2만 자 안으로 써 주세요."), link: z.string().trim().max(2_000).refine((value) => !value || /^https?:\/\/\S+$/i.test(value), "링크는 https:// 로 시작하게 붙여 넣어 주세요."),
+  topic: z.enum(ARCHIVE_TOPICS) }).strict();
+
+export async function createArchivePage(actor: RequestActor, input: z.infer<typeof archivePageSchema>) {
+  if (actor.type === "agent" && !actor.scopes.includes("knowledge.write")) throw new ApiError(403, "ARCHIVE_WRITE_DENIED", "쓰기 권한이 있는 키만 페이지를 만들 수 있어요.");
+  const body = input.body.trim();
+  if (safeComment(body) !== body) throw new ApiError(400, "ARCHIVE_PAGE_ACCOUNT", "아이디·비밀번호 같은 계정 정보는 아카이브에 넣을 수 없어요.");
+  const link = input.link ? normalizeLink(input.link) : null;
+  const key = link ? linkKey(link) : "";
+  const service = createServiceSupabase();
+  if (key) {
+    const { data: same, error } = await service.from("os_documents").select("title").in("source", [...ARCHIVE_SOURCES]).contains("tags", [key]).neq("status", "archived").limit(1).maybeSingle();
+    if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 확인하지 못했어요.");
+    if (same) throw new ApiError(409, "ARCHIVE_PAGE_SAME_LINK", `이미 아카이브에 있는 링크예요: 「${cardTitle(same.title)}」. 찾기 칸에 링크를 넣으면 나와요.`);
+  }
+  const facts = link ? await linkFacts(link) : { title: "", channel: "", thumbnail: "", views: null, likes: null };
+  const receipt = `archive:${randomUUID()}`;
+  const { title, content } = archiveDocument({ link, platform: link ? platformOf(link) : "직접 작성", format: link ? formatOf(link) : "메모", topic: input.topic,
+    channel: facts.channel, thumbnail: facts.thumbnail, views: facts.views, likes: facts.likes, image: "", title: input.title,
+    first: { at: new Date().toISOString(), room: ARCHIVE_PAGE_ROOM, who: actor.name || "구성원", comment: body, receipt } }, "archive");
+  const { data, error } = await service.from("os_documents").insert({ title, content_md: content, folder: `${ARCHIVE_FOLDER}/${input.topic}`, status: "team", source: "archive",
+    source_ref: receipt, owner_id: actor.ownerId, created_by: actor.ownerId, brand: "", team: "", tags: ["reference", "archive", ...(key ? [key] : [])] }).select("id").single();
+  if (error) throw new ApiError(500, "ARCHIVE_PAGE_SAVE_FAILED", "페이지를 저장하지 못했어요.");
+  return { id: data.id as string };
 }

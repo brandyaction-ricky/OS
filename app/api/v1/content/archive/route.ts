@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
+import { addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
   upcomingMeetings } from "@/lib/server/content-archive";
 
 // 아카이브 (수정 요청 2026-11-13, 2단계): the Telegram reference cards, and their 상태 · 주제.
@@ -28,11 +28,17 @@ export async function PATCH(request: Request) {
   }
 }
 
-/** 3단계: a YouTube video card into 주제 찾기 › 담아 둔 영상 (the card turns 주제 후보) or a 기획안's 참고 영상, or a card onto a meeting's 안건. */
+/** 새로 만들기, or 3단계: a YouTube video card into 주제 찾기 › 담아 둔 영상 (the card turns 주제 후보) or a 기획안's 참고 영상, or a card onto a meeting's 안건. */
 export async function POST(request: Request) {
   try {
     const actor = await authenticateRequest(request);
-    const body = await parseJson(request, 1_000) as Record<string, unknown>;
+    const body = await parseJson(request, 100_000) as Record<string, unknown>;
+    // 새로 만들기: a page typed on the screen (제목 · 본문 · 영상 링크).
+    if (body && "title" in body) {
+      const page = archivePageSchema.safeParse(body);
+      if (!page.success) throw new ApiError(400, "INVALID_ARCHIVE_PAGE", page.error.issues[0]?.message ?? "제목과 링크를 확인해 주세요.");
+      return NextResponse.json(await createArchivePage(actor, page.data), { headers });
+    }
     if (body && "projectId" in body) return NextResponse.json(await addArchiveToPlan(actor, archivePlanSchema.parse(body)), { headers });
     if (body && "meetingId" in body) return NextResponse.json(await addArchiveToMeeting(actor, archiveMeetingSchema.parse(body)), { headers });
     return NextResponse.json(await keepArchiveVideo(actor, archiveKeepSchema.parse(body)), { headers });
