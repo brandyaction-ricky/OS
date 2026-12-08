@@ -1,7 +1,9 @@
 """숏폼 웹 렌더러 (「롱폼 재활용 숏폼 정본」 §9): index.html + engine.js build one GSAP timeline from story.json and theme.json; headless
 Chrome seeks it frame by frame and pipes the frames to ffmpeg with the voice. The page's own layout check runs first.
 usage: python render.py story.json voice.wav out.mp4 --fonts DIR --photos DIR [--theme theme.json] [--format 9:16|1:1|4:5] [--qa-only] [--sheets DIR] [--preview]
-  --preview: the same page captured at half size (540×960 for 9:16) for the quick preview; the 1080p video is drawn without it.
+  --preview: the same page captured at half size (540×960 for 9:16) and half the frames (15 a second) for the quick preview: the time
+  goes into seeking and capturing each frame, not into its pixels (26 s short on the Mac mini: 29 s either size at 30 fps). The 1080p
+  video is drawn without it.
   --format: the frame (theme "formats"); 1:1 · 4:5 are feed sizes that fit the vertical design's text band into the frame.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { cells, scenes } in DIR.
   Prints the check; writes out.qa.json { errors, issues, lines }. Exit 1 when the page fails, 2 when the check finds problems."""
@@ -24,6 +26,7 @@ assets = {"gsap": (HERE / "vendor" / "gsap.min.js").as_uri(), "fonts": Path(a.fo
 if a.format not in theme["formats"]: sys.exit(f"unknown format {a.format}")
 FMT = theme["formats"][a.format]
 FPS, DUR, W, H = theme["frame"]["fps"], float(story["duration"]), FMT["w"], FMT["h"]
+if a.preview: FPS = FPS / 2
 FF = os.environ.get("FFMPEG", "ffmpeg")
 
 
