@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, FileText, Images, Plus, Table2, X } from "lucide-react";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
+import { instagramEmbed } from "@/lib/instagram-embed";
 import { parseYoutubeRef, stepHref } from "@/lib/youtube-process/project";
 import { useSession } from "./session-provider";
 
@@ -193,6 +194,15 @@ export function YoutubeArchiveScreen() {
       {sent?.id === card.id ? <span className="yp-hint" role="status">{sent.text}{sent.href ? <> <a href={sent.href}>열기</a></> : null}</span> : null}
     </span>;
   };
+  // A picture first; an Instagram link with none shows Instagram's own embed (a reel's cover, an account's grid), uncovered on click.
+  const picture = (card: ArchiveCard) => {
+    const src = card.image || card.thumbnail, embed = src ? null : instagramEmbed(card.link);
+    // eslint-disable-next-line @next/next/no-img-element -- the platform's own thumbnail or a short-lived signed address
+    if (src) return <img className={`yp-arc-pic${card.platform === "YouTube" ? "" : " yp-arc-fit"}`} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />;
+    if (embed) return <a className="yp-arc-pic yp-arc-embed" href={card.link} target="_blank" rel="noreferrer" aria-label={`${nameOf(card)} 원본 보기`}>
+      <span className={`yp-arc-ig yp-arc-ig-${embed.kind}`}><iframe src={embed.src} title={`${card.platform} 미리보기`} loading="lazy" scrolling="no" tabIndex={-1} /></span></a>;
+    return <div className="yp-arc-pic yp-arc-nopic" aria-hidden="true">{card.platform} · {card.format}</div>;
+  };
   const links = (card: ArchiveCard) => <span className="yp-arc-links">
     {card.link ? <a className="yp-btn yp-sm" href={card.link} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" /> 원본</a> : null}
     {demo ? null : <a className="yp-btn yp-sm" href={`/knowledge?document=${encodeURIComponent(card.id)}`}><FileText size={12} aria-hidden="true" /> 문서</a>}
@@ -221,9 +231,7 @@ export function YoutubeArchiveScreen() {
     {!list ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : !shown.length ? <p className="yp-hint">{cards.length ? "조건에 맞는 카드가 없어요." : "아직 모인 링크가 없어요. 아카이브 방에 링크를 올리면 1분 안에 여기 나타나요."}</p>
       : view === "gallery" ? <ul className="yp-arc-grid">{shown.map((card) => <li key={card.id} className="yp-arc-card">
-        {/* eslint-disable-next-line @next/next/no-img-element -- the platform's own thumbnail or a short-lived signed address */}
-        {card.image || card.thumbnail ? <img className="yp-arc-pic" src={card.image || card.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />
-          : <div className="yp-arc-pic yp-arc-nopic" aria-hidden="true">{card.platform} · {card.format}</div>}
+        {picture(card)}
         <div className="yp-arc-body">
           <b className="yp-arc-title">{nameOf(card)}</b>
           <span className="yp-arc-meta">{card.who} · {card.room} · {day(card.at || card.createdAt)}</span>

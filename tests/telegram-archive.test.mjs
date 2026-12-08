@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { archiveChats, archiveDocument, commentOf, formatOf, handleOf, linkKey, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
+import { instagramEmbed } from "../lib/instagram-embed.ts";
 
 // 텔레그램 아카이브 (수정 요청 2026-11-13): links dropped in the archive rooms become OS reference documents.
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -167,4 +168,15 @@ test("새로 만들기: a page typed on the screen is kept like a room's card, a
   assert.match(server, /source: "archive"/);
   assert.match(server, /ARCHIVE_PAGE_SAME_LINK/);
   assert.match(read("lib/server/telegram-archive.ts"), /\.in\("source", \[\.\.\.ARCHIVE_SOURCES\]\)/, "a room's link finds a typed page too");
+});
+
+test("an Instagram link with no picture shows Instagram's own embed: a post or reel's cover, an account's grid", () => {
+  assert.deepEqual(instagramEmbed("https://instagram.com/reel/DfuEIP6zSHz/?fqnt=x"), { src: "https://www.instagram.com/reel/DfuEIP6zSHz/embed/", kind: "post" });
+  assert.deepEqual(instagramEmbed("https://www.instagram.com/reels/DfuEIP6zSHz"), { src: "https://www.instagram.com/reel/DfuEIP6zSHz/embed/", kind: "post" });
+  assert.deepEqual(instagramEmbed("https://instagram.com/p/DgFEyyylN_p/?cnvx=1"), { src: "https://www.instagram.com/p/DgFEyyylN_p/embed/", kind: "post" });
+  assert.deepEqual(instagramEmbed("https://instagram.com/tani.toon_?xtok=1"), { src: "https://www.instagram.com/tani.toon_/embed/", kind: "profile" });
+  for (const none of ["https://instagram.com/", "https://instagram.com/stories/a/1", "https://instagram.com/explore", "https://youtube.com/watch?v=1", "https://instagram.com/p/", "not a link"]) assert.equal(instagramEmbed(none), null, none);
+  const screen = read("components/youtube-process-archive.tsx");
+  assert.match(screen, /instagramEmbed\(card\.link\)/);
+  assert.match(screen, /pointer-events:none|tabIndex=\{-1\}/);
 });
