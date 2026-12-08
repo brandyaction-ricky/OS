@@ -1,6 +1,7 @@
 """숏폼 웹 렌더러 (「롱폼 재활용 숏폼 정본」 §9): index.html + engine.js build one GSAP timeline from story.json and theme.json; headless
 Chrome seeks it frame by frame and pipes the frames to ffmpeg with the voice. The page's own layout check runs first.
-usage: python render.py story.json voice.wav out.mp4 --fonts DIR --photos DIR [--theme theme.json] [--format 9:16|1:1|4:5] [--qa-only] [--sheets DIR]
+usage: python render.py story.json voice.wav out.mp4 --fonts DIR --photos DIR [--theme theme.json] [--format 9:16|1:1|4:5] [--qa-only] [--sheets DIR] [--preview]
+  --preview: the same page captured at half size (540×960 for 9:16) for the quick preview; the 1080p video is drawn without it.
   --format: the frame (theme "formats"); 1:1 · 4:5 are feed sizes that fit the vertical design's text band into the frame.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { cells, scenes } in DIR.
   Prints the check; writes out.qa.json { errors, issues, lines }. Exit 1 when the page fails, 2 when the check finds problems."""
@@ -13,6 +14,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
 ap.add_argument("--fonts", required=True); ap.add_argument("--photos", required=True); ap.add_argument("--theme", default=str(HERE / "theme.json"))
 ap.add_argument("--qa-only", action="store_true"); ap.add_argument("--sheets"); ap.add_argument("--format", default="9:16")
+ap.add_argument("--preview", action="store_true")
 a = ap.parse_args()
 Path(a.out).parent.mkdir(parents=True, exist_ok=True)
 
@@ -71,7 +73,7 @@ def sheets(pg, out_dir):
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME_PATH") or None, args=["--force-color-profile=srgb", "--hide-scrollbars", "--allow-file-access-from-files"])
-    pg = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
+    pg = b.new_page(viewport={"width": W, "height": H}, device_scale_factor=0.5 if a.preview else 1)   # same layout, half the pixels
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.add_init_script(f"window.__THEME = {json.dumps(theme, ensure_ascii=False)}; window.__STORY = {json.dumps(story, ensure_ascii=False)}; window.__ASSETS = {json.dumps(assets)}; window.__FORMAT = {json.dumps(FMT)};")
@@ -95,7 +97,7 @@ with sync_playwright() as p:
         sheets(pg, a.sheets)
     elif not a.qa_only:
         ff = subprocess.Popen([FF, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-i", "-", "-i", a.voice,
-                               "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium",
+                               "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", *(["-crf", "26", "-preset", "veryfast"] if a.preview else ["-crf", "17", "-preset", "medium"]),
                                "-af", "pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
                                "-t", str(DUR), a.out], stdin=subprocess.PIPE)
         t0 = time.time(); n = int(DUR * FPS)

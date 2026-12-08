@@ -710,6 +710,14 @@ export function recycleVoice(job, voiceDir) {
   const join = `${cuts.map((_, i) => `[p${i}]`).join("")}concat=n=${cuts.length}:v=0:a=1,atempo=1.25[out]`;
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", src, "-filter_complex", `${parts};${join}`, "-map", "[out]", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", path.join(voiceDir, "voice.wav")]);
   writeFileSync(path.join(voiceDir, "speech.txt"), `${job.paragraphs.map((p) => p.text).join("\n")}\n`);
+  // 대본 맞춤도 롱폼에서 나온 숏폼에: the cut voice is its one paragraph (p00_t.wav = the voice itself, already 1.25×), so the aligner
+  // times the script's own words in it; a run of several paragraphs has no known joins and is heard as before.
+  for (const file of ["timings.json", "p00_t.wav"]) rmSync(path.join(voiceDir, file), { force: true });
+  if (job.paragraphs.length === 1) {
+    copyFileSync(path.join(voiceDir, "voice.wav"), path.join(voiceDir, "p00_t.wav"));
+    const dur = seconds(path.join(voiceDir, "voice.wav"));
+    writeFileSync(path.join(voiceDir, "timings.json"), JSON.stringify({ sections: [], paragraphs: [{ i: 0, start: 0, dur, text: job.paragraphs[0].text }], total: dur }));
+  }
   console.log(`myin voice recycled from ${job.recycle.from}: ${cuts.map(([a, b]) => `${a}–${b}`).join(", ")} s`);
 }
 
@@ -1002,9 +1010,19 @@ export async function webShort(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "web_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
   const code = await runCode(myinPython, [path.join(webShortDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out,
-    "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"), ...mode], { env: myinEnv() });
+    "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"), ...webTheme(job, videoDir), ...mode], { env: myinEnv() });
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`web short renderer exited with ${code}`), { code: "WORKER_WEB_SHORT_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+}
+/** Design values over theme.json, one place: a run that carries `webTheme` (later the channel's kit, 「채널 스타일 보드」 §4 3단계) gets those
+ * keys merged in, group by group; without it the canon values in theme.json. */
+export const mergeTheme = (base, over) => Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(over ?? {})])].map((k) =>
+  [k, base[k] && typeof base[k] === "object" && !Array.isArray(base[k]) && over?.[k] && typeof over[k] === "object" ? mergeTheme(base[k], over[k]) : over?.[k] ?? base[k]]));
+function webTheme(job, videoDir) {
+  if (!job.webTheme || typeof job.webTheme !== "object") return [];
+  const file = path.join(videoDir, "web_theme.json");
+  writeFileSync(file, JSON.stringify(mergeTheme(JSON.parse(readFileSync(path.join(webShortDir, "theme.json"), "utf8")), job.webTheme)));
+  return ["--theme", file];
 }
 /** ③ sheets of a web short: one still per scene (cells = scene numbers), uploaded; its check's lines as 그리기 오류 (they go back to the staff AI). */
 async function webShortSheets(job, work, videoDir) {
@@ -1386,7 +1404,8 @@ export async function processMyinClips() {
       const names = [];
       for (const clip of job.clips) {
         const file = path.join(videoDir, `${clip.name}.mp4`);
-        await drawerOf(job)(job, work, videoDir, file, job.renderer === "broll" ? ["--preview"] : []);
+        // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③): the preview at half size (540×960); ④ always draws the 1080p video anew.
+        await drawerOf(job)(job, work, videoDir, file, ["--preview"]);
         current.step = "upload";
         await upload(clip.uploadUrl, file, "video/mp4");
         current.step = "drawing";
