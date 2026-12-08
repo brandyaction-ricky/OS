@@ -36,7 +36,7 @@ test("the render PC remembers the voice before a fix or the earlier run's, and f
   assert.match(worker, /current\.step = "voice fix";\n\s*await runOut\(myinPython, \[wordsScript, "snap", voiceDir, out, before\]\);/, "before the fixes change it");
   assert.match(worker, /if \(donor\) await runOut\(myinPython, \[wordsScript, "snap", path\.join\(donor, "voice", "os_voice"\), path\.join\(donor, "voice", "os_myin"\), before\]\);/);
   assert.match(worker, /const result = some \? \{ ok: true \} : await runOut\(speaker\.python, \["voice_audit\.py", voiceDir, file\]/);
-  assert.match(worker, /if \(!heard\) await runAsync\(myinPython, \["stage_words\.py", voiceJob, videoJob\]/);
+  assert.match(worker, /if \(!aligned && !heard\) await runAsync\(myinPython, \["stage_words\.py", voiceJob, videoJob\]/);
   assert.match(worker, /rmSync\(before, \{ force: true \}\);/, "a snapshot never outlives its voice");
 });
 
