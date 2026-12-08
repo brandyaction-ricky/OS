@@ -1,5 +1,10 @@
 @layer os.vendor, os.base, os.legacy, os.kit, os.screen;
 @layer os.screen {
+/* 썸네일 규격형 (정본 「[MYIN] 유튜브 썸네일 글자 규격 정본 v1」 2026-12-08): Paperlogy (OFL, public/thumb-spec) for the picker and 다듬기,
+   the same files next/og draws the PNG with. 부크크 명조 (소문구) is not in the repo; the thumbnail screens add it from the OS storage. */
+@font-face { font-family: Paperlogy; src: url("/thumb-spec/Paperlogy-5Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: Paperlogy; src: url("/thumb-spec/Paperlogy-7Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+
 /* 유튜브 공정 v1 화면 CSS — components/youtube-process.css
    만든 곳: 「유튜브 공정 UIUX v1.0 최종」 시안 CSS를 기계 변환 (2026-10-15)
    규칙 (01_스타일가이드.md · tests/youtube-process-style.test.mjs):

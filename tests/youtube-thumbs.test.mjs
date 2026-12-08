@@ -205,7 +205,7 @@ test("콜라주형 틀 (2026-12-06 기준 D안): photo, noise, fade and two outl
 
 test("콜라주형 다듬기: the photo tab says the lower and lower-left part is the copy's dark zone, so the subject goes up or right", () => {
   const editor = readFileSync(new URL("../components/youtube-thumb-editor.tsx", import.meta.url), "utf8");
-  assert.match(editor, /\{collage \? " 콜라주형은 아래쪽과 왼쪽 아래가 글자 자리라 어둡게 덮여요\. 사진 속 사람 · 물건은 위나 오른쪽으로 옮겨 주세요\." : ""\}/);
+  assert.match(editor, /\{collage \? " 콜라주형은 아래쪽과 왼쪽 아래가 글자 자리라 어둡게 덮여요\. 사진 속 사람 · 물건은 위나 오른쪽으로 옮겨 주세요\." : spec \?/);
 });
 
 test("콜라주형 속마음 (대표 2026-11-29 → 2026-12-06 D안): a third line first is the 속마음, white; the AI's 이름표 become movable tags", async () => {
@@ -308,13 +308,13 @@ test("역할별 배치 (썸네일 요청 2026-12-01, 대표 2026-12-06 D안 기�
   // The AI hands the spot in; the OS keeps it with a collage candidate only.
   const thumbs = read("lib/server/youtube-thumbs.ts");
   assert.match(thumbs, /kicker: z\.object\(\{ x: z\.number\(\)\.min\(0\)\.max\(100\), y: z\.number\(\)\.min\(0\)\.max\(100\) \}\)\.strict\(\)\.optional\(\),/);
-  assert.match(thumbs, /kicker: frame === "collage" \? input\.kicker : undefined/);
+  assert.match(thumbs, /kicker: frame === "collage" \|\| frame === "spec" \? input\.kicker : undefined/);
   assert.match(thumbs, /각 문구는 세 줄 "속마음\\\\n첫 줄\\\\n둘째 줄"[\s\S]*?속마음 자리\(kicker\)[\s\S]*?기준 썸네일은 \{ "x": 57, "y": 15 \}/);
   assert.doesNotMatch(thumbs, /사람은 넣지 않습니다/, "the person is in the photo now");
   assert.doesNotMatch(read("lib/youtube-process/thumb-frame.tsx"), /silhouette/, "no OS silhouette over the photo");
   // The picker sets it on the shown candidate and the pick carries it into 제작's 다듬기.
   const picker = read("components/youtube-thumb-picker.tsx");
-  assert.match(picker, /const voice = frame === "collage" && style \? collageKickerAt\(current\?\.kicker, copy, style\) : null;/);
+  assert.match(picker, /const voice = frame === "collage" && style \? collageKickerAt\(current\?\.kicker, copy, style\) : frame === "spec" && style \? specKickerAt\(current\?\.kicker, copy, style\) : null;/);
   assert.match(picker, /\.\.\.\(look\.kickerAt \? \{ kickerAt: look\.kickerAt \} : \{\}\)/);
   const { pickFrame } = await import("../lib/youtube-process/stages.ts");
   assert.deepEqual(pickFrame({ candidate: "c", frame: "collage", kickerAt: { x: 730, y: 108 } }), { frame: "collage", kickerAt: { x: 730, y: 108 } });
