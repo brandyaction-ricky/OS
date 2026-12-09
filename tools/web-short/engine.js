@@ -118,11 +118,13 @@
   // soil), the same start in both; the top one stops at quitAt and its sapling wilts, the bottom one keeps watering through a rainy night
   // until it blooms; a two-line moral on the divider at T − 2. Outlined cartoon people (4 px ink), faces turn sad / happy.
   function parableScene(s) {
-    const P0 = L.panel, top0 = 262, H = 586, gap = 4, ink = "#111";
+    // header 0–228, two panels of 540, the soil under them keeps a free strip (1334–1590, left of the Shorts buttons) for the moral box —
+    // on the divider it covered the lower person's face, label and flower (CEO 12-09 on 4번: 「안 겹치게」)
+    const P0 = L.panel, top0 = 228, H = 540, gap = 4, ink = "#111";
     const g = mk("div", "layer", bg, null, { background: "#000", opacity: 0 });
     tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
     const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
-    qa(mk("div", "abs", wrap, esc(s.brand ?? L.brand), { left: "240px", width: "600px", top: "186px", height: "72px", lineHeight: "72px", textAlign: "center", background: "#F80000", color: "#fff", borderRadius: "36px", fontWeight: 800, fontSize: "38px", boxShadow: "0 4px 0 rgba(0,0,0,.35)" }), s.brand ?? L.brand);
+    qa(mk("div", "abs", wrap, esc(s.brand ?? L.brand), { left: "240px", width: "600px", top: "142px", height: "72px", lineHeight: "72px", textAlign: "center", background: "#F80000", color: "#fff", borderRadius: "36px", fontWeight: 800, fontSize: "38px", boxShadow: "0 4px 0 rgba(0,0,0,.35)" }), s.brand ?? L.brand);
     const panel = (d, y0, quits, shirt) => {
       const gy = y0 + 430, last = y0 === top0 ? y0 + H : 1920;
       const fence = Array.from({ length: 27 }, (_, k) => `<path d="M${k * 42 + 6} ${gy - 8} v-86 l15 -16 l15 16 v86 z" fill="${P0.fence}" stroke="${P0.fenceLine}" stroke-width="3"/>`).join("");
@@ -194,7 +196,7 @@
     }
     if (s.moral?.length) {
       const mb = mk("div", "abs", wrap, s.moral.map((l, i) => `<div class="m${i}" style="color:${i ? L.moral.line2 : "#fff"};${i ? `text-shadow:0 0 18px ${L.moral.line2}99` : ""};opacity:0">${esc(l)}</div>`).join(""),
-        { left: "80px", width: "920px", top: `${top0 + H - 150}px`, height: "300px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(0,0,0,.92)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
+        { left: "60px", width: "820px", top: `${top0 + 2 * H + gap + 22}px`, height: "256px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(0,0,0,.92)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
       mb.dataset.box = "교훈 상자";
       tl.set(mb, { opacity: 1 }, s.to - 2.05);
       s.moral.forEach((l, i) => { const e = qa(mb.querySelector(`.m${i}`), l); tl.set(e, { opacity: 1 }, s.to - (i ? 1.35 : 2.0)); popFrames(e, s.to - (i ? 1.35 : 2.0)); });
