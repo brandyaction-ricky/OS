@@ -737,10 +737,21 @@ const BROLL_MODEL = brollFishVoice ? { FISH_VOICE_ID: brollFishVoice, VOICE_REF:
 // gaps; B-roll 에세이형 keeps 1.0 and its long pauses ("broll-bright").
 const BROLL_PAUSES = { SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6" };
 const BRIGHT_TONE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설명하듯, 적당히 힘 있게]", VOICE_TEMP: "0.6" };
+// 숏폼 포맷 목소리 (대표 2026-12-09 「B-roll 차분한 스타일이 너무 차분하다」): the references read at 5.5–7 syllables a second with almost no
+// pauses (F1 · F2 · F3 · F5) — Fish 1.12 with a lively direction and freer takes is 6.2 (the calm one 5.0), sentence gaps cut to the
+// edited profile with no 0.35 s floor; the kinetic one reads low and weighty like its references (133–189 wpm, long pauses).
+const SHORT_PACE = { VOICE_TIMING_PROFILE: "edited", SENT_GAP_MIN: "0.12", VOICE_PARA_GAP: "0.2", VOICE_PAUSE_TO: "0.3" };
+const SHORT_LIVELY = { VOICE_SPEED: "1.12", VOICE_TEMP: "0.75", VOICE_TOP_P: "0.75", ...SHORT_PACE, ...BROLL_MODEL };
 export const VOICE_STYLES = {
   broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", ...BROLL_PAUSES, ...BROLL_MODEL },
   bright: { ...BRIGHT_TONE, ...BROLL_MODEL },
   "broll-bright": { ...BRIGHT_TONE, ...BROLL_PAUSES, ...BROLL_MODEL },
+  "short-letterbox": { VOICE_DIRECTION: "[흥미로운 이야기를 들려주듯 생생하게, 억양을 살려서, 빠르고 힘 있게]", ...SHORT_LIVELY },
+  "short-listcard": { VOICE_DIRECTION: "[또렷하고 힘 있게, 하나씩 짚어 주듯 빠른 호흡으로]", ...SHORT_LIVELY },
+  "short-explainer": { VOICE_DIRECTION: "[신기한 걸 알려 주듯 생기 있게, 빠르고 또렷하게]", ...SHORT_LIVELY },
+  "short-quiz": { VOICE_DIRECTION: "[퀴즈를 내듯 밝고 생기 있게, 빠르고 또렷하게, 듣는 사람에게 말을 걸듯]", ...SHORT_LIVELY },
+  "short-kinetic": { VOICE_DIRECTION: "[낮고 묵직하게, 단호하게, 한 마디 한 마디 힘주어]", VOICE_SPEED: "1.0", VOICE_TEMP: "0.6", VOICE_TOP_P: "0.7",
+    VOICE_TIMING_PROFILE: "mid", SENT_GAP_MIN: "0.3", VOICE_PARA_GAP: "0.45", ...BROLL_MODEL },
 };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
@@ -748,7 +759,8 @@ const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragra
 // style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
 export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
 /** The style a fresh voice is made in: B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
-export const jobVoiceStyle = (job) => job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll" : job.voiceStyle === "bright" ? "bright" : "";
+export const jobVoiceStyle = (job) => job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll"
+  : Object.hasOwn(VOICE_STYLES, `short-${job.shortFormat}`) ? `short-${job.shortFormat}` : job.voiceStyle === "bright" ? "bright" : "";
 /** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */
 const styleTag = (style) => !style || !brollVoiceTag ? "" : style === "broll" ? brollVoiceTag : `${brollVoiceTag}-${style}`;
 const ctaAtVoicePace = (speaker, work) => {

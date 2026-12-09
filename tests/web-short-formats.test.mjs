@@ -17,7 +17,7 @@ test("every format has its scenes in the renderer, its frame values in the theme
     assert.ok(theme.looks[key]?.safe && theme.looks[key]?.music?.file, `theme.looks.${key}`);
     const story = JSON.parse(readFileSync(new URL(`examples/format-${key}.json`, dir), "utf8"));
     assert.equal(story.look, key);
-    for (const s of story.scenes) assert.ok(f.scenes.includes(s.type), `${key} example uses ${s.type}`);
+    for (const s of story.scenes) assert.ok(f.scenes.includes(s.type) || s.type === "outro", `${key} example uses ${s.type}`);   // outro: added by the check
   }
   // the card lists only the chosen format's scenes (and the ad endcard)
   const listed = [...webShortSceneList("quiz").matchAll(/^- (\w+) \(/gm)].map((m) => m[1]);
@@ -80,4 +80,30 @@ test("a format's script has the references' length (kinetic 8–15 s is short, t
   const kinetic = "남들보다 늦어도 괜찮다\n비교는 남의 기준이다\n내 강점은 내 속도로 자란다\n멈추지만 않으면 된다";
   assert.equal(checkShortScript(kinetic, { format: "kinetic" }).problems.filter((p) => p.startsWith("전체")).length, 0);
   assert.match(checkShortScript(kinetic).problems.join("\n"), /250자 이상/);
+});
+
+// music-only formats (F2-A, F3-A, F4-B): the read voice only times the script; the video drops it and keeps the references' grid
+const read = (lines) => { const ws = lines.join(" ").split(" "); return { words: ws.map((w, i) => [i * 0.4, i * 0.4 + 0.35, w]), script: lines.join(" ") }; };
+test("rules: title 3 s, a rule every 2.8 s, the last 3.6 s on the drop, no voice and no subtitles", () => {
+  const lines = ["강해지는 세 가지 규칙", "남과 비교하지 마라", "매일 조금씩 쌓아라", "끝까지 너를 믿어라"];
+  const r = checkWebShort({ title: { lines: ["강해지는 3가지 규칙"] }, scenes: [
+    { type: "rule", at: "강해지는", title: true, text: "강해지는 3가지 규칙", photo: "a.jpg" },
+    { type: "rule", at: "남과", text: "남과 비교하지 마라", photo: "b.jpg", cut: "whip" },
+    { type: "rule", at: "매일", text: "매일 조금씩 쌓아라", photo: "c.jpg" },
+    { type: "rule", at: "끝까지", text: "끝까지 너를 믿어라", photo: "d.jpg", cut: "zoom" }], subtitles: lines },
+    { ...read(lines), headCopy: "강해지는 3가지 규칙", durationSeconds: 6, ad: false, format: "rules" });
+  assert.deepEqual(r.issues, []);
+  assert.equal(r.story.mute, true);
+  assert.deepEqual(r.story.subtitles, []);
+  assert.deepEqual(r.story.scenes.map((s) => [s.from, s.to, s.n ?? 0]), [[0, 3, 0], [3, 5.8, 1], [5.8, 8.6, 2], [8.6, 12.2, 3]]);
+  assert.equal(r.story.drop, 8.6);
+  assert.equal(r.story.scenes.at(-1).payoff, true);
+});
+test("listloop: one static sheet, 4–11.5 s, muted", () => {
+  const lines = ["지치기 전에 알아야 할 세 가지", "쉬는 것도 실력이다", "거절은 나를 지키는 일이다", "비교는 남의 기준일 뿐이다"];
+  const r = checkWebShort({ title: { lines: ["지치기 전에", "알아야 할 3가지"] }, scenes: [{ type: "sheet", at: "지치기", title: "알아야 할 3가지", ground: "dark", items: [
+    { text: "쉬는 것도 실력이다", cue: "쉬는" }, { text: "거절은 나를 지키는 일", cue: "거절은" }, { text: "비교는 남의 기준", cue: "비교는" }] }], subtitles: ["지치기 전에 알아야 할", "세 가지", "쉬는 것도 실력이다", "거절은 나를 지키는", "일이다", "비교는 남의 기준일", "뿐이다"] },
+    { ...read(lines), headCopy: "지치기 전에 알아야 할 3가지", durationSeconds: 6, ad: false, format: "listloop" });
+  assert.deepEqual(r.issues, []);
+  assert.deepEqual([r.story.mute, r.story.duration, r.story.scenes[0].static, r.story.scenes[0].to], [true, 4, true, 4]);
 });

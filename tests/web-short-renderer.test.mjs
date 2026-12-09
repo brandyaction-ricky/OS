@@ -78,7 +78,7 @@ test("the check sends back what would break the screen or the ad", () => {
 test("every template the renderer has is on the card, and only those", () => {
   const listed = [...webShortSceneList().matchAll(/^- (\w+) \(/gm)].map((m) => m[1]);
   const drawn = [...engine.matchAll(/\n {4}(\w+)\(s\) \{/g)].map((m) => m[1]);
-  assert.deepEqual(listed.sort(), drawn.sort());
+  assert.deepEqual(listed.sort(), drawn.filter((t) => t !== "outro").sort());   // outro: the listcard end card the check adds itself
 });
 
 test("the render PC hands a web short to its renderer at every stage, and sends YouTube the subtitles as SRT", async () => {

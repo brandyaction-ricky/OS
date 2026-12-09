@@ -4,7 +4,7 @@
 // script, timed by aligning the script with the transcript. Layout problems the letter limits miss are caught again by the page's own check.
 import { matchingBlocks, myinCueFinder, myinNorm } from "./myin-storyboard.ts";
 import { shortLineWidth } from "./myin-short-storyboard.ts";
-import { isWebShortFormat, WEB_SHORT_FORMATS, type WebShortFormat } from "./web-short-formats.ts";
+import { isVoicelessFormat, isWebShortFormat, WEB_SHORT_FORMATS, type WebShortFormat } from "./web-short-formats.ts";
 export { isWebShortFormat, WEB_SHORT_FORMAT_KEYS, WEB_SHORT_FORMATS, type WebShortFormat } from "./web-short-formats.ts";
 
 type Words = [number, number, string][];
@@ -45,16 +45,22 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) · black(검은 화면 1초 뒤, 결론 직전 한 번만). zoom: in(기본) · out.",
     f: { photo, enter: oneOf(["cut", "dissolve", "blur", "black"]), zoom: oneOf(["in", "out"]) } },
   sheet: { name: "목록 한 장", use: "리스트 카드 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요.",
-    f: { title: text(12), items: list(2, 8, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt } },
+    f: { title: text(12), sub: text(12, true), cue_sub: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt,
+      cta: text(14, true), outro: text(8, true) } },
+  source: { name: "출처 카드", use: "레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
+    f: { quote: text(26, true), name: text(12), photo: photoOpt } },
+  rule: { name: "규칙 한 장", use: "규칙 카드 포맷(음성 없음). 어두운 사진 한 장에 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
+    f: { photo, text: text(14), title: oneOf([true]), grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "whip", "zoom"]) } },
   versus: { name: "두 사람 비교", use: "그림 설명 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈.",
     f: { top: obj({ label: text(7), cue_quit: cue() }), bottom: obj({ label: text(7) }), bubble: obj({ text: text(10), cue: cue() }, true), moral: list(2, 2, text(8), true) } },
+  // (비유 그림 포맷은 음성이 없어서 cue_quit · bubble.cue가 정해진 박자로 옮겨져요: 말풍선 1.8초, 멈춤 6초, 밤 7~10초, 교훈 끝 2초 전)
   counter: { name: "숫자 올라감", use: "그림 설명 포맷. 큰 숫자가 cue에서 0부터 value까지 1.6초 동안 올라가요. 위에 label(무엇의 숫자인지), 앞뒤에 prefix · suffix(원 · % · 일).",
     f: { value: num(1, 99999999), label: text(10, true), prefix: text(3, true), suffix: text(3, true), cue: cue(), photo: photoOpt } },
   shot: { name: "시네마틱 컷", use: "시네마틱 글자 포맷. 어둡게 보정한 사진 한 장이 화면을 채우고 천천히 다가가요. 컷 하나에 자막 한 줄. grade: mono(흑백, 기본) · cold · film. cut: hard(기본) · flash · zoom · blur — hard가 아닌 컷은 영상 전체에서 두 번까지(결론 컷에 하나).",
     f: { photo, grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "flash", "zoom", "blur"]) } },
-  question: { name: "질문과 보기", use: "성향 테스트 포맷의 첫 장면(하나만). 보기 2~4개가 번호 카드로 첫 화면부터 떠 있고, 보기 이름이 cue_labels부터 차례로 붙어요. cue_timer의 말이 끝나면 목소리가 멈추고 타이머 막대가 timer초(기본 5) 동안 줄어든 뒤 「고른 번호를 기억하세요」 동그라미가 그려져요. 자막은 위쪽 질문 자리에 크게 떠요.",
-    f: { options: list(2, 4, obj({ label: text(8), photo: photoOpt })), cue_labels: cue(true), cue_timer: cue(), timer: oneOf([3, 5]) } },
-  result: { name: "결과 한 개", use: "성향 테스트 포맷. 보기 순서대로(1번부터) 결과를 하나씩 — pick(0부터)번 카드가 노랗게 밝아지고, 아래 결과 카드에 head(그 번호의 유형)와 desc(한 줄 풀이)가 떠요. 결과 하나에 3.5~4.5초.",
+  question: { name: "질문과 보기", use: "성향 테스트 포맷의 첫 장면(하나만). 보기 2~4개가 번호 카드로 첫 화면부터 떠 있고, 보기 이름이 cue_labels부터 차례로 붙어요. cue_timer의 말이 끝나면 목소리가 멈추고 타이머 막대가 timer초(기본 5) 동안 줄어든 뒤(tap true면 그동안 하트가 떠올라요) 「고른 번호를 기억하세요」 동그라미가 그려져요. 자막은 위쪽 질문 자리에 크게 떠요.",
+    f: { options: list(2, 4, obj({ label: text(8), photo: photoOpt })), cue_labels: cue(true), cue_timer: cue(), timer: oneOf([3, 5]), tap: oneOf([true]) } },
+  result: { name: "결과 한 개", use: "성향 테스트 포맷. 보기 순서대로(1번부터) 결과를 하나씩 — pick(0부터)번 카드에 빨간 체크가 찍히고, 아래 결과 카드에 head(그 번호의 유형)와 desc(한 줄 풀이)가 떠요. 결과 하나에 3.5~4.5초.",
     f: { pick: oneOf([0, 1, 2, 3]), head: text(10), desc: text(16, true) } },
   comment: { name: "댓글 유도", use: "성향 테스트 포맷의 마지막 장면(선택). 가운데 큰 글자와 댓글 버튼 쪽을 가리키는 화살표.", f: { text: text(12) } },
   endcard: { name: "마지막 행동 카드", use: "광고 숏폼의 마지막 장면(꼭 하나). 상품 이름(name), 한 줄 설명(line), 할 행동 버튼(button)이 사진 위 카드로 뜨고 버튼이 계속 살짝 뛰어요.",
@@ -139,7 +145,8 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).filter((sc): sc is Record<string, unknown> => Boolean(sc) && typeof sc === "object");
   const sent = Array.isArray(raw.scenes) ? raw.scenes : [];
   const shape = Array.isArray(raw.scenes) ? `scenes는 ${sent.length}개짜리 목록이고 첫 항목이 ${sent.length ? Array.isArray(sent[0]) ? "배열" : sent[0] === null ? "null" : typeof sent[0] === "object" ? "객체" : typeof sent[0] === "string" ? "문자열" : typeof sent[0] : "없음"}이에요` : `storyboard 칸: ${Object.keys(raw).join(", ") || "없음"}`;
-  if (scenes.length < 3 || scenes.length > 30) issues.push(`장면은 3~30개예요(지금 ${scenes.length}개)${scenes.length ? "" : ` — storyboard.scenes에 장면 객체 목록([{ "type": "opening", "at": "…", … }])을 넣어요. 장면 하나하나가 JSON 객체여야 해요(지금 ${shape})`}.`);
+  const minScenes = format === "classic" ? 3 : 1;
+  if (scenes.length < minScenes || scenes.length > 30) issues.push(`장면은 ${minScenes}~30개예요(지금 ${scenes.length}개)${scenes.length ? "" : ` — storyboard.scenes에 장면 객체 목록([{ "type": "opening", "at": "…", … }])을 넣어요. 장면 하나하나가 JSON 객체여야 해요(지금 ${shape})`}.`);
   scenes.forEach((sc, n) => {
     const where = `[장면 ${n + 1}]`, spec = WEB_SHORT_SCENES[String(sc.type)];
     if (!spec) { issues.push(`${where} "${String(sc.type)}"는 없는 장면 종류예요. 목록에 있는 것만 써요.`); return; }
@@ -158,6 +165,9 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     if (c >= 0 && c < scenes.length - (input.ad ? 2 : 1)) issues.push("comment는 마지막 장면(광고면 endcard 바로 앞)이에요.");
   }
   if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("시네마틱 글자 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
+  if (format === "rules" && (scenes[0]?.title !== true || scenes.length < 4 || scenes.length > 8)) issues.push("규칙 카드는 제목 카드(title true) 하나로 시작하고 규칙 3~7장이 이어져요.");
+  if ((format === "listloop" || format === "parable") && scenes.length !== 1) issues.push(`${WEB_SHORT_FORMATS[format].name}는 장면 하나예요.`);
+  if (format === "letterbox" && scenes.some((sc, n) => sc.type === "source" && n < scenes.length - (input.ad ? 2 : 1))) issues.push("source(출처 카드)는 마지막 장면이에요.");
   if (format === "kinetic" && input.durationSeconds > 20) notes.push(`시네마틱 글자 포맷 레퍼런스는 8~15초예요(지금 ${round(input.durationSeconds)}초).`);
   if (input.ad && scenes.length && scenes.at(-1)!.type !== "endcard") issues.push("광고 숏폼의 마지막 장면은 endcard(마지막 행동 카드)예요.");
 
@@ -241,7 +251,30 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     story.duration = round(input.durationSeconds + sec);
     Object.assign(story, { silences: [[round(at), sec]] });
   }
+  const last = story.scenes.at(-1) as Record<string, unknown> | undefined;
+  if (format === "listcard" && typeof last?.outro === "string" && last.outro) {   // F2_06: a 1.6 s end card with the brand after the voice
+    (story.scenes as Record<string, unknown>[]).push({ type: "outro", from: story.duration, to: round(story.duration + 1.6), name: last.outro });
+    story.duration = round(story.duration + 1.6);
+  }
+  if (format === "kinetic" && last) Object.assign(story, { drop: last.from });   // the music's drop lands on the payoff cut (F4: 6/10)
+  if (isVoicelessFormat(format)) Object.assign(story, voicelessStory(format, story.scenes as Record<string, unknown>[], input.script));
   return { issues, story, notes, fuzzy };
+}
+
+/** Music-only formats on the references' grid (spec F2-A, F3-A, F4-B): the read voice is dropped, the scenes get fixed seconds. */
+function voicelessStory(format: WebShortFormat, scenes: Record<string, unknown>[], script: string) {
+  if (format === "listloop") {   // the whole list from frame 0, no motion, 28% of the reading time (KO 10 letters/s), 4–11.5 s, loops
+    const sec = round(Math.min(11.5, Math.max(4, 0.28 * myinNorm(script).length / 10)));
+    return { mute: true, duration: sec, subtitles: [], scenes: [{ ...scenes[0], from: 0, to: sec, static: true }] };
+  }
+  if (format === "parable") {   // 16 s: bubble 1.8, the top one stops at 6, a night tint 7–10, moral at T − 2
+    const v = scenes[0], T = 16;
+    return { mute: true, duration: T, subtitles: [], scenes: [{ ...v, from: 0, to: T, top: { ...(v.top as object), quitAt: 6 }, ...(v.bubble ? { bubble: { ...(v.bubble as object), at: 1.8 } } : {}), tintAt: 7, tintTo: 10 }] };
+  }
+  // rules: title 3.0 s, a rule every 2.8 s, the last one 3.6 s and on the music's drop
+  let t = 0;
+  const out = scenes.map((sc, i) => { const sec = i === 0 ? 3 : i === scenes.length - 1 ? 3.6 : 2.8, r = { ...sc, from: round(t), to: round(t + sec), ...(i > 0 ? { n: i } : {}), ...(i === scenes.length - 1 ? { payoff: true } : {}) }; t += sec; return r; });
+  return { mute: true, duration: round(t), subtitles: [], scenes: out, drop: out.at(-1)!.from };
 }
 
 // ── 장면 글자 고치기 (대표 2026-11-19 「자동 흐름에서도 장면을 직접 고칠 수 있게」): the text slots of a saved scene, edited in place. ──

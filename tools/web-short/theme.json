@@ -102,7 +102,7 @@
     "whip": 0.38,
     "drift": 1.12
   },
-  "_looks": "포맷별 화면 문법(2026-12-08, 조회수 100만+ 레퍼런스 50편 실측 → 개발/임시/숏폼레퍼런스/spec). story.look이 고른 포맷의 값이 여기서 오고, 틀은 engine.js의 그 포맷 장면들이 그린다. safe는 그 포맷의 레퍼런스가 실제로 쓰는 자리(쇼츠 버튼 자리만 비움). music: 엔진 패키지 assets/bgm의 곡과 목소리 대비 음량(dB).",
+  "_looks": "포맷별 화면 문법(2026-12-08, 조회수 100만+ 레퍼런스 50편 실측 → 개발/임시/숏폼레퍼런스/spec). story.look이 고른 포맷의 값이 여기서 오고, 틀은 engine.js의 그 포맷 장면들이 그린다. safe는 그 포맷의 레퍼런스가 실제로 쓰는 자리(쇼츠 버튼 자리만 비움). music: 엔진 패키지 assets/bgm의 곡과 목소리 대비 음량(dB). 12-09: music.drop/start, music.duck(타이머 동안 dB), sfx {사건: [파일, dB]}(assets/sfx), lufs(마스터, 기본 −14), grade(레터박스 한 화풍).",
   "looks": {
     "letterbox": {
       "bg": "#000000",
@@ -135,6 +135,17 @@
       "music": {
         "file": "music_20_B_mid_research_moonlight_magic.mp3",
         "gain": -19
+      },
+      "grades": {
+        "cinema": "sepia(0.28) saturate(0.78) contrast(1.12) brightness(0.84)",
+        "ink": "grayscale(1) sepia(0.55) contrast(1.2) brightness(0.86)"
+      },
+      "grade": "cinema",
+      "sfx": {
+        "reveal": [
+          "sfx_swoosh_short_1.mp3",
+          -16
+        ]
       }
     },
     "listcard": {
@@ -175,6 +186,44 @@
         "gain": -18
       }
     },
+    "listloop": {
+      "grounds": {
+        "light": {
+          "bg": "#FDFDFD",
+          "ink": "#111111",
+          "accent": "#7E0C06"
+        },
+        "dark": {
+          "bg": "#001036",
+          "ink": "#FFFFFF",
+          "accent": "#E03A30"
+        },
+        "paper": {
+          "bg": "#F0EDE6",
+          "ink": "#1A1714",
+          "accent": "#7E0C06"
+        }
+      },
+      "pill": "#212CB0",
+      "titleSize": 84,
+      "itemSize": 62,
+      "itemMin": 40,
+      "listTop": 450,
+      "listBottom": 1600,
+      "left": 75,
+      "drop": 0.47,
+      "slide": 0.27,
+      "safe": {
+        "top": 160,
+        "bottom": 1620,
+        "right": 1024,
+        "rightFrom": 1620
+      },
+      "music": {
+        "file": "music_16_B_bright_recall_glass.mp3",
+        "start": 12
+      }
+    },
     "explainer": {
       "ground": "radial-gradient(circle at 50% 38%, #22405E 0%, #0B1622 78%)",
       "dark": {
@@ -210,6 +259,59 @@
       "music": {
         "file": "music_10_A_bright_case_this_close.mp3",
         "gain": -10
+      },
+      "sfx": {
+        "moral": [
+          "sfx_impact_soft_1.mp3",
+          -6
+        ],
+        "count": [
+          "sfx_count_tick_1.mp3",
+          -8
+        ]
+      }
+    },
+    "parable": {
+      "ground": "radial-gradient(circle at 50% 38%, #22405E 0%, #0B1622 78%)",
+      "dark": {
+        "top": "radial-gradient(circle at 50% 60%,#2C1518,#120C10)",
+        "bottom": "radial-gradient(circle at 50% 60%,#142B37,#081C2C)",
+        "divider": "#DAC154"
+      },
+      "word": {
+        "size": 118,
+        "stroke": 30,
+        "cy": 1320,
+        "colors": [
+          "#00F0FF",
+          "#42FA14",
+          "#FFF01A"
+        ]
+      },
+      "moral": {
+        "size": 96,
+        "line2": "#F8E840"
+      },
+      "figure": {
+        "limb": 26,
+        "head": 38,
+        "ink": "#111111"
+      },
+      "safe": {
+        "top": 130,
+        "bottom": 1600,
+        "right": 900,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_18_B_bright_empathy_boom_bap_flick.mp3",
+        "start": 4
+      },
+      "sfx": {
+        "moral": [
+          "sfx_impact_soft_1.mp3",
+          -4
+        ]
       }
     },
     "kinetic": {
@@ -238,9 +340,45 @@
         "rightFrom": 900
       },
       "music": {
-        "file": "music_39_D_dark_problem_fire_in_the_sky.mp3",
-        "gain": -8
-      }
+        "file": "music_37_D_dark_problem_push_thru.mp3",
+        "gain": -8,
+        "drop": 22.0
+      },
+      "lufs": -9
+    },
+    "rules": {
+      "grades": {
+        "mono": "grayscale(1) contrast(1.15) brightness(0.78)",
+        "cold": "saturate(0.55) contrast(1.1) brightness(0.8)",
+        "film": "saturate(0.9) contrast(1.12) brightness(0.85)"
+      },
+      "accent": "#F8F302",
+      "push": 1.04,
+      "hook": {
+        "size": 88,
+        "top": 420
+      },
+      "rule": {
+        "top": 470,
+        "size": 86,
+        "numSize": 72,
+        "titleSize": 96,
+        "fill": "#C70301",
+        "stroke": "#FFE9A0",
+        "glow": "rgba(255,30,0,.8)",
+        "titleGlow": "#D4AA53"
+      },
+      "safe": {
+        "top": 200,
+        "bottom": 1540,
+        "right": 950,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_37_D_dark_problem_push_thru.mp3",
+        "drop": 22.0
+      },
+      "lufs": -9
     },
     "quiz": {
       "bg": "radial-gradient(circle at 50% 35%,#24263F 0%,#0C0D18 75%)",
@@ -265,7 +403,27 @@
       },
       "music": {
         "file": "music_26_A_mid_tip_mission.mp3",
-        "gain": -26
+        "gain": -26,
+        "duck": -12
+      },
+      "correct": "#E00000",
+      "sfx": {
+        "tick": [
+          "sfx_tick_wood_1.mp3",
+          -6
+        ],
+        "commit": [
+          "sfx_impact_soft_1.mp3",
+          -4
+        ],
+        "reveal": [
+          "sfx_pop_soft_1.mp3",
+          -6
+        ],
+        "cta": [
+          "sfx_swoosh_short_1.mp3",
+          -8
+        ]
       }
     }
   }

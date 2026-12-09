@@ -585,14 +585,14 @@ async function runTempo(service: Service, run: MyinRun, createdAt: string, pulli
   if (!longformRun(run) || createdAt < PULLING_D_SINCE) return "1";
   return (pulling ?? await pullingProject(run.sourceId, service).catch(() => null)) ? LONGFORM_TEMPO : "1";
 }
-async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout" | "voiceStyle">, tempo: string, before?: string) {
+async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout" | "voiceStyle" | "shortFormat">, tempo: string, before?: string) {
   let query = service.from("os_records").select("id, metadata, created_at").eq("parent_id", sourceId).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .is("archived_at", null);
   if (before) query = query.lt("created_at", before);
   const { data } = await query.order("created_at", { ascending: false }).limit(10);
   const pulling = Boolean(await pullingProject(sourceId, service).catch(() => null));
   const same = ((data ?? []) as { id: string; metadata: MyinRun; created_at: string }[]).filter(({ metadata: m }) => m.voiceOn && m.words && m.voiceModel === like.voiceModel
-    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null) && (m.voiceStyle ?? null) === (like.voiceStyle ?? null));
+    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null) && (m.shortFormat ?? null) === (like.shortFormat ?? null) && (m.voiceStyle ?? null) === (like.voiceStyle ?? null));   // a format reads in its own voice
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
   return same.filter((_, i) => paces[i] === tempo).slice(0, 3);
 }
@@ -951,7 +951,7 @@ export async function claimMyinWords(service: Service = createServiceSupabase(),
     return { runId: record.id, lease: lease.token, ...voice, bundleUploadUrl: upload.signedUrl, ...(voiceUploadUrls.length === MYIN_VOICE_PARTS ? { voiceUploadUrls } : {}),
       ...(earlier.length ? { earlier } : {}), ...(run.recycle ? { recycle: run.recycle } : {}), ...(tempo !== "1" ? { voiceTempo: tempo, pulling: true } : {}),
       ...(preview ? { previewUploadUrl: preview.signedUrl } : {}), ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}),
-      ...(run.voiceStyle ? { voiceStyle: run.voiceStyle } : {}), ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
+      ...(run.shortFormat ? { shortFormat: run.shortFormat } : {}), ...(run.voiceStyle ? { voiceStyle: run.voiceStyle } : {}), ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
       ...(run.voicePatch && run.final && !owner ? { patch: { videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, finalFiles(record, run, lease.token).video) } } : {}),
       ...(run.voiceFixes?.length ? { fixes: run.voiceFixes.map(({ memo, say, read, video, take, pause }) => ({ memo, ...(say ? { say } : {}), ...(read ? { read } : {}), ...(video ? { video } : {}),
         ...(take ? { take } : {}), ...(pause ? { pause } : {}) })) } : {}) };

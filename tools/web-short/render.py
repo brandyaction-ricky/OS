@@ -7,7 +7,12 @@ usage: python render.py story.json voice.wav out.mp4 --fonts DIR --photos DIR [-
   --format: the frame (theme "formats"); 1:1 · 4:5 are feed sizes that fit the vertical design's text band into the frame.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { cells, scenes } in DIR.
   --music-dir: the engine package's assets/bgm; a format (story.look) plays its theme.looks[look].music track under the voice, ducked.
-  story.silences [[at, seconds]] (output time): silence put into the voice there — the personality test's timer runs over it.
+  story.silences [[at, seconds]] (output time): silence put into the voice there — the personality test's timer runs over it; the music
+  drops to a whisper over it too (looks[look].music.duck, dB) and the look's sfx tick through it.
+  looks[look].music.drop (s into the track, a measured bass drop) + story.drop (s in the video, the payoff line): the track starts so its drop
+  lands on the payoff, low-passed until then (the references' 「filtered intro → drop」). music.start: where the track starts otherwise.
+  --sfx-dir: the engine package's assets/sfx; looks[look].sfx {event: [file, dB]} plays on the story's events (sfx_events).
+  voice "none": a format read without a voice (the references' music-only kinds) — music only, at full level.
   Prints the check; writes out.qa.json { errors, issues, lines }. Exit 1 when the page fails, 2 when the check finds problems."""
 import argparse, io, json, os, subprocess, sys, time
 from pathlib import Path
@@ -18,7 +23,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
 ap.add_argument("--fonts", required=True); ap.add_argument("--photos", required=True); ap.add_argument("--theme", default=str(HERE / "theme.json"))
 ap.add_argument("--qa-only", action="store_true"); ap.add_argument("--sheets"); ap.add_argument("--format", default="9:16")
-ap.add_argument("--preview", action="store_true"); ap.add_argument("--music-dir")
+ap.add_argument("--preview", action="store_true"); ap.add_argument("--music-dir"); ap.add_argument("--sfx-dir")
 a = ap.parse_args()
 Path(a.out).parent.mkdir(parents=True, exist_ok=True)
 
@@ -30,6 +35,22 @@ FMT = theme["formats"][a.format]
 FPS, DUR, W, H = theme["frame"]["fps"], float(story["duration"]), FMT["w"], FMT["h"]
 if a.preview: FPS = FPS / 2
 FF = os.environ.get("FFMPEG", "ffmpeg")
+LUFS = float(((theme.get("looks") or {}).get(story.get("look") or "", {})).get("lufs", -14))   # the master level; kinetic kinds are mastered hotter like their references
+
+
+def sfx_events():
+    """(time, event) the look's sound effects play on: the timer's seconds, its end, each result, the comment, a lesson box, a counter."""
+    ev = []
+    for sc in story.get("scenes") or []:
+        t = sc.get("type")
+        if t == "question" and isinstance(sc.get("timerAt"), (int, float)):
+            ev += [(sc["timerAt"] + k, "tick") for k in range(int(sc.get("timer", 5)))] + [(sc["timerAt"] + sc.get("timer", 5), "commit")]
+        elif t == "result": ev.append((sc["from"], "reveal"))
+        elif t == "comment": ev.append((sc["from"], "cta"))
+        elif t == "versus" and sc.get("moral"): ev.append((sc["to"] - 2.0, "moral"))
+        elif t == "counter": ev.append((sc.get("at", sc["from"]) + 1.0, "count"))
+        elif t == "panel" and sc.get("enter") in ("black", "blur"): ev.append((sc["from"], "reveal"))
+    return sorted((round(max(0.0, x), 3), e) for x, e in ev if x < DUR)
 
 
 def audio_in(voice, out_dir):
@@ -37,11 +58,16 @@ def audio_in(voice, out_dir):
     Without either the voice file itself (and the old mono pan)."""
     sil = sorted((float(at), float(d)) for at, d in story.get("silences") or [])
     look = (theme.get("looks") or {}).get(story.get("look") or "", {})
-    track = Path(a.music_dir) / look["music"]["file"] if a.music_dir and look.get("music") else None
+    music = look.get("music") or {}
+    track = Path(a.music_dir) / music["file"] if a.music_dir and music.get("file") else None
     if track and not track.exists(): track = None
-    if not sil and not track: return voice, "pan=stereo|c0=c0|c1=c0,"
+    sfx = [(t, *look["sfx"][e]) for t, e in sfx_events() if e in (look.get("sfx") or {})] if a.sfx_dir else []
+    sfx = [(t, Path(a.sfx_dir) / f, g) for t, f, g in sfx if (Path(a.sfx_dir) / f).exists()]
+    mute = voice == "none" or bool(story.get("mute"))   # music-only formats (listloop · parable · rules): the voice only timed the script
+    if not sil and not track and not sfx and not mute: return voice, "pan=stereo|c0=c0|c1=c0,"
     g, parts, t_voice, shift = ["[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono[v]"], [], 0.0, 0.0
-    if sil:
+    if mute: g[0] = f"aevalsrc=0:d={DUR:.3f}:s=48000:c=mono[v]"
+    if sil and not mute:
         g.append(f"[v]asplit={len(sil) + 1}" + "".join(f"[v{i}]" for i in range(len(sil) + 1)))
         for i, (at, d) in enumerate(sil):
             cut = at - shift   # the same moment in the voice's own time
@@ -51,16 +77,27 @@ def audio_in(voice, out_dir):
         g.append("".join(parts) + f"concat=n={len(parts)}:v=0:a=1[vc]")
     else:
         g.append("[v]anull[vc]")
-    g.append(f"[vc]loudnorm=I=-16:TP=-1.5:LRA=11,apad=whole_dur={DUR:.3f}[vn]")
+    g.append(f"[vc]{'' if mute else 'loudnorm=I=-16:TP=-1.5:LRA=11,'}apad=whole_dur={DUR:.3f}[vn]")
+    ins, mix = [], ["[vn]"]
     if track:
-        gain = float(look["music"].get("gain", -18))
-        g.append(f"[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,atrim=0:{DUR:.3f},loudnorm=I={-16 + gain:.1f},afade=t=out:st={max(0, DUR - 1.2):.3f}:d=1.2[m]")
-        g.append("[vn]asplit[vx][sc]"); g.append("[m][sc]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=350[md]")
-        g.append("[vx][md]amix=inputs=2:duration=first:normalize=0[out]")
-    else:
-        g.append("[vn]anull[out]")
+        gain = 0.0 if mute else float(music.get("gain", -18))
+        drop, at = music.get("drop"), story.get("drop")
+        start = max(0.0, float(drop) - float(at)) if drop is not None and at is not None else float(music.get("start", 0))
+        pre = f"lowpass=f=800:enable='lt(t,{float(at):.3f})',volume=0.6:enable='lt(t,{float(at):.3f})'," if drop is not None and at is not None else ""
+        duck = "".join(f"volume={10 ** (float(music.get('duck', -24)) / 20):.4f}:enable='between(t,{s0:.3f},{s0 + d:.3f})'," for s0, d in sil)
+        ins += ["-ss", f"{start:.3f}", "-i", str(track)]
+        g.append(f"[{0 if mute else 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,atrim=0:{DUR:.3f},asetpts=PTS-STARTPTS,"
+                 f"loudnorm=I={-16 + gain:.1f},{pre}{duck}afade=t=out:st={max(0, DUR - 1.2):.3f}:d=1.2[m]")
+        if mute: mix.append("[m]")
+        else:
+            g.append("[vn]asplit[vx][sc]"); g.append("[m][sc]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=350[md]"); mix = ["[vx]", "[md]"]
+    for k, (t, f, gain) in enumerate(sfx):
+        n = (0 if mute else 1) + (1 if track else 0) + k   # input number: the voice (unless none), the track, then each effect
+        ins += ["-i", str(f)]
+        g.append(f"[{n}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,volume={float(gain):.1f}dB,adelay={int(t * 1000)}:all=1[x{k}]"); mix.append(f"[x{k}]")
+    g.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0[out]" if len(mix) > 1 else f"{mix[0]}anull[out]")
     wav = Path(out_dir) / (Path(a.out).stem + ".audio.wav")
-    subprocess.run([FF, "-y", "-loglevel", "error", "-i", voice, *(["-i", str(track)] if track else []), "-filter_complex", ";".join(g), "-map", "[out]", "-t", f"{DUR:.3f}", str(wav)], check=True)
+    subprocess.run([FF, "-y", "-loglevel", "error", *([] if mute else ["-i", voice]), *ins, "-filter_complex", ";".join(g), "-map", "[out]", "-t", f"{DUR:.3f}", str(wav)], check=True)
     return str(wav), "pan=stereo|c0=c0|c1=c0,"
 
 
@@ -136,7 +173,7 @@ with sync_playwright() as p:
         voice, pan = audio_in(a.voice, Path(a.out).parent)
         ff = subprocess.Popen([FF, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-i", "-", "-i", voice,
                                "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", *(["-crf", "26", "-preset", "veryfast"] if a.preview else ["-crf", "17", "-preset", "medium"]),
-                               "-af", f"{pan}loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
+                               "-af", f"{pan}loudnorm=I={LUFS}:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
                                "-t", str(DUR), a.out], stdin=subprocess.PIPE)
         t0 = time.time(); n = int(DUR * FPS)
         for i in range(n):

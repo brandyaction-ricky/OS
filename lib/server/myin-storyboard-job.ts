@@ -333,22 +333,37 @@ const WEB_SHORT_FORMAT_RULES: Record<Exclude<WebShortFormat, "classic">, string>
   letterbox: `- 화면: 검은 바탕, 맨 위에 두 줄 제목(헤드 카피)이 처음부터 끝까지 그대로, 가운데 정사각형 띠에 그림 한 장, 그림 안 아래쪽에 굵은 흰 테두리 자막. 이 포맷의 장면은 panel뿐입니다.
 - 문장 하나(자막 1~2줄, 약 2~4초)마다 panel 하나. 그림이 바뀌는 순간 = 자막이 바뀌는 순간이므로 panel의 at은 그 문장의 첫 말입니다. 4초 넘게 한 그림에 머물지 않습니다.
 - enter: 첫 panel은 "blur", 결론 직전 한 번 "black"(검은 화면 1초 뒤 결론 그림), 반전 순간 두세 번까지 "blur", 나머지는 비워 둡니다(cut). zoom은 비워 두면 렌더러가 번갈아 씁니다.
-- title.lines는 꼭 두 줄(윗줄 주제, 아랫줄 궁금증 — 아랫줄이 노란색), 한 줄 13자 이하.`,
+- title.lines는 꼭 두 줄(윗줄 주제, 아랫줄 궁금증 — 아랫줄이 노란색), 한 줄 13자 이하.
+- 그림은 한 영상 안에서 같은 결(같은 색감 · 같은 분위기)의 사진으로 고릅니다. 렌더러가 모든 그림에 같은 보정을 겁니다.
+- 대본 끝이 「방금 내용은 ○○의 내용입니다」이면 그 줄에서 source(출처 카드)로 끝냅니다: name = ○○(12자 이하), quote = 영상의 결론 한 문장(26자 이하, 선택), photo = 그 상품 · 책을 보여 주는 사진(선택).`,
   listcard: `- 화면: 흰 바탕(ground), 위에 제목 띠, 그 아래 항목이 말할 때마다 왼쪽에서 들어와 쌓입니다. 이 포맷의 장면은 sheet뿐이고 보통 영상 전체가 sheet 하나입니다(항목이 8개를 넘으면 둘).
 - sheet.title은 목록의 이름(대본 첫 줄을 12자 안으로), items는 대본에서 하나씩 말하는 항목 그대로(14자 이하), 항목 cue는 그 항목을 말하기 시작하는 말, accent는 그 항목의 핵심 말(항목 안 그대로, 2~7자).
+- 대본 둘째 줄이 부제면 sheet.sub에 12자 안으로 넣고 cue_sub는 그 줄의 첫 말. marker는 "dash"가 기본 꼴(레퍼런스)입니다.
+- outro(선택, 8자 이하)는 목소리가 끝난 뒤 1.6초 뜨는 채널 이름 카드입니다. cta(선택, 14자 이하)는 목록 아래 작은 행동 한 줄.
 - 이 포맷은 아래 자막이 화면에 나오지 않습니다(항목이 곧 글자). subtitles는 그래도 대본 전체로 씁니다.`,
+  listloop: `- 화면: 제목 띠와 목록 전체가 첫 화면부터 끝까지 그대로, 움직임 없이 음악만 깔립니다(4~11초 짧게 반복 재생되는 꼴). 목소리는 영상에 들어가지 않습니다.
+- 장면은 sheet 하나. title은 목록 이름(12자 이하), items는 대본의 항목 줄 그대로 4~10개(14자 이하), accent는 항목마다 핵심 말(2~7자), ground는 "dark" 또는 "paper"가 기본 꼴, marker는 "number".
+- cta(선택, 14자 이하)는 목록 아래 작은 줄(「저장해 두고 다시 보기」). 항목 cue는 그 항목의 첫 말(시간은 쓰지 않지만 칸은 채웁니다).
+- subtitles는 대본 전체로 씁니다(화면에는 나오지 않습니다).`,
   explainer: `- 화면: 사진 없이 어두운 단색 바탕 위에 단순한 그림(막대 사람 · 막대 · 숫자 · 카드). photo 칸은 비워 둡니다.
 - 대비 · 선택 · 꾸준함 이야기는 versus(위아래 두 사람 — 위 사람이 cue_quit에서 멈추고 아래 사람이 끝까지), 숫자는 counter, 한 자극에 다른 반응은 react, 두 가지 비교는 compare, 목록은 list, 메시지는 messenger, 시간이 흐름은 clock.
 - 2~5초마다 화면이 바뀌게: 한 장면에 대본 1~3줄, versus만 15초까지. versus의 moral은 결론을 4~8자 두 줄로 줄인 교훈입니다.
 - 자막은 한 단어씩 크게 튀어나옵니다. 핵심 단어 하나를 *별표*로 감쌉니다(세 줄에 하나 정도).`,
+  parable: `- 화면: 위아래 두 칸에 두 사람이 같은 일을 시작하고, 위 사람은 중간에 멈춰 주저앉고 아래 사람은 밤을 지나 끝까지 해냅니다. 끝 2초 전에 두 줄 교훈. 목소리 없이 음악과 효과음만, 16초.
+- 장면은 versus 하나. top.label · bottom.label은 두 사람(7자 이하, 「남과 비교한 사람」 / 「어제와 비교한 사람」처럼 맞서는 꼴), bubble.text는 위 사람의 속마음(10자 이하), moral은 교훈 두 줄(각 8자 이하, 둘째 줄이 노랗게).
+- cue_quit · bubble.cue는 대본 안의 말로 채웁니다(시간은 렌더러가 정해진 박자로 다시 놓습니다).`,
   kinetic: `- 화면: 흑백으로 어둡게 보정한 사진이 화면을 채우고, 자막이 화면 한가운데에 한 단어씩 찍힙니다. 헤드 카피는 첫 컷 위에 뜨는 훅입니다. 이 포맷의 장면은 shot뿐입니다.
 - 대본 한 줄 = shot 하나 = 자막 한 줄. shot의 at은 그 줄의 첫 말.
 - 사진: 혼자인 사람의 실루엣 · 뒷모습 · 옆얼굴, 밤 · 안개 · 비 · 빈 경기장 · 어두운 방. 밝은 사무실 · 웃는 얼굴 · 단체 사진은 쓰지 않습니다. grade는 비우면 흑백(mono).
 - 마지막 컷(결론)은 cut "zoom". hard가 아닌 컷(flash · zoom · blur)은 두 번까지.
 - 자막 줄마다 강조할 단어 하나를 *별표*로 감쌉니다.`,
+  rules: `- 화면: 흑백으로 어둡게 보정한 사진이 컷마다 바뀌고, 컷마다 규칙 한 줄이 빨간 글자로 튀어나옵니다. 음악은 앞부분이 먹먹하다가 마지막 규칙에서 터집니다. 목소리 없음, 12~20초.
+- 장면: 첫 장은 rule { title: true, text: 제목(14자 이하) }, 이어서 규칙 3~7장(text = 대본의 규칙 줄 그대로, 14자 이하, 번호는 렌더러가 붙임). 마지막 장이 가장 센 규칙이고 cut "zoom", 나머지는 "whip"이나 비워 둡니다.
+- 사진은 kinetic과 같은 결(혼자인 사람의 실루엣 · 뒷모습 · 어두운 장소). at은 그 규칙 줄의 첫 말.
+- subtitles는 대본 전체로 씁니다(화면에는 나오지 않습니다).`,
   quiz: `- 화면: 어두운 바탕에 번호 붙은 보기 카드 2~4장이 첫 화면부터 떠 있고, 자막은 위쪽 질문 자리에 크게 뜹니다.
 - 장면 순서: question 하나 → result를 보기 수만큼 보기 순서대로(pick 0, 1, 2, 3) → comment(선택, 마지막).
-- question: options는 대본에서 부르는 보기 그대로(8자 이하 명사구), cue_labels는 보기를 처음 부르는 말, cue_timer는 고르라고 하는 말(「지금 하나만 고르세요」 — 이 말이 끝나면 목소리가 5초 멈추고 타이머가 돕니다), timer는 5.
+- question: options는 대본에서 부르는 보기 그대로(8자 이하 명사구), cue_labels는 보기를 처음 부르는 말, cue_timer는 고르라고 하는 말(「끌리는 번호를 두 번 터치하세요」 — 이 말이 끝나면 목소리가 5초 멈추고 타이머가 돌며 하트가 떠오릅니다), timer는 5, tap은 true(두 번 터치 하트).
 - result: at은 그 번호의 결과를 말하기 시작하는 말(「1번은」), head는 그 번호의 유형(10자 이하), desc는 한 줄 풀이(16자 이하, 대본의 풀이 줄을 줄여서).
 - comment.text는 「댓글에 내 번호 남기기」처럼 12자 이하.
 - 자막의 핵심 단어 하나를 *별표*로 감쌉니다(질문의 핵심 말, 유형 이름).`,
@@ -359,15 +374,23 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
     { "type": "panel", "at": "잘하는 걸", "photo": "tired_desk.jpg", "enter": "blur" },
     { "type": "panel", "at": "퇴근길엔", "photo": "night_subway.jpg" },
     { "type": "panel", "at": "이유는", "photo": "empty_cup.jpg", "zoom": "out" },
-    { "type": "panel", "at": "내가 지친", "photo": "window_light.jpg", "enter": "black" } ],
+    { "type": "panel", "at": "내가 지친", "photo": "window_light.jpg", "enter": "black" },
+    { "type": "source", "at": "방금 내용은", "name": "마이인 강점 리포트", "quote": "지침은 게으름이 아니라 방향이 틀렸다는 신호다" } ],
   "subtitles": ["잘하는 걸 하는데 왜 *지칠까요*", "일 잘한다는 말을 들어도", "퇴근길엔 *텅 빈* 느낌이 들죠", "…"] }`,
   listcard: `{ "title": { "lines": ["지쳤다는 신호 5가지"] },
   "scenes": [
-    { "type": "sheet", "at": "지쳤다는", "title": "지쳤다는 신호 5가지", "items": [
+    { "type": "sheet", "at": "지쳤다는", "title": "지쳤다는 신호 5가지", "sub": "이 중 3개면 멈추세요", "cue_sub": "이 중", "marker": "dash", "outro": "브랜디액션", "items": [
       { "text": "쉬어도 피곤이 안 풀린다", "accent": "안 풀린다", "cue": "쉬어도" },
       { "text": "칭찬을 들어도 덤덤하다", "accent": "덤덤하다", "cue": "칭찬을" },
       { "text": "일요일 밤이 유난히 길다", "accent": "유난히 길다", "cue": "일요일 밤이" } ] } ],
-  "subtitles": ["지쳤다는 신호 다섯 가지", "쉬어도 피곤이 안 풀린다", "…"] }`,
+  "subtitles": ["지쳤다는 신호 다섯 가지", "이 중 세 개면 멈추세요", "쉬어도 피곤이 안 풀린다", "…"] }`,
+  listloop: `{ "title": { "lines": ["지치기 전에 알아야 할 8가지"] },
+  "scenes": [
+    { "type": "sheet", "at": "지치기 전에", "title": "지치기 전에 알아야 할 8가지", "ground": "dark", "cta": "저장해 두고 다시 보기", "items": [
+      { "text": "잘하는 일과 원하는 일은 다르다", "accent": "다르다", "cue": "잘하는 일과" },
+      { "text": "쉬는 것도 실력이다", "accent": "실력이다", "cue": "쉬는 것도" },
+      { "text": "거절은 나를 지키는 일이다", "accent": "지키는 일", "cue": "거절은" } ] } ],
+  "subtitles": ["지치기 전에 알아야 할 여덟 가지", "잘하는 일과 원하는 일은 다르다", "…"] }`,
   explainer: `{ "title": { "lines": ["같은 날 시작한", "두 사람"] },
   "scenes": [
     { "type": "versus", "at": "둘 다", "top": { "label": "그만둔 사람", "cue_quit": "석 달 만에" }, "bottom": { "label": "계속한 사람" },
@@ -375,6 +398,11 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
     { "type": "counter", "at": "습관이 되는", "value": 66, "suffix": "일", "label": "습관이 되는 시간", "cue": "평균" },
     { "type": "compare", "at": "강점을 알면", "a": { "label": "모를 때", "text": "버티기", "cue": "모를 때는" }, "b": { "label": "알 때", "text": "즐기기", "cue": "알면" }, "arrow": true } ],
   "subtitles": ["둘 다 같은 날 시작했어요", "한 사람은 석 달 만에 *멈췄고*", "…"] }`,
+  parable: `{ "title": { "lines": ["남과 비교한 사람"] },
+  "scenes": [
+    { "type": "versus", "at": "남과 비교한", "top": { "label": "남과 비교한 사람", "cue_quit": "멈췄고" }, "bottom": { "label": "어제와 비교한 사람" },
+      "bubble": { "text": "쟤는 벌써 저만큼…", "cue": "쟤는" }, "moral": ["남보다", "어제보다"] } ],
+  "subtitles": ["남과 비교한 사람은", "…"] }`,
   kinetic: `{ "title": { "lines": ["늦었다고", "느껴질 때"], "accent": "늦었다고" },
   "scenes": [
     { "type": "shot", "at": "남들보다", "photo": "runner_silhouette_night.jpg" },
@@ -382,10 +410,17 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
     { "type": "shot", "at": "내 강점은", "photo": "empty_stadium_dusk.jpg" },
     { "type": "shot", "at": "멈추지만", "photo": "woman_profile_dark.jpg", "cut": "zoom" } ],
   "subtitles": ["남들보다 늦어도 *괜찮다*", "비교는 *남의 기준*이다", "내 강점은 *내 속도*로 자란다", "*멈추지만* 않으면 된다"] }`,
+  rules: `{ "title": { "lines": ["강해지는 5가지 규칙"] },
+  "scenes": [
+    { "type": "rule", "at": "강해지는", "title": true, "text": "강해지는 5가지 규칙", "photo": "man_face_dark.jpg" },
+    { "type": "rule", "at": "남과", "text": "남과 비교하지 마라", "photo": "runner_silhouette_night.jpg", "cut": "whip" },
+    { "type": "rule", "at": "약점보다", "text": "약점보다 강점을 키워라", "photo": "hand_dust.jpg", "cut": "whip" },
+    { "type": "rule", "at": "끝까지", "text": "끝까지 너를 믿어라", "photo": "bench_alone.jpg", "cut": "zoom" } ],
+  "subtitles": ["강해지는 다섯 가지 규칙", "남과 비교하지 마라", "…"] }`,
   quiz: `{ "title": { "lines": ["주말 하루가 생긴다면"] },
   "scenes": [
     { "type": "question", "at": "주말 하루가", "options": [{ "label": "조용한 카페" }, { "label": "친구들과 수다" }, { "label": "처음 가는 동네" }, { "label": "밀린 일 정리" }],
-      "cue_labels": "어디로", "cue_timer": "지금 하나만 고르세요", "timer": 5 },
+      "cue_labels": "어디로", "cue_timer": "두 번 터치하세요", "timer": 5, "tap": true },
     { "type": "result", "at": "1번은", "pick": 0, "head": "회복이 필요한 사람", "desc": "혼자 있어야 다시 채워져요" },
     { "type": "result", "at": "2번은", "pick": 1, "head": "연결을 원하는 사람", "desc": "사람 속에서 힘이 나요" },
     { "type": "result", "at": "3번은", "pick": 2, "head": "새로움을 찾는 사람", "desc": "같은 하루가 제일 지쳐요" },

@@ -1,75 +1,89 @@
 {
  "renderer": "web",
  "look": "kinetic",
- "duration": 10.07,
  "title": {
   "lines": [
    [
     {
-     "text": "늦었다고",
+     "text": "포기하고 싶은",
      "accent": true
     }
    ],
    [
     {
-     "text": "느껴질 때"
+     "text": "너에게"
     }
    ]
   ]
  },
+ "cta": [],
+ "duration": 12.03,
  "scenes": [
   {
    "type": "shot",
    "from": 0,
-   "to": 2.35,
-   "photo": "treadmill_silhouette.jpg"
+   "to": 1.89,
+   "photo": "treadmill_silhouette.jpg",
+   "cut": "blur"
   },
   {
    "type": "shot",
-   "from": 2.35,
-   "to": 4.55,
-   "photo": "tired.jpg",
+   "from": 1.89,
+   "to": 3.84,
+   "photo": "train_night.jpg"
+  },
+  {
+   "type": "shot",
+   "from": 3.84,
+   "to": 6.11,
+   "photo": "s_p2.jpg"
+  },
+  {
+   "type": "shot",
+   "from": 6.11,
+   "to": 7.78,
+   "photo": "attentive_person.jpg",
    "cut": "flash"
   },
   {
    "type": "shot",
-   "from": 4.55,
-   "to": 7.4,
-   "photo": "office_room.jpg"
-  },
-  {
-   "type": "shot",
-   "from": 7.4,
-   "to": 10.07,
-   "photo": "clipboard_night.jpg",
+   "from": 7.78,
+   "to": 12.03,
+   "photo": "bench.jpg",
    "cut": "zoom"
   }
  ],
  "subtitles": [
   [
-   0.15,
-   2.05,
-   "남들보다 늦어도 괜찮다",
-   "괜찮다"
+   0.1,
+   1.59,
+   "늦었다고 느껴질 때",
+   "늦었다고"
   ],
   [
-   2.4,
-   4.25,
-   "비교는 남의 기준이다",
+   1.94,
+   3.54,
+   "비교는 남의 기준이고",
    "남의 기준"
   ],
   [
-   4.6,
-   7.1,
-   "내 강점은 내 속도로 자란다",
-   "내 속도"
+   3.89,
+   5.81,
+   "속도는 내가 정한다",
+   "내가"
   ],
   [
-   7.45,
-   9.12,
-   "멈추지만 않으면 된다",
+   6.16,
+   7.48,
+   "멈추지만 않으면",
    "멈추지만"
+  ],
+  [
+   7.83,
+   9.48,
+   "결국 도착한다",
+   "도착한다"
   ]
  ],
- "cta": []
+ "drop": 7.78
 }

@@ -76,6 +76,7 @@
     cheer:   [0, -250, 0, -130, -60, -300, -84, -362, 60, -300, 84, -362, -20, -65, -30, 0, 20, -65, 30, 0],
   }).map(([k, v]) => [k, Object.fromEntries(["n", "h", "el", "hl", "er", "hr", "kl", "fl", "kr", "fr"].flatMap((j, i) => [[j + "x", v[2 * i]], [j + "y", v[2 * i + 1]]]))]));
   let band = null, quiz = null;
+  const accentHtmlTop = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   const titlePieces = (line, color) => line.map(p => p.accent ? `<span style="color:${color}">${esc(p.text)}</span>` : esc(p.text)).join(" ");
   if (look === "letterbox") {
     stage.style.background = L.bg;
@@ -83,14 +84,15 @@
     const t = mk("div", "abs", box, (story.title?.lines ?? []).map((l, i) => `<div style="color:${i === (story.title.accentLine ?? L.accentLine) ? L.accent : "#fff"}">${titlePieces(l, L.accent)}</div>`).join(""),
       { left: "90px", right: "90px", top: `${L.titleTop}px`, textAlign: "center", fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: `${L.titlePitch}px`, letterSpacing: "-0.015em", whiteSpace: "nowrap", zIndex: 50 });
     qa(t, "제목");
-    const endAt = story.scenes.find(s => s.type === "endcard")?.from;
+    const endAt = story.scenes.find(s => s.type === "endcard" || s.type === "source")?.from;
     if (endAt) tl.set(t, { opacity: 0 }, endAt);
-  } else if (look === "kinetic") {
+  } else if (look === "kinetic" || look === "rules") {
     stage.style.background = "#000";
     stage.insertBefore(mk("div", "layer", stage, null, { background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 45%, rgba(0,0,0,.6) 100%)", zIndex: 1 }), box);
     box.style.zIndex = 2;
     const hook = qa(mk("div", "abs", box, (story.title?.lines ?? []).map(l => `<div>${titlePieces(l, L.accent)}</div>`).join(""),
       { left: "90px", right: "130px", top: `${L.hook.top}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: `${L.hook.size}px`, lineHeight: 1.16, letterSpacing: "-0.01em", textShadow: "0 0 18px rgba(212,170,83,.75), 0 3px 10px rgba(0,0,0,.7)", wordBreak: "keep-all" }), "제목");
+    if (look === "rules") hook.style.display = "none";   // the rules kind opens on its own title card
     tl.set(hook, { opacity: 0 }, story.scenes[0]?.to ?? 2.5);
     const black = mk("div", "layer", box, null, { background: "#000", opacity: 0, zIndex: 90 });
     tl.to(black, { opacity: 1, duration: 0.3, ease: "none" }, story.duration - 0.3);
@@ -101,10 +103,10 @@
       const b = mk("div", "abs", bg, null, { left: `${x}px`, top: `${y}px`, width: `${d}px`, height: `${d}px`, borderRadius: "50%", background: "#fff", filter: "blur(18px)", opacity: 0.15 + r * 0.3 });
       tl.to(b, { x: (i % 2 ? 1 : -1) * 12 * story.duration, y: -8 * story.duration, duration: story.duration, ease: "none" }, 0);
     }
-  } else if (look === "explainer") {
+  } else if (look === "explainer" || look === "parable") {
     bg.style.background = L.ground;
-  } else if (look === "listcard") {
-    stage.style.background = L.grounds.light.bg;
+  } else if (look === "listcard" || look === "listloop") {
+    stage.style.background = (L.grounds[story.scenes.find(x => x.type === "sheet")?.ground ?? "light"] ?? L.grounds.light).bg;
   }
 
   const scenes = {
@@ -365,14 +367,34 @@
     // ── F1 letterbox (Korean letterbox illustration): one image per sentence in the square band, Ken Burns, cut / dissolve / blur / black beat ──
     panel(s) {
       const n = story.scenes.filter(x => x.type === "panel").indexOf(s), zIn = (s.zoom ?? (n % 4 === 3 ? "out" : "in")) === "in", z = L.kenBurns ?? 1.06;
-      const ph = mk("div", "photo", band, null, { backgroundImage: photoUrl(s.photo), opacity: 0, transformOrigin: s.origin ?? "50% 40%" });
+      const ph = mk("div", "photo", band, null, { backgroundImage: photoUrl(s.photo), opacity: 0, transformOrigin: s.origin ?? "50% 40%", filter: L.grades?.[story.grade ?? L.grade] ?? "none" });
       const a = s.from, b = s.to, enter = s.enter ?? "cut";
       tl.fromTo(ph, { scale: zIn ? 1 : z }, { scale: zIn ? z : 1, duration: b - a + 0.4, ease: "none" }, a);
       if (enter === "dissolve") tl.fromTo(ph, { opacity: 0 }, { opacity: 1, duration: L.dissolve ?? 0.3, ease: "none" }, a);
       else if (enter === "black") tl.set(ph, { opacity: 1 }, a + (s.black ?? 1));
       else tl.set(ph, { opacity: 1 }, a);
-      if (enter === "blur") tl.fromTo(ph, { filter: "blur(40px)" }, { filter: "blur(0px)", duration: L.blurReveal ?? 1.2, ease: "power2.out" }, a);
+      const f = L.grades?.[story.grade ?? L.grade] ?? "";
+      if (enter === "blur") tl.fromTo(ph, { filter: `${f} blur(40px)` }, { filter: `${f} blur(0px)`, duration: L.blurReveal ?? 1.2, ease: "power2.out" }, a);
       tl.set(ph, { opacity: 0 }, b + (L.dissolve ?? 0.3) + 0.05);   // stays under the next image while it dissolves in
+    },
+    // F1 end card (6/10 references): full screen, a short quote with the name highlighted at the top, the cover in the middle,
+    // 「방금 내용은 <이름>의 내용입니다」 under it; the title bar is hidden (letterbox chrome)
+    source(s) {
+      const w = mk("div", "layer", vis, null, { background: "#000", opacity: 0, zIndex: 70 });
+      tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to + 0.05);
+      if (s.quote) qa(mk("div", "abs", w, accentHtmlTop(s.quote, s.name, L.accent), { left: "110px", right: "110px", top: "250px", textAlign: "center", color: "#fff", fontFamily: "serif", fontWeight: 600, fontSize: "50px", lineHeight: 1.45, wordBreak: "keep-all" }), s.quote);
+      if (s.photo) mk("div", "abs", w, null, { left: "290px", top: "480px", width: "500px", height: "700px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center", boxShadow: "0 30px 80px rgba(0,0,0,.6)", borderRadius: "6px" });
+      const foot = qa(mk("div", "abs", w, `방금 내용은<br><span style="color:${L.accent}">${esc(s.name)}</span>의 내용입니다`, { left: "90px", right: "90px", top: "1250px", textAlign: "center", color: "#fff", fontWeight: 800, fontSize: "56px", lineHeight: 1.35, wordBreak: "keep-all" }), s.name);
+      tl.fromTo(w.children, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, s.from);
+      return foot;
+    },
+    // F2 variant B end card: a hard cut to the ground with the brand mark in the middle for 1.6 s (small 0.3 s scale-in)
+    outro(s) {
+      const gr = L.grounds?.[s.ground ?? "light"] ?? { bg: "#000", ink: "#fff" };
+      const w = mk("div", "layer", vis, null, { background: gr.bg, opacity: 0, zIndex: 70 });
+      tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to + 0.05);
+      const m = qa(mk("div", "abs", w, esc(s.name), { left: "100px", right: "100px", top: "860px", textAlign: "center", color: gr.ink, fontWeight: 900, fontSize: "84px", letterSpacing: "-0.01em" }), s.name);
+      tl.fromTo(m, { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "power2.out" }, s.from);
     },
     // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
     sheet(s) {
@@ -389,8 +411,13 @@
       const pill = qa(mk("div", "abs", wrap, esc(head), { left: "71px", width: "934px", top: "228px", background: L.pill, borderRadius: "30px", color: "#fff", fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: 1.18, padding: "14px 30px 18px", textAlign: "center", wordBreak: "keep-all" }), head);
       if (!still) tl.fromTo(pill, { y: -420, filter: "blur(6px)" }, { keyframes: [{ y: 127, filter: "blur(0px)", duration: 0.14 * L.drop }, { y: -97, duration: 0.33 * L.drop }, { y: 12, duration: 0.28 * L.drop }, { y: 0, duration: 0.25 * L.drop }], ease: "power1.inOut" }, s.from);
       // the list fills y listTop–listBottom (measured): the biggest size up to itemSize, then the gaps grow up to 1.2 em
-      const n = s.items.length, room = L.listBottom - L.listTop, fs = Math.round(Math.max(L.itemMin, Math.min(L.itemSize, room / (n * 2.0)))), gapEm = Math.min(1.2, Math.max(0.5, (room / n - fs * 1.24) / fs));
-      const list = mk("div", "abs", wrap, null, { left: `${L.left}px`, width: `${1024 - L.left}px`, top: `${L.listTop}px`, color: gr.ink, fontSize: `${fs}px`, lineHeight: 1.24 });
+      if (s.sub) {   // F2_06: a sub-heading 84 px Heavy at y 461, entering like the items
+        const sh = qa(mk("div", "abs", wrap, esc(s.sub), { left: "106px", right: "56px", top: "461px", color: gr.ink, fontWeight: 900, fontSize: "84px", lineHeight: 1.1, wordBreak: "keep-all" }), s.sub);
+        if (!still) tl.fromTo(sh, { x: -1100, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, s.subAt ?? s.from + 0.9);
+      }
+      const top0 = s.sub ? 640 : L.listTop, bottom0 = L.listBottom - (s.cta ? 140 : 0);
+      const n = s.items.length, room = bottom0 - top0, fs = Math.round(Math.max(L.itemMin, Math.min(s.sub ? 58 : L.itemSize, room / (n * 2.0)))), gapEm = Math.min(s.sub ? 0.4 : 1.2, Math.max(0.3, (room / n - fs * 1.24) / fs));
+      const list = mk("div", "abs", wrap, null, { left: `${s.sub ? 111 : L.left}px`, width: `${1024 - (s.sub ? 111 : L.left)}px`, top: `${top0}px`, color: gr.ink, fontSize: `${fs}px`, lineHeight: 1.24 });
       s.items.forEach((it, i) => {
         const mark = s.marker === "dash" ? "–" : `${i + 1}.`;
         const html = it.accent && it.text.includes(it.accent) ? esc(it.text).replace(esc(it.accent), `<span style="color:${gr.accent};font-weight:800">${esc(it.accent)}</span>`) : esc(it.text);
@@ -398,6 +425,7 @@
         qa(row, it.text);
         if (!still) tl.fromTo(row, { x: -1100, opacity: 1, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, it.at ?? s.from + 0.6 + i * 0.6);
       });
+      if (s.cta) qa(mk("div", "abs", wrap, esc(s.cta), { left: "50%", transform: "translateX(-50%)", top: `${bottom0 + 40}px`, background: "#111", color: "#00F618", fontWeight: 800, fontSize: "40px", padding: "10px 28px", borderRadius: "6px", whiteSpace: "nowrap" }), s.cta);
     },
     // ── F3 explainer: two panels run the same action; one quits, the other keeps going; a two-line moral at the end ──
     versus(s) {
@@ -430,6 +458,10 @@
         return lb;
       };
       panel(s.top, 0, true); panel(s.bottom, half + 4, false);
+      if (s.tintAt != null) {   // F3 parable: a night tint over both halves for the setback beat (crossfade 0.6 s)
+        const tint = mk("div", "layer", wrap, null, { background: "#1A2A5A", opacity: 0, zIndex: -1 });
+        tl.to(tint, { opacity: 0.4, duration: 0.6 }, s.tintAt).to(tint, { opacity: 0, duration: 0.6 }, s.tintTo ?? s.to - 2.6);
+      }
       if (s.bubble) {
         const hold = Math.max(1.2, 0.4 + 0.06 * s.bubble.text.length), at = s.bubble.at ?? s.from + 1.6;
         const bb = qa(mk("div", "abs", wrap, esc(s.bubble.text), { left: "460px", top: "330px", maxWidth: "520px", background: "#fff", color: "#111", border: "4px solid #111", borderRadius: "28px", padding: "22px 30px", fontWeight: 800, fontSize: "52px", lineHeight: 1.15, wordBreak: "keep-all", opacity: 0 }), s.bubble.text);
@@ -463,6 +495,22 @@
       if (s.cut === "zoom") tl.fromTo(ph, { scale: 1.08 }, { scale: 1, duration: 0.2, ease: "power2.out" }, s.from);
       if (s.cut === "blur") tl.fromTo(ph, { filter: `${f} blur(16px) brightness(1.4)` }, { filter: `${f} blur(0px) brightness(1)`, duration: 0.4, ease: "power2.out" }, s.from);
     },
+    // ── F4 variant B (music only): one rule per clip on a fixed grid; the title card first, the payoff on the drop ──
+    rule(s) {
+      const f = L.grades?.[s.grade ?? story.grade ?? "mono"] ?? "";
+      const ph = mk("div", "photo", bg, null, { backgroundImage: photoUrl(s.photo), opacity: 0, filter: f });
+      tl.set(ph, { opacity: 1 }, s.from).fromTo(ph, { scale: 1 }, { scale: L.push ?? 1.04, duration: s.to - s.from, ease: "none" }, s.from).set(ph, { opacity: 0 }, s.to);
+      if (s.cut === "whip") tl.fromTo(ph, { yPercent: -30, filter: `${f} blur(12px)` }, { yPercent: 0, filter: `${f} blur(0px)`, duration: 2 / 30, ease: "none" }, s.from);
+      if (s.cut === "zoom") tl.fromTo(ph, { scale: 1.08 }, { scale: 1, duration: 0.2, ease: "power2.out" }, s.from);
+      const R = L.rule, payoff = !!s.payoff, head = !!s.title;
+      const html = s.n ? `<div style="font-size:${R.numSize}px;opacity:.9">${s.n}.</div>${esc(s.text)}` : esc(s.text);
+      const t = qa(mk("div", "abs", vis, html, { left: "90px", right: "130px", top: `${R.top}px`, textAlign: "center", fontWeight: 900, fontSize: `${head ? R.titleSize : R.size}px`, lineHeight: 1.12, letterSpacing: "0.01em", wordBreak: "keep-all",
+        color: head ? "#fff" : payoff ? L.accent : R.fill, WebkitTextStroke: head ? "0" : `3px ${R.stroke}`, paintOrder: "stroke fill",
+        textShadow: head ? `0 0 18px ${R.titleGlow}, 0 4px 12px rgba(0,0,0,.85)` : `0 0 18px ${R.glow}, 0 4px 12px rgba(0,0,0,.85)`, opacity: 0 }), s.text);
+      const at = s.from + 1 / 30;
+      tl.set(t, { opacity: 1 }, at).set(t, { opacity: 0 }, s.to);
+      [0.5, 1.5, 0.95, 1.0].forEach((v, j) => tl.set(t, { scale: v }, at + j * 2 / 30));   // RuleCardPop 0 / 2 / 4 / 6 frames
+    },
     // ── F5 personality test: question + numbered option grid on frame 0, a timer bar, the commit circles; results reveal 1 → N ──
     question(s) {
       const n = s.options.length, cell = n === 2 ? [440, 440, 40] : [420, 420, 30], [cw, ch, gap] = cell;
@@ -486,6 +534,12 @@
       const sec = s.timer ?? L.timer_sec, at = s.timerAt ?? s.to - sec - 1;
       const bar = mk("div", "abs", vis, null, { left: "228px", top: "600px", width: "624px", height: "20px", background: L.timer, borderRadius: "2px", opacity: 0 });
       tl.set(bar, { opacity: 1 }, at).fromTo(bar, { scaleX: 1, transformOrigin: "100% 50%" }, { scaleX: 0, duration: sec, ease: "none" }, at).set(bar, { opacity: 0 }, at + sec);
+      if (s.tap) {   // double-tap like bait (KR 01/06/07): the voice line says it, hearts float up over the timer
+        for (let h = 0; h < 6; h++) {
+          const ht = mk("div", "abs", vis, `<svg viewBox="0 0 32 29" width="${60 + h * 6}"><path d="M16 29 L3 15 A7.5 7.5 0 0 1 16 5 A7.5 7.5 0 0 1 29 15 Z" fill="#FF3B5C"/></svg>`, { left: `${200 + h * 120}px`, top: "1560px", opacity: 0 });
+          tl.fromTo(ht, { opacity: 0.9, y: 0 }, { opacity: 0, y: -500 - h * 40, duration: 1.4, ease: "power1.out" }, at + 0.2 + h * 0.35);
+        }
+      }
       const cAt = s.commitAt ?? at + sec;
       cards.forEach(c => {
         const ring = mk("div", "abs", c, `<svg width="124" height="124" viewBox="0 0 124 124"><circle cx="62" cy="62" r="56" fill="none" stroke="${L.commit}" stroke-width="5" stroke-linecap="round" stroke-dasharray="352" stroke-dashoffset="352" transform="rotate(-80 62 62)"/></svg>`, { left: "-28px", top: "-28px", width: "124px", height: "124px" });
@@ -499,8 +553,11 @@
         const sc = Math.min(1, 522 / quiz.bh);
         tl.to(quiz.grid, { scale: sc, y: 640 - quiz.by, transformOrigin: "50% 0%", duration: 0.4, ease: "power3.out" }, s.from - 0.2); quiz.shrunk = true;
       }
-      tl.to(quiz.cards, { opacity: 0.35, boxShadow: "0 0 0 0 rgba(0,0,0,0)", duration: 0.25, ease: "power2.out" }, s.from)
-        .to(quiz.cards[s.pick], { opacity: 1, boxShadow: `0 0 0 8px ${L.ring}`, duration: 0.25, ease: "power2.out" }, s.from);
+      // F5_08: a red tick pops on the target card (0.1 s, scale 1.2 → 1); earlier ticks go when the next result comes
+      quiz.tick?.forEach(t => tl.set(t, { opacity: 0 }, s.from));
+      const tick = mk("div", "abs", quiz.cards[s.pick], `<svg viewBox="0 0 360 280" width="300" height="233"><path d="M30 150 L130 240 L330 40" fill="none" stroke="${L.correct ?? "#E00000"}" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/></svg>`, { left: "60px", top: "90px", opacity: 0, zIndex: 3 });
+      tl.fromTo(tick, { opacity: 1, scale: 1.2 }, { scale: 1, duration: 0.1, ease: "power2.out", immediateRender: false }, s.from);
+      (quiz.tick ??= []).push(tick);
       const c = mk("div", "card", vis, `<div class="abs" style="left:34px;top:34px;width:84px;height:84px;border-radius:50%;background:${L.badge};color:#fff;font-weight:800;font-size:56px;line-height:84px;text-align:center">${s.pick + 1}</div>
         <div style="position:absolute;left:146px;right:40px;top:32px;bottom:32px;display:flex;flex-direction:column;justify-content:center;gap:18px">
         <div class="hd" style="font-weight:900;font-size:72px;line-height:1.16;color:#111;word-break:keep-all">${esc(s.head)}</div>
@@ -516,7 +573,7 @@
       tl.set([t, ar], { opacity: 1 }, s.from).fromTo(ar, { x: -40 }, { x: 0, duration: 0.4, yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), ease: "sine.inOut" }, s.from).set([t, ar], { opacity: 0 }, s.to);
     },
   };
-  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment"]);
+  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment", "source", "outro", "rule"]);
   for (const s of story.scenes) {
     if (!scenes[s.type]) throw new Error(`unknown scene type ${s.type}`);
     if (look === "classic" && LOOK_ONLY.has(s.type)) throw new Error(`scene ${s.type} belongs to a format (story.look)`);
@@ -527,7 +584,7 @@
   // The formats draw them their own way: letterbox = stroked white in the image band (instant swap, accent word yellow), explainer = one
   // big word at a time with the measured pop, kinetic = the phrase builds word by word in the middle, quiz = the question header,
   // listcard = none (the list items are the words). A line's 4th value is its accent word.
-  const subEls = [], mode = { letterbox: "stroke", explainer: "word", kinetic: "build", quiz: "header", listcard: "none" }[look] ?? "box";
+  const subEls = [], mode = { letterbox: "stroke", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none" }[look] ?? "box";
   const accentHtml = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   if (mode === "stroke") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
   if (mode === "header") Object.assign(subs.style, { left: `${L.header.left}px`, width: `${L.header.width}px`, bottom: "auto", top: "200px", height: "380px", alignItems: "center" });
@@ -592,7 +649,7 @@
       }
       const box = i.el.closest?.("[data-box]");
       if (box && i.kind === "text") { const b = box.getBoundingClientRect(); if (i.r.left < b.left - 2 || i.r.right > b.right + 2 || i.r.top < b.top - 2 || i.r.bottom > b.bottom + 2) out.push([t, i.label, `${box.dataset.box} 밖으로 나감`]); }
-      if (i.kind === "sub") { if (mode === "box" && i.r.height > (T.type.subtitle * 1.32 + 40) * k) out.push([t, i.label, "자막이 두 줄"]); if (i.label.replace(/\s/g, "").length > 14) out.push([t, i.label, "자막 14자 넘음"]); }
+      if (i.kind === "sub") { if (mode === "box" && i.r.height > (T.type.subtitle * 1.32 + 40) * k) out.push([t, i.label, "자막이 두 줄"]); if (i.label.replace(/\s/g, "").length > (mode === "stroke" ? 26 : 14)) out.push([t, i.label, mode === "stroke" ? "자막 26자 넘음" : "자막 14자 넘음"]); }   // F1: up to 2 lines of ≤14 }
     }
     const subsOn = items.filter(i => i.kind === "sub"), texts = items.filter(i => i.kind === "text");
     for (const s of subsOn) for (const x of texts) { const a = s.box, b = x.box; const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t); if (w > 4 && h > 4) out.push([t, `${x.label} ↔ 자막`, `겹침 ${Math.round(w)}×${Math.round(h)}`]); }

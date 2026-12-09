@@ -41,6 +41,10 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   assert.equal(worker.jobVoiceStyle({ voiceStyle: "bright", voiceTempo: "1.1" }), "bright");
   assert.equal(worker.jobVoiceStyle({ renderer: "broll" }), "broll", "an existing B-roll project keeps its calm voice");
   assert.equal(worker.jobVoiceStyle({ renderer: "broll", voiceStyle: "bright" }), "broll-bright");
+  // a short format reads in its own livelier voice (12-09: the B-roll calm read was 5.0 syl/s, the 1M+ references 5.5–7)
+  assert.equal(worker.jobVoiceStyle({ renderer: "web", shortFormat: "letterbox" }), "short-letterbox");
+  assert.equal(worker.jobVoiceStyle({ renderer: "web", shortFormat: "classic", voiceStyle: "bright" }), "bright", "classic keeps the run's style");
+  assert.deepEqual([worker.VOICE_STYLES["short-quiz"].VOICE_SPEED, worker.VOICE_STYLES["short-quiz"].SENT_GAP_MIN], ["1.12", "0.12"]);
   const brollBright = worker.VOICE_STYLES["broll-bright"];
   assert.deepEqual([brollBright.VOICE_DIRECTION, brollBright.VOICE_TEMP], [bright.VOICE_DIRECTION, bright.VOICE_TEMP], "bright tone");
   assert.deepEqual([brollBright.SENT_GAP_MIN, brollBright.VOICE_PARA_GAP], ["0.8", "0.6"], "B-roll pauses (and 1.0: the tempo stays the run's)");

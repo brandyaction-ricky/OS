@@ -1,0 +1,40 @@
+{
+ "renderer": "web",
+ "look": "parable",
+ "title": {
+  "lines": [
+   [
+    {
+     "text": "남과 비교한 사람"
+    }
+   ]
+  ]
+ },
+ "cta": [],
+ "duration": 16.0,
+ "scenes": [
+  {
+   "type": "versus",
+   "from": 0.0,
+   "to": 16.0,
+   "top": {
+    "label": "남과 비교한 사람",
+    "quitAt": 6.0
+   },
+   "bottom": {
+    "label": "어제와 비교한 사람"
+   },
+   "bubble": {
+    "text": "쟤는 벌써 저만큼…",
+    "at": 1.8
+   },
+   "tintAt": 7.0,
+   "tintTo": 10.0,
+   "moral": [
+    "남보다",
+    "어제보다"
+   ]
+  }
+ ],
+ "subtitles": []
+}

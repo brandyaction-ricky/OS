@@ -211,7 +211,7 @@ export interface YpShortScript {
   /** The AI's script when the PD had already written: shown beside the fields, applied only on [이 초안으로 바꾸기]. */
   aiDraft?: Pick<YpShortScript, "text" | "hooks" | "insight" | "formula" | "headCopy">;
   /** 숏폼 포맷 (대표 2026-12-08): the web short's format, picked before 대본 확정 (absent = classic, the 「롱폼 재활용 숏폼 정본」 look). */
-  shortFormat?: "classic" | "letterbox" | "listcard" | "explainer" | "kinetic" | "quiz";
+  shortFormat?: import("../web-short-formats.ts").WebShortFormat;
   /** Copied when the 대본 확정 is made: what 제작 starts from (headCopy since 2026-10-28; older ones read the step's headCopy). */
   confirmed?: { at: string; text: string; headCopy?: string; shortFormat?: YpShortScript["shortFormat"] };
 }

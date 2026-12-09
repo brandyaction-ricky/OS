@@ -6,21 +6,32 @@ export const WEB_SHORT_FORMATS = {
     script: "",
     scenes: ["opening", "photo", "react", "messenger", "list", "compare", "clock", "spotlight", "push", "vignette", "split"] },
   letterbox: { name: "레터박스 그림", desc: "검은 화면 위 두 줄 제목 고정, 가운데 정사각형 그림이 문장마다 바뀌고 그림 안에 굵은 테두리 자막 (40~60초)", chars: [300, 490],
-    script: "헤드 카피는 두 줄(윗줄 주제, 아랫줄 궁금증 「…하는 진짜 이유」 꼴, 한 줄 13자 이하)이고 첫 문장은 그 제목을 소리 내어 읽는 말입니다. 이어서 한 사람의 이야기나 비유로 상황을 깔고, 번호를 붙여 하나씩 풀고(「첫째,」), 마지막 줄은 결론 한 문장이나 되묻는 말. 문장마다 그림 한 장이 되므로 눈에 보이는 장면(사람 · 물건 · 장소 · 몸짓)으로 씁니다.",
-    scenes: ["panel"] },
+    script: "헤드 카피는 두 줄(윗줄 주제, 아랫줄 궁금증 「…하는 진짜 이유」 꼴, 한 줄 13자 이하)이고 첫 문장은 그 제목을 소리 내어 읽는 말입니다. 이어서 한 사람의 이야기나 비유로 상황을 깔고, 번호를 붙여 하나씩 풀고(「첫째,」), 마지막 줄은 결론 한 문장이나 되묻는 말. 내용이 상품 · 책에서 왔으면 끝에 「방금 내용은 ○○의 내용입니다」 한 줄(출처 카드가 뜹니다). 말은 쉼 없이 빠르게 이어지는 이야기체로, 문장마다 그림 한 장이 되므로 눈에 보이는 장면(사람 · 물건 · 장소 · 몸짓)으로 씁니다.",
+    scenes: ["panel", "source"] },
   listcard: { name: "리스트 카드", desc: "제목 띠 아래 항목이 말할 때마다 하나씩 쌓이는 목록 (15~30초)", chars: [120, 260],
-    script: "첫 줄은 목록의 이름(「지쳤다는 신호 다섯 가지」처럼 숫자가 든 말), 이어서 항목 하나에 한 줄씩 3~8개(한 줄 14자 안팎, 항목끼리 같은 꼴), 마지막 줄은 보고 나서 할 일 한 줄. 설명 문장을 끼우지 않습니다 — 화면에는 항목만 쌓입니다.",
+    script: "첫 줄은 목록의 이름(「지쳤다는 신호 다섯 가지」처럼 숫자가 든 말), 둘째 줄은 부제 한 줄(「이 중 세 개면 멈추세요」), 이어서 항목 하나에 한 줄씩 3~8개(한 줄 14자 안팎, 항목끼리 같은 꼴), 마지막 줄은 보고 나서 할 일 한 줄. 설명 문장을 끼우지 않습니다 — 화면에는 항목만 쌓입니다.",
     scenes: ["sheet"] },
+  listloop: { name: "목록 한 장 (음성 없음)", desc: "제목과 목록 전체가 첫 화면부터 그대로, 음악만 깔리고 4~11초로 짧게 반복 재생 (레퍼런스 10편 중 7편)", chars: [60, 220],
+    script: "첫 줄은 목록 이름(숫자가 든 말), 이어서 항목 한 줄씩 4~10개(한 줄 14자 안팎, 항목끼리 같은 꼴, 짧은 단언), 마지막 줄은 저장 · 구독 같은 할 일 한 줄(선택). 읽어 주는 목소리 없이 화면 글자만 남습니다.",
+    scenes: ["sheet"], voiceless: true },
   explainer: { name: "그림 설명", desc: "사진 없이 단순한 그림 · 막대 · 숫자로 설명, 자막은 한 단어씩 크게 튀어나옴 (20~45초)", chars: [160, 370],
     script: "첫 3초 안에 상황을 던지는 말(「같은 날 시작한 두 사람이 있어요」 · 질문 · 만약에), 2~5초마다 그림이 바뀌게 한 줄에 변화 하나(멈춤 · 계속 · 늘어남 · 줄어듦 · 숫자), 숫자는 한 번 크게, 마지막 줄은 첫 줄로 되돌아가는 결론.",
     scenes: ["versus", "counter", "react", "messenger", "list", "compare", "clock"] },
+  parable: { name: "비유 그림 (음성 없음)", desc: "위아래 두 사람이 같은 일을 하다 한 사람은 멈추고 한 사람은 해내는 무성 비유, 끝에 두 줄 교훈 (10~17초)", chars: [40, 160],
+    script: "두 사람의 이름표(위 · 아래, 7자 이하), 위 사람의 속마음 한마디(10자 이하), 결론 교훈 두 줄(각 8자 이하)만 씁니다. 말소리 없이 그림과 음악으로만 흘러갑니다.",
+    scenes: ["versus"], voiceless: true },
   kinetic: { name: "시네마틱 글자", desc: "어둡게 보정한 사진 컷 위로 짧은 문장이 한 단어씩 찍히는 동기부여형 (8~15초)", chars: [50, 140],
     script: "3~6줄, 한 줄 = 한 컷 = 짧은 단언(14자 이하, 「~다」로 끝나는 말). 첫 줄은 멈춰 세우는 주장, 가운데는 같은 꼴로 쌓고, 마지막 줄이 가장 센 한 문장. 설명 · 예시 · 사례 없이.",
     scenes: ["shot"] },
+  rules: { name: "규칙 카드 (음성 없음)", desc: "어두운 사진 컷마다 규칙 하나가 튀어나오고 음악이 터지는 순간 마지막 규칙 (12~20초, 레퍼런스 10편 중 5편)", chars: [40, 140],
+    script: "첫 줄은 「강해지는 5가지 규칙」처럼 숫자가 든 제목, 이어서 규칙 3~6개(한 줄 14자 이하, 「~하라」로 끝나는 짧은 명령), 마지막 규칙이 가장 센 한 줄. 목소리 없이 음악에 맞춰 넘어갑니다.",
+    scenes: ["rule"], voiceless: true },
   quiz: { name: "성향 테스트", desc: "번호 보기 4개 → 5초 타이머 → 번호별 결과를 차례로 공개, 댓글로 내 번호 (25~40초)", chars: [200, 340],
     script: "질문 1~2줄(「주말 하루가 생긴다면 어디로 가고 싶나요?」), 고른 번호가 무엇을 보여 주는지 1줄, 고르라는 말 1줄(「지금 하나만 고르세요」 — 이 말 뒤에 5초 멈춤), 「고른 번호를 기억하세요」, 번호마다 결과 2줄(「1번은 ○○한 사람」 + 한 줄 풀이)을 보기 순서대로, 마지막 줄은 댓글에 번호를 남기라는 말. 보기는 2~4개, 각각 8자 이하 명사구로 대본 안에서 한 번씩 부릅니다.",
     scenes: ["question", "result", "comment"] },
 } as const;
 export type WebShortFormat = keyof typeof WEB_SHORT_FORMATS;
+/** Music-only formats: the reader's voice still times the script, but the video drops it and lays the scenes on the references' grid. */
+export const isVoicelessFormat = (f: WebShortFormat) => "voiceless" in WEB_SHORT_FORMATS[f];
 export const WEB_SHORT_FORMAT_KEYS = Object.keys(WEB_SHORT_FORMATS) as [WebShortFormat, ...WebShortFormat[]];
 export const isWebShortFormat = (v: unknown): v is WebShortFormat => typeof v === "string" && v in WEB_SHORT_FORMATS;
