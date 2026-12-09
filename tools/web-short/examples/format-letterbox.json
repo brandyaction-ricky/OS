@@ -33,23 +33,16 @@
    "photo": "drawn_choice.jpg"
   },
   {
-   "type": "diagram",
+   "type": "panel",
    "from": 4.827,
+   "to": 6.724,
+   "photo": "presentation.jpg"
+  },
+  {
+   "type": "panel",
+   "from": 6.724,
    "to": 8.693,
-   "lib": "lib_two_cards",
-   "job": {
-    "t0": 0,
-    "left": {
-     "text": "잘하는 일",
-     "cap": "남이 알아주는 일",
-     "t": 0.05
-    },
-    "right": {
-     "text": "채워지는 일",
-     "cap": "내가 원하는 일",
-     "t": 1.947
-    }
-   }
+   "photo": "journal_writing.jpg"
   },
   {
    "type": "panel",

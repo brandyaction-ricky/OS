@@ -46,7 +46,7 @@ const timed = (o: { cue?: unknown; t?: unknown }) => typeof o.cue === "string" |
 const lineText = (line: Piece[]) => line.map((piece) => String(piece.text ?? "")).join(" ").replace(/\s+/g, " ").trim();
 
 /** Letter limits and item counts of a diagram's slots (catalog spec), at any depth. */
-export function slotIssues(spec: SlotSpec, value: unknown, where: string, path = ""): string[] {
+function slotIssues(spec: SlotSpec, value: unknown, where: string, path = ""): string[] {
   if (spec.kind === "object" && value && typeof value === "object" && !Array.isArray(value)) {
     const o = value as Record<string, unknown>;
     const missing = (spec.required ?? []).filter((key) => o[key] === undefined && !(key.startsWith("cue") && o[`t${key.slice(3)}`] !== undefined));
@@ -161,7 +161,7 @@ function timedSlots(value: unknown, when: { cue?: unknown; t?: unknown }, root =
 
 /** What the 2026-10-30 vertical diagrams (GPT) refuse beyond letter limits: a mode's own slots, indexes inside their lists, shares that
  *  add up. The render PC stops the whole short on any of these. */
-export function newDiagramIssues(sc: Scene): string[] {
+function newDiagramIssues(sc: Scene): string[] {
   const list = (key: string) => (Array.isArray(sc[key]) ? sc[key] : []) as Piece[];
   const timed = (key: string) => typeof sc[`cue_${key}`] === "string" || typeof sc[`t_${key}`] === "number";
   const out: string[] = [];

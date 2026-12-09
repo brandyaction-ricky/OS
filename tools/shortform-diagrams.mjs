@@ -3,7 +3,7 @@
  * No downloads, account credentials, paid synthesis, or worker registration here.
  */
 import { spawn,execFileSync } from "node:child_process";
-import { mkdirSync,writeFileSync,existsSync,readFileSync,readdirSync,rmSync } from "node:fs";
+import { mkdirSync,writeFileSync,existsSync,readFileSync } from "node:fs";
 import path from "node:path";
 export const SHORTFORM_DIAGRAM_TYPES=new Set(JSON.parse(readFileSync(new URL("../lib/shortform-diagram-catalog.json",import.meta.url),"utf8")).map(row=>row.type));
 
@@ -26,27 +26,6 @@ async function run(command,args){
     child.once("error",()=>{clearTimeout(timer);reject(fail("SHORTFORM_DIAGRAM_FAILED"));});
     child.once("close",code=>{clearTimeout(timer);if(code===0)resolve();else reject(fail("SHORTFORM_DIAGRAM_FAILED"));});
   });
-}
-const BOX="import sys,json\nfrom PIL import Image,ImageChops\nb=None\nfor p in sys.argv[1:]:\n    i=Image.open(p).convert(\"RGB\");x=ImageChops.difference(i,Image.new(\"RGB\",i.size,\"white\")).getbbox()\n    if x:b=x if not b else (min(b[0],x[0]),min(b[1],x[1]),max(b[2],x[2]),max(b[3],x[3]))\nprint(json.dumps(b))";
-/** One warehouse diagram as PNG frames (720×1280, 30 fps, %04d.png) for the web short renderer's diagram card. scene: its slots on
- *  the scene's own clock. box: what the frames draw on their white ground (every 8th frame), so the card can enlarge it. The same job in
- *  the same folder is not drawn twice (sheets → preview → video). */
-export async function diagramFrames({type,scene,duration,dir,packageRoot=process.env.SHORTFORM_DIAGRAM_PACKAGE,python=process.env.MINDMAP_PYTHON||"python3"}){
-  const script=path.join(packageRoot||"","portrait","render_job.py");
-  if(!SHORTFORM_DIAGRAM_TYPES.has(type))throw fail("SHORTFORM_DIAGRAM_UNSUPPORTED");
-  if(!packageRoot||!existsSync(script))throw fail("SHORTFORM_DIAGRAM_PACKAGE_MISSING");
-  if(!(duration>0&&duration<=60))throw fail("SHORTFORM_RANGE_INVALID");
-  const job=path.join(dir,"job.json"),frames=path.join(dir,"frames"),text=JSON.stringify({type,scene,duration,aspectRatio:"9:16",fps:30,caption:"",png:true});
-  const count=()=>existsSync(frames)?readdirSync(frames).filter(name=>name.endsWith(".png")).length:0;
-  if(!(existsSync(job)&&readFileSync(job,"utf8")===text&&count()>=Math.floor(duration*30))){
-    const draft=path.join(dir,"draft.json");
-    rmSync(dir,{recursive:true,force:true});mkdirSync(dir,{recursive:true});writeFileSync(draft,text);
-    await run(python,[script,draft,frames]);
-    writeFileSync(job,text);   // only a finished draw is kept for the next call
-  }
-  const n=count(),sample=Array.from({length:n},(_,i)=>i).filter(i=>i%8===0||i===n-1).map(i=>path.join(frames,`${String(i).padStart(4,"0")}.png`));
-  let box=null;try{box=JSON.parse(execFileSync(python,["-c",BOX,...sample],{encoding:"utf8",timeout:60000}));}catch{}
-  return {dir:frames,count:n,fps:30,...(box?{box}:{})};
 }
 export async function prepareShortformDiagrams({scenes,dir,mode,aspect="9:16",packageRoot=process.env.SHORTFORM_DIAGRAM_PACKAGE,
   python=process.env.MINDMAP_PYTHON||"python3",ffmpeg=process.env.SHORTFORM_FFMPEG||"ffmpeg"}){

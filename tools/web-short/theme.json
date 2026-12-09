@@ -148,14 +148,6 @@
           "sfx_swoosh_short_1.mp3",
           -16
         ]
-      },
-      "diagram": {
-        "left": 0,
-        "top": 430,
-        "width": 1080,
-        "height": 812,
-        "radius": 0,
-        "pad": 50
       }
     },
     "listcard": {
@@ -349,16 +341,7 @@
           -8
         ]
       },
-      "popScale": 0.4,
-      "diagram": {
-        "left": 130,
-        "top": 130,
-        "width": 820,
-        "height": 1090,
-        "radius": 40,
-        "pad": 60,
-        "hug": true
-      }
+      "popScale": 0.4
     },
     "parable": {
       "moral": {

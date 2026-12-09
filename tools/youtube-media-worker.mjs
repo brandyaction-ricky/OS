@@ -21,7 +21,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { adRuntimeDigest, processAdRender } from "./image-ad-renderer.mjs";
-import { diagramFrames, shortformDiagramCapabilities } from "./shortform-diagrams.mjs";
+import { shortformDiagramCapabilities } from "./shortform-diagrams.mjs";
 import { checkShortformRuntime,probeShortform,renderShortform } from "./shortform-renderer.mjs";
 import { adWebStory,adWebTheme } from "../lib/ad-web-short.mjs";
 import { parseHelpers, splitPieces } from "./myin-split.mjs";
@@ -1039,11 +1039,6 @@ const runCode = (command, args, options) => new Promise((resolve) => {
 /** mode: [] for the video, ["--sheets", dir] for the sheets. The check's lines come back; exit 2 = made, with lines; anything else stopped it. */
 export async function webShort(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "web_storyboard.json");
-  // 시그니처 도식 (12-09): each diagram scene's frames from the diagram package (the engine shows one per video frame)
-  for (const [i, sc] of (job.storyboard.scenes ?? []).entries()) if (sc.type === "diagram") {
-    const { dir, ...frames } = await diagramFrames({ type: sc.lib, scene: sc.job, duration: sc.to - sc.from, dir: path.join(videoDir, "web-diagrams", String(i)) });
-    sc.frames = { base: `${pathToFileURL(dir).href}/`, ...frames };
-  }
   writeFileSync(story, JSON.stringify(job.storyboard));
   const code = await runCode(myinPython, [path.join(webShortDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out,
     "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"), ...webTheme(job, videoDir), ...mode], { env: myinEnv() });

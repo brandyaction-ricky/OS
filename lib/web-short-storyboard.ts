@@ -3,7 +3,7 @@
 // the slots and letter limits, finds each phrase in the words and hands the renderer seconds; the subtitles are the AI's one-line cuts of the
 // script, timed by aligning the script with the transcript. Layout problems the letter limits miss are caught again by the page's own check.
 import { matchingBlocks, myinCueFinder, myinNorm } from "./myin-storyboard.ts";
-import { newDiagramIssues, shortLineWidth, slotIssues as diagramSlotIssues, type ShortDiagram } from "./myin-short-storyboard.ts";
+import { shortLineWidth } from "./myin-short-storyboard.ts";
 import { isVoicelessFormat, isWebShortFormat, WEB_SHORT_FORMATS, type WebShortFormat } from "./web-short-formats.ts";
 export { isWebShortFormat, WEB_SHORT_FORMAT_KEYS, WEB_SHORT_FORMATS, type WebShortFormat } from "./web-short-formats.ts";
 
@@ -47,9 +47,6 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   sheet: { name: "목록 한 장", use: "쌓이는 목록 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 바탕 · 사진 없음) · card(사진 위 흰 카드) · dark(짙은 바탕 · 노란 제목), photo는 card · dark의 뒤 배경(paper는 쓰지 않아요).",
     f: { title: text(12), sub: text(12, true), cue_sub: cue(true), cue_cta: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt, style: oneOf(["paper", "card", "dark"]),
       cta: text(14, true) } },
-  // 시그니처 도식 (직원 QA 12-09 공통, CEO 「OS 도식 창고」): a lib_ diagram of the warehouse, drawn by the render PC's diagram package as frames
-  diagram: { name: "시그니처 도식", use: "개념의 구조(대비 · 단계 · 원인과 결과 · 포함)를 도식 한 장으로 보여 주는 장면. lib = 아래 「시그니처 도식 목록」의 종류, slots = 그 도식의 칸(목록의 글자 수 · 개수 그대로). 글자 칸마다 cue(그 글자가 나올 때의 말). 한 영상에 1~2번, 3~8초.",
-    f: { lib: text(40) } },
   source: { name: "출처 카드", use: "(옛 기획표용 — 지금은 쓰지 않아요: 모든 포맷의 끝은 렌더러가 붙이는 긴 영상 안내 카드예요.) 레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
   rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장 가운데에 큰 번호와 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드, 1.8초). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
@@ -98,7 +95,7 @@ export const webShortSceneList = (format?: WebShortFormat) => Object.entries(WEB
 
 function slotIssues(f: Record<string, F>, value: Record<string, unknown>, where: string, path = "", photoOptional = false): string[] {
   const out: string[] = [];
-  for (const key of Object.keys(value)) if (!(key in f) && !(path === "" && (key === "type" || key === "at" || (key === "slots" && value.type === "diagram")))) out.push(`${where} ${path}${key}: 이 장면에는 없는 칸이에요.`);
+  for (const key of Object.keys(value)) if (!(key in f) && !(path === "" && (key === "type" || key === "at"))) out.push(`${where} ${path}${key}: 이 장면에는 없는 칸이에요.`);
   for (const [key, spec] of Object.entries(f)) {
     const v = value[key], at = `${path}${key}`;
     if (v === undefined || v === null) { if (!spec.opt && !(photoOptional && spec.k === "photo")) out.push(`${where} ${at} 칸이 없어요.`); continue; }
@@ -133,8 +130,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * The 웹 숏폼 storyboard as the renderer takes it (seconds, subtitles timed), or the problems for the staff AI. ad: the last scene is the
  * endcard (and only an ad has one). script: the spoken script the subtitles must cover, in order, letter for letter.
  */
-export function checkWebShort(value: unknown, input: { words: Words; script: string; headCopy: string; durationSeconds: number; ad: boolean; format?: WebShortFormat;
-  /** the vertical diagrams a diagram scene may use (lib/shortform-diagram-catalog.json); without them a diagram scene is refused */ diagrams?: ShortDiagram[] }) {
+export function checkWebShort(value: unknown, input: { words: Words; script: string; headCopy: string; durationSeconds: number; ad: boolean; format?: WebShortFormat }) {
   const issues: string[] = [], notes: string[] = [], fuzzy: string[] = [];
   const format: WebShortFormat = input.format && isWebShortFormat(input.format) ? input.format : "classic", allowed = WEB_SHORT_FORMATS[format].scenes as readonly string[];
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
@@ -162,14 +158,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     if (sc.type === "opening" && n > 0) issues.push(`${where} opening은 첫 장면에만 써요. 큰 글자는 첫 화면 제목뿐이에요.`);
     if (sc.type === "endcard" && (!input.ad || n !== scenes.length - 1)) issues.push(`${where} endcard는 광고 숏폼의 마지막 장면에만 써요.`);
     issues.push(...slotIssues(spec.f, sc, where, "", format === "explainer"));
-    if (sc.type === "diagram") {
-      const d = (input.diagrams ?? []).find((x) => x.type === sc.lib), slots = sc.slots && typeof sc.slots === "object" && !Array.isArray(sc.slots) ? sc.slots as Record<string, unknown> : null;
-      if (!d) issues.push(`${where} lib 「${String(sc.lib)}」는 시그니처 도식 목록에 없어요. 목록의 종류(lib_…)만 써요.`);
-      else if (!slots) issues.push(`${where} slots(도식의 칸)가 없어요 — { "lib": "${d.type}", "slots": { … } } 꼴로 써요.`);
-      else issues.push(...diagramSlotIssues(d.spec, slots, `${where} ${d.type}`), ...newDiagramIssues({ ...slots, type: d.type }).map((issue) => `${where} ${d.type}${issue}`));
-    }
   });
-  if (scenes.filter((sc) => sc.type === "diagram").length > 2) issues.push("시그니처 도식(diagram)은 한 영상에 두 번까지예요.");
   // 끝 장면 (CEO 12-09 「CTA는 무조건 영상 보기가 아니라 영상 스타일에 맞게 댓글 유도나 영상 유도 선택」): the storyboard's ending, or what the
   // script's last line asks for
   const end = raw.ending && typeof raw.ending === "object" ? raw.ending as { kind?: unknown; line?: unknown } : {};
@@ -238,18 +227,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
       return r;
     };
     if (start && to - from < SCENE_MIN_SECONDS && n < scenes.length - 1) issues.push(`${where} 장면이 ${round(to - from)}초뿐이에요 — 앞뒤 장면과 합치거나 시작 문구를 바꿔요.`);
-    const r: Record<string, unknown> & { from: number; to: number } = { ...(timed(sc) as Record<string, unknown>), from: round(from), to: round(to) };
-    // a diagram's slots on its own clock (seconds from the scene's start, as the diagram package takes them): cue → t, cue_x → t_x,
-    // a text slot without a cue appears with the scene
-    const local = (o: unknown, root = true): unknown => {
-      if (Array.isArray(o)) return o.map((x) => local(x, false));
-      if (!o || typeof o !== "object") return o;
-      const v = o as Record<string, unknown>, made = new Set(Object.keys(v).flatMap((k) => k === "cue" ? ["at", "atEnd"] : k.startsWith("cue_") ? [camelAt(k)] : []));
-      const t = (x: unknown) => round(Math.max(0, Number(x) - from));
-      const out = Object.fromEntries(Object.entries(v).flatMap(([k, x]) => made.has(k) ? [] : k === "cue" ? [["t", t(v.at)]] : k.startsWith("cue_") ? [[`t${k.slice(3)}`, t(v[camelAt(k)])]] : [[k, local(x, false)]]));
-      return !root && (typeof out.text === "string" || typeof out.name === "string") && out.t === undefined ? { ...out, t: 0 } : out;
-    };
-    return sc.type === "diagram" ? { ...r, job: { t0: 0, ...(local(r.slots) as object) } } : r;
+    return { ...(timed(sc) as Record<string, unknown>), from: round(from), to: round(to) };
   });
   if (issues.length) return { issues: issues.slice(0, 40), story: null, notes, fuzzy };
 
@@ -315,7 +293,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   // 공통 엔딩 (직원 QA 12-09 「마지막 CTA에 해당 롱폼으로 유입할 수 있는 장치만 엔딩 장면에 삽입」): every format ends on the renderer's card that
   // sends the viewer to the long video (text and seconds: theme.json more). The one-sheet loop keeps its own closing pill — a card after it would break the loop.
   // The card asks for the long video or for a comment (endKind). A personality test that ends on its own comment scene needs no second ask.
-  if (format !== "classic" && format !== "listloop" && !input.ad && !(endKind === "comment" && story.scenes.some((sc) => sc.type === "comment"))) {
+  if (format !== "classic" && format !== "listloop" && !input.ad && !(endKind === "comment" && (story.scenes as Record<string, unknown>[]).some((sc) => sc.type === "comment"))) {
     const at = round(Number((story as { duration: number }).duration));
     ((story as { scenes: Record<string, unknown>[] }).scenes).push({ type: "more", kind: endKind, ...(endLine ? { line: endLine } : {}), from: at, to: round(at + MORE_SECONDS) });
     (story as { duration: number }).duration = round(at + MORE_SECONDS);

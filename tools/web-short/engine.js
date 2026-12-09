@@ -14,7 +14,7 @@
   const photoUrl = f => `url(${story.photoBase || "photos/"}${f})`;
   // 우리 캐릭터 (직원 QA 12-09 「우리 캐릭터 적용」): 마이인 기본 캐릭터의 표정 8종(char/*.png — 캐릭터 가이드에서 흰 바탕만 걷어 낸 그림)
   const chr = (name, parent, style) => { const e = mk("img", "abs", parent, null, style); e.src = `char/${name}.png`; return e; };
-  const afterFonts = [], seekers = [];   // seekers: t → a promise or nothing — pictures a scene swaps per frame (diagram), awaited on every seek   // layout that needs real glyph sizes (the static list auto-fit) runs once the fonts are in
+  const afterFonts = [];   // layout that needs real glyph sizes (the static list auto-fit) runs once the fonts are in
 
   // theme → CSS variables
   const css = document.documentElement.style;
@@ -593,26 +593,6 @@
         .fromTo(btn, { opacity: 1 }, { opacity: 0.45, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: 2 * Math.max(1, Math.floor((s.to - s.from - 0.8) / 0.8)) - 1, immediateRender: false }, s.from + 0.7)
         .fromTo(ar, { [d]: -14 }, { [d]: 14, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: n }, s.from + 0.3);
     },
-    // 시그니처 도식 (직원 QA 12-09 공통 「마지막 부분이나 중간중간에 저희 시그니처 도식화」, CEO: OS 도식 창고의 도식): a lib_ diagram of the
-    // warehouse, drawn by the render PC's diagram package as 720×1280 frames — shown on a white card in the look's picture place (theme
-    // looks.*.diagram), one frame per video frame, enlarged until what is drawn (frames.box, measured by the worker) fills the card.
-    // Without frames (a preview on a PC that has no diagram package) the card stays white.
-    diagram(s) {
-      const D = L.diagram ?? { left: 119, top: 140, width: 842, height: 1053, radius: 40 }, fr = s.frames, pad = D.pad ?? 50;
-      const [x0, y0, x1, y1] = fr?.box ?? [36, 90, 684, 900], k = Math.min((D.width - 2 * pad) / (x1 - x0), (D.height - 2 * pad) / (y1 - y0), D.max ?? 2.2);
-      const ch = D.hug ? Math.min(D.height, (y1 - y0) * k + 2 * pad) : D.height;   // hug: the card is as tall as its diagram, centred in its place
-      const w = mk("div", "abs", vis, null, { left: `${D.left}px`, top: `${D.top + (D.height - ch) / 2}px`, width: `${D.width}px`, height: `${ch}px`, background: "#fff", borderRadius: `${D.radius ?? 0}px`, overflow: "hidden", opacity: 0 });
-      tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to);
-      if (!fr?.count) return;
-      const img = mk("img", "abs", w, null, { left: `${D.width / 2 - (x0 + x1) / 2 * k}px`, top: `${ch / 2 - (y0 + y1) / 2 * k}px`, width: `${720 * k}px`, height: `${1280 * k}px` });
-      let cur = -1;
-      seekers.push(t => {
-        if (t < s.from || t >= s.to) return;
-        const i = Math.min(fr.count - 1, Math.max(0, Math.floor((t - s.from) * (fr.fps ?? 30) + 1e-6)));
-        if (i === cur) return; cur = i; img.src = `${fr.base}${String(i).padStart(4, "0")}.png`;
-        return img.decode().catch(() => {});
-      });
-    },
     // F2 variant B end card: a hard cut to the ground with one action line in the middle for 2 s (small 0.3 s scale-in; CEO 12-09: a CTA
     // that fits the video instead of the brand name), a short bar in the pill colour under it
     outro(s) {
@@ -646,7 +626,8 @@
         if (!still) tl.fromTo(sh, { x: -1100, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, s.subAt ?? s.from + 0.9);
       }
       // CEO 12-09 「잘 보이게」: the list fills its zone after the fonts — the biggest size (up to itemSize) whose rows all stay on one line
-      // and fit, spare room → even gaps (0.35–0.9 em); the closing line (cta) slides in under the list when it is said (ctaAt).
+      // and fit, spare room → even gaps (0.35–0.9 em); the closing line (cta) pops in under the list when it is said (ctaAt),
+      // or without a cue once the whole list is up: the last second (CEO 12-09 「오늘은 쉬세요 마지막에 나오도록」 — it stood there from the start).
       const top0 = s.sub ? 640 : L.listTop, bottom0 = L.listBottom - (s.cta ? 150 : 0), room = bottom0 - top0;
       const list = mk("div", "abs", wrap, null, { left: `${s.sub ? 96 : L.left}px`, width: `${1030 - (s.sub ? 96 : L.left)}px`, top: `${top0}px`, color: gr.ink, lineHeight: 1.22 });
       const rows = s.items.map((it, i) => {
@@ -657,7 +638,8 @@
         return row;
       });
       const cta = s.cta ? qa(mk("div", "abs", wrap, `${esc(s.cta)}<span style="display:inline-block;margin-left:20px;width:1.2em;height:1.2em;line-height:1.14em;border-radius:50%;background:#fff;color:${L.pill};text-align:center;font-weight:900;vertical-align:-0.08em">→</span>`, { left: "50%", transform: "translateX(-50%)", top: `${bottom0 + 40}px`, background: L.pill, color: "#fff", fontWeight: 800, fontSize: `${L.ctaSize ?? 54}px`, padding: "14px 36px 16px", borderRadius: "40px", whiteSpace: "nowrap" }), s.cta) : null;
-      if (cta && !still && s.ctaAt != null) tl.fromTo(cta, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(2.4)" }, s.ctaAt);
+      if (cta && !still) tl.fromTo(cta, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(2.4)" },
+        s.ctaAt ?? Math.max((s.items.at(-1).at ?? s.from + 0.6 * s.items.length) + 0.6, s.to - 1));
       afterFonts.push(() => {
         let fs = s.sub ? L.itemSizeSub ?? L.itemSize : L.itemSize;
         const fit = gap => { list.style.fontSize = `${fs}px`; rows.forEach(r => { r.style.marginBottom = `${gap}px`; }); return list.offsetHeight; };
@@ -869,7 +851,7 @@
       tl.set([t, ar], { opacity: 1 }, s.from).fromTo(ar, { x: -40 }, { x: 0, duration: 0.4, yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), ease: "sine.inOut" }, s.from).set([t, ar], { opacity: 0 }, s.to);
     },
   };
-  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment", "source", "outro", "rule", "more", "diagram"]);
+  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment", "source", "outro", "rule", "more"]);
   for (const s of story.scenes) {
     if (!scenes[s.type]) throw new Error(`unknown scene type ${s.type}`);
     if (look === "classic" && LOOK_ONLY.has(s.type)) throw new Error(`scene ${s.type} belongs to a format (story.look)`);
@@ -976,7 +958,7 @@
     return out;
   };
   window.__qaAll = (step = 0.1) => { const all = []; for (let t = 0; t <= story.duration; t += step) all.push(...window.__qa(+t.toFixed(2))); return all; };
-  window.__seek = t => { tl.time(t); return Promise.all(seekers.map(f => f(t))); };
+  window.__seek = t => { tl.time(t); };
   window.__duration = story.duration;
   // A long line (14 letters with its spaces) is wider than the room left of the Shorts buttons (11-21: 890–905 > safe.right):
   // that line alone gets a smaller type, measured once the fonts are in.
