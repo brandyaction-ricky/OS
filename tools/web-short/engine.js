@@ -591,7 +591,7 @@
       const icon = comment ? `<svg viewBox="0 0 48 44" width="52" height="48" style="margin-right:20px;vertical-align:-10px"><path d="M6 4h36a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H22l-10 9v-9H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#111"/></svg>`
         : `<span style="display:inline-block;width:0;height:0;border-left:32px solid #111;border-top:20px solid transparent;border-bottom:20px solid transparent;margin-right:22px;vertical-align:-3px"></span>`;
       const ad = s.kind === "ad";   // an ad in a format frame (lib/ad-web-short.mjs): the product, the reason and the button, no arrow
-      if (look === "toon" || ad) {   // ends in its own frame: the title stays, the last cut dims, the closing lines come as boxed captions
+      if (look === "toon" || (ad && band)) {   // ends in its own frame: the title stays, the last cut dims, the closing lines come as boxed captions
         const w = mk("div", "abs", band, null, { inset: 0, background: "rgba(0,0,0,.6)", opacity: 0, zIndex: 5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "22px" });
         const ls = lines.map((l, i) => qa(mk("div", null, w, esc(l), { background: L.caption.bg ?? "rgba(0,0,0,.92)", borderRadius: `${L.caption.radius ?? 6}px`, padding: "8px 34px 12px", fontWeight: 900, lineHeight: 1.25,
           ...(ad ? { fontSize: i ? "48px" : "76px", maxWidth: "940px", textAlign: "center", wordBreak: "keep-all" } : { fontSize: "80px", whiteSpace: "nowrap" }), color: i && i === lines.length - 1 ? L.accent : "#fff" }), l));
@@ -607,6 +607,16 @@
       }
       const w = mk("div", "layer", vis, null, { background: E.bg ?? "radial-gradient(circle at 50% 42%, #1B2B55 0%, #0A0F22 75%)", opacity: 0, zIndex: 70 });
       tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to + 0.05);
+      if (ad) {   // an ad in a format without a frame (대표 12-09): the same closing card — the product, the one line, the button; no character, no arrow
+        const col = mk("div", "abs", w, null, { left: "70px", right: "70px", top: "300px", bottom: "520px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "34px", textAlign: "center", wordBreak: "keep-all" });
+        const ls = lines.map((l, i) => qa(mk("div", null, col, esc(l), i ? { fontWeight: 800, fontSize: "56px", lineHeight: 1.3, color: accent } : { fontWeight: 900, fontSize: `${E.size ?? 92}px`, lineHeight: 1.24, letterSpacing: "-0.02em", color: "#fff" }), l));
+        const btn = qa(mk("div", null, col, esc(label), { ...pill, padding: "0 60px", marginTop: "50px" }), label);
+        tl.set(subs, { opacity: 0 }, s.from)   // a caption still standing (kinetic's last phrase) leaves with the video
+          .fromTo(ls, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out", stagger: 0.12 }, s.from)
+          .fromTo(btn, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(2.2)" }, s.from + 0.45)
+          .fromTo(btn, { scale: 1 }, { scale: 1.07, duration: 0.45, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from - 1.2) / 0.45)), immediateRender: false }, s.from + 0.9);
+        return;
+      }
       const t = qa(mk("div", "abs", w, lines.map((l, i) => `<div style="color:${i === lines.length - 1 ? accent : "#fff"}">${esc(l)}</div>`).join(""),
         { left: "70px", right: "70px", top: "420px", textAlign: "center", fontWeight: 900, fontSize: `${E.size ?? 92}px`, lineHeight: 1.24, letterSpacing: "-0.02em", wordBreak: "keep-all" }), lines.join(" "));
       mk("div", "abs", w, null, { left: "400px", top: "1196px", width: "280px", height: "30px", borderRadius: "50%", background: "rgba(0,0,0,.4)" });

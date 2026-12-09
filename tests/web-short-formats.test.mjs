@@ -19,9 +19,9 @@ test("every format has its scenes in the renderer, its frame values in the theme
     assert.equal(story.look, key);
     for (const s of story.scenes) assert.ok(f.scenes.includes(s.type) || s.type === "more", `${key} example uses ${s.type}`);   // more: the ending card the check adds
   }
-  // the card lists only the chosen format's scenes (and the ad endcard)
+  // the card lists only the chosen format's scenes (a format's ad gets its action card from the OS)
   const listed = [...webShortSceneList("quiz").matchAll(/^- (\w+) \(/gm)].map((m) => m[1]);
-  assert.deepEqual(listed, ["question", "result", "comment", "endcard"]);
+  assert.deepEqual(listed, ["question", "result", "comment"]);
 });
 
 test("design values the format frames read are in theme.looks", () => {
@@ -105,6 +105,22 @@ test("toon: two-line title, panels may pan, a subtitle starred whole is the red 
   assert.equal(punch[3], punch[2]);   // all accent → the renderer draws it red (theme.looks.toon.punch)
   assert.ok(theme.looks.toon.punch.color && theme.fonts.serif);
   assert.match(checkWebShort({ ...board, title: { lines: ["주말 하루가 생긴다면"] } }, { ...input, format: "toon" }).issues.join("\n"), /제목은 꼭 두 줄/);
+});
+
+// 광고에도 포맷 (대표 12-09): a format's ad is the same storyboard; the OS adds the action card where a 숏폼 gets the long-video card
+test("an ad in a format: no endcard scene from the AI, the OS adds the action card (the product, ending.line, the button)", () => {
+  const board = { title: { lines: ["주말 하루가", "생긴다면"] }, ending: { line: "원하는 일을 찾는 30분" }, subtitles: ["주말 하루가 생긴다면", "어디로 갈까요", "*지금 하나만 고르세요*", "1번은 회복형", "2번은 연결형", "댓글에 번호를"],
+    scenes: [{ type: "panel", at: "주말 하루가", photo: "toon_01.png" }, { type: "panel", at: "지금 하나만", photo: "toon_02.png" }] };
+  const ad = { ...input, format: "toon", ad: true, adCard: { name: "마이인 강점 진단", line: "브리프의 구매 이유" } };
+  const ok = checkWebShort(board, ad);
+  assert.deepEqual(ok.issues, []);
+  const card = ok.story.scenes.at(-1);
+  assert.deepEqual([card.type, card.kind, card.lines, card.button], ["more", "ad", ["마이인 강점 진단", "원하는 일을 찾는 30분"], "자세히 보기"]);
+  assert.equal(card.to, ok.story.duration); assert.equal(Math.round((card.to - card.from) * 10) / 10, 3);
+  // without ending.line the brief's 구매 이유 is the line
+  assert.equal(checkWebShort({ ...board, ending: undefined }, ad).story.scenes.at(-1).lines[1], "브리프의 구매 이유");
+  const withCard = { ...board, scenes: [...board.scenes, { type: "endcard", at: "댓글에", photo: "toon_03.png", name: "마이인", button: "보기" }] };
+  assert.match(checkWebShort(withCard, ad).issues.join("\n"), /endcard를 쓰지 않아요/);
 });
 
 test("a format's script has the references' length (kinetic 8–15 s is short, the classic look would refuse it)", () => {

@@ -121,6 +121,10 @@ test("choose product and direction, generate script and scenes, apply AI images,
   await ai(page,"정본으로 광고 방향 추천받기");await expect(page.getByText("시험 추천 방향 2",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"이 주제로",exact:true}).nth(1).click();
   const topicConfirm=page.locator(".yp-foot").getByRole("button",{name:/주제 확정하고 다음으로/});await expect(topicConfirm).toBeEnabled();await topicConfirm.click();
+  // 광고에도 포맷 (대표 12-09): the picker sits above the AI button, without the looping one-sheet; 기본 keeps the scene editor
+  const formats=page.getByRole("radiogroup",{name:"숏폼 포맷"});await expect(formats.getByRole("radio")).toHaveCount(9);
+  await expect(formats.getByRole("radio",{name:/한 장 목록/})).toHaveCount(0);await expect(formats.getByRole("radio",{name:/툰 컷/})).toBeVisible();
+  await formats.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath("ad-formats.png")});
   await ai(page,"AI로 광고 대본 채우기");await expect(page.getByRole("region",{name:"광고 대본 미리보기"})).toContainText("작은 결정이 쌓일 때");
   await page.locator(".yp-foot").getByRole("button",{name:/대본 확정하고 다음으로/}).click();
   await ai(page,"AI로 장면·이미지 요청 채우기");await expect(page.locator(".ad-scene-copy").getByText("시험 장면 1",{exact:true})).toBeVisible();

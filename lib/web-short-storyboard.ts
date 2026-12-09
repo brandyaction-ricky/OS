@@ -88,9 +88,9 @@ function limits(f: Record<string, F>, path = ""): string[] {
     return [`${at} ${spec.min}~${spec.max}개${opt}`, ...(spec.item.k === "obj" ? limits(spec.item.f, at) : spec.item.k === "text" ? [`${at} 한 줄 ≤ ${spec.item.max}자`] : [])];
   });
 }
-/** The scene list the staff AI picks from: every template, or only the chosen format's (and the endcard). */
+/** The scene list the staff AI picks from: every template, or only the chosen format's (a format's ad gets its action card from the OS). */
 export const webShortSceneList = (format?: WebShortFormat) => Object.entries(WEB_SHORT_SCENES)
-  .filter(([type]) => !format || (WEB_SHORT_FORMATS[format].scenes as readonly string[]).includes(type) || type === "endcard")
+  .filter(([type]) => !format || (WEB_SHORT_FORMATS[format].scenes as readonly string[]).includes(type))
   .map(([type, s]) => `- ${type} (${s.name}): ${limits(s.f).join(" · ")} — ${s.use}`).join("\n");
 
 function slotIssues(f: Record<string, F>, value: Record<string, unknown>, where: string, path = "", photoOptional = false): string[] {
@@ -130,9 +130,11 @@ const round = (n: number) => Math.round(n * 100) / 100;
  * The 웹 숏폼 storyboard as the renderer takes it (seconds, subtitles timed), or the problems for the staff AI. ad: the last scene is the
  * endcard (and only an ad has one). script: the spoken script the subtitles must cover, in order, letter for letter.
  */
-export function checkWebShort(value: unknown, input: { words: Words; script: string; headCopy: string; durationSeconds: number; ad: boolean; format?: WebShortFormat }) {
+export function checkWebShort(value: unknown, input: { words: Words; script: string; headCopy: string; durationSeconds: number; ad: boolean; format?: WebShortFormat;
+  /** A format's ad: what its action card says (the brief's product and 구매 이유). */ adCard?: { name: string; line?: string } }) {
   const issues: string[] = [], notes: string[] = [], fuzzy: string[] = [];
   const format: WebShortFormat = input.format && isWebShortFormat(input.format) ? input.format : "classic", allowed = WEB_SHORT_FORMATS[format].scenes as readonly string[];
+  const formatAd = input.ad && format !== "classic";
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
   // title: the confirmed head copy in one or two lines, an optional accent inside one line
   const title = raw.title && typeof raw.title === "object" ? raw.title as { lines?: unknown; accent?: unknown } : {};
@@ -157,7 +159,8 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     if (!allowed.includes(String(sc.type)) && sc.type !== "endcard") { issues.push(`${where} "${String(sc.type)}"는 ${WEB_SHORT_FORMATS[format].name} 포맷의 장면이 아니에요. 쓸 수 있는 장면: ${allowed.join(", ")}.`); return; }
     if (typeof sc.at !== "string" || !sc.at.trim()) issues.push(`${where} at(시작 문구)이 없어요.`);
     if (sc.type === "opening" && n > 0) issues.push(`${where} opening은 첫 장면에만 써요. 큰 글자는 첫 화면 제목뿐이에요.`);
-    if (sc.type === "endcard" && (!input.ad || n !== scenes.length - 1)) issues.push(`${where} endcard는 광고 숏폼의 마지막 장면에만 써요.`);
+    if (sc.type === "endcard" && formatAd) issues.push(`${where} 이 포맷의 광고는 endcard를 쓰지 않아요. 렌더러가 영상 끝에 행동 카드를 붙여요.`);
+    else if (sc.type === "endcard" && (!input.ad || n !== scenes.length - 1)) issues.push(`${where} endcard는 광고 숏폼의 마지막 장면에만 써요.`);
     issues.push(...slotIssues(spec.f, sc, where, "", format === "explainer"));
   });
   // 끝 장면 (CEO 12-09 「CTA는 무조건 영상 보기가 아니라 영상 스타일에 맞게 댓글 유도나 영상 유도 선택」): the storyboard's ending, or what the
@@ -173,16 +176,16 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     if (q?.type !== "question" || scenes.filter((sc) => sc.type === "question").length !== 1) issues.push("번호 고르기 성향 테스트는 첫 장면 question 하나로 시작해요.");
     else if (rs.length !== n || rs.some((r, i) => r.pick !== i)) issues.push(`result는 보기 순서대로 하나씩이에요(pick 0부터 ${n - 1}까지, 지금 ${rs.map((r) => r.pick).join(", ") || "없음"}).`);
     const c = scenes.findIndex((sc) => sc.type === "comment");
-    if (c >= 0 && c < scenes.length - (input.ad ? 2 : 1)) issues.push("comment는 마지막 장면(광고면 endcard 바로 앞)이에요.");
+    if (c >= 0 && c < scenes.length - 1) issues.push("comment는 마지막 장면이에요.");
   }
   if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("어두운 사진 명언 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
   if (format === "rules" && (scenes[0]?.title !== true || scenes.length < 4 || scenes.length > 8)) issues.push("사진 컷 규칙은 제목 카드(title true) 하나로 시작하고 규칙 3~7장이 이어져요.");
   if ((format === "listloop" || format === "parable") && scenes.length !== 1) issues.push(`${WEB_SHORT_FORMATS[format].name}는 장면 하나예요.`);
   // 직원 QA 12-09 「한 번에 내용이 너무 많이 들어와서 중간에 이탈할 것 같음. 8가지에서 5가지 정도로」
   if (format === "listloop" && Array.isArray(scenes[0]?.items) && (scenes[0].items as unknown[]).length > 6) issues.push("한 장 목록은 한눈에 읽히게 4~6가지예요(5가지가 기본). 항목을 줄여요.");
-  if (format === "letterbox" && scenes.some((sc, n) => sc.type === "source" && n < scenes.length - (input.ad ? 2 : 1))) issues.push("source(출처 카드)는 마지막 장면이에요.");
+  if (format === "letterbox" && scenes.some((sc, n) => sc.type === "source" && n < scenes.length - 1)) issues.push("source(출처 카드)는 마지막 장면이에요.");
   if (format === "kinetic" && input.durationSeconds > 20) notes.push(`어두운 사진 명언 포맷 레퍼런스는 8~15초예요(지금 ${round(input.durationSeconds)}초).`);
-  if (input.ad && scenes.length && scenes.at(-1)!.type !== "endcard") issues.push("광고 숏폼의 마지막 장면은 endcard(마지막 행동 카드)예요.");
+  if (input.ad && !formatAd && scenes.length && scenes.at(-1)!.type !== "endcard") issues.push("광고 숏폼의 마지막 장면은 endcard(마지막 행동 카드)예요.");
 
   // a subtitle may mark its accent word with *별표* (the formats colour it); the marks are not part of the line
   const marked = Array.isArray(raw.subtitles) && raw.subtitles.every((s) => typeof s === "string" && s.trim()) ? (raw.subtitles as string[]).map((s) => s.trim()) : [];
@@ -294,7 +297,13 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   // 공통 엔딩 (직원 QA 12-09 「마지막 CTA에 해당 롱폼으로 유입할 수 있는 장치만 엔딩 장면에 삽입」): every format ends on the renderer's card that
   // sends the viewer to the long video (text and seconds: theme.json more). The one-sheet loop keeps its own closing pill — a card after it would break the loop.
   // The card asks for the long video or for a comment (endKind). A personality test that ends on its own comment scene needs no second ask.
-  if (format !== "classic" && format !== "listloop" && !input.ad && !(endKind === "comment" && (story.scenes as Record<string, unknown>[]).some((sc) => sc.type === "comment"))) {
+  // 광고에도 포맷 (대표 2026-12-09): a format's ad ends on the action card instead — the product, one line (the storyboard's ending.line, or
+  // the brief's 구매 이유) and the button. The OS adds it like the long-video card, so the music-only formats' fixed grids keep it too.
+  if (formatAd && format !== "listloop") {
+    const at = round(Number((story as { duration: number }).duration)), line = endLine || (input.adCard?.line ?? "").trim().slice(0, 40);
+    ((story as { scenes: Record<string, unknown>[] }).scenes).push({ type: "more", kind: "ad", lines: [(input.adCard?.name.trim() || input.headCopy).slice(0, 24), ...(line ? [line] : [])], button: "자세히 보기", from: at, to: round(at + AD_CARD_SECONDS) });
+    (story as { duration: number }).duration = round(at + AD_CARD_SECONDS);
+  } else if (format !== "classic" && format !== "listloop" && !input.ad && !(endKind === "comment" && (story.scenes as Record<string, unknown>[]).some((sc) => sc.type === "comment"))) {
     const at = round(Number((story as { duration: number }).duration));
     ((story as { scenes: Record<string, unknown>[] }).scenes).push({ type: "more", kind: endKind, ...(endLine ? { line: endLine } : {}), from: at, to: round(at + MORE_SECONDS) });
     (story as { duration: number }).duration = round(at + MORE_SECONDS);
@@ -309,7 +318,7 @@ const shifted = (at: number, sec: number) => function later(o: unknown): unknown
   return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && (k === "from" || k === "to" || k === "at" || k.endsWith("At") || k === "atEnd") ? (v >= at ? round(v + sec) : v) : later(v)]));
 };
 /** 6번: seconds the hook stands alone before the first line; 공통 엔딩: seconds of the long-video card (theme.json more.seconds). */
-export const KINETIC_LEAD = 1.3, MORE_SECONDS = 2.4;
+export const KINETIC_LEAD = 1.3, MORE_SECONDS = 2.4, AD_CARD_SECONDS = 3;
 
 /** Music-only formats on the references' grid (spec F2-A, F3-A, F4-B): the read voice is dropped, the scenes get fixed seconds. */
 function voicelessStory(format: WebShortFormat, scenes: Record<string, unknown>[], script: string) {
