@@ -374,11 +374,12 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
   letterbox: `{ "title": { "lines": ["잘하는 걸 하는데", "왜 자꾸 지칠까"] },
   "scenes": [
     { "type": "panel", "at": "잘하는 걸", "photo": "tired_desk.jpg", "enter": "blur" },
+    { "type": "panel", "at": "첫째", "photo": "two_paths.jpg" },
     { "type": "panel", "at": "퇴근길엔", "photo": "night_subway.jpg" },
-    { "type": "panel", "at": "이유는", "photo": "empty_cup.jpg", "zoom": "out" },
+    { "type": "panel", "at": "둘째", "photo": "empty_cup.jpg", "zoom": "out" },
     { "type": "panel", "at": "내가 지친", "photo": "window_light.jpg", "enter": "black" },
     { "type": "source", "at": "방금 내용은", "name": "마이인 강점 리포트", "quote": "지침은 게으름이 아니라 방향이 틀렸다는 신호다" } ],
-  "subtitles": ["잘하는 걸 하는데 왜 *지칠까요*", "일 잘한다는 말을 들어도", "퇴근길엔 *텅 빈* 느낌이 들죠", "…"] }`,
+  "subtitles": ["잘하는 걸 하는데", "왜 자꾸 *지칠까요*?", "*첫째,* 잘하는 일과", "채워지는 일은 달라요", "…"] }`,
   listcard: `{ "title": { "lines": ["지쳤다는 신호 5가지"] },
   "scenes": [
     { "type": "sheet", "at": "지쳤다는", "title": "지쳤다는 신호 5가지", "sub": "이 중 3개면 멈추세요", "cue_sub": "이 중", "marker": "dash", "outro": "브랜디액션", "items": [
