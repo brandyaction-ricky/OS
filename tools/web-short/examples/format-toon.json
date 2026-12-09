@@ -23,73 +23,73 @@
    "type": "panel",
    "from": 0,
    "to": 2.22,
-   "photo": "desk_tired.jpg",
+   "photo": "toon_01.jpg",
    "enter": "blur"
   },
   {
    "type": "panel",
    "from": 2.22,
    "to": 3.92,
-   "photo": "applause.jpg",
+   "photo": "toon_02.jpg",
    "pan": "right"
   },
   {
    "type": "panel",
    "from": 3.92,
    "to": 6.214,
-   "photo": "train_night.jpg"
+   "photo": "toon_03.jpg"
   },
   {
    "type": "panel",
    "from": 6.214,
    "to": 8.183,
-   "photo": "journal_writing.jpg",
+   "photo": "toon_04.jpg",
    "enter": "blur"
   },
   {
    "type": "panel",
    "from": 8.183,
    "to": 10.08,
-   "photo": "presentation.jpg",
+   "photo": "toon_05.jpg",
    "pan": "left"
   },
   {
    "type": "panel",
    "from": 10.08,
    "to": 12.256,
-   "photo": "office_reflection.jpg"
+   "photo": "toon_06.jpg"
   },
   {
    "type": "panel",
    "from": 12.256,
    "to": 13.723,
-   "photo": "night_desk_headache.jpg"
+   "photo": "toon_07.jpg"
   },
   {
    "type": "panel",
    "from": 13.723,
    "to": 15.24,
-   "photo": "treadmill_silhouette.jpg",
+   "photo": "toon_08.jpg",
    "pan": "right"
   },
   {
    "type": "panel",
    "from": 15.24,
    "to": 16.823,
-   "photo": "moving_boxes.jpg"
+   "photo": "toon_09.jpg"
   },
   {
    "type": "panel",
    "from": 16.823,
    "to": 18.959,
-   "photo": "woman_resting_bed.jpg",
+   "photo": "toon_10.jpg",
    "enter": "blur"
   },
   {
    "type": "panel",
    "from": 18.959,
    "to": 21.221,
-   "photo": "bench.jpg"
+   "photo": "toon_11.jpg"
   },
   {
    "type": "more",

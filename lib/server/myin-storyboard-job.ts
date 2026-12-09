@@ -331,7 +331,7 @@ const WEB_SHORT_EXAMPLE = `{ "title": { "lines": ["눈치 빠른 사람이", "�
 /** 포맷별 화면 규칙과 형식 예시 (2026-12-08, 레퍼런스 실측 spec/F1~F5): a picked format replaces the classic look's rules and example. */
 /** 툰 컷 (9번): every cut is drawn by the OS (AI 사진, GPT Image) in one style. */
 const TOON_PICTURES = `- 이 포맷의 그림은 전부 AI 그림입니다(무료 사진을 쓰지 않습니다). panel마다 photo(파일 이름, toon_01.png처럼)를 쓰고, assets에 그 파일을 { "kind": "ai_photo", "file", "prompt", "desc", "use" }로 적습니다. 영상 하나에 ${MYIN_AI_PHOTOS_MAX}장까지입니다 — 두 박자를 한 그림의 pan으로 가서 장수를 줄입니다. OS가 기획표를 받은 뒤 그림을 그립니다(1분쯤).
-- prompt는 영어로 쓰고, 모든 그림이 같은 첫 문장으로 시작합니다(한 영상 = 한 그림체): 「Korean webtoon style illustration, clean line art, soft cel shading, warm muted colors, wide 3:2 composition, no text, no speech bubbles, no watermark.」 그 뒤에 인물과 장소 · 행동 · 표정을 씁니다. 영상 내내 나오는 주인공은 같은 묘사(나이대 · 머리 모양 · 옷)를 글자 그대로 되풀이해 같은 사람으로 보이게 합니다.
+- prompt는 영어로 쓰고, 모든 그림이 같은 첫 문장으로 시작합니다(한 영상 = 한 그림체): 「Korean webtoon style illustration, clean line art, soft cel shading, warm muted colors, wide 3:2 composition, no text, no letters, no speech bubbles, no watermark.」 그 뒤에 인물과 장소 · 행동 · 표정을 씁니다. 영상 내내 나오는 주인공은 같은 묘사(나이대 · 머리 모양 · 옷)를 글자 그대로 되풀이해 같은 사람으로 보이게 합니다.
 - pan을 쓰는 그림은 보여 줄 두 대상을 왼쪽 끝과 오른쪽 끝에 나눠 그리게 합니다(「On the left …; on the right …」). pan이 없는 그림은 주인공을 가운데에 둡니다(정사각형으로 잘려 보입니다).
 - 실존 인물 · 상표 · 기존 만화 캐릭터 · 글자가 든 간판은 그리게 하지 않습니다. 그림 아래쪽 4분의 1은 자막이 덮으므로 얼굴 · 손을 그 위에 둡니다.
 `;
@@ -395,7 +395,7 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
     { "type": "panel", "at": "칭찬을 들어도", "photo": "toon_04.png" } ],
   "subtitles": ["서른이 돼서야", "알게 된 일의 진실", "일만 *잘하면*", "알아줄 줄 알았는데", "*잘하는 것과 채워지는 건 다름*", "칭찬을 들어도", "…"],
   "ending": { "line": "나의 진실을 댓글로" } }
-assets 예: { "kind": "ai_photo", "file": "toon_02.png", "prompt": "Korean webtoon style illustration, clean line art, soft cel shading, warm muted colors, wide 3:2 composition, no text, no speech bubbles, no watermark. On the left, a Korean woman in her late twenties with long dark hair and a navy blazer working late at an office desk piled with documents; on the right, her manager walking past without looking at her. Tired, hopeful expression.", "desc": "야근하는 주인공과 지나치는 팀장", "use": "장면 2" }`,
+assets 예: { "kind": "ai_photo", "file": "toon_02.png", "prompt": "Korean webtoon style illustration, clean line art, soft cel shading, warm muted colors, wide 3:2 composition, no text, no letters, no speech bubbles, no watermark. On the left, a Korean woman in her late twenties with long dark hair and a navy blazer working late at an office desk piled with documents; on the right, her manager walking past without looking at her. Tired, hopeful expression.", "desc": "야근하는 주인공과 지나치는 팀장", "use": "장면 2" }`,
   letterbox: `{ "title": { "lines": ["잘하는 걸 하는데", "왜 자꾸 지칠까"] },
   "scenes": [
     { "type": "panel", "at": "잘하는 걸", "photo": "tired_desk.jpg", "enter": "blur" },
