@@ -8,8 +8,9 @@ export const PERIODS: readonly { id: PeriodId; label: string }[] = [
   { id: "30d", label: "최근 30일" }, { id: "month", label: "이번 달" }, { id: "lastMonth", label: "지난달" }, { id: "all", label: "전체 보기" }, { id: "custom", label: "직접 선택" },
 ];
 export const DEFAULT_PERIOD: PeriodId = "30d";
-/** 전체 보기 starts here: the channel's first YouTube Analytics day is 2026-07-15 (대표 2026-12-09 「전체 보기 · 전체 매출」). */
-export const ALL_FROM = "2026-07-01";
+/** 전체 보기 starts here (대표 2026-12-09 「전체 보기 · 전체 매출」; OS 개발 요청 2026-12-09): 라클 GA sales start 2026-06-01, and the
+ *  06-01 ~ 07-14 video days were loaded once from the RAW sheet (the Analytics read only reached back to 07-15). */
+export const ALL_FROM = "2026-06-01";
 
 const KST = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 export const kstDay = (at: Date | string = new Date()) => KST.format(typeof at === "string" ? new Date(at) : at);

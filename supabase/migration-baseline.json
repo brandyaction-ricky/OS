@@ -1218,6 +1218,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "Data-only, no schema change. AI trash stays a restorable status change and every write stays in os_agent_audit_logs. Rollback: supabase/rollback/20261209130000_agent_write_no_limit.down.sql."
+    },
+    {
+      "file": "20261209150000_liveklass_ga_sales.sql",
+      "sha256": "8f2371b0938704fc253b4ca03dd178900c5ed0b53dee09f458c2fb71c0c68260",
+      "purpose": "라클 시기 매출 (2026-12-09): new service-only table os_liveklass_ga_sales for GA's 라이브클래스 day × touch sales, read by the 영상별 매출 server beside 마이인's.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Additive table only; rows are loaded once from a local file, never from the repo. RLS on, no policies, service_role only. Rollback: supabase/rollback/20261209150000_liveklass_ga_sales.down.sql."
     }
   ],
   "legacyMigrations": [

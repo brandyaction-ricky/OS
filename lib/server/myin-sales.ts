@@ -11,6 +11,16 @@ const TTL_MS = 5 * 60_000;
 type Result = VideoSales & { from: string; to: string; measuredAt: string; stale?: { reason: string } };
 const cache = new Map<string, { at: number; value: Result }>();
 
+/** 라클 시기 (OS 개발 요청 2026-12-09): GA's 라이브클래스 day × touch rows, loaded once into a service-only table (company money,
+ *  never in this public repo). 구매 전 유입 only — GA keeps no first touch. Nothing after 10-29 exists, so later ranges skip the read. */
+const LK_LAST = "2026-10-29";
+async function liveklassSales(from: string, to: string): Promise<SalesRow[]> {
+  if (from > LK_LAST) return [];
+  const { data, error } = await createServiceSupabase().from("os_liveklass_ga_sales").select("day,source,medium,campaign,content,orders,revenue").gte("day", from).lte("day", to).limit(5000);
+  if (error) throw new ApiError(503, "LIVEKLASS_SALES_UNAVAILABLE", "라클 시기 매출을 읽지 못했어요.");
+  return (data ?? []).map((row) => ({ view: "l", d: String(row.day), src: row.source, med: row.medium, cmp: row.campaign, cnt: row.content, orders: Number(row.orders), gross: Number(row.revenue), refunded: 0, net: Number(row.revenue), lk: true }));
+}
+
 async function myinSales(from: string, to: string): Promise<{ rows: SalesRow[]; measuredAt: string }> {
   const base = process.env.MYIN_API_BASE?.trim().replace(/\/+$/, ""), secret = process.env.MYIN_OS_ARTICLE_SECRET?.trim();
   if (!base || !secret) throw new ApiError(503, "MYIN_NOT_CONFIGURED", "마이인 연결 설정이 아직 없어요. 관리자에게 알려 주세요.");
@@ -50,15 +60,19 @@ async function salesMaps(rows: SalesRow[]): Promise<SalesMaps> {
 export async function readVideoSales(from: string, to: string, fresh = false): Promise<Result> {
   const key = `${from}|${to}`, hit = cache.get(key);
   if (hit && !fresh && Date.now() - hit.at < TTL_MS) return hit.value;
+  const lk = await liveklassSales(from, to);
   try {
     // A range longer than MYIN's 92 days is read in pieces at once and added up (the pieces never share a day).
     const pieces = await Promise.all(salesChunks(from, to).map((piece) => myinSales(piece.from, piece.to)));
-    const rows = pieces.flatMap((piece) => piece.rows), measuredAt = pieces.map((piece) => piece.measuredAt).sort()[0];
+    const rows = [...pieces.flatMap((piece) => piece.rows), ...lk], measuredAt = pieces.map((piece) => piece.measuredAt).sort()[0];
     const value: Result = { from, to, measuredAt, ...videoSales(rows, await salesMaps(rows)) };
     cache.set(key, { at: Date.now(), value });
     return value;
   } catch (error) {
-    if (hit) return { ...hit.value, stale: { reason: error instanceof Error ? error.message : "마이인 매출을 불러오지 못했어요." } };
+    const reason = error instanceof Error ? error.message : "마이인 매출을 불러오지 못했어요.";
+    if (hit) return { ...hit.value, stale: { reason } };
+    // MYIN down: the 라클 figures still show, marked as missing MYIN's part.
+    if (lk.length) return { from, to, measuredAt: new Date().toISOString(), ...videoSales(lk, await salesMaps(lk)), stale: { reason: `마이인 값 빠짐 · ${reason}` } };
     throw error;
   }
 }
