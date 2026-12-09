@@ -22,9 +22,17 @@
   css.setProperty("--card-radius", `${T.card.radius}px`); css.setProperty("--card-shadow", T.card.shadow);
   css.setProperty("--photo-filter", `saturate(${T.photo.saturate}) contrast(${T.photo.contrast})`);
   // the frame: 9:16 draws the design as it is; 1:1 · 4:5 (feed) fit the design's text band (T.band) into the frame, photos fill it all
-  const F = window.__FORMAT || T.frame, vertical = F.h / F.w > 1.6, bandH = T.band.bottom - T.band.top;
+  // a boxed look (letterbox · toon, in an ad) fits its whole frame instead: from the fixed title down to the band's bottom
+  // — full width; the picture band gives up the height the frame lacks (4:5 almost none, 1:1 about a quarter) and its caption moves up with it
+  const boxed = look === "letterbox" || look === "toon", fitTop = boxed ? L.titleTop - 44 : T.band.top;
+  const F = window.__FORMAT || T.frame, vertical = F.h / F.w > 1.6;
+  if (boxed && !vertical) {
+    const cut = Math.max(0, L.band.bottom - fitTop - F.h * T.frame.w / F.w);
+    L.band = { ...L.band, bottom: L.band.bottom - cut }; L.caption = { ...L.caption, bottom: L.caption.bottom - cut };
+  }
+  const bandH = (boxed ? L.band.bottom : T.band.bottom) - fitTop;
   const k = vertical ? 1 : Math.min(1, F.h / bandH, F.w / T.frame.w);
-  const ox = vertical ? 0 : (F.w - T.frame.w * k) / 2, oy = vertical ? 0 : (F.h - bandH * k) / 2 - T.band.top * k;
+  const ox = vertical ? 0 : (F.w - T.frame.w * k) / 2, oy = vertical ? 0 : (F.h - bandH * k) / 2 - fitTop * k;
   stage.style.width = `${F.w}px`; stage.style.height = `${F.h}px`;
 
   const bg = mk("div", "layer", stage);
@@ -255,11 +263,12 @@
   const titlePieces = (line, color) => line.map(p => p.accent ? `<span style="color:${color}">${esc(p.text)}</span>` : esc(p.text)).join(" ");
   if (look === "letterbox" || look === "toon") {   // toon (9번): the same fixed title and square band, drawn cuts in it
     stage.style.background = L.bg;
-    band = mk("div", "abs", bg, null, { left: 0, top: `${L.band.top}px`, width: "1080px", height: `${L.band.bottom - L.band.top}px`, overflow: "hidden", background: "#000" });
+    band = mk("div", "abs", bg, null, { left: `${ox}px`, top: `${oy + L.band.top * k}px`, width: "1080px", height: `${L.band.bottom - L.band.top}px`, overflow: "hidden", background: "#000",
+      ...(vertical ? {} : { transform: `scale(${k})`, transformOrigin: "0 0" }) });
     const t = mk("div", "abs", box, (story.title?.lines ?? []).map((l, i) => `<div style="color:${i === (story.title.accentLine ?? L.accentLine) ? L.accent : "#fff"}">${titlePieces(l, L.accent)}</div>`).join(""),
       { left: "90px", right: "90px", top: `${L.titleTop}px`, textAlign: "center", fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: `${L.titlePitch}px`, letterSpacing: "-0.015em", whiteSpace: "nowrap", zIndex: 50 });
     qa(t, "제목");
-    const endAt = story.scenes.find(s => s.type === "endcard" || s.type === "source" || (s.type === "more" && look !== "toon"))?.from;   // toon ends inside its own frame
+    const endAt = story.scenes.find(s => s.type === "endcard" || s.type === "source" || (s.type === "more" && look !== "toon" && s.kind !== "ad"))?.from;   // toon · an ad end inside the frame
     if (endAt) tl.set(t, { opacity: 0 }, endAt);
   } else if (look === "kinetic" || look === "rules") {
     stage.style.background = "#000";
@@ -556,7 +565,8 @@
       const f = L.grades?.[story.grade ?? L.grade] ?? "";
       if (enter === "blur") tl.fromTo(ph, { filter: `${f} blur(40px)` }, { filter: `${f} blur(0px)`, duration: L.blurReveal ?? 1.2, ease: "power2.out" }, a);
       // stays under the next image while it dissolves in; the last toon cut stays for the ending (CEO 12-09 「끝 카드가 뜬금없다」)
-      if (!(look === "toon" && story.scenes[story.scenes.indexOf(s) + 1]?.type === "more")) tl.set(ph, { opacity: 0 }, b + (L.dissolve ?? 0.3) + 0.05);
+      const after = story.scenes[story.scenes.indexOf(s) + 1];
+      if (!(after?.type === "more" && (look === "toon" || after.kind === "ad"))) tl.set(ph, { opacity: 0 }, b + (L.dissolve ?? 0.3) + 0.05);
     },
     // F1 end card (6/10 references): full screen, a short quote with the name highlighted at the top, the cover in the middle,
     // 「방금 내용은 <이름>의 내용입니다」 under it; the title bar is hidden (letterbox chrome)
@@ -580,16 +590,19 @@
       const arrow = `<svg viewBox="0 0 120 130" width="120" height="130" style="${comment ? "transform:rotate(-90deg)" : ""}"><path d="M60 8 V104 M18 66 L60 112 L102 66" stroke="${accent}" stroke-width="22" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
       const icon = comment ? `<svg viewBox="0 0 48 44" width="52" height="48" style="margin-right:20px;vertical-align:-10px"><path d="M6 4h36a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H22l-10 9v-9H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#111"/></svg>`
         : `<span style="display:inline-block;width:0;height:0;border-left:32px solid #111;border-top:20px solid transparent;border-bottom:20px solid transparent;margin-right:22px;vertical-align:-3px"></span>`;
-      if (look === "toon") {   // the toon ends in its own frame: the title stays, the last cut dims, the closing lines come as its boxed captions
+      const ad = s.kind === "ad";   // an ad in a format frame (lib/ad-web-short.mjs): the product, the reason and the button, no arrow
+      if (look === "toon" || ad) {   // ends in its own frame: the title stays, the last cut dims, the closing lines come as boxed captions
         const w = mk("div", "abs", band, null, { inset: 0, background: "rgba(0,0,0,.6)", opacity: 0, zIndex: 5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "22px" });
-        const ls = lines.map((l, i) => qa(mk("div", null, w, esc(l), { background: L.caption.bg, borderRadius: `${L.caption.radius}px`, padding: "8px 34px 12px", fontWeight: 900, fontSize: "80px", lineHeight: 1.25, whiteSpace: "nowrap", color: i === lines.length - 1 ? L.accent : "#fff" }), l));
+        const ls = lines.map((l, i) => qa(mk("div", null, w, esc(l), { background: L.caption.bg ?? "rgba(0,0,0,.92)", borderRadius: `${L.caption.radius ?? 6}px`, padding: "8px 34px 12px", fontWeight: 900, lineHeight: 1.25,
+          ...(ad ? { fontSize: i ? "48px" : "76px", maxWidth: "940px", textAlign: "center", wordBreak: "keep-all" } : { fontSize: "80px", whiteSpace: "nowrap" }), color: i && i === lines.length - 1 ? L.accent : "#fff" }), l));
         const row = mk("div", null, w, null, { display: "flex", flexDirection: comment ? "row" : "column", alignItems: "center", gap: comment ? "26px" : "14px", marginTop: "46px" });
-        const btn = qa(mk("div", null, row, `${icon}${esc(label)}`, pill), label), ar = mk("div", null, row, arrow, { height: "130px" });
+        const btn = qa(mk("div", null, row, `${ad ? "" : icon}${esc(label)}`, ad ? { ...pill, padding: "0 56px" } : pill), label), ar = ad ? btn : mk("div", null, row, arrow, { height: "130px" });
         const d = comment ? "x" : "y";
         tl.to(w, { opacity: 1, duration: 0.3, ease: "none" }, s.from)
           .fromTo(ls, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out", stagger: 0.12 }, s.from + 0.1)
           .fromTo([btn, ar], { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(2.2)" }, s.from + 0.45)
-          .fromTo(ar, { [d]: -12 }, { [d]: 12, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), immediateRender: false }, s.from + 0.7);
+          .fromTo(ar, ad ? { scale: 1 } : { [d]: -12 }, ad ? { scale: 1.07, duration: 0.45, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from - 1.2) / 0.45)), immediateRender: false }
+            : { [d]: 12, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), immediateRender: false }, s.from + 0.7);
         return;
       }
       const w = mk("div", "layer", vis, null, { background: E.bg ?? "radial-gradient(circle at 50% 42%, #1B2B55 0%, #0A0F22 75%)", opacity: 0, zIndex: 70 });

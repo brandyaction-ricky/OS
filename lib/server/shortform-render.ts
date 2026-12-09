@@ -10,6 +10,7 @@ import { validatePersonalAsset } from "./content-automation-validators";
 import { readShortformLongform } from "./shortform-longform";
 import { fishVoiceSettings,synthesizeFishSegment } from "./fish-audio";
 import { adCaptionBeats } from "@/lib/ad-video-editing.mjs";
+import { adLookTitle } from "@/lib/ad-web-short.mjs";
 
 export const SHORTFORM_RENDER_KIND="shortform_render_v1";
 const BUCKET="os-content-media",VOICE_BUCKET="os-youtube-voice",LEASE_MS=30*60_000;
@@ -34,6 +35,8 @@ type AdAspect=Exclude<ShortformAspect,"9:16">;
 const AD_LAYOUT:Record<AdAspect,number>={"1:1":3,"4:5":4};
 type Plan={
   layoutVersion:2;aspect?:AdAspect;ad1080?:true;adEditing?:"dynamic";
+  /** 광고 화면 틀 (2026-12-09): the web renderer draws the ad in this short format's frame, from worker layoutVersion 8. */
+  look?:"letterbox"|"toon";
   /** 광고 영상 (2026-12-02): drawn by the web short renderer (tools/web-short), from worker layoutVersion 7. */
   renderer?:"web";
   mode:"reuse"|"direct";duration:number;brief:unknown;memo:string;
@@ -81,6 +84,12 @@ async function buildPlan(service:Service,item:OsRecord,aspect:ShortformAspect="9
   const plan:Plan={layoutVersion:2,...(brief.purpose==="ad" && {ad1080:true}),...(aspect!=="9:16"?{aspect}:{}),mode:brief.mode,duration:0,brief,memo:item.description??"",cuts:[]};
   if(brief.purpose==="ad"&&brief.mode==="direct"&&brief.adEditing==="dynamic")plan.adEditing="dynamic";
   if(brief.purpose==="ad"&&brief.mode==="direct"&&!parsed.data.cuts.some(cut=>cut.diagram))plan.renderer="web";
+  // 광고 화면 틀: only the web renderer draws a format frame, and the frame needs its two-line title.
+  if(plan.renderer&&brief.look&&brief.look!=="classic"){
+    const lines=adLookTitle(brief.lookTitle);
+    if(lines.length!==2||lines.some(line=>line.length>13))throw new ApiError(422,"SHORTFORM_LOOK_TITLE","화면 틀의 제목을 두 줄로 써 주세요(한 줄 13자 이하).");
+    plan.look=brief.look;
+  }
   let sourceDuration=0;
   if(brief.mode==="reuse"){
     const source=z.object({id:z.string().uuid(),key:z.string().regex(/^[a-f0-9]{64}$/)}).safeParse(item.metadata.shortformSource);
@@ -189,7 +198,7 @@ async function sign(service:Service,bucket:string,path:string){
   if(error||!data)throw new ApiError(503,"SHORTFORM_SIGN_FAILED","제작 파일을 열지 못했습니다.");
   return data.signedUrl;
 }
-export async function claimShortformRender(service:Service=createServiceSupabase(),layoutVersion:2|3|4|5|6|7=2,diagramTypes:readonly string[]=[],onlyRenderId?:string){
+export async function claimShortformRender(service:Service=createServiceSupabase(),layoutVersion:2|3|4|5|6|7|8=2,diagramTypes:readonly string[]=[],onlyRenderId?:string){
   const query=service.from("os_records").select("*").eq("record_type","ai_job").eq("metadata->>kind",SHORTFORM_RENDER_KIND)
     .in("status",["backlog","in_progress"]).is("archived_at",null).order("created_at").limit(30);
   const {data:rows,error}=await (onlyRenderId?query.eq("id",onlyRenderId):query);
@@ -200,6 +209,7 @@ export async function claimShortformRender(service:Service=createServiceSupabase
     if(run.plan.ad1080 && layoutVersion<5)continue;
     if(run.plan.adEditing && layoutVersion<6)continue;
     if(run.plan.renderer && layoutVersion<7)continue;
+    if(run.plan.look && layoutVersion<8)continue;   // an older worker would draw the plain ad
     if(run.plan.aspect&&layoutVersion<AD_LAYOUT[run.plan.aspect])continue;
     if(run.plan.cuts.some(cut=>cut.diagram&&!diagramTypes.includes(cut.diagram.type)))continue;
     if(run.lease&&Date.parse(run.lease.expiresAt)>Date.now())continue;
@@ -216,8 +226,9 @@ export async function claimShortformRender(service:Service=createServiceSupabase
       const source=run.plan.source?await readShortformLongform({supabase:service},run.plan.source.id,run.plan.source.key,()=>service):null;
       for(const cut of run.plan.cuts)scenes.push({start:cut.start,end:cut.end,text:cut.text,hasVoice:Boolean(cut.voice.trim()),
         ...(cut.assetPath?{imageUrl:await sign(service,BUCKET,cut.assetPath)}:{}),...(cut.diagram?{diagram:cut.diagram}:{})});
-      const brief=run.plan.brief as {product:string;appeal:string};
-      return {renderId:row.id,lease:lease.token,mode:run.plan.mode,...(run.plan.renderer?{renderer:run.plan.renderer,endcard:{name:brief.product,line:brief.appeal}}:{}),ad1080:run.plan.ad1080,adEditing:run.plan.adEditing,aspect:run.plan.aspect??"9:16",duration:run.plan.duration,scenes,
+      const brief=run.plan.brief as {product:string;appeal:string;lookTitle?:string};
+      return {renderId:row.id,lease:lease.token,mode:run.plan.mode,...(run.plan.renderer?{renderer:run.plan.renderer,endcard:{name:brief.product,line:brief.appeal}}:{}),
+        ...(run.plan.look?{look:run.plan.look,title:brief.lookTitle}:{}),ad1080:run.plan.ad1080,adEditing:run.plan.adEditing,aspect:run.plan.aspect??"9:16",duration:run.plan.duration,scenes,
         sourceUrl:source?.videoUrl,uploadUrl:upload.signedUrl};
     }catch{
       await save(service,claimed,"blocked","failed",{...verifyShortformRun(claimed),error:"SHORTFORM_FILES_UNAVAILABLE",lease:undefined});

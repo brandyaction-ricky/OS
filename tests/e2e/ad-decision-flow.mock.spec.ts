@@ -134,6 +134,16 @@ test("choose product and direction, generate script and scenes, apply AI images,
   await expect(editing).toContainText("가로 이동");
   await page.reload();
   await expect(editing.getByRole("button",{name:"광고 리듬 · 추천",exact:true})).toHaveAttribute("aria-pressed","true");
+  // 광고 화면 틀 (대표 12-09): the choice is saved with the head copy as its two-line title; the scene image is then asked in the toon style
+  const frame=page.getByRole("region",{name:"광고 화면 틀"});
+  await frame.getByRole("button",{name:"툰 컷 틀",exact:true}).click();
+  await expect.poll(()=>f.short().brief.look).toBe("toon");expect(f.short().brief.lookTitle).toBe("작은 결정이\n쌓일 때");
+  await expect(frame.getByLabel("화면 틀 제목")).toHaveValue("작은 결정이\n쌓일 때");
+  await page.getByRole("button",{name:"장면 1 AI 이미지 만들기",exact:true}).click();
+  await expect(page.getByRole("region",{name:"AI로 장면 이미지 만들기"}).getByLabel("이미지 요청")).toHaveValue(/^Korean webtoon style illustration.* 노트 위에 기록한 장면 1$/);
+  await page.getByRole("button",{name:"장면 1 AI 이미지 만들기",exact:true}).click();
+  await frame.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath("ad-frame.png")});
+  await frame.getByRole("button",{name:"기본",exact:true}).click();await expect.poll(()=>f.short().brief.look).toBe("classic");
   await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:info.outputPath("ad-scenes-mobile.png"),fullPage:true});
   for(let scene=1;scene<=3;scene++){

@@ -1610,7 +1610,7 @@ export async function processShortform(){
   const diagramTypes=shortformDiagramCapabilities();
   const onlyRenderId=process.env.SHORTFORM_RENDER_ID;
   // 7 = also the ads drawn by the web short renderer; it needs the short package's fonts (MYIN_PKG_SHORT).
-  const job=await call({action:"shorts_claim",layoutVersion:adWebReady()?7:6,...(onlyRenderId?{renderId:onlyRenderId}:{}),...(diagramTypes.length?{diagramTypes}:{})});
+  const job=await call({action:"shorts_claim",layoutVersion:adWebReady()?8:6,...(onlyRenderId?{renderId:onlyRenderId}:{}),...(diagramTypes.length?{diagramTypes}:{})});
   if(job.idle)return false;
   const dir=mkdtempSync(path.join(os.tmpdir(),"brandyaction-shorts-")),lease={renderId:job.renderId,lease:job.lease};
   current={renderId:job.renderId,step:"drawing"};void heartbeat();
@@ -1651,8 +1651,10 @@ async function renderAdWeb(job,scenes,dir){
   const join=scenes.map((s,i)=>`[${i}:a]aresample=48000,aformat=channel_layouts=mono,apad=whole_dur=${s.end-s.start},atrim=0:${s.end-s.start}[a${i}]`).join(";")
     +";"+scenes.map((_,i)=>`[a${i}]`).join("")+`concat=n=${scenes.length}:v=0:a=1[v]`;
   if(await runCode(ffmpeg,["-v","error","-y",...scenes.flatMap(s=>["-i",s.audioFile]),"-filter_complex",join,"-map","[v]",voice])!==0)throw fail("SHORTFORM_RENDER_FAILED");
-  writeFileSync(story,JSON.stringify(adWebStory({scenes:scenes.map(s=>({seconds:s.end-s.start,text:s.text,photo:path.basename(s.imageFile)})),...job.endcard})));
-  writeFileSync(theme,JSON.stringify(adWebTheme(JSON.parse(readFileSync(path.join(webShortDir,"theme.json"),"utf8")))));
+  writeFileSync(story,JSON.stringify(adWebStory({scenes:scenes.map(s=>({seconds:s.end-s.start,text:s.text,photo:path.basename(s.imageFile)})),...job.endcard,look:job.look,title:job.title})));
+  // a format frame (광고 화면 틀) keeps that format's own caption; the plain ad moves the caption to the top
+  const base=JSON.parse(readFileSync(path.join(webShortDir,"theme.json"),"utf8"));
+  writeFileSync(theme,JSON.stringify(job.look?base:adWebTheme(base)));
   current.step="drawing";
   const code=await runCode(myinPython,[path.join(webShortDir,"render.py"),story,voice,out,"--fonts",path.join(myinPkgShort,"assets","fonts"),"--photos",dir,
     "--theme",theme,"--format",job.aspect??"9:16"],{env:myinEnv()});

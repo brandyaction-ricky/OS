@@ -7,6 +7,7 @@ import ts from "typescript";
 import * as zod from "zod";
 import { execFileSync,spawnSync } from "node:child_process";
 import * as adEditing from "../lib/ad-video-editing.mjs";
+import * as adWeb from "../lib/ad-web-short.mjs";
 class ApiError extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code;}}
 async function load(file,modules,extras={}){
   const compiled={exports:{}};
@@ -60,7 +61,7 @@ async function setup(diagrams=false){
   h.actor={type:"user",ownerId:owner};
   h.api=await load("lib/server/shortform-render.ts",{
     "node:crypto":crypto,zod,"@/lib/http":{ApiError},"@/lib/shortform-production":contract,
-    "@/lib/ad-video-editing.mjs":adEditing,
+    "@/lib/ad-video-editing.mjs":adEditing,"@/lib/ad-web-short.mjs":adWeb,
     "@/lib/supabase/server":{createServiceSupabase:()=>h.service},
     "./auth":{safeSecretMatch:(a,b)=>a===b},
     "./content-automation-v07":{assertHumanOwner:actor=>{if(actor.type!=="user")throw new ApiError(403,"USER_SESSION_REQUIRED","");return actor.ownerId;},
@@ -258,6 +259,17 @@ test("dynamic ad editing is signed, capability gated and invalidated when the ed
   h.item().metadata.shortformBrief.adEditing="basic";
   await assert.rejects(h.api.shortformVoice({renderId:job.renderId,lease:job.lease,index:0},h.service),code("SHORTFORM_INPUT_CHANGED"));
   assert.equal(h.voiceCalls,0);
+});
+// 광고 화면 틀 (대표 12-09): the ad's scenes in a short format's frame.
+test("an ad's frame (look) needs its two-line title, goes only to a worker that draws it, and reaches the worker with the title",async()=>{
+  const h=await setup();
+  Object.assign(h.item().metadata.shortformBrief,{purpose:"ad",product:"Product",evidence:"Verified",appeal:"Reason",adEditing:"dynamic",look:"toon",lookTitle:"한 줄"});
+  await assert.rejects(h.enqueue(),code("SHORTFORM_LOOK_TITLE"));
+  h.item().metadata.shortformBrief.lookTitle="잘하는 걸 하는데 왜 자꾸 지칠까";   // one line: cut in two at the middle space
+  const {runId}=await h.enqueue();
+  assert.equal((await h.api.claimShortformRender(h.service,7)).idle,true);
+  const job=await h.api.claimShortformRender(h.service,8);
+  assert.equal(job.renderId,runId);assert.equal(job.look,"toon");assert.equal(job.title,"잘하는 걸 하는데 왜 자꾸 지칠까");assert.equal(job.renderer,"web");
 });
 test("an ad scene without narration is refused before queueing (a silent ad, 12-02 QA); organic scenes may stay silent",async()=>{
   const h=await setup();
