@@ -1652,12 +1652,12 @@
 .linear-shell .ui-v2.yp .yp-arc-card{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .linear-shell .ui-v2.yp .yp-arc-pic{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--panel)}
 /* A vertical cover (reel · short · photo) sits whole in the box, like a Notion gallery; Instagram's embed is cropped to its picture. */
-.linear-shell .ui-v2.yp .yp-arc-fit{object-fit:contain;background:#111}
-.linear-shell .ui-v2.yp .yp-arc-embed{position:relative;overflow:hidden;background:#111;display:flex;justify-content:center}
+.linear-shell .ui-v2.yp .yp-arc-fit{object-fit:contain;background:var(--media-bg)}
+.linear-shell .ui-v2.yp .yp-arc-embed{position:relative;overflow:hidden;background:var(--media-bg);display:flex;justify-content:center}
 .linear-shell .ui-v2.yp .yp-arc-ig{position:relative;overflow:hidden;height:100%;flex:none}
 .linear-shell .ui-v2.yp .yp-arc-ig-post{aspect-ratio:4/5}
 .linear-shell .ui-v2.yp .yp-arc-ig-profile{width:100%}
-.linear-shell .ui-v2.yp .yp-arc-ig iframe{position:absolute;left:0;width:100%;border:0;pointer-events:none;background:#111}
+.linear-shell .ui-v2.yp .yp-arc-ig iframe{position:absolute;left:0;width:100%;border:0;pointer-events:none;background:var(--media-bg)}
 .linear-shell .ui-v2.yp .yp-arc-ig-post iframe{top:-54px;height:calc(100% + 200px)}
 .linear-shell .ui-v2.yp .yp-arc-ig-profile iframe{top:-100px;height:calc(100% + 300px)}
 .linear-shell .ui-v2.yp .yp-arc-nopic{display:grid;place-items:center;color:var(--muted);font-size:13px}
