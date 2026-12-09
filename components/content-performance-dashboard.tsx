@@ -192,7 +192,7 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   const compareText = prev.days === 1 ? "전날보다" : `직전 ${prev.days}일보다`;
   const card = (label: string, value: string, change: ReturnType<typeof changeLabel>, note?: string) => <div className="metric" key={label}>
     <div className="metric-label">{label}</div><p className="metric-value"><CountUp>{value}</CountUp></p>
-    <div className="metric-note">{change ? <><b className="perf-change" data-tone={change.tone}>{change.text}</b> {compareText}</> : note ?? `${compareText} 비교할 기록 없음`}</div></div>;
+    <div className="metric-note">{change ? <><b className="perf-change" data-tone={change.tone}>{change.text}</b> {compareText}</> : note ?? (period.id === "all" ? "기록이 시작된 날부터 오늘까지" : `${compareText} 비교할 기록 없음`)}</div></div>;
   const sortHead = (key: string, label: string, numeric = true) => <th key={key} className={numeric ? "perf-num" : undefined} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : undefined}>
     <button type="button" className="perf-sort" onClick={() => setSort((current) => ({ key, desc: current.key === key ? !current.desc : key !== "title" }))}>{label}{sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}</button></th>;
 

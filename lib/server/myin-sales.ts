@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { videoSales, type SalesMaps, type SalesRow, type VideoSales } from "@/lib/video-sales";
+import { salesChunks, videoSales, type SalesMaps, type SalesRow, type VideoSales } from "@/lib/video-sales";
 
 // 마이인 영상별 매출 (OS 개발 요청 2026-11-11): MYIN's money per UTM combination (counts and won only — no person, no order id),
 // through the same server-to-server key as the 단축 링크 and the column push, matched to videos here. The OS keeps the
@@ -51,7 +51,9 @@ export async function readVideoSales(from: string, to: string, fresh = false): P
   const key = `${from}|${to}`, hit = cache.get(key);
   if (hit && !fresh && Date.now() - hit.at < TTL_MS) return hit.value;
   try {
-    const { rows, measuredAt } = await myinSales(from, to);
+    // A range longer than MYIN's 92 days is read in pieces at once and added up (the pieces never share a day).
+    const pieces = await Promise.all(salesChunks(from, to).map((piece) => myinSales(piece.from, piece.to)));
+    const rows = pieces.flatMap((piece) => piece.rows), measuredAt = pieces.map((piece) => piece.measuredAt).sort()[0];
     const value: Result = { from, to, measuredAt, ...videoSales(rows, await salesMaps(rows)) };
     cache.set(key, { at: Date.now(), value });
     return value;

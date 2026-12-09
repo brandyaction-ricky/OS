@@ -2,12 +2,14 @@
 // Pure helpers (no server or React imports): days are Korean days, the comparison span is the same length right before.
 import type { OsRecord } from "./record-types";
 
-export type PeriodId = "today" | "yesterday" | "3d" | "7d" | "30d" | "month" | "lastMonth" | "custom";
+export type PeriodId = "today" | "yesterday" | "3d" | "7d" | "30d" | "month" | "lastMonth" | "all" | "custom";
 export const PERIODS: readonly { id: PeriodId; label: string }[] = [
   { id: "today", label: "오늘" }, { id: "yesterday", label: "어제" }, { id: "3d", label: "최근 3일" }, { id: "7d", label: "최근 7일" },
-  { id: "30d", label: "최근 30일" }, { id: "month", label: "이번 달" }, { id: "lastMonth", label: "지난달" }, { id: "custom", label: "직접 선택" },
+  { id: "30d", label: "최근 30일" }, { id: "month", label: "이번 달" }, { id: "lastMonth", label: "지난달" }, { id: "all", label: "전체 보기" }, { id: "custom", label: "직접 선택" },
 ];
 export const DEFAULT_PERIOD: PeriodId = "30d";
+/** 전체 보기 starts here: the channel's first YouTube Analytics day is 2026-07-15 (대표 2026-12-09 「전체 보기 · 전체 매출」). */
+export const ALL_FROM = "2026-07-01";
 
 const KST = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 export const kstDay = (at: Date | string = new Date()) => KST.format(typeof at === "string" ? new Date(at) : at);
@@ -26,6 +28,7 @@ export function periodRange(id: PeriodId, today = kstDay()): { from: string; to:
     case "30d": return { from: addDays(today, -29), to: today };
     case "month": return { from: first, to: today };
     case "lastMonth": { const end = addDays(first, -1); return { from: `${end.slice(0, 7)}-01`, to: end }; }
+    case "all": return { from: ALL_FROM, to: today };
     default: return null;
   }
 }
