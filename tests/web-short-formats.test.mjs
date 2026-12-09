@@ -51,7 +51,9 @@ test("a personality test: the voice stops after the pick line for the timer, eve
   // 「고르세요」 ends at 3.95 s and 「1번은」 starts at 4.0 → the 5 s timer starts right before 「1번은」, never inside a word
   assert.deepEqual([q.timerAt, q.timer], [4, 5]);
   assert.deepEqual(r.story.silences, [[4, 5]]);
-  assert.deepEqual([r1.from, r2.from, c.from, c.to, r.story.duration], [9, 10, 11, 12, 14.4]);   // + the 2.4 s ending card
+  // the comment scene is the ending: no second card after it (the script ends on the comment ask)
+  assert.deepEqual([r1.from, r2.from, c.from, c.to, r.story.duration], [9, 10, 11, 12, 12]);
+  assert.equal(checkWebShort({ ...quiz(), ending: { kind: "video" } }, input).story.scenes.at(-1).type, "more", "…unless the storyboard asks for the long video");
   // the pick line stays on screen through the timer; later lines move by 5 s; *별표* marks the accent and leaves the line
   assert.deepEqual(r.story.subtitles[1], [1.5, 2.48, "어디로 갈까요", "어디로"]);
   assert.deepEqual(r.story.subtitles[2].slice(0, 2), [2.5, 8.98]);
@@ -139,4 +141,25 @@ test("kinetic: the hook stands alone 1.3 s before the voice; the one-sheet list 
   assert.match(loop(8).issues.join("\n"), /4~6가지/);
   assert.ok(!loop(5).issues.some((x) => /가지/.test(x)));
   assert.ok(!loop(5).story?.scenes.some((sc) => sc.type === "more"));
+});
+
+test("the ending card asks for the long video or for a comment; a warehouse diagram runs on its own clock", () => {
+  const diagrams = JSON.parse(readFileSync(new URL("../lib/shortform-diagram-catalog.json", import.meta.url), "utf8"));
+  const lines = ["잘하는 일과 채워지는 일은 달라요", "잘하는 일은 남이 알아주는 일이고", "채워지는 일은 내가 원하는 일이죠"];
+  const board = (extra = {}, slots = { left: { text: "잘하는 일", cap: "남이 알아줌", cue: "잘하는 일은 남이" }, right: { text: "채워지는 일", cue: "채워지는 일은 내가" } }) => checkWebShort(
+    { title: { lines: ["잘하는데", "왜 지칠까"] }, scenes: [{ type: "panel", at: "잘하는 일과", photo: "a.jpg" }, { type: "diagram", at: "잘하는 일은 남이", lib: "lib_two_cards", slots }], subtitles: lines.map((l) => l.slice(0, 11)).concat(lines.map((l) => l.slice(11))).filter(Boolean).sort((a, b) => lines.join("").indexOf(a) - lines.join("").indexOf(b)), ...extra },
+    { ...read(lines), headCopy: "잘하는데 왜 지칠까", durationSeconds: 6, ad: false, format: "letterbox", diagrams });
+  const r = board();
+  assert.deepEqual(r.issues, []);
+  const [, d, more] = r.story.scenes;
+  assert.deepEqual([d.job.t0, d.job.left.t, d.job.left.cue], [0, 0, undefined], "cue → seconds from the scene's start");
+  assert.ok(d.job.right.t > 1 && d.job.right.t < d.to - d.from);
+  assert.deepEqual([more.type, more.kind], ["more", "video"]);
+  assert.deepEqual((({ kind, line }) => [kind, line])(board({ ending: { kind: "comment", line: "댓글로 남겨 주세요" } }).story.scenes.at(-1)), ["comment", "댓글로 남겨 주세요"]);
+  assert.match(board({ ending: { kind: "share" } }).issues.join("\n"), /ending.kind/);
+  assert.match(board({}, { left: { text: "잘하는 일을 계속하는 사람" }, right: { text: "채워지는 일" } }).issues.join("\n"), /8자 이하/);
+  assert.match(checkWebShort({ title: { lines: ["잘하는데", "왜 지칠까"] }, scenes: [{ type: "diagram", at: "잘하는 일과", lib: "lib_none", slots: {} }], subtitles: ["x"] },
+    { ...read(lines), headCopy: "잘하는데 왜 지칠까", durationSeconds: 6, ad: false, format: "letterbox", diagrams }).issues.join("\n"), /시그니처 도식 목록에 없어요/);
+  assert.match(engine, /\n    diagram\(s\) \{/);
+  assert.ok(theme.more.comment.button && theme.looks.letterbox.diagram && theme.looks.explainer.diagram);
 });

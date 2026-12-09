@@ -14,7 +14,7 @@
   const photoUrl = f => `url(${story.photoBase || "photos/"}${f})`;
   // 우리 캐릭터 (직원 QA 12-09 「우리 캐릭터 적용」): 마이인 기본 캐릭터의 표정 8종(char/*.png — 캐릭터 가이드에서 흰 바탕만 걷어 낸 그림)
   const chr = (name, parent, style) => { const e = mk("img", "abs", parent, null, style); e.src = `char/${name}.png`; return e; };
-  const afterFonts = [];   // layout that needs real glyph sizes (the static list auto-fit) runs once the fonts are in
+  const afterFonts = [], seekers = [];   // seekers: t → a promise or nothing — pictures a scene swaps per frame (diagram), awaited on every seek   // layout that needs real glyph sizes (the static list auto-fit) runs once the fonts are in
 
   // theme → CSS variables
   const css = document.documentElement.style;
@@ -568,23 +568,50 @@
     },
     // ── the ending every format shares (직원 QA 12-09 공통 「마지막 CTA에 해당 롱폼으로 유입할 수 있는 장치만 엔딩 장면에」): a Short shows its linked
     // long video bottom-left, so the card says the rest is there, shows a button like that link and an arrow that keeps pointing down at it ──
+    // kind "video" (the Short's linked long video, bottom-left) or "comment" (the comment button on the right rail) — CEO 12-09 「CTA는
+    // 무조건 영상 보기가 아니라 영상 스타일에 맞게 댓글 유도나 영상 유도 선택」; line: the storyboard's own second line (comment: what to write)
     more(s) {
-      const E = T.more ?? {}, lines = s.lines ?? E.lines ?? ["이 이야기의 전체는", "긴 영상에 있어요"], label = s.button ?? E.button ?? "전체 영상 보기";
+      const comment = s.kind === "comment", E = { ...(T.more ?? {}), ...(comment ? T.more?.comment : {}) }, accent = E.accent ?? "#FFD43B";
+      const lines = s.lines ?? (s.line ? [E.lines?.[0] ?? "", s.line].filter(Boolean) : E.lines ?? ["이 이야기의 전체는", "긴 영상에 있어요"]), label = s.button ?? E.button ?? "전체 영상 보기";
       const w = mk("div", "layer", vis, null, { background: E.bg ?? "radial-gradient(circle at 50% 42%, #1B2B55 0%, #0A0F22 75%)", opacity: 0, zIndex: 70 });
       tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to + 0.05);
-      const t = qa(mk("div", "abs", w, lines.map((l, i) => `<div style="color:${i === lines.length - 1 ? E.accent ?? "#FFD43B" : "#fff"}">${esc(l)}</div>`).join(""),
+      const t = qa(mk("div", "abs", w, lines.map((l, i) => `<div style="color:${i === lines.length - 1 ? accent : "#fff"}">${esc(l)}</div>`).join(""),
         { left: "70px", right: "70px", top: "420px", textAlign: "center", fontWeight: 900, fontSize: `${E.size ?? 92}px`, lineHeight: 1.24, letterSpacing: "-0.02em", wordBreak: "keep-all" }), lines.join(" "));
       mk("div", "abs", w, null, { left: "400px", top: "1196px", width: "280px", height: "30px", borderRadius: "50%", background: "rgba(0,0,0,.4)" });
       const buddy = chr("happy", w, { left: "375px", top: "760px", width: "330px", height: "452px", transformOrigin: "50% 100%" });
-      const btn = qa(mk("div", "abs", w, `<span style="display:inline-block;width:0;height:0;border-left:32px solid #111;border-top:20px solid transparent;border-bottom:20px solid transparent;margin-right:22px;vertical-align:-3px"></span>${esc(label)}`,
-        { left: "70px", top: "1300px", height: "108px", lineHeight: "108px", padding: "0 50px 0 42px", borderRadius: "54px", background: E.button_bg ?? "#fff", color: "#111", fontWeight: 900, fontSize: "56px", whiteSpace: "nowrap", boxShadow: "0 12px 40px rgba(0,0,0,.45)", transformOrigin: "0% 50%" }), label);
-      const ar = mk("div", "abs", w, `<svg viewBox="0 0 120 130" width="120" height="130"><path d="M60 8 V104 M18 66 L60 112 L102 66" stroke="${E.accent ?? "#FFD43B"}" stroke-width="22" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`, { left: "150px", top: "1436px" });
-      const n = Math.max(1, Math.floor((s.to - s.from) / 0.4));
+      const icon = comment ? `<svg viewBox="0 0 48 44" width="52" height="48" style="margin-right:20px;vertical-align:-10px"><path d="M6 4h36a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H22l-10 9v-9H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#111"/></svg>`
+        : `<span style="display:inline-block;width:0;height:0;border-left:32px solid #111;border-top:20px solid transparent;border-bottom:20px solid transparent;margin-right:22px;vertical-align:-3px"></span>`;
+      const btn = qa(mk("div", "abs", w, `${icon}${esc(label)}`, { ...(comment ? { right: "250px" } : { left: "70px" }), top: "1300px", height: "108px", lineHeight: "108px", padding: "0 50px 0 42px", borderRadius: "54px",
+        background: E.button_bg ?? "#fff", color: "#111", fontWeight: 900, fontSize: "56px", whiteSpace: "nowrap", boxShadow: "0 12px 40px rgba(0,0,0,.45)", transformOrigin: comment ? "100% 50%" : "0% 50%" }), label);
+      // the arrow keeps pointing at where the app puts it: down at the long video's link, or right at the comment button
+      const ar = mk("div", "abs", w, `<svg viewBox="0 0 120 130" width="120" height="130" style="${comment ? "transform:rotate(-90deg)" : ""}"><path d="M60 8 V104 M18 66 L60 112 L102 66" stroke="${accent}" stroke-width="22" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+        comment ? { left: "860px", top: "1289px" } : { left: "150px", top: "1436px" });
+      const n = Math.max(1, Math.floor((s.to - s.from) / 0.4)), d = comment ? "x" : "y";
       tl.fromTo(t, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" }, s.from)
         .fromTo(buddy, { y: 0 }, { y: -30, duration: 0.2, ease: "power2.out", yoyo: true, repeat: 1 }, s.from + 0.15)
         .fromTo(btn, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(2.2)" }, s.from + 0.3)
         .fromTo(btn, { opacity: 1 }, { opacity: 0.45, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: 2 * Math.max(1, Math.floor((s.to - s.from - 0.8) / 0.8)) - 1, immediateRender: false }, s.from + 0.7)
-        .fromTo(ar, { y: -14 }, { y: 14, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: n }, s.from + 0.3);
+        .fromTo(ar, { [d]: -14 }, { [d]: 14, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: n }, s.from + 0.3);
+    },
+    // 시그니처 도식 (직원 QA 12-09 공통 「마지막 부분이나 중간중간에 저희 시그니처 도식화」, CEO: OS 도식 창고의 도식): a lib_ diagram of the
+    // warehouse, drawn by the render PC's diagram package as 720×1280 frames — shown on a white card in the look's picture place (theme
+    // looks.*.diagram), one frame per video frame, enlarged until what is drawn (frames.box, measured by the worker) fills the card.
+    // Without frames (a preview on a PC that has no diagram package) the card stays white.
+    diagram(s) {
+      const D = L.diagram ?? { left: 119, top: 140, width: 842, height: 1053, radius: 40 }, fr = s.frames, pad = D.pad ?? 50;
+      const [x0, y0, x1, y1] = fr?.box ?? [36, 90, 684, 900], k = Math.min((D.width - 2 * pad) / (x1 - x0), (D.height - 2 * pad) / (y1 - y0), D.max ?? 2.2);
+      const ch = D.hug ? Math.min(D.height, (y1 - y0) * k + 2 * pad) : D.height;   // hug: the card is as tall as its diagram, centred in its place
+      const w = mk("div", "abs", vis, null, { left: `${D.left}px`, top: `${D.top + (D.height - ch) / 2}px`, width: `${D.width}px`, height: `${ch}px`, background: "#fff", borderRadius: `${D.radius ?? 0}px`, overflow: "hidden", opacity: 0 });
+      tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to);
+      if (!fr?.count) return;
+      const img = mk("img", "abs", w, null, { left: `${D.width / 2 - (x0 + x1) / 2 * k}px`, top: `${ch / 2 - (y0 + y1) / 2 * k}px`, width: `${720 * k}px`, height: `${1280 * k}px` });
+      let cur = -1;
+      seekers.push(t => {
+        if (t < s.from || t >= s.to) return;
+        const i = Math.min(fr.count - 1, Math.max(0, Math.floor((t - s.from) * (fr.fps ?? 30) + 1e-6)));
+        if (i === cur) return; cur = i; img.src = `${fr.base}${String(i).padStart(4, "0")}.png`;
+        return img.decode().catch(() => {});
+      });
     },
     // F2 variant B end card: a hard cut to the ground with one action line in the middle for 2 s (small 0.3 s scale-in; CEO 12-09: a CTA
     // that fits the video instead of the brand name), a short bar in the pill colour under it
@@ -842,7 +869,7 @@
       tl.set([t, ar], { opacity: 1 }, s.from).fromTo(ar, { x: -40 }, { x: 0, duration: 0.4, yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), ease: "sine.inOut" }, s.from).set([t, ar], { opacity: 0 }, s.to);
     },
   };
-  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment", "source", "outro", "rule", "more"]);
+  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment", "source", "outro", "rule", "more", "diagram"]);
   for (const s of story.scenes) {
     if (!scenes[s.type]) throw new Error(`unknown scene type ${s.type}`);
     if (look === "classic" && LOOK_ONLY.has(s.type)) throw new Error(`scene ${s.type} belongs to a format (story.look)`);
@@ -949,7 +976,7 @@
     return out;
   };
   window.__qaAll = (step = 0.1) => { const all = []; for (let t = 0; t <= story.duration; t += step) all.push(...window.__qa(+t.toFixed(2))); return all; };
-  window.__seek = t => { tl.time(t); };
+  window.__seek = t => { tl.time(t); return Promise.all(seekers.map(f => f(t))); };
   window.__duration = story.duration;
   // A long line (14 letters with its spaces) is wider than the room left of the Shorts buttons (11-21: 890–905 > safe.right):
   // that line alone gets a smaller type, measured once the fonts are in.

@@ -380,10 +380,12 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
   "scenes": [
     { "type": "panel", "at": "잘하는 걸", "photo": "tired_desk.jpg", "enter": "blur" },
     { "type": "panel", "at": "첫째", "photo": "two_paths.jpg" },
+    { "type": "diagram", "at": "잘하는 일은 남이", "lib": "lib_two_cards", "slots": { "left": { "text": "잘하는 일", "cap": "남이 알아주는 일", "cue": "잘하는 일은 남이" }, "right": { "text": "채워지는 일", "cap": "내가 원하는 일", "cue": "채워지는 일은 내가" } } },
     { "type": "panel", "at": "퇴근길엔", "photo": "night_subway.jpg" },
     { "type": "panel", "at": "둘째", "photo": "empty_cup.jpg", "zoom": "out" },
     { "type": "panel", "at": "내가 지친", "photo": "window_light.jpg" } ],
-  "subtitles": ["잘하는 걸 하는데", "왜 자꾸 *지칠까요*?", "*첫째,* 잘하는 일과", "채워지는 일은 달라요", "…"] }`,
+  "subtitles": ["잘하는 걸 하는데", "왜 자꾸 *지칠까요*?", "*첫째,* 잘하는 일과", "채워지는 일은 달라요", "…"],
+  "ending": { "line": "댓글로 남겨 주세요" } }`,
   listcard: `{ "title": { "lines": ["지쳤다는 신호 5가지"] },
   "scenes": [
     { "type": "sheet", "at": "지쳤다는", "title": "지쳤다는 신호 5가지", "sub": "이 중 3개면 멈추세요", "cue_sub": "이 중", "marker": "dash", "cta": "오늘은 꼭 쉬세요", "cue_cta": "세 개가", "items": [
@@ -446,8 +448,10 @@ export function recyclePhotoIssues(assets: { url: string; file: string }[], phot
 export function webShortCard(input: { title: string; headCopy: string; screenScript: string; script: string; words: [number, number, string][]; durationSeconds: number;
   ad: { product: string; audience: string; goal: string; evidence: string; appeal: string } | null; note?: string; leaseMinutes: number; docIds?: Record<string, string>; sceneNotes?: SceneNotesForCard;
   /** 롱폼에서 나온 숏폼: the photos its longform already used — the only ones it may pick (no new addresses). */ photos?: RecyclePhoto[];
-  /** 숏폼 포맷 (2026-12-08): the format picked on the 대본 step; its own rules, scenes and example replace the classic look's. */ format?: WebShortFormat }) {
+  /** 숏폼 포맷 (2026-12-08): the format picked on the 대본 step; its own rules, scenes and example replace the classic look's. */ format?: WebShortFormat;
+  /** 시그니처 도식 (12-09): the warehouse's vertical diagrams a format with the diagram scene may use. */ diagrams?: ShortDiagram[] }) {
   const fmt = input.format && input.format !== "classic" ? input.format : null;
+  const diagrams = fmt && (WEB_SHORT_FORMATS[fmt].scenes as readonly string[]).includes("diagram") && input.diagrams?.length ? input.diagrams : null;
   const noPhoto = fmt === "explainer" || fmt === "listcard";
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다. 화면은 영상 만드는 컴퓨터의 웹 숏폼 렌더러가 세로(1080×1920)로 그리고, 이 작업은 장면 틀을 골라 채운 기획표만 씁니다.
 
@@ -460,7 +464,9 @@ ${WEB_SHORT_CARD_DOCS.map(([title, note]) => `- ${title}${input.docIds?.[title] 
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다.
 
 ${fmt ? `## 포맷 — ${WEB_SHORT_FORMATS[fmt].name} (PD가 고름, 조회수 100만+ 숏폼들의 화면 문법)
-${WEB_SHORT_FORMAT_RULES[fmt]}
+${WEB_SHORT_FORMAT_RULES[fmt]}${input.ad || fmt === "listloop" ? "" : `
+- 끝 장면: 렌더러가 영상 끝에 엔딩 카드를 2.4초 붙입니다. 대본 마지막 줄이 댓글을 청하는 말이면 댓글 남기기 카드, 아니면 「전체 영상 보기」 카드입니다(PD가 대본 단계에서 고른 끝 장면이 대본 마지막 줄에 담겨 있습니다). 댓글 카드일 때는 기획표 맨 위(title 옆)에 ending으로 카드 둘째 줄을 씁니다 — { "line": "몇 개였는지 댓글로" }(무엇을 남길지, 14자 이하). 대본과 다르게 가야 할 분명한 이유가 있을 때만 "kind": "video" | "comment"를 함께 씁니다.${fmt === "quiz" ? " 이 포맷은 comment 장면이 곧 댓글 유도라서, 그 장면이 있으면 comment 카드는 따로 붙지 않습니다." : ""}`}${diagrams ? `
+- 시그니처 도식(diagram 장면): 개념의 구조(대비 · 단계 · 원인과 결과 · 포함 관계)를 말하는 줄에서 한 영상에 1~2번, 한 번에 3~8초 씁니다 — 영상 가운데 핵심을 정리하는 줄이나 마지막 결론 줄이 좋습니다. { "type": "diagram", "at": "그 줄의 첫 말", "lib": "lib_two_cards", "slots": { "left": { "text": "잘하는 일", "cap": "남이 봄", "cue": "잘하는 일은" }, "right": { "text": "채워지는 일", "cap": "내가 원함", "cue": "채워지는 일은" } } } 꼴입니다. lib은 아래 「시그니처 도식 목록」의 종류, slots는 그 도식의 칸 이름과 글자 수 그대로이고, 글자가 든 칸마다 cue(그 글자가 화면에 나올 때의 말, 이 장면 안의 말)를 씁니다. 칸의 글자는 대본의 말을 짧은 이름표로 줄인 것입니다.` : ""}
 - 원고에 없는 경력 · 통계 · 성과 · 사례를 화면에 더하지 않습니다.${input.ad ? `
 - 광고: 마지막 장면은 endcard입니다(마지막 한두 줄 동안). name = 광고할 상품 이름(브리프 그대로, 10자까지), line = 보는 사람이 얻는 것 한 줄, button = 보고 나서 할 행동(브리프의 행동을 10자 안으로).` : ""}
 ` : `## 화면 규칙 (정본의 편집 스타일)
@@ -495,7 +501,10 @@ ${input.photos.length ? input.photos.map((p) => JSON.stringify([p.file, p.url, p
 
 ## 장면 틀 목록 (이것만 씁니다)
 줄마다 칸 · 글자 한도(띄어쓰기 빼고)가 먼저 나오고, — 뒤는 쓰는 곳과 움직임입니다. 모든 장면에 type · at이 있습니다.
-${webShortSceneList(fmt ?? "classic")}
+${webShortSceneList(fmt ?? "classic")}${diagrams ? `
+
+### 시그니처 도식 목록 (diagram 장면의 lib — 종류 (이름): 칸의 글자 수 · 개수 — 쓰임)
+${shortDiagramList(diagrams)}` : ""}
 맞는 틀이 없는 줄은 가장 가까운 틀로 그리고, suggestions에 「틀 요청: (그 줄) — (있으면 좋을 그림)」으로 남깁니다. 이 요청을 모아 새 틀을 만듭니다.
 
 ## 형식 예시 (문구 · 사진은 예시일 뿐입니다)
@@ -514,7 +523,7 @@ ${JSON.stringify(input.words)}
 
 ## 제출
 process_youtube_ai_job에 action=complete, job_id, lease, model(지금 쓰는 모델 이름), result를 보냅니다.
-result = { "storyboard": { title, scenes: [...], subtitles: [...] }, "assets": [{ "kind": "situations", "file", "url", "source", "license", "use" }], "reasons": { "metaphors": "장면마다 틀을 고른 이유 한 줄" }, "suggestions": [] }
+result = { "storyboard": { title, scenes: [...], subtitles: [...], ending(포맷 숏폼의 끝 장면, 선택) }, "assets": [{ "kind": "situations", "file", "url", "source", "license", "use" }], "reasons": { "metaphors": "장면마다 틀을 고른 이유 한 줄" }, "suggestions": [] }
 - OS가 검사에서 걸린 곳을 돌려주면 고쳐서 다시 complete 합니다.
 - ${input.leaseMinutes}분 안에 끝내지 못하면 list부터 다시 확인해 claim 합니다. 처리할 수 없으면 action=fail, reason="멈춘 단계 · 이유"로 끝냅니다.`;
 }

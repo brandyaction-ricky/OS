@@ -6,8 +6,8 @@ export const WEB_SHORT_FORMATS = {
     script: "",
     scenes: ["opening", "photo", "react", "messenger", "list", "compare", "clock", "spotlight", "push", "vignette", "split"] },
   letterbox: { name: "사진 해설 (제목 고정 · 이유 셋)", desc: "검은 화면 위 두 줄 제목 고정, 가운데 정사각형 그림이 문장마다 바뀌고 그림 안에 굵은 테두리 자막 (40~60초)", chars: [300, 490],
-    script: "헤드 카피는 두 줄(윗줄 주제, 아랫줄 궁금증 「…하는 진짜 이유」 꼴, 한 줄 13자 이하)이고 첫 문장은 그 제목을 소리 내어 읽는 말이고, 바로 다음 문장이 「첫째,」입니다(대표 12-09: 이유 셋이 먼저 나와야 이탈이 줄어듦 — 사연 · 비유로 시작하지 않습니다). 번호 셋(「첫째, · 둘째, · 셋째,」)마다 한 줄 주장 + 풀이 · 짧은 예 한두 문장(한 사람의 이야기는 이 예로만 씁니다), 마지막 줄은 결론 한 문장이나 되묻는 말(그 뒤에 렌더러가 긴 영상 안내 카드를 붙입니다). 말은 쉼 없이 빠르게 이어지는 이야기체로, 문장마다 그림 한 장이 되므로 눈에 보이는 장면(사람 · 물건 · 장소 · 몸짓)으로 씁니다.",
-    scenes: ["panel"] },
+    script: "헤드 카피는 두 줄(윗줄 주제, 아랫줄 궁금증 「…하는 진짜 이유」 꼴, 한 줄 13자 이하)이고 첫 문장은 그 제목을 소리 내어 읽는 말이고, 바로 다음 문장이 「첫째,」입니다(대표 12-09: 이유 셋이 먼저 나와야 이탈이 줄어듦 — 사연 · 비유로 시작하지 않습니다). 번호 셋(「첫째, · 둘째, · 셋째,」)마다 한 줄 주장 + 풀이 · 짧은 예 한두 문장(한 사람의 이야기는 이 예로만 씁니다), 마지막 줄은 결론 한 문장이나 되묻는 말(그 뒤에 렌더러가 엔딩 카드를 붙입니다). 말은 쉼 없이 빠르게 이어지는 이야기체로, 문장마다 그림 한 장이 되므로 눈에 보이는 장면(사람 · 물건 · 장소 · 몸짓)으로 씁니다.",
+    scenes: ["panel", "diagram"] },
   listcard: { name: "쌓이는 목록 (읽어 주기)", desc: "제목 띠 아래 항목이 말할 때마다 하나씩 쌓이는 목록 (15~30초)", chars: [120, 260],
     script: "첫 줄은 목록의 이름(「지쳤다는 신호 다섯 가지」처럼 숫자가 든 말), 둘째 줄은 부제 한 줄(「이 중 세 개면 멈추세요」), 이어서 항목 하나에 한 줄씩 3~8개(한 줄 14자 안팎, 항목끼리 같은 꼴), 마지막 줄은 꼭 마무리 말 한 줄(보고 나서 할 일, 「세 개가 넘었다면 오늘은 꼭 쉬세요」 — 대표 12-09: 목록만 쌓고 끝나면 갑자기 끝나는 느낌). 설명 문장을 끼우지 않습니다 — 화면에는 항목만 쌓입니다.",
     scenes: ["sheet"] },
@@ -16,7 +16,7 @@ export const WEB_SHORT_FORMATS = {
     scenes: ["sheet"], voiceless: true },
   explainer: { name: "도형 · 숫자 해설", desc: "사진 없이 단순한 그림 · 막대 · 숫자로 설명, 자막은 한 단어씩 크게 튀어나옴 (20~45초)", chars: [160, 370],
     script: "첫 3초 안에 상황을 던지는 말(「같은 날 시작한 두 사람이 있어요」 · 질문 · 만약에), 2~5초마다 그림이 바뀌게 한 줄에 변화 하나(멈춤 · 계속 · 늘어남 · 줄어듦 · 숫자), 숫자는 한 번 크게, 마지막 줄은 첫 줄로 되돌아가는 결론.",
-    scenes: ["versus", "counter", "react", "messenger", "list", "compare", "clock"] },
+    scenes: ["versus", "counter", "react", "messenger", "list", "compare", "clock", "diagram"] },
   parable: { name: "두 사람 비교 만화 (음악만)", desc: "위아래 두 사람이 같은 일을 하다 한 사람은 멈추고 한 사람은 해내는 무성 비유, 끝에 두 줄 교훈 (10~17초)", chars: [40, 160],
     script: "두 사람의 이름표(위 · 아래, 7자 이하), 위 사람의 속마음 한마디(10자 이하), 결론 교훈 두 줄(각 8자 이하)만 씁니다. 말소리 없이 그림과 음악으로만 흘러갑니다.",
     scenes: ["versus"], voiceless: true },
@@ -30,6 +30,14 @@ export const WEB_SHORT_FORMATS = {
     script: "첫 줄은 질문이 아니라 훅 — 고른 번호가 무엇을 드러내는지 약속하는 한 줄(「고른 번호에 숨은 욕구가 보여요」), 이어서 질문 1줄(「주말 하루가 생기면 어디로 갈래요?」), 고르라는 말 1줄(「끌리는 번호를 두 번 터치하세요」 — 이 말 뒤에 3초 멈춤), 「고른 번호를 기억하세요」, 번호마다 결과 2줄(「1번은 ○○한 사람」 + 한 줄 풀이)을 보기 순서대로, 마지막 줄은 댓글에 번호를 남기라는 말. 가장 의외인 결과를 마지막 번호에 둡니다(끝까지 볼 이유). 보기는 2개 · 3개 · 4개 중 내용에 맞게(글자 보기나 상황 사진 보기), 각각 8자 이하 명사구로 대본 안에서 한 번씩 부릅니다.",
     scenes: ["question", "result", "comment"] },
 } as const;
+/** 끝 장면 (CEO 12-09 「CTA는 무조건 영상 보기가 아니라 영상 스타일에 맞게 댓글 유도나 영상 유도 선택」): the PD picks on the 대본 step (absent =
+ *  auto); the script's last line carries the choice — a line that asks for a comment gets the comment card, any other the long-video card. */
+export const WEB_SHORT_ENDINGS = { auto: ["자동", "대본 내용에 맞춰 골라요"], video: ["영상 보기", "긴 영상으로 이어 보게 해요"], comment: ["댓글 남기기", "자기 답을 댓글로 남기게 해요"] } as const;
+export type WebShortEnding = keyof typeof WEB_SHORT_ENDINGS;
+export const WEB_SHORT_ENDING_KEYS = Object.keys(WEB_SHORT_ENDINGS) as [WebShortEnding, ...WebShortEnding[]];
+export const webShortEndingScript = (ending: WebShortEnding = "auto") => ending === "comment" ? "끝 장면은 PD가 「댓글 남기기」로 골랐습니다: 마지막 줄을 무엇을 남길지 짚어 댓글을 청하는 말로 씁니다(「몇 개였는지 댓글로 남겨 주세요」)."
+  : ending === "video" ? "끝 장면은 PD가 「영상 보기」로 골랐습니다: 마지막 줄에 댓글을 청하는 말을 쓰지 않고 결론이나 되묻는 말로 끝냅니다(「전체 영상 보기」 카드가 붙습니다)."
+  : "끝 장면은 영상 스타일에 맞게 둘 중 하나입니다: 보는 사람이 자기 답을 남길 수 있는 내용(목록 · 테스트 · 질문으로 끝남)이면 마지막 줄을 댓글을 청하는 말(「몇 개였는지 댓글로 남겨 주세요」)로, 긴 영상의 한 대목이면 댓글 말 없이 결론으로 끝냅니다(「전체 영상 보기」 카드가 붙습니다).";
 export type WebShortFormat = keyof typeof WEB_SHORT_FORMATS;
 /** Music-only formats: the reader's voice still times the script, but the video drops it and lays the scenes on the references' grid. */
 export const isVoicelessFormat = (f: WebShortFormat) => "voiceless" in WEB_SHORT_FORMATS[f];

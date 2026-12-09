@@ -11,7 +11,7 @@
   ]
  },
  "cta": [],
- "duration": 32.94,
+ "duration": 30.54,
  "scenes": [
   {
    "type": "question",
@@ -73,11 +73,6 @@
    "from": 27.46,
    "to": 30.54,
    "text": "댓글에 내 번호 남기기"
-  },
-  {
-   "type": "more",
-   "from": 30.54,
-   "to": 32.94
   }
  ],
  "subtitles": [

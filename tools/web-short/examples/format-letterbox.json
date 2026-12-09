@@ -33,16 +33,23 @@
    "photo": "drawn_choice.jpg"
   },
   {
-   "type": "panel",
+   "type": "diagram",
    "from": 4.827,
-   "to": 6.724,
-   "photo": "presentation.jpg"
-  },
-  {
-   "type": "panel",
-   "from": 6.724,
    "to": 8.693,
-   "photo": "journal_writing.jpg"
+   "lib": "lib_two_cards",
+   "job": {
+    "t0": 0,
+    "left": {
+     "text": "잘하는 일",
+     "cap": "남이 알아주는 일",
+     "t": 0.05
+    },
+    "right": {
+     "text": "채워지는 일",
+     "cap": "내가 원하는 일",
+     "t": 1.947
+    }
+   }
   },
   {
    "type": "panel",
@@ -102,7 +109,9 @@
   {
    "type": "more",
    "from": 31.058,
-   "to": 33.458
+   "to": 33.458,
+   "kind": "comment",
+   "line": "댓글로 남겨 주세요"
   }
  ],
  "subtitles": [

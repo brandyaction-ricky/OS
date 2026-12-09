@@ -148,6 +148,14 @@
           "sfx_swoosh_short_1.mp3",
           -16
         ]
+      },
+      "diagram": {
+        "left": 0,
+        "top": 430,
+        "width": 1080,
+        "height": 812,
+        "radius": 0,
+        "pad": 50
       }
     },
     "listcard": {
@@ -341,7 +349,16 @@
           -8
         ]
       },
-      "popScale": 0.4
+      "popScale": 0.4,
+      "diagram": {
+        "left": 130,
+        "top": 130,
+        "width": 820,
+        "height": 1090,
+        "radius": 40,
+        "pad": 60,
+        "hug": true
+      }
     },
     "parable": {
       "moral": {
@@ -532,6 +549,13 @@
     "button": "전체 영상 보기",
     "accent": "#FFD43B",
     "size": 92,
-    "seconds": 2.4
+    "seconds": 2.4,
+    "comment": {
+      "lines": [
+        "여러분은 어떤가요?",
+        "댓글로 남겨 주세요"
+      ],
+      "button": "댓글 남기기"
+    }
   }
 }

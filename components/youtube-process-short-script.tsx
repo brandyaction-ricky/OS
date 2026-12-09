@@ -14,7 +14,7 @@ import { GateBanner, gateAction, gateSub, hhmm, LockedStep, Subject, useGate, us
 import { AdBrief } from "./youtube-process-short";
 import { JobLine, SendDialog, useStaffJob, type SendTab } from "./youtube-process-ai";
 import { draftTag, isGptModel } from "@/lib/youtube-process/gpt-draft";
-import { WEB_SHORT_FORMATS, type WebShortFormat } from "@/lib/web-short-formats";
+import { WEB_SHORT_ENDINGS, WEB_SHORT_FORMATS, type WebShortEnding, type WebShortFormat } from "@/lib/web-short-formats";
 
 const blankRef: YpShortRef = { url: "", title: "", script: "" };
 
@@ -70,8 +70,8 @@ function useShortForm(page: YpPage, onProject?: (project: YpProject) => void) {
     const run = queue.current.then(async () => {
       if (!page.client || !project || version.current === null || !next) return false;
       try {
-        const { query, refs: own, text, hooks, insight, formula, headCopy, shortFormat } = next;
-        const result = await page.client.saveStage(project.id, "shortScript", version.current, { query, refs: own, text, hooks, insight, formula, headCopy, ...(shortFormat ? { shortFormat } : {}) });
+        const { query, refs: own, text, hooks, insight, formula, headCopy, shortFormat, shortEnding } = next;
+        const result = await page.client.saveStage(project.id, "shortScript", version.current, { query, refs: own, text, hooks, insight, formula, headCopy, ...(shortFormat ? { shortFormat } : {}), ...(shortEnding ? { shortEnding } : {}) });
         version.current = result.stage.version;
         page.setBundle(current => current ? { ...current, project: result.project, stages: { ...current.stages, shortScript: result.stage } } : current);
         onProject?.(result.project);
@@ -223,6 +223,12 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
             return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-chip${on ? " yp-on" : ""}`} disabled={!can || Boolean(form.confirmed)} title={f.desc}
               onClick={() => edit({ shortFormat: key }, true)}><b>{f.name}</b> {f.desc}</button>;
           })}</div>
+          {form.shortFormat && form.shortFormat !== "classic" && form.shortFormat !== "listloop" ? <div className="yp-field"><div className="yp-fld-h"><b>끝 장면</b><span className="yp-gq">영상 스타일에 맞게 — 대본 마지막 줄이 이 선택을 따라가요</span></div>
+            <div className="yp-chips" role="radiogroup" aria-label="끝 장면">{(Object.entries(WEB_SHORT_ENDINGS) as [WebShortEnding, readonly [string, string]][]).map(([key, [name, desc]]) => {
+              const on = (form.shortEnding ?? "auto") === key;
+              return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-chip${on ? " yp-on" : ""}`} disabled={!can || Boolean(form.confirmed)} title={desc}
+                onClick={() => edit({ shortEnding: key }, true)}><b>{name}</b> {desc}</button>;
+            })}</div></div> : null}
         </YpSection>}
         <YpSection n={1} title="첫 화면" gq="넘기지 않게 할 첫 3초는?" need>
           <div className="yp-field"><div className="yp-fld-h"><b>헤드 카피</b><span className="yp-gq">화면 맨 위 큰 글자</span><span className="yp-sp" />
