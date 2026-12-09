@@ -67,9 +67,7 @@
   });
 
   // ── the format's frame (theme.looks): what stays on screen the whole video ──
-  // F3 word pop, one value per 30 fps frame. The references measured 0.62 → 1.47 → 0.87 → 1; halved here — a word every ~0.4 s at that
-  // swing was hard on the eyes (CEO 12-09 「약간 눈이 아프다」)
-  const POP = [0.82, 1.08, 1.2, 1.1, 1.0, 0.95, 0.96, 0.99, 1.01, 1.0];
+  const POP = [0.62, 1.17, 1.47, 1.23, 1.0, 0.87, 0.88, 0.97, 1.02, 1.03, 1.0];   // F3 word pop, one value per 30 fps frame (measured)
   const popFrames = (e, at) => POP.forEach((v, j) => tl.set(e, { scale: v }, at + j / 30));
   const VERSUS_BAND = [706, 1196];   // explainer two-person scene: the caption band between the two people (y from, y to)
   const POSE = Object.fromEntries(Object.entries({   // stick figure joints from the feet: neck, hip, elbows, hands, knees, feet
@@ -603,7 +601,7 @@
         for (let t = s.from + 0.2, k = 0; t < stop - 0.2; t += 0.4, k++) pose(k % 2 ? "strainB" : "strainA", t);
         pose(quits ? "slump" : "cheer", stop, 0.3);
         tl.fromTo(fill, { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: quits ? 0.35 : 1, duration: stop - s.from, ease: quits ? "power1.out" : "power1.in" }, s.from);
-        if (!quits) tl.to(fill, { fill: "#F3E08A", duration: 0.3, yoyo: true, repeat: 1 }, stop);   // one soft glow, not four flashes
+        if (!quits) tl.to(fill, { fill: "#FFF7B0", duration: 0.2, yoyo: true, repeat: 3 }, stop);
         return lb;
       };
       panel(s.top, 140, true); panel(s.bottom, b1 + 18, false);
@@ -761,7 +759,7 @@
       for (const w of words) { const l = chunks[chunks.length - 1]; if (l && (l + w).length <= 4) chunks[chunks.length - 1] = `${l} ${w}`; else chunks.push(w); }
       const total = chunks.reduce((n, c) => n + c.length, 0); let t = on, said = 0;
       chunks.forEach((c, j) => {
-        const e = qa(mk("div", "sub", subs, accentHtml(c, accent, L.word.colors[i % 3]), { fontSize: `${Math.min(L.word.size, Math.floor(900 / c.length))}px`, fontWeight: 900, color: accent && c.includes(accent) && c.trim() === accent ? L.word.colors[i % 3] : L.word.ink ?? "#fff", WebkitTextStroke: `${L.word.stroke}px #000`, paintOrder: "stroke fill", textShadow: "0 6px 0 rgba(0,0,0,.35)", lineHeight: 1.1 }), c, "sub");
+        const e = qa(mk("div", "sub", subs, accentHtml(c, accent, L.word.colors[i % 3]), { fontSize: `${Math.min(L.word.size, Math.floor(900 / c.length))}px`, fontWeight: 900, color: accent && c.includes(accent) && c.trim() === accent ? L.word.colors[i % 3] : "#fff", WebkitTextStroke: `${L.word.stroke}px #000`, paintOrder: "stroke fill", textShadow: "0 6px 0 rgba(0,0,0,.35)", lineHeight: 1.1 }), c, "sub");
         subEls.push(e);
         // each word by its share of the spoken span a → b (not on → off: the pause after the line made the later words late)
         said += c.length; const end = j === chunks.length - 1 ? off : a + (b - a) * said / total - lead;
