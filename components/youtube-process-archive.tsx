@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, FileText, Images, Plus, Table2, X } from "lucide-react";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
-import { instagramEmbed } from "@/lib/instagram-embed";
+import { instagramEmbed, threadsPicture } from "@/lib/instagram-embed";
 import { parseYoutubeRef, stepHref } from "@/lib/youtube-process/project";
 import { useSession } from "./session-provider";
 
@@ -201,7 +201,10 @@ export function YoutubeArchiveScreen() {
     if (src) return <img className={`yp-arc-pic${card.platform === "YouTube" ? "" : " yp-arc-fit"}`} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />;
     if (embed) return <a className="yp-arc-pic yp-arc-embed" href={card.link} target="_blank" rel="noreferrer" aria-label={`${nameOf(card)} 원본 보기`}>
       <span className={`yp-arc-ig yp-arc-ig-${embed.kind}`}><iframe src={embed.src} title={`${card.platform} 미리보기`} loading="lazy" scrolling="no" tabIndex={-1} /></span></a>;
-    return <div className="yp-arc-pic yp-arc-nopic" aria-hidden="true">{card.platform} · {card.format}</div>;
+    const threads = threadsPicture(card.link);
+    // A Threads picture that cannot be found hides itself, so the card shows its kind as before.
+    // eslint-disable-next-line @next/next/no-img-element -- Threads' picture through our redirect (its own address expires)
+    return <div className="yp-arc-pic yp-arc-nopic" aria-hidden="true">{card.platform} · {card.format}{threads ? <img className="yp-arc-th" src={threads} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}</div>;
   };
   const links = (card: ArchiveCard) => <span className="yp-arc-links">
     {card.link ? <a className="yp-btn yp-sm" href={card.link} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" /> 원본</a> : null}

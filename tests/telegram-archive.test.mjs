@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { archiveChats, archiveDocument, commentOf, formatOf, handleOf, linkKey, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
-import { instagramEmbed } from "../lib/instagram-embed.ts";
+import { instagramEmbed, threadsLink, threadsPicture } from "../lib/instagram-embed.ts";
 
 // 텔레그램 아카이브 (수정 요청 2026-11-13): links dropped in the archive rooms become OS reference documents.
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -179,4 +179,20 @@ test("an Instagram link with no picture shows Instagram's own embed: a post or r
   const screen = read("components/youtube-process-archive.tsx");
   assert.match(screen, /instagramEmbed\(card\.link\)/);
   assert.match(screen, /pointer-events:none|tabIndex=\{-1\}/);
+});
+
+test("Threads links show the post's picture through our redirect; anything else is never fetched", () => {
+  for (const ok of ["https://www.threads.com/share/BAei8h6zvF", "https://www.threads.com/share/BAb5EUCuml/", "https://www.threads.com/@eddiemoon0720/post/DXmMlNlEzWG",
+    "https://www.threads.net/@jejumango_house", "https://threads.com/@a.b_c"]) assert.equal(threadsLink(ok), true, ok);
+  for (const no of ["http://www.threads.com/share/BAei8h6zvF", "https://evil.com/@a", "https://www.threads.com.evil.com/@a", "https://www.threads.com/search?q=x",
+    "https://www.threads.com/@a/post/X/../../x", "https://127.0.0.1/@a", "not a url", ""]) assert.equal(threadsLink(no), false, no);
+  assert.equal(threadsPicture("https://www.threads.com/share/BAei8h6zvF"), "/api/v1/content/archive/picture?url=https%3A%2F%2Fwww.threads.com%2Fshare%2FBAei8h6zvF");
+  assert.equal(threadsPicture("https://www.instagram.com/p/abcde"), null);
+  const route = read("app/api/v1/content/archive/picture/route.ts");
+  assert.match(route, /if \(!threadsLink\(url\)\) return NONE\(\);/);
+  assert.match(route, /\(cdninstagram\\\.com\|fbcdn\\\.net\)/);
+  assert.match(route, /threads\\\.\(com\|net\)\\\//, "a redirect away from Threads is not read");
+  const screen = read("components/youtube-process-archive.tsx");
+  assert.match(screen, /threadsPicture\(card\.link\)/);
+  assert.match(screen, /onError=\{\(event\) => \{ event\.currentTarget\.hidden = true; \}\}/);
 });
