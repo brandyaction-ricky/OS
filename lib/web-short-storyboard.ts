@@ -45,7 +45,7 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) · black(검은 화면 1초 뒤, 결론 직전 한 번만). zoom: in(기본) · out.",
     f: { photo, enter: oneOf(["cut", "dissolve", "blur", "black"]), zoom: oneOf(["in", "out"]) } },
   sheet: { name: "목록 한 장", use: "쌓이는 목록 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 · 두 빨간 줄 제목 · 아래 사진 띠) · card(사진 위 크림색 카드 · 노란 제목 상자) · dark(짙은 바탕 · 노란 제목), photo는 paper면 아래 띠, card · dark면 뒤 배경.",
-    f: { title: text(12), sub: text(12, true), cue_sub: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt, style: oneOf(["paper", "card", "dark"]),
+    f: { title: text(12), sub: text(12, true), cue_sub: cue(true), cue_cta: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt, style: oneOf(["paper", "card", "dark"]),
       cta: text(14, true), outro: text(8, true) } },
   source: { name: "출처 카드", use: "레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
@@ -256,6 +256,10 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     Object.assign(story, { silences: [[round(at), sec]] });
   }
   const last = story.scenes.at(-1) as Record<string, unknown> | undefined;
+  if (format === "listcard" && typeof last?.cta === "string" && last.cta) {   // CEO 12-09: after the closing line the full list holds 1 s
+    last.to = round(Number(last.to) + 1);
+    story.duration = round(story.duration + 1);
+  }
   if (format === "listcard" && typeof last?.outro === "string" && last.outro) {   // F2_06: a 1.6 s end card with the brand after the voice
     (story.scenes as Record<string, unknown>[]).push({ type: "outro", from: story.duration, to: round(story.duration + 1.6), name: last.outro });
     story.duration = round(story.duration + 1.6);

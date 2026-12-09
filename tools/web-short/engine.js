@@ -546,17 +546,30 @@
         const sh = qa(mk("div", "abs", wrap, esc(s.sub), { left: "106px", right: "56px", top: "461px", color: gr.ink, fontWeight: 900, fontSize: "84px", lineHeight: 1.1, wordBreak: "keep-all" }), s.sub);
         if (!still) tl.fromTo(sh, { x: -1100, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, s.subAt ?? s.from + 0.9);
       }
-      const top0 = s.sub ? 640 : L.listTop, bottom0 = L.listBottom - (s.cta ? 140 : 0);
-      const n = s.items.length, room = bottom0 - top0, fs = Math.round(Math.max(L.itemMin, Math.min(s.sub ? 58 : L.itemSize, room / (n * 2.0)))), gapEm = Math.min(s.sub ? 0.4 : 1.2, Math.max(0.3, (room / n - fs * 1.24) / fs));
-      const list = mk("div", "abs", wrap, null, { left: `${s.sub ? 111 : L.left}px`, width: `${1024 - (s.sub ? 111 : L.left)}px`, top: `${top0}px`, color: gr.ink, fontSize: `${fs}px`, lineHeight: 1.24 });
-      s.items.forEach((it, i) => {
+      // CEO 12-09 「잘 보이게」: the list fills its zone after the fonts — the biggest size (up to itemSize) whose rows all stay on one line
+      // and fit, spare room → even gaps (0.35–0.9 em); the closing line (cta) slides in under the list when it is said (ctaAt).
+      const top0 = s.sub ? 640 : L.listTop, bottom0 = L.listBottom - (s.cta ? 150 : 0), room = bottom0 - top0;
+      const list = mk("div", "abs", wrap, null, { left: `${s.sub ? 96 : L.left}px`, width: `${1030 - (s.sub ? 96 : L.left)}px`, top: `${top0}px`, color: gr.ink, lineHeight: 1.22 });
+      const rows = s.items.map((it, i) => {
         const mark = s.marker === "dash" ? "–" : `${i + 1}.`;
         const html = it.accent && it.text.includes(it.accent) ? esc(it.text).replace(esc(it.accent), `<span style="color:${gr.accent};font-weight:800">${esc(it.accent)}</span>`) : esc(it.text);
-        const row = mk("div", "", list, `<span style="position:absolute;left:0;font-weight:800">${mark}</span>${html}`, { position: "relative", paddingLeft: `${1.3 * fs}px`, marginBottom: `${gapEm * fs}px`, fontWeight: 500, wordBreak: "keep-all" });
-        qa(row, it.text);
+        const row = qa(mk("div", "", list, `<span style="position:absolute;left:0;font-weight:800">${mark}</span>${html}`, { position: "relative", paddingLeft: "1.15em", fontWeight: L.itemWeight ?? 600, wordBreak: "keep-all" }), it.text);
         if (!still) tl.fromTo(row, { x: -1100, opacity: 1, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, it.at ?? s.from + 0.6 + i * 0.6);
+        return row;
       });
-      if (s.cta) qa(mk("div", "abs", wrap, esc(s.cta), { left: "50%", transform: "translateX(-50%)", top: `${bottom0 + 40}px`, background: "#111", color: "#00F618", fontWeight: 800, fontSize: "40px", padding: "10px 28px", borderRadius: "6px", whiteSpace: "nowrap" }), s.cta);
+      const cta = s.cta ? qa(mk("div", "abs", wrap, esc(s.cta), { left: "50%", transform: "translateX(-50%)", top: `${bottom0 + 40}px`, background: L.pill, color: "#fff", fontWeight: 800, fontSize: `${L.ctaSize ?? 54}px`, padding: "14px 36px 16px", borderRadius: "40px", whiteSpace: "nowrap" }), s.cta) : null;
+      if (cta && !still && s.ctaAt != null) tl.fromTo(cta, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(2.4)" }, s.ctaAt);
+      afterFonts.push(() => {
+        let fs = s.sub ? L.itemSizeSub ?? L.itemSize : L.itemSize;
+        const fit = gap => { list.style.fontSize = `${fs}px`; rows.forEach(r => { r.style.marginBottom = `${gap}px`; }); return list.offsetHeight; };
+        const oneLine = () => rows.every(r => r.offsetHeight < fs * 1.22 * 1.5);
+        while (fs > L.itemMin && (fit(fs * 0.35) > room || !oneLine())) fs -= 2;
+        const gap = Math.min(fs * 0.9, Math.max(fs * 0.35, (room - fit(0)) / Math.max(1, rows.length - 1)));
+        fit(gap); rows.at(-1).style.marginBottom = "0";
+        const used = list.offsetHeight, y = top0 + Math.max(0, (room - used) / 2);
+        list.style.top = `${y}px`;
+        if (cta) cta.style.top = `${y + used + 56}px`;
+      });
     },
     // ── F3 explainer: two panels run the same action; one quits, the other keeps going; a two-line moral at the end ──
     versus(s) {

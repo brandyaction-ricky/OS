@@ -170,7 +170,7 @@
       },
       "pill": "#212CB0",
       "titleSize": 78,
-      "itemSize": 70,
+      "itemSize": 84,
       "itemMin": 40,
       "listTop": 450,
       "listBottom": 1600,
@@ -186,7 +186,10 @@
       "music": {
         "file": "music_14_B_mid_recall_june_time.mp3",
         "gain": -18
-      }
+      },
+      "itemSizeSub": 76,
+      "itemWeight": 600,
+      "ctaSize": 54
     },
     "listloop": {
       "safe": {

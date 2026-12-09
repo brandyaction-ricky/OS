@@ -339,7 +339,8 @@ const WEB_SHORT_FORMAT_RULES: Record<Exclude<WebShortFormat, "classic">, string>
   listcard: `- 화면: 흰 바탕(ground), 위에 제목 띠, 그 아래 항목이 말할 때마다 왼쪽에서 들어와 쌓입니다. 이 포맷의 장면은 sheet뿐이고 보통 영상 전체가 sheet 하나입니다(항목이 8개를 넘으면 둘).
 - sheet.title은 목록의 이름(대본 첫 줄을 12자 안으로), items는 대본에서 하나씩 말하는 항목 그대로(14자 이하), 항목 cue는 그 항목을 말하기 시작하는 말, accent는 그 항목의 핵심 말(항목 안 그대로, 2~7자).
 - 대본 둘째 줄이 부제면 sheet.sub에 12자 안으로 넣고 cue_sub는 그 줄의 첫 말. marker는 "dash"가 기본 꼴(레퍼런스)입니다.
-- outro(선택, 8자 이하)는 목소리가 끝난 뒤 1.6초 뜨는 채널 이름 카드입니다. cta(선택, 14자 이하)는 목록 아래 작은 행동 한 줄.
+- 대본 마지막 마무리 말은 cta(14자 이하, 그 말의 핵심을 그대로)로 목록 아래 알약에 띄우고 cue_cta는 그 줄의 첫 말입니다. 마무리 말 뒤 목록 전체가 1초 머문 다음 outro로 넘어갑니다.
+- outro(선택, 8자 이하)는 목소리가 끝난 뒤 1.6초 뜨는 채널 이름 카드입니다.
 - 이 포맷은 아래 자막이 화면에 나오지 않습니다(항목이 곧 글자). subtitles는 그래도 대본 전체로 씁니다.`,
   listloop: `- 화면: 제목 띠와 목록 전체가 첫 화면부터 끝까지 그대로, 움직임 없이 음악만 깔립니다(4~11초 짧게 반복 재생되는 꼴). 목소리는 영상에 들어가지 않습니다.
 - 장면은 sheet 하나. title은 목록 이름(12자 이하, 두 줄로 나뉘어 크게 뜸), items는 대본의 항목 줄 그대로 4~10개(14자 이하), accent는 항목마다 핵심 말(2~7자, 항목 끝말이 가장 좋음).
@@ -382,7 +383,7 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
   "subtitles": ["잘하는 걸 하는데", "왜 자꾸 *지칠까요*?", "*첫째,* 잘하는 일과", "채워지는 일은 달라요", "…"] }`,
   listcard: `{ "title": { "lines": ["지쳤다는 신호 5가지"] },
   "scenes": [
-    { "type": "sheet", "at": "지쳤다는", "title": "지쳤다는 신호 5가지", "sub": "이 중 3개면 멈추세요", "cue_sub": "이 중", "marker": "dash", "outro": "브랜디액션", "items": [
+    { "type": "sheet", "at": "지쳤다는", "title": "지쳤다는 신호 5가지", "sub": "이 중 3개면 멈추세요", "cue_sub": "이 중", "marker": "dash", "cta": "오늘은 꼭 쉬세요", "cue_cta": "세 개가", "outro": "브랜디액션", "items": [
       { "text": "쉬어도 피곤이 안 풀린다", "accent": "안 풀린다", "cue": "쉬어도" },
       { "text": "칭찬을 들어도 덤덤하다", "accent": "덤덤하다", "cue": "칭찬을" },
       { "text": "일요일 밤이 유난히 길다", "accent": "유난히 길다", "cue": "일요일 밤이" } ] } ],
