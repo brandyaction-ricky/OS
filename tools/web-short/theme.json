@@ -294,18 +294,20 @@
       "dark": {
         "top": "radial-gradient(circle at 50% 60%,#2C1518,#120C10)",
         "bottom": "radial-gradient(circle at 50% 60%,#142B37,#081C2C)",
-        "divider": "#DAC154"
+        "divider": "#DAC154",
+        "band": "#0E1118"
       },
       "word": {
         "size": 118,
         "stroke": 30,
         "cy": 1320,
         "colors": [
-          "#00F0FF",
-          "#42FA14",
-          "#FFF01A"
+          "#7FDDE8",
+          "#9BE37C",
+          "#F5E27A"
         ],
-        "lead": 0.12
+        "lead": 0.12,
+        "ink": "#F1F1EE"
       },
       "moral": {
         "size": 96,
