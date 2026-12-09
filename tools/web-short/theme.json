@@ -193,7 +193,11 @@
       },
       "itemSizeSub": 76,
       "itemWeight": 600,
-      "ctaSize": 54
+      "ctaSize": 54,
+      "fit": {
+        "top": 150,
+        "bottom": 1670
+      }
     },
     "listloop": {
       "safe": {
@@ -290,7 +294,11 @@
           "ctaInk": "#14110E"
         }
       },
-      "lufs": -22
+      "lufs": -22,
+      "fit": {
+        "top": 150,
+        "bottom": 1680
+      }
     },
     "explainer": {
       "ground": "radial-gradient(circle at 50% 38%, #22405E 0%, #0B1622 78%)",
@@ -342,7 +350,11 @@
           -8
         ]
       },
-      "popScale": 0.4
+      "popScale": 0.4,
+      "fit": {
+        "top": 80,
+        "bottom": 1810
+      }
     },
     "parable": {
       "moral": {
@@ -390,7 +402,11 @@
         "soilDeep": "#93612F"
       },
       "lufs": -22,
-      "ground": "linear-gradient(180deg,#1E2A4A,#111830)"
+      "ground": "linear-gradient(180deg,#1E2A4A,#111830)",
+      "fit": {
+        "top": 70,
+        "bottom": 1630
+      }
     },
     "kinetic": {
       "grades": {
@@ -522,6 +538,10 @@
           "sfx_swoosh_short_1.mp3",
           -8
         ]
+      },
+      "fit": {
+        "top": 90,
+        "bottom": 1630
       }
     },
     "toon": {

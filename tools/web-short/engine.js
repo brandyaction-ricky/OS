@@ -24,19 +24,27 @@
   // the frame: 9:16 draws the design as it is; 1:1 · 4:5 (feed) fit the design's text band (T.band) into the frame, photos fill it all
   // a boxed look (letterbox · toon, in an ad) fits its whole frame instead: from the fixed title down to the band's bottom
   // — full width; the picture band gives up the height the frame lacks (4:5 almost none, 1:1 about a quarter) and its caption moves up with it
-  const boxed = look === "letterbox" || look === "toon", fitTop = boxed ? L.titleTop - 44 : T.band.top;
+  // a format that fills the vertical frame (2 · 3 · 4 · 5 · 8번, theme looks.*.fit): its whole content band fits the feed frame, smaller, and
+  // its grounds bleed to the frame's edges (대표 12-09 「포맷 광고도 1:1 · 4:5」)
   const F = window.__FORMAT || T.frame, vertical = F.h / F.w > 1.6;
+  const boxed = look === "letterbox" || look === "toon", whole = !vertical && L.fit, fitTop = boxed ? L.titleTop - 44 : whole ? whole.top : T.band.top;
   if (boxed && !vertical) {
     const cut = Math.max(0, L.band.bottom - fitTop - F.h * T.frame.w / F.w);
     L.band = { ...L.band, bottom: L.band.bottom - cut }; L.caption = { ...L.caption, bottom: L.caption.bottom - cut };
   }
-  const bandH = (boxed ? L.band.bottom : T.band.bottom) - fitTop;
+  const bandH = (boxed ? L.band.bottom : whole ? whole.bottom : T.band.bottom) - fitTop;
   const k = vertical ? 1 : Math.min(1, F.h / bandH, F.w / T.frame.w);
   const ox = vertical ? 0 : (F.w - T.frame.w * k) / 2, oy = vertical ? 0 : (F.h - bandH * k) / 2 - fitTop * k;
   stage.style.width = `${F.w}px`; stage.style.height = `${F.h}px`;
 
   const bg = mk("div", "layer", stage);
-  const box = mk("div", "abs", stage, null, { left: `${ox}px`, top: `${oy}px`, width: `${T.frame.w}px`, height: `${T.frame.h}px`, transform: `scale(${k})`, transformOrigin: "0 0" });
+  const design = { left: `${ox}px`, top: `${oy}px`, width: `${T.frame.w}px`, height: `${T.frame.h}px`, transform: `scale(${k})`, transformOrigin: "0 0" };
+  // a ground drawn in the design's own coordinates (a list sheet, the two panels): scaled with the design in a feed frame; `bleed` is the
+  // frame's rectangle in those coordinates, and sheetOf() a ground that fills it with a design-sized layer inside for what is drawn on it
+  const bgd = whole ? mk("div", "abs", bg, null, design) : bg, BX = -ox / k, BY = -oy / k, BW = F.w / k, BH = F.h / k;
+  const bleed = { left: `${BX}px`, top: `${BY}px`, width: `${BW}px`, height: `${BH}px` };
+  const sheetOf = (parent, css) => { const o = mk("div", "abs", parent, null, { ...bleed, opacity: 0, overflow: "hidden", ...css }); return [o, mk("div", "abs", o, null, { left: `${-BX}px`, top: `${-BY}px`, width: `${T.frame.w}px`, height: `${T.frame.h}px` })]; };
+  const box = mk("div", "abs", stage, null, design);
   const vis = mk("div", "layer", box);
   // the shade behind the title spans the whole frame width, from the frame's top edge
   const top = mk("div", "abs", box, null, { left: `${-ox / k}px`, width: `${F.w / k}px`, top: `${-oy / k}px`, height: `${560 + oy / k}px`, background: T.photo.topShade, opacity: 0, zIndex: 40 });
@@ -93,8 +101,8 @@
   // blended in at the bottom) · card = F2_08 (photo behind a cream card, yellow title box, bold lead) · dark = F2_03/04 (deep ground).
   function loopSheet(s) {
     const st = L.styles[s.style ?? "paper"] ?? L.styles.paper, T2 = st.title;
-    const g = mk("div", "layer", bg, null, { background: st.bg, opacity: 0, overflow: "hidden" });
-    tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
+    const [g0, g] = sheetOf(bgd, { background: st.bg });
+    tl.set(g0, { opacity: 1 }, s.from).set(g0, { opacity: 0 }, s.to);
     // the photo: a rounded picture rising from the bottom edge under the list (paper, refs: footage strip from y 1440) or the whole ground, blurred and dimmed, behind the card / the dark sheet
     if (s.photo && st.photo === "strip") mk("div", "abs", g, null, { left: "60px", top: "1480px", width: "960px", height: "500px", borderRadius: "40px 40px 0 0", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center 30%" });
     else if (s.photo) mk("div", "abs", g, null, { left: "-40px", top: "-40px", width: "1160px", height: "2000px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center", filter: st.photoFilter ?? "none" });
@@ -135,8 +143,8 @@
     // CEO 12-09 「레이아웃 맞춰주고, 디자인 퀄리티 조금 올려보자」: the hook title on top (130–350; the moral pops in its place at T − 2),
     // then two rounded comic panels of 600 that fill the safe area down to 1590 — no black header, no empty soil under the panels
     const P0 = L.panel, top0 = 370, H = 600, gap = 20, X0 = 36, W = 1008, ink = P0.ink ?? "#1C1B22";
-    const g = mk("div", "layer", bg, null, { background: L.ground ?? "#141B2D", opacity: 0 });
-    tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
+    const [g0, g] = sheetOf(bgd, { background: L.ground ?? "#141B2D" });
+    tl.set(g0, { opacity: 1 }, s.from).set(g0, { opacity: 0 }, s.to);
     const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
     const lines = (story.title?.lines ?? []).map(l => l.map(p => p.text).join("")).filter(Boolean), head = lines.join(" ");
     const title = head ? qa(mk("div", "abs", wrap, lines.map(esc).join("<br>"), { left: "60px", right: "60px", top: "130px", height: "220px", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "#fff",
@@ -285,7 +293,7 @@
   } else if (look === "quiz") {
     stage.style.background = "#0C0D18"; bg.style.background = L.bg;
     for (let i = 0; i < 14; i++) {   // slow white bokeh, the same every render
-      const r = (i * 9301 + 49297) % 233280 / 233280, d = 40 + Math.round(r * 120), x = (i * 211) % 1080, y = (i * 389) % 1920;
+      const r = (i * 9301 + 49297) % 233280 / 233280, d = 40 + Math.round(r * 120), x = (i * 211) % F.w, y = (i * 389) % F.h;
       const b = mk("div", "abs", bg, null, { left: `${x}px`, top: `${y}px`, width: `${d}px`, height: `${d}px`, borderRadius: "50%", background: "#fff", filter: "blur(18px)", opacity: 0.15 + r * 0.3 });
       tl.to(b, { x: (i % 2 ? 1 : -1) * 12 * story.duration, y: -8 * story.duration, duration: story.duration, ease: "none" }, 0);
     }
@@ -605,10 +613,10 @@
             : { [d]: 12, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), immediateRender: false }, s.from + 0.7);
         return;
       }
-      const w = mk("div", "layer", vis, null, { background: E.bg ?? "radial-gradient(circle at 50% 42%, #1B2B55 0%, #0A0F22 75%)", opacity: 0, zIndex: 70 });
-      tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to + 0.05);
-      if (ad) {   // an ad in a format without a frame (대표 12-09): the same closing card — the product, the one line, the button; no character, no arrow
-        const col = mk("div", "abs", w, null, { left: "70px", right: "70px", top: "300px", bottom: "520px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "34px", textAlign: "center", wordBreak: "keep-all" });
+      const [w0, w] = sheetOf(vis, { background: E.bg ?? "radial-gradient(circle at 50% 42%, #1B2B55 0%, #0A0F22 75%)", zIndex: 70 });
+      tl.set(w0, { opacity: 1 }, s.from).set(w0, { opacity: 0 }, s.to + 0.05);
+      if (ad) {   // an ad in a format without a frame (대표 12-09): the same closing card — the product, the one line, the button; no character, no arrow (the same size in every frame)
+        const col = mk("div", "abs", w, null, { left: "70px", right: "70px", top: `${(vertical ? 850 : BY + BH / 2) - 550}px`, height: "1100px", transform: `scale(${1 / k})`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "34px", textAlign: "center", wordBreak: "keep-all" });
         const ls = lines.map((l, i) => qa(mk("div", null, col, esc(l), i ? { fontWeight: 800, fontSize: "56px", lineHeight: 1.3, color: accent } : { fontWeight: 900, fontSize: `${E.size ?? 92}px`, lineHeight: 1.24, letterSpacing: "-0.02em", color: "#fff" }), l));
         const btn = qa(mk("div", null, col, esc(label), { ...pill, padding: "0 60px", marginTop: "50px" }), label);
         tl.set(subs, { opacity: 0 }, s.from)   // a caption still standing (kinetic's last phrase) leaves with the video
@@ -645,11 +653,11 @@
     sheet(s) {
       if (look === "listloop") return loopSheet(s);
       const gr = L.grounds[s.ground ?? "light"] ?? L.grounds.light, still = !!s.static;
-      const g = mk("div", "layer", bg, null, { background: gr.bg, opacity: 0 });
-      tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
+      const [g0, g] = sheetOf(bgd, { background: gr.bg });
+      tl.set(g0, { opacity: 1 }, s.from).set(g0, { opacity: 0 }, s.to);
       if (s.photo) {
-        const ph = mk("div", "abs", g, null, { left: 0, top: 0, width: "1080px", height: "700px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center 35%" });
-        mk("div", "abs", g, null, { left: 0, top: "300px", width: "1080px", height: "400px", background: `linear-gradient(180deg, rgba(0,0,0,0), ${gr.bg})` });
+        const ph = mk("div", "abs", g, null, { left: bleed.left, top: bleed.top, width: bleed.width, height: `${700 - BY}px`, backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center 35%" });
+        mk("div", "abs", g, null, { left: bleed.left, top: "300px", width: bleed.width, height: "400px", background: `linear-gradient(180deg, rgba(0,0,0,0), ${gr.bg})` });
         tl.fromTo(ph, { scale: 1 }, { scale: 1.04, duration: s.to - s.from, ease: "none" }, s.from);
       }
       const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
@@ -661,7 +669,7 @@
       // the list fills y listTop–listBottom (measured): the biggest size up to itemSize, then the gaps grow up to 1.2 em
       if (s.sub) {   // F2_06: a sub-heading 84 px Heavy at y 461, entering like the items
         const sh = qa(mk("div", "abs", wrap, esc(s.sub), { left: "106px", right: "56px", top: "461px", color: gr.ink, fontWeight: 900, fontSize: "84px", lineHeight: 1.1, wordBreak: "keep-all" }), s.sub);
-        if (!still) tl.fromTo(sh, { x: -1100, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, s.subAt ?? s.from + 0.9);
+        if (!still) tl.fromTo(sh, { x: BX - 1100, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, s.subAt ?? s.from + 0.9);
       }
       // CEO 12-09 「잘 보이게」: the list fills its zone after the fonts — the biggest size (up to itemSize) whose rows all stay on one line
       // and fit, spare room → even gaps (0.35–0.9 em); the closing line (cta) pops in under the list when it is said (ctaAt),
@@ -672,7 +680,7 @@
         const mark = s.marker === "dash" ? "–" : `${i + 1}.`;
         const html = it.accent && it.text.includes(it.accent) ? esc(it.text).replace(esc(it.accent), `<span style="color:${gr.accent};font-weight:800">${esc(it.accent)}</span>`) : esc(it.text);
         const row = qa(mk("div", "", list, `<span style="position:absolute;left:0;font-weight:800">${mark}</span>${html}`, { position: "relative", paddingLeft: "1.15em", fontWeight: L.itemWeight ?? 600, wordBreak: "keep-all" }), it.text);
-        if (!still) tl.fromTo(row, { x: -1100, opacity: 1, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, it.at ?? s.from + 0.6 + i * 0.6);
+        if (!still) tl.fromTo(row, { x: BX - 1100, opacity: 1, filter: "blur(8px)" }, { x: 0, filter: "blur(0px)", duration: L.slide, ease: "expo.out" }, it.at ?? s.from + 0.6 + i * 0.6);
         return row;
       });
       const cta = s.cta ? qa(mk("div", "abs", wrap, `${esc(s.cta)}<span style="display:inline-block;margin-left:20px;width:1.2em;height:1.2em;line-height:1.14em;border-radius:50%;background:#fff;color:${L.pill};text-align:center;font-weight:900;vertical-align:-0.08em">→</span>`, { left: "50%", transform: "translateX(-50%)", top: `${bottom0 + 40}px`, background: L.pill, color: "#fff", fontWeight: 800, fontSize: `${L.ctaSize ?? 54}px`, padding: "14px 36px 16px", borderRadius: "40px", whiteSpace: "nowrap" }), s.cta) : null;
@@ -696,10 +704,10 @@
       // three bands (CEO 12-09 「자막이랑 교훈 상자 안 겹치게」): the top person, a caption band for the word subtitles and the moral box, the
       // bottom person — nothing is drawn over the figures, the bars or the labels
       const D = L.dark, F = L.figure, [b0, b1] = VERSUS_BAND;
-      const g = mk("div", "layer", bg, `<div class="abs" style="left:0;top:0;width:1080px;height:${b0}px;background:${D.top}"></div>
-        <div class="abs" style="left:0;top:${b0}px;width:1080px;height:${b1 - b0}px;background:${D.band ?? "#07090D"}"></div>
-        <div class="abs" style="left:0;top:${b1}px;width:1080px;height:${1920 - b1}px;background:${D.bottom}"></div>
-        ${[b0 - 2, b1 - 2].map(y => `<div class="abs" style="left:0;top:${y}px;width:1080px;height:4px;background:${D.divider}"></div>`).join("")}`, { opacity: 0 });
+      const g = mk("div", "layer", bgd, `<div class="abs" style="left:${BX}px;top:${BY}px;width:${BW}px;height:${b0 - BY}px;background:${D.top}"></div>
+        <div class="abs" style="left:${BX}px;top:${b0}px;width:${BW}px;height:${b1 - b0}px;background:${D.band ?? "#07090D"}"></div>
+        <div class="abs" style="left:${BX}px;top:${b1}px;width:${BW}px;height:${BY + BH - b1}px;background:${D.bottom}"></div>
+        ${[b0 - 2, b1 - 2].map(y => `<div class="abs" style="left:${BX}px;top:${y}px;width:${BW}px;height:4px;background:${D.divider}"></div>`).join("")}`, { opacity: 0 });
       tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
       const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
       // 직원 QA 12-09: 우리 캐릭터(막대 사람 대신 마이인 기본 캐릭터 — 하는 동안 몰두, 멈추면 슬픔, 해내면 웃음), 움직임은 절반 아래로
@@ -726,11 +734,11 @@
       panel(s.top, 140, true); panel(s.bottom, b1 + 18, false);
       // 직원 QA 12-09 「설명하지 않는 쪽 밝기를 줄여서, 설명 중인 쪽에 더 시선이 가도록」: while one person is being talked about (focusAt, from the
       // board's cue_focus) the other half goes dark; both come back for the moral
-      const dims = [[0, b0], [b1, 1920 - b1]].map(([y, h]) => mk("div", "abs", wrap, null, { left: 0, top: `${y}px`, width: "1080px", height: `${h}px`, background: "#000", opacity: 0, pointerEvents: "none" }));
+      const dims = [[BY, b0 - BY], [b1, BY + BH - b1]].map(([y, h]) => mk("div", "abs", wrap, null, { left: bleed.left, top: `${y}px`, width: bleed.width, height: `${h}px`, background: "#000", opacity: 0, pointerEvents: "none" }));
       [[s.top?.focusAt, 0], [s.bottom?.focusAt, 1]].filter(([t]) => t != null).sort((a, b) => a[0] - b[0]).forEach(([t, k]) => tl.to(dims[k], { opacity: 0, duration: 0.3 }, t).to(dims[1 - k], { opacity: 0.55, duration: 0.3 }, t));
       tl.to(dims, { opacity: 0, duration: 0.3 }, s.to - (s.moral?.length ? 2.3 : 0.5));
       if (s.tintAt != null) {   // F3 parable: a night tint over both halves for the setback beat (crossfade 0.6 s)
-        const tint = mk("div", "layer", wrap, null, { background: "#1A2A5A", opacity: 0, zIndex: -1 });
+        const tint = mk("div", "abs", wrap, null, { ...bleed, background: "#1A2A5A", opacity: 0, zIndex: -1 });
         tl.to(tint, { opacity: 0.4, duration: 0.6 }, s.tintAt).to(tint, { opacity: 0, duration: 0.6 }, s.tintTo ?? s.to - 2.6);
       }
       if (s.bubble) {

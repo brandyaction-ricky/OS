@@ -123,6 +123,19 @@ test("an ad in a format: no endcard scene from the AI, the OS adds the action ca
   assert.match(checkWebShort(withCard, ad).issues.join("\n"), /endcard를 쓰지 않아요/);
 });
 
+// 포맷도 피드 크기 (대표 12-09 「포맷 광고도 1:1 · 4:5」): a look that fills the vertical frame fits its whole content band into 1:1 · 4:5
+test("a format fits the feed frames, and an ad in a format comes in them from its first video", () => {
+  for (const key of ["listcard", "listloop", "explainer", "parable", "quiz"]) {
+    const f = theme.looks[key].fit, safe = theme.looks[key].safe;
+    assert.ok(f.top < safe.top && f.bottom > safe.bottom, `${key}: the fit band holds everything the vertical frame shows`);
+  }
+  for (const key of ["letterbox", "toon", "kinetic", "rules"]) assert.equal(theme.looks[key].fit, undefined, `${key} keeps its own fit (its frame, or photos that fill)`);
+  assert.match(engine, /whole = !vertical && L\.fit/);
+  const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(run, /MYIN_SIZES_CLASSIC_ONLY/, "feed sizes are open to every format");
+  assert.match(run, /formatAd \? \{ feedSizes: true as const \}/);
+});
+
 test("a format's script has the references' length (kinetic 8–15 s is short, the classic look would refuse it)", () => {
   const kinetic = "남들보다 늦어도 괜찮다\n비교는 남의 기준이다\n내 강점은 내 속도로 자란다\n멈추지만 않으면 된다";
   assert.equal(checkShortScript(kinetic, { format: "kinetic" }).problems.filter((p) => p.startsWith("전체")).length, 0);

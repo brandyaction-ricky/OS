@@ -198,7 +198,7 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
             return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-chip${on ? " yp-on" : ""}`} disabled={!can || Boolean(form.confirmed)} title={f.desc}
               onClick={() => edit({ shortFormat: key }, true)}><b>{f.name}</b> {f.desc}</button>;
           })}</div>
-          {ad ? <p className="yp-hint">기본은 장면을 직접 편집해 세로 · 1:1 · 4:5로 만들어요. 다른 포맷을 고르면 확정한 대본으로 자동 제작하고(세로 9:16), 끝에는 상품 · 한 줄 · 단추 카드가 붙어요.</p> : null}
+          {ad ? <p className="yp-hint">기본은 장면을 직접 편집해 세로 · 1:1 · 4:5로 만들어요. 다른 포맷을 고르면 확정한 대본으로 자동 제작하고(세로 · 1:1 · 4:5 한 번에), 끝에는 상품 · 한 줄 · 단추 카드가 붙어요.</p> : null}
           {!ad && form.shortFormat && form.shortFormat !== "classic" && form.shortFormat !== "listloop" ? <div className="yp-field"><div className="yp-fld-h"><b>끝 장면</b><span className="yp-gq">영상 스타일에 맞게 — 대본 마지막 줄이 이 선택을 따라가요</span></div>
             <div className="yp-chips" role="radiogroup" aria-label="끝 장면">{(Object.entries(WEB_SHORT_ENDINGS) as [WebShortEnding, readonly [string, string]][]).map(([key, [name, desc]]) => {
               const on = (form.shortEnding ?? "auto") === key;

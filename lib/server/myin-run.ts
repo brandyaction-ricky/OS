@@ -719,6 +719,8 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   if (!input.layout) await assertSpokenScript(actor.supabase, input.markdown, null);
   const channel = channelOf(cards, (input.state.source.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel);
   const channelVoice = channel?.voice?.trim() || undefined;
+  // 포맷 광고 (대표 2026-12-09 「포맷 광고도 1:1 · 4:5」): an ad made in a format comes in the two feed sizes from its first video
+  const formatAd = input.renderer === "web" && Boolean(input.shortFormat) && (input.state.source.metadata?.yp as { topic?: { purpose?: string } } | undefined)?.topic?.purpose === "ad";
   const voiceReference = runVoice({ voiceReference: channelVoice });
   if (!process.env.FISH_API_KEY?.trim() || !voiceReference) throw new ApiError(503, "VOICE_WORKER_NOT_CONFIGURED", "Fish Audio 연결을 확인해 주세요.");
   const fingerprint = digestVoiceValue(voiceReference);
@@ -731,7 +733,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : [])]);
   const id = voiceRunId(runKey);
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
-    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
+    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
@@ -2199,7 +2201,6 @@ export async function startMyinFinal(actor: RequestActor, runId: string, sizes =
   // 피드용 1:1 · 4:5: a finished web short is made again with its two feed sizes (a new version; the earlier one stays)
   const feed = sizes && run.renderer === "web" && record.stage === "final_ready" && Boolean(run.final && !run.final.sizes);
   if (sizes && run.renderer !== "web") throw new ApiError(409, "MYIN_SIZES_WEB_ONLY", "1:1 · 4:5는 새 편집 스타일 숏폼만 만들 수 있어요.");
-  if (sizes && run.shortFormat) throw new ApiError(409, "MYIN_SIZES_CLASSIC_ONLY", "1:1 · 4:5는 기본 포맷 숏폼만 만들 수 있어요(다른 포맷은 세로 화면 그대로가 그 포맷이에요).");
   // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③): Logan's engine at 10 fps, sent at 960×540 — a longform only (a 숏폼 and the web and
   // B-roll renderers have their own speed). After one, 고화질로 만들기 makes the same pictures and sound at 1080p 30fps (a new version).
   if (quick && (run.layout || run.renderer)) throw new ApiError(409, "MYIN_QUICK_LONGFORM_ONLY", "빠른 미리보기는 롱폼 애니메이션 영상만 만들 수 있어요.");
