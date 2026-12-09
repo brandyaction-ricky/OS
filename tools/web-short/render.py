@@ -49,6 +49,7 @@ def sfx_events():
         elif t == "comment": ev.append((sc["from"], "cta"))
         elif t == "versus" and sc.get("moral"): ev.append((sc["to"] - 2.0, "moral"))
         elif t == "counter": ev.append((sc.get("at", sc["from"]) + 1.0, "count"))
+        elif t == "rule" and not sc.get("title"): ev.append((sc["from"], "payoff" if sc.get("payoff") else "cut"))
         elif t == "panel" and sc.get("enter") in ("black", "blur"): ev.append((sc["from"], "reveal"))
     return sorted((round(max(0.0, x), 3), e) for x, e in ev if x < DUR)
 

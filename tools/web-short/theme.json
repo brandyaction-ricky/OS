@@ -431,14 +431,15 @@
         "top": 420
       },
       "rule": {
-        "top": 470,
-        "size": 86,
-        "numSize": 72,
-        "titleSize": 96,
-        "fill": "#C70301",
+        "size": 92,
+        "numSize": 250,
+        "titleSize": 100,
+        "fill": "#E01208",
         "stroke": "#FFE9A0",
         "glow": "rgba(255,30,0,.8)",
-        "titleGlow": "#D4AA53"
+        "titleGlow": "#D4AA53",
+        "cy": 900,
+        "rise": 300
       },
       "safe": {
         "top": 200,
@@ -450,7 +451,17 @@
         "file": "music_37_D_dark_problem_push_thru.mp3",
         "drop": 22.0
       },
-      "lufs": -20
+      "lufs": -20,
+      "sfx": {
+        "cut": [
+          "sfx_swoosh_short_1.mp3",
+          -10
+        ],
+        "payoff": [
+          "sfx_impact_soft_1.mp3",
+          -4
+        ]
+      }
     },
     "quiz": {
       "bg": "radial-gradient(circle at 50% 35%,#24263F 0%,#0C0D18 75%)",

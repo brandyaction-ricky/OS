@@ -49,7 +49,7 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
       cta: text(14, true), outro: text(14, true) } },
   source: { name: "출처 카드", use: "레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
-  rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장에 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
+  rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장 가운데에 큰 번호와 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드, 1.8초). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
     f: { photo, text: text(14), title: oneOf([true]), grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "whip", "zoom"]) } },
   versus: { name: "두 사람 비교", use: "도형 · 숫자 해설 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈.",
     f: { top: obj({ label: text(7), cue_quit: cue() }), bottom: obj({ label: text(7) }), bubble: obj({ text: text(10), cue: cue() }, true), moral: list(2, 2, text(8), true) } },
@@ -285,9 +285,9 @@ function voicelessStory(format: WebShortFormat, scenes: Record<string, unknown>[
     const v = scenes[0], T = 16;
     return { mute: true, duration: T, subtitles: [], scenes: [{ ...v, from: 0, to: T, top: { ...(v.top as object), quitAt: 6 }, ...(v.bubble ? { bubble: { ...(v.bubble as object), at: 1.8 } } : {}), tintAt: 7, tintTo: 10 }] };
   }
-  // rules: title 3.0 s, a rule every 2.8 s, the last one 3.6 s and on the music's drop
+  // rules: title 1.8 s (CEO 12-09 「첫 번째가 좀 늦게 나와서 이탈」 — it was 3.0), a rule every 2.8 s, the last one 3.6 s and on the music's drop
   let t = 0;
-  const out = scenes.map((sc, i) => { const sec = i === 0 ? 3 : i === scenes.length - 1 ? 3.6 : 2.8, r = { ...sc, from: round(t), to: round(t + sec), ...(i > 0 ? { n: i } : {}), ...(i === scenes.length - 1 ? { payoff: true } : {}) }; t += sec; return r; });
+  const out = scenes.map((sc, i) => { const sec = i === 0 ? 1.8 : i === scenes.length - 1 ? 3.6 : 2.8, r = { ...sc, from: round(t), to: round(t + sec), ...(i > 0 ? { n: i } : {}), ...(i === scenes.length - 1 ? { payoff: true } : {}) }; t += sec; return r; });
   return { mute: true, duration: round(t), subtitles: [], scenes: out, drop: out.at(-1)!.from };
 }
 

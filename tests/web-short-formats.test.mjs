@@ -87,7 +87,7 @@ test("a format's script has the references' length (kinetic 8–15 s is short, t
 
 // music-only formats (F2-A, F3-A, F4-B): the read voice only times the script; the video drops it and keeps the references' grid
 const read = (lines) => { const ws = lines.join(" ").split(" "); return { words: ws.map((w, i) => [i * 0.4, i * 0.4 + 0.35, w]), script: lines.join(" ") }; };
-test("rules: title 3 s, a rule every 2.8 s, the last 3.6 s on the drop, no voice and no subtitles", () => {
+test("rules: title 1.8 s, a rule every 2.8 s, the last 3.6 s on the drop, no voice and no subtitles", () => {
   const lines = ["강해지는 세 가지 규칙", "남과 비교하지 마라", "매일 조금씩 쌓아라", "끝까지 너를 믿어라"];
   const r = checkWebShort({ title: { lines: ["강해지는 3가지 규칙"] }, scenes: [
     { type: "rule", at: "강해지는", title: true, text: "강해지는 3가지 규칙", photo: "a.jpg" },
@@ -98,8 +98,8 @@ test("rules: title 3 s, a rule every 2.8 s, the last 3.6 s on the drop, no voice
   assert.deepEqual(r.issues, []);
   assert.equal(r.story.mute, true);
   assert.deepEqual(r.story.subtitles, []);
-  assert.deepEqual(r.story.scenes.map((s) => [s.from, s.to, s.n ?? 0]), [[0, 3, 0], [3, 5.8, 1], [5.8, 8.6, 2], [8.6, 12.2, 3]]);
-  assert.equal(r.story.drop, 8.6);
+  assert.deepEqual(r.story.scenes.map((s) => [s.from, s.to, s.n ?? 0]), [[0, 1.8, 0], [1.8, 4.6, 1], [4.6, 7.4, 2], [7.4, 11, 3]]);
+  assert.equal(r.story.drop, 7.4);
   assert.equal(r.story.scenes.at(-1).payoff, true);
 });
 test("listloop: one static sheet, 4–11.5 s, muted", () => {

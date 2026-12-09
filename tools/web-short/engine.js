@@ -684,22 +684,34 @@
     },
     // ── F4 variant B (music only): one rule per clip on a fixed grid; the title card first, the payoff on the drop ──
     rule(s) {
-      const f = L.grades?.[s.grade ?? story.grade ?? "mono"] ?? "";
+      // CEO 12-09 「자막이 화면 중간에 … 단조로운 느낌」: the block sits mid-screen (big hollow number · bar · the rule · progress bars), the
+      // number (fixed place, so it never jumps between one- and two-line rules) lands on the cut and the line 8 frames later, and each cut moves differently (push in · pull out · drift, whips from top / bottom)
+      const f = L.grades?.[s.grade ?? story.grade ?? "mono"] ?? "", k = s.n ?? 0, dur = s.to - s.from;
       const ph = mk("div", "photo", bg, null, { backgroundImage: photoUrl(s.photo), opacity: 0, filter: f });
-      tl.set(ph, { opacity: 1 }, s.from).fromTo(ph, { scale: 1 }, { scale: L.push ?? 1.04, duration: s.to - s.from, ease: "none" }, s.from).set(ph, { opacity: 0 }, s.to);
-      if (s.cut === "whip") tl.fromTo(ph, { yPercent: -30, filter: `${f} blur(12px)` }, { yPercent: 0, filter: `${f} blur(0px)`, duration: 2 / 30, ease: "none" }, s.from);
+      tl.set(ph, { opacity: 1 }, s.from).set(ph, { opacity: 0 }, s.to);
+      const move = s.cut === "zoom" || !k ? 0 : k % 3;
+      if (move === 1) tl.fromTo(ph, { scale: 1.1 }, { scale: 1.03, duration: dur, ease: "none" }, s.from);
+      else if (move === 2) tl.fromTo(ph, { scale: 1.09, xPercent: -2.5 }, { scale: 1.09, xPercent: 2.5, duration: dur, ease: "none" }, s.from);
+      else tl.fromTo(ph, { scale: 1 }, { scale: 1.08, duration: dur, ease: "none" }, s.from);
+      if (s.cut === "whip") tl.fromTo(ph, { yPercent: k % 2 ? -30 : 30, filter: `${f} blur(12px)` }, { yPercent: 0, filter: `${f} blur(0px)`, duration: 2 / 30, ease: "none" }, s.from);
       if (s.cut === "zoom") tl.fromTo(ph, { scale: 1.08 }, { scale: 1, duration: 0.2, ease: "power2.out" }, s.from);
-      const R = L.rule, payoff = !!s.payoff, head = !!s.title;
+      const R = L.rule, payoff = !!s.payoff, head = !!s.title, cy = R.cy, col = payoff ? L.accent : R.fill;
       // a soft dark band behind the text zone: the red line sank into bright windows and mid-grey skies
-      const scrim = mk("div", "layer", bg, null, { background: `linear-gradient(180deg, rgba(0,0,0,0) ${R.top - 260}px, rgba(0,0,0,.62) ${R.top - 40}px, rgba(0,0,0,.62) ${R.top + 230}px, rgba(0,0,0,0) ${R.top + 470}px)`, opacity: 0 });
+      const scrim = mk("div", "layer", bg, null, { background: `linear-gradient(180deg, rgba(0,0,0,0) ${cy - 620}px, rgba(0,0,0,.5) ${cy - 320}px, rgba(0,0,0,.5) ${cy + 280}px, rgba(0,0,0,0) ${cy + 580}px)`, opacity: 0 });
       tl.set(scrim, { opacity: 1 }, s.from).set(scrim, { opacity: 0 }, s.to);
-      const html = s.n ? `<div style="font-size:${R.numSize}px;opacity:.9">${s.n}.</div>${esc(s.text)}` : esc(s.text);
-      const t = qa(mk("div", "abs", vis, html, { left: "110px", right: "110px", top: `${R.top}px`, textAlign: "center", fontWeight: 900, fontSize: `${head ? R.titleSize : R.size}px`, lineHeight: 1.12, letterSpacing: "0.01em", wordBreak: "keep-all",
-        color: head ? "#fff" : payoff ? L.accent : R.fill, WebkitTextStroke: head ? "0" : `3px ${R.stroke}`, paintOrder: "stroke fill",
-        textShadow: head ? `0 0 18px ${R.titleGlow}, 0 4px 12px rgba(0,0,0,.85)` : `0 0 5px #000, 0 0 18px ${R.glow}, 0 4px 12px rgba(0,0,0,.85)`, opacity: 0 }), s.text);
-      const at = s.from + 1 / 30;
-      tl.set(t, { opacity: 1 }, at).set(t, { opacity: 0 }, s.to);
-      [0.5, 1.5, 0.95, 1.0].forEach((v, j) => tl.set(t, { scale: v }, at + j * 2 / 30));   // RuleCardPop 0 / 2 / 4 / 6 frames
+      const total = story.scenes.filter(x => x.type === "rule" && !x.title).length, glow = head ? R.titleGlow : payoff ? `${L.accent}AA` : R.glow;
+      const box = mk("div", "abs", vis, null, { left: "130px", right: "130px", top: `${head ? cy : cy - R.rise}px`, transform: head ? "translateY(-50%)" : "none", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", opacity: 0 });
+      const num = k ? qa(mk("div", null, box, `${k}`, { fontWeight: 900, fontSize: `${R.numSize}px`, lineHeight: 1, color: "transparent", WebkitTextStroke: `7px ${col}`, filter: `drop-shadow(0 0 12px ${glow}) drop-shadow(0 4px 8px rgba(0,0,0,.85))` }), `${k}`) : null;
+      const bar = mk("div", null, box, null, { width: "96px", height: "8px", borderRadius: "4px", background: head ? R.fill : col, margin: head ? "0 0 34px" : "20px 0 26px", boxShadow: `0 0 14px ${glow}` });
+      const t = qa(mk("div", null, box, esc(s.text), { fontWeight: 900, fontSize: `${head ? R.titleSize : R.size}px`, lineHeight: 1.16, letterSpacing: "0.01em", wordBreak: "keep-all", textWrap: "balance",
+        color: head ? "#fff" : col, WebkitTextStroke: head ? "0" : `3px ${R.stroke}`, paintOrder: "stroke fill",
+        textShadow: head ? `0 0 18px ${R.titleGlow}, 0 4px 12px rgba(0,0,0,.85)` : `0 0 5px #000, 0 0 18px ${glow}, 0 4px 12px rgba(0,0,0,.85)`, opacity: 0 }), s.text);
+      if (k) mk("div", null, box, Array.from({ length: total }, (_, i) => `<span style="width:46px;height:8px;border-radius:4px;background:${i < k ? col : "rgba(255,255,255,.3)"}"></span>`).join(""), { display: "flex", gap: "12px", marginTop: "40px" });
+      const at = s.from + 1 / 30, lineAt = at + (k ? 8 / 30 : 0), pop = (e, t0) => [0.5, 1.3, 0.95, 1.0].forEach((v, j) => tl.set(e, { scale: v }, t0 + j * 2 / 30));   // RuleCardPop 0 / 2 / 4 / 6 frames
+      tl.set(box, { opacity: 1 }, at).set(box, { opacity: 0 }, s.to);
+      if (num) pop(num, at);
+      tl.fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.16, ease: "power2.out" }, at + 0.06);
+      tl.set(t, { opacity: 1 }, lineAt); pop(t, lineAt);
     },
     // ── F5 personality test: question + numbered option grid on frame 0, a timer bar, the commit circles; results reveal 1 → N ──
     question(s) {
