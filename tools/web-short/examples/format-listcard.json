@@ -11,7 +11,7 @@
   ]
  },
  "cta": [],
- "duration": 20.93,
+ "duration": 21.33,
  "scenes": [
   {
    "type": "sheet",
@@ -65,8 +65,8 @@
   {
    "type": "outro",
    "from": 19.33,
-   "to": 20.93,
-   "name": "브랜디액션"
+   "to": 21.33,
+   "name": "몇 개였는지 댓글로 남겨요"
   }
  ],
  "subtitles": [

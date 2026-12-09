@@ -518,13 +518,15 @@
       tl.fromTo(w.children, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "none" }, s.from);
       return foot;
     },
-    // F2 variant B end card: a hard cut to the ground with the brand mark in the middle for 1.6 s (small 0.3 s scale-in)
+    // F2 variant B end card: a hard cut to the ground with one action line in the middle for 2 s (small 0.3 s scale-in; CEO 12-09: a CTA
+    // that fits the video instead of the brand name), a short bar in the pill colour under it
     outro(s) {
       const gr = L.grounds?.[s.ground ?? "light"] ?? { bg: "#000", ink: "#fff" };
       const w = mk("div", "layer", vis, null, { background: gr.bg, opacity: 0, zIndex: 70 });
       tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to + 0.05);
-      const m = qa(mk("div", "abs", w, esc(s.name), { left: "100px", right: "100px", top: "860px", textAlign: "center", color: gr.ink, fontWeight: 900, fontSize: "84px", letterSpacing: "-0.01em" }), s.name);
-      tl.fromTo(m, { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "power2.out" }, s.from);
+      const m = qa(mk("div", "abs", w, esc(s.name), { left: "90px", right: "90px", top: "760px", height: "300px", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: gr.ink, fontWeight: 900, fontSize: "92px", lineHeight: 1.22, letterSpacing: "-0.01em", wordBreak: "keep-all", textWrap: "balance" }), s.name);
+      const bar = mk("div", "abs", w, null, { left: "440px", width: "200px", top: "1100px", height: "12px", borderRadius: "6px", background: L.pill ?? gr.ink });
+      tl.fromTo(m, { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "power2.out" }, s.from).fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power2.out" }, s.from + 0.15);
     },
     // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
     sheet(s) {

@@ -46,7 +46,7 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
     f: { photo, enter: oneOf(["cut", "dissolve", "blur", "black"]), zoom: oneOf(["in", "out"]) } },
   sheet: { name: "목록 한 장", use: "쌓이는 목록 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 · 두 빨간 줄 제목 · 아래 사진 띠) · card(사진 위 크림색 카드 · 노란 제목 상자) · dark(짙은 바탕 · 노란 제목), photo는 paper면 아래 띠, card · dark면 뒤 배경.",
     f: { title: text(12), sub: text(12, true), cue_sub: cue(true), cue_cta: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt, style: oneOf(["paper", "card", "dark"]),
-      cta: text(14, true), outro: text(8, true) } },
+      cta: text(14, true), outro: text(14, true) } },
   source: { name: "출처 카드", use: "레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
   rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장에 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
@@ -260,9 +260,9 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     last.to = round(Number(last.to) + 1);
     story.duration = round(story.duration + 1);
   }
-  if (format === "listcard" && typeof last?.outro === "string" && last.outro) {   // F2_06: a 1.6 s end card with the brand after the voice
-    (story.scenes as Record<string, unknown>[]).push({ type: "outro", from: story.duration, to: round(story.duration + 1.6), name: last.outro });
-    story.duration = round(story.duration + 1.6);
+  if (format === "listcard" && typeof last?.outro === "string" && last.outro) {   // the end card after the voice: one action line, 2 s (CEO 12-09: a fitting CTA, not the brand name)
+    (story.scenes as Record<string, unknown>[]).push({ type: "outro", from: story.duration, to: round(story.duration + 2), name: last.outro });
+    story.duration = round(story.duration + 2);
   }
   if (format === "kinetic" && last) Object.assign(story, { drop: last.from });   // the music's drop lands on the payoff cut (F4: 6/10)
   if (isVoicelessFormat(format)) Object.assign(story, voicelessStory(format, story.scenes as Record<string, unknown>[], input.script));
