@@ -1208,6 +1208,16 @@
         "production"
       ],
       "notes": "Owner-approved and applied to production 2026-11-29 in one transaction with its history row, read back (table present, 0 rows, RLS on, one SELECT policy and no write policy, 3 indexes, anon has no select). Additive: table os_broll_clips (RLS read = os_is_staff, no client writes; the server writes with the service role) and two indexes. Rollback: supabase/rollback/20261129150000_broll_clips.down.sql."
+    },
+    {
+      "file": "20261209130000_agent_write_no_limit.sql",
+      "sha256": "ad4d6ea8cb3f7a7ff705095da8dc318a5a3146d7d9ed626d24eb19c94e0d93f1",
+      "purpose": "AI 쓰기 횟수 한도 없음 (owner decision 2026-12-09): data-only upsert of the service-only os_agent_write_rate_limits rows to the largest integer for every knowledge bucket.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Data-only, no schema change. AI trash stays a restorable status change and every write stays in os_agent_audit_logs. Rollback: supabase/rollback/20261209130000_agent_write_no_limit.down.sql."
     }
   ],
   "legacyMigrations": [
