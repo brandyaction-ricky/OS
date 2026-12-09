@@ -340,7 +340,7 @@
     },
     "parable": {
       "moral": {
-        "size": 96,
+        "size": 90,
         "line2": "#F8E840"
       },
       "safe": {
@@ -359,28 +359,32 @@
           -4
         ]
       },
-      "brand": "구독하고 더 보기",
       "panel": {
-        "skyTop": "#CFE6F0",
-        "sky": "#ACD3E1",
-        "hill": "#9CC79A",
-        "fence": "#E7C48F",
-        "fenceLine": "#8A6A40",
-        "grass": "#68C058",
-        "soil": "#A6713D",
+        "skyTop": "#BFE6F7",
+        "sky": "#E6F5FB",
+        "hill": "#8FD08A",
+        "fence": "#F6E2BC",
+        "fenceLine": "#B58E55",
+        "grass": "#6CC65A",
+        "soil": "#B9814A",
         "soilDot": "#8B5A2E",
-        "stem": "#3E9A3A",
-        "leaf": "#68C058",
-        "wilted": "#9C8A4A",
-        "petal": "#FF7A9A",
-        "can": "#48A8E0",
+        "stem": "#3FA13B",
+        "leaf": "#6CC65A",
+        "wilted": "#A8935A",
+        "petal": "#FF7FA3",
+        "can": "#4DB1EA",
         "skin": "#F6C9A0",
         "hair": "#3A2A20",
         "jeans": "#2B3A55",
-        "shirtA": "#D84030",
-        "shirtB": "#28C0B0"
+        "shirtA": "#E8553F",
+        "shirtB": "#22BDAA",
+        "ink": "#1C1B22",
+        "hillFar": "#B7E2B0",
+        "grassLine": "#3F8F3A",
+        "soilDeep": "#93612F"
       },
-      "lufs": -22
+      "lufs": -22,
+      "ground": "linear-gradient(180deg,#1E2A4A,#111830)"
     },
     "kinetic": {
       "grades": {
