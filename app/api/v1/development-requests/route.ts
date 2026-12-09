@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
@@ -7,6 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { authenticateRequest, type RequestActor } from "@/lib/server/auth";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { developmentRequestDbSignal } from "@/lib/development-request-db-error";
+import { shareNewRequest } from "@/lib/server/development-comment-telegram";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -99,6 +100,8 @@ export async function POST(request: Request) {
       console.error("development_request_created_read_failed", developmentRequestDbSignal(readError));
       throw new ApiError(503, "REQUEST_CREATED_READ_FAILED", "요청이 저장됐지만 확인하지 못했습니다. 목록을 새로고침해 확인해 주세요.");
     }
+    // 새 요청 알림: after the answer, so a slow or failed Telegram never touches the saved request (only a log line).
+    after(() => shareNewRequest(data as OsRecord, actor.name, new URL(request.url).origin).catch((cause) => console.warn("[telegram] new request", cause)));
     return NextResponse.json({ record: data }, { status: 201, headers });
   } catch (error) { return respondError(error); }
 }

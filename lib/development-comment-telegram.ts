@@ -56,3 +56,24 @@ export function releaseLogText(input: { project: string; title: string; plain?: 
   const plain = input.plain?.trim() ? `\n\n${plainText(input.plain)}` : "";
   return `🚀 개발 반영 · ${input.project}\n「${input.title.slice(0, 120)}」${plain}\n\nOS에서 보기: ${input.url}`;
 }
+
+// 새 개발 요청 → 텔레그램 (2026-12-09 대표): a request is announced once, when it is first saved, as the bot — 에듀 requests to 마케팅 업무
+// 소통방, every other project (마이인 · 브랜디액션 OS · TIPS · none) to 액션팀 업무 소통방. Edits, comments and status changes send nothing.
+const CATEGORY: Record<string, string> = { bug: "오류 신고", usability: "사용성 개선", question: "사용 문의", feature: "기능 제안" };
+const PRIORITY: Record<string, string> = { urgent: "긴급", high: "높음", normal: "보통", low: "낮음" };
+const SUMMARY_CHARS = 200;
+
+export function newRequestRoom(project: { title?: string | null; brand?: string | null }): CommentRoom {
+  return requestCommentRooms(project, [""])[0] === "edu" ? "edu" : "myin";
+}
+
+/** 「📝 개발 요청 · 프로젝트 / 「제목」 / 종류 · 우선순위 · 요청자 / 본문 앞 200자 (첨부 N개) / 링크」; 긴급이면 🚨. Plain text, so <, > and & need no escaping. */
+export function newRequestText(input: { project: string; title: string; category: string; priority: string; requester?: string | null; body?: string | null; attachments?: number; url: string }) {
+  const head = `${input.priority === "urgent" ? "🚨" : "📝"} 개발 요청${input.project ? ` · ${input.project}` : ""}`;
+  const facts = [CATEGORY[input.category] ?? "개발 요청", `우선순위 ${PRIORITY[input.priority] ?? "보통"}`, input.requester?.trim()].filter(Boolean).join(" · ");
+  const flat = (input.body ?? "").replace(/\s+/g, " ").trim();
+  const summary = flat.length > SUMMARY_CHARS ? `${flat.slice(0, SUMMARY_CHARS - 1)}…` : flat;
+  const attached = input.attachments ? `(첨부 ${input.attachments}개)` : "";
+  const body = [summary, attached].filter(Boolean).join(" ");
+  return `${head}\n「${input.title.slice(0, 120)}」\n\n${facts}${body ? `\n${body}` : ""}\n\nOS에서 보기: ${input.url}`;
+}
