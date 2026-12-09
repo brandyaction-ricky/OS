@@ -16,7 +16,7 @@
   ]
  },
  "cta": [],
- "duration": 20.19,
+ "duration": 21.89,
  "scenes": [
   {
    "type": "versus",
@@ -46,7 +46,7 @@
   {
    "type": "versus",
    "from": 16.98,
-   "to": 20.19,
+   "to": 21.89,
    "top": {
     "label": "그만둔 사람",
     "quitAt": 17.58

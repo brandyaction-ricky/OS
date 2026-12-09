@@ -614,9 +614,9 @@
         const bb = qa(mk("div", "abs", wrap, esc(s.bubble.text), { right: "715px", top: "262px", maxWidth: "290px", background: "#fff", color: "#111", border: "4px solid #111", borderRadius: "28px 28px 6px 28px", padding: "18px 24px 20px", fontWeight: 800, fontSize: "46px", lineHeight: 1.16, wordBreak: "keep-all", opacity: 0 }), s.bubble.text);
         tl.fromTo(bb, { opacity: 1, scale: 0, transformOrigin: "100% 100%" }, { keyframes: [{ scale: 1.08, duration: 0.14 }, { scale: 1, duration: 0.06 }] }, at).set(bb, { opacity: 0 }, at + hold);
       }
-      if (s.moral?.length) {
+      if (s.moral?.length) {   // in the middle of the caption band once the voice is done (the OS extends the scene); at its top when words still pop under it
         const mb = mk("div", "abs", wrap, s.moral.map((l, i) => `<div class="m${i}" style="color:${i ? L.moral.line2 : "#fff"};${i ? `text-shadow:0 0 18px ${L.moral.line2}99` : ""};opacity:0">${esc(l)}</div>`).join(""),
-          { left: "80px", width: "920px", top: `${b0 + 18}px`, height: "250px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(255,255,255,.07)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
+          { left: "80px", width: "920px", top: `${(story.subtitles ?? []).some(([a, b]) => b + 0.1 > s.to - 2.05 && a < s.to) ? b0 + 18 : (b0 + b1) / 2 - 125}px`, height: "250px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(255,255,255,.07)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
         mb.dataset.box = "교훈 상자";
         tl.set(mb, { opacity: 1 }, s.to - 2.05);
         s.moral.forEach((l, i) => { const e = qa(mb.querySelector(`.m${i}`), l); tl.set(e, { opacity: 1 }, s.to - (i ? 1.35 : 2.0)); popFrames(e, s.to - (i ? 1.35 : 2.0)); });

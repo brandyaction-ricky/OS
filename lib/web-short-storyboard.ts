@@ -264,6 +264,12 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     (story.scenes as Record<string, unknown>[]).push({ type: "outro", from: story.duration, to: round(story.duration + 2), name: last.outro });
     story.duration = round(story.duration + 2);
   }
+  // explainer: the moral box comes up once the voice is done and holds 2 s — popping it over the last spoken words made two texts move at
+  // once (CEO 12-09 「마지막에 자막이 엉킨다」). The renderer shows the box at to − 2.05.
+  if (format === "explainer" && last?.type === "versus" && Array.isArray(last.moral) && last.moral.length) {
+    const to = round(Math.max(Number(last.to), (story.subtitles.at(-1)?.[1] ?? 0) + 2.2));
+    story.duration = round(story.duration + to - Number(last.to)); last.to = to;
+  }
   if (format === "kinetic" && last) Object.assign(story, { drop: last.from });   // the music's drop lands on the payoff cut (F4: 6/10)
   if (isVoicelessFormat(format)) Object.assign(story, voicelessStory(format, story.scenes as Record<string, unknown>[], input.script));
   return { issues, story, notes, fuzzy };
