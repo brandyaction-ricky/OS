@@ -449,7 +449,8 @@
       },
       "music": {
         "file": "music_37_D_dark_problem_push_thru.mp3",
-        "drop": 22.0
+        "drop": 22.0,
+        "dropGain": -2.5
       },
       "lufs": -20,
       "sfx": {
@@ -459,7 +460,7 @@
         ],
         "payoff": [
           "sfx_impact_soft_1.mp3",
-          -4
+          -7
         ]
       }
     },

@@ -85,6 +85,7 @@ def audio_in(voice, out_dir):
         drop, at = music.get("drop"), story.get("drop")
         start = max(0.0, float(drop) - float(at)) if drop is not None and at is not None else float(music.get("start", 0))
         pre = f"lowpass=f=800:enable='lt(t,{float(at):.3f})',volume=0.6:enable='lt(t,{float(at):.3f})'," if drop is not None and at is not None else ""
+        if pre and music.get("dropGain"): pre += f"volume={float(music['dropGain'])}dB:enable='gte(t,{float(at):.3f})',"   # how hard the drop lands (CEO 12-09 on 7번: 「갑자기 커지는 부분 살짝만」)
         duck = "".join(f"volume={10 ** (float(music.get('duck', -24)) / 20):.4f}:enable='between(t,{s0:.3f},{s0 + d:.3f})'," for s0, d in sil)
         ins += ["-ss", f"{start:.3f}", "-i", str(track)]
         g.append(f"[{0 if mute else 1}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,atrim=0:{DUR:.3f},asetpts=PTS-STARTPTS,"
