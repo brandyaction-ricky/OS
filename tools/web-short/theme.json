@@ -204,77 +204,90 @@
       },
       "styles": {
         "paper": {
-          "bg": "#F0EDE6",
-          "ink": "#1A1714",
-          "accent": "#7E0C06",
-          "accentWeight": 600,
-          "weight": 500,
-          "size": 64,
-          "min": 40,
-          "left": 57,
-          "right": 40,
-          "photo": "strip",
-          "title": {
-            "top": 214,
-            "left": 90,
-            "size": 100,
-            "weight": 500,
-            "lh": 1.2,
-            "ink": "#111111",
-            "rule": "#EA0C00"
-          },
-          "ctaBg": "#111111",
-          "ctaInk": "#FFFFFF",
-          "bottom": 1430
-        },
-        "card": {
-          "bg": "#1B3550",
-          "card": "#FCFADD",
-          "ink": "#111111",
-          "accent": "#111111",
-          "accentWeight": 800,
-          "weight": 400,
-          "size": 54,
-          "min": 36,
-          "left": 95,
-          "right": 90,
-          "title": {
-            "top": 232,
-            "left": 72,
-            "size": 82,
-            "weight": 900,
-            "lh": 1.05,
-            "ink": "#111111",
-            "box": "#FCDE1E"
-          },
-          "ctaBg": "#111111",
-          "ctaInk": "#FCDE1E",
-          "bottom": 1629
-        },
-        "dark": {
-          "bg": "#001036",
-          "ink": "#FFFFFF",
-          "accent": "#F62A1E",
+          "bg": "#F5F2EC",
+          "ink": "#1B1814",
+          "accent": "#B3261E",
           "accentWeight": 700,
           "weight": 500,
           "size": 60,
-          "min": 38,
-          "left": 60,
-          "right": 50,
-          "photoFilter": "brightness(0.3)",
+          "min": 40,
+          "left": 96,
+          "right": 96,
+          "bottom": 1440,
+          "num": "#B3261E",
+          "line": "rgba(27,24,20,.12)",
+          "photo": "strip",
           "title": {
-            "top": 230,
-            "left": 60,
-            "size": 92,
+            "top": 236,
+            "left": 96,
+            "size": 100,
             "weight": 900,
-            "lh": 1.15,
-            "ink": "#F0C000"
+            "lh": 1.16,
+            "ink": "#14110E",
+            "align": "left",
+            "bar": "#B3261E"
           },
-          "ctaBg": "#00F618",
-          "ctaInk": "#000000",
-          "bottom": 1580
+          "ctaBg": "#1B1814",
+          "ctaInk": "#FFFFFF"
+        },
+        "card": {
+          "bg": "#20242B",
+          "card": "#FFFFFF",
+          "ink": "#1A1C20",
+          "accent": "#111111",
+          "accentWeight": 700,
+          "accentMark": "#FFE266",
+          "weight": 500,
+          "size": 54,
+          "min": 38,
+          "left": 124,
+          "right": 124,
+          "bottom": 1560,
+          "num": "#9AA0AA",
+          "line": "rgba(17,17,17,.09)",
+          "photoFilter": "blur(14px) brightness(0.6) saturate(0.9)",
+          "title": {
+            "top": 300,
+            "left": 124,
+            "size": 88,
+            "weight": 900,
+            "lh": 1.18,
+            "ink": "#111111",
+            "align": "left",
+            "mark": "#FFE266"
+          },
+          "ctaBg": "#111111",
+          "ctaInk": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#0E1014",
+          "ink": "#ECEEF2",
+          "accent": "#FFD666",
+          "accentWeight": 700,
+          "weight": 500,
+          "size": 60,
+          "min": 40,
+          "left": 96,
+          "right": 96,
+          "bottom": 1560,
+          "num": "#FFD666",
+          "line": "rgba(255,255,255,.13)",
+          "photoFilter": "blur(10px) brightness(0.22) saturate(0.7)",
+          "title": {
+            "top": 250,
+            "left": 96,
+            "size": 100,
+            "weight": 900,
+            "lh": 1.16,
+            "ink": "#FFFFFF",
+            "align": "left",
+            "bar": "#FFD666"
+          },
+          "ctaBg": "#FFD666",
+          "ctaInk": "#14110E"
         }
-      }
+      },
+      "lufs": -22
     },
     "explainer": {
       "ground": "radial-gradient(circle at 50% 38%, #22405E 0%, #0B1622 78%)",
@@ -364,7 +377,8 @@
         "jeans": "#2B3A55",
         "shirtA": "#D84030",
         "shirtB": "#28C0B0"
-      }
+      },
+      "lufs": -22
     },
     "kinetic": {
       "grades": {

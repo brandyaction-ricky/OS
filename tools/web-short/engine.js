@@ -80,41 +80,37 @@
   // for the Shorts caption. style paper = F2_09 (paper, a 2-line title between two red rules, accent tail in dark red, a photo strip
   // blended in at the bottom) · card = F2_08 (photo behind a cream card, yellow title box, bold lead) · dark = F2_03/04 (deep ground).
   function loopSheet(s) {
-    const st = L.styles[s.style ?? "paper"] ?? L.styles.paper;
-    const g = mk("div", "layer", bg, null, { background: st.bg, opacity: 0 });
+    const st = L.styles[s.style ?? "paper"] ?? L.styles.paper, T2 = st.title;
+    const g = mk("div", "layer", bg, null, { background: st.bg, opacity: 0, overflow: "hidden" });
     tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
-    if (s.photo && st.photo === "strip") {   // 09: footage strip y 1500–1920, 120 px gradient into the ground
-      mk("div", "abs", g, null, { left: 0, top: "1440px", width: "1080px", height: "480px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center" });
-      mk("div", "abs", g, null, { left: 0, top: "1440px", width: "1080px", height: "180px", background: `linear-gradient(180deg, ${st.bg}, ${st.bg}00)` });
-    } else if (s.photo) {   // 08: the photo fills the frame behind the card (03: dimmed 70 %)
-      mk("div", "abs", g, null, { left: 0, top: 0, width: "1080px", height: "1920px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center", filter: st.photoFilter ?? "none" });
-    }
+    // the photo: a rounded picture rising from the bottom edge under the list (paper, refs: footage strip from y 1440) or the whole ground, blurred and dimmed, behind the card / the dark sheet
+    if (s.photo && st.photo === "strip") mk("div", "abs", g, null, { left: "60px", top: "1480px", width: "960px", height: "500px", borderRadius: "40px 40px 0 0", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center 30%" });
+    else if (s.photo) mk("div", "abs", g, null, { left: "-40px", top: "-40px", width: "1160px", height: "2000px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center", filter: st.photoFilter ?? "none" });
     const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
-    const box = st.card ? mk("div", "abs", wrap, null, { left: "46px", top: "192px", width: "988px", height: "1481px", background: st.card, borderRadius: "4px", boxShadow: "0 10px 40px rgba(0,0,0,.25)" }) : null;
+    if (st.card) mk("div", "abs", wrap, null, { left: "56px", top: "200px", width: "968px", height: "1430px", background: st.card, borderRadius: "48px", boxShadow: "0 24px 80px rgba(0,0,0,.35)" });
     const head = s.title ?? (story.title?.lines ?? []).map(l => l.map(p => p.text).join(" ")).join(" ");
-    const T2 = st.title;
-    const title = qa(mk("div", "abs", wrap, esc(head), { left: `${T2.left}px`, right: `${T2.left}px`, top: `${T2.top}px`, textAlign: "center", color: T2.ink, background: T2.box ?? "none", borderRadius: T2.box ? "20px" : 0,
-      padding: T2.box ? "18px 26px 22px" : 0, fontWeight: T2.weight, fontSize: `${T2.size}px`, lineHeight: T2.lh, letterSpacing: "-0.01em", wordBreak: "keep-all", textWrap: "balance" }), head);
-    const rules = T2.rule ? [0, 1].map(() => mk("div", "abs", wrap, null, { left: "115px", width: "850px", height: "11px", background: T2.rule })) : [];
-    const list = mk("div", "abs", wrap, null, { left: `${st.left}px`, right: `${st.right}px`, color: st.ink, lineHeight: 1.28 });
+    const mark = c => `background:linear-gradient(transparent 58%,${c} 58%,${c} 94%,transparent 94%);-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .08em;margin:0 -.08em`;
+    const bar = T2.bar ? mk("div", "abs", wrap, null, { left: `${T2.left}px`, top: `${T2.top - 46}px`, width: "88px", height: "12px", borderRadius: "6px", background: T2.bar }) : null;
+    const title = qa(mk("div", "abs", wrap, T2.mark ? `<span style="${mark(T2.mark)}">${esc(head)}</span>` : esc(head), { left: `${T2.left}px`, right: `${T2.left}px`, top: `${T2.top}px`, textAlign: T2.align ?? "center", color: T2.ink,
+      fontWeight: T2.weight, fontSize: `${T2.size}px`, lineHeight: T2.lh, letterSpacing: "-0.03em", wordBreak: "keep-all", textWrap: "balance" }), head);
+    const bottom0 = st.bottom - (s.cta ? 120 : 0);
+    const list = mk("div", "abs", wrap, null, { left: `${st.left}px`, right: `${st.right}px`, color: st.ink, lineHeight: 1.3, letterSpacing: "-0.015em" });
     const rows = s.items.map((it, i) => {
       const a = it.accent && it.text.includes(it.accent) ? it.accent : "";
-      const body = a ? esc(it.text).replace(esc(a), `<span style="color:${st.accent};font-weight:${st.accentWeight}">${esc(a)}</span>`) : esc(it.text);
-      return qa(mk("div", "", list, `<span style="position:absolute;left:0;font-weight:700">${i + 1}.</span>${body}`, { position: "relative", paddingLeft: "1.35em", fontWeight: st.weight, wordBreak: "keep-all" }), it.text);
+      const body = a ? esc(it.text).replace(esc(a), `<span style="color:${st.accent};font-weight:${st.accentWeight};${st.accentMark ? mark(st.accentMark) : ""}">${esc(a)}</span>`) : esc(it.text);
+      return qa(mk("div", "", list, `<span style="position:absolute;left:0;font-weight:700;color:${st.num ?? st.ink};font-variant-numeric:tabular-nums">${i + 1}</span>${body}`,
+        { position: "relative", paddingLeft: "1.3em", fontWeight: st.weight, wordBreak: "keep-all", borderBottom: st.line && i < s.items.length - 1 ? `2px solid ${st.line}` : "none" }), it.text);
     });
-    const cta = s.cta ? qa(mk("div", "abs", wrap, esc(s.cta), { left: "50%", transform: "translateX(-50%)", background: st.ctaBg, color: st.ctaInk, fontWeight: 800, fontSize: "40px", padding: "10px 30px", borderRadius: "8px", whiteSpace: "nowrap" }), s.cta) : null;
-    afterFonts.push(() => {   // title first (its real height), then the biggest item size whose list fits what is left; spare room → even gaps
-      const tb = T2.top + title.offsetHeight;
-      if (rules.length) { rules[0].style.top = `${T2.top - 34}px`; rules[1].style.top = `${tb + 22}px`; }
-      const top = tb + (rules.length ? 70 : 46), bottom = st.bottom - (cta ? 110 : 0);
+    const cta = s.cta ? qa(mk("div", "abs", wrap, esc(s.cta), { left: `${st.left}px`, background: st.ctaBg, color: st.ctaInk, fontWeight: 700, fontSize: "40px", letterSpacing: "-0.01em", padding: "16px 38px 18px", borderRadius: "999px", whiteSpace: "nowrap" }), s.cta) : null;
+    afterFonts.push(() => {   // title first (its real height), then the biggest item size whose list fits what is left; the gap is split above / below each hairline
+      const top = T2.top + title.offsetHeight + 64;
       list.style.top = `${top}px`;
       let fs = st.size;
-      const fit = gap => { list.style.fontSize = `${fs}px`; rows.forEach(r => { r.style.marginBottom = `${gap}px`; }); return list.offsetHeight; };
-      while (fs > st.min && fit(fs * 0.45) > bottom - top) fs -= 2;
-      const spare = bottom - top - fit(0), gap = Math.min(fs * 1.0, Math.max(fs * 0.3, spare / Math.max(1, rows.length - 1)));
-      fit(gap); rows.at(-1).style.marginBottom = "0";
-      const used = list.offsetHeight; list.style.top = `${top + Math.max(0, (bottom - top - used) / 2)}px`;
-      if (cta) cta.style.top = `${top + Math.max(0, (bottom - top - used) / 2) + used + 44}px`;
+      const fit = gap => { list.style.fontSize = `${fs}px`; rows.forEach((r, i) => { const h = i < rows.length - 1 ? gap / 2 : 0; r.style.paddingBottom = `${h}px`; r.style.marginBottom = `${h}px`; }); return list.offsetHeight; };
+      while (fs > st.min && fit(fs * 0.4) > bottom0 - top) fs -= 2;
+      const spare = bottom0 - top - fit(0);
+      fit(Math.min(fs * 0.9, Math.max(fs * 0.4, spare / Math.max(1, rows.length - 1))));
+      if (cta) cta.style.top = `${top + list.offsetHeight + 52}px`;
     });
   }
   // F3 variant A (silent parable, refs 02 · 03 · 04): a black header with the brand pill, two bright stacked panels (sky · fence · grass ·
