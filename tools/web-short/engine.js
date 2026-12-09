@@ -724,6 +724,18 @@
   if (mode === "word") Object.assign(subs.style, { left: "60px", width: "960px", bottom: `${1920 - L.word.cy - L.word.size * 0.6}px` });
   (mode === "none" ? [] : story.subtitles ?? []).forEach(([a, b, text, accent], i, all) => {
     const next = all[i + 1], on = Math.max(0, a - T.subtitle.lead), off = next && next[0] - b < (mode === "box" ? 0.12 : 0.4) ? next[0] - (mode === "box" ? 0.05 : T.subtitle.lead) : b + 0.1;
+    if (mode === "stroke") {   // CEO 12-09: one line at a time — a long line splits at spaces into balanced pieces of ≤ caption.chars, timed by letters
+      const words = text.split(" ").filter(Boolean), max = L.caption.chars, n = Math.ceil(text.length / max), cap = Math.min(max, Math.ceil(text.length / n) + 2), parts = [];
+      for (const w of words) { const l = parts[parts.length - 1]; if (l && `${l} ${w}`.length <= cap) parts[parts.length - 1] = `${l} ${w}`; else parts.push(w); }
+      const total = parts.reduce((m, c) => m + c.length, 0); let t = on;
+      parts.forEach((c, j) => {
+        const e = qa(mk("div", "sub", subs, accentHtml(c, accent, L.accent), { fontSize: `${L.caption.size}px`, fontWeight: L.caption.weight, lineHeight: `${L.caption.pitch}px`, whiteSpace: "nowrap", WebkitTextStroke: `${L.caption.stroke}px #000`, paintOrder: "stroke fill", filter: "drop-shadow(0 3px 4px rgba(0,0,0,.6))" }), c, "sub");
+        subEls.push(e);
+        const end = j === parts.length - 1 ? off : t + (b - on) * c.length / total;
+        tl.set(e, { opacity: 1 }, t).set(e, { opacity: 0 }, end); t = end;
+      });
+      return;
+    }
     if (mode === "word") {   // one word (or a short pair) at a time, timed by its letters
       const words = text.split(" ").filter(Boolean), chunks = [];
       for (const w of words) { const l = chunks[chunks.length - 1]; if (l && (l + w).length <= 4) chunks[chunks.length - 1] = `${l} ${w}`; else chunks.push(w); }
@@ -738,7 +750,6 @@
     }
     const style = {
       box: { fontSize: `${T.type.subtitle}px`, fontWeight: T.subtitle.weight, background: T.subtitle.bg, borderRadius: `${T.subtitle.radius}px`, padding: T.subtitle.pad },
-      stroke: { fontSize: `${L.caption?.size}px`, fontWeight: L.caption?.weight, lineHeight: `${L.caption?.pitch}px`, whiteSpace: "normal", wordBreak: "keep-all", maxWidth: `${L.caption?.width}px`, WebkitTextStroke: `${L.caption?.stroke}px #000`, paintOrder: "stroke fill", filter: "drop-shadow(0 3px 4px rgba(0,0,0,.6))" },
       header: { bottom: "auto", width: "100%", textWrap: "balance", fontSize: `${L.header?.size}px`, fontWeight: 900, lineHeight: 1.25, whiteSpace: "normal", wordBreak: "keep-all", WebkitTextStroke: "10px rgba(16,16,26,.92)", paintOrder: "stroke fill", textShadow: "0 4px 0 rgba(0,0,0,.55)" },
       build: { bottom: "auto", width: "100%", textAlign: "left", fontSize: `${L.phrase?.size}px`, fontWeight: 900, lineHeight: `${L.phrase?.pitch}px`, whiteSpace: "normal", wordBreak: "keep-all", textShadow: "0 2px 8px rgba(0,0,0,.6)" },
     }[mode];
@@ -781,7 +792,7 @@
       }
       const box = i.el.closest?.("[data-box]");
       if (box && i.kind === "text") { const b = box.getBoundingClientRect(); if (i.r.left < b.left - 2 || i.r.right > b.right + 2 || i.r.top < b.top - 2 || i.r.bottom > b.bottom + 2) out.push([t, i.label, `${box.dataset.box} 밖으로 나감`]); }
-      if (i.kind === "sub") { if (mode === "box" && i.r.height > (T.type.subtitle * 1.32 + 40) * k) out.push([t, i.label, "자막이 두 줄"]); if (i.label.replace(/\s/g, "").length > (mode === "stroke" ? 26 : 14)) out.push([t, i.label, mode === "stroke" ? "자막 26자 넘음" : "자막 14자 넘음"]); }   // F1: up to 2 lines of ≤14 }
+      if (i.kind === "sub") { if (mode === "box" && i.r.height > (T.type.subtitle * 1.32 + 40) * k) out.push([t, i.label, "자막이 두 줄"]); if (i.label.replace(/\s/g, "").length > 14) out.push([t, i.label, "자막 14자 넘음"]); }
     }
     const subsOn = items.filter(i => i.kind === "sub"), texts = items.filter(i => i.kind === "text");
     for (const s of subsOn) for (const x of texts) { const a = s.box, b = x.box; const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t); if (w > 4 && h > 4) out.push([t, `${x.label} ↔ 자막`, `겹침 ${Math.round(w)}×${Math.round(h)}`]); }

@@ -121,7 +121,8 @@
         "stroke": 12,
         "bottom": 1410,
         "width": 860,
-        "pitch": 84
+        "pitch": 84,
+        "chars": 12
       },
       "kenBurns": 1.06,
       "dissolve": 0.3,
