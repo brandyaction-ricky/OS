@@ -256,7 +256,7 @@
     stage.insertBefore(mk("div", "layer", stage, null, { background: "radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 45%, rgba(0,0,0,.6) 100%)", zIndex: 1 }), box);
     box.style.zIndex = 2;
     const hook = qa(mk("div", "abs", box, (story.title?.lines ?? []).map(l => `<div>${titlePieces(l, L.accent)}</div>`).join(""),
-      { left: "90px", right: "130px", top: `${L.hook.top}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: `${L.hook.size}px`, lineHeight: 1.16, letterSpacing: "-0.01em", textShadow: "0 0 18px rgba(212,170,83,.75), 0 3px 10px rgba(0,0,0,.7)", wordBreak: "keep-all" }), "제목");
+      { left: "110px", right: "110px", top: `${L.hook.top}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: `${L.hook.size}px`, lineHeight: 1.16, letterSpacing: "-0.01em", textShadow: "0 0 18px rgba(212,170,83,.75), 0 3px 10px rgba(0,0,0,.7)", wordBreak: "keep-all" }), "제목");
     if (look === "rules") hook.style.display = "none";   // the rules kind opens on its own title card
     tl.set(hook, { opacity: 0 }, story.scenes[0]?.to ?? 2.5);
     const black = mk("div", "layer", box, null, { background: "#000", opacity: 0, zIndex: 90 });
@@ -817,7 +817,8 @@
     const style = {
       box: { fontSize: `${T.type.subtitle}px`, fontWeight: T.subtitle.weight, background: T.subtitle.bg, borderRadius: `${T.subtitle.radius}px`, padding: T.subtitle.pad },
       header: { bottom: "auto", width: "100%", textWrap: "balance", fontSize: `${L.header?.size}px`, fontWeight: 900, lineHeight: 1.25, whiteSpace: "normal", wordBreak: "keep-all", WebkitTextStroke: "10px rgba(16,16,26,.92)", paintOrder: "stroke fill", textShadow: "0 4px 0 rgba(0,0,0,.55)" },
-      build: { bottom: "auto", width: "100%", textAlign: "left", fontSize: `${L.phrase?.size}px`, fontWeight: 900, lineHeight: `${L.phrase?.pitch}px`, whiteSpace: "normal", wordBreak: "keep-all", textShadow: "0 2px 8px rgba(0,0,0,.6)" },
+      // centred like the hook above it (left-anchored short lines sat lopsided); the unlit words already hold their place, so nothing shifts as the line builds
+      build: { bottom: "auto", width: "100%", textAlign: "center", fontSize: `${L.phrase?.size}px`, fontWeight: 900, lineHeight: `${L.phrase?.pitch}px`, whiteSpace: "normal", wordBreak: "keep-all", textShadow: "0 2px 8px rgba(0,0,0,.6)" },
     }[mode];
     const e = qa(mk("div", "sub", subs, null, style), text, "sub");
     subEls.push(e);
@@ -827,7 +828,7 @@
       const hot = new Set((accent ?? "").split(" ").filter(Boolean));   // an accent of two words colours both
       e.innerHTML = ws.map(w => `<span style="opacity:0${[...hot].some(h => w.includes(h)) ? `;color:${color}` : ""}">${esc(w)}</span>`).join(" ");
       [...e.children].forEach((sp, j) => { tl.set(sp, { opacity: 1 }, t); t += (b - on) * ws[j].length / total; });
-      tl.set(e, { opacity: 1 }, on).set(e, { opacity: 0 }, off);
+      tl.set(e, { opacity: 1 }, on).set(e, { opacity: 0 }, i === all.length - 1 ? Math.max(off, story.duration) : off);   // the conclusion stays through the music tail — an empty picture for 2 s read as a fault
     } else if (mode === "box") {
       e.textContent = text;
       tl.fromTo(e, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.12, ease: "power2.out" }, on).set(e, { opacity: 0 }, off);
