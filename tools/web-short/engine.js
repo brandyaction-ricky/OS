@@ -43,6 +43,7 @@
   const design = { left: `${ox}px`, top: `${oy}px`, width: `${T.frame.w}px`, height: `${T.frame.h}px`, transform: `scale(${k})`, transformOrigin: "0 0" };
   // a ground drawn in the design's own coordinates (a list sheet, the two panels): scaled with the design in a feed frame; `bleed` is the
   // frame's rectangle in those coordinates, and sheetOf() a ground that fills it with a design-sized layer inside for what is drawn on it
+  if (whole) bg.style.isolation = "isolate";   // bgd sits over the photos, but stays under everything drawn in the design box
   const bgd = whole ? mk("div", "abs", bg, null, { ...design, zIndex: 1 }) : bg, BX = -ox / k, BY = -oy / k, BW = F.w / k, BH = F.h / k;
   const bleed = { left: `${BX}px`, top: `${BY}px`, width: `${BW}px`, height: `${BH}px` };
   const sheetOf = (parent, css) => { const o = mk("div", "abs", parent, null, { ...bleed, opacity: 0, overflow: "hidden", ...css }); return [o, mk("div", "abs", o, null, { left: `${-BX}px`, top: `${-BY}px`, width: `${T.frame.w}px`, height: `${T.frame.h}px` })]; };
