@@ -133,10 +133,8 @@
     const lines = (story.title?.lines ?? []).map(l => l.map(p => p.text).join("")).filter(Boolean), head = lines.join(" ");
     const title = head ? qa(mk("div", "abs", wrap, lines.map(esc).join("<br>"), { left: "60px", right: "60px", top: "130px", height: "220px", display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", color: "#fff",
       fontWeight: 900, fontSize: `${lines.length > 1 ? 74 : 84}px`, lineHeight: 1.18, letterSpacing: "-0.02em", wordBreak: "keep-all" }), head) : null;
-    // 직원 QA 12-09 「우리 캐릭터로 적용하여 툰 스타일로」: the person is the 마이인 기본 캐릭터 drawn the way the guide's 웹툰 응용 page
-    // draws it (flat blue, thick ink line, big white eyes), a scarf in the panel's colour; 「망한 쪽은 차이 나는 순간부터 밝기를 서서히 줄여」:
-    // the top panel darkens slowly from the moment it stops until the moral
-    const MB = P0.mascot ?? "#57A0FF";
+    // 직원 QA 12-09 「망한 쪽은 차이 나는 순간부터 밝기를 서서히 줄여」: the top panel darkens slowly from the moment it stops until the moral
+    // (the toon 마이인 character tried the same day read as odd — CEO 12-09 「캐릭터만 원래대로」: the outlined cartoon people stay)
     const panel = (d, y0, quits, shirt) => {
       const gy = y0 + 492, T = s.to - s.from, id = `p${y0}`;
       const fence = Array.from({ length: 26 }, (_, k) => `<path d="M${k * 42 + 8} ${gy - 6} v-78 q13 -22 26 0 v78 z" fill="${P0.fence}" stroke="${P0.fenceLine}" stroke-width="3" stroke-linejoin="round"/>`).join("");
@@ -165,21 +163,22 @@
         <g class="stars">${[[-96, -40], [86, -74], [118, 22], [-78, 56], [150, -30]].map(([x, y]) => `<g transform="translate(${680 + x} ${gy - 368 + y})"><g class="star" transform="scale(0)">${star}</g></g>`).join("")}</g>
         <g class="drops"></g>
         <g class="fig" transform="translate(360 ${gy + 6}) scale(.95)">
-          <path class="legsO" fill="none" stroke="${ink}" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/><path class="legs" fill="none" stroke="${MB}" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/>
-          <g class="shoeL"><ellipse cx="4" cy="-14" rx="32" ry="19" fill="${MB}" stroke="${ink}" stroke-width="5"/></g><g class="shoeR"><ellipse cx="4" cy="-14" rx="32" ry="19" fill="${MB}" stroke="${ink}" stroke-width="5"/></g>
-          <path class="armLO" fill="none" stroke="${ink}" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/><path class="armL" fill="none" stroke="${MB}" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
-          <g class="handL"><circle r="19" fill="${MB}" stroke="${ink}" stroke-width="5"/></g>
-          <path class="bodyO" fill="none" stroke="${ink}" stroke-width="110" stroke-linecap="round"/><path class="body" fill="none" stroke="${MB}" stroke-width="100" stroke-linecap="round"/>
+          <path class="legsO" fill="none" stroke="${ink}" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><path class="legs" fill="none" stroke="${P0.jeans}" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="shoeL"><path d="M-27 -30 h32 q34 2 38 30 h-70 z" fill="#fff" stroke="${ink}" stroke-width="5" stroke-linejoin="round"/></g><g class="shoeR"><path d="M-27 -30 h32 q34 2 38 30 h-70 z" fill="#fff" stroke="${ink}" stroke-width="5" stroke-linejoin="round"/></g>
+          <path class="armLO" fill="none" stroke="${ink}" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><path class="armL" fill="none" stroke="${shirt}" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="handL"><circle r="16" fill="${P0.skin}" stroke="${ink}" stroke-width="5"/></g>
+          <path class="bodyO" fill="none" stroke="${ink}" stroke-width="104" stroke-linecap="round"/><path class="body" fill="none" stroke="${shirt}" stroke-width="94" stroke-linecap="round"/>
           <g class="can"><path d="M-30 -14 q-24 0 -24 17 q0 17 24 17" fill="none" stroke="${ink}" stroke-width="6" stroke-linecap="round"/><path d="M22 -10 l42 -24" stroke="${ink}" stroke-width="14" stroke-linecap="round"/><path d="M22 -10 l42 -24" stroke="${P0.can}" stroke-width="6" stroke-linecap="round"/><rect x="-30" y="-24" width="54" height="48" rx="9" fill="${P0.can}" stroke="${ink}" stroke-width="5"/><rect x="-22" y="-17" width="10" height="26" rx="5" fill="#fff" opacity=".45"/></g>
-          <path class="armRO" fill="none" stroke="${ink}" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/><path class="armR" fill="none" stroke="${MB}" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
-          <g class="handR"><circle r="19" fill="${MB}" stroke="${ink}" stroke-width="5"/></g>
-          <g class="head"><path d="M-46 52 Q 0 84 46 52 L 40 76 Q 0 100 -40 76 Z" fill="${shirt}" stroke="${ink}" stroke-width="5" stroke-linejoin="round"/>
-            <ellipse rx="82" ry="72" fill="${MB}" stroke="${ink}" stroke-width="5"/>
-            <ellipse cx="-34" cy="-40" rx="24" ry="10" fill="#fff" opacity=".22" transform="rotate(-24 -34 -40)"/>
-            <g class="eyes" opacity="1"><circle cx="-24" cy="2" r="23" fill="#fff" stroke="${ink}" stroke-width="4.5"/><circle cx="28" cy="2" r="23" fill="#fff" stroke="${ink}" stroke-width="4.5"/><circle cx="-17" cy="5" r="12.5" fill="${ink}"/><circle cx="35" cy="5" r="12.5" fill="${ink}"/><circle cx="-12" cy="-1" r="4" fill="#fff"/><circle cx="40" cy="-1" r="4" fill="#fff"/></g>
-            <g class="eyesHappy" opacity="0"><path d="M-44 8 Q -24 -18 -4 8 M8 8 Q 28 -18 48 8" fill="none" stroke="${ink}" stroke-width="6" stroke-linecap="round"/></g>
-            <g class="brows" opacity="0"><path d="M-46 -30 L-12 -40 M50 -30 L16 -40" fill="none" stroke="${ink}" stroke-width="6" stroke-linecap="round"/><path d="M-50 26 q-9 16 0 22 q9 -6 0 -22z" fill="#BFE9FF" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/></g>
-            <path class="mouth" d="M-8 40 Q 2 49 14 40" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
+          <path class="armRO" fill="none" stroke="${ink}" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><path class="armR" fill="none" stroke="${shirt}" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="handR"><circle r="16" fill="${P0.skin}" stroke="${ink}" stroke-width="5"/></g>
+          <g class="head"><circle cx="-58" cy="8" r="12" fill="${P0.skin}" stroke="${ink}" stroke-width="5"/><circle cx="58" cy="8" r="12" fill="${P0.skin}" stroke="${ink}" stroke-width="5"/>
+            <circle r="60" fill="${P0.skin}" stroke="${ink}" stroke-width="5"/>
+            <path d="M-60 0 Q -68 -72 0 -74 Q 68 -72 60 2 Q 54 -30 26 -38 Q 4 -20 -30 -38 Q -52 -32 -60 0 Z" fill="${P0.hair}" stroke="${ink}" stroke-width="5" stroke-linejoin="round"/>
+            <circle cx="-34" cy="28" r="11" fill="#FF8A80" opacity=".5"/><circle cx="38" cy="28" r="11" fill="#FF8A80" opacity=".5"/>
+            <g class="eyes" opacity="1"><ellipse cx="-19" cy="9" rx="6.5" ry="8.5" fill="${ink}"/><ellipse cx="23" cy="9" rx="6.5" ry="8.5" fill="${ink}"/><circle cx="-17" cy="6" r="2.4" fill="#fff"/><circle cx="25" cy="6" r="2.4" fill="#fff"/></g>
+            <g class="eyesHappy" opacity="0"><path d="M-29 12 Q -19 -2 -9 12 M13 12 Q 23 -2 33 12" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/></g>
+            <g class="brows" opacity="0"><path d="M-33 -10 L-11 -17 M37 -10 L15 -17" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/><path d="M-40 22 q-8 14 0 19 q8 -5 0 -19z" fill="#5CC8F5" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/></g>
+            <path class="mouth" d="M-14 30 Q 2 44 20 30" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
         <rect class="dim" x="0" y="${y0}" width="1080" height="${H}" fill="#0A0E1A" opacity="0"/>
         </g></svg>`);
       // POSE is shared with the explainer's stick figures; this wider body needs the cheering elbows out past the shoulders
@@ -191,7 +190,7 @@
         set(".legs", `M${J("h", -18)} L${J("kl")} L${J("fl", 0, -24)} M${J("h", 18)} L${J("kr")} L${J("fr", 0, -24)}`); set(".body", `M${J("n", 0, 26)} L${J("h", 0, -8)}`);
         set(".armL", `M${J("n", -30, 34)} L${J("el")} L${J("hl")}`); set(".armR", `M${J("n", 30, 34)} L${J("er")} L${J("hr")}`);
         const dx = Pz.nx - Pz.hx, dy = (Pz.ny - Pz.hy) * 0.8, l = Math.hypot(dx, dy) || 1;
-        q(".head").setAttribute("transform", `translate(${Pz.nx + dx / l * 60} ${Pz.ny * 0.8 + dy / l * 60})`);
+        q(".head").setAttribute("transform", `translate(${Pz.nx + dx / l * 56} ${Pz.ny * 0.8 + dy / l * 56})`);
         q(".can").setAttribute("transform", `translate(${Pz.hrx + 18} ${Pz.hry * 0.8})`);
         for (const [c, k2] of [[".shoeL", "fl"], [".shoeR", "fr"], [".handL", "hl"], [".handR", "hr"]]) q(c).setAttribute("transform", `translate(${J(k2)})`);
       }; draw();
@@ -217,13 +216,13 @@
       if (quits) {
         pose("slump", stop, 0.35); tl.set(q(".can"), { opacity: 0 }, stop);
         tl.to(grow, { wilt: 1, duration: 1.6, ease: "power1.inOut", onUpdate: plant }, stop + 0.8);
-        tl.set(q(".mouth"), { attr: { d: "M-10 48 Q 3 37 16 48" } }, stop).set(q(".brows"), { attr: { opacity: 1 } }, stop);
+        tl.set(q(".mouth"), { attr: { d: "M-12 40 Q 3 28 18 40" } }, stop).set(q(".brows"), { attr: { opacity: 1 } }, stop);
         tl.to(q(".dim"), { opacity: 0.5, duration: Math.max(1, s.to - 2.3 - stop), ease: "none" }, stop);
       } else {
         pose("cheer", stop + 0.1, 0.3); tl.set(q(".can"), { opacity: 0 }, stop + 0.1);
         const fl = q(".flower"), B = { k: 0 }, bloom = () => { fl.setAttribute("opacity", B.k > 0.01 ? 1 : 0); fl.setAttribute("transform", `scale(${B.k})`); };
         tl.to(B, { k: 1, duration: 0.35, ease: "back.out(3)", onUpdate: bloom }, stop);
-        tl.set(q(".mouth"), { attr: { d: "M-16 34 Q 3 64 24 34 Z", fill: "#FF8A9A" } }, stop + 0.1).set(q(".eyes"), { attr: { opacity: 0 } }, stop + 0.1).set(q(".eyesHappy"), { attr: { opacity: 1 } }, stop + 0.1);
+        tl.set(q(".mouth"), { attr: { d: "M-20 24 Q 2 56 24 24 Z", fill: "#8C2A36" } }, stop + 0.1).set(q(".eyes"), { attr: { opacity: 0 } }, stop + 0.1).set(q(".eyesHappy"), { attr: { opacity: 1 } }, stop + 0.1);
         svg.querySelectorAll(".star").forEach((st, k) => {   // sparkles around the bloom: pop, hold, shrink (scale by attribute — see the flower)
           const K = { k: 0 }, up = () => st.setAttribute("transform", `scale(${K.k})`);
           tl.to(K, { k: 1, duration: 0.25, ease: "back.out(3)", onUpdate: up }, stop + 0.15 + k * 0.08).to(K, { k: 0, duration: 0.3, ease: "power1.in", onUpdate: up }, stop + 1.1 + k * 0.08);

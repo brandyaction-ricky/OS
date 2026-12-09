@@ -386,8 +386,7 @@
         "ink": "#1C1B22",
         "hillFar": "#B7E2B0",
         "grassLine": "#3F8F3A",
-        "soilDeep": "#93612F",
-        "mascot": "#57A0FF"
+        "soilDeep": "#93612F"
       },
       "lufs": -22,
       "ground": "linear-gradient(180deg,#1E2A4A,#111830)"
