@@ -59,8 +59,8 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
     f: { value: num(1, 99999999), label: text(10, true), prefix: text(3, true), suffix: text(3, true), cue: cue(), photo: photoOpt } },
   shot: { name: "시네마틱 컷", use: "어두운 사진 명언 포맷. 어둡게 보정한 사진 한 장이 화면을 채우고 천천히 다가가요. 컷 하나에 자막 한 줄. grade: mono(흑백, 기본) · cold · film. cut: hard(기본) · flash · zoom · blur — hard가 아닌 컷은 영상 전체에서 두 번까지(결론 컷에 하나).",
     f: { photo, grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "flash", "zoom", "blur"]) } },
-  question: { name: "질문과 보기", use: "번호 고르기 성향 테스트 포맷의 첫 장면(하나만). 보기 2~4개가 번호 카드로 첫 화면부터 떠 있고, 보기 이름이 cue_labels부터 차례로 붙어요. cue_timer의 말이 끝나면 목소리가 멈추고 타이머 막대가 timer초(기본 5) 동안 줄어든 뒤(tap true면 그동안 하트가 떠올라요) 「고른 번호를 기억하세요」 동그라미가 그려져요. 자막은 위쪽 질문 자리에 크게 떠요.",
-    f: { options: list(2, 4, obj({ label: text(8), photo: photoOpt })), cue_labels: cue(true), cue_timer: cue(), timer: oneOf([3, 5]), tap: oneOf([true]) } },
+  question: { name: "질문과 보기", use: "번호 고르기 성향 테스트 포맷의 첫 장면(하나만). 보기 2~4개가 번호 카드로 첫 화면부터 떠 있고, 보기 이름이 cue_labels부터 차례로 붙어요. cue_timer의 말이 끝나면 목소리가 멈추고 타이머 막대가 timer초(기본 3) 동안 숫자와 함께 줄어든 뒤(tap true면 그동안 하트가 채워지고, tease가 있으면 그동안 위쪽 자막 자리에 그 한 줄이 떠요) 「고른 번호를 기억하세요」 동그라미가 그려져요. 자막은 위쪽 질문 자리에 크게 떠요.",
+    f: { options: list(2, 4, obj({ label: text(8), photo: photoOpt })), cue_labels: cue(true), cue_timer: cue(), timer: oneOf([3, 5]), tap: oneOf([true]), tease: text(16, true) } },
   result: { name: "결과 한 개", use: "번호 고르기 성향 테스트 포맷. 보기 순서대로(1번부터) 결과를 하나씩 — pick(0부터)번 카드에 빨간 체크가 찍히고, 아래 결과 카드에 head(그 번호의 유형)와 desc(한 줄 풀이)가 떠요. 결과 하나에 3.5~4.5초.",
     f: { pick: oneOf([0, 1, 2, 3]), head: text(10), desc: text(16, true) } },
   comment: { name: "댓글 유도", use: "번호 고르기 성향 테스트 포맷의 마지막 장면(선택). 가운데 큰 글자와 댓글 버튼 쪽을 가리키는 화살표.", f: { text: text(12) } },
@@ -244,7 +244,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   if (q && typeof q.timerAt === "number") {
     // the pause goes 0.25 s after the phrase, or right before the next word when the reader goes on sooner (never inside a word)
     const end = (q as { timerAtEnd?: number }).timerAtEnd ?? q.timerAt as number, next = input.words.find(([a]) => a >= end - 0.001)?.[0];
-    const sec = Number(q.timer ?? 5), at = round(Math.min(end + 0.25, next ?? Infinity));
+    const sec = Number(q.timer ?? 3), at = round(Math.min(end + 0.25, next ?? Infinity));
     const later = (o: unknown): unknown => {
       if (Array.isArray(o)) return o.map(later);
       if (!o || typeof o !== "object") return o;
@@ -253,6 +253,14 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     story.scenes = out.map((sc, n) => { const r = later(sc) as typeof sc; if (n === 0) Object.assign(r, { timerAt: round(at), timer: sec }); return r; });
     story.subtitles = timedSubs.map(([a, b, ...rest]) => [a >= at ? round(a + sec) : a, b >= at - 0.05 ? round(b + sec) : b, ...rest] as [number, number, string, string?]);
     story.duration = round(input.durationSeconds + sec);
+    // tease: the one line that makes the wait worth it (「마지막 번호가 가장 의외예요」) takes the header for the timer; the pick line ends there
+    const tease = typeof q.tease === "string" ? q.tease.trim() : "";
+    if (tease) {
+      const k = story.subtitles.findIndex(([a, b]) => a < at && b >= at), word = tease.match(/\*([^*]+)\*/)?.[1].trim() ?? "";
+      if (k >= 0) story.subtitles[k] = [story.subtitles[k][0], round(at), ...story.subtitles[k].slice(2)] as [number, number, string, string?];
+      story.subtitles.splice(k + 1, 0, [round(at), round(at + sec), tease.replace(/\*/g, ""), ...(word ? [word] : [])] as [number, number, string, string?]);
+      (story.scenes[0] as Record<string, unknown>).tease = tease.replace(/\*/g, "");
+    }
     Object.assign(story, { silences: [[round(at), sec]] });
   }
   const last = story.scenes.at(-1) as Record<string, unknown> | undefined;

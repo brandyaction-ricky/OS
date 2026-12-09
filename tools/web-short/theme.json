@@ -478,7 +478,7 @@
         "left": 90,
         "width": 900
       },
-      "timer_sec": 5,
+      "timer_sec": 3,
       "safe": {
         "top": 150,
         "bottom": 1600,
@@ -494,7 +494,9 @@
       "sfx": {
         "tick": [
           "sfx_tick_wood_1.mp3",
-          -6
+          -6,
+          0.3,
+          0.6
         ],
         "commit": [
           "sfx_impact_soft_1.mp3",

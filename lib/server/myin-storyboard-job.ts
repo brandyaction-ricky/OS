@@ -367,7 +367,9 @@ const WEB_SHORT_FORMAT_RULES: Record<Exclude<WebShortFormat, "classic">, string>
 - subtitles는 대본 전체로 씁니다(화면에는 나오지 않습니다).`,
   quiz: `- 화면: 어두운 바탕에 번호 붙은 보기 카드 2~4장이 첫 화면부터 떠 있고, 자막은 위쪽 질문 자리에 크게 뜹니다.
 - 장면 순서: question 하나 → result를 보기 수만큼 보기 순서대로(pick 0, 1, 2, 3) → comment(선택, 마지막).
-- question: options는 대본에서 부르는 보기 그대로(8자 이하 명사구), cue_labels는 보기를 처음 부르는 말, cue_timer는 고르라고 하는 말(「끌리는 번호를 두 번 터치하세요」 — 이 말이 끝나면 목소리가 5초 멈추고 타이머가 돌며 하트가 떠오릅니다), timer는 5, tap은 true(두 번 터치 하트).
+- question: options는 대본에서 부르는 보기 그대로(8자 이하 명사구), cue_labels는 보기를 처음 부르는 말, cue_timer는 고르라고 하는 말(「끌리는 번호를 두 번 터치하세요」 — 이 말이 끝나면 목소리가 3초 멈추고 타이머가 3 · 2 · 1로 돌며 하트가 채워집니다), timer는 3, tap은 true(두 번 터치 하트).
+- 첫 자막은 질문이 아니라 훅입니다: 고른 번호가 무엇을 드러내는지 약속하는 한 줄이 먼저, 질문은 그다음 줄. 화면 맨 위에는 렌더러가 「3초 테스트」 꼬리표를 붙입니다.
+- question.tease: 타이머가 도는 동안 위쪽 자막 자리에 뜨는 한 줄(16자 이하, 핵심 말에 *별표*) — 기다리는 3초에 떠나지 않고 끝까지 볼 이유를 줍니다. 「*마지막 번호*가 가장 의외예요」처럼 뒤에 나올 결과를 예고하고, 그 약속대로 가장 의외인 결과를 마지막 번호에 둡니다. 지어낸 숫자 · 통계(「열에 한 명」)는 쓰지 않습니다.
 - result: at은 그 번호의 결과를 말하기 시작하는 말(「1번은」), head는 그 번호의 유형(10자 이하), desc는 한 줄 풀이(16자 이하, 대본의 풀이 줄을 줄여서).
 - comment.text는 「댓글에 내 번호 남기기」처럼 12자 이하.
 - 자막의 핵심 단어 하나를 *별표*로 감쌉니다(질문의 핵심 말, 유형 이름).`,
@@ -424,14 +426,14 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
   "subtitles": ["강해지는 다섯 가지 규칙", "남과 비교하지 마라", "…"] }`,
   quiz: `{ "title": { "lines": ["주말 하루가 생긴다면"] },
   "scenes": [
-    { "type": "question", "at": "주말 하루가", "options": [{ "label": "조용한 카페" }, { "label": "친구들과 수다" }, { "label": "처음 가는 동네" }, { "label": "밀린 일 정리" }],
-      "cue_labels": "어디로", "cue_timer": "두 번 터치하세요", "timer": 5, "tap": true },
+    { "type": "question", "at": "고른 번호에", "options": [{ "label": "조용한 카페" }, { "label": "친구들과 수다" }, { "label": "처음 가는 동네" }, { "label": "밀린 일 정리" }],
+      "cue_labels": "어디로", "cue_timer": "두 번 터치하세요", "timer": 3, "tap": true, "tease": "*마지막 번호*가 가장 의외예요" },
     { "type": "result", "at": "1번은", "pick": 0, "head": "회복이 필요한 사람", "desc": "혼자 있어야 다시 채워져요" },
     { "type": "result", "at": "2번은", "pick": 1, "head": "연결을 원하는 사람", "desc": "사람 속에서 힘이 나요" },
     { "type": "result", "at": "3번은", "pick": 2, "head": "새로움을 찾는 사람", "desc": "같은 하루가 제일 지쳐요" },
     { "type": "result", "at": "4번은", "pick": 3, "head": "정리를 원하는 사람", "desc": "정돈돼야 마음이 놓여요" },
     { "type": "comment", "at": "내 번호를", "text": "댓글에 내 번호 남기기" } ],
-  "subtitles": ["주말 하루가 생긴다면", "*어디로* 가고 싶나요?", "…"] }`,
+  "subtitles": ["고른 번호에 *숨은 욕구*가 보여요", "주말 하루가 생기면 *어디로* 갈래요?", "끌리는 번호를 *두 번 터치*하세요", "…"] }`,
 };
 
 export interface RecyclePhoto { file: string; url: string; source: string; license: string; use: string }

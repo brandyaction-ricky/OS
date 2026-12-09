@@ -62,8 +62,10 @@ def audio_in(voice, out_dir):
     music = look.get("music") or {}
     track = Path(a.music_dir) / music["file"] if a.music_dir and music.get("file") else None
     if track and not track.exists(): track = None
-    sfx = [(t, *look["sfx"][e]) for t, e in sfx_events() if e in (look.get("sfx") or {})] if a.sfx_dir else []
-    sfx = [(t, Path(a.sfx_dir) / f, g) for t, f, g in sfx if (Path(a.sfx_dir) / f).exists()]
+    # an effect: [file, dB] or [file, dB, start, length] — a cut of the file. The wood tick file is a 20 s clock (ticks ~1.2 s apart); played
+    # whole on every second of the timer its ticks piled up (CEO 12-09 「똑딱 소리가 겹쳐」) — the quiz look plays one tick of it per second.
+    sfx = [(t, *(look["sfx"][e] + [None, None])[:4]) for t, e in sfx_events() if e in (look.get("sfx") or {})] if a.sfx_dir else []
+    sfx = [(t, Path(a.sfx_dir) / f, g, s0, ln) for t, f, g, s0, ln in sfx if (Path(a.sfx_dir) / f).exists()]
     mute = voice == "none" or bool(story.get("mute"))   # music-only formats (listloop · parable · rules): the voice only timed the script
     if not sil and not track and not sfx and not mute: return voice, "pan=stereo|c0=c0|c1=c0,"
     g, parts, t_voice, shift = ["[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono[v]"], [], 0.0, 0.0
@@ -95,10 +97,11 @@ def audio_in(voice, out_dir):
             # sidechaincompress takes its two inputs frame by frame: with the music and the padded voice in different frame sizes it ran out
             # ~3 s before the end and the music cut out under the end card (2번 12-09 「BGM이 뚝 끊김」) — same frame size on both
             g.append("[vn]asplit[vx][s0];[s0]asetnsamples=1024[sc];[m]asetnsamples=1024[m1]"); g.append("[m1][sc]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=350[md]"); mix = ["[vx]", "[md]"]
-    for k, (t, f, gain) in enumerate(sfx):
+    for k, (t, f, gain, s0, ln) in enumerate(sfx):
         n = (0 if mute else 1) + (1 if track else 0) + k   # input number: the voice (unless none), the track, then each effect
         ins += ["-i", str(f)]
-        g.append(f"[{n}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,volume={float(gain):.1f}dB,adelay={int(t * 1000)}:all=1[x{k}]"); mix.append(f"[x{k}]")
+        cut = f"atrim={float(s0):.3f}:{float(s0) + float(ln):.3f},asetpts=PTS-STARTPTS," if s0 is not None and ln is not None else ""
+        g.append(f"[{n}:a]{cut}aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,volume={float(gain):.1f}dB,adelay={int(t * 1000)}:all=1[x{k}]"); mix.append(f"[x{k}]")
     g.append(f"{''.join(mix)}amix=inputs={len(mix)}:duration=first:normalize=0[out]" if len(mix) > 1 else f"{mix[0]}anull[out]")
     wav = Path(out_dir) / (Path(a.out).stem + ".audio.wav")
     subprocess.run([FF, "-y", "-loglevel", "error", *([] if mute else ["-i", voice]), *ins, "-filter_complex", ";".join(g), "-map", "[out]", "-t", f"{DUR:.3f}", str(wav)], check=True)

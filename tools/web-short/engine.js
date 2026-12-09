@@ -730,12 +730,21 @@
         qa(lb, o.label);
         // a picture card gets its name tag one by one as it is said; a card that is only its name shows it from the first frame
         if (o.photo) tl.fromTo(lb, { opacity: 0, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.1, ease: "power2.out" }, (s.labelsAt ?? s.from + 0.4) + i * 0.45);
-        mk("div", "abs", c, `${i + 1}`, { left: "-8px", top: "-8px", width: "84px", height: "84px", borderRadius: "50%", background: L.badge, color: "#fff", fontWeight: 800, fontSize: "56px", lineHeight: "84px", textAlign: "center" });
+        const bd = mk("div", "abs", c, `${i + 1}`, { left: "-8px", top: "-8px", width: "84px", height: "84px", borderRadius: "50%", background: L.badge, color: "#fff", fontWeight: 800, fontSize: "56px", lineHeight: "84px", textAlign: "center" });
+        tl.fromTo(bd, { scale: 1 }, { keyframes: [{ scale: 1.45, duration: 0.1 }, { scale: 1, duration: 0.12 }], immediateRender: false }, s.from + 0.35 + i * 0.16);   // 1 → 2 → 3 → 4: the first second moves
         return c;
       });
       const sec = s.timer ?? L.timer_sec, at = s.timerAt ?? s.to - sec - 1;
-      const bar = mk("div", "abs", vis, null, { left: "228px", top: "600px", width: "624px", height: "20px", background: L.timer, borderRadius: "2px", opacity: 0 });
+      // CEO 12-09 「기다릴 때 이탈 될 것 같애 · 초반 후킹이 더」: the wait is 3 s by default, counted down in a big digit beside the bar,
+      // and a "N초 테스트" tag sits over the question from the first frame
+      const bar = mk("div", "abs", vis, null, { left: "170px", top: "600px", width: "600px", height: "20px", background: L.timer, borderRadius: "10px", opacity: 0 });
       tl.set(bar, { opacity: 1 }, at).fromTo(bar, { scaleX: 1, transformOrigin: "100% 50%" }, { scaleX: 0, duration: sec, ease: "none" }, at).set(bar, { opacity: 0 }, at + sec);
+      for (let k = 0; k < sec; k++) {
+        const dg = mk("div", "abs", vis, `${sec - k}`, { left: "800px", top: "550px", width: "120px", height: "120px", borderRadius: "50%", background: L.timer, color: "#111", fontWeight: 900, fontSize: "84px", lineHeight: "120px", textAlign: "center", opacity: 0 });
+        tl.set(dg, { opacity: 1 }, at + k).fromTo(dg, { scale: 1.4 }, { scale: 1, duration: 0.18, ease: "power2.out", immediateRender: false }, at + k).set(dg, { opacity: 0 }, at + k + 1);
+      }
+      const tag = mk("div", "abs", vis, esc(`${sec}초 테스트`), { left: "350px", width: "380px", top: "136px", height: "90px", lineHeight: "90px", borderRadius: "45px", background: L.keyword, color: "#111", fontWeight: 900, fontSize: "56px", textAlign: "center", opacity: 0 });
+      tl.set(tag, { opacity: 1 }, s.from).fromTo(tag, { scale: 0.5 }, { keyframes: [{ scale: 1.15, duration: 0.14 }, { scale: 1, duration: 0.1 }], immediateRender: false }, s.from + 0.05).set(tag, { opacity: 0 }, s.to);
       if (s.tap) {   // double-tap like bait (KR 01/06/07): the voice line says it, a row of hearts fills up under the grid while the timer runs.
         // They used to float up 500 px over the cards and their labels (CEO 12-09: nothing over a label) — now they pop in place.
         for (let h = 0; h < 6; h++) {

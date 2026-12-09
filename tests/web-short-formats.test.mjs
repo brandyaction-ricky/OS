@@ -58,6 +58,16 @@ test("a personality test: the voice stops after the pick line for the timer, eve
   assert.equal(r.story.subtitles[3][0], 9);
 });
 
+test("a personality test: the timer is 3 s unless set, and a tease line takes the header while it runs", () => {
+  const b = quiz(); delete b.scenes[0].timer; b.scenes[0].tease = "*마지막 번호*가 가장 의외예요";
+  const r = checkWebShort(b, input);
+  assert.deepEqual(r.issues, []);
+  assert.deepEqual([r.story.scenes[0].timerAt, r.story.scenes[0].timer], [4, 3]);
+  assert.deepEqual(r.story.subtitles[2].slice(0, 2), [2.5, 4]);
+  assert.deepEqual(r.story.subtitles[3], [4, 7, "마지막 번호가 가장 의외예요", "마지막 번호"]);
+  assert.equal(r.story.subtitles[4][0], 7);
+});
+
 test("each format keeps its own rules: its scenes only, results in option order, a two-line letterbox title", () => {
   const order = quiz(); order.scenes[1].pick = 1; order.scenes[2].pick = 0;
   assert.match(checkWebShort(order, input).issues.join("\n"), /보기 순서대로/);
