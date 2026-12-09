@@ -736,10 +736,12 @@
       const sec = s.timer ?? L.timer_sec, at = s.timerAt ?? s.to - sec - 1;
       const bar = mk("div", "abs", vis, null, { left: "228px", top: "600px", width: "624px", height: "20px", background: L.timer, borderRadius: "2px", opacity: 0 });
       tl.set(bar, { opacity: 1 }, at).fromTo(bar, { scaleX: 1, transformOrigin: "100% 50%" }, { scaleX: 0, duration: sec, ease: "none" }, at).set(bar, { opacity: 0 }, at + sec);
-      if (s.tap) {   // double-tap like bait (KR 01/06/07): the voice line says it, hearts float up over the timer
+      if (s.tap) {   // double-tap like bait (KR 01/06/07): the voice line says it, a row of hearts fills up under the grid while the timer runs.
+        // They used to float up 500 px over the cards and their labels (CEO 12-09: nothing over a label) — now they pop in place.
         for (let h = 0; h < 6; h++) {
-          const ht = mk("div", "abs", vis, `<svg viewBox="0 0 32 29" width="${60 + h * 6}"><path d="M16 29 L3 15 A7.5 7.5 0 0 1 16 5 A7.5 7.5 0 0 1 29 15 Z" fill="#FF3B5C"/></svg>`, { left: `${200 + h * 120}px`, top: "1560px", opacity: 0 });
-          tl.fromTo(ht, { opacity: 0.9, y: 0 }, { opacity: 0, y: -500 - h * 40, duration: 1.4, ease: "power1.out" }, at + 0.2 + h * 0.35);
+          const ht = mk("div", "abs", vis, `<svg viewBox="0 0 32 29" width="52" height="47"><path d="M16 29 L3 15 A7.5 7.5 0 0 1 16 5 A7.5 7.5 0 0 1 29 15 Z" fill="#FF3B5C"/></svg>`, { left: `${540 - 3 * 80 + h * 80 + 14}px`, top: `${by + bh + 10}px`, opacity: 0 });
+          const t0 = at + 0.2 + h * (sec - 0.6) / 6;
+          tl.set(ht, { opacity: 1 }, t0).fromTo(ht, { scale: 0.3 }, { keyframes: [{ scale: 1.35, duration: 0.12 }, { scale: 1, duration: 0.1 }], immediateRender: false }, t0).set(ht, { opacity: 0 }, s.to);
         }
       }
       const cAt = s.commitAt ?? at + sec;
@@ -755,11 +757,12 @@
         const sc = Math.min(1, 522 / quiz.bh);
         tl.to(quiz.grid, { scale: sc, y: 640 - quiz.by, transformOrigin: "50% 0%", duration: 0.4, ease: "power3.out" }, s.from - 0.2); quiz.shrunk = true;
       }
-      // F5_08: a red tick pops on the target card (0.1 s, scale 1.2 → 1); earlier ticks go when the next result comes
-      quiz.tick?.forEach(t => tl.set(t, { opacity: 0 }, s.from));
-      const tick = mk("div", "abs", quiz.cards[s.pick], `<svg viewBox="0 0 360 280" width="300" height="233"><path d="M30 150 L130 240 L330 40" fill="none" stroke="${L.correct ?? "#E00000"}" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/></svg>`, { left: "60px", top: "90px", opacity: 0, zIndex: 3 });
-      tl.fromTo(tick, { opacity: 1, scale: 1.2 }, { scale: 1, duration: 0.1, ease: "power2.out", immediateRender: false }, s.from);
-      (quiz.tick ??= []).push(tick);
+      // the picked card: a red frame and a small pop, the others dim. (F5_08's big red tick never rendered — a fromTo without the opacity
+      // in its to-vars — and would have covered the card's label.)
+      quiz.cards.forEach((cd, i) => {
+        tl.set(cd, { opacity: i === s.pick ? 1 : 0.32, boxShadow: i === s.pick ? `0 0 0 14px ${L.correct ?? "#E00000"}` : "0 0 0 0px rgba(0,0,0,0)", zIndex: i === s.pick ? 2 : 1 }, s.from);
+        if (i === s.pick) tl.set(cd, { scale: 1.08 }, s.from).to(cd, { scale: 1, duration: 0.15, ease: "power2.out" }, s.from + 1 / 30);
+      });
       const c = mk("div", "card", vis, `<div class="abs" style="left:34px;top:34px;width:84px;height:84px;border-radius:50%;background:${L.badge};color:#fff;font-weight:800;font-size:56px;line-height:84px;text-align:center">${s.pick + 1}</div>
         <div style="position:absolute;left:146px;right:40px;top:32px;bottom:32px;display:flex;flex-direction:column;justify-content:center;gap:18px">
         <div class="hd" style="font-weight:900;font-size:72px;line-height:1.16;color:#111;word-break:keep-all">${esc(s.head)}</div>
@@ -770,7 +773,10 @@
     },
     comment(s) {
       if (quiz) tl.to(quiz.grid, { opacity: 0, duration: 0.2 }, s.from);
-      const t = qa(mk("div", "abs", vis, esc(s.text), { left: "80px", right: "80px", top: "820px", textAlign: "center", color: "#fff", fontWeight: 900, fontSize: "88px", lineHeight: 1.2, wordBreak: "keep-all", opacity: 0 }), s.text);
+      // the option numbers once more above the ask — the scene was one repeated sentence and an arrow
+      const n = quiz?.cards.length ?? 0, chips = Array.from({ length: n }, (_, i) => mk("div", "abs", vis, `${i + 1}`, { left: `${540 - (n * 150 - 30) / 2 + i * 150}px`, top: "640px", width: "120px", height: "120px", borderRadius: "50%", background: "#fff", color: "#111", fontWeight: 900, fontSize: "76px", lineHeight: "120px", textAlign: "center", opacity: 0 }));
+      chips.forEach((c, i) => tl.set(c, { opacity: 1 }, s.from + 0.1 + i * 0.1).fromTo(c, { scale: 0.4 }, { scale: 1, duration: 0.18, ease: "back.out(2.5)", immediateRender: false }, s.from + 0.1 + i * 0.1).set(c, { opacity: 0 }, s.to));
+      const t = qa(mk("div", "abs", vis, esc(s.text), { left: "80px", right: "80px", top: "850px", textAlign: "center", color: "#fff", fontWeight: 900, fontSize: "88px", lineHeight: 1.2, wordBreak: "keep-all", opacity: 0 }), s.text);
       const ar = mk("div", "abs", vis, `<svg viewBox="0 0 350 170" width="350" height="170"><path d="M10 85 H250 M190 20 L270 85 L190 150" stroke="#2BE02B" stroke-width="34" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`, { left: "560px", top: "1330px", opacity: 0 });
       tl.set([t, ar], { opacity: 1 }, s.from).fromTo(ar, { x: -40 }, { x: 0, duration: 0.4, yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), ease: "sine.inOut" }, s.from).set([t, ar], { opacity: 0 }, s.to);
     },
