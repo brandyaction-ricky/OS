@@ -53,7 +53,8 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
     f: { photo, text: text(14), title: oneOf([true]), grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "whip", "zoom"]) } },
   versus: { name: "두 사람 비교", use: "그림 설명 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈.",
     f: { top: obj({ label: text(7), cue_quit: cue() }), bottom: obj({ label: text(7) }), bubble: obj({ text: text(10), cue: cue() }, true), moral: list(2, 2, text(8), true) } },
-  // (비유 그림 포맷은 음성이 없어서 cue_quit · bubble.cue가 정해진 박자로 옮겨져요: 말풍선 1.8초, 멈춤 6초, 밤 7~10초, 교훈 끝 2초 전)
+  // (비유 그림 포맷은 음성이 없어서 cue_quit · bubble.cue가 정해진 박자로 옮겨져요: 말풍선 1.8초, 멈춤 6초, 밤 7~10초, 교훈 끝 2초 전;
+  //  그림은 밝은 두 칸에서 새싹에 물 주기 — 위는 멈추고 시듦, 아래는 꽃이 핌, F3_03/04 레이아웃)
   counter: { name: "숫자 올라감", use: "그림 설명 포맷. 큰 숫자가 cue에서 0부터 value까지 1.6초 동안 올라가요. 위에 label(무엇의 숫자인지), 앞뒤에 prefix · suffix(원 · % · 일).",
     f: { value: num(1, 99999999), label: text(10, true), prefix: text(3, true), suffix: text(3, true), cue: cue(), photo: photoOpt } },
   shot: { name: "시네마틱 컷", use: "시네마틱 글자 포맷. 어둡게 보정한 사진 한 장이 화면을 채우고 천천히 다가가요. 컷 하나에 자막 한 줄. grade: mono(흑백, 기본) · cold · film. cut: hard(기본) · flash · zoom · blur — hard가 아닌 컷은 영상 전체에서 두 번까지(결론 컷에 하나).",

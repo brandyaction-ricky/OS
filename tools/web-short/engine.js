@@ -117,6 +117,92 @@
       if (cta) cta.style.top = `${top + Math.max(0, (bottom - top - used) / 2) + used + 44}px`;
     });
   }
+  // F3 variant A (silent parable, refs 02 · 03 · 04): a black header with the brand pill, two bright stacked panels (sky · fence · grass ·
+  // soil), the same start in both; the top one stops at quitAt and its sapling wilts, the bottom one keeps watering through a rainy night
+  // until it blooms; a two-line moral on the divider at T − 2. Outlined cartoon people (4 px ink), faces turn sad / happy.
+  function parableScene(s) {
+    const P0 = L.panel, top0 = 262, H = 586, gap = 4, ink = "#111";
+    const g = mk("div", "layer", bg, null, { background: "#000", opacity: 0 });
+    tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
+    const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
+    qa(mk("div", "abs", wrap, esc(s.brand ?? L.brand), { left: "240px", width: "600px", top: "186px", height: "72px", lineHeight: "72px", textAlign: "center", background: "#F80000", color: "#fff", borderRadius: "36px", fontWeight: 800, fontSize: "38px", boxShadow: "0 4px 0 rgba(0,0,0,.35)" }), s.brand ?? L.brand);
+    const panel = (d, y0, quits, shirt) => {
+      const gy = y0 + 430, last = y0 === top0 ? y0 + H : 1920;
+      const fence = Array.from({ length: 27 }, (_, k) => `<path d="M${k * 42 + 6} ${gy - 8} v-86 l15 -16 l15 16 v86 z" fill="${P0.fence}" stroke="${P0.fenceLine}" stroke-width="3"/>`).join("");
+      const rain = Array.from({ length: 46 }, (_, k) => `<line x1="${(k * 97) % 1080}" y1="${y0 + (k * 53) % 400}" x2="${(k * 97) % 1080 - 14}" y2="${y0 + (k * 53) % 400 + 38}" stroke="#fff" stroke-opacity=".6" stroke-width="3"/>`).join("");
+      const svg = mk("div", "layer", g, `<svg viewBox="0 0 1080 1920" width="1080" height="1920" style="position:absolute;inset:0">
+        <defs><linearGradient id="sky${y0}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P0.skyTop}"/><stop offset="1" stop-color="${P0.sky}"/></linearGradient></defs>
+        <rect x="0" y="${y0}" width="1080" height="${gy - y0}" fill="url(#sky${y0})"/>
+        <path d="M0 ${gy - 70} Q 200 ${gy - 150} 420 ${gy - 80} T 860 ${gy - 90} T 1080 ${gy - 110} V ${gy} H0 Z" fill="${P0.hill}"/>
+        ${fence}<rect x="0" y="${gy - 30}" width="1080" height="10" fill="${P0.fence}" stroke="${P0.fenceLine}" stroke-width="3"/>
+        <rect x="0" y="${gy}" width="1080" height="${last - gy}" fill="${P0.soil}"/><rect x="0" y="${gy}" width="1080" height="18" fill="${P0.grass}" stroke="${ink}" stroke-width="3"/>
+        ${Array.from({ length: 14 }, (_, k) => `<ellipse cx="${(k * 173) % 1040 + 20}" cy="${gy + 60 + (k * 41) % Math.max(60, last - gy - 90)}" rx="9" ry="5" fill="${P0.soilDot}"/>`).join("")}
+        <rect class="night" x="0" y="${y0}" width="1080" height="${last - y0}" fill="#1A2A5A" opacity="0"/><g class="rain" opacity="0">${rain}</g>
+        <g class="plant" transform="translate(680 ${gy}) scale(1.25)"><path class="stem" fill="none" stroke="${ink}" stroke-width="16" stroke-linecap="round"/><path class="stem2" fill="none" stroke="${P0.stem}" stroke-width="9" stroke-linecap="round"/>
+          <g class="leaves"></g><g class="flowerAt"><g class="flower" opacity="0">${[0, 72, 144, 216, 288].map(a => `<ellipse rx="26" ry="16" transform="rotate(${a}) translate(30 0)" fill="${P0.petal}" stroke="${ink}" stroke-width="4"/>`).join("")}<circle r="18" fill="#FFD23F" stroke="${ink}" stroke-width="4"/></g></g></g>
+        <g class="drops"></g>
+        <g class="fig" transform="translate(360 ${gy + 4}) scale(.95)"><g class="can"><path d="M-28 -22 h50 v44 h-50 z M22 -12 l40 -22" fill="${P0.can}" stroke="${ink}" stroke-width="5" stroke-linejoin="round"/></g>
+          <path class="legsO" fill="none" stroke="${ink}" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/><path class="legs" fill="none" stroke="${P0.jeans}" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="bodyO" fill="none" stroke="${ink}" stroke-width="84" stroke-linecap="round"/><path class="body" fill="none" stroke="${shirt}" stroke-width="74" stroke-linecap="round"/>
+          <path class="armsO" fill="none" stroke="${ink}" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/><path class="arms" fill="none" stroke="${shirt}" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+          <g class="head"><circle r="46" fill="${P0.skin}" stroke="${ink}" stroke-width="5"/><path d="M-46 -6 Q -44 -56 0 -54 Q 46 -56 46 -10 Q 30 -30 0 -32 Q -26 -30 -46 -6 Z" fill="${P0.hair}" stroke="${ink}" stroke-width="5"/>
+            <circle cx="-15" cy="4" r="5" fill="${ink}"/><circle cx="17" cy="4" r="5" fill="${ink}"/><path class="mouth" d="M-14 22 Q 1 34 16 22" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/></g></g></svg>`);
+      const q = c => svg.querySelector(c), Pz = { ...POSE.stand };
+      const segs = p => [`M${p("h")} L${p("kl")} L${p("fl")} M${p("h")} L${p("kr")} L${p("fr")}`, `M${p("n")} L${p("h")}`, `M${p("n")} L${p("el")} L${p("hl")} M${p("n")} L${p("er")} L${p("hr")}`];
+      const draw = () => {
+        const p = k => `${Pz[k + "x"]} ${Pz[k + "y"]}`, [lg, bd, ar] = segs(p);
+        q(".legsO").setAttribute("d", lg); q(".legs").setAttribute("d", lg); q(".bodyO").setAttribute("d", bd); q(".body").setAttribute("d", bd); q(".armsO").setAttribute("d", ar); q(".arms").setAttribute("d", ar);
+        const dx = Pz.nx - Pz.hx, dy = Pz.ny - Pz.hy, l = Math.hypot(dx, dy) || 1;
+        q(".head").setAttribute("transform", `translate(${Pz.nx + dx / l * 58} ${Pz.ny + dy / l * 58})`);
+        q(".can").setAttribute("transform", `translate(${Pz.hrx + 18} ${Pz.hry})`);
+      }; draw();
+      const pose = (name, at, dur = 0.25) => tl.to(Pz, { ...POSE[name], duration: dur, ease: "power1.inOut", onUpdate: draw }, at);
+      const T = s.to - s.from, stop = quits ? (d.quitAt ?? s.from + T * 0.38) : s.from + T * 0.7;
+      // the sapling: grows while watered; the top one stops at ~35 % and wilts, the bottom one blooms at `stop`
+      const grow = { h: 0.08, wilt: 0 }, leaves = q(".leaves");
+      const plant = () => {
+        const hgt = 30 + grow.h * 300, bend = grow.wilt * 90, tip = `${bend} ${-hgt + grow.wilt * 60}`;
+        const d2 = `M0 0 Q ${bend * 0.2} ${-hgt * 0.6} ${tip}`;
+        q(".stem").setAttribute("d", d2); q(".stem2").setAttribute("d", d2);
+        q(".stem2").setAttribute("stroke", grow.wilt > 0.3 ? P0.wilted : P0.stem);
+        leaves.innerHTML = [0.35, 0.6, 0.85].filter(f => grow.h > f - 0.25).map((f, k) => `<ellipse rx="30" ry="14" transform="translate(${bend * f * f} ${-hgt * f + grow.wilt * 40 * f}) rotate(${(k % 2 ? -30 : 210) + grow.wilt * 60})  translate(26 0)" fill="${grow.wilt > 0.3 ? P0.wilted : P0.leaf}" stroke="${ink}" stroke-width="4"/>`).join("");
+        q(".flowerAt").setAttribute("transform", `translate(${tip})`);
+      }; plant();
+      tl.to(grow, { h: quits ? 0.35 : 1, duration: stop - s.from, ease: "none", onUpdate: plant }, s.from);
+      for (let t = s.from + 0.2, k = 0; t < stop - 0.2; t += 0.45, k++) {   // watering: lean in and out, a drop falls from the spout
+        pose(k % 2 ? "strainB" : "strainA", t);
+        const dr = document.createElementNS("http://www.w3.org/2000/svg", "circle"); dr.setAttribute("r", "8"); dr.setAttribute("fill", "#48C0F0"); dr.setAttribute("opacity", "0"); q(".drops").appendChild(dr);
+        tl.fromTo(dr, { attr: { cx: 545, cy: gy - 230 }, opacity: 1 }, { attr: { cx: 640, cy: gy - 20 }, opacity: 0, duration: 0.4, ease: "power1.in", immediateRender: false }, t + 0.1);
+      }
+      if (quits) {
+        pose("slump", stop, 0.35); tl.set(q(".can"), { opacity: 0 }, stop);
+        tl.to(grow, { wilt: 1, duration: 1.6, ease: "power1.inOut", onUpdate: plant }, stop + 0.8);
+        tl.set(q(".mouth"), { attr: { d: "M-14 30 Q 1 18 16 30" } }, stop);
+      } else {
+        pose("cheer", stop + 0.1, 0.3); tl.set(q(".can"), { opacity: 0 }, stop + 0.1);
+        const fl = q(".flower"), B = { k: 0 }, bloom = () => { fl.setAttribute("opacity", B.k > 0.01 ? 1 : 0); fl.setAttribute("transform", `scale(${B.k})`); };
+        tl.to(B, { k: 1, duration: 0.35, ease: "back.out(3)", onUpdate: bloom }, stop);
+        tl.set(q(".mouth"), { attr: { d: "M-18 18 Q 1 42 20 18 Z" }, fill: ink }, stop + 0.1);
+      }
+      if (s.tintAt != null) tl.to([q(".night"), q(".rain")], { opacity: (i) => i ? 1 : 0.45, duration: 0.6 }, s.tintAt).to([q(".night"), q(".rain")], { opacity: 0, duration: 0.6 }, s.tintTo ?? s.from + T * 0.62);
+      if (s.tintAt != null) tl.fromTo(q(".rain"), { y: 0 }, { y: 60, duration: 0.25, repeat: Math.ceil(((s.tintTo ?? s.to) - s.tintAt) / 0.25), ease: "none" }, s.tintAt);
+      qa(mk("div", "abs", wrap, esc(d.label), { left: "36px", top: `${y0 + 24}px`, background: "rgba(0,0,0,.72)", color: "#fff", borderRadius: "14px", padding: "8px 22px 10px", fontWeight: 800, fontSize: "44px" }), d.label);
+    };
+    panel(s.top, top0, true, L.panel.shirtA); panel(s.bottom, top0 + H + gap, false, L.panel.shirtB);
+    mk("div", "abs", wrap, null, { left: 0, top: `${top0 + H}px`, width: "1080px", height: `${gap}px`, background: "#fff" });
+    if (s.bubble) {
+      const hold = Math.max(1.4, 0.4 + 0.06 * s.bubble.text.length), at = s.bubble.at ?? s.from + 1.8;
+      const bb = qa(mk("div", "abs", wrap, esc(s.bubble.text), { left: "470px", top: `${top0 + 40}px`, maxWidth: "540px", background: "#fff", color: ink, border: `4px solid ${ink}`, borderRadius: "28px", padding: "18px 28px", fontWeight: 800, fontSize: "48px", lineHeight: 1.15, wordBreak: "keep-all", opacity: 0, boxShadow: "-14px 14px 0 -10px #fff" }), s.bubble.text);
+      tl.fromTo(bb, { opacity: 1, scale: 0, transformOrigin: "0% 100%" }, { keyframes: [{ scale: 1.08, duration: 0.14 }, { scale: 1, duration: 0.06 }] }, at).set(bb, { opacity: 0 }, at + hold);
+    }
+    if (s.moral?.length) {
+      const mb = mk("div", "abs", wrap, s.moral.map((l, i) => `<div class="m${i}" style="color:${i ? L.moral.line2 : "#fff"};${i ? `text-shadow:0 0 18px ${L.moral.line2}99` : ""};opacity:0">${esc(l)}</div>`).join(""),
+        { left: "80px", width: "920px", top: `${top0 + H - 150}px`, height: "300px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(0,0,0,.92)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
+      mb.dataset.box = "교훈 상자";
+      tl.set(mb, { opacity: 1 }, s.to - 2.05);
+      s.moral.forEach((l, i) => { const e = qa(mb.querySelector(`.m${i}`), l); tl.set(e, { opacity: 1 }, s.to - (i ? 1.35 : 2.0)); popFrames(e, s.to - (i ? 1.35 : 2.0)); });
+    }
+  }
   let band = null, quiz = null;
   const accentHtmlTop = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   const titlePieces = (line, color) => line.map(p => p.accent ? `<span style="color:${color}">${esc(p.text)}</span>` : esc(p.text)).join(" ");
@@ -145,7 +231,7 @@
       const b = mk("div", "abs", bg, null, { left: `${x}px`, top: `${y}px`, width: `${d}px`, height: `${d}px`, borderRadius: "50%", background: "#fff", filter: "blur(18px)", opacity: 0.15 + r * 0.3 });
       tl.to(b, { x: (i % 2 ? 1 : -1) * 12 * story.duration, y: -8 * story.duration, duration: story.duration, ease: "none" }, 0);
     }
-  } else if (look === "explainer" || look === "parable") {
+  } else if (look === "explainer") {
     bg.style.background = L.ground;
   } else if (look === "listcard") {
     stage.style.background = (L.grounds[story.scenes.find(x => x.type === "sheet")?.ground ?? "light"] ?? L.grounds.light).bg;
@@ -474,6 +560,7 @@
     },
     // ── F3 explainer: two panels run the same action; one quits, the other keeps going; a two-line moral at the end ──
     versus(s) {
+      if (look === "parable") return parableScene(s);
       const D = L.dark, F = L.figure, half = 958;
       const g = mk("div", "layer", bg, `<div class="abs" style="left:0;top:0;width:1080px;height:${half}px;background:${D.top}"></div>
         <div class="abs" style="left:0;top:${half + 4}px;width:1080px;height:${1920 - half - 4}px;background:${D.bottom}"></div>

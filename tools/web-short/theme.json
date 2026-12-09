@@ -319,30 +319,9 @@
       }
     },
     "parable": {
-      "ground": "radial-gradient(circle at 50% 38%, #22405E 0%, #0B1622 78%)",
-      "dark": {
-        "top": "radial-gradient(circle at 50% 60%,#2C1518,#120C10)",
-        "bottom": "radial-gradient(circle at 50% 60%,#142B37,#081C2C)",
-        "divider": "#DAC154"
-      },
-      "word": {
-        "size": 118,
-        "stroke": 30,
-        "cy": 1320,
-        "colors": [
-          "#00F0FF",
-          "#42FA14",
-          "#FFF01A"
-        ]
-      },
       "moral": {
         "size": 96,
         "line2": "#F8E840"
-      },
-      "figure": {
-        "limb": 26,
-        "head": 38,
-        "ink": "#111111"
       },
       "safe": {
         "top": 130,
@@ -359,6 +338,27 @@
           "sfx_impact_soft_1.mp3",
           -4
         ]
+      },
+      "brand": "구독하고 더 보기",
+      "panel": {
+        "skyTop": "#CFE6F0",
+        "sky": "#ACD3E1",
+        "hill": "#9CC79A",
+        "fence": "#E7C48F",
+        "fenceLine": "#8A6A40",
+        "grass": "#68C058",
+        "soil": "#A6713D",
+        "soilDot": "#8B5A2E",
+        "stem": "#3E9A3A",
+        "leaf": "#68C058",
+        "wilted": "#9C8A4A",
+        "petal": "#FF7A9A",
+        "can": "#48A8E0",
+        "skin": "#F6C9A0",
+        "hair": "#3A2A20",
+        "jeans": "#2B3A55",
+        "shirtA": "#D84030",
+        "shirtB": "#28C0B0"
       }
     },
     "kinetic": {
