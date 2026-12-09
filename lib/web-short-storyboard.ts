@@ -71,7 +71,7 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
 /** Subtitles (정본 §3): one line, at most 14 letters without spaces. Title lines must fit 960 px at 96 px (1080 minus 60 px each side). */
 export const WEB_SUB_MAX = 14;
 /** 1번 레터박스는 자막을 굵은 테두리로 크게 한 줄씩 띄워서(대표 12-09 「두 줄씩이라 불편」) 한 줄 11자까지 — theme letterbox.caption.chars와 같아요. */
-export const webSubMax = (format?: WebShortFormat | null) => (format === "letterbox" ? 11 : WEB_SUB_MAX);
+export const webSubMax = (format?: WebShortFormat | null) => (format === "letterbox" ? 11 : format === "explainer" ? 8 : WEB_SUB_MAX);   // explainer: one meaning unit pops at a time
 const TITLE_SIZE = 96, TITLE_MAX_PX = 960;
 const SCENE_MIN_SECONDS = 0.7;
 const letters = (s: string) => s.replace(/\s/g, "").length;

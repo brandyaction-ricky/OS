@@ -66,7 +66,10 @@ test("each format keeps its own rules: its scenes only, results in option order,
   const box = { title: { lines: ["주말 하루가 생긴다면"] }, scenes: [{ type: "panel", at: "주말 하루가", photo: "a.jpg" }, { type: "panel", at: "지금 하나만", photo: "b.jpg" }, { type: "panel", at: "1번은", photo: "c.jpg" }], subtitles: quiz().subtitles };
   assert.match(checkWebShort(box, { ...input, format: "letterbox" }).issues.join("\n"), /제목은 꼭 두 줄/);
   // the explainer draws without photos; the classic look still needs them
-  const plain = { title: { lines: ["주말 하루가 생긴다면"] }, subtitles: quiz().subtitles, scenes: [
+  // explainer subtitles pop one meaning unit at a time: ≤ 8 letters a line (CEO 12-09), so the longer quiz lines are cut in two here
+  assert.match(checkWebShort({ ...quiz(), scenes: [] }, { ...input, format: "explainer" }).issues.join("\n"), /8자 이하로 끊어요/);
+  const cut = quiz().subtitles.flatMap((l) => ({ "주말 하루가 생긴다면": ["주말 하루가", "생긴다면"], "지금 하나만 고르세요": ["지금 하나만", "고르세요"] })[l] ?? [l]);
+  const plain = { title: { lines: ["주말 하루가 생긴다면"] }, subtitles: cut, scenes: [
     { type: "versus", at: "주말 하루가", top: { label: "멈춘 사람", cue_quit: "어디로" }, bottom: { label: "계속한 사람" } },
     { type: "counter", at: "지금 하나만", value: 66, suffix: "일", cue: "고르세요" },
     { type: "list", at: "1번은", items: [{ text: "회복형", cue: "1번은" }, { text: "연결형", cue: "2번은" }] } ] };

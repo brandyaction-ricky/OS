@@ -754,9 +754,12 @@
       });
       return;
     }
-    if (mode === "word") {   // one word (or a short pair) at a time, timed by its letters
-      const words = text.split(" ").filter(Boolean), chunks = [];
-      for (const w of words) { const l = chunks[chunks.length - 1]; if (l && (l + w).length <= 4) chunks[chunks.length - 1] = `${l} ${w}`; else chunks.push(w); }
+    if (mode === "word") {   // one meaning unit at a time (CEO 12-09 「자연스럽게 컷」): the OS has the AI cut explainer lines to ≤ word.chars
+      // letters, each shown whole and timed by its own first word. A longer line (older boards) splits at spaces, a short word (두 · 한 ·
+      // 같은 · 거의 …) leading the next one instead of trailing the last (「두 사람이」, not 「시작한 두」) — timed by letters, less exact.
+      const words = text.split(" ").filter(Boolean), chunks = [], len = c => c.replace(/\s/g, "").length;
+      if (len(text) <= (L.word.chars ?? 0)) chunks.push(text);
+      else for (let k = 0; k < words.length; k++) { let c = words[k]; while (len(c) <= 2 && k + 1 < words.length && len(c + words[k + 1]) <= 7) c += ` ${words[++k]}`; chunks.push(c); }
       const total = chunks.reduce((n, c) => n + c.length, 0); let t = on, said = 0;
       chunks.forEach((c, j) => {
         const e = qa(mk("div", "sub", subs, accentHtml(c, accent, L.word.colors[i % 3]), { fontSize: `${Math.min(L.word.size, Math.floor(900 / c.length))}px`, fontWeight: 900, color: accent && c.includes(accent) && c.trim() === accent ? L.word.colors[i % 3] : "#fff", WebkitTextStroke: `${L.word.stroke}px #000`, paintOrder: "stroke fill", textShadow: "0 6px 0 rgba(0,0,0,.35)", lineHeight: 1.1 }), c, "sub");

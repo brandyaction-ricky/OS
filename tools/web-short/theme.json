@@ -305,7 +305,8 @@
           "#42FA14",
           "#FFF01A"
         ],
-        "lead": 0.12
+        "lead": 0.1,
+        "chars": 8
       },
       "moral": {
         "size": 96,
