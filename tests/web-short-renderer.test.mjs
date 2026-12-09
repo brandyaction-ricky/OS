@@ -165,7 +165,7 @@ test("the web preview is drawn at half size and the 1080p video without it; recy
   assert.match(worker, /await drawerOf\(job\)\(job, work, videoDir, file, \["--preview"\]\);/);
   assert.match(render, /device_scale_factor=0\.5 if a\.preview else 1/);
   assert.match(worker, /copyFileSync\(path\.join\(voiceDir, "voice\.wav"\), path\.join\(voiceDir, "p00_t\.wav"\)\)/);
-  assert.match(engine, /const lead = mode === "stroke" \? L\.caption\.lead \?\? T\.subtitle\.lead : T\.subtitle\.lead/);
+  assert.match(engine, /const lead = \(mode === "stroke" \? L\.caption\.lead : mode === "word" \? L\.word\.lead : null\) \?\? T\.subtitle\.lead/);
   assert.match(engine, /Math\.max\(0, a - lead\)/);
   assert.ok(theme.subtitle.lead > 0 && theme.subtitle.lead < 0.05, "one frame at 30 fps");
 });

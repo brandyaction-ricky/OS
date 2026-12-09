@@ -69,6 +69,7 @@
   // ── the format's frame (theme.looks): what stays on screen the whole video ──
   const POP = [0.62, 1.17, 1.47, 1.23, 1.0, 0.87, 0.88, 0.97, 1.02, 1.03, 1.0];   // F3 word pop, one value per 30 fps frame (measured)
   const popFrames = (e, at) => POP.forEach((v, j) => tl.set(e, { scale: v }, at + j / 30));
+  const VERSUS_BAND = [706, 1196];   // explainer two-person scene: the caption band between the two people (y from, y to)
   const POSE = Object.fromEntries(Object.entries({   // stick figure joints from the feet: neck, hip, elbows, hands, knees, feet
     stand:   [0, -250, 0, -130, -40, -180, -50, -120, 40, -180, 50, -120, -20, -65, -30, 0, 20, -65, 30, 0],
     strainA: [30, -235, -10, -125, 70, -200, 115, -170, 80, -185, 120, -150, -10, -65, -45, 0, 25, -70, 40, 0],
@@ -572,15 +573,18 @@
     // ── F3 explainer: two panels run the same action; one quits, the other keeps going; a two-line moral at the end ──
     versus(s) {
       if (look === "parable") return parableScene(s);
-      const D = L.dark, F = L.figure, half = 958;
-      const g = mk("div", "layer", bg, `<div class="abs" style="left:0;top:0;width:1080px;height:${half}px;background:${D.top}"></div>
-        <div class="abs" style="left:0;top:${half + 4}px;width:1080px;height:${1920 - half - 4}px;background:${D.bottom}"></div>
-        <div class="abs" style="left:0;top:${half}px;width:1080px;height:4px;background:${D.divider}"></div>`, { opacity: 0 });
+      // three bands (CEO 12-09 「자막이랑 교훈 상자 안 겹치게」): the top person, a caption band for the word subtitles and the moral box, the
+      // bottom person — nothing is drawn over the figures, the bars or the labels
+      const D = L.dark, F = L.figure, [b0, b1] = VERSUS_BAND;
+      const g = mk("div", "layer", bg, `<div class="abs" style="left:0;top:0;width:1080px;height:${b0}px;background:${D.top}"></div>
+        <div class="abs" style="left:0;top:${b0}px;width:1080px;height:${b1 - b0}px;background:${D.band ?? "#07090D"}"></div>
+        <div class="abs" style="left:0;top:${b1}px;width:1080px;height:${1920 - b1}px;background:${D.bottom}"></div>
+        ${[b0 - 2, b1 - 2].map(y => `<div class="abs" style="left:0;top:${y}px;width:1080px;height:4px;background:${D.divider}"></div>`).join("")}`, { opacity: 0 });
       tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
       const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
-      const panel = (d, y0, quits) => {
-        const lb = qa(mk("div", "abs", wrap, esc(d.label), { left: "60px", right: "60px", top: `${y0 + 140}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: "74px", letterSpacing: "0.04em", textShadow: "0 3px 0 rgba(0,0,0,.6)" }), d.label);
-        const floor = y0 + 855, svg = mk("div", "layer", wrap, `<svg viewBox="0 0 1080 1920" width="1080" height="1920" style="position:absolute;inset:0">
+      const panel = (d, y0, quits) => {   // y0: the label's top; the bar and the figure stand 550 px under it
+        const lb = qa(mk("div", "abs", wrap, esc(d.label), { left: "60px", right: "60px", top: `${y0}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: "74px", letterSpacing: "0.04em", textShadow: "0 3px 0 rgba(0,0,0,.6)" }), d.label);
+        const floor = y0 + 550, svg = mk("div", "layer", wrap, `<svg viewBox="0 0 1080 1920" width="1080" height="1920" style="position:absolute;inset:0">
           <line x1="140" y1="${floor}" x2="940" y2="${floor}" stroke="rgba(255,255,255,.25)" stroke-width="6" stroke-linecap="round"/>
           <rect x="720" y="${floor - 430}" width="120" height="430" rx="14" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.55)" stroke-width="6"/>
           <rect class="fill" x="726" y="${floor - 424}" width="108" height="418" rx="10" fill="${D.divider}"/>
@@ -600,19 +604,19 @@
         if (!quits) tl.to(fill, { fill: "#FFF7B0", duration: 0.2, yoyo: true, repeat: 3 }, stop);
         return lb;
       };
-      panel(s.top, 0, true); panel(s.bottom, half + 4, false);
+      panel(s.top, 140, true); panel(s.bottom, b1 + 18, false);
       if (s.tintAt != null) {   // F3 parable: a night tint over both halves for the setback beat (crossfade 0.6 s)
         const tint = mk("div", "layer", wrap, null, { background: "#1A2A5A", opacity: 0, zIndex: -1 });
         tl.to(tint, { opacity: 0.4, duration: 0.6 }, s.tintAt).to(tint, { opacity: 0, duration: 0.6 }, s.tintTo ?? s.to - 2.6);
       }
       if (s.bubble) {
         const hold = Math.max(1.2, 0.4 + 0.06 * s.bubble.text.length), at = s.bubble.at ?? s.from + 1.6;
-        const bb = qa(mk("div", "abs", wrap, esc(s.bubble.text), { left: "460px", top: "330px", maxWidth: "520px", background: "#fff", color: "#111", border: "4px solid #111", borderRadius: "28px", padding: "22px 30px", fontWeight: 800, fontSize: "52px", lineHeight: 1.15, wordBreak: "keep-all", opacity: 0 }), s.bubble.text);
-        tl.fromTo(bb, { opacity: 1, scale: 0, transformOrigin: "0% 100%" }, { keyframes: [{ scale: 1.08, duration: 0.14 }, { scale: 1, duration: 0.06 }] }, at).set(bb, { opacity: 0 }, at + hold);
+        const bb = qa(mk("div", "abs", wrap, esc(s.bubble.text), { right: "715px", top: "262px", maxWidth: "290px", background: "#fff", color: "#111", border: "4px solid #111", borderRadius: "28px 28px 6px 28px", padding: "18px 24px 20px", fontWeight: 800, fontSize: "46px", lineHeight: 1.16, wordBreak: "keep-all", opacity: 0 }), s.bubble.text);
+        tl.fromTo(bb, { opacity: 1, scale: 0, transformOrigin: "100% 100%" }, { keyframes: [{ scale: 1.08, duration: 0.14 }, { scale: 1, duration: 0.06 }] }, at).set(bb, { opacity: 0 }, at + hold);
       }
       if (s.moral?.length) {
         const mb = mk("div", "abs", wrap, s.moral.map((l, i) => `<div class="m${i}" style="color:${i ? L.moral.line2 : "#fff"};${i ? `text-shadow:0 0 18px ${L.moral.line2}99` : ""};opacity:0">${esc(l)}</div>`).join(""),
-          { left: "80px", width: "920px", top: `${half - 150}px`, height: "300px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(0,0,0,.92)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
+          { left: "80px", width: "920px", top: `${b0 + 18}px`, height: "250px", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", background: "rgba(255,255,255,.07)", borderRadius: "24px", fontWeight: 900, fontSize: `${L.moral.size}px`, lineHeight: 1.18, textAlign: "center", wordBreak: "keep-all", opacity: 0 });
         mb.dataset.box = "교훈 상자";
         tl.set(mb, { opacity: 1 }, s.to - 2.05);
         s.moral.forEach((l, i) => { const e = qa(mb.querySelector(`.m${i}`), l); tl.set(e, { opacity: 1 }, s.to - (i ? 1.35 : 2.0)); popFrames(e, s.to - (i ? 1.35 : 2.0)); });
@@ -734,7 +738,7 @@
   if (mode === "build") Object.assign(subs.style, { left: `${L.phrase.left}px`, width: `${L.phrase.width}px`, bottom: "auto", top: `${L.phrase.top}px`, justifyContent: "flex-start" });
   if (mode === "word") Object.assign(subs.style, { left: "60px", width: "960px", bottom: `${1920 - L.word.cy - L.word.size * 0.6}px` });
   (mode === "none" ? [] : story.subtitles ?? []).forEach(([a, b, text, accent], i, all) => {
-    const lead = mode === "stroke" ? L.caption.lead ?? T.subtitle.lead : T.subtitle.lead;   // letterbox: 0.1 s ahead of the word (CEO 12-09 「살짝 늦다」)
+    const lead = (mode === "stroke" ? L.caption.lead : mode === "word" ? L.word.lead : null) ?? T.subtitle.lead;   // letterbox · explainer: ~0.1 s ahead of the word (CEO 12-09 「살짝 늦다」)
     const next = all[i + 1], on = Math.max(0, a - lead), off = next && next[0] - b < (mode === "box" ? 0.12 : 0.4) ? next[0] - (mode === "box" ? 0.05 : lead) : b + 0.1;
     if (mode === "stroke") {   // CEO 12-09: one line at a time. The OS has the AI cut letterbox lines to ≤ caption.chars letters, each timed by its
       // own first word; a longer line (older boards) splits at spaces into balanced pieces, timed by letters — a fallback, less exact.
@@ -753,11 +757,16 @@
     if (mode === "word") {   // one word (or a short pair) at a time, timed by its letters
       const words = text.split(" ").filter(Boolean), chunks = [];
       for (const w of words) { const l = chunks[chunks.length - 1]; if (l && (l + w).length <= 4) chunks[chunks.length - 1] = `${l} ${w}`; else chunks.push(w); }
-      const total = chunks.reduce((n, c) => n + c.length, 0); let t = on;
+      const total = chunks.reduce((n, c) => n + c.length, 0); let t = on, said = 0;
       chunks.forEach((c, j) => {
         const e = qa(mk("div", "sub", subs, accentHtml(c, accent, L.word.colors[i % 3]), { fontSize: `${Math.min(L.word.size, Math.floor(900 / c.length))}px`, fontWeight: 900, color: accent && c.includes(accent) && c.trim() === accent ? L.word.colors[i % 3] : "#fff", WebkitTextStroke: `${L.word.stroke}px #000`, paintOrder: "stroke fill", textShadow: "0 6px 0 rgba(0,0,0,.35)", lineHeight: 1.1 }), c, "sub");
         subEls.push(e);
-        const end = j === chunks.length - 1 ? off : t + (off - on) * c.length / total;
+        // each word by its share of the spoken span a → b (not on → off: the pause after the line made the later words late)
+        said += c.length; const end = j === chunks.length - 1 ? off : a + (b - a) * said / total - lead;
+        // two-person scenes: the word sits in the caption band, and under the moral box once that is up
+        // (placed with bottom, not a transform: a translated stroked word left a black speck beside it in the render)
+        const mid = (t + end) / 2, sc = look === "parable" ? null : story.scenes.find(x => x.type === "versus" && mid >= x.from && mid < x.to);
+        if (sc) e.style.bottom = `${Math.round(L.word.cy + L.word.size * 0.05 - (sc.moral?.length && end > sc.to - 2.1 ? (VERSUS_BAND[0] + 268 + VERSUS_BAND[1]) / 2 : (VERSUS_BAND[0] + VERSUS_BAND[1]) / 2))}px`;
         tl.set(e, { opacity: 1 }, t + 0.03); popFrames(e, t + 0.03); tl.set(e, { opacity: 0 }, end); t = end;
       });
       return;
