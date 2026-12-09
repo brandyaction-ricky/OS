@@ -72,3 +72,11 @@ export function videoSales(rows: SalesRow[], maps: SalesMaps) {
   };
 }
 export type VideoSales = ReturnType<typeof videoSales>;
+
+/** MYIN answers at most 92 days a call: [from, to] cut into such pieces, in order, both ends kept, so 전체 보기 reads every day once. */
+export function salesChunks(from: string, to: string, days = 92) {
+  const step = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const pieces: { from: string; to: string }[] = [];
+  for (let start = from; start <= to; start = step(start, days)) { const end = step(start, days - 1); pieces.push({ from: start, to: end < to ? end : to }); }
+  return pieces;
+}

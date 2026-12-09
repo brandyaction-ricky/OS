@@ -11,7 +11,7 @@ type Sales = VideoSales & { from: string; to: string; measuredAt: string; stale?
 const won = (value: number) => `${value.toLocaleString("ko-KR")}원`;
 const money = (m: Money) => `${m.orders.toLocaleString("ko-KR")}건 · ${won(m.net)}`;
 const time = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-const MAX_DAYS = 92;
+const MAX_DAYS = 731;
 
 /** The MYIN figures for [from, to] (the 매출 tab and the 요약 card read the same thing; the server keeps them five minutes). */
 export function useVideoSales(from: string, to: string) {
