@@ -51,6 +51,8 @@ def sfx_events():
         elif t == "counter": ev.append((sc.get("at", sc["from"]) + 1.0, "count"))
         elif t == "rule" and not sc.get("title"): ev.append((sc["from"], "payoff" if sc.get("payoff") else "cut"))
         elif t == "panel" and sc.get("enter") in ("black", "blur"): ev.append((sc["from"], "reveal"))
+    # toon: a subtitle that is all accent is a conclusion line (the red one)
+    ev += [(s[0], "punch") for s in story.get("subtitles") or [] if len(s) > 3 and s[3] and s[3].replace(" ", "") == s[2].replace(" ", "")]
     return sorted((round(max(0.0, x), 3), e) for x, e in ev if x < DUR)
 
 

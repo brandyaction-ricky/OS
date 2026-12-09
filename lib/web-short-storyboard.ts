@@ -42,8 +42,8 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   vignette: { name: "천천히 어두워짐", use: "[장면] 무거운 줄. 사진에 천천히 다가가며 가장자리가 어두워져요(cue_dark).", f: { photo, cue_dark: cue(true) } },
   split: { name: "위아래 두 사진", use: "앞에서 나온 두 장면을 다시 묶는 줄(정리). 위 사진, 아래 사진이 차례로 들어와요.", f: { top: obj({ photo, cue: cue() }), bottom: obj({ photo, cue: cue() }) } },
   // ── 포맷 장면 (2026-12-08, 대표 「포맷별로 선택 · 포맷 그대로」): 조회수 100만+ 레퍼런스 50편 실측(개발/임시/숏폼레퍼런스/spec)의 화면 문법 ──
-  panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) — 검은 화면은 끼우지 않아요(직원 QA 12-09). zoom: in(기본) · out.",
-    f: { photo, enter: oneOf(["cut", "dissolve", "blur"]), zoom: oneOf(["in", "out"]) } },
+  panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) — 검은 화면은 끼우지 않아요(직원 QA 12-09). zoom: in(기본) · out. pan(툰 컷 포맷): left · right — 가로로 넓은 그림을 한쪽 끝에서 다른 쪽 끝으로 훑어요(두 사람 · 두 대상을 차례로).",
+    f: { photo, enter: oneOf(["cut", "dissolve", "blur"]), zoom: oneOf(["in", "out"]), pan: oneOf(["left", "right"]) } },
   sheet: { name: "목록 한 장", use: "쌓이는 목록 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 바탕 · 사진 없음) · card(사진 위 흰 카드) · dark(짙은 바탕 · 노란 제목), photo는 card · dark의 뒤 배경(paper는 쓰지 않아요).",
     f: { title: text(12), sub: text(12, true), cue_sub: cue(true), cue_cta: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt, style: oneOf(["paper", "card", "dark"]),
       cta: text(14, true) } },
@@ -71,7 +71,7 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
 /** Subtitles (정본 §3): one line, at most 14 letters without spaces. Title lines must fit 960 px at 96 px (1080 minus 60 px each side). */
 export const WEB_SUB_MAX = 14;
 /** 1번 레터박스는 자막을 굵은 테두리로 크게 한 줄씩 띄워서(대표 12-09 「두 줄씩이라 불편」) 한 줄 11자까지 — theme letterbox.caption.chars와 같아요. */
-export const webSubMax = (format?: WebShortFormat | null) => (format === "letterbox" ? 11 : format === "explainer" ? 8 : WEB_SUB_MAX);   // explainer: one meaning unit pops at a time
+export const webSubMax = (format?: WebShortFormat | null) => (format === "letterbox" ? 11 : format === "toon" ? 12 : format === "explainer" ? 8 : WEB_SUB_MAX);   // explainer: one meaning unit pops at a time
 const TITLE_SIZE = 96, TITLE_MAX_PX = 960;
 const SCENE_MIN_SECONDS = 0.7;
 const letters = (s: string) => s.replace(/\s/g, "").length;
@@ -142,8 +142,9 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   else if (myinNorm(lines.join("")) !== myinNorm(input.headCopy)) issues.push(`title.lines는 확정한 헤드 카피 「${input.headCopy}」 그대로예요(줄 나눔만 자유, 지금 「${lines.join(" / ")}」).`);
   for (const line of lines) if (shortLineWidth(line, TITLE_SIZE) > TITLE_MAX_PX) issues.push(`title 줄 「${line}」이 화면보다 넓어요 — 줄을 다시 나눠요(한 줄 11자 안팎).`);
   if (accent && !lines.some((l) => l.includes(accent))) issues.push(`title.accent 「${accent}」는 한 줄 안에 그대로 있는 말이에요.`);
-  if (format === "letterbox" && lines.length !== 2) issues.push("레터박스 포맷의 제목은 꼭 두 줄이에요(윗줄 주제, 아랫줄 궁금증 — 아랫줄이 노란색).");
-  if (format === "letterbox") for (const line of lines) if (line.length > 13) issues.push(`레터박스 제목 줄 「${line}」은 띄어쓰기 포함 13자 이하예요.`);
+  const boxed = format === "letterbox" || format === "toon";   // the fixed two-line title above the square band
+  if (boxed && lines.length !== 2) issues.push("레터박스 포맷의 제목은 꼭 두 줄이에요(윗줄 주제, 아랫줄 궁금증 — 아랫줄이 노란색).");
+  if (boxed) for (const line of lines) if (line.length > 13) issues.push(`레터박스 제목 줄 「${line}」은 띄어쓰기 포함 13자 이하예요.`);
 
   const scenes = (Array.isArray(raw.scenes) ? raw.scenes : []).filter((sc): sc is Record<string, unknown> => Boolean(sc) && typeof sc === "object");
   const sent = Array.isArray(raw.scenes) ? raw.scenes : [];

@@ -45,7 +45,8 @@
       "600": "Pretendard-SemiBold.otf",
       "700": "Pretendard-Bold.otf",
       "900": "Pretendard-Black.otf"
-    }
+    },
+    "serif": "NotoSerifKR-VF.ttf"
   },
   "type": {
     "title": 96,
@@ -520,6 +521,59 @@
         "cta": [
           "sfx_swoosh_short_1.mp3",
           -8
+        ]
+      }
+    },
+    "toon": {
+      "bg": "#000000",
+      "accent": "#FCD000",
+      "band": {
+        "top": 430,
+        "bottom": 1510
+      },
+      "titleTop": 196,
+      "titleSize": 96,
+      "titlePitch": 112,
+      "accentLine": 1,
+      "caption": {
+        "size": 66,
+        "weight": 700,
+        "bottom": 1400,
+        "width": 980,
+        "bg": "rgba(0,0,0,.92)",
+        "pad": "10px 30px 12px",
+        "radius": 6,
+        "lead": 0.1
+      },
+      "punch": {
+        "size": 68,
+        "weight": 900,
+        "color": "#FF3B2F",
+        "bg": "rgba(14,8,8,.95)",
+        "pad": "12px 36px 14px",
+        "radius": 4
+      },
+      "kenBurns": 1.05,
+      "dissolve": 0.2,
+      "blurReveal": 0.8,
+      "safe": {
+        "top": 130,
+        "bottom": 1430,
+        "right": 960,
+        "rightFrom": 1430
+      },
+      "music": {
+        "file": "music_20_B_mid_research_moonlight_magic.mp3",
+        "gain": -19
+      },
+      "sfx": {
+        "reveal": [
+          "sfx_swoosh_short_1.mp3",
+          -16
+        ],
+        "punch": [
+          "sfx_impact_soft_1.mp3",
+          -14
         ]
       }
     }

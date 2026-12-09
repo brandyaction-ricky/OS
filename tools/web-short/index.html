@@ -21,7 +21,8 @@ svg text { font-family: P, sans-serif; }
 // render.py injects window.__THEME, window.__STORY and window.__ASSETS ({ gsap, fonts } file addresses) before this runs
 (() => {
   const T = window.__THEME, A = window.__ASSETS;
-  const css = Object.entries(T.fonts.files).map(([w, f]) => `@font-face { font-family: ${T.fonts.family}; font-weight: ${w}; src: url(${A.fonts}${f}); }`).join("\n");
+  const css = Object.entries(T.fonts.files).map(([w, f]) => `@font-face { font-family: ${T.fonts.family}; font-weight: ${w}; src: url(${A.fonts}${f}); }`).join("\n")
+    + (T.fonts.serif ? `\n@font-face { font-family: S; font-weight: 200 900; src: url(${A.fonts}${T.fonts.serif}); }` : "");   // S: the toon conclusion line
   document.head.appendChild(Object.assign(document.createElement("style"), { textContent: css }));
   document.documentElement.style.setProperty("--chip-size", `${T.type.chip}px`);
   document.documentElement.style.setProperty("--tape-size", `${T.type.tape}px`);

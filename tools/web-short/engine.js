@@ -253,7 +253,7 @@
   let band = null, quiz = null;
   const accentHtmlTop = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   const titlePieces = (line, color) => line.map(p => p.accent ? `<span style="color:${color}">${esc(p.text)}</span>` : esc(p.text)).join(" ");
-  if (look === "letterbox") {
+  if (look === "letterbox" || look === "toon") {   // toon (9번): the same fixed title and square band, drawn cuts in it
     stage.style.background = L.bg;
     band = mk("div", "abs", bg, null, { left: 0, top: `${L.band.top}px`, width: "1080px", height: `${L.band.bottom - L.band.top}px`, overflow: "hidden", background: "#000" });
     const t = mk("div", "abs", box, (story.title?.lines ?? []).map((l, i) => `<div style="color:${i === (story.title.accentLine ?? L.accentLine) ? L.accent : "#fff"}">${titlePieces(l, L.accent)}</div>`).join(""),
@@ -548,7 +548,9 @@
       const n = story.scenes.filter(x => x.type === "panel").indexOf(s), zIn = (s.zoom ?? (n % 4 === 3 ? "out" : "in")) === "in", z = L.kenBurns ?? 1.06;
       const ph = mk("div", "photo", band, null, { backgroundImage: photoUrl(s.photo), opacity: 0, transformOrigin: s.origin ?? "50% 40%", filter: L.grades?.[story.grade ?? L.grade] ?? "none" });
       const a = s.from, b = s.to, enter = s.enter ?? "cut";
-      tl.fromTo(ph, { scale: zIn ? 1 : z }, { scale: zIn ? z : 1, duration: b - a + 0.4, ease: "none" }, a);
+      // pan (toon): a wide drawing slides under the square band, one side to the other (the reference's two-person cuts)
+      if (s.pan) tl.fromTo(ph, { backgroundPosition: s.pan === "left" ? "100% 50%" : "0% 50%" }, { backgroundPosition: s.pan === "left" ? "0% 50%" : "100% 50%", duration: b - a, ease: "sine.inOut" }, a);
+      else tl.fromTo(ph, { scale: zIn ? 1 : z }, { scale: zIn ? z : 1, duration: b - a + 0.4, ease: "none" }, a);
       if (enter === "dissolve") tl.fromTo(ph, { opacity: 0 }, { opacity: 1, duration: L.dissolve ?? 0.3, ease: "none" }, a);
       else tl.set(ph, { opacity: 1 }, a);
       const f = L.grades?.[story.grade ?? L.grade] ?? "";
@@ -862,9 +864,9 @@
   // The formats draw them their own way: letterbox = stroked white in the image band (instant swap, accent word yellow), explainer = one
   // big word at a time with the measured pop, kinetic = the phrase builds word by word in the middle, quiz = the question header,
   // listcard = none (the list items are the words). A line's 4th value is its accent word.
-  const subEls = [], mode = { letterbox: "stroke", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none" }[look] ?? "box";
+  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none" }[look] ?? "box";
   const accentHtml = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
-  if (mode === "stroke") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
+  if (mode === "stroke" || mode === "tbox") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
   if (mode === "header") Object.assign(subs.style, { left: `${L.header.left}px`, width: `${L.header.width}px`, bottom: "auto", top: "200px", height: "380px", alignItems: "center" });
   if (mode === "build") Object.assign(subs.style, { left: `${L.phrase.left}px`, width: `${L.phrase.width}px`, bottom: "auto", top: `${L.phrase.top}px`, justifyContent: "flex-start" });
   if (mode === "word") Object.assign(subs.style, { left: "60px", width: "960px", bottom: `${1920 - L.word.cy - L.word.size * 0.6}px` });
@@ -883,6 +885,16 @@
         const end = j === parts.length - 1 ? off : t + (b - on2) * c.length / total;
         tl.set(e, { opacity: 1 }, t).set(e, { opacity: 0 }, end); t = end;
       });
+      return;
+    }
+    if (mode === "tbox") {   // toon: one line in a black box (accent word yellow). A line that is all accent (*the whole line*) is the
+      // conclusion of its cuts — red serif on a dark strip, stamped in (the reference's red brush line)
+      const punch = Boolean(accent) && accent.replace(/\s/g, "") === text.replace(/\s/g, ""), cap = punch ? L.punch : L.caption;
+      const e = qa(mk("div", "sub", subs, punch ? esc(text) : accentHtml(text, accent, L.accent), { fontSize: `${cap.size}px`, fontWeight: cap.weight, lineHeight: 1.25, color: cap.color ?? "#fff",
+        background: cap.bg, padding: cap.pad, borderRadius: `${cap.radius ?? 0}px`, ...(punch ? { fontFamily: "S, serif", letterSpacing: "-0.02em" } : {}) }), text, "sub");
+      subEls.push(e);
+      tl.set(e, { opacity: 1 }, on).set(e, { opacity: 0 }, off);
+      if (punch) tl.fromTo(e, { scale: 1.12 }, { scale: 1, duration: 0.18, ease: "power2.out" }, on);
       return;
     }
     if (mode === "word") {   // one meaning unit at a time (CEO 12-09 「자연스럽게 컷」): the OS has the AI cut explainer lines to ≤ word.chars
@@ -970,5 +982,5 @@
       e.style.fontSize = `${Math.floor(T.type.subtitle * (room - pad) / (e.offsetWidth - pad))}px`;
     }
   };
-  document.fonts.ready.then(() => Promise.all(Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)))).then(() => Promise.all([...document.images].map(i => i.decode().catch(() => {})))).then(() => { fitSubs(); afterFonts.forEach(f => f()); tl.time(0); window.__ready = true; });
+  document.fonts.ready.then(() => Promise.all([...Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)), ...(T.fonts.serif ? [document.fonts.load("900 50px S")] : [])])).then(() => Promise.all([...document.images].map(i => i.decode().catch(() => {})))).then(() => { fitSubs(); afterFonts.forEach(f => f()); tl.time(0); window.__ready = true; });
 })();

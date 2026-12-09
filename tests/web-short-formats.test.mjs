@@ -91,6 +91,22 @@ test("each format keeps its own rules: its scenes only, results in option order,
   assert.equal(ex.story.scenes[1].at, 3.5);
 });
 
+test("toon: two-line title, panels may pan, a subtitle starred whole is the red conclusion line", () => {
+  const board = { title: { lines: ["주말 하루가", "생긴다면"] }, subtitles: ["주말 하루가 생긴다면", "어디로 갈까요", "*지금 하나만 고르세요*", "1번은 회복형", "2번은 연결형", "댓글에 번호를"],
+    scenes: [{ type: "panel", at: "주말 하루가", photo: "toon_01.png", enter: "blur" }, { type: "panel", at: "지금 하나만", photo: "toon_02.png", pan: "right" }, { type: "panel", at: "1번은", photo: "toon_03.png", pan: "up" }] };
+  const bad = checkWebShort(board, { ...input, format: "toon" });
+  assert.match(bad.issues.join("\n"), /pan/);
+  board.scenes[2].pan = "left";
+  const ok = checkWebShort(board, { ...input, format: "toon" });
+  assert.deepEqual(ok.issues, []);
+  assert.equal(ok.story.look, "toon");
+  assert.equal(ok.story.scenes[1].pan, "right");
+  const punch = ok.story.subtitles.find((l) => l[2] === "지금 하나만 고르세요");
+  assert.equal(punch[3], punch[2]);   // all accent → the renderer draws it red (theme.looks.toon.punch)
+  assert.ok(theme.looks.toon.punch.color && theme.fonts.serif);
+  assert.match(checkWebShort({ ...board, title: { lines: ["주말 하루가 생긴다면"] } }, { ...input, format: "toon" }).issues.join("\n"), /제목은 꼭 두 줄/);
+});
+
 test("a format's script has the references' length (kinetic 8–15 s is short, the classic look would refuse it)", () => {
   const kinetic = "남들보다 늦어도 괜찮다\n비교는 남의 기준이다\n내 강점은 내 속도로 자란다\n멈추지만 않으면 된다";
   assert.equal(checkShortScript(kinetic, { format: "kinetic" }).problems.filter((p) => p.startsWith("전체")).length, 0);
