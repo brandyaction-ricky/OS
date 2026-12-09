@@ -3,7 +3,7 @@ import { CanonRail } from "./canon-rail";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiRequest } from "@/lib/api-client";
-import { Clock, Eye, Info, MessageSquare, Sparkles } from "lucide-react";
+import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
 import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
 import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
@@ -16,6 +16,7 @@ import { ScriptReview2 } from "./youtube-process-review2";
 import { PdCheck } from "./youtube-process-pd-check";
 import { CanonFeedback } from "./canon-feedback";
 import { ScriptNotes } from "./youtube-script-notes";
+import { ScriptListen } from "./youtube-script-listen";
 
 /** Each note's passage as a DOM range in the editor: its quote matched with marks and spaces left out, the words before it deciding
  *  between repeats (none when the 원고 no longer has it). */
@@ -49,6 +50,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [viewV, setViewV] = useState<number | null>(null);
+  const [listen, setListen] = useState(false); // 미리 듣기 (직원 요청 12-09): the browser voice reads the 원고 before the OS voice is made
   const [editorKey, setEditorKey] = useState(0);
   const editor = useRef<KnowledgeRichEditorMethods>(null);
   const [tab, setTab] = useState<"flow" | "refs">("flow");
@@ -280,12 +282,14 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           </div>
           {runtimeError(form.spec.runtimeMin) ? <div className="yp-errline">{runtimeError(form.spec.runtimeMin)}</div> : null}
         </YpSection>
-        <YpSection n={2} title="원고" need extra={editable && !viewing ? <span className="yp-sec-acts">
-          <button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>
-          <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button></span> : null}>
+        <YpSection n={2} title="원고" need extra={<span className="yp-sec-acts">
+          {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}
+          {editable && !viewing ? <><button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>
+          <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button></> : null}</span>}>
           <div className="yp-est"><span className="yp-tag yp-acc"><Clock size={12} aria-hidden="true" /> 예상 길이 {estimate?.label}</span><span className="yp-muted" style={{ fontSize: 12 }} title={pulling ? "공백 · 제목 줄 · 사진 · 표를 빼고 한 글자 0.148초로 셈" : "공백 · 제목 줄 · 사진 · 표를 빼고 분당 390자로 셈"}>원고 {estimate?.chars.toLocaleString()}자</span>
             {voiceSec ? <span className="yp-tag" title="영상 만드는 컴퓨터가 만든 음성의 실제 길이">실제 음성 {Math.floor(voiceSec / 60)}분 {Math.round(voiceSec % 60)}초</span> : null}
             {estimate?.verdict ? <span className={estimate.verdict.ok ? "yp-ok" : "yp-bad"}>{estimate.verdict.ok ? "✓" : "⚠"} {estimate.verdict.text}</span> : null}</div>
+          {listen && paragraphs.length ? <ScriptListen texts={paragraphs.map(row => row.text)} onClose={() => setListen(false)} /> : null}
           {aiOpen ? <JobLine job={job} onRetry={() => setSend(true)} /> : null}
           {form.versions.length ? <div className="yp-vstrip yp-vrel"><b style={{ fontSize: 12, color: "var(--muted)" }}>버전</b>
             <div className="yp-vrow2">{form.versions.map(version => <span key={version.v} className={`yp-vchip${version.v === current ? " yp-cur" : ""}${viewV === version.v ? " yp-view" : ""}`}>
