@@ -44,26 +44,26 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   // ── 포맷 장면 (2026-12-08, 대표 「포맷별로 선택 · 포맷 그대로」): 조회수 100만+ 레퍼런스 50편 실측(개발/임시/숏폼레퍼런스/spec)의 화면 문법 ──
   panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) · black(검은 화면 1초 뒤, 결론 직전 한 번만). zoom: in(기본) · out.",
     f: { photo, enter: oneOf(["cut", "dissolve", "blur", "black"]), zoom: oneOf(["in", "out"]) } },
-  sheet: { name: "목록 한 장", use: "리스트 카드 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 · 두 빨간 줄 제목 · 아래 사진 띠) · card(사진 위 크림색 카드 · 노란 제목 상자) · dark(짙은 바탕 · 노란 제목), photo는 paper면 아래 띠, card · dark면 뒤 배경.",
+  sheet: { name: "목록 한 장", use: "쌓이는 목록 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 · 두 빨간 줄 제목 · 아래 사진 띠) · card(사진 위 크림색 카드 · 노란 제목 상자) · dark(짙은 바탕 · 노란 제목), photo는 paper면 아래 띠, card · dark면 뒤 배경.",
     f: { title: text(12), sub: text(12, true), cue_sub: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt, style: oneOf(["paper", "card", "dark"]),
       cta: text(14, true), outro: text(8, true) } },
   source: { name: "출처 카드", use: "레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
-  rule: { name: "규칙 한 장", use: "규칙 카드 포맷(음성 없음). 어두운 사진 한 장에 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
+  rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장에 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
     f: { photo, text: text(14), title: oneOf([true]), grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "whip", "zoom"]) } },
-  versus: { name: "두 사람 비교", use: "그림 설명 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈.",
+  versus: { name: "두 사람 비교", use: "도형 · 숫자 해설 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈.",
     f: { top: obj({ label: text(7), cue_quit: cue() }), bottom: obj({ label: text(7) }), bubble: obj({ text: text(10), cue: cue() }, true), moral: list(2, 2, text(8), true) } },
-  // (비유 그림 포맷은 음성이 없어서 cue_quit · bubble.cue가 정해진 박자로 옮겨져요: 말풍선 1.8초, 멈춤 6초, 밤 7~10초, 교훈 끝 2초 전;
+  // (두 사람 비교 만화 포맷은 음성이 없어서 cue_quit · bubble.cue가 정해진 박자로 옮겨져요: 말풍선 1.8초, 멈춤 6초, 밤 7~10초, 교훈 끝 2초 전;
   //  그림은 밝은 두 칸에서 새싹에 물 주기 — 위는 멈추고 시듦, 아래는 꽃이 핌, F3_03/04 레이아웃)
-  counter: { name: "숫자 올라감", use: "그림 설명 포맷. 큰 숫자가 cue에서 0부터 value까지 1.6초 동안 올라가요. 위에 label(무엇의 숫자인지), 앞뒤에 prefix · suffix(원 · % · 일).",
+  counter: { name: "숫자 올라감", use: "도형 · 숫자 해설 포맷. 큰 숫자가 cue에서 0부터 value까지 1.6초 동안 올라가요. 위에 label(무엇의 숫자인지), 앞뒤에 prefix · suffix(원 · % · 일).",
     f: { value: num(1, 99999999), label: text(10, true), prefix: text(3, true), suffix: text(3, true), cue: cue(), photo: photoOpt } },
-  shot: { name: "시네마틱 컷", use: "시네마틱 글자 포맷. 어둡게 보정한 사진 한 장이 화면을 채우고 천천히 다가가요. 컷 하나에 자막 한 줄. grade: mono(흑백, 기본) · cold · film. cut: hard(기본) · flash · zoom · blur — hard가 아닌 컷은 영상 전체에서 두 번까지(결론 컷에 하나).",
+  shot: { name: "시네마틱 컷", use: "어두운 사진 명언 포맷. 어둡게 보정한 사진 한 장이 화면을 채우고 천천히 다가가요. 컷 하나에 자막 한 줄. grade: mono(흑백, 기본) · cold · film. cut: hard(기본) · flash · zoom · blur — hard가 아닌 컷은 영상 전체에서 두 번까지(결론 컷에 하나).",
     f: { photo, grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "flash", "zoom", "blur"]) } },
-  question: { name: "질문과 보기", use: "성향 테스트 포맷의 첫 장면(하나만). 보기 2~4개가 번호 카드로 첫 화면부터 떠 있고, 보기 이름이 cue_labels부터 차례로 붙어요. cue_timer의 말이 끝나면 목소리가 멈추고 타이머 막대가 timer초(기본 5) 동안 줄어든 뒤(tap true면 그동안 하트가 떠올라요) 「고른 번호를 기억하세요」 동그라미가 그려져요. 자막은 위쪽 질문 자리에 크게 떠요.",
+  question: { name: "질문과 보기", use: "번호 고르기 성향 테스트 포맷의 첫 장면(하나만). 보기 2~4개가 번호 카드로 첫 화면부터 떠 있고, 보기 이름이 cue_labels부터 차례로 붙어요. cue_timer의 말이 끝나면 목소리가 멈추고 타이머 막대가 timer초(기본 5) 동안 줄어든 뒤(tap true면 그동안 하트가 떠올라요) 「고른 번호를 기억하세요」 동그라미가 그려져요. 자막은 위쪽 질문 자리에 크게 떠요.",
     f: { options: list(2, 4, obj({ label: text(8), photo: photoOpt })), cue_labels: cue(true), cue_timer: cue(), timer: oneOf([3, 5]), tap: oneOf([true]) } },
-  result: { name: "결과 한 개", use: "성향 테스트 포맷. 보기 순서대로(1번부터) 결과를 하나씩 — pick(0부터)번 카드에 빨간 체크가 찍히고, 아래 결과 카드에 head(그 번호의 유형)와 desc(한 줄 풀이)가 떠요. 결과 하나에 3.5~4.5초.",
+  result: { name: "결과 한 개", use: "번호 고르기 성향 테스트 포맷. 보기 순서대로(1번부터) 결과를 하나씩 — pick(0부터)번 카드에 빨간 체크가 찍히고, 아래 결과 카드에 head(그 번호의 유형)와 desc(한 줄 풀이)가 떠요. 결과 하나에 3.5~4.5초.",
     f: { pick: oneOf([0, 1, 2, 3]), head: text(10), desc: text(16, true) } },
-  comment: { name: "댓글 유도", use: "성향 테스트 포맷의 마지막 장면(선택). 가운데 큰 글자와 댓글 버튼 쪽을 가리키는 화살표.", f: { text: text(12) } },
+  comment: { name: "댓글 유도", use: "번호 고르기 성향 테스트 포맷의 마지막 장면(선택). 가운데 큰 글자와 댓글 버튼 쪽을 가리키는 화살표.", f: { text: text(12) } },
   endcard: { name: "마지막 행동 카드", use: "광고 숏폼의 마지막 장면(꼭 하나). 상품 이름(name), 한 줄 설명(line), 할 행동 버튼(button)이 사진 위 카드로 뜨고 버튼이 계속 살짝 뛰어요.",
     f: { photo, name: text(10), line: text(16, true), button: text(10), cue_button: cue(true) } },
 };
@@ -162,16 +162,16 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   if (format === "classic" && scenes.length && scenes[0].type !== "opening") issues.push("첫 장면은 opening이에요.");
   if (format === "quiz") {   // one question first, then one result per option in option order, a comment at most last
     const q = scenes[0], n = Array.isArray(q?.options) ? q.options.length : 0, rs = scenes.filter((sc) => sc.type === "result");
-    if (q?.type !== "question" || scenes.filter((sc) => sc.type === "question").length !== 1) issues.push("성향 테스트는 첫 장면 question 하나로 시작해요.");
+    if (q?.type !== "question" || scenes.filter((sc) => sc.type === "question").length !== 1) issues.push("번호 고르기 성향 테스트는 첫 장면 question 하나로 시작해요.");
     else if (rs.length !== n || rs.some((r, i) => r.pick !== i)) issues.push(`result는 보기 순서대로 하나씩이에요(pick 0부터 ${n - 1}까지, 지금 ${rs.map((r) => r.pick).join(", ") || "없음"}).`);
     const c = scenes.findIndex((sc) => sc.type === "comment");
     if (c >= 0 && c < scenes.length - (input.ad ? 2 : 1)) issues.push("comment는 마지막 장면(광고면 endcard 바로 앞)이에요.");
   }
-  if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("시네마틱 글자 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
-  if (format === "rules" && (scenes[0]?.title !== true || scenes.length < 4 || scenes.length > 8)) issues.push("규칙 카드는 제목 카드(title true) 하나로 시작하고 규칙 3~7장이 이어져요.");
+  if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("어두운 사진 명언 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
+  if (format === "rules" && (scenes[0]?.title !== true || scenes.length < 4 || scenes.length > 8)) issues.push("사진 컷 규칙은 제목 카드(title true) 하나로 시작하고 규칙 3~7장이 이어져요.");
   if ((format === "listloop" || format === "parable") && scenes.length !== 1) issues.push(`${WEB_SHORT_FORMATS[format].name}는 장면 하나예요.`);
   if (format === "letterbox" && scenes.some((sc, n) => sc.type === "source" && n < scenes.length - (input.ad ? 2 : 1))) issues.push("source(출처 카드)는 마지막 장면이에요.");
-  if (format === "kinetic" && input.durationSeconds > 20) notes.push(`시네마틱 글자 포맷 레퍼런스는 8~15초예요(지금 ${round(input.durationSeconds)}초).`);
+  if (format === "kinetic" && input.durationSeconds > 20) notes.push(`어두운 사진 명언 포맷 레퍼런스는 8~15초예요(지금 ${round(input.durationSeconds)}초).`);
   if (input.ad && scenes.length && scenes.at(-1)!.type !== "endcard") issues.push("광고 숏폼의 마지막 장면은 endcard(마지막 행동 카드)예요.");
 
   // a subtitle may mark its accent word with *별표* (the formats colour it); the marks are not part of the line
