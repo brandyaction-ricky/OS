@@ -61,19 +61,6 @@ function enforceHumanGates(recordType: RecordType, status?: string) {
   }
 }
 
-async function rateLimit(actor: RequestActor, action: "record.create" | "record.update" | "record.delete") {
-  if (actor.type !== "agent") return;
-  const service = createServiceSupabase();
-  const minuteLimit = action === "record.delete" ? 5 : 20;
-  const dayLimit = action === "record.delete" ? 30 : 200;
-  const now = Date.now();
-  const [minute, day] = await Promise.all([
-    service.from("os_agent_audit_logs").select("id", { count: "exact", head: true }).eq("agent_key_id", actor.id).eq("action", action).gte("created_at", new Date(now - 60_000).toISOString()),
-    service.from("os_agent_audit_logs").select("id", { count: "exact", head: true }).eq("agent_key_id", actor.id).eq("action", action).gte("created_at", new Date(now - 86_400_000).toISOString()),
-  ]);
-  if ((minute.count ?? 0) >= minuteLimit || (day.count ?? 0) >= dayLimit) throw new ApiError(429, "AGENT_RATE_LIMITED", "AI 운영 기록 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.");
-}
-
 async function audit(actor: RequestActor, organization: string, action: string, record: { id: string; title: string }, changedFields: string[], reason: string) {
   if (actor.type !== "agent") return;
   const { error } = await createServiceSupabase().from("os_agent_audit_logs").insert({
@@ -153,7 +140,6 @@ export async function POST(request: Request) {
     if ((input.recordType === "development_notification" || input.recordType === "notification") || (input.metadata.kind === "development_notification" || input.metadata.kind === "notification")) throw new ApiError(403, "NOTIFICATION_API_REQUIRED", "개발 요청 알림은 담당자 지정과 멘션으로만 생성됩니다.");
     enforceHumanGates(input.recordType, input.status);
     await assertDevelopmentRequestLink(actor.supabase, input);
-    await rateLimit(actor, "record.create");
     const { data, error } = await createServiceSupabase().from("os_records").insert({
       ...databaseFields(input), owner_id: actor.ownerId, created_by: actor.ownerId, updated_by: actor.ownerId,
     }).select("*").single();
@@ -203,7 +189,6 @@ export async function PATCH(request: Request) {
     const recordType = (input.recordType ?? current.record_type) as RecordType;
     await assertReviewedMeetingTask(actor,input,current);
     enforceHumanGates(recordType, input.status);
-    await rateLimit(actor, "record.update");
     const payload = { ...databaseFields(input), updated_by: actor.ownerId };
     let update = service.from("os_records").update(payload).eq("id", input.id).eq("version", input.expectedVersion).is("archived_at", null);
     if (current.metadata?.space === "personal" || input.metadata?.space === "personal") update = update.eq("owner_id", actor.ownerId);
@@ -245,7 +230,6 @@ export async function DELETE(request: Request) {
     if (current.record_type === "development_comment") throw new ApiError(403, "COMMENT_API_REQUIRED", "개발 요청 대화는 처리 이력을 위해 보존합니다.");
     if ((current.record_type === "development_notification" || current.record_type === "notification")) throw new ApiError(403, "NOTIFICATION_API_REQUIRED", "개발 요청 알림은 처리 이력을 위해 보존합니다.");
     enforceHumanGates(current.record_type as RecordType);
-    await rateLimit(actor, "record.delete");
     let archive = service.from("os_records").update({ archived_at: new Date().toISOString(), updated_by: actor.ownerId }).eq("id", id).eq("version", current.version);
     if (current.metadata?.space === "personal") archive = archive.eq("owner_id", actor.ownerId);
     const { data, error } = await archive.select("id,title").maybeSingle();
