@@ -259,7 +259,7 @@
     const t = mk("div", "abs", box, (story.title?.lines ?? []).map((l, i) => `<div style="color:${i === (story.title.accentLine ?? L.accentLine) ? L.accent : "#fff"}">${titlePieces(l, L.accent)}</div>`).join(""),
       { left: "90px", right: "90px", top: `${L.titleTop}px`, textAlign: "center", fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: `${L.titlePitch}px`, letterSpacing: "-0.015em", whiteSpace: "nowrap", zIndex: 50 });
     qa(t, "제목");
-    const endAt = story.scenes.find(s => s.type === "endcard" || s.type === "source" || s.type === "more")?.from;
+    const endAt = story.scenes.find(s => s.type === "endcard" || s.type === "source" || (s.type === "more" && look !== "toon"))?.from;   // toon ends inside its own frame
     if (endAt) tl.set(t, { opacity: 0 }, endAt);
   } else if (look === "kinetic" || look === "rules") {
     stage.style.background = "#000";
@@ -555,7 +555,8 @@
       else tl.set(ph, { opacity: 1 }, a);
       const f = L.grades?.[story.grade ?? L.grade] ?? "";
       if (enter === "blur") tl.fromTo(ph, { filter: `${f} blur(40px)` }, { filter: `${f} blur(0px)`, duration: L.blurReveal ?? 1.2, ease: "power2.out" }, a);
-      tl.set(ph, { opacity: 0 }, b + (L.dissolve ?? 0.3) + 0.05);   // stays under the next image while it dissolves in
+      // stays under the next image while it dissolves in; the last toon cut stays for the ending (CEO 12-09 「끝 카드가 뜬금없다」)
+      if (!(look === "toon" && story.scenes[story.scenes.indexOf(s) + 1]?.type === "more")) tl.set(ph, { opacity: 0 }, b + (L.dissolve ?? 0.3) + 0.05);
     },
     // F1 end card (6/10 references): full screen, a short quote with the name highlighted at the top, the cover in the middle,
     // 「방금 내용은 <이름>의 내용입니다」 under it; the title bar is hidden (letterbox chrome)
@@ -575,19 +576,31 @@
     more(s) {
       const comment = s.kind === "comment", E = { ...(T.more ?? {}), ...(comment ? T.more?.comment : {}) }, accent = E.accent ?? "#FFD43B";
       const lines = s.lines ?? (s.line ? [E.lines?.[0] ?? "", s.line].filter(Boolean) : E.lines ?? ["이 이야기의 전체는", "긴 영상에 있어요"]), label = s.button ?? E.button ?? "전체 영상 보기";
+      const pill = { height: "108px", lineHeight: "108px", padding: "0 50px 0 42px", borderRadius: "54px", background: E.button_bg ?? "#fff", color: "#111", fontWeight: 900, fontSize: "56px", whiteSpace: "nowrap", boxShadow: "0 12px 40px rgba(0,0,0,.45)" };
+      const arrow = `<svg viewBox="0 0 120 130" width="120" height="130" style="${comment ? "transform:rotate(-90deg)" : ""}"><path d="M60 8 V104 M18 66 L60 112 L102 66" stroke="${accent}" stroke-width="22" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      const icon = comment ? `<svg viewBox="0 0 48 44" width="52" height="48" style="margin-right:20px;vertical-align:-10px"><path d="M6 4h36a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H22l-10 9v-9H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#111"/></svg>`
+        : `<span style="display:inline-block;width:0;height:0;border-left:32px solid #111;border-top:20px solid transparent;border-bottom:20px solid transparent;margin-right:22px;vertical-align:-3px"></span>`;
+      if (look === "toon") {   // the toon ends in its own frame: the title stays, the last cut dims, the closing lines come as its boxed captions
+        const w = mk("div", "abs", band, null, { inset: 0, background: "rgba(0,0,0,.6)", opacity: 0, zIndex: 5, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "22px" });
+        const ls = lines.map((l, i) => qa(mk("div", null, w, esc(l), { background: L.caption.bg, borderRadius: `${L.caption.radius}px`, padding: "8px 34px 12px", fontWeight: 900, fontSize: "80px", lineHeight: 1.25, whiteSpace: "nowrap", color: i === lines.length - 1 ? L.accent : "#fff" }), l));
+        const row = mk("div", null, w, null, { display: "flex", flexDirection: comment ? "row" : "column", alignItems: "center", gap: comment ? "26px" : "14px", marginTop: "46px" });
+        const btn = qa(mk("div", null, row, `${icon}${esc(label)}`, pill), label), ar = mk("div", null, row, arrow, { height: "130px" });
+        const d = comment ? "x" : "y";
+        tl.to(w, { opacity: 1, duration: 0.3, ease: "none" }, s.from)
+          .fromTo(ls, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out", stagger: 0.12 }, s.from + 0.1)
+          .fromTo([btn, ar], { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(2.2)" }, s.from + 0.45)
+          .fromTo(ar, { [d]: -12 }, { [d]: 12, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), immediateRender: false }, s.from + 0.7);
+        return;
+      }
       const w = mk("div", "layer", vis, null, { background: E.bg ?? "radial-gradient(circle at 50% 42%, #1B2B55 0%, #0A0F22 75%)", opacity: 0, zIndex: 70 });
       tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to + 0.05);
       const t = qa(mk("div", "abs", w, lines.map((l, i) => `<div style="color:${i === lines.length - 1 ? accent : "#fff"}">${esc(l)}</div>`).join(""),
         { left: "70px", right: "70px", top: "420px", textAlign: "center", fontWeight: 900, fontSize: `${E.size ?? 92}px`, lineHeight: 1.24, letterSpacing: "-0.02em", wordBreak: "keep-all" }), lines.join(" "));
       mk("div", "abs", w, null, { left: "400px", top: "1196px", width: "280px", height: "30px", borderRadius: "50%", background: "rgba(0,0,0,.4)" });
       const buddy = chr("happy", w, { left: "375px", top: "760px", width: "330px", height: "452px", transformOrigin: "50% 100%" });
-      const icon = comment ? `<svg viewBox="0 0 48 44" width="52" height="48" style="margin-right:20px;vertical-align:-10px"><path d="M6 4h36a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4H22l-10 9v-9H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#111"/></svg>`
-        : `<span style="display:inline-block;width:0;height:0;border-left:32px solid #111;border-top:20px solid transparent;border-bottom:20px solid transparent;margin-right:22px;vertical-align:-3px"></span>`;
-      const btn = qa(mk("div", "abs", w, `${icon}${esc(label)}`, { ...(comment ? { right: "250px" } : { left: "70px" }), top: "1300px", height: "108px", lineHeight: "108px", padding: "0 50px 0 42px", borderRadius: "54px",
-        background: E.button_bg ?? "#fff", color: "#111", fontWeight: 900, fontSize: "56px", whiteSpace: "nowrap", boxShadow: "0 12px 40px rgba(0,0,0,.45)", transformOrigin: comment ? "100% 50%" : "0% 50%" }), label);
+      const btn = qa(mk("div", "abs", w, `${icon}${esc(label)}`, { ...(comment ? { right: "250px" } : { left: "70px" }), top: "1300px", ...pill, transformOrigin: comment ? "100% 50%" : "0% 50%" }), label);
       // the arrow keeps pointing at where the app puts it: down at the long video's link, or right at the comment button
-      const ar = mk("div", "abs", w, `<svg viewBox="0 0 120 130" width="120" height="130" style="${comment ? "transform:rotate(-90deg)" : ""}"><path d="M60 8 V104 M18 66 L60 112 L102 66" stroke="${accent}" stroke-width="22" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-        comment ? { left: "860px", top: "1289px" } : { left: "150px", top: "1436px" });
+      const ar = mk("div", "abs", w, arrow, comment ? { left: "860px", top: "1289px" } : { left: "150px", top: "1436px" });
       const n = Math.max(1, Math.floor((s.to - s.from) / 0.4)), d = comment ? "x" : "y";
       tl.fromTo(t, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out" }, s.from)
         .fromTo(buddy, { y: 0 }, { y: -30, duration: 0.2, ease: "power2.out", yoyo: true, repeat: 1 }, s.from + 0.15)
