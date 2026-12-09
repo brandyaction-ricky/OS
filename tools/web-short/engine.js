@@ -690,10 +690,13 @@
       if (s.cut === "whip") tl.fromTo(ph, { yPercent: -30, filter: `${f} blur(12px)` }, { yPercent: 0, filter: `${f} blur(0px)`, duration: 2 / 30, ease: "none" }, s.from);
       if (s.cut === "zoom") tl.fromTo(ph, { scale: 1.08 }, { scale: 1, duration: 0.2, ease: "power2.out" }, s.from);
       const R = L.rule, payoff = !!s.payoff, head = !!s.title;
+      // a soft dark band behind the text zone: the red line sank into bright windows and mid-grey skies
+      const scrim = mk("div", "layer", bg, null, { background: `linear-gradient(180deg, rgba(0,0,0,0) ${R.top - 260}px, rgba(0,0,0,.62) ${R.top - 40}px, rgba(0,0,0,.62) ${R.top + 230}px, rgba(0,0,0,0) ${R.top + 470}px)`, opacity: 0 });
+      tl.set(scrim, { opacity: 1 }, s.from).set(scrim, { opacity: 0 }, s.to);
       const html = s.n ? `<div style="font-size:${R.numSize}px;opacity:.9">${s.n}.</div>${esc(s.text)}` : esc(s.text);
-      const t = qa(mk("div", "abs", vis, html, { left: "90px", right: "130px", top: `${R.top}px`, textAlign: "center", fontWeight: 900, fontSize: `${head ? R.titleSize : R.size}px`, lineHeight: 1.12, letterSpacing: "0.01em", wordBreak: "keep-all",
+      const t = qa(mk("div", "abs", vis, html, { left: "110px", right: "110px", top: `${R.top}px`, textAlign: "center", fontWeight: 900, fontSize: `${head ? R.titleSize : R.size}px`, lineHeight: 1.12, letterSpacing: "0.01em", wordBreak: "keep-all",
         color: head ? "#fff" : payoff ? L.accent : R.fill, WebkitTextStroke: head ? "0" : `3px ${R.stroke}`, paintOrder: "stroke fill",
-        textShadow: head ? `0 0 18px ${R.titleGlow}, 0 4px 12px rgba(0,0,0,.85)` : `0 0 18px ${R.glow}, 0 4px 12px rgba(0,0,0,.85)`, opacity: 0 }), s.text);
+        textShadow: head ? `0 0 18px ${R.titleGlow}, 0 4px 12px rgba(0,0,0,.85)` : `0 0 5px #000, 0 0 18px ${R.glow}, 0 4px 12px rgba(0,0,0,.85)`, opacity: 0 }), s.text);
       const at = s.from + 1 / 30;
       tl.set(t, { opacity: 1 }, at).set(t, { opacity: 0 }, s.to);
       [0.5, 1.5, 0.95, 1.0].forEach((v, j) => tl.set(t, { scale: v }, at + j * 2 / 30));   // RuleCardPop 0 / 2 / 4 / 6 frames
