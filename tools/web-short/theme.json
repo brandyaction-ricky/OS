@@ -117,8 +117,8 @@
       "accentLine": 1,
       "caption": {
         "size": 70,
-        "weight": 900,
-        "stroke": 12,
+        "weight": 500,
+        "stroke": 10,
         "bottom": 1410,
         "width": 860,
         "pitch": 84,
@@ -153,19 +153,22 @@
     "listcard": {
       "grounds": {
         "light": {
-          "bg": "#FDFDFD",
+          "bg": "#E7EAF3",
           "ink": "#111111",
-          "accent": "#7E0C06"
+          "accent": "#7E0C06",
+          "card": "#FFFFFF"
         },
         "dark": {
           "bg": "#001036",
           "ink": "#FFFFFF",
-          "accent": "#E03A30"
+          "accent": "#E03A30",
+          "card": "#0D2260"
         },
         "paper": {
-          "bg": "#F0EDE6",
+          "bg": "#E6E0D3",
           "ink": "#1A1714",
-          "accent": "#7E0C06"
+          "accent": "#7E0C06",
+          "card": "#F8F5EE"
         }
       },
       "pill": "#212CB0",
@@ -213,10 +216,9 @@
           "min": 40,
           "left": 96,
           "right": 96,
-          "bottom": 1440,
+          "bottom": 1560,
           "num": "#B3261E",
           "line": "rgba(27,24,20,.12)",
-          "photo": "strip",
           "title": {
             "top": 236,
             "left": 96,
@@ -306,7 +308,8 @@
           "#FFF01A"
         ],
         "lead": 0.1,
-        "chars": 8
+        "chars": 8,
+        "weight": 500
       },
       "moral": {
         "size": 96,
@@ -315,7 +318,8 @@
       "figure": {
         "limb": 26,
         "head": 38,
-        "ink": "#111111"
+        "ink": "#111111",
+        "char": 350
       },
       "safe": {
         "top": 130,
@@ -336,7 +340,8 @@
           "sfx_count_tick_1.mp3",
           -8
         ]
-      }
+      },
+      "popScale": 0.4
     },
     "parable": {
       "moral": {
@@ -381,7 +386,8 @@
         "ink": "#1C1B22",
         "hillFar": "#B7E2B0",
         "grassLine": "#3F8F3A",
-        "soilDeep": "#93612F"
+        "soilDeep": "#93612F",
+        "mascot": "#57A0FF"
       },
       "lufs": -22,
       "ground": "linear-gradient(180deg,#1E2A4A,#111830)"
@@ -439,7 +445,12 @@
         "glow": "rgba(255,30,0,.8)",
         "titleGlow": "#D4AA53",
         "cy": 900,
-        "rise": 300
+        "rise": 300,
+        "pop": [
+          0.92,
+          1.05,
+          1.0
+        ]
       },
       "safe": {
         "top": 200,
@@ -476,7 +487,8 @@
         "size": 96,
         "cy": 390,
         "left": 90,
-        "width": 900
+        "width": 900,
+        "weight": 500
       },
       "timer_sec": 3,
       "safe": {
@@ -512,5 +524,15 @@
         ]
       }
     }
+  },
+  "more": {
+    "lines": [
+      "이 이야기의 전체는",
+      "긴 영상에 있어요"
+    ],
+    "button": "전체 영상 보기",
+    "accent": "#FFD43B",
+    "size": 92,
+    "seconds": 2.4
   }
 }

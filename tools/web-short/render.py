@@ -74,8 +74,10 @@ def audio_in(voice, out_dir):
         g.append(f"[v]asplit={len(sil) + 1}" + "".join(f"[v{i}]" for i in range(len(sil) + 1)))
         for i, (at, d) in enumerate(sil):
             cut = at - shift   # the same moment in the voice's own time
-            g.append(f"[v{i}]atrim={t_voice:.3f}:{cut:.3f},asetpts=PTS-STARTPTS[s{i}]"); g.append(f"aevalsrc=0:d={d:.3f}:s=48000:c=mono[z{i}]")
-            parts += [f"[s{i}]", f"[z{i}]"]; t_voice, shift = cut, shift + d
+            g.append(f"aevalsrc=0:d={d:.3f}:s=48000:c=mono[z{i}]")
+            if cut > t_voice + 0.001: g.append(f"[v{i}]atrim={t_voice:.3f}:{cut:.3f},asetpts=PTS-STARTPTS[s{i}]"); parts.append(f"[s{i}]")
+            else: g.append(f"[v{i}]anullsink")   # a silence before the first word (kinetic: the hook stands alone first) — nothing to cut
+            parts.append(f"[z{i}]"); t_voice, shift = max(cut, t_voice), shift + d
         g.append(f"[v{len(sil)}]atrim=start={t_voice:.3f},asetpts=PTS-STARTPTS[s{len(sil)}]"); parts.append(f"[s{len(sil)}]")
         g.append("".join(parts) + f"concat=n={len(parts)}:v=0:a=1[vc]")
     else:

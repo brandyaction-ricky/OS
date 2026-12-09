@@ -746,12 +746,13 @@ export const VOICE_STYLES = {
   broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", ...BROLL_PAUSES, ...BROLL_MODEL },
   bright: { ...BRIGHT_TONE, ...BROLL_MODEL },
   "broll-bright": { ...BRIGHT_TONE, ...BROLL_PAUSES, ...BROLL_MODEL },
-  "short-letterbox": { VOICE_DIRECTION: "[흥미로운 이야기를 들려주듯 생생하게, 억양을 살려서, 빠르고 힘 있게]", ...SHORT_LIVELY },
-  "short-listcard": { VOICE_DIRECTION: "[또렷하고 힘 있게, 하나씩 짚어 주듯 빠른 호흡으로]", ...SHORT_LIVELY },
+  // 직원 QA 12-09 「1번 속도감이 더 있어야 · 2번 훨씬 빠르게 · 6번 지금보다 빨라야」: these three read faster than the other short voices
+  "short-letterbox": { VOICE_DIRECTION: "[흥미로운 이야기를 들려주듯 생생하게, 억양을 살려서, 빠르고 힘 있게]", ...SHORT_LIVELY, VOICE_SPEED: "1.2", SENT_GAP_MIN: "0.06" },
+  "short-listcard": { VOICE_DIRECTION: "[또렷하고 힘 있게, 하나씩 짚어 주듯 빠른 호흡으로]", ...SHORT_LIVELY, VOICE_SPEED: "1.25", SENT_GAP_MIN: "0.08" },
   "short-explainer": { VOICE_DIRECTION: "[신기한 걸 알려 주듯 생기 있게, 빠르고 또렷하게]", ...SHORT_LIVELY },
   "short-quiz": { VOICE_DIRECTION: "[퀴즈를 내듯 밝고 생기 있게, 빠르고 또렷하게, 듣는 사람에게 말을 걸듯]", ...SHORT_LIVELY },
-  "short-kinetic": { VOICE_DIRECTION: "[낮고 묵직하게, 단호하게, 한 마디 한 마디 힘주어]", VOICE_SPEED: "1.0", VOICE_TEMP: "0.6", VOICE_TOP_P: "0.7",
-    VOICE_TIMING_PROFILE: "mid", SENT_GAP_MIN: "0.3", VOICE_PARA_GAP: "0.45", ...BROLL_MODEL },
+  "short-kinetic": { VOICE_DIRECTION: "[낮고 묵직하게, 단호하게, 한 마디 한 마디 힘주어]", VOICE_SPEED: "1.12", VOICE_TEMP: "0.6", VOICE_TOP_P: "0.7",
+    VOICE_TIMING_PROFILE: "mid", SENT_GAP_MIN: "0.2", VOICE_PARA_GAP: "0.3", ...BROLL_MODEL },
 };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */

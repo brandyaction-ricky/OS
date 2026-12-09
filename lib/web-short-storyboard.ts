@@ -42,17 +42,17 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   vignette: { name: "천천히 어두워짐", use: "[장면] 무거운 줄. 사진에 천천히 다가가며 가장자리가 어두워져요(cue_dark).", f: { photo, cue_dark: cue(true) } },
   split: { name: "위아래 두 사진", use: "앞에서 나온 두 장면을 다시 묶는 줄(정리). 위 사진, 아래 사진이 차례로 들어와요.", f: { top: obj({ photo, cue: cue() }), bottom: obj({ photo, cue: cue() }) } },
   // ── 포맷 장면 (2026-12-08, 대표 「포맷별로 선택 · 포맷 그대로」): 조회수 100만+ 레퍼런스 50편 실측(개발/임시/숏폼레퍼런스/spec)의 화면 문법 ──
-  panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) · black(검은 화면 1초 뒤, 결론 직전 한 번만). zoom: in(기본) · out.",
-    f: { photo, enter: oneOf(["cut", "dissolve", "blur", "black"]), zoom: oneOf(["in", "out"]) } },
-  sheet: { name: "목록 한 장", use: "쌓이는 목록 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 · 두 빨간 줄 제목 · 아래 사진 띠) · card(사진 위 크림색 카드 · 노란 제목 상자) · dark(짙은 바탕 · 노란 제목), photo는 paper면 아래 띠, card · dark면 뒤 배경.",
+  panel: { name: "그림 한 장", use: "레터박스 포맷. 문장 하나(자막 1~2줄)에 그림 한 장, 2~4초. 위 두 줄 제목은 끝까지 그대로, 그림은 가운데 정사각형 띠에서 천천히 다가가요. enter: cut(기본) · dissolve(겹쳐 바뀜) · blur(흐림에서 또렷이, 첫 장면과 반전 3번까지) — 검은 화면은 끼우지 않아요(직원 QA 12-09). zoom: in(기본) · out.",
+    f: { photo, enter: oneOf(["cut", "dissolve", "blur"]), zoom: oneOf(["in", "out"]) } },
+  sheet: { name: "목록 한 장", use: "쌓이는 목록 포맷. 제목 띠가 떨어지고, 항목이 말할 때마다(cue) 왼쪽에서 들어와 쌓여요. 항목마다 강조할 말(accent, 항목 안 그대로)을 하나 넣어요. ground: light(기본) · dark · paper, marker: number(기본, 1.) · dash(–). photo(선택)는 위쪽 3분의 1에 깔려요. 목록 한 장 포맷은 ground 대신 style: paper(종이 바탕 · 사진 없음) · card(사진 위 흰 카드) · dark(짙은 바탕 · 노란 제목), photo는 card · dark의 뒤 배경(paper는 쓰지 않아요).",
     f: { title: text(12), sub: text(12, true), cue_sub: cue(true), cue_cta: cue(true), items: list(2, 10, obj({ text: text(14), accent: text(7, true), cue: cue() })), ground: oneOf(["light", "dark", "paper"]), marker: oneOf(["number", "dash"]), photo: photoOpt, style: oneOf(["paper", "card", "dark"]),
-      cta: text(14, true), outro: text(14, true) } },
-  source: { name: "출처 카드", use: "레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
+      cta: text(14, true) } },
+  source: { name: "출처 카드", use: "(옛 기획표용 — 지금은 쓰지 않아요: 모든 포맷의 끝은 렌더러가 붙이는 긴 영상 안내 카드예요.) 레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
   rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장 가운데에 큰 번호와 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드, 1.8초). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
     f: { photo, text: text(14), title: oneOf([true]), grade: oneOf(["mono", "cold", "film"]), cut: oneOf(["hard", "whip", "zoom"]) } },
-  versus: { name: "두 사람 비교", use: "도형 · 숫자 해설 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈.",
-    f: { top: obj({ label: text(7), cue_quit: cue() }), bottom: obj({ label: text(7) }), bubble: obj({ text: text(10), cue: cue() }, true), moral: list(2, 2, text(8), true) } },
+  versus: { name: "두 사람 비교", use: "도형 · 숫자 해설 포맷. 위아래 두 칸에서 두 사람이 같은 일을 시작하고, 위 사람(top)은 cue_quit에서 멈춰 주저앉고 아래 사람(bottom)은 끝까지 해내요. bubble(선택)은 위 사람의 속마음 말풍선, moral(선택)은 장면 끝 2초 전에 가운데 뜨는 두 줄 교훈. cue_focus(선택)는 그 사람 이야기를 시작하는 말 — 그때부터 다른 쪽 칸이 어두워져 말하는 쪽에 눈이 가요.",
+    f: { top: obj({ label: text(7), cue_quit: cue(), cue_focus: cue(true) }), bottom: obj({ label: text(7), cue_focus: cue(true) }), bubble: obj({ text: text(10), cue: cue() }, true), moral: list(2, 2, text(8), true) } },
   // (두 사람 비교 만화 포맷은 음성이 없어서 cue_quit · bubble.cue가 정해진 박자로 옮겨져요: 말풍선 1.8초, 멈춤 6초, 밤 7~10초, 교훈 끝 2초 전;
   //  그림은 밝은 두 칸에서 새싹에 물 주기 — 위는 멈추고 시듦, 아래는 꽃이 핌, F3_03/04 레이아웃)
   counter: { name: "숫자 올라감", use: "도형 · 숫자 해설 포맷. 큰 숫자가 cue에서 0부터 value까지 1.6초 동안 올라가요. 위에 label(무엇의 숫자인지), 앞뒤에 prefix · suffix(원 · % · 일).",
@@ -170,6 +170,8 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("어두운 사진 명언 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
   if (format === "rules" && (scenes[0]?.title !== true || scenes.length < 4 || scenes.length > 8)) issues.push("사진 컷 규칙은 제목 카드(title true) 하나로 시작하고 규칙 3~7장이 이어져요.");
   if ((format === "listloop" || format === "parable") && scenes.length !== 1) issues.push(`${WEB_SHORT_FORMATS[format].name}는 장면 하나예요.`);
+  // 직원 QA 12-09 「한 번에 내용이 너무 많이 들어와서 중간에 이탈할 것 같음. 8가지에서 5가지 정도로」
+  if (format === "listloop" && Array.isArray(scenes[0]?.items) && (scenes[0].items as unknown[]).length > 6) issues.push("한 장 목록은 한눈에 읽히게 4~6가지예요(5가지가 기본). 항목을 줄여요.");
   if (format === "letterbox" && scenes.some((sc, n) => sc.type === "source" && n < scenes.length - (input.ad ? 2 : 1))) issues.push("source(출처 카드)는 마지막 장면이에요.");
   if (format === "kinetic" && input.durationSeconds > 20) notes.push(`어두운 사진 명언 포맷 레퍼런스는 8~15초예요(지금 ${round(input.durationSeconds)}초).`);
   if (input.ad && scenes.length && scenes.at(-1)!.type !== "endcard") issues.push("광고 숏폼의 마지막 장면은 endcard(마지막 행동 카드)예요.");
@@ -245,11 +247,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     // the pause goes 0.25 s after the phrase, or right before the next word when the reader goes on sooner (never inside a word)
     const end = (q as { timerAtEnd?: number }).timerAtEnd ?? q.timerAt as number, next = input.words.find(([a]) => a >= end - 0.001)?.[0];
     const sec = Number(q.timer ?? 3), at = round(Math.min(end + 0.25, next ?? Infinity));
-    const later = (o: unknown): unknown => {
-      if (Array.isArray(o)) return o.map(later);
-      if (!o || typeof o !== "object") return o;
-      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && (k === "from" || k === "to" || k === "at" || k.endsWith("At") || k === "atEnd") ? (v >= at ? round(v + sec) : v) : later(v)]));
-    };
+    const later = shifted(at, sec);
     story.scenes = out.map((sc, n) => { const r = later(sc) as typeof sc; if (n === 0) Object.assign(r, { timerAt: round(at), timer: sec }); return r; });
     story.subtitles = timedSubs.map(([a, b, ...rest]) => [a >= at ? round(a + sec) : a, b >= at - 0.05 ? round(b + sec) : b, ...rest] as [number, number, string, string?]);
     story.duration = round(input.durationSeconds + sec);
@@ -268,20 +266,41 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     last.to = round(Number(last.to) + 1);
     story.duration = round(story.duration + 1);
   }
-  if (format === "listcard" && typeof last?.outro === "string" && last.outro) {   // the end card after the voice: one action line, 2 s (CEO 12-09: a fitting CTA, not the brand name)
-    (story.scenes as Record<string, unknown>[]).push({ type: "outro", from: story.duration, to: round(story.duration + 2), name: last.outro });
-    story.duration = round(story.duration + 2);
-  }
   // explainer: the moral box comes up once the voice is done and holds 2 s — popping it over the last spoken words made two texts move at
   // once (CEO 12-09 「마지막에 자막이 엉킨다」). The renderer shows the box at to − 2.05.
   if (format === "explainer" && last?.type === "versus" && Array.isArray(last.moral) && last.moral.length) {
     const to = round(Math.max(Number(last.to), (story.subtitles.at(-1)?.[1] ?? 0) + 2.2));
     story.duration = round(story.duration + to - Number(last.to)); last.to = to;
   }
-  if (format === "kinetic" && last) Object.assign(story, { drop: last.from });   // the music's drop lands on the payoff cut (F4: 6/10)
+  // 6번 (직원 QA 12-09 「메인 카피부터 나오고 1초~2초 뒤에 대사 시작 (7번 포맷처럼)」): the hook stands alone first — the voice starts
+  // KINETIC_LEAD seconds in (render.py puts the silence in), everything moves later by that much and the first cut still opens at 0
+  if (format === "kinetic") {
+    const move = shifted(0, KINETIC_LEAD);
+    story.scenes = story.scenes.map((sc, n) => ({ ...(move(sc) as typeof sc), ...(n === 0 ? { from: 0 } : {}) }));
+    story.subtitles = story.subtitles.map(([a, b, ...rest]) => [round(a + KINETIC_LEAD), round(b + KINETIC_LEAD), ...rest] as [number, number, string, string?]);
+    story.duration = round(story.duration + KINETIC_LEAD);
+    Object.assign(story, { silences: [[0, KINETIC_LEAD]] });
+  }
+  if (format === "kinetic" && story.scenes.length) Object.assign(story, { drop: story.scenes.at(-1)!.from });   // the music's drop lands on the payoff cut (F4: 6/10)
   if (isVoicelessFormat(format)) Object.assign(story, voicelessStory(format, story.scenes as Record<string, unknown>[], input.script));
+  // 공통 엔딩 (직원 QA 12-09 「마지막 CTA에 해당 롱폼으로 유입할 수 있는 장치만 엔딩 장면에 삽입」): every format ends on the renderer's card that
+  // sends the viewer to the long video (text and seconds: theme.json more). The one-sheet loop keeps its own closing pill — a card after it would break the loop.
+  if (format !== "classic" && format !== "listloop" && !input.ad) {
+    const end = round(Number((story as { duration: number }).duration));
+    ((story as { scenes: Record<string, unknown>[] }).scenes).push({ type: "more", from: end, to: round(end + MORE_SECONDS) });
+    (story as { duration: number }).duration = round(end + MORE_SECONDS);
+  }
   return { issues, story, notes, fuzzy };
 }
+
+/** Every time in a scene (from · to · at · …At · atEnd) at or after `at` moves `sec` later — a silence put into the voice there. */
+const shifted = (at: number, sec: number) => function later(o: unknown): unknown {
+  if (Array.isArray(o)) return o.map(later);
+  if (!o || typeof o !== "object") return o;
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === "number" && (k === "from" || k === "to" || k === "at" || k.endsWith("At") || k === "atEnd") ? (v >= at ? round(v + sec) : v) : later(v)]));
+};
+/** 6번: seconds the hook stands alone before the first line; 공통 엔딩: seconds of the long-video card (theme.json more.seconds). */
+export const KINETIC_LEAD = 1.3, MORE_SECONDS = 2.4;
 
 /** Music-only formats on the references' grid (spec F2-A, F3-A, F4-B): the read voice is dropped, the scenes get fixed seconds. */
 function voicelessStory(format: WebShortFormat, scenes: Record<string, unknown>[], script: string) {

@@ -16,7 +16,7 @@
   ]
  },
  "cta": [],
- "duration": 21.89,
+ "duration": 24.29,
  "scenes": [
   {
    "type": "versus",
@@ -24,10 +24,12 @@
    "to": 10.19,
    "top": {
     "label": "그만둔 사람",
-    "quitAt": 2.13
+    "quitAt": 2.13,
+    "focusAt": 2.13
    },
    "bottom": {
-    "label": "계속한 사람"
+    "label": "계속한 사람",
+    "focusAt": 4.22
    },
    "bubble": {
     "text": "이게 맞나…",
@@ -58,6 +60,11 @@
     "멈추지 않으면",
     "도착한다"
    ]
+  },
+  {
+   "type": "more",
+   "from": 21.89,
+   "to": 24.29
   }
  ],
  "subtitles": [

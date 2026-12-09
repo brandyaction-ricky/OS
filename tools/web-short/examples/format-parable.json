@@ -11,7 +11,7 @@
   ]
  },
  "cta": [],
- "duration": 16.0,
+ "duration": 18.4,
  "scenes": [
   {
    "type": "versus",
@@ -34,6 +34,11 @@
     "비교할 상대는",
     "어제의 나"
    ]
+  },
+  {
+   "type": "more",
+   "from": 16.0,
+   "to": 18.4
   }
  ],
  "subtitles": []
