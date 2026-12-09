@@ -11,3 +11,14 @@ export function instagramEmbed(url: string): { src: string; kind: "post" | "prof
     return { src: `https://www.instagram.com/${first}/embed/`, kind: "profile" };
   } catch { return null; }
 }
+
+/** A Threads post, share or account link (threads.com · threads.net). Threads' own embed does not show inside our page, but its page tells a
+ *  server the post's picture (or the account's photo): the archive asks our picture address, which finds that picture fresh each time
+ *  (the picture's own address expires in days, so it is never stored). */
+export function threadsLink(url: string) {
+  try {
+    const { protocol, hostname, pathname } = new URL(url);
+    return protocol === "https:" && /^(www\.)?threads\.(com|net)$/.test(hostname) && /^\/(share\/[\w-]{5,40}|@[\w.]{1,30}(\/post\/[\w-]{5,40})?)\/?$/.test(pathname);
+  } catch { return false; }
+}
+export const threadsPicture = (url: string) => threadsLink(url) ? `/api/v1/content/archive/picture?${new URLSearchParams({ url })}` : null;
