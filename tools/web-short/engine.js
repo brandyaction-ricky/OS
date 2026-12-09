@@ -167,7 +167,7 @@
             <circle r="60" fill="${P0.skin}" stroke="${ink}" stroke-width="5"/>
             <path d="M-60 0 Q -68 -72 0 -74 Q 68 -72 60 2 Q 54 -30 26 -38 Q 4 -20 -30 -38 Q -52 -32 -60 0 Z" fill="${P0.hair}" stroke="${ink}" stroke-width="5" stroke-linejoin="round"/>
             <circle cx="-34" cy="28" r="11" fill="#FF8A80" opacity=".5"/><circle cx="38" cy="28" r="11" fill="#FF8A80" opacity=".5"/>
-            <g class="eyes"><ellipse cx="-19" cy="9" rx="6.5" ry="8.5" fill="${ink}"/><ellipse cx="23" cy="9" rx="6.5" ry="8.5" fill="${ink}"/><circle cx="-17" cy="6" r="2.4" fill="#fff"/><circle cx="25" cy="6" r="2.4" fill="#fff"/></g>
+            <g class="eyes" opacity="1"><ellipse cx="-19" cy="9" rx="6.5" ry="8.5" fill="${ink}"/><ellipse cx="23" cy="9" rx="6.5" ry="8.5" fill="${ink}"/><circle cx="-17" cy="6" r="2.4" fill="#fff"/><circle cx="25" cy="6" r="2.4" fill="#fff"/></g>
             <g class="eyesHappy" opacity="0"><path d="M-29 12 Q -19 -2 -9 12 M13 12 Q 23 -2 33 12" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/></g>
             <g class="brows" opacity="0"><path d="M-33 -10 L-11 -17 M37 -10 L15 -17" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round"/><path d="M-40 22 q-8 14 0 19 q8 -5 0 -19z" fill="#5CC8F5" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/></g>
             <path class="mouth" d="M-14 30 Q 2 44 20 30" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g></g>
