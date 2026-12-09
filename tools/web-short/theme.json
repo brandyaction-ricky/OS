@@ -438,7 +438,11 @@
         "gain": -8,
         "drop": 22.0
       },
-      "lufs": -9
+      "lufs": -9,
+      "fit": {
+        "top": 360,
+        "bottom": 1560
+      }
     },
     "rules": {
       "grades": {
@@ -489,6 +493,10 @@
           "sfx_impact_soft_1.mp3",
           -7
         ]
+      },
+      "fit": {
+        "top": 360,
+        "bottom": 1440
       }
     },
     "quiz": {

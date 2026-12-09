@@ -24,8 +24,9 @@
   // the frame: 9:16 draws the design as it is; 1:1 · 4:5 (feed) fit the design's text band (T.band) into the frame, photos fill it all
   // a boxed look (letterbox · toon, in an ad) fits its whole frame instead: from the fixed title down to the band's bottom
   // — full width; the picture band gives up the height the frame lacks (4:5 almost none, 1:1 about a quarter) and its caption moves up with it
-  // a format that fills the vertical frame (2 · 3 · 4 · 5 · 8번, theme looks.*.fit): its whole content band fits the feed frame, smaller, and
-  // its grounds bleed to the frame's edges (대표 12-09 「포맷 광고도 1:1 · 4:5」)
+  // a format's own content band (theme looks.*.fit) fits the feed frame and sits in its middle: a format that fills the vertical frame
+  // (2 · 3 · 4 · 5 · 8번) comes whole and smaller with its grounds bled to the frame's edges; a photo format (6 · 7번) keeps its photo over the
+  // whole frame and its text block in the middle (대표 12-09 「포맷 광고도 1:1 · 4:5」 · 「잘랐을 때 중앙 정렬 안 되고 잘려 있다」)
   const F = window.__FORMAT || T.frame, vertical = F.h / F.w > 1.6;
   const boxed = look === "letterbox" || look === "toon", whole = !vertical && L.fit, fitTop = boxed ? L.titleTop - 44 : whole ? whole.top : T.band.top;
   if (boxed && !vertical) {
@@ -36,12 +37,13 @@
   const k = vertical ? 1 : Math.min(1, F.h / bandH, F.w / T.frame.w);
   const ox = vertical ? 0 : (F.w - T.frame.w * k) / 2, oy = vertical ? 0 : (F.h - bandH * k) / 2 - fitTop * k;
   stage.style.width = `${F.w}px`; stage.style.height = `${F.h}px`;
+  if (whole) css.setProperty("--photo-at", "center 30%");   // a feed frame cuts a tall photo: more from below, where a head rarely is
 
   const bg = mk("div", "layer", stage);
   const design = { left: `${ox}px`, top: `${oy}px`, width: `${T.frame.w}px`, height: `${T.frame.h}px`, transform: `scale(${k})`, transformOrigin: "0 0" };
   // a ground drawn in the design's own coordinates (a list sheet, the two panels): scaled with the design in a feed frame; `bleed` is the
   // frame's rectangle in those coordinates, and sheetOf() a ground that fills it with a design-sized layer inside for what is drawn on it
-  const bgd = whole ? mk("div", "abs", bg, null, design) : bg, BX = -ox / k, BY = -oy / k, BW = F.w / k, BH = F.h / k;
+  const bgd = whole ? mk("div", "abs", bg, null, { ...design, zIndex: 1 }) : bg, BX = -ox / k, BY = -oy / k, BW = F.w / k, BH = F.h / k;
   const bleed = { left: `${BX}px`, top: `${BY}px`, width: `${BW}px`, height: `${BH}px` };
   const sheetOf = (parent, css) => { const o = mk("div", "abs", parent, null, { ...bleed, opacity: 0, overflow: "hidden", ...css }); return [o, mk("div", "abs", o, null, { left: `${-BX}px`, top: `${-BY}px`, width: `${T.frame.w}px`, height: `${T.frame.h}px` })]; };
   const box = mk("div", "abs", stage, null, design);
@@ -286,7 +288,7 @@
       { left: "110px", right: "110px", top: `${L.hook.top}px`, textAlign: "center", color: "#fff", fontWeight: 900, fontSize: `${L.hook.size}px`, lineHeight: 1.16, letterSpacing: "-0.01em", textShadow: "0 0 18px rgba(212,170,83,.75), 0 3px 10px rgba(0,0,0,.7)", wordBreak: "keep-all" }), "제목");
     if (look === "rules") hook.style.display = "none";   // the rules kind opens on its own title card
     tl.set(hook, { opacity: 0 }, story.scenes[0]?.to ?? 2.5);
-    const black = mk("div", "layer", box, null, { background: "#000", opacity: 0, zIndex: 90 });
+    const black = mk("div", "abs", box, null, { ...bleed, background: "#000", opacity: 0, zIndex: 90 });
     const moreAt = story.scenes.find(s => s.type === "more")?.from;   // the cuts fade to black, then the ending card (or the video ends)
     tl.to(black, { opacity: 1, duration: 0.3, ease: "none" }, (moreAt ?? story.duration) - 0.3);
     if (moreAt != null) tl.set(black, { opacity: 0 }, moreAt);
@@ -789,7 +791,7 @@
       if (s.cut === "zoom") tl.fromTo(ph, { scale: 1.08 }, { scale: 1, duration: 0.2, ease: "power2.out" }, s.from);
       const R = L.rule, payoff = !!s.payoff, head = !!s.title, cy = R.cy, col = payoff ? L.accent : R.fill;
       // a soft dark band behind the text zone: the red line sank into bright windows and mid-grey skies
-      const scrim = mk("div", "layer", bg, null, { background: `linear-gradient(180deg, rgba(0,0,0,0) ${cy - 620}px, rgba(0,0,0,.5) ${cy - 320}px, rgba(0,0,0,.5) ${cy + 280}px, rgba(0,0,0,0) ${cy + 580}px)`, opacity: 0 });
+      const scrim = mk("div", "abs", bgd, null, { left: bleed.left, width: bleed.width, top: 0, height: `${T.frame.h}px`, background: `linear-gradient(180deg, rgba(0,0,0,0) ${cy - 620}px, rgba(0,0,0,.5) ${cy - 320}px, rgba(0,0,0,.5) ${cy + 280}px, rgba(0,0,0,0) ${cy + 580}px)`, opacity: 0 });
       tl.set(scrim, { opacity: 1 }, s.from).set(scrim, { opacity: 0 }, s.to);
       const total = story.scenes.filter(x => x.type === "rule" && !x.title).length;
       const box = mk("div", "abs", vis, null, { left: "130px", right: "130px", top: `${head ? cy : cy - R.rise}px`, transform: head ? "translateY(-50%)" : "none", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", opacity: 0 });

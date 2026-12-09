@@ -129,7 +129,10 @@ test("a format fits the feed frames, and an ad in a format comes in them from it
     const f = theme.looks[key].fit, safe = theme.looks[key].safe;
     assert.ok(f.top < safe.top && f.bottom > safe.bottom, `${key}: the fit band holds everything the vertical frame shows`);
   }
-  for (const key of ["letterbox", "toon", "kinetic", "rules"]) assert.equal(theme.looks[key].fit, undefined, `${key} keeps its own fit (its frame, or photos that fill)`);
+  for (const key of ["letterbox", "toon"]) assert.equal(theme.looks[key].fit, undefined, `${key} keeps its own frame's fit`);
+  // a photo format: the photo fills the frame, the band only puts the text block in the frame's middle (대표 12-09 「중앙 정렬」)
+  assert.equal((theme.looks.rules.fit.top + theme.looks.rules.fit.bottom) / 2, theme.looks.rules.rule.cy);
+  assert.equal((theme.looks.kinetic.fit.top + theme.looks.kinetic.fit.bottom) / 2, theme.frame.h / 2);
   assert.match(engine, /whole = !vertical && L\.fit/);
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.doesNotMatch(run, /MYIN_SIZES_CLASSIC_ONLY/, "feed sizes are open to every format");
