@@ -5,7 +5,7 @@ import { diagramCatalogCardSection, diagramCatalogTypes, type DiagramCatalog } f
 import { myinPartsCardSection } from "@/lib/myin-parts";
 import { anchorMyinCues, checkMyinStoryboard, MYIN_AI_PHOTOS_MAX, MYIN_SCENE_TYPES, myinPhotoFetchUrl, myinPhotoFolders, myinStoryboardSchema, reelCtaIssues } from "@/lib/myin-storyboard";
 import { checkShortStoryboard, SHORT_DIAGRAM_SHARE, SHORT_LINE_MAX_PX, SHORT_PERSONA, shortDiagramList, type ShortDiagram } from "@/lib/myin-short-storyboard";
-import { checkWebShort, WEB_SHORT_FORMATS, WEB_SUB_MAX, webShortBoard, webShortPhotos, webShortResultShape, webShortSceneList, type WebShortFormat } from "@/lib/web-short-storyboard";
+import { checkWebShort, WEB_SHORT_FORMATS, webSubMax, webShortBoard, webShortPhotos, webShortResultShape, webShortSceneList, type WebShortFormat } from "@/lib/web-short-storyboard";
 import type { YpPullStyle } from "@/lib/youtube-process/stages";
 import { frontBackIssues, THUMB_OPENING, withNextVideo, type NextVideo } from "@/lib/myin-front-back";
 
@@ -331,7 +331,7 @@ const WEB_SHORT_EXAMPLE = `{ "title": { "lines": ["눈치 빠른 사람이", "�
 /** 포맷별 화면 규칙과 형식 예시 (2026-12-08, 레퍼런스 실측 spec/F1~F5): a picked format replaces the classic look's rules and example. */
 const WEB_SHORT_FORMAT_RULES: Record<Exclude<WebShortFormat, "classic">, string> = {
   letterbox: `- 화면: 검은 바탕, 맨 위에 두 줄 제목(헤드 카피)이 처음부터 끝까지 그대로, 가운데 정사각형 띠에 그림 한 장, 그림 안 아래쪽에 굵은 흰 테두리 자막. 이 포맷의 장면은 panel뿐입니다.
-- 문장 하나(자막 1~2줄, 약 2~4초)마다 panel 하나. 그림이 바뀌는 순간 = 자막이 바뀌는 순간이므로 panel의 at은 그 문장의 첫 말입니다. 4초 넘게 한 그림에 머물지 않습니다.
+- 자막은 한 줄씩만 뜹니다. 긴 문장은 의미 단위로 두 줄 자막으로 나눕니다(「잘하는 걸 하는데 / 왜 자꾸 지칠까요?」). 문장 하나(자막 1~2개, 약 2~4초)마다 panel 하나. 그림이 바뀌는 순간 = 자막이 바뀌는 순간이므로 panel의 at은 그 문장의 첫 말입니다. 4초 넘게 한 그림에 머물지 않습니다.
 - enter: 첫 panel은 "blur", 결론 직전 한 번 "black"(검은 화면 1초 뒤 결론 그림), 반전 순간 두세 번까지 "blur", 나머지는 비워 둡니다(cut). zoom은 비워 두면 렌더러가 번갈아 씁니다.
 - title.lines는 꼭 두 줄(윗줄 주제, 아랫줄 궁금증 — 아랫줄이 노란색), 한 줄 13자 이하.
 - 그림은 한 영상 안에서 같은 결(같은 색감 · 같은 분위기)의 사진으로 고릅니다. 렌더러가 모든 그림에 같은 보정을 겁니다.
@@ -484,7 +484,7 @@ ${input.photos.length ? input.photos.map((p) => JSON.stringify([p.file, p.url, p
 - title.lines는 확정한 헤드 카피 「${input.headCopy}」를 ${fmt === "letterbox" ? "꼭 두 줄로" : "1~2줄로"} 나눈 것(글자 그대로, 한 줄 11자 안팎), accent는 강조할 말 하나(한 줄 안에 그대로 있는 말).
 
 ## 자막 (OS가 검사합니다)
-- subtitles는 대본 전체를 처음부터 끝까지 한 줄씩 끊은 목록입니다. 한 줄 ${WEB_SUB_MAX}자 이하(띄어쓰기 빼고), 의미 단위로 끊고 꾸미는 말을 줄 끝에 홀로 남기지 않습니다(「따로 / 있었습니다」 대신 「따로 있었습니다」).
+- subtitles는 대본 전체를 처음부터 끝까지 한 줄씩 끊은 목록입니다. 한 줄 ${webSubMax(fmt)}자 이하(띄어쓰기 빼고), 의미 단위로 끊고 꾸미는 말을 줄 끝에 홀로 남기지 않습니다(「따로 / 있었습니다」 대신 「따로 있었습니다」).
 - 강조할 단어는 *별표*로 감쌀 수 있습니다(줄마다 하나까지, 별표는 글자 수 · 대본 비교에서 빠집니다).
 - 자막은 받아쓰기가 아니라 아래 「자막에 쓸 대본」의 철자로 씁니다. 줄을 이으면 대본과 글자 하나 다르지 않아야 합니다(띄어쓰기 · 문장부호는 자유). 시간은 OS가 받아쓰기에 맞춰 넣습니다.
 

@@ -723,15 +723,18 @@
   if (mode === "build") Object.assign(subs.style, { left: `${L.phrase.left}px`, width: `${L.phrase.width}px`, bottom: "auto", top: `${L.phrase.top}px`, justifyContent: "flex-start" });
   if (mode === "word") Object.assign(subs.style, { left: "60px", width: "960px", bottom: `${1920 - L.word.cy - L.word.size * 0.6}px` });
   (mode === "none" ? [] : story.subtitles ?? []).forEach(([a, b, text, accent], i, all) => {
-    const next = all[i + 1], on = Math.max(0, a - T.subtitle.lead), off = next && next[0] - b < (mode === "box" ? 0.12 : 0.4) ? next[0] - (mode === "box" ? 0.05 : T.subtitle.lead) : b + 0.1;
-    if (mode === "stroke") {   // CEO 12-09: one line at a time — a long line splits at spaces into balanced pieces of ≤ caption.chars, timed by letters
-      const words = text.split(" ").filter(Boolean), max = L.caption.chars, n = Math.ceil(text.length / max), cap = Math.min(max, Math.ceil(text.length / n) + 2), parts = [];
-      for (const w of words) { const l = parts[parts.length - 1]; if (l && `${l} ${w}`.length <= cap) parts[parts.length - 1] = `${l} ${w}`; else parts.push(w); }
-      const total = parts.reduce((m, c) => m + c.length, 0); let t = on;
+    const lead = mode === "stroke" ? L.caption.lead ?? T.subtitle.lead : T.subtitle.lead;   // letterbox: 0.1 s ahead of the word (CEO 12-09 「살짝 늦다」)
+    const next = all[i + 1], on = Math.max(0, a - lead), off = next && next[0] - b < (mode === "box" ? 0.12 : 0.4) ? next[0] - (mode === "box" ? 0.05 : lead) : b + 0.1;
+    if (mode === "stroke") {   // CEO 12-09: one line at a time. The OS has the AI cut letterbox lines to ≤ caption.chars letters, each timed by its
+      // own first word; a longer line (older boards) splits at spaces into balanced pieces, timed by letters — a fallback, less exact.
+      const on2 = on, n0 = text.replace(/\s/g, "").length;
+      const words = text.split(" ").filter(Boolean), max = L.caption.chars, n = Math.ceil(n0 / max), cap = Math.min(max, Math.ceil(n0 / n) + 2), parts = [];
+      for (const w of words) { const l = parts[parts.length - 1]; if (l && `${l}${w}`.replace(/\s/g, "").length <= cap) parts[parts.length - 1] = `${l} ${w}`; else parts.push(w); }
+      const total = parts.reduce((m, c) => m + c.length, 0); let t = on2;
       parts.forEach((c, j) => {
         const e = qa(mk("div", "sub", subs, accentHtml(c, accent, L.accent), { fontSize: `${L.caption.size}px`, fontWeight: L.caption.weight, lineHeight: `${L.caption.pitch}px`, whiteSpace: "nowrap", WebkitTextStroke: `${L.caption.stroke}px #000`, paintOrder: "stroke fill", filter: "drop-shadow(0 3px 4px rgba(0,0,0,.6))" }), c, "sub");
         subEls.push(e);
-        const end = j === parts.length - 1 ? off : t + (b - on) * c.length / total;
+        const end = j === parts.length - 1 ? off : t + (b - on2) * c.length / total;
         tl.set(e, { opacity: 1 }, t).set(e, { opacity: 0 }, end); t = end;
       });
       return;

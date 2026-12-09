@@ -70,6 +70,8 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
 
 /** Subtitles (정본 §3): one line, at most 14 letters without spaces. Title lines must fit 960 px at 96 px (1080 minus 60 px each side). */
 export const WEB_SUB_MAX = 14;
+/** 1번 레터박스는 자막을 굵은 테두리로 크게 한 줄씩 띄워서(대표 12-09 「두 줄씩이라 불편」) 한 줄 11자까지 — theme letterbox.caption.chars와 같아요. */
+export const webSubMax = (format?: WebShortFormat | null) => (format === "letterbox" ? 11 : WEB_SUB_MAX);
 const TITLE_SIZE = 96, TITLE_MAX_PX = 960;
 const SCENE_MIN_SECONDS = 0.7;
 const letters = (s: string) => s.replace(/\s/g, "").length;
@@ -176,7 +178,8 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   const marked = Array.isArray(raw.subtitles) && raw.subtitles.every((s) => typeof s === "string" && s.trim()) ? (raw.subtitles as string[]).map((s) => s.trim()) : [];
   const subs = marked.map((s) => s.replace(/\*/g, "").replace(/\s+/g, " ").trim()), subAccents = marked.map((s) => s.match(/\*([^*]+)\*/)?.[1].trim() ?? "");
   if (!subs.length) issues.push("subtitles는 대본을 의미 단위로 끊은 한 줄 자막 목록이에요.");
-  for (const s of subs) if (letters(s) > WEB_SUB_MAX) issues.push(`자막 「${s}」은 ${WEB_SUB_MAX}자 이하로 끊어요(띄어쓰기 빼고).`);
+  const subMax = webSubMax(format);
+  for (const s of subs) if (letters(s) > subMax) issues.push(`자막 「${s}」은 ${subMax}자 이하로 끊어요(띄어쓰기 빼고).`);
   const script = myinNorm(input.script), joined = myinNorm(subs.join(""));
   if (subs.length && joined !== script) {
     let i = 0; while (i < script.length && script[i] === joined[i]) i++;
