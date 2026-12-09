@@ -77,7 +77,7 @@ def audio_in(voice, out_dir):
         g.append("".join(parts) + f"concat=n={len(parts)}:v=0:a=1[vc]")
     else:
         g.append("[v]anull[vc]")
-    g.append(f"[vc]{'' if mute else 'loudnorm=I=-16:TP=-1.5:LRA=11,'}apad=whole_dur={DUR:.3f}[vn]")
+    g.append(f"[vc]{'' if mute else 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,'}apad=whole_dur={DUR:.3f}[vn]")
     ins, mix = [], ["[vn]"]
     if track:
         gain = 0.0 if mute else float(music.get("gain", -18))
@@ -90,7 +90,9 @@ def audio_in(voice, out_dir):
                  f"loudnorm=I={-16 + gain:.1f},{pre}{duck}afade=t=out:st={max(0, DUR - 1.2):.3f}:d=1.2[m]")
         if mute: mix.append("[m]")
         else:
-            g.append("[vn]asplit[vx][sc]"); g.append("[m][sc]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=350[md]"); mix = ["[vx]", "[md]"]
+            # sidechaincompress takes its two inputs frame by frame: with the music and the padded voice in different frame sizes it ran out
+            # ~3 s before the end and the music cut out under the end card (2번 12-09 「BGM이 뚝 끊김」) — same frame size on both
+            g.append("[vn]asplit[vx][s0];[s0]asetnsamples=1024[sc];[m]asetnsamples=1024[m1]"); g.append("[m1][sc]sidechaincompress=threshold=0.02:ratio=4:attack=20:release=350[md]"); mix = ["[vx]", "[md]"]
     for k, (t, f, gain) in enumerate(sfx):
         n = (0 if mute else 1) + (1 if track else 0) + k   # input number: the voice (unless none), the track, then each effect
         ins += ["-i", str(f)]
