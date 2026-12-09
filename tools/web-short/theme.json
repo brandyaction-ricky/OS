@@ -187,32 +187,6 @@
       }
     },
     "listloop": {
-      "grounds": {
-        "light": {
-          "bg": "#FDFDFD",
-          "ink": "#111111",
-          "accent": "#7E0C06"
-        },
-        "dark": {
-          "bg": "#001036",
-          "ink": "#FFFFFF",
-          "accent": "#E03A30"
-        },
-        "paper": {
-          "bg": "#F0EDE6",
-          "ink": "#1A1714",
-          "accent": "#7E0C06"
-        }
-      },
-      "pill": "#212CB0",
-      "titleSize": 84,
-      "itemSize": 62,
-      "itemMin": 40,
-      "listTop": 450,
-      "listBottom": 1600,
-      "left": 75,
-      "drop": 0.47,
-      "slide": 0.27,
       "safe": {
         "top": 160,
         "bottom": 1620,
@@ -222,6 +196,79 @@
       "music": {
         "file": "music_16_B_bright_recall_glass.mp3",
         "start": 12
+      },
+      "styles": {
+        "paper": {
+          "bg": "#F0EDE6",
+          "ink": "#1A1714",
+          "accent": "#7E0C06",
+          "accentWeight": 600,
+          "weight": 500,
+          "size": 64,
+          "min": 40,
+          "left": 57,
+          "right": 40,
+          "photo": "strip",
+          "title": {
+            "top": 214,
+            "left": 90,
+            "size": 100,
+            "weight": 500,
+            "lh": 1.2,
+            "ink": "#111111",
+            "rule": "#EA0C00"
+          },
+          "ctaBg": "#111111",
+          "ctaInk": "#FFFFFF",
+          "bottom": 1430
+        },
+        "card": {
+          "bg": "#1B3550",
+          "card": "#FCFADD",
+          "ink": "#111111",
+          "accent": "#111111",
+          "accentWeight": 800,
+          "weight": 400,
+          "size": 54,
+          "min": 36,
+          "left": 95,
+          "right": 90,
+          "title": {
+            "top": 232,
+            "left": 72,
+            "size": 82,
+            "weight": 900,
+            "lh": 1.05,
+            "ink": "#111111",
+            "box": "#FCDE1E"
+          },
+          "ctaBg": "#111111",
+          "ctaInk": "#FCDE1E",
+          "bottom": 1629
+        },
+        "dark": {
+          "bg": "#001036",
+          "ink": "#FFFFFF",
+          "accent": "#F62A1E",
+          "accentWeight": 700,
+          "weight": 500,
+          "size": 60,
+          "min": 38,
+          "left": 60,
+          "right": 50,
+          "photoFilter": "brightness(0.3)",
+          "title": {
+            "top": 230,
+            "left": 60,
+            "size": 92,
+            "weight": 900,
+            "lh": 1.15,
+            "ink": "#F0C000"
+          },
+          "ctaBg": "#00F618",
+          "ctaInk": "#000000",
+          "bottom": 1580
+        }
       }
     },
     "explainer": {

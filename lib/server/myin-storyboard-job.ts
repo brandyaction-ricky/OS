@@ -342,7 +342,8 @@ const WEB_SHORT_FORMAT_RULES: Record<Exclude<WebShortFormat, "classic">, string>
 - outro(선택, 8자 이하)는 목소리가 끝난 뒤 1.6초 뜨는 채널 이름 카드입니다. cta(선택, 14자 이하)는 목록 아래 작은 행동 한 줄.
 - 이 포맷은 아래 자막이 화면에 나오지 않습니다(항목이 곧 글자). subtitles는 그래도 대본 전체로 씁니다.`,
   listloop: `- 화면: 제목 띠와 목록 전체가 첫 화면부터 끝까지 그대로, 움직임 없이 음악만 깔립니다(4~11초 짧게 반복 재생되는 꼴). 목소리는 영상에 들어가지 않습니다.
-- 장면은 sheet 하나. title은 목록 이름(12자 이하), items는 대본의 항목 줄 그대로 4~10개(14자 이하), accent는 항목마다 핵심 말(2~7자), ground는 "dark" 또는 "paper"가 기본 꼴, marker는 "number".
+- 장면은 sheet 하나. title은 목록 이름(12자 이하, 두 줄로 나뉘어 크게 뜸), items는 대본의 항목 줄 그대로 4~10개(14자 이하), accent는 항목마다 핵심 말(2~7자, 항목 끝말이 가장 좋음).
+- style: "paper"(기본, 종이 바탕 · 제목 위아래 빨간 줄 · 아래쪽 사진 띠) · "card"(사진 배경 위 크림색 카드 · 노란 제목 상자) · "dark"(짙은 남색 · 노란 제목). photo는 주제에 맞는 풍경 · 장면 사진 한 장(paper면 아래 띠, card · dark면 뒤 배경). 글자는 렌더러가 목록 칸을 꽉 채우도록 크기를 맞춥니다.
 - cta(선택, 14자 이하)는 목록 아래 작은 줄(「저장해 두고 다시 보기」). 항목 cue는 그 항목의 첫 말(시간은 쓰지 않지만 칸은 채웁니다).
 - subtitles는 대본 전체로 씁니다(화면에는 나오지 않습니다).`,
   explainer: `- 화면: 사진 없이 어두운 단색 바탕 위에 단순한 그림(막대 사람 · 막대 · 숫자 · 카드). photo 칸은 비워 둡니다.
@@ -386,7 +387,7 @@ const WEB_SHORT_FORMAT_EXAMPLES: Record<Exclude<WebShortFormat, "classic">, stri
   "subtitles": ["지쳤다는 신호 다섯 가지", "이 중 세 개면 멈추세요", "쉬어도 피곤이 안 풀린다", "…"] }`,
   listloop: `{ "title": { "lines": ["지치기 전에 알아야 할 8가지"] },
   "scenes": [
-    { "type": "sheet", "at": "지치기 전에", "title": "지치기 전에 알아야 할 8가지", "ground": "dark", "cta": "저장해 두고 다시 보기", "items": [
+    { "type": "sheet", "at": "지치기 전에", "title": "지치기 전에 알아야 할 8가지", "style": "paper", "photo": "bench_field.jpg", "cta": "저장해 두고 다시 보기", "items": [
       { "text": "잘하는 일과 원하는 일은 다르다", "accent": "다르다", "cue": "잘하는 일과" },
       { "text": "쉬는 것도 실력이다", "accent": "실력이다", "cue": "쉬는 것도" },
       { "text": "거절은 나를 지키는 일이다", "accent": "지키는 일", "cue": "거절은" } ] } ],

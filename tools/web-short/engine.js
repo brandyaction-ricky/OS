@@ -12,6 +12,7 @@
   const qa = (e, label, kind = "text") => { e.dataset.qa = kind; e.dataset.label = label; return e; };
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const photoUrl = f => `url(${story.photoBase || "photos/"}${f})`;
+  const afterFonts = [];   // layout that needs real glyph sizes (the static list auto-fit) runs once the fonts are in
 
   // theme → CSS variables
   const css = document.documentElement.style;
@@ -75,6 +76,47 @@
     slump:   [14, -168, 0, -62, -22, -118, -12, -66, 44, -120, 56, -70, -42, -30, -64, 0, 42, -30, 62, 0],
     cheer:   [0, -250, 0, -130, -60, -300, -84, -362, 60, -300, 84, -362, -20, -65, -30, 0, 20, -65, 30, 0],
   }).map(([k, v]) => [k, Object.fromEntries(["n", "h", "el", "hl", "er", "hr", "kl", "fl", "kr", "fr"].flatMap((j, i) => [[j + "x", v[2 * i]], [j + "y", v[2 * i + 1]]]))]));
+  // F2 variant A (7/10): the whole list from frame 0, no motion; the list fills its zone (auto-fit after the fonts), bottom 300 px stays
+  // for the Shorts caption. style paper = F2_09 (paper, a 2-line title between two red rules, accent tail in dark red, a photo strip
+  // blended in at the bottom) · card = F2_08 (photo behind a cream card, yellow title box, bold lead) · dark = F2_03/04 (deep ground).
+  function loopSheet(s) {
+    const st = L.styles[s.style ?? "paper"] ?? L.styles.paper;
+    const g = mk("div", "layer", bg, null, { background: st.bg, opacity: 0 });
+    tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
+    if (s.photo && st.photo === "strip") {   // 09: footage strip y 1500–1920, 120 px gradient into the ground
+      mk("div", "abs", g, null, { left: 0, top: "1440px", width: "1080px", height: "480px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center" });
+      mk("div", "abs", g, null, { left: 0, top: "1440px", width: "1080px", height: "180px", background: `linear-gradient(180deg, ${st.bg}, ${st.bg}00)` });
+    } else if (s.photo) {   // 08: the photo fills the frame behind the card (03: dimmed 70 %)
+      mk("div", "abs", g, null, { left: 0, top: 0, width: "1080px", height: "1920px", backgroundImage: photoUrl(s.photo), backgroundSize: "cover", backgroundPosition: "center", filter: st.photoFilter ?? "none" });
+    }
+    const wrap = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(wrap, { opacity: 1 }, s.from).set(wrap, { opacity: 0 }, s.to);
+    const box = st.card ? mk("div", "abs", wrap, null, { left: "46px", top: "192px", width: "988px", height: "1481px", background: st.card, borderRadius: "4px", boxShadow: "0 10px 40px rgba(0,0,0,.25)" }) : null;
+    const head = s.title ?? (story.title?.lines ?? []).map(l => l.map(p => p.text).join(" ")).join(" ");
+    const T2 = st.title;
+    const title = qa(mk("div", "abs", wrap, esc(head), { left: `${T2.left}px`, right: `${T2.left}px`, top: `${T2.top}px`, textAlign: "center", color: T2.ink, background: T2.box ?? "none", borderRadius: T2.box ? "20px" : 0,
+      padding: T2.box ? "18px 26px 22px" : 0, fontWeight: T2.weight, fontSize: `${T2.size}px`, lineHeight: T2.lh, letterSpacing: "-0.01em", wordBreak: "keep-all", textWrap: "balance" }), head);
+    const rules = T2.rule ? [0, 1].map(() => mk("div", "abs", wrap, null, { left: "115px", width: "850px", height: "11px", background: T2.rule })) : [];
+    const list = mk("div", "abs", wrap, null, { left: `${st.left}px`, right: `${st.right}px`, color: st.ink, lineHeight: 1.28 });
+    const rows = s.items.map((it, i) => {
+      const a = it.accent && it.text.includes(it.accent) ? it.accent : "";
+      const body = a ? esc(it.text).replace(esc(a), `<span style="color:${st.accent};font-weight:${st.accentWeight}">${esc(a)}</span>`) : esc(it.text);
+      return qa(mk("div", "", list, `<span style="position:absolute;left:0;font-weight:700">${i + 1}.</span>${body}`, { position: "relative", paddingLeft: "1.35em", fontWeight: st.weight, wordBreak: "keep-all" }), it.text);
+    });
+    const cta = s.cta ? qa(mk("div", "abs", wrap, esc(s.cta), { left: "50%", transform: "translateX(-50%)", background: st.ctaBg, color: st.ctaInk, fontWeight: 800, fontSize: "40px", padding: "10px 30px", borderRadius: "8px", whiteSpace: "nowrap" }), s.cta) : null;
+    afterFonts.push(() => {   // title first (its real height), then the biggest item size whose list fits what is left; spare room → even gaps
+      const tb = T2.top + title.offsetHeight;
+      if (rules.length) { rules[0].style.top = `${T2.top - 34}px`; rules[1].style.top = `${tb + 22}px`; }
+      const top = tb + (rules.length ? 70 : 46), bottom = st.bottom - (cta ? 110 : 0);
+      list.style.top = `${top}px`;
+      let fs = st.size;
+      const fit = gap => { list.style.fontSize = `${fs}px`; rows.forEach(r => { r.style.marginBottom = `${gap}px`; }); return list.offsetHeight; };
+      while (fs > st.min && fit(fs * 0.45) > bottom - top) fs -= 2;
+      const spare = bottom - top - fit(0), gap = Math.min(fs * 1.0, Math.max(fs * 0.3, spare / Math.max(1, rows.length - 1)));
+      fit(gap); rows.at(-1).style.marginBottom = "0";
+      const used = list.offsetHeight; list.style.top = `${top + Math.max(0, (bottom - top - used) / 2)}px`;
+      if (cta) cta.style.top = `${top + Math.max(0, (bottom - top - used) / 2) + used + 44}px`;
+    });
+  }
   let band = null, quiz = null;
   const accentHtmlTop = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   const titlePieces = (line, color) => line.map(p => p.accent ? `<span style="color:${color}">${esc(p.text)}</span>` : esc(p.text)).join(" ");
@@ -105,8 +147,10 @@
     }
   } else if (look === "explainer" || look === "parable") {
     bg.style.background = L.ground;
-  } else if (look === "listcard" || look === "listloop") {
+  } else if (look === "listcard") {
     stage.style.background = (L.grounds[story.scenes.find(x => x.type === "sheet")?.ground ?? "light"] ?? L.grounds.light).bg;
+  } else if (look === "listloop") {
+    stage.style.background = (L.styles[story.scenes[0]?.style ?? "paper"] ?? L.styles.paper).bg;
   }
 
   const scenes = {
@@ -398,6 +442,7 @@
     },
     // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
     sheet(s) {
+      if (look === "listloop") return loopSheet(s);
       const gr = L.grounds[s.ground ?? "light"] ?? L.grounds.light, still = !!s.static;
       const g = mk("div", "layer", bg, null, { background: gr.bg, opacity: 0 });
       tl.set(g, { opacity: 1 }, s.from).set(g, { opacity: 0 }, s.to);
@@ -669,5 +714,5 @@
       e.style.fontSize = `${Math.floor(T.type.subtitle * (room - pad) / (e.offsetWidth - pad))}px`;
     }
   };
-  document.fonts.ready.then(() => Promise.all(Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)))).then(() => { fitSubs(); tl.time(0); window.__ready = true; });
+  document.fonts.ready.then(() => Promise.all(Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)))).then(() => { fitSubs(); afterFonts.forEach(f => f()); tl.time(0); window.__ready = true; });
 })();
