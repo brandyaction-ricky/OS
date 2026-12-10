@@ -91,7 +91,7 @@ export async function aiTopic(input: TopicInput): Promise<{ topic: ArchiveTopic;
 페이지 제목: ${input.title || "(모름)"} · 채널: ${input.channel || "(모름)"}`;
   try {
     const photo = input.chatter?.photo;
-    const text = await generateContentText({ prompt, model: CLAUDE_FAST_MODEL, jsonSchema: input.chatter ? CHATTER_SCHEMA : TOPIC_SCHEMA, maxTokens: 100, timeoutMs: 20_000,
+    const text = await generateContentText({ prompt, model: CLAUDE_FAST_MODEL, jsonSchema: input.chatter ? CHATTER_SCHEMA : TOPIC_SCHEMA, maxTokens: 1_000, timeoutMs: 20_000,
       ...(photo ? { images: [photo] } : {}) });
     const answer = JSON.parse(text) as { topic?: string; kind?: string };
     const topic = ARCHIVE_TOPICS.includes(answer.topic as ArchiveTopic) ? answer.topic as ArchiveTopic : "미분류";

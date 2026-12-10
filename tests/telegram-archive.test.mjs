@@ -210,6 +210,7 @@ test("잡담 사진 (2026-12-09): only an untagged photo outside the 썸네일 r
   const server = read("lib/server/telegram-archive.ts");
   assert.match(server, /chatterCandidate\(\{ link, room: mention\.room, comment: text \}\)/, "asked in the same topic call, no second AI call");
   assert.match(server, /answer\.kind === "잡담"/, "애매 keeps the card in view");
+  assert.match(server, /maxTokens: 1_000,/, "100 tokens cut every Haiku answer short (12-07~12-10 all 미분류)");
   const screen = read("components/youtube-process-archive.tsx");
   assert.match(screen, /pick\.state === HIDDEN \? cards : cards\.filter\(\(card\) => card\.state !== HIDDEN\)/);
   const sweep = read("lib/server/content-archive.ts");
