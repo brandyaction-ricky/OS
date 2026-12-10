@@ -180,15 +180,33 @@ test("prepareMeetingBrief lists unfinished tasks from recent meetings and keeps 
   assert.equal(JSON.stringify(result.followUps.map(task => task.id)), JSON.stringify(["t1"]));
 });
 
-test("follow-ups come only from dated, current-system meetings of the last 30 days", async () => {
+test("follow-ups come from every dated, current-system meeting however old, overdue first", async () => {
   const prepareMeetingBrief = await loadPrepareMeetingBrief();
   const meetings = [
     { id: "new", status: "active", title: "마이인 회의", brand: "마이인", starts_at: new Date().toISOString(), description: "메모", metadata: { workspace: "knowledge" } },
     { id: "old", status: "done", title: "마이인 회의", brand: "마이인", starts_at: "2026-09-23T01:00:00Z", description: "메모", metadata: { workspace: "knowledge", summary: "9월" } },
     { id: "imported", status: "done", title: "마이인 회의", brand: "마이인", starts_at: new Date().toISOString(), description: "옛 기록", metadata: { summary: "옛 봇" } },
     { id: "undated", status: "done", title: "마이인 회의", brand: "마이인", starts_at: null, updated_at: new Date().toISOString(), description: "메모", metadata: {} },
+    { id: "edu", status: "done", title: "에듀 회의", brand: "브랜디액션 에듀", starts_at: "2026-09-23T01:00:00Z", description: "메모", metadata: { workspace: "knowledge" } },
   ];
-  const tasks = ["new", "old", "undated", "imported"].map(parent => ({ id: `t-${parent}`, parent_id: parent, status: "todo", title: parent, brand: "마이인" }));
+  const tasks = ["new", "old", "undated", "imported", "edu"].map(parent => ({ id: `t-${parent}`, parent_id: parent, status: "todo", title: parent, brand: "마이인" }));
+  tasks.push({ id: "t-late", parent_id: "new", status: "todo", title: "기한 지남", brand: "마이인", due_date: "2026-01-02" });
+  tasks.push({ id: "t-cancelled", parent_id: "old", status: "cancelled", title: "취소", brand: "마이인" });
+  tasks.push(...Array.from({ length: 20 }, (_, index) => ({ id: `t-many${index}`, parent_id: "old", status: "todo", title: `많음 ${index}`, brand: "마이인" })));
   const result = await prepareMeetingBrief(fakeSupabase({ meetings, tasks }), { brand: "마이인" });
-  assert.equal(JSON.stringify(result.followUps.map(task => task.id)), JSON.stringify(["t-new"]));
+  const ids = result.followUps.map(task => task.id);
+  assert.equal(ids[0], "t-late");
+  assert.ok(ids.includes("t-old") && ids.includes("t-new"));
+  assert.ok(ids.indexOf("t-old") < ids.indexOf("t-new"), "older meeting first among tasks without a due date");
+  for (const absent of ["t-imported", "t-undated", "t-edu", "t-cancelled"]) assert.ok(!ids.includes(absent), absent);
+  assert.equal(ids.length, 23, "no silent cap at 15");
+  assert.equal(result.followUps.find(task => task.id === "t-old").meetingDate, "2026-09-23");
+});
+
+test("followUpLate says how far behind a task is", async () => {
+  const { followUpLate } = await import("../lib/meeting-business.ts");
+  assert.equal(followUpLate({ due_date: "2026-12-01" }, "2026-12-10"), "기한 9일 지남");
+  assert.equal(followUpLate({ due_date: "2026-12-20", meetingDate: "2026-11-01" }, "2026-12-10"), "");
+  assert.equal(followUpLate({ meetingDate: "2026-10-31" }, "2026-12-10"), "회의 후 40일 지남");
+  assert.equal(followUpLate({}, "2026-12-10"), "");
 });

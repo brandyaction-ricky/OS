@@ -188,7 +188,7 @@ test("회의준비 answers with the prep brief (including last meeting summary) 
   const ctx = await setup("webhook", normalHandler, {
     prepareMeetingBrief: async (_db, { brand }) => {
       assert.equal(brand, "마이인");
-      return { latestMeeting: { id: "m1", title: "9/1 회의", date: "2026-09-01", pending: [], summary: "광고 운영\n- 예산: 20만원 유지 결정\nCRM\n알림 연결: 결제 발생 시 텔레그램" }, pending: ["네이버 유입 원인 미확정"], todos: [{ title: "진단 문항 확정", due_date: "2026-09-30" }], kpis: [{ id: "k1", title: "매출", current: 100, previous: 90, unit: "만원", signal: "양호" }] };
+      return { latestMeeting: { id: "m1", title: "9/1 회의", date: "2026-09-01", pending: [], summary: "광고 운영\n- 예산: 20만원 유지 결정\nCRM\n알림 연결: 결제 발생 시 텔레그램" }, pending: ["네이버 유입 원인 미확정"], followUps: [{ title: "랜딩 문구 점검", due_date: "2026-09-20" }], todos: [{ title: "진단 문항 확정", due_date: "2026-09-30" }], kpis: [{ id: "k1", title: "매출", current: 100, previous: 90, unit: "만원", signal: "양호" }] };
     },
   });
   const body = await (await ctx.api.POST(incoming({ text: "/회의준비 마이인" }))).json();
@@ -196,6 +196,7 @@ test("회의준비 answers with the prep brief (including last meeting summary) 
   assert.match(ctx.sent[0].text, /9\/1 회의 · 2026-09-01\n/);
   assert.match(ctx.sent[0].text, /\[광고 운영\]\n• 예산: 20만원 유지 결정\n\n\[CRM\]\n• 알림 연결: 결제 발생 시 텔레그램/);
   assert.match(ctx.sent[0].text, /• 네이버 유입 원인 미확정/);
+  assert.match(ctx.sent[0].text, /지난 회의에서 나온 할 일 \(1건\)\n• 랜딩 문구 점검 · 기한 \d+일 지남/);
   assert.match(ctx.sent[0].text, /• 진단 문항 확정 · 기한 09-30 지남/);
   assert.match(ctx.sent[0].text, /• 매출: 양호/);
   assert.equal(ctx.searchCalls.length, 0);
@@ -205,15 +206,17 @@ test("회의준비 without a business loops over 마이인 and 브랜디에듀 w
   const ctx = await setup("webhook", normalHandler, {
     prepareMeetingBrief: async (_db, { brand }) => ({
       latestMeeting: { id: `m-${brand}`, title: `${brand} 회의`, date: "2026-09-01", pending: [], summary: `${brand} 지난 회의 요약` },
-      pending: [], todos: [], kpis: [],
+      pending: [], followUps: Array.from({ length: 17 }, (_, index) => ({ title: `할 일 ${index}` })), todos: [], kpis: [],
     }),
   });
   const body = await (await ctx.api.POST(incoming({ text: "/회의준비" }))).json();
   assert.equal(body.meetingPrep, true);
+  assert.equal(ctx.sent.length, 2, "one message per business");
   assert.match(ctx.sent[0].text, /마이인 지난 회의 요약/);
-  assert.match(ctx.sent[0].text, /브랜디액션 에듀 지난 회의 요약/);
+  assert.match(ctx.sent[1].text, /브랜디액션 에듀 지난 회의 요약/);
   assert.match(ctx.sent[0].text, /회의 준비 · 마이인\(진단\)/);
-  assert.match(ctx.sent[0].text, /회의 준비 · 자영업 교육/);
+  assert.match(ctx.sent[1].text, /회의 준비 · 자영업 교육/);
+  assert.match(ctx.sent[0].text, /외 2건 더/);
 });
 
 test("회의기록 without a recognized business sends usage guidance and saves nothing", async () => {
