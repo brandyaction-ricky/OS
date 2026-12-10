@@ -30,6 +30,7 @@ const LOOK: Record<string, [string, Kind]> = {
   "header.size": ["질문 글자 크기", "size"], timer_sec: ["고르는 시간(초)", "time"], keyword: ["핵심 낱말 색", "color"], correct: ["정답 표시 색", "color"], timer: ["타이머 색", "color"],
   "music.gain": ["음악 크기", "db"], "music.duck": ["말할 때 음악 크기", "db"], "music.start": ["음악 시작 지점(초)", "time"], "music.drop": ["음악이 터지는 지점(초)", "time"],
   lufs: ["전체 소리 크기", "db"],
+  ground: ["배경색", "color"], blink: ["버튼 글자가 깜빡이는 시간(초)", "time"],
 };
 // 2 · 3번의 바탕 세 가지 (story가 하나를 고른다): the same four or five values under each
 const GROUND = { light: "밝은 바탕", dark: "어두운 바탕", paper: "종이 바탕", card: "흰 카드 바탕" } as const;

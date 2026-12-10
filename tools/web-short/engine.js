@@ -302,6 +302,8 @@
     stage.style.background = (L.grounds[story.scenes.find(x => x.type === "sheet")?.ground ?? "light"] ?? L.grounds.light).bg;
   } else if (look === "listloop") {
     stage.style.background = (L.styles[story.scenes[0]?.style ?? "paper"] ?? L.styles.paper).bg;
+  } else if (look === "table") {
+    stage.style.background = L.ground;
   }
 
   const scenes = {
@@ -648,6 +650,44 @@
       const bar = mk("div", "abs", w, null, { left: "440px", width: "200px", top: "1100px", height: "12px", borderRadius: "6px", background: L.pill ?? gr.ink });
       tl.fromTo(m, { scale: 0.85, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "power2.out" }, s.from).fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power2.out" }, s.from + 0.15);
     },
+    // ── 광고 포맷 10 (대표 2026-12-10, 완료본 「단점 → 강점 → 천직」: 4:5 · 3.5초 반복 · 무음): one still table — a two-line title with one
+    // marked word, three header pills, a row a line (마이니 face + the grey word → the light cell → the solid cell) and a button whose
+    // words blink. Drawn in the 1350-high band from L.fit.top, so 4:5 shows it at full size, 9:16 with the ground above and below and
+    // 1:1 whole and smaller. Every word shrinks to its cell (fits) once the fonts are in.
+    table(s) {
+      const Y = L.fit.top, A = L.accent, X = [[52, 378], [460, 246], [738, 290]], n = s.rows.length, fits = [];
+      const w = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to);
+      const word = (parent, text, size, room, css) => { const e = qa(mk("span", "", parent, esc(text), { whiteSpace: "nowrap", fontSize: `${size}px`, letterSpacing: "-0.02em", ...css }), text); fits.push([e, room, size]); return e; };
+      const cell = (i, y, h, css) => mk("div", "abs", w, null, { left: `${X[i][0]}px`, top: `${y}px`, width: `${X[i][1]}px`, height: `${h}px`, display: "flex", alignItems: "center", justifyContent: "center", ...css });
+      const mark = `color:${A};background:linear-gradient(transparent 14%,${L.mark} 14%);padding:0 .05em;margin:0 -.05em`;
+      qa(mk("div", "abs", w, (story.title?.lines ?? []).map(l => `<div>${l.map(p => p.accent ? `<span style="${mark}">${esc(p.text)}</span>` : esc(p.text)).join("")}</div>`).join(""),
+        { left: "40px", right: "40px", top: `${L.titleTop}px`, textAlign: "center", color: L.ink, fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: 1.18, letterSpacing: "-0.025em", whiteSpace: "pre" }),
+        (story.title?.lines ?? []).map(l => l.map(p => p.text).join("")).join(" "));
+      const heads = [[L.headBg, L.headInk], [L.mark, A], [A, "#fff"]];
+      s.heads.forEach((h, i) => word(cell(i, Y + 277, 70, { borderRadius: "35px", background: heads[i][0] }), h, 30, X[i][1] - 48, { color: heads[i][1], fontWeight: 700 }));
+      // six rows fill 370–1098 as the finished ad does (pitch 124); fewer rows grow to 150 and sit in the middle of the same zone
+      const pitch = Math.min(150, 744 / n), h = pitch - 16, y0 = Y + 370 + (744 - pitch * n) / 2, d = Math.min(92, h - 24);
+      const arrow = (x, y) => mk("div", "abs", w, `<svg width="28" height="22" viewBox="0 0 28 22"><path d="M2 11h23M16 3l9 8-9 8" fill="none" stroke="${A}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`, { left: `${x - 14}px`, top: `${y - 11}px` });
+      s.rows.forEach((r, i) => {
+        const y = y0 + pitch * i, left = cell(0, y, h, { background: "#fff", borderRadius: "24px", justifyContent: "flex-start" });
+        // the face: 마이니's head fills a round window, a little larger than it so the eyes and mouth read at this size (the picture is 380 × 520, the head its upper 300)
+        const face = mk("div", "", left, null, { position: "relative", flex: "none", width: `${d}px`, height: `${d}px`, margin: `0 ${d * 0.18}px 0 ${d * 0.13}px`, borderRadius: "50%", background: L.faceBg, overflow: "hidden" });
+        chr(r.face ?? "smile", face, { left: `${-d * 0.125}px`, top: `${-d * 0.12}px`, width: `${d * 1.25}px` });
+        word(left, r.left, L.itemSize, X[0][1] - d * 1.31 - 18, { color: L.leftInk, fontWeight: 500 });
+        word(cell(1, y, h, { background: L.cell, borderRadius: "24px" }), r.mid, L.itemSize, X[1][1] - 28, { color: A, fontWeight: 700 });
+        word(cell(2, y, h, { background: A, borderRadius: "22px" }), r.right, L.itemSize + 1, X[2][1] - 32, { color: "#fff", fontWeight: 700 });
+        arrow(445, y + h / 2); arrow(722, y + h / 2);
+      });
+      const btn = mk("div", "abs", w, null, { left: "120px", top: `${Y + 1178}px`, width: "840px", height: "110px", borderRadius: "55px", background: A, display: "flex", alignItems: "center", justifyContent: "center" });
+      const say = mk("div", "", btn, null, { display: "flex", alignItems: "center", gap: "18px", color: "#fff", fontWeight: 700 });
+      const hand = () => L.ctaMark ? mk("span", "", say, L.ctaMark, { display: "inline-block", fontSize: `${L.ctaSize * 0.9}px` }) : null;
+      const h1 = hand(), line = word(say, s.cta, L.ctaSize, 840 - 96 - (L.ctaMark ? 2 * (L.ctaSize + 18) : 0), {}), h2 = hand();
+      // the button's words dim and come back while the hands nod (the finished ad: one blink a 0.9 s), ending as they began so the short loops
+      const beat = { duration: L.blink, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, 2 * Math.floor((s.to - s.from) / (2 * L.blink)) - 1) };
+      tl.to(line, { opacity: 0.15, ...beat }, s.from);
+      if (h1) tl.to([h1, h2], { y: 8, ...beat }, s.from);
+      afterFonts.push(() => fits.forEach(([e, room, size]) => { let fs = size; while (e.offsetWidth > room && fs > 18) e.style.fontSize = `${--fs}px`; }));
+    },
     // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
     sheet(s) {
       if (look === "listloop") return loopSheet(s);
@@ -907,7 +947,7 @@
   // The formats draw them their own way: letterbox = stroked white in the image band (instant swap, accent word yellow), explainer = one
   // big word at a time with the measured pop, kinetic = the phrase builds word by word in the middle, quiz = the question header,
   // listcard = none (the list items are the words). A line's 4th value is its accent word.
-  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none" }[look] ?? "box";
+  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none", table: "none" }[look] ?? "box";
   const accentHtml = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   if (mode === "stroke" || mode === "tbox") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
   if (mode === "header") Object.assign(subs.style, { left: `${L.header.left}px`, width: `${L.header.width}px`, bottom: "auto", top: "200px", height: "380px", alignItems: "center" });

@@ -1,0 +1,14 @@
+{
+  "renderer": "web", "look": "table", "duration": 3.6, "mute": true,
+  "title": { "lines": [[{ "text": "단점이라고 생각했던 것들" }], [{ "text": "사실 내 " }, { "text": "천직", "accent": true }, { "text": "이 따로 있었다면?" }]] },
+  "scenes": [
+    { "type": "table", "from": 0, "to": 3.6, "heads": ["단점", "강점", "천직"], "cta": "지금 나에게 딱 맞는 천직 검사 해보기", "rows": [
+      { "left": "예민하다", "mid": "꼼꼼함", "right": "품질 관리자", "face": "worry" },
+      { "left": "말이 많다", "mid": "전달력", "right": "컨설턴트", "face": "happy" },
+      { "left": "생각이 많다", "mid": "창의성", "right": "기획자", "face": "focus" },
+      { "left": "고집이 세다", "mid": "명확한 기준", "right": "경영자", "face": "angry" },
+      { "left": "가만히 못 있는다", "mid": "실행력", "right": "창업가", "face": "surprise" },
+      { "left": "감정이입이 크다", "mid": "공감력", "right": "상담사", "face": "sad" } ] }
+  ],
+  "subtitles": []
+}

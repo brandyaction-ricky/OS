@@ -14,7 +14,7 @@ test("every format has its scenes in the renderer, its frame values in the theme
   for (const [key, f] of Object.entries(WEB_SHORT_FORMATS)) {
     for (const type of f.scenes) assert.match(engine, new RegExp(`\\n    ${type}\\(s\\) \\{`), `${key}: no template for ${type}`);
     if (key === "classic") continue;
-    assert.ok(theme.looks[key]?.safe && theme.looks[key]?.music?.file, `theme.looks.${key}`);
+    assert.ok(theme.looks[key]?.safe && (theme.looks[key]?.music?.file || key === "table"), `theme.looks.${key}`);   // table: silent like the finished ad
     const story = JSON.parse(readFileSync(new URL(`examples/format-${key}.json`, dir), "utf8"));
     assert.equal(story.look, key);
     for (const s of story.scenes) assert.ok(f.scenes.includes(s.type) || s.type === "more", `${key} example uses ${s.type}`);   // more: the ending card the check adds
@@ -172,6 +172,23 @@ test("listloop: one static sheet, 4–11.5 s, muted", () => {
     { ...read(lines), headCopy: "지치기 전에 알아야 할 3가지", durationSeconds: 6, ad: false, format: "listloop" });
   assert.deepEqual(r.issues, []);
   assert.deepEqual([r.story.mute, r.story.duration, r.story.scenes[0].static, r.story.scenes[0].to], [true, 4, true, 4]);
+});
+
+// 광고 포맷 10 (대표 12-10): one still table that loops in 3.6 s, silent, closing on its own button — in a short and in an ad
+test("table: one still table, 3.6 s, muted, no ending card, the marked word keeps its place in the line", () => {
+  const lines = ["단점이라고 생각했던 것들", "사실 내 천직이 따로 있었다면?", "단점 강점 천직", "예민하다 꼼꼼함 품질 관리자", "말이 많다 전달력 컨설턴트", "생각이 많다 창의성 기획자", "지금 나에게 딱 맞는 천직 검사 해보기"];
+  const rows = [{ left: "예민하다", mid: "꼼꼼함", right: "품질 관리자", face: "worry" }, { left: "말이 많다", mid: "전달력", right: "컨설턴트", face: "happy" }, { left: "생각이 많다", mid: "창의성", right: "기획자" }];
+  const board = (over = {}) => ({ title: { lines: lines.slice(0, 2), accent: "천직" }, scenes: [{ type: "table", at: "단점이라고", heads: ["단점", "강점", "천직"], rows, cta: lines.at(-1), ...over }],
+    subtitles: ["단점이라고 생각했던 것들", "사실 내 천직이", "따로 있었다면?", "단점 강점 천직", "예민하다 꼼꼼함 품질 관리자", "말이 많다 전달력 컨설턴트", "생각이 많다 창의성 기획자", "지금 나에게 딱 맞는", "천직 검사 해보기"] });
+  for (const ad of [false, true]) {
+    const r = checkWebShort(board(), { ...read(lines), headCopy: lines.slice(0, 2).join(" "), durationSeconds: 14, ad, adCard: { name: "마이인", line: "" }, format: "table" });
+    assert.deepEqual(r.issues, []);
+    assert.deepEqual([r.story.look, r.story.mute, r.story.duration, r.story.scenes.length, r.story.scenes[0].to, r.story.subtitles.length], ["table", true, 3.6, 1, 3.6, 0]);
+    assert.deepEqual(r.story.title.lines[1].map((p) => p.text), ["사실 내 ", "천직", "이 따로 있었다면?"]);
+  }
+  const bad = checkWebShort(board({ rows: [...rows.slice(0, 2), { left: "가만히 있지 못하는 편이다", mid: "실행력", right: "창업가", face: "grin" }] }),
+    { ...read(lines), headCopy: lines.slice(0, 2).join(" "), durationSeconds: 14, ad: true, format: "table" });
+  assert.match(bad.issues.join("\n"), /rows\.2\.left .*8자 이하/); assert.match(bad.issues.join("\n"), /rows\.2\.face/);
 });
 
 // 직원 QA 12-09: 6번 「메인 카피부터 나오고 1~2초 뒤에 대사 시작」 · 3번 「8가지에서 5가지 정도로」 · 공통 엔딩은 반복 재생되는 한 장 목록에는 붙지 않음

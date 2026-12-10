@@ -34,6 +34,10 @@ export const WEB_SHORT_FORMATS = {
   quiz: { name: "번호 고르기 성향 테스트", desc: "훅 한 줄 → 번호 보기 4개 → 3초 타이머 → 번호별 결과를 차례로 공개, 댓글로 내 번호 (22~38초)", chars: [200, 340],
     script: "첫 줄은 질문이 아니라 훅 — 고른 번호가 무엇을 드러내는지 약속하는 한 줄(「고른 번호에 숨은 욕구가 보여요」), 이어서 질문 1줄(「주말 하루가 생기면 어디로 갈래요?」), 고르라는 말 1줄(「끌리는 번호를 두 번 터치하세요」 — 이 말 뒤에 3초 멈춤), 「고른 번호를 기억하세요」, 번호마다 결과 2줄(「1번은 ○○한 사람」 + 한 줄 풀이)을 보기 순서대로, 마지막 줄은 댓글에 번호를 남기라는 말. 가장 의외인 결과를 마지막 번호에 둡니다(끝까지 볼 이유). 보기는 2개 · 3개 · 4개 중 내용에 맞게(글자 보기나 상황 사진 보기), 각각 8자 이하 명사구로 대본 안에서 한 번씩 부릅니다.",
     scenes: ["question", "result", "comment"] },
+  // 광고 포맷 10 (대표 2026-12-10 「광고 영상 완료본을 받아서 포맷을 하나씩 추가」 — 완료본 「단점 → 강점 → 천직」, 4:5 · 3.5초 반복 · 무음)
+  table: { name: "세 칸 표 (소리 없이 반복)", desc: "두 줄 제목 아래 세 칸 표(왼쪽 말 → 가운데 말 → 오른쪽 말, 줄마다 마이니 표정)가 첫 화면부터 그대로, 아래 버튼 글자만 깜빡이며 3.6초로 반복 (피드 광고 4:5 기준)", chars: [50, 170],
+    script: "헤드 카피는 두 줄(윗줄은 보는 사람의 생각, 아랫줄은 그것을 뒤집는 물음 「사실 내 천직이 따로 있었다면?」 꼴, 한 줄 띄어쓰기 포함 17자 이하)이고 첫 문장은 그 제목입니다. 이어서 표의 머리말 한 줄(세 낱말, 「단점 강점 천직」), 표의 줄 하나에 한 줄씩 4~6줄(「예민하다 꼼꼼함 품질 관리자」처럼 왼쪽 말 8자 이하 · 가운데 말 6자 이하 · 오른쪽 말 7자 이하, 줄끼리 같은 꼴), 마지막 줄은 버튼 문구 한 줄(「지금 나에게 딱 맞는 천직 검사 해보기」, 18자 이하). 읽어 주는 목소리 없이 화면 글자만 남습니다.",
+    scenes: ["table"], voiceless: true },
 } as const;
 /** 끝 장면 (CEO 12-09 「CTA는 무조건 영상 보기가 아니라 영상 스타일에 맞게 댓글 유도나 영상 유도 선택」): the PD picks on the 대본 step (absent =
  *  auto); the script's last line carries the choice — a line that asks for a comment gets the comment card, any other the long-video card. */
@@ -45,6 +49,8 @@ export const webShortEndingScript = (ending: WebShortEnding = "auto") => ending 
   : "끝 장면은 영상 스타일에 맞게 둘 중 하나입니다: 보는 사람이 자기 답을 남길 수 있는 내용(목록 · 테스트 · 질문으로 끝남)이면 마지막 줄을 댓글을 청하는 말(「몇 개였는지 댓글로 남겨 주세요」)로, 긴 영상의 한 대목이면 댓글 말 없이 결론으로 끝냅니다(「전체 영상 보기」 카드가 붙습니다).";
 export type WebShortFormat = keyof typeof WEB_SHORT_FORMATS;
 /** Music-only formats: the reader's voice still times the script, but the video drops it and lays the scenes on the references' grid. */
+/** Formats that close on their own button (the one-sheet loops): no ending card is added, in a short or in an ad. */
+export const endsOnOwnButton = (f: WebShortFormat | null | undefined) => f === "listloop" || f === "table";
 export const isVoicelessFormat = (f: WebShortFormat) => "voiceless" in WEB_SHORT_FORMATS[f];
 export const WEB_SHORT_FORMAT_KEYS = Object.keys(WEB_SHORT_FORMATS) as [WebShortFormat, ...WebShortFormat[]];
 export const isWebShortFormat = (v: unknown): v is WebShortFormat => typeof v === "string" && v in WEB_SHORT_FORMATS;

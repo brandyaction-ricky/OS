@@ -5,7 +5,7 @@ import { diagramCatalogCardSection, diagramCatalogTypes, type DiagramCatalog } f
 import { myinPartsCardSection, type KitForCard } from "@/lib/myin-parts";
 import { anchorMyinCues, checkMyinStoryboard, MYIN_AI_PHOTOS_MAX, MYIN_SCENE_TYPES, myinPhotoFetchUrl, myinPhotoFolders, myinStoryboardSchema, reelCtaIssues } from "@/lib/myin-storyboard";
 import { checkShortStoryboard, SHORT_DIAGRAM_SHARE, SHORT_LINE_MAX_PX, SHORT_PERSONA, shortDiagramList, type ShortDiagram } from "@/lib/myin-short-storyboard";
-import { checkWebShort, WEB_SHORT_FORMATS, webSubMax, webShortBoard, webShortPhotos, webShortResultShape, webShortSceneList, type WebShortFormat } from "@/lib/web-short-storyboard";
+import { checkWebShort, endsOnOwnButton, WEB_SHORT_FORMATS, webSubMax, webShortBoard, webShortPhotos, webShortResultShape, webShortSceneList, type WebShortFormat } from "@/lib/web-short-storyboard";
 import type { YpPullStyle } from "@/lib/youtube-process/stages";
 import { frontBackIssues, THUMB_OPENING, withNextVideo, type NextVideo } from "@/lib/myin-front-back";
 
@@ -362,6 +362,12 @@ const WEB_SHORT_FORMAT_RULES: Record<Exclude<WebShortFormat, "classic">, string>
 - 대비 · 선택 · 꾸준함 이야기는 versus(위아래 두 사람 — 위 사람이 cue_quit에서 멈추고 아래 사람이 끝까지), 숫자는 counter, 한 자극에 다른 반응은 react, 두 가지 비교는 compare, 목록은 list, 메시지는 messenger, 시간이 흐름은 clock.
 - 2~5초마다 화면이 바뀌게: 한 장면에 대본 1~3줄, versus만 15초까지. versus의 moral은 결론을 4~8자 두 줄로 줄인 교훈입니다. moral은 마지막 장면에만 두고, 말이 다 끝난 뒤 자막 자리에 2초 떠 있습니다(OS가 그만큼 영상을 늘립니다).
 - 자막은 한 줄이 한 번에 크게 튀어나옵니다. 그래서 뜻이 이어지는 한두 어절씩 짧게 끊습니다(한 줄 8자 이하). 꾸미는 말은 꾸밈 받는 말과 한 줄에 둡니다(「같은 날」 · 「두 사람이」 · 「석 달 만에」) — 「시작한 두 / 사람이」처럼 끊지 않습니다. 핵심 단어 하나를 *별표*로 감쌉니다(여섯 줄에 하나 정도).`,
+  table: `- 화면: 두 줄 제목 아래 세 칸 표가 첫 화면부터 끝까지 그대로 있고, 아래 버튼의 글자만 깜빡입니다(3.6초 반복, 소리 없음). 목소리는 영상에 들어가지 않습니다.
+- title.lines는 헤드 카피 두 줄 그대로, title.accent는 아랫줄에서 강조할 낱말 하나(「천직」 — 파란 글자에 연한 띠).
+- 장면은 table 하나. heads는 대본의 머리말 줄 세 낱말(왼쪽부터), rows는 대본의 표 줄 그대로 4~6줄 — left(왼쪽 말 8자 이하) · mid(가운데 말 6자 이하) · right(오른쪽 말 7자 이하). 대본에 없는 줄을 더하지 않습니다.
+- face는 그 줄 왼쪽 말에 어울리는 마이니 표정: worry(걱정 · 예민) · happy(신남 · 수다) · focus(골똘) · angry(단호 · 고집) · surprise(놀람 · 들뜸) · sad(슬픔 · 눈물) · shy(수줍음) · smile(미소). 줄마다 다른 표정을 씁니다.
+- cta(18자 이하)는 대본 마지막 줄 그대로인 버튼 문구입니다. 엔딩 카드는 붙지 않습니다(이 버튼이 끝 장면).
+- 이 포맷은 아래 자막이 화면에 나오지 않습니다. subtitles는 그래도 대본 전체로 씁니다.`,
   parable: `- 화면: 맨 위에 훅 제목, 그 아래 밝은 하늘 · 울타리 · 땅이 있는 둥근 두 칸. 두 사람이 같은 새싹에 물을 주기 시작하고, 위 사람은 6초쯤 멈춰 주저앉고 새싹이 시들어요. 아래 사람은 비 오는 밤을 지나 계속 물을 줘서 꽃을 피워요. 끝 2초 전에 두 줄 교훈. 목소리 없이 음악과 효과음만, 16초.
 - 그림(물 주기 → 시듦 / 꽃)은 렌더러가 정해 두었으니, 꾸준함 · 비교 · 포기 · 기다림처럼 「계속하면 자란다」로 말할 수 있는 주제에 씁니다.
 - title.lines는 맨 위에 뜨는 한 줄 훅입니다(13자 이하, 두 사람의 결과가 궁금해지게 — 「같은 날 심은 두 씨앗」). 끝 2초에는 그 자리에 교훈이 대신 뜹니다.
@@ -426,6 +432,14 @@ assets 예: { "kind": "ai_photo", "file": "toon_02.png", "prompt": "Korean webto
     { "type": "counter", "at": "습관이 되는", "value": 66, "suffix": "일", "label": "습관이 되는 시간", "cue": "평균" },
     { "type": "compare", "at": "강점을 알면", "a": { "label": "모를 때", "text": "버티기", "cue": "모를 때는" }, "b": { "label": "알 때", "text": "즐기기", "cue": "알면" }, "arrow": true } ],
   "subtitles": ["둘 다 같은 날", "시작했어요", "한 사람은", "석 달 만에", "*멈췄고*", "…"] }`,
+  table: `{ "title": { "lines": ["단점이라고 생각했던 것들", "사실 내 천직이 따로 있었다면?"], "accent": "천직" },
+  "scenes": [
+    { "type": "table", "at": "단점이라고", "heads": ["단점", "강점", "천직"], "cta": "지금 나에게 딱 맞는 천직 검사 해보기", "rows": [
+      { "left": "예민하다", "mid": "꼼꼼함", "right": "품질 관리자", "face": "worry" },
+      { "left": "말이 많다", "mid": "전달력", "right": "컨설턴트", "face": "happy" },
+      { "left": "생각이 많다", "mid": "창의성", "right": "기획자", "face": "focus" },
+      { "left": "고집이 세다", "mid": "명확한 기준", "right": "경영자", "face": "angry" } ] } ],
+  "subtitles": ["단점이라고 생각했던 것들", "사실 내 천직이", "따로 있었다면?", "단점 강점 천직", "예민하다 꼼꼼함 품질 관리자", "…"] }`,
   parable: `{ "title": { "lines": ["같은 날 심은 두 씨앗"] },
   "scenes": [
     { "type": "versus", "at": "남과 비교한", "top": { "label": "남과 비교한 사람", "cue_quit": "멈췄고" }, "bottom": { "label": "어제와 비교한 사람" },
@@ -481,8 +495,8 @@ ${WEB_SHORT_CARD_DOCS.map(([title, note]) => `- ${title}${input.docIds?.[title] 
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다.
 
 ${fmt ? `## 포맷 — ${WEB_SHORT_FORMATS[fmt].name} (PD가 고름, 조회수 100만+ 숏폼들의 화면 문법)
-${WEB_SHORT_FORMAT_RULES[fmt]}${input.ad && fmt !== "listloop" ? `
-- 끝 장면(광고): 렌더러가 영상 끝에 행동 카드(상품 이름 · 한 줄 · 「자세히 보기」)를 3초 붙입니다. endcard 장면은 쓰지 않습니다. 기획표 맨 위(title 옆)에 ending으로 카드의 한 줄을 씁니다 — { "line": "원하는 일을 찾는 30분" }(보는 사람이 얻는 것, 브리프에 있는 말로, 14자 이하).` : ""}${input.ad || fmt === "listloop" ? "" : `
+${WEB_SHORT_FORMAT_RULES[fmt]}${input.ad && !endsOnOwnButton(fmt) ? `
+- 끝 장면(광고): 렌더러가 영상 끝에 행동 카드(상품 이름 · 한 줄 · 「자세히 보기」)를 3초 붙입니다. endcard 장면은 쓰지 않습니다. 기획표 맨 위(title 옆)에 ending으로 카드의 한 줄을 씁니다 — { "line": "원하는 일을 찾는 30분" }(보는 사람이 얻는 것, 브리프에 있는 말로, 14자 이하).` : ""}${input.ad || endsOnOwnButton(fmt) ? "" : `
 - 끝 장면: 렌더러가 영상 끝에 엔딩 카드를 2.4초 붙입니다. 대본 마지막 줄이 댓글을 청하는 말이면 댓글 남기기 카드, 아니면 「전체 영상 보기」 카드입니다(PD가 대본 단계에서 고른 끝 장면이 대본 마지막 줄에 담겨 있습니다). 댓글 카드일 때는 기획표 맨 위(title 옆)에 ending으로 카드 둘째 줄을 씁니다 — { "line": "몇 개였는지 댓글로" }(무엇을 남길지, 14자 이하). 대본과 다르게 가야 할 분명한 이유가 있을 때만 "kind": "video" | "comment"를 함께 씁니다.${fmt === "quiz" ? " 이 포맷은 comment 장면이 곧 댓글 유도라서, 그 장면이 있으면 comment 카드는 따로 붙지 않습니다." : ""}`}
 - 원고에 없는 경력 · 통계 · 성과 · 사례를 화면에 더하지 않습니다.
 ` : `## 화면 규칙 (정본의 편집 스타일)
