@@ -121,6 +121,10 @@ test("choose product and direction, generate script and scenes, apply AI images,
   await ai(page,"정본으로 광고 방향 추천받기");await expect(page.getByText("시험 추천 방향 2",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"이 주제로",exact:true}).nth(1).click();
   const topicConfirm=page.locator(".yp-foot").getByRole("button",{name:/주제 확정하고 다음으로/});await expect(topicConfirm).toBeEnabled();await topicConfirm.click();
+  // 광고에도 포맷 (대표 12-09): the picker sits above the AI button, without the looping one-sheet; 기본 keeps the scene editor
+  const formats=page.getByRole("radiogroup",{name:"숏폼 포맷"});await expect(formats.getByRole("radio")).toHaveCount(9);
+  await expect(formats.getByRole("radio",{name:/한 장 목록/})).toHaveCount(0);await expect(formats.getByRole("radio",{name:/툰 컷/})).toBeVisible();
+  await formats.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath("ad-formats.png")});
   await ai(page,"AI로 광고 대본 채우기");await expect(page.getByRole("region",{name:"광고 대본 미리보기"})).toContainText("작은 결정이 쌓일 때");
   await page.locator(".yp-foot").getByRole("button",{name:/대본 확정하고 다음으로/}).click();
   await ai(page,"AI로 장면·이미지 요청 채우기");await expect(page.locator(".ad-scene-copy").getByText("시험 장면 1",{exact:true})).toBeVisible();
@@ -134,6 +138,16 @@ test("choose product and direction, generate script and scenes, apply AI images,
   await expect(editing).toContainText("가로 이동");
   await page.reload();
   await expect(editing.getByRole("button",{name:"광고 리듬 · 추천",exact:true})).toHaveAttribute("aria-pressed","true");
+  // 광고 화면 틀 (대표 12-09): the choice is saved with the head copy as its two-line title; the scene image is then asked in the toon style
+  const frame=page.getByRole("region",{name:"광고 화면 틀"});
+  await frame.getByRole("button",{name:"툰 컷 틀",exact:true}).click();
+  await expect.poll(()=>f.short().brief.look).toBe("toon");expect(f.short().brief.lookTitle).toBe("작은 결정이\n쌓일 때");
+  await expect(frame.getByLabel("화면 틀 제목")).toHaveValue("작은 결정이\n쌓일 때");
+  await page.getByRole("button",{name:"장면 1 AI 이미지 만들기",exact:true}).click();
+  await expect(page.getByRole("region",{name:"AI로 장면 이미지 만들기"}).getByLabel("이미지 요청")).toHaveValue(/^Korean webtoon style illustration.* 노트 위에 기록한 장면 1$/);
+  await page.getByRole("button",{name:"장면 1 AI 이미지 만들기",exact:true}).click();
+  await frame.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath("ad-frame.png")});
+  await frame.getByRole("button",{name:"기본",exact:true}).click();await expect.poll(()=>f.short().brief.look).toBe("classic");
   await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({path:info.outputPath("ad-scenes-mobile.png"),fullPage:true});
   for(let scene=1;scene<=3;scene++){

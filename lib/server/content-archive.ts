@@ -5,12 +5,12 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
-import { ARCHIVE_FOLDER, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, formatOf, linkKey, normalizeLink, platformOf, readArchive,
+import { ARCHIVE_FOLDER, ARCHIVE_HIDDEN_STATE, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, chatterCandidate, formatOf, linkKey, normalizeLink, platformOf, readArchive,
   safeComment, withArchiveChange } from "@/lib/telegram-archive";
 import { parseYoutubeRef, projectName, sameRef, YP_KIND_LABEL } from "@/lib/youtube-process/project";
 import { teamV1Enabled } from "@/lib/team/gate";
 import type { RequestActor } from "./auth";
-import { linkFacts } from "./telegram-archive";
+import { aiTopic, linkFacts, photoForAi } from "./telegram-archive";
 import { getYoutubeProject, listYoutubeProjects, youtubeV1Allowed } from "./youtube-process";
 import { readStages, saveYoutubeStage } from "./youtube-process-stages";
 
@@ -205,4 +205,48 @@ export async function createArchivePage(actor: RequestActor, input: z.infer<type
     source_ref: receipt, owner_id: actor.ownerId, created_by: actor.ownerId, brand: "", team: "", tags: ["reference", "archive", ...(key ? [key] : [])] }).select("id").single();
   if (error) throw new ApiError(500, "ARCHIVE_PAGE_SAVE_FAILED", "페이지를 저장하지 못했어요.");
   return { id: data.id as string };
+}
+
+// ── 잡담 사진 정리 (수정 요청 2026-12-09, 한 번만): the photo cards already kept from the AI · 인스타 rooms get the same 자료 / 잡담 question
+// the room hook now asks. 「preview」 lists the 잡담 ones (nothing changes) for the requester to look over; 「apply」 moves only the listed
+// cards to 보관, and only those still 새로 들어옴 that no person has changed. Admin only.
+export const archiveChatterSchema = z.union([z.object({ chatter: z.literal("preview") }).strict(),
+  z.object({ chatter: z.literal("apply"), ids: z.array(z.string().uuid()).min(1).max(500) }).strict()]);
+const CHATTER_BY = "자동 정리(잡담 사진)";
+const untouchedPhoto = (content: string) => {
+  const card = readArchive(content);
+  return !card.link && card.state === "새로 들어옴" && card.format !== "메모" && card.room !== ARCHIVE_PAGE_ROOM && !/^## 바꾼 기록$/m.test(content)
+    && chatterCandidate({ link: null, room: card.room, comment: card.note }) ? card : null;
+};
+
+export async function sweepArchiveChatter(actor: RequestActor, input: z.infer<typeof archiveChatterSchema>) {
+  if (actor.type !== "user" || actor.role !== "admin") throw new ApiError(403, "ARCHIVE_CHATTER_ADMIN", "관리자만 정리할 수 있어요.");
+  const service = createServiceSupabase();
+  const { data, error } = await service.from("os_documents").select("id,title,content_md,current_version")
+    .like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").order("created_at", { ascending: false }).limit(LIMIT);
+  if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
+  const targets = (data ?? []).flatMap((doc) => { const card = untouchedPhoto(String(doc.content_md ?? "")); return card ? [{ doc, card }] : []; });
+  if (input.chatter === "apply") {
+    const wanted = new Set(input.ids), at = new Date().toISOString();
+    let moved = 0;
+    for (const { doc } of targets.filter(({ doc }) => wanted.has(doc.id as string))) {
+      const content = withArchiveChange(String(doc.content_md ?? ""), { state: ARCHIVE_HIDDEN_STATE }, CHATTER_BY, at);
+      const { data: done } = await service.from("os_documents").update({ content_md: content }).eq("id", doc.id).eq("current_version", doc.current_version).select("id").maybeSingle();
+      if (done) moved += 1;
+    }
+    return { moved, skipped: input.ids.length - moved };
+  }
+  // ponytail: one AI call per card, six at a time; page it if a sweep ever passes the function's time.
+  const verdicts: { id: string; title: string; room: string; who: string; at: string; note: string; image: string }[] = [];
+  for (let i = 0; i < targets.length; i += 6) await Promise.all(targets.slice(i, i + 6).map(async ({ doc, card }) => {
+    const path = card.image.startsWith("os-content-media/") ? card.image.slice("os-content-media/".length) : "";
+    const file = path ? await service.storage.from("os-content-media").download(path) : null;
+    const bytes = file?.data ? new Uint8Array(await file.data.arrayBuffer()) : null;
+    const { chatter } = await aiTopic({ comment: card.note, link: null, platform: card.platform, format: card.format, title: "", channel: "", room: card.room,
+      chatter: { photo: photoForAi(bytes) } });
+    if (!chatter) return;
+    const signed = path ? (await service.storage.from("os-content-media").createSignedUrl(path, SIGN_SECONDS)).data : null;
+    verdicts.push({ id: doc.id as string, title: cardTitle(doc.title), room: card.room, who: card.who, at: card.at, note: card.note, image: signed?.signedUrl ?? "" });
+  }));
+  return { checked: targets.length, chatter: verdicts.sort((a, b) => b.at.localeCompare(a.at)) };
 }

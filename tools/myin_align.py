@@ -13,7 +13,7 @@ A paragraph aligned before (same sound file, same text) is taken from align_cach
 only its own paragraphs. Exits 2 when it cannot (no aligner, no model, a paragraph sound missing): the worker hears the voice as before.
 The read check and the pause check keep hearing the voice themselves; only the word times come from here.
 """
-import hashlib, json, os, re, sys
+import hashlib, json, os, re, subprocess, sys, wave
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get("MYIN_ALIGN", "")           # the aligner folder: python/, model/, nltk_data/
@@ -21,6 +21,24 @@ CACHE = "align_cache.json"
 
 
 def norm(s): return re.sub(r"[^0-9A-Za-z가-힣]", "", s)
+
+
+# 숏폼 대본의 화면 표시([장면] · [관계] · [목록] · [사람])는 읽지 않는 말: 맞추면 그 글자가 소리 없는 자리를 차지한다.
+HINT = re.compile(r"\[[^\]\n]{1,6}\]\s*")
+def spoken(line): return re.sub(r"\s+", " ", HINT.sub("", line)).strip()
+
+
+def at_pace(wav, dur, out):
+    """The paragraph sound at the voice's pace. The short package speeds the joined voice only (atempo 1.25 after the join, 2026-10-29),
+    so its pNN_t.wav is slower than voice.wav while timings.json gives the sped length: aligning it as it is stretched every time 1.25×
+    (2026-12-08, a 26.4 s short's last word at 32.7 s). Then a sped copy is aligned instead; the longform package speeds each paragraph."""
+    try:
+        with wave.open(wav) as w: d = w.getnframes() / w.getframerate()
+    except Exception: return wav
+    if not dur or abs(d / dur - 1) < 0.03: return wav
+    if not (os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(wav)):
+        subprocess.run([os.environ.get("FFMPEG", "ffmpeg"), "-y", "-loglevel", "error", "-i", wav, "-af", f"atempo={d / dur:.5f}", out], check=True)
+    return out
 
 
 def file_sha(path):
@@ -80,9 +98,10 @@ def main():
         # the words are the script's (speech.txt, which the worker checked against the OS paragraphs), never a voice copy's
         lines = [l for l in open(os.path.join(voice_dir, "speech.txt"), encoding="utf-8").read().replace("\r", "").split("\n") if l.strip() and not l.startswith("#SECTION")]
         if len(lines) != len(ps): raise ValueError(f"speech.txt {len(lines)} paragraphs, timings {len(ps)}")
-        for p, line in zip(ps, lines): p["text"] = line
+        for p, line in zip(ps, lines): p["text"] = spoken(line)
         wavs = [os.path.join(voice_dir, f"p{p['i']:02d}_t.wav") for p in ps]
         if not ps or not all(os.path.exists(w) for w in wavs): raise ValueError("no paragraph sound")
+        wavs = [at_pace(w, p.get("dur"), os.path.join(voice_dir, f"p{p['i']:02d}_ta.wav")) for p, w in zip(ps, wavs)]
     except Exception as error:
         print(f"대본 맞춤 못 함: {error}"); sys.exit(2)
     cache_file = os.path.join(voice_dir, CACHE)
@@ -100,7 +119,7 @@ def main():
             print(f"대본 맞춤 못 함(정렬 모델): {error}"); sys.exit(2)
     sys.path.insert(0, HERE)
     from myin_words import paragraphs    # where each paragraph's sound really sits in voice.wav
-    placed = paragraphs(voice_dir)
+    placed = paragraphs(voice_dir, wavs=wavs)
     words, new = [], 0
     for p, q, w, k in zip(ps, placed, wavs, keys):
         if k not in cache: cache[k] = align_paragraph(w, p["text"], model, meta); new += 1
@@ -118,6 +137,7 @@ def demo():
     assert fill([(0.0, 1.0), None, None, (4.0, 5.0)], 0, 6) == [(0.0, 1.0), (1.0, 2.5), (2.5, 4.0), (4.0, 5.0)]
     assert fill([None, (2.0, 3.0)], 0.0, 4.0) == [(0.0, 2.0), (2.0, 3.0)]
     assert place(["3가지,", "있어요."], [{"word": "3가지,", "start": 1, "end": 2}, {"word": "있어요.", "start": 2, "end": 3}]) == [(1, 2), (2, 3)]
+    assert spoken("말해요. [장면] 사람들에게 [목록]  정리") == "말해요. 사람들에게 정리"
     assert place(["a", "b", "c"], [{"word": "a", "start": 0, "end": 1}, {"word": "c", "start": 2, "end": 3}]) == [(0, 1), None, (2, 3)]
     print("ok")
 

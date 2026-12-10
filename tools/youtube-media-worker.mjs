@@ -710,6 +710,14 @@ export function recycleVoice(job, voiceDir) {
   const join = `${cuts.map((_, i) => `[p${i}]`).join("")}concat=n=${cuts.length}:v=0:a=1,atempo=1.25[out]`;
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", src, "-filter_complex", `${parts};${join}`, "-map", "[out]", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", path.join(voiceDir, "voice.wav")]);
   writeFileSync(path.join(voiceDir, "speech.txt"), `${job.paragraphs.map((p) => p.text).join("\n")}\n`);
+  // 대본 맞춤도 롱폼에서 나온 숏폼에: the cut voice is its one paragraph (p00_t.wav = the voice itself, already 1.25×), so the aligner
+  // times the script's own words in it; a run of several paragraphs has no known joins and is heard as before.
+  for (const file of ["timings.json", "p00_t.wav"]) rmSync(path.join(voiceDir, file), { force: true });
+  if (job.paragraphs.length === 1) {
+    copyFileSync(path.join(voiceDir, "voice.wav"), path.join(voiceDir, "p00_t.wav"));
+    const dur = seconds(path.join(voiceDir, "voice.wav"));
+    writeFileSync(path.join(voiceDir, "timings.json"), JSON.stringify({ sections: [], paragraphs: [{ i: 0, start: 0, dur, text: job.paragraphs[0].text }], total: dur }));
+  }
   console.log(`myin voice recycled from ${job.recycle.from}: ${cuts.map(([a, b]) => `${a}–${b}`).join(", ")} s`);
 }
 
@@ -729,10 +737,23 @@ const BROLL_MODEL = brollFishVoice ? { FISH_VOICE_ID: brollFishVoice, VOICE_REF:
 // gaps; B-roll 에세이형 keeps 1.0 and its long pauses ("broll-bright").
 const BROLL_PAUSES = { SENT_GAP_MIN: "0.8", VOICE_PARA_GAP: "0.6" };
 const BRIGHT_TONE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설명하듯, 적당히 힘 있게]", VOICE_TEMP: "0.6" };
+// 숏폼 포맷 목소리 (대표 2026-12-09 「B-roll 차분한 스타일이 너무 차분하다」): the references read at 5.5–7 syllables a second with almost no
+// pauses (F1 · F2 · F3 · F5) — Fish 1.12 with a lively direction and freer takes is 6.2 (the calm one 5.0), sentence gaps cut to the
+// edited profile with no 0.35 s floor; the kinetic one reads low and weighty like its references (133–189 wpm, long pauses).
+const SHORT_PACE = { VOICE_TIMING_PROFILE: "edited", SENT_GAP_MIN: "0.12", VOICE_PARA_GAP: "0.2", VOICE_PAUSE_TO: "0.3" };
+const SHORT_LIVELY = { VOICE_SPEED: "1.12", VOICE_TEMP: "0.75", VOICE_TOP_P: "0.75", ...SHORT_PACE, ...BROLL_MODEL };
 export const VOICE_STYLES = {
   broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", ...BROLL_PAUSES, ...BROLL_MODEL },
   bright: { ...BRIGHT_TONE, ...BROLL_MODEL },
   "broll-bright": { ...BRIGHT_TONE, ...BROLL_PAUSES, ...BROLL_MODEL },
+  // 직원 QA 12-09 「1번 속도감이 더 있어야 · 2번 훨씬 빠르게 · 6번 지금보다 빨라야」: these three read faster than the other short voices
+  "short-letterbox": { VOICE_DIRECTION: "[흥미로운 이야기를 들려주듯 생생하게, 억양을 살려서, 빠르고 힘 있게]", ...SHORT_LIVELY, VOICE_SPEED: "1.2", SENT_GAP_MIN: "0.06" },
+  "short-toon": { VOICE_DIRECTION: "[친구에게 털어놓듯 담담하고 또렷하게, 짧게 끊어서 빠르게]", ...SHORT_LIVELY, VOICE_SPEED: "1.2", SENT_GAP_MIN: "0.06" },
+  "short-listcard": { VOICE_DIRECTION: "[또렷하고 힘 있게, 하나씩 짚어 주듯 빠른 호흡으로]", ...SHORT_LIVELY, VOICE_SPEED: "1.25", SENT_GAP_MIN: "0.08" },
+  "short-explainer": { VOICE_DIRECTION: "[신기한 걸 알려 주듯 생기 있게, 빠르고 또렷하게]", ...SHORT_LIVELY },
+  "short-quiz": { VOICE_DIRECTION: "[퀴즈를 내듯 밝고 생기 있게, 빠르고 또렷하게, 듣는 사람에게 말을 걸듯]", ...SHORT_LIVELY },
+  "short-kinetic": { VOICE_DIRECTION: "[낮고 묵직하게, 단호하게, 한 마디 한 마디 힘주어]", VOICE_SPEED: "1.12", VOICE_TEMP: "0.6", VOICE_TOP_P: "0.7",
+    VOICE_TIMING_PROFILE: "mid", SENT_GAP_MIN: "0.2", VOICE_PARA_GAP: "0.3", ...BROLL_MODEL },
 };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
@@ -740,7 +761,8 @@ const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragra
 // style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
 export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
 /** The style a fresh voice is made in: B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
-export const jobVoiceStyle = (job) => job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll" : job.voiceStyle === "bright" ? "bright" : "";
+export const jobVoiceStyle = (job) => job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll"
+  : Object.hasOwn(VOICE_STYLES, `short-${job.shortFormat}`) ? `short-${job.shortFormat}` : job.voiceStyle === "bright" ? "bright" : "";
 /** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */
 const styleTag = (style) => !style || !brollVoiceTag ? "" : style === "broll" ? brollVoiceTag : `${brollVoiceTag}-${style}`;
 const ctaAtVoicePace = (speaker, work) => {
@@ -987,6 +1009,24 @@ export async function reportSoundCatalog() {
   } catch (error) { console.error(`sound catalog: ${error.message}`); } // never stops the worker (an older OS answers 404)
 }
 
+// 재작업 정리 (대표 2026-12-08): once a video made again has its full video in the OS, the older run folders of that video go from every
+// render PC. The OS decides which (a later full video, nothing at work, no short still cutting its voice); this PC only deletes run
+// folders it named itself, never the one it is working on.
+const RUN_FOLDER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export async function dropSupersededFolders(work = myinWork, ask = (body) => call(body)) {
+  try {
+    const have = existsSync(work) ? readdirSync(work).filter((name) => RUN_FOLDER.test(name)).sort().slice(0, 200) : [];
+    if (!have.length) return [];
+    const { drop } = await ask({ action: "myin_superseded", have });
+    const gone = (Array.isArray(drop) ? drop : []).filter((id) => have.includes(id) && id !== current?.runId);
+    for (const id of gone) {
+      rmSync(path.join(work, id), { recursive: true, force: true });
+      console.log(`myin cleanup: removed work folder ${id} (a newer full video of the same video is in the OS)`);
+    }
+    return gone;
+  } catch (error) { console.error(`myin cleanup: ${error.message}`); return []; } // never stops the worker (an older OS answers 400)
+}
+
 // 웹 숏폼 (2026-11-19, 광고용부터): a 숏폼 whose run is marked renderer "web" is drawn by tools/web-short — scene templates on colour
 // photos in the 「롱폼 재활용 숏폼 정본」 editing style — instead of the vertical engine: ③ sheets with the page's own layout check, the
 // preview, and ④ the video with the voice. Photos land where the engine's would (assets/situations); fonts come from the short package.
@@ -1002,9 +1042,21 @@ export async function webShort(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "web_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
   const code = await runCode(myinPython, [path.join(webShortDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out,
-    "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"), ...mode], { env: myinEnv() });
+    "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"),
+    // a format's music and effects (theme looks.*.music / sfx) are files of the engine package; a story without a format has neither
+    "--music-dir", path.join(myinPkg, "assets", "bgm"), "--sfx-dir", path.join(myinPkg, "assets", "sfx"), ...webTheme(job, videoDir), ...mode], { env: myinEnv() });
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`web short renderer exited with ${code}`), { code: "WORKER_WEB_SHORT_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+}
+/** Design values over theme.json, one place: a run that carries `webTheme` (later the channel's kit, 「채널 스타일 보드」 §4 3단계) gets those
+ * keys merged in, group by group; without it the canon values in theme.json. */
+export const mergeTheme = (base, over) => Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(over ?? {})])].map((k) =>
+  [k, base[k] && typeof base[k] === "object" && !Array.isArray(base[k]) && over?.[k] && typeof over[k] === "object" ? mergeTheme(base[k], over[k]) : over?.[k] ?? base[k]]));
+function webTheme(job, videoDir) {
+  if (!job.webTheme || typeof job.webTheme !== "object") return [];
+  const file = path.join(videoDir, "web_theme.json");
+  writeFileSync(file, JSON.stringify(mergeTheme(JSON.parse(readFileSync(path.join(webShortDir, "theme.json"), "utf8")), job.webTheme)));
+  return ["--theme", file];
 }
 /** ③ sheets of a web short: one still per scene (cells = scene numbers), uploaded; its check's lines as 그리기 오류 (they go back to the staff AI). */
 async function webShortSheets(job, work, videoDir) {
@@ -1386,7 +1438,8 @@ export async function processMyinClips() {
       const names = [];
       for (const clip of job.clips) {
         const file = path.join(videoDir, `${clip.name}.mp4`);
-        await drawerOf(job)(job, work, videoDir, file, job.renderer === "broll" ? ["--preview"] : []);
+        // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③): the preview at half size (540×960); ④ always draws the 1080p video anew.
+        await drawerOf(job)(job, work, videoDir, file, ["--preview"]);
         current.step = "upload";
         await upload(clip.uploadUrl, file, "video/mp4");
         current.step = "drawing";
@@ -1542,6 +1595,7 @@ export async function processMyinFinal() {
     stamp("uploaded", job.runId);
     await call({ action: "myin_final_complete", ...lease, bytes: readFileSync(video).length, durationSeconds: seconds(video), lufs, peak, ...(sizes.length ? { sizes: true } : {}) });
     console.log(`myin final ready: ${job.runId} (${lufs} LUFS, peak ${peak})`);
+    if (!local) void dropSupersededFolders();   // this render PC at once; the others within the hour (staff computers keep theirs)
   } catch (error) {
     console.error(`myin final failed: ${job.runId}: ${error.message}${error.cause ? ` · cause: ${error.cause.code ?? error.cause.message}` : ""}`);
     await call({ action: "myin_stage_fail", ...lease, code: String(error.code ?? "WORKER_MYIN_FAILED") }).catch(() => {});
@@ -1558,7 +1612,7 @@ export async function processShortform(){
   const diagramTypes=shortformDiagramCapabilities();
   const onlyRenderId=process.env.SHORTFORM_RENDER_ID;
   // 7 = also the ads drawn by the web short renderer; it needs the short package's fonts (MYIN_PKG_SHORT).
-  const job=await call({action:"shorts_claim",layoutVersion:adWebReady()?7:6,...(onlyRenderId?{renderId:onlyRenderId}:{}),...(diagramTypes.length?{diagramTypes}:{})});
+  const job=await call({action:"shorts_claim",layoutVersion:adWebReady()?8:6,...(onlyRenderId?{renderId:onlyRenderId}:{}),...(diagramTypes.length?{diagramTypes}:{})});
   if(job.idle)return false;
   const dir=mkdtempSync(path.join(os.tmpdir(),"brandyaction-shorts-")),lease={renderId:job.renderId,lease:job.lease};
   current={renderId:job.renderId,step:"drawing"};void heartbeat();
@@ -1599,8 +1653,10 @@ async function renderAdWeb(job,scenes,dir){
   const join=scenes.map((s,i)=>`[${i}:a]aresample=48000,aformat=channel_layouts=mono,apad=whole_dur=${s.end-s.start},atrim=0:${s.end-s.start}[a${i}]`).join(";")
     +";"+scenes.map((_,i)=>`[a${i}]`).join("")+`concat=n=${scenes.length}:v=0:a=1[v]`;
   if(await runCode(ffmpeg,["-v","error","-y",...scenes.flatMap(s=>["-i",s.audioFile]),"-filter_complex",join,"-map","[v]",voice])!==0)throw fail("SHORTFORM_RENDER_FAILED");
-  writeFileSync(story,JSON.stringify(adWebStory({scenes:scenes.map(s=>({seconds:s.end-s.start,text:s.text,photo:path.basename(s.imageFile)})),...job.endcard})));
-  writeFileSync(theme,JSON.stringify(adWebTheme(JSON.parse(readFileSync(path.join(webShortDir,"theme.json"),"utf8")))));
+  writeFileSync(story,JSON.stringify(adWebStory({scenes:scenes.map(s=>({seconds:s.end-s.start,text:s.text,photo:path.basename(s.imageFile)})),...job.endcard,look:job.look,title:job.title})));
+  // a format frame (광고 화면 틀) keeps that format's own caption; the plain ad moves the caption to the top
+  const base=JSON.parse(readFileSync(path.join(webShortDir,"theme.json"),"utf8"));
+  writeFileSync(theme,JSON.stringify(job.look?base:adWebTheme(base)));
   current.step="drawing";
   const code=await runCode(myinPython,[path.join(webShortDir,"render.py"),story,voice,out,"--fonts",path.join(myinPkgShort,"assets","fonts"),"--photos",dir,
     "--theme",theme,"--format",job.aspect??"9:16"],{env:myinEnv()});
@@ -1698,6 +1754,8 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).h
   setInterval(() => void reportDiagramCatalog(), 60 * 60_000).unref();
   void reportSoundCatalog();
   setInterval(() => void reportSoundCatalog(), 60 * 60_000).unref();
+  void dropSupersededFolders();
+  setInterval(() => void dropSupersededFolders(), 60 * 60_000).unref();
   do {
     // No render ready? Advance the voice queue one step (review or one paragraph) so no separate scheduler is needed.
     const worked = held ? false : await (shortsOnly?processShortform():processOne().then((rendered) => rendered || processMyinBreath()).then((rendered) => rendered || processShortRefs()).then((rendered) => rendered || processMyinWords()).then((rendered) => rendered || processMyinTakes()).then((rendered) => rendered || processMyinSay()).then((rendered) => rendered || processMyinCta()).then((rendered) => rendered || processMyinRedraw()).then((rendered) => rendered || processMyinPrep())

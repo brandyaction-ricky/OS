@@ -1,0 +1,78 @@
+{
+ "renderer": "web",
+ "look": "rules",
+ "title": {
+  "lines": [
+   [
+    {
+     "text": "강해지는 5가지 규칙"
+    }
+   ]
+  ]
+ },
+ "cta": [],
+ "duration": 19.0,
+ "scenes": [
+  {
+   "type": "rule",
+   "from": 0.0,
+   "to": 1.8,
+   "title": true,
+   "text": "강해지는 5가지 규칙",
+   "photo": "indoor_staircase.jpg"
+  },
+  {
+   "type": "rule",
+   "from": 1.8,
+   "to": 4.6,
+   "n": 1,
+   "text": "남과 비교하지 마라",
+   "photo": "treadmill_silhouette.jpg",
+   "cut": "whip"
+  },
+  {
+   "type": "rule",
+   "from": 4.6,
+   "to": 7.4,
+   "n": 2,
+   "text": "약점보다 강점을 키워라",
+   "photo": "s_p2.jpg",
+   "cut": "whip"
+  },
+  {
+   "type": "rule",
+   "from": 7.4,
+   "to": 10.2,
+   "n": 3,
+   "text": "매일 조금씩 쌓아라",
+   "photo": "train_night.jpg",
+   "cut": "whip"
+  },
+  {
+   "type": "rule",
+   "from": 10.2,
+   "to": 13.0,
+   "n": 4,
+   "text": "혼자 있는 시간을 지켜라",
+   "photo": "call_finished.jpg",
+   "cut": "whip"
+  },
+  {
+   "type": "rule",
+   "from": 13.0,
+   "to": 16.6,
+   "n": 5,
+   "text": "끝까지 너를 믿어라",
+   "photo": "bench.jpg",
+   "cut": "zoom",
+   "payoff": true
+  },
+  {
+   "type": "more",
+   "from": 16.6,
+   "to": 19.0
+  }
+ ],
+ "subtitles": [],
+ "drop": 13.0
+}

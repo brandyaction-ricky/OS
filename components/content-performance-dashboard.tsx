@@ -20,6 +20,7 @@ import { dedupeMetricSnapshots, fixedWeek, groupMetricDimension, metricDisplay, 
 import { isYoutubeMetricPlatform } from "@/lib/channel-metrics";
 import { demoMetricWindow } from "@/lib/content-performance-demo";
 import { DEFAULT_PERIOD, PERIODS, addDays, changeLabel, kstDay, previousRange, rangeLabel, readPeriod, spanDays, youtubeFormat, type PeriodId } from "@/lib/performance-period";
+import { SALES_FROM } from "@/lib/video-sales";
 import type { OsRecord } from "@/lib/record-types";
 import { filterContentOrigin, linkedContentOrigin, type ContentOriginFilter as OriginFilter } from "@/lib/content-origin";
 
@@ -138,8 +139,10 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   }, [filtered, from, to, days, format, daysInScope]);
   const recentGap = to >= addDays(today, -1) && dailyViews.slice(-2).some((day) => day.views === null);
   const sales = useVideoSales(from, tab === "summary" || tab === "videos" ? to : "");
-  // 영상별 구매 · 기여 매출 (로건 요청 11-24): the 매출 tab's own numbers (마이인, 결제 직전 유입), by YouTube video id; a video with none is 0.
-  const salesByVideo = useMemo(() => sales.sales ? new Map(sales.sales.videos.map((video) => [video.videoId, video.money.l])) : null, [sales.sales]);
+  // 영상별 구매 · 기여 매출 (로건 요청 11-24): the 매출 tab's own numbers (마이인 + 라클 GA, 결제 직전 유입), by YouTube video id; a video
+  // with none is 0 — unless the whole period is before any sales source (SALES_FROM), where it stays 「—」 (OS 개발 요청 2026-12-09).
+  const salesByVideo = useMemo(() => sales.sales && to >= SALES_FROM ? new Map(sales.sales.videos.map((video) => [video.videoId, video.money.l])) : null, [sales.sales, to]);
+  const salesHasGa = Boolean(sales.sales && (sales.sales.totals.lk.l.orders || sales.sales.totals.lk.l.net));
   const groups = useMemo(() => {
     const rows = groupMetricDimension(filtered, dimension).filter((group) => !find.trim() || group.title.toLowerCase().includes(find.trim().toLowerCase()))
       .map((group) => dimension === "video" && salesByVideo && group.purchases === null && /^[A-Za-z0-9_-]{11}$/.test(group.key)
@@ -192,7 +195,7 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   const compareText = prev.days === 1 ? "전날보다" : `직전 ${prev.days}일보다`;
   const card = (label: string, value: string, change: ReturnType<typeof changeLabel>, note?: string) => <div className="metric" key={label}>
     <div className="metric-label">{label}</div><p className="metric-value"><CountUp>{value}</CountUp></p>
-    <div className="metric-note">{change ? <><b className="perf-change" data-tone={change.tone}>{change.text}</b> {compareText}</> : note ?? `${compareText} 비교할 기록 없음`}</div></div>;
+    <div className="metric-note">{change ? <><b className="perf-change" data-tone={change.tone}>{change.text}</b> {compareText}</> : note ?? (period.id === "all" ? "기록이 시작된 날부터 오늘까지" : `${compareText} 비교할 기록 없음`)}</div></div>;
   const sortHead = (key: string, label: string, numeric = true) => <th key={key} className={numeric ? "perf-num" : undefined} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : undefined}>
     <button type="button" className="perf-sort" onClick={() => setSort((current) => ({ key, desc: current.key === key ? !current.desc : key !== "title" }))}>{label}{sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}</button></th>;
 
@@ -236,7 +239,7 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
             {card("시청 지속률", totals.retention === null ? "—" : `${totals.retention.toFixed(1)}%`, changeLabel(totals.retention, previousTotals.retention, true))}
             {card("구독자 순증", totals.subscribers === null ? "—" : `${totals.subscribers > 0 ? "+" : ""}${totals.subscribers.toLocaleString("ko-KR")}`, changeLabel(totals.subscribers, previousTotals.subscribers))}
             {card("클릭률(노출 대비)", totals.ctr === null ? "—" : `${totals.ctr.toFixed(1)}%`, changeLabel(totals.ctr, previousTotals.ctr, true), totals.ctr === null ? "아직 수집 전이에요" : undefined)}
-            {card("유튜브 매출 · 마이인", periodSales ? `${periodSales.net.toLocaleString("ko-KR")}원` : "—", null, periodSales ? `구매 ${periodSales.orders.toLocaleString("ko-KR")}건 · 결제 직전 유입 기준` : !aggregateSales ? "선택한 필터의 매출 집계 없음" : sales.demo ? "연습 화면에서는 불러오지 않아요" : sales.error || "불러오는 중…")}
+            {card(salesHasGa ? "유튜브 매출 · 마이인 + 라클 GA" : "유튜브 매출 · 마이인", periodSales ? `${periodSales.net.toLocaleString("ko-KR")}원` : "—", null, periodSales ? `구매 ${periodSales.orders.toLocaleString("ko-KR")}건 · 결제 직전 유입 기준` : !aggregateSales ? "선택한 필터의 매출 집계 없음" : sales.demo ? "연습 화면에서는 불러오지 않아요" : sales.error || "불러오는 중…")}
           </>}
         </section>
         <div className="perf-grid">
@@ -253,6 +256,7 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
         <div className="os-toolbar">
           <div className="segmented" role="group" aria-label="묶음 기준">{GROUPS.map(([key, label]) => <button type="button" key={key} aria-pressed={dimension === key} onClick={() => setDimension(key)}>{label}</button>)}</div>
           <span className="os-spacer" />
+          {dimension === "video" && salesHasGa ? <span className="section-meta">구매·기여 매출 GA 집계 포함</span> : null}
           <input type="search" className="perf-find" aria-label="이름으로 찾기" placeholder="이름으로 찾기" value={find} onChange={(event) => setFind(event.target.value)} />
         </div>
         {groups.length ? <div className="perf-table-wrap"><table className="data-table"><thead><tr>{sortHead("title", "구분", false)}{sortHead("count", "측정")}{METRICS.map((item) => sortHead(item.key, item.label))}{sortHead("perK", "1천 조회당 매출")}</tr></thead>

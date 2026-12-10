@@ -19,7 +19,7 @@ test("every scene in the example storyboards has a template, and subtitles stay 
 
 test("a subtitle wider than the room left of the Shorts buttons gets a smaller type once the fonts are in", () => {
   assert.match(engine, /const room = 2 \* \(T\.safe\.right - T\.frame\.w \/ 2\) - 4;/);
-  assert.match(engine, /\.then\(\(\) => \{ fitSubs\(\); tl\.time\(0\); window\.__ready = true; \}\)/, "measured after the fonts load, before the page says ready");
+  assert.match(engine, /\.then\(\(\) => \{ fitSubs\(\); afterFonts\.forEach\(f => f\(\)\); tl\.time\(0\); window\.__ready = true; \}\)/, "measured after the fonts load, before the page says ready (the static list fits there too)");
   // the theme's subtitle box (centred) is the one a 14-letter line overflows: 11-21 real lines reached 890–905 with safe.right 888
   assert.ok(theme.frame.w / 2 + theme.subtitle.width / 2 > theme.safe.right);
 });
@@ -78,7 +78,7 @@ test("the check sends back what would break the screen or the ad", () => {
 test("every template the renderer has is on the card, and only those", () => {
   const listed = [...webShortSceneList().matchAll(/^- (\w+) \(/gm)].map((m) => m[1]);
   const drawn = [...engine.matchAll(/\n {4}(\w+)\(s\) \{/g)].map((m) => m[1]);
-  assert.deepEqual(listed.sort(), drawn.sort());
+  assert.deepEqual(listed.sort(), drawn.filter((t) => t !== "outro" && t !== "more").sort());   // more: the ending card the check adds itself; outro: the older listcard end card (saved boards)
 });
 
 test("the render PC hands a web short to its renderer at every stage, and sends YouTube the subtitles as SRT", async () => {
@@ -147,3 +147,25 @@ test("a GPT answer that is the storyboard alone, or has no reasons, is put in th
   assert.deepEqual(webShortResultShape(whole), whole, "a right answer is left as it is");
 });
 
+
+// ── 2026-12-08: one place for design values, the half-size preview, and 대본 맞춤 for recycled shorts ──
+test("a run's webTheme is merged over theme.json group by group; without it the canon theme stays", async () => {
+  const { mergeTheme } = await import(`../tools/youtube-media-worker.mjs?theme=${Math.random()}`);
+  const merged = mergeTheme(theme, { colors: { brand: "#000000" }, type: { subtitle: 48 } });
+  assert.equal(merged.colors.brand, "#000000");
+  assert.equal(merged.colors.ink, theme.colors.ink);
+  assert.equal(merged.type.subtitle, 48);
+  assert.deepEqual(merged.safe, theme.safe);
+  assert.deepEqual(mergeTheme(theme, undefined), theme);
+});
+
+test("the web preview is drawn at half size and the 1080p video without it; recycled voices give the aligner one paragraph", () => {
+  const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  const render = readFileSync(new URL("render.py", dir), "utf8");
+  assert.match(worker, /await drawerOf\(job\)\(job, work, videoDir, file, \["--preview"\]\);/);
+  assert.match(render, /device_scale_factor=0\.5 if a\.preview else 1/);
+  assert.match(worker, /copyFileSync\(path\.join\(voiceDir, "voice\.wav"\), path\.join\(voiceDir, "p00_t\.wav"\)\)/);
+  assert.match(engine, /const lead = \(mode === "stroke" \? L\.caption\.lead : mode === "word" \? L\.word\.lead : null\) \?\? T\.subtitle\.lead/);
+  assert.match(engine, /Math\.max\(0, a - lead\)/);
+  assert.ok(theme.subtitle.lead > 0 && theme.subtitle.lead < 0.05, "one frame at 30 fps");
+});

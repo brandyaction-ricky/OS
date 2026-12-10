@@ -34,6 +34,7 @@ test("canon topic requests carry actual product facts, skip external evidence cl
     "@/lib/youtube-process/short-script":{SHORT_TOPIC_MAX:50,SHORT_REF_BAR_TEXT:"시험 기준"},"@/lib/ad-production":{AD_COPY_RULES:[]},
     "@/lib/image-creative/products":{IMAGE_PRODUCT_CANON_TITLES:[]},"./youtube-process-ai":{v1Stages:state=>state},
     "./youtube-process-stages":{ypUuid:()=>"warehouse"},"./youtube-process-short-refs":{doneShortRefs:async()=>null},
+    "@/lib/web-short-formats":await import("../lib/web-short-formats.ts"),
   });
   const state={project,shortScript:{data:{query:"",refs:[]}}};
   const card=await api.shortFormulaCard(db,state,45,undefined,true,[source]);

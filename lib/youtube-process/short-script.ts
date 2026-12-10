@@ -6,6 +6,7 @@ import { compactCount } from "./discover.ts";
 import { topicEditable, type YpProject } from "./project.ts";
 import type { YpShortScript, YpShortTopicPick } from "./stages.ts";
 import type { YpShortScene } from "./short.ts";
+import { WEB_SHORT_FORMATS, type WebShortFormat } from "../web-short-formats.ts";
 
 export const SHORT_SCRIPT = { min: 250, max: 370, max60: 490, first: 25, line: 24, hard: 30, longLines: 3, head: 20 } as const;
 /** 숏폼 목소리는 1.25배 빠르다(대표 2026-10-29, 대본 분량은 그대로) — 렌더 PC 숏폼 패키지 short_style.json의 voice_tempo와 같은 값. */
@@ -44,15 +45,17 @@ const BANNED: [RegExp, string][] = [
 export interface ShortScriptCheck { chars: number; seconds: number; lines: number; problems: string[]; notes: string[] }
 
 /** problems = §10 기계 검사 failures (고쳐서 다시 낸다); notes = what only fits a 60-second Short. refs and canon are compared 10 letters at a time. */
-export function checkShortScript(text: string, against: { refs?: string[]; canon?: string } = {}): ShortScriptCheck {
+export function checkShortScript(text: string, against: { refs?: string[]; canon?: string; format?: WebShortFormat } = {}): ShortScriptCheck {
+  // a picked format (2026-12-08) has its own length: the references' (kinetic 8–15 s, quiz 25–40 s …)
+  const [min, most] = against.format && against.format !== "classic" ? WEB_SHORT_FORMATS[against.format].chars : [SHORT_SCRIPT.min, SHORT_SCRIPT.max60];
   const lines = scriptLines(text);
   const spoken = lines.map(line => line.text).join(" ");
   const chars = spoken.length, problems: string[] = [], notes: string[] = [];
   const result = () => ({ chars, seconds: shortSeconds(chars), lines: lines.length, problems, notes });
   if (!lines.length) { problems.push("대본을 써 주세요"); return result(); }
-  if (chars < SHORT_SCRIPT.min) problems.push(`전체 ${chars}자예요 — ${SHORT_SCRIPT.min}자 이상으로 써요`);
-  else if (chars > SHORT_SCRIPT.max60) problems.push(`전체 ${chars}자예요 — ${SHORT_SCRIPT.max60}자(약 ${shortSeconds(SHORT_SCRIPT.max60)}초)를 넘어요. 통찰이 하나인지 먼저 봐요`);
-  else if (chars > SHORT_SCRIPT.max) notes.push(`${chars}자라 기본(${SHORT_SCRIPT.max}자)보다 길어요 — 약 ${shortSeconds(chars)}초`);
+  if (chars < min) problems.push(`전체 ${chars}자예요 — ${min}자 이상으로 써요`);
+  else if (chars > most) problems.push(`전체 ${chars}자예요 — ${most}자(약 ${shortSeconds(most)}초)를 넘어요. 통찰이 하나인지 먼저 봐요`);
+  else if (most === SHORT_SCRIPT.max60 && chars > SHORT_SCRIPT.max) notes.push(`${chars}자라 기본(${SHORT_SCRIPT.max}자)보다 길어요 — 약 ${shortSeconds(chars)}초`);
   if (lines[0].text.length > SHORT_SCRIPT.first) problems.push(`첫 문장이 ${lines[0].text.length}자예요 — ${SHORT_SCRIPT.first}자 이하로 써요`);
   lines.forEach((line, index) => { if (line.text.length > SHORT_SCRIPT.hard) problems.push(`${index + 1}번째 줄이 ${line.text.length}자예요 — ${SHORT_SCRIPT.hard}자를 넘으면 둘로 나눠요 (긴 상품명은 줄여 불러요)`); });
   const long = lines.filter(line => line.text.length > SHORT_SCRIPT.line).length;
@@ -99,7 +102,7 @@ export function shortTopicPickProblems(topics: YpShortTopicPick[], formulas: str
 /** The one-line reason the 대본 확정 cannot be made yet, or "" (the canon overlap is counted when the AI submits). */
 export function shortScriptMissing(script: YpShortScript, fetched?: Pick<YpShortRefFetch, "items"> | null) {
   if (!script.insight.trim()) return "핵심 한 줄을 써 주세요";
-  return headCopyProblem(script.headCopy ?? "") || (checkShortScript(script.text, { refs: refTexts(script, fetched) }).problems[0] ?? "");
+  return headCopyProblem(script.headCopy ?? "") || (checkShortScript(script.text, { refs: refTexts(script, fetched), format: script.shortFormat }).problems[0] ?? "");
 }
 
 // ── 레퍼런스 받기 (§2-2, owner direction 2026-10-28): the render PC keeps each reference's thumbnail, first three seconds and words ──

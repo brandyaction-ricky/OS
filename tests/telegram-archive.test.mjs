@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { archiveChats, archiveDocument, commentOf, formatOf, handleOf, linkKey, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
+import { archiveChats, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKey, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
+import { instagramEmbed, threadsLink, threadsPicture } from "../lib/instagram-embed.ts";
 
 // 텔레그램 아카이브 (수정 요청 2026-11-13): links dropped in the archive rooms become OS reference documents.
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
@@ -167,4 +168,52 @@ test("새로 만들기: a page typed on the screen is kept like a room's card, a
   assert.match(server, /source: "archive"/);
   assert.match(server, /ARCHIVE_PAGE_SAME_LINK/);
   assert.match(read("lib/server/telegram-archive.ts"), /\.in\("source", \[\.\.\.ARCHIVE_SOURCES\]\)/, "a room's link finds a typed page too");
+});
+
+test("an Instagram link with no picture shows Instagram's own embed: a post or reel's cover, an account's grid", () => {
+  assert.deepEqual(instagramEmbed("https://instagram.com/reel/DfuEIP6zSHz/?fqnt=x"), { src: "https://www.instagram.com/reel/DfuEIP6zSHz/embed/", kind: "post" });
+  assert.deepEqual(instagramEmbed("https://www.instagram.com/reels/DfuEIP6zSHz"), { src: "https://www.instagram.com/reel/DfuEIP6zSHz/embed/", kind: "post" });
+  assert.deepEqual(instagramEmbed("https://instagram.com/p/DgFEyyylN_p/?cnvx=1"), { src: "https://www.instagram.com/p/DgFEyyylN_p/embed/", kind: "post" });
+  assert.deepEqual(instagramEmbed("https://instagram.com/tani.toon_?xtok=1"), { src: "https://www.instagram.com/tani.toon_/embed/", kind: "profile" });
+  for (const none of ["https://instagram.com/", "https://instagram.com/stories/a/1", "https://instagram.com/explore", "https://youtube.com/watch?v=1", "https://instagram.com/p/", "not a link"]) assert.equal(instagramEmbed(none), null, none);
+  const screen = read("components/youtube-process-archive.tsx");
+  assert.match(screen, /instagramEmbed\(card\.link\)/);
+  assert.match(screen, /pointer-events:none|tabIndex=\{-1\}/);
+});
+
+test("Threads links show the post's picture through our redirect; anything else is never fetched", () => {
+  for (const ok of ["https://www.threads.com/share/BAei8h6zvF", "https://www.threads.com/share/BAb5EUCuml/", "https://www.threads.com/@eddiemoon0720/post/DXmMlNlEzWG",
+    "https://www.threads.net/@jejumango_house", "https://threads.com/@a.b_c"]) assert.equal(threadsLink(ok), true, ok);
+  for (const no of ["http://www.threads.com/share/BAei8h6zvF", "https://evil.com/@a", "https://www.threads.com.evil.com/@a", "https://www.threads.com/search?q=x",
+    "https://www.threads.com/@a/post/X/../../x", "https://127.0.0.1/@a", "not a url", ""]) assert.equal(threadsLink(no), false, no);
+  assert.equal(threadsPicture("https://www.threads.com/share/BAei8h6zvF"), "/api/v1/content/archive/picture?url=https%3A%2F%2Fwww.threads.com%2Fshare%2FBAei8h6zvF");
+  assert.equal(threadsPicture("https://www.instagram.com/p/abcde"), null);
+  const route = read("app/api/v1/content/archive/picture/route.ts");
+  assert.match(route, /if \(!threadsLink\(url\)\) return NONE\(\);/);
+  assert.match(route, /\(cdninstagram\\\.com\|fbcdn\\\.net\)/);
+  assert.match(route, /threads\\\.\(com\|net\)\\\//, "a redirect away from Threads is not read");
+  const screen = read("components/youtube-process-archive.tsx");
+  assert.match(screen, /threadsPicture\(card\.link\)/);
+  assert.match(screen, /onError=\{\(event\) => \{ event\.currentTarget\.hidden = true; \}\}/);
+});
+
+test("잡담 사진 (2026-12-09): only an untagged photo outside the 썸네일 room is asked; a 잡담 one starts 보관 and the screen hides 보관 until chosen", () => {
+  assert.equal(chatterCandidate({ link: null, room: "AI방", comment: "근데 여기 따봉 왜주는거에요" }), true);
+  assert.equal(chatterCandidate({ link: null, room: "인스타 아카이빙", comment: "" }), true);
+  assert.equal(chatterCandidate({ link: null, room: "썸네일 아카이빙", comment: "이거 왜 이래요?" }), false, "the 썸네일 room's photos stay as they are");
+  assert.equal(chatterCandidate({ link: "https://instagram.com/reel/AB", room: "AI방", comment: "심심해서 가봄" }), false, "links stay as they are");
+  assert.equal(chatterCandidate({ link: null, room: "AI방", comment: "#AI툴 대시보드" }), false, "a tagged photo stays as it is");
+  const first = { at: "2026-12-09T01:02:03.000Z", room: "AI방", who: "직원A", comment: "저도 심심해서 가봄", receipt: "telegram:-1:20" };
+  const base = { link: null, platform: "텔레그램 이미지", format: "썸네일", topic: "미분류", title: "", channel: "", thumbnail: "", views: null, likes: null, image: "", first };
+  assert.equal(readArchive(archiveDocument({ ...base, chatter: true }).content).state, "보관");
+  assert.equal(readArchive(archiveDocument(base).content).state, "새로 들어옴");
+  const server = read("lib/server/telegram-archive.ts");
+  assert.match(server, /chatterCandidate\(\{ link, room: mention\.room, comment: text \}\)/, "asked in the same topic call, no second AI call");
+  assert.match(server, /answer\.kind === "잡담"/, "애매 keeps the card in view");
+  assert.match(server, /maxTokens: 1_000,/, "100 tokens cut every Haiku answer short (12-07~12-10 all 미분류)");
+  const screen = read("components/youtube-process-archive.tsx");
+  assert.match(screen, /pick\.state === HIDDEN \? cards : cards\.filter\(\(card\) => card\.state !== HIDDEN\)/);
+  const sweep = read("lib/server/content-archive.ts");
+  assert.match(sweep, /actor\.role !== "admin"/);
+  assert.match(sweep, /!\/\^## 바꾼 기록\$\/m\.test\(content\)/, "a card a person changed is never touched");
 });

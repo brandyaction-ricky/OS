@@ -31,13 +31,14 @@ def pcm(path, start=0.0, dur=None, rate=8000):
     return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32)
 
 
-def paragraphs(voice_dir, rate=8000):
-    """His timings, each with `at`: where the paragraph's own sound (its first 3 s) lines up in voice.wav, near the start he wrote."""
+def paragraphs(voice_dir, rate=8000, wavs=None):
+    """His timings, each with `at`: where the paragraph's own sound (its first 3 s) lines up in voice.wav, near the start he wrote.
+    wavs: the paragraph sounds at the voice's pace, when pNN_t.wav is not (myin_align's at_pace); default pNN_t.wav."""
     import numpy as np
     ps = json.load(open(os.path.join(voice_dir, "timings.json"), encoding="utf-8"))["paragraphs"]
     voice = pcm(os.path.join(voice_dir, "voice.wav"), rate=rate)
-    for p in ps:
-        head = pcm(os.path.join(voice_dir, f"p{p['i']:02d}_t.wav"), dur=3.0, rate=rate)
+    for k, p in enumerate(ps):
+        head = pcm(wavs[k] if wavs else os.path.join(voice_dir, f"p{p['i']:02d}_t.wav"), dur=3.0, rate=rate)
         a = max(0, int((p["start"] - 1.5) * rate)); win = voice[a:a + 6 * rate]
         n = len(win) + len(head)
         k = int(np.argmax(np.fft.irfft(np.fft.rfft(win, n) * np.conj(np.fft.rfft(head, n)), n)[:len(win)])) if len(win) and len(head) else 0
