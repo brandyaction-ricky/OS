@@ -4,7 +4,7 @@ import { approveProposal, boardKit, confirmKit, kitForCard, kitScopeOf, nextStyl
 import { myinPartsCardSection, partDrawable, stylePartsOf, STYLE_PART_KINDS, VIEW_BUNDLE } from "../lib/myin-parts.ts";
 import { readFileSync } from "node:fs";
 import { KIT_SCOPES, kitDraftSchema, withTheme } from "../lib/youtube-process/channel-style.ts";
-import { cleanThemePatch, nestTheme, themeKnobs, trimThemePatch } from "../lib/web-short-theme.ts";
+import { cleanThemePatch, KNOB_GROUPS, knobView, nestTheme, themeKnobs, trimThemePatch } from "../lib/web-short-theme.ts";
 import { WEB_SHORT_FORMAT_KEYS } from "../lib/web-short-formats.ts";
 import { mergeTheme } from "../tools/youtube-media-worker.mjs";
 
@@ -148,4 +148,15 @@ test("같은 지적 두 번 on a format value: the approved proposal sets the va
   assert.deepEqual(approved.confirmed.theme, { "looks.listcard.itemSize": 96 });
   assert.deepEqual(approved.confirmed.parts, []);
   assert.deepEqual(approved.draft.theme, { "looks.listcard.itemSize": 96 });
+});
+
+test("the slider of every value: its ends are inside the range and the first value sits on a step", () => {
+  for (const format of ["classic", "letterbox", "listcard", "listloop", "explainer", "parable", "kinetic", "rules", "quiz", "toon"]) for (const knob of themeKnobs(format)) {
+    const view = knobView(knob);
+    assert.ok(KNOB_GROUPS.includes(view.group));
+    if (view.color) continue;
+    assert.ok(view.min >= knob.min - 1e-9 && view.max <= knob.max + 1e-9 && view.min < view.max, `${format} ${knob.path} ends`);
+    const steps = (knob.canon - view.min) / view.step;
+    assert.ok(Math.abs(steps - Math.round(steps)) < 1e-6, `${format} ${knob.path}: ${knob.canon} is not on a step of ${view.step} from ${view.min}`);
+  }
 });

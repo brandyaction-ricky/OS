@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/http";
 import { stylePartsOf } from "@/lib/myin-parts";
 import { approveProposal, boardKit, channelOf, confirmKit, KIT_ASPECTS, KIT_SCOPES, kitDraftSchema, kitScopeOf, withFix, withTheme, type ChannelKit, type ChannelStyle, type KitProposal, type KitScope } from "@/lib/youtube-process/channel-style";
 import { WEB_SHORT_FORMATS, type WebShortFormat } from "@/lib/web-short-formats";
-import { cleanThemePatch, formatOfWebScope, themeAspect, themeChangeLine, themeKnobs, webKitScope } from "@/lib/web-short-theme";
+import { knobView, cleanThemePatch, formatOfWebScope, themeAspect, themeChangeLine, themeKnobs, webKitScope } from "@/lib/web-short-theme";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
@@ -147,7 +147,7 @@ export async function webFixState(actor: RequestActor, runId: string) {
   const { record, run, format, card, knobs } = found;
   return { web: true as const, format, formatName: WEB_SHORT_FORMATS[format].name, stage: record.stage, busy: Boolean(record.stage?.endsWith("_pending") && record.status !== "blocked"),
     finished: record.stage === "final_ready" && Boolean(run.final), channel: card?.name ?? null, kitVersion: run.kit?.version ?? null, admin: isAdmin(actor),
-    knobs: knobs.map(({ path, label, kind, canon, base, now, min, max }) => ({ path, label, color: kind === "color", canon, base, now, min: min ?? null, max: max ?? null })) };
+    knobs: knobs.map((knob) => ({ ...knobView(knob), canon: knob.canon, base: knob.base, now: knob.now })) };
 }
 
 export const webFixPreviewSchema = z.object({ runId: z.string().uuid(), text: z.string().trim().min(1).max(500) }).strict();

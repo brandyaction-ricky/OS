@@ -28,8 +28,8 @@ const LOOK: Record<string, [string, Kind]> = {
   push: ["사진이 밀려 커지는 정도", [1, 1.1]],
   "rule.size": ["규칙 글자 크기", "size"], "rule.numSize": ["번호 크기", "size"], "rule.titleSize": ["제목 글자 크기", "size"], "rule.fill": ["번호 색", "color"], "rule.cy": ["규칙 위치 (세로)", "pos"],
   "header.size": ["질문 글자 크기", "size"], timer_sec: ["고르는 시간(초)", "time"], keyword: ["핵심 낱말 색", "color"], correct: ["정답 표시 색", "color"], timer: ["타이머 색", "color"],
-  "music.gain": ["음악 크기(dB)", "db"], "music.duck": ["말할 때 음악 낮추기(dB)", "db"], "music.start": ["음악 시작 지점(초)", "time"], "music.drop": ["음악이 터지는 지점(초)", "time"],
-  lufs: ["전체 소리 크기(LUFS)", "db"],
+  "music.gain": ["음악 크기", "db"], "music.duck": ["말할 때 음악 크기", "db"], "music.start": ["음악 시작 지점(초)", "time"], "music.drop": ["음악이 터지는 지점(초)", "time"],
+  lufs: ["전체 소리 크기", "db"],
 };
 // 2 · 3번의 바탕 세 가지 (story가 하나를 고른다): the same four or five values under each
 const GROUND = { light: "밝은 바탕", dark: "어두운 바탕", paper: "종이 바탕", card: "흰 카드 바탕" } as const;
@@ -66,6 +66,18 @@ export function themeKnobs(format: WebShortFormat): ThemeKnob[] {
     const [min, max] = range(kind, value);
     return [{ path, label, kind, canon: value, min, max }];
   });
+}
+
+/** How a screen shows the values: in five plain groups, each a slider that moves in whole steps inside the range. */
+export const KNOB_GROUPS = ["글자", "색", "움직임", "소리", "위치"] as const;
+export interface KnobView { path: string; label: string; color: boolean; group: typeof KNOB_GROUPS[number]; min: number | null; max: number | null; step: number }
+export function knobView(knob: ThemeKnob): KnobView {
+  const group = knob.kind === "db" || knob.path.includes(".music.") ? "소리" : knob.kind === "color" ? "색" : knob.kind === "pos" ? "위치" : knob.kind === "time" || Array.isArray(knob.kind) ? "움직임" : "글자";
+  // whole numbers for sizes; hundredths for seconds and scales (thousandths when the first value has them, like 0.033)
+  const step = knob.kind === "weight" ? 100 : Number.isInteger(knob.canon) && (knob.max ?? 0) - (knob.min ?? 0) > 5 ? 1 : Number.isInteger(Math.round(Number(knob.canon) * 1e6) / 1e4) ? 0.01 : 0.001;
+  // the slider's ends are whole steps inside the range, so the first value sits on a step
+  const end = (value: number | undefined, round: (n: number) => number) => value === undefined ? null : Math.round(round(value / step + (round === Math.ceil ? -1e-6 : 1e-6)) * step * 1000) / 1000;
+  return { path: knob.path, label: knob.label, color: knob.kind === "color", group, min: end(knob.min, Math.ceil), max: end(knob.max, Math.floor), step };
 }
 
 /** A change as it may be kept: only named values of that format, a number inside its range (pulled to the nearer end), a color as #RRGGBB. */
