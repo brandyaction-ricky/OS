@@ -1,0 +1,26 @@
+@layer os.vendor, os.base, os.legacy, os.kit, os.screen;
+@layer os.screen {
+/* 숏폼 말로 고치기 (components/web-short-theme-fix.tsx): shown on 제작 and on 최종 검토, so it carries its own few rules. Theme tokens only. */
+.linear-shell .ui-v2 .wsf { display: grid; gap: 8px; margin-top: 12px; padding: 14px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel-2); font-size: 13px; color: var(--text); }
+.linear-shell .ui-v2 .wsf-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.linear-shell .ui-v2 .wsf-head b { font-size: 14px; }
+.linear-shell .ui-v2 .wsf-head span, .linear-shell .ui-v2 .wsf-hint, .linear-shell .ui-v2 .wsf-from { color: var(--muted); font-size: 12px; }
+.linear-shell .ui-v2 .wsf-hint { margin: 0; }
+.linear-shell .ui-v2 .wsf textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; resize: vertical; }
+.linear-shell .ui-v2 .wsf-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.linear-shell .ui-v2 .wsf ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.linear-shell .ui-v2 .wsf li { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px 24px; gap: 8px; align-items: center; }
+.linear-shell .ui-v2 .wsf-all li { grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); }
+.linear-shell .ui-v2 .wsf input[type="number"] { width: 96px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+.linear-shell .ui-v2 .wsf input[type="color"] { width: 96px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.linear-shell .ui-v2 .wsf-changes { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); }
+.linear-shell .ui-v2 .wsf-x, .linear-shell .ui-v2 .wsf-link { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; }
+.linear-shell .ui-v2 .wsf-link { margin-left: 8px; text-decoration: underline; }
+.linear-shell .ui-v2 .wsf-line, .linear-shell .ui-v2 .wsf-on, .linear-shell .ui-v2 .wsf-done, .linear-shell .ui-v2 .wsf-wait { margin: 0; color: var(--text-2); }
+.linear-shell .ui-v2 .wsf-done { padding: 8px 10px; border-radius: 8px; background: var(--mint-soft); }
+.linear-shell .ui-v2 .wsf-wait { padding: 8px 10px; border-radius: 8px; background: var(--warning-soft); }
+.linear-shell .ui-v2 .wsf-err { margin: 0; color: var(--danger); }
+.linear-shell .ui-v2 .wsf-all > summary { cursor: pointer; color: var(--text-2); font-weight: 600; }
+.linear-shell .ui-v2 .wsf-all[open] > summary { margin-bottom: 8px; }
+@media (max-width: 520px) { .linear-shell .ui-v2 .wsf li, .linear-shell .ui-v2 .wsf-all li { grid-template-columns: minmax(0, 1fr) 96px; } .linear-shell .ui-v2 .wsf-from { grid-column: 1 / -1; } }
+}

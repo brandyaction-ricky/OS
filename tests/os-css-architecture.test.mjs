@@ -60,6 +60,7 @@ const FILE_LAYER = {
   "components/cost-notice.css": "os.legacy", // 여러 메뉴가 쓰는 공용 창
   "components/meeting-recorder.css": "os.screen",
   "components/myin-sound-editor.css": "os.screen",
+  "components/web-short-theme-fix.css": "os.screen",
   "components/team/meeting-board.css": "os.screen",
   "components/team/team-kpi.css": "os.screen",
   "components/threads-editorial-workspace.css": "os.screen",

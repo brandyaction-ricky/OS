@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { useSession } from "./session-provider";
 import { StaffDesign, Step, WaitBar, type StaffJobStatus, type StepState } from "./youtube-production-steps";
+import { WebShortThemeFix } from "./web-short-theme-fix";
 import "./youtube-production-steps.css";
 import { CostTag, useCostConfirm, useCostModels, voiceEstimate } from "./cost-notice";
 import { MyinSoundEditor } from "./myin-sound-editor";
@@ -518,6 +519,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
             onClick={() => void cost.confirm({ model: MYIN_AI_PHOTO_MODEL, amount: run.aiPhotos!.files.length * AI_PHOTO_KRW, detail: `${run.aiPhotos!.files.length}장 · 1536×1024`, ok: "확인하고 만들기" })
               .then((ok) => { if (ok) void act("ai_photos", () => post("/myin", "PATCH", { action: "ai_photos", runId: run.id })); })}>{busy === "ai_photos" ? "만드는 중…" : "AI 사진 다시 만들기"}</button></>}</div> : null}
         {run.renderer === "web" ? <WebShortSceneEdit runId={run.id} token={accessToken} storyboardAt={board.at} onSaved={() => void load()} onScene={(scene) => void showSheet(scene)} /> : null}
+        {run.renderer === "web" && !run.final ? <WebShortThemeFix runId={run.id} token={accessToken} stamp={`${run.stage}`} onChanged={() => void load()} /> : null}
         <MyinOurImages key={run.id} runId={run.id} token={accessToken} open={Boolean(run.waitingPhotos?.length)} onSaved={() => void load()} onScene={(scene) => void showSheet(scene)} />
         {board.fuzzy.length ? <details className="yt-details"><summary>받아쓰기와 비슷한 구간으로만 찾은 문구 {board.fuzzy.length}개</summary>
           <ul className="yt-list">{board.fuzzy.map((f) => <li key={f}>{f}</li>)}</ul></details> : null}
@@ -661,6 +663,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
           await act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }));
         })()}>{busy === "final" ? "시작하는 중…" : "고화질로 만들기 (1080p)"}</button>
         <small>지금 영상은 빠른 미리보기(540p · 10fps)라 유튜브에 올라가지 않고 최종 검토 컨펌도 기다려요. 최종 검토에서 보고 고칠 곳이 없으면 1080p를 만들어요.</small></div> : null}
+      {run?.renderer === "web" && (run.final || run.stage === "final_pending") ? <WebShortThemeFix runId={run.id} token={accessToken} stamp={`${run.stage}${run.final?.at ?? ""}`} onChanged={() => void load()} /> : null}
       {run?.stage === "final_ready" && run.renderer === "web" && run.final && !run.final.sizes ? <div className="yt-actions">
         <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("sizes", () => post("/myin", "PATCH", { action: "final", runId: run.id, sizes: true }))}>{busy === "sizes" ? "시작하는 중…" : "피드용 1:1 · 4:5도 만들기"}</button>
         <small>인스타그램 · 페이스북 피드용이에요. 같은 장면을 정사각형과 4:5 화면에 맞춰 그리고, 세로 영상도 함께 새 버전으로 만들어요(2분쯤).</small></div> : null}

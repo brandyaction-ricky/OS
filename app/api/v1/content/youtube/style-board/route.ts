@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { youtubeActor } from "@/lib/server/youtube-process";
-import { decideProposal, fixLogSchema, fixPreviewSchema, kitSaveSchema, logFix, previewFix, proposalSchema, readStyleBoard, saveKit } from "@/lib/server/channel-style-board";
+import { applyWebFix, decideProposal, fixLogSchema, fixPreviewSchema, kitSaveSchema, logFix, previewFix, previewWebFix, proposalSchema, readStyleBoard, saveKit, webFixApplySchema, webFixPreviewSchema, webFixState } from "@/lib/server/channel-style-board";
+import { z } from "zod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,6 +36,10 @@ export async function POST(request: Request) {
     const { action, ...rest } = body;
     if (action === "preview") return NextResponse.json(await previewFix(actor, fixPreviewSchema.parse(rest)), { headers });
     if (action === "log") return NextResponse.json(await logFix(actor, fixLogSchema.parse(rest)), { headers });
+    // 숏폼 포맷 값: what a web short's 고치기 panel shows, its words as values, and the values kept (this video · the channel's format bundle)
+    if (action === "web-state") return NextResponse.json(await webFixState(actor, z.object({ runId: z.string().uuid() }).strict().parse(rest).runId), { headers });
+    if (action === "web-preview") return NextResponse.json(await previewWebFix(actor, webFixPreviewSchema.parse(rest)), { headers });
+    if (action === "web-apply") return NextResponse.json(await applyWebFix(actor, webFixApplySchema.parse(rest)), { headers });
     if (action === "proposal") { await decideProposal(actor, proposalSchema.parse(rest)); return NextResponse.json(await readStyleBoard(actor), { headers }); }
     throw new ApiError(400, "STYLE_BOARD_ACTION", "할 일을 확인해 주세요.");
   } catch (error) {

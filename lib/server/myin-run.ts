@@ -13,6 +13,7 @@ import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColum
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
 import { WEB_SHORT_FORMAT_KEYS, type WebShortFormat } from "@/lib/web-short-formats";
+import { cleanThemePatch, nestTheme, trimThemePatch, type ThemePatch } from "@/lib/web-short-theme";
 import type { OsRecord } from "@/lib/record-types";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import type { RequestActor } from "./auth";
@@ -105,6 +106,8 @@ const runSchema = z.object({
   shortFormat: z.enum(WEB_SHORT_FORMAT_KEYS).optional(),
   // 피드용 1:1 · 4:5 (대표 2026-11-19): asked for once, every later final of this web short comes in the two feed sizes too.
   feedSizes: z.literal(true).optional(),
+  /** 숏폼 포맷 값: design values changed on this video (말로 고치기), over the channel bundle's (kit.theme) and theme.json. */
+  webTheme: kitDraftSchema.shape.theme,
   // 롱폼에서 나온 숏폼 (「롱폼 재활용 숏폼 정본」 §1): no new voice — the render PC cuts the longform run's voice at these voice times
   // (moved into the silence nearby) and speeds it 1.25×; the run stays on the PC that holds that voice.
   recycle: z.object({ from: z.string().uuid(), cuts: z.array(z.tuple([z.number().min(0), z.number().positive()])).min(1).max(8) }).strict().optional(),
@@ -245,7 +248,7 @@ const runSchema = z.object({
   quickFinal: z.literal(true).optional(),
   /** 채널 스타일 보드: the channel's confirmed bundle for this video's format when its voice started (later 확정 never reach it). */
   kit: z.object({ channel: z.string().uuid(), name: z.string(), scope: z.enum(KIT_SCOPES), version: z.number().int().min(1),
-    parts: z.array(z.object({ id: z.string(), note: z.string() }).strict()).max(40), defaults: kitDraftSchema.shape.defaults }).strict().optional(),
+    parts: z.array(z.object({ id: z.string(), note: z.string() }).strict()).max(40), defaults: kitDraftSchema.shape.defaults, theme: kitDraftSchema.shape.theme }).strict().optional(),
   lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional() }).strict().optional(),
 }).strict();
 type MyinRun = z.infer<typeof runSchema>;
@@ -305,7 +308,8 @@ export function presentMyinRun(record: OsRecord) {
     clips: run.clips ? run.clips.items.map(({ name, label }) => ({ name, label })) : null, clipsReview: run.clipsReview ?? null, finalStart: run.finalStart ?? null, sound: run.sound ?? null,
     stills: run.stills ? { at: run.stills.at, files: run.stills.files } : null, screenCheckAuto: !run.screenCheckOff,
     final: run.final ? { bytes: run.final.bytes, durationSeconds: run.final.durationSeconds, lufs: run.final.lufs, peak: run.final.peak, at: run.final.at, sizes: Boolean(run.final.sizes), quick: Boolean(run.final.quick) } : null,
-    feedSizes: Boolean(run.feedSizes), quickFinal: Boolean(run.quickFinal),
+    feedSizes: Boolean(run.feedSizes), quickFinal: Boolean(run.quickFinal), shortFormat: run.shortFormat ?? null, webTheme: run.webTheme ?? null,
+    kit: run.kit ? { name: run.kit.name, scope: run.kit.scope, version: run.kit.version, theme: run.kit.theme ?? null } : null,
     voiceFixes: (run.voiceFixes ?? []).map(({ memo, say, read, name }) => ({ memo, say: say ?? null, read: read ?? null, name })), voiceCheck: run.voiceCheck ?? null,
     voiceFixable: voiceFixable(record, run), voiceChanged: run.voiceChanged ?? null, voicePatch: Boolean(run.voicePatch), subtitleEdits: run.subtitleEdits ? run.subtitleEdits.lines.length : 0,
     style: run.style ? { id: run.style.id, name: run.style.name, version: run.style.version, channel: run.style.channel } : null,
@@ -1228,7 +1232,9 @@ async function subtitleState(service: Service, run: MyinRun) {
   return { ass, qc: String(bundle.subtitleQc ?? ""), edited, key: edited.applied ? sha(edited.ass) : undefined };
 }
 /** 채널 모양: what the render PC lays over a copy of the storyboard before it draws (the storyboard the OS keeps stays as written). */
-const styleFor = (run: MyinRun) => run.style ? { style: { tone: run.style.tone, ending: run.style.ending, logo: run.style.logo } } : {};
+const styleFor = (run: MyinRun) => ({ ...(run.style ? { style: { tone: run.style.tone, ending: run.style.ending, logo: run.style.logo } } : {}),
+  // a web short's design values over theme.json: the channel bundle's for its format, then what was fixed on this video
+  ...(run.renderer === "web" && (run.kit?.theme || run.webTheme) ? { webTheme: nestTheme({ ...run.kit?.theme, ...run.webTheme }) } : {}) });
 /** What the render PC writes as subs_myin.ass before it draws: only once someone has edited (an edit taken back sends the original again). */
 const subtitlesFor = async (service: Service, run: MyinRun) => run.subtitleEdits ? { subtitlesAss: (await subtitleState(service, run)).edited.ass } : {};
 /** Lines can change while no voice is being made again and no full video is being drawn. */
@@ -2216,6 +2222,31 @@ export async function startMyinFinal(actor: RequestActor, runId: string, sizes =
   if (!quick) delete next.quickFinal;
   delete next.lastError; delete next.lease; retireFinal(next);
   return presentMyinRun(await save(service, record, "backlog", "final_pending", next));
+}
+
+/**
+ * 숏폼 포맷 값 (말로 고치기, 대표 2026-12-10): a web short's design values changed on this video — only the named values of its format, inside
+ * their ranges; null takes every change back. A finished video is made again with them (a new version, the earlier one stays), sheets
+ * under review are drawn again, and anything else keeps them for when it is drawn.
+ */
+export async function setMyinWebTheme(actor: RequestActor, runId: string, patch: ThemePatch | null) {
+  const service = createServiceSupabase();
+  const { record, run } = await visibleRun(actor, runId);
+  if (run.renderer !== "web") throw new ApiError(409, "MYIN_THEME_WEB_ONLY", "포맷 값은 새 편집 스타일 숏폼만 바꿀 수 있어요.");
+  if (record.stage?.endsWith("_pending") && record.status !== "blocked") throw new ApiError(409, "MYIN_THEME_BUSY", "지금 만드는 중이에요. 끝난 뒤에 고쳐 주세요.");
+  await assertCurrent(service, run);
+  const format = run.shortFormat ?? "classic";
+  const webTheme = patch ? trimThemePatch(format, { ...run.webTheme, ...cleanThemePatch(format, patch) }, run.kit?.theme) : {};
+  if (JSON.stringify(webTheme) === JSON.stringify(run.webTheme ?? {})) return presentMyinRun(record);
+  const next: MyinRun = { ...run, webTheme };
+  if (!Object.keys(webTheme).length) delete next.webTheme;
+  if (record.stage === "final_ready" && run.final) {
+    Object.assign(next, { attempts: 0, finalStart: { by: actor.id, name: actor.name, at: new Date().toISOString() } });
+    delete next.lastError; delete next.lease; retireFinal(next);
+    return presentMyinRun(await save(service, record, "backlog", "final_pending", next));
+  }
+  if (redrawOpen(record, run)) next.prepared = { ...run.prepared!, redraw: { state: "pending", at: new Date().toISOString(), attempts: 0 } };
+  return presentMyinRun(await save(service, record, record.status, record.stage ?? "", next));
 }
 
 /** ⑤ → ④: the finished video's sound needs another pass; the storyboard and drafts stay, only the full video is made again. */

@@ -831,7 +831,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
       .then((storyboard) => ({ storyboard, assets: myin.run.storyboard!.assets })).catch(() => null) : null } : undefined;
     // B-roll 에세이형: clips from the warehouse (broll_search); a scene note comes as the 수정 요청 line, like a web short.
     // 채널 스타일 보드: the channel bundle the video pinned at its voice (none → each card as before).
-    const kit = myin.run.kit ? kitForCard(myin.run.kit) : null;
+    const kit = myin.run.kit && !myin.run.kit.scope.startsWith("web_") ? kitForCard(myin.run.kit) : null;   // a web short format's bundle keeps design values, not parts
     const kitSection = kit ? `${myinPartsCardSection(null, diagramCatalogTypes(await readDiagramCatalog()), kit).trim()}\n\n` : "";
     if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: kitSection + brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
