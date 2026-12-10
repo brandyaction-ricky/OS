@@ -2,6 +2,7 @@
 // documents in 03_Content/레퍼런스/{주제 폴더}. The rooms stay as they are, so a link is sorted by its kind (형식) and its topic, not by
 // the room it came from. Pure helpers here; the webhook does the reading and writing (lib/server/telegram-archive.ts).
 import { createHash } from "node:crypto";
+import { reactionLine } from "./archive-grade.ts";
 
 export const ARCHIVE_FOLDER = "03_Content/레퍼런스";
 /** Where a card came from: a Telegram room, or 「새로 만들기」 on the archive screen (2026-12-08). The same link is one card either way. */
@@ -104,6 +105,8 @@ export interface ArchiveMention { at: string; room: string; who: string; comment
 export interface ArchiveCard {
   link: string | null; platform: string; format: string; topic: ArchiveTopic; title: string; channel: string; thumbnail: string;
   views: number | null; likes: number | null; image: string; first: ArchiveMention;
+  /** a YouTube video's channel: subscribers and its average views (총 조회수 ÷ 영상 수), for the 성과 등급 */
+  followers?: number | null; avgViews?: number | null;
   /** set when the AI read a photo as 잡담: the card starts 「보관」 */
   chatter?: boolean;
 }
@@ -117,6 +120,7 @@ export function archiveDocument(card: ArchiveCard, source: (typeof ARCHIVE_SOURC
   const header = ["---", `source: ${source}`, ...line("링크", card.link), ...line("플랫폼", card.platform), ...line("형식", card.format), ...line("주제", card.topic),
     ...line("방", card.first.room), ...line("올린 사람", card.first.who), ...line("올린 시각", card.first.at), ...line("채널", card.channel), ...line("썸네일", card.thumbnail),
     ...line("이미지", card.image), ...line("수집 시점 조회수", card.views), ...line("수집 시점 좋아요", card.likes),
+    ...line("팔로워 수", card.followers ?? null), ...line("계정 평균 조회수", card.avgViews ?? null), ...line("반응 확인일", card.views !== null ? card.first.at.slice(0, 10) : null),
     ...(card.chatter ? ["자동 정리: 잡담으로 보이는 사진이라 보관 (상태를 바꾸면 다시 보여요)", `상태: ${ARCHIVE_HIDDEN_STATE}`] : ["상태: 새로 들어옴"]), "---"];
   const body = [`# ${title}`, "", card.first.comment ? card.first.comment.split("\n").map((row) => `> ${row}`).join("\n") : "", "",
     card.link ? `[원본 열기](${card.link})` : "", "", "## 올린 기록", mentionLine(source === "telegram" ? card.first : { ...card.first, comment: "" })];
@@ -136,10 +140,13 @@ const KEYS: Record<string, keyof ArchiveFields> = { 링크: "link", url: "link",
   주제: "topic", 주제폴더: "topic", topic: "topic", 방: "room", room: "room", 올린사람: "who", 올린이: "who", author: "who", 올린시각: "at", at: "at", 시각: "at",
   채널: "channel", channel: "channel", 썸네일: "thumbnail", thumbnail: "thumbnail", 이미지: "image", image: "image", 수집시점조회수: "views", views: "views",
   수집시점좋아요: "likes", likes: "likes", 추가언급: "mentions", 상태: "state", state: "state",
+  // 성과 등급 (2026-12-10): the account's size and its own average, beside the card's numbers
+  조회수: "views", 좋아요수: "likes", 팔로워수: "followers", 구독자수: "followers", followers: "followers", 계정평균조회수: "avgViews", 계정평균좋아요: "avgLikes",
+  반응확인일: "checkedAt",
   // the temporary collection (before the room hook, 2026-11-13): 분류 for 형식 and the day it was posted
   분류: "format", date: "at" };
 export interface ArchiveFields { link: string; platform: string; format: string; topic: string; room: string; who: string; at: string; channel: string;
-  thumbnail: string; image: string; views: string; likes: string; mentions: string; state: string }
+  thumbnail: string; image: string; views: string; likes: string; mentions: string; state: string; followers: string; avgViews: string; avgLikes: string; checkedAt: string }
 
 /** The header block (key: value lines between ---), the quoted note and the 추가 언급 count; keys read with or without spaces. */
 export function readArchive(content: string) {
@@ -155,6 +162,10 @@ export function readArchive(content: string) {
   const note = content.split("\n").filter((row) => row.startsWith(">")).map((row) => row.replace(/^>\s?/, "")).join("\n").trim()
     || (content.match(/(?:^|\n)## 코멘트\n([\s\S]*?)(?=\n## |\s*$)/)?.[1] ?? "").trim().replace(/^\(코멘트 없음\)$/, "");
   const link = /^https?:\/\//.test(fields.link) ? fields.link : "";
+  // A card with its numbers only in a 「반응: 조회 267.4만 · 좋아요 4,432」 line reads them from there.
+  const reaction = reactionLine(content);
+  if (!fields.views && reaction.views) fields.views = String(reaction.views);
+  if (!fields.likes && reaction.likes) fields.likes = String(reaction.likes);
   const known = link ? platformOf(link) : "";
   return { ...fields, link, note, platform: known || fields.platform, format: link ? formatOf(link) : fields.format || formatOf(null),
     state: fields.state || "새로 들어옴", topic: ARCHIVE_TOPICS.includes(fields.topic as ArchiveTopic) ? fields.topic : "미분류", mentions: Number(fields.mentions) || 0 };
@@ -164,14 +175,25 @@ export function readArchive(content: string) {
 export const cardTitle = (title: unknown) => String(title ?? "").replace(/^\[레퍼런스\]\s*/, "");
 
 /** A new 상태 or 주제: the header line changes and the change is written down with who made it. */
+/** One header line set (changed in place, or added at the end of the block). */
+function withHeader(content: string, key: string, value: string) {
+  const head = content.match(/^---\n[\s\S]*?\n---/)?.[0];
+  if (!head) return content;
+  const line = new RegExp(`^${key}\\s*:.*$`, "m");
+  return content.replace(head, line.test(head) ? head.replace(line, `${key}: ${value}`) : head.replace(/\n---$/, `\n${key}: ${value}\n---`));
+}
+
+/** 성과 등급 (2026-12-10): the numbers read for a card, as header lines with the day they were read. Empty ones stay as they were. */
+export function withArchiveNumbers(content: string, numbers: { views?: number | null; likes?: number | null; followers?: number | null; avgViews?: number | null }, day: string) {
+  const keys = { views: "수집 시점 조회수", likes: "수집 시점 좋아요", followers: "팔로워 수", avgViews: "계정 평균 조회수" } as const;
+  let next = content;
+  for (const [field, key] of Object.entries(keys)) { const value = numbers[field as keyof typeof keys]; if (value) next = withHeader(next, key, String(value)); }
+  return next === content ? content : withHeader(next, "반응 확인일", day);
+}
+
 export function withArchiveChange(content: string, change: { state?: string; topic?: string }, who: string, at: string) {
   let next = content;
-  const set = (key: string, value: string) => {
-    const head = next.match(/^---\n[\s\S]*?\n---/)?.[0];
-    if (!head) return;
-    const line = new RegExp(`^${key}\\s*:.*$`, "m");
-    next = next.replace(head, line.test(head) ? head.replace(line, `${key}: ${value}`) : head.replace(/\n---$/, `\n${key}: ${value}\n---`));
-  };
+  const set = (key: string, value: string) => { next = withHeader(next, key, value); };
   const notes: string[] = [];
   if (change.state) { set("상태", change.state); notes.push(`상태 → ${change.state}`); }
   if (change.topic) { set("주제", change.topic); notes.push(`주제 → ${change.topic}`); }

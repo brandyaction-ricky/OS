@@ -31,10 +31,36 @@ const meta = (html: string, key: string) => html.match(new RegExp(`<meta[^>]+(?:
   ?? html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${key}["']`, "i"))?.[1] ?? "";
 const decode = (text: string) => text.replace(/&amp;/g, "&").replace(/&quot;/g, "\"").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
 
+interface VideoStats { statistics?: { viewCount?: string; likeCount?: string }; snippet?: { channelId?: string } }
+interface ChannelStats { id?: string; statistics?: { subscriberCount?: string; viewCount?: string; videoCount?: string; hiddenSubscriberCount?: boolean } }
+const youtubeApi = async <T>(path: string, ids: string[], key: string) => {
+  const response = await fetch(`https://www.googleapis.com/youtube/v3/${path}&id=${ids.map(encodeURIComponent).join(",")}&maxResults=50&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new ApiError(502, "YOUTUBE_API_FAILED", "유튜브 수치를 읽지 못했어요.");
+  return ((await response.json()) as { items?: (T & { id?: string })[] }).items ?? [];
+};
+const positive = (value: string | undefined) => Number(value) > 0 ? Number(value) : null;
+/** 성과 등급 (2026-12-10): views · likes of each video and its channel's subscribers and average views (총 조회수 ÷ 영상 수), 50 videos a call
+ *  (videos + channels = 2 quota units per 50). A video YouTube no longer has is left out. */
+export async function youtubeReach(ids: string[]) {
+  const key = process.env.YOUTUBE_API_KEY?.trim(), out = new Map<string, { views: number | null; likes: number | null; followers: number | null; avgViews: number | null }>();
+  if (!key) return out;
+  for (let i = 0; i < ids.length; i += 50) {
+    const videos = await youtubeApi<VideoStats>("videos?part=statistics,snippet", ids.slice(i, i + 50), key);
+    const channelIds = [...new Set(videos.map((video) => video.snippet?.channelId).filter((id): id is string => Boolean(id)))];
+    const channels = new Map((channelIds.length ? await youtubeApi<ChannelStats>("channels?part=statistics", channelIds, key) : []).map((channel) => [channel.id, channel.statistics]));
+    for (const video of videos) {
+      const channel = channels.get(video.snippet?.channelId), total = positive(channel?.viewCount), count = positive(channel?.videoCount);
+      out.set(String(video.id), { views: positive(video.statistics?.viewCount), likes: positive(video.statistics?.likeCount),
+        followers: channel?.hiddenSubscriberCount ? null : positive(channel?.subscriberCount), avgViews: total && count ? Math.round(total / count) : null });
+    }
+  }
+  return out;
+}
+
 /** Title, channel and thumbnail where the platform gives them (YouTube · TikTok oEmbed, else the page's og: tags); views and likes from the
  *  YouTube Data API. Instagram and Threads mostly answer nothing to a server: those cards keep the link and the note. Never throws. */
 export async function linkFacts(url: string) {
-  const facts = { title: "", channel: "", thumbnail: "", views: null as number | null, likes: null as number | null };
+  const facts = { title: "", channel: "", thumbnail: "", views: null as number | null, likes: null as number | null, followers: null as number | null, avgViews: null as number | null };
   try {
     const platform = platformOf(url), host = new URL(url).hostname;
     if (/^(localhost|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(host)) return facts;   // a public page only
@@ -42,13 +68,8 @@ export async function linkFacts(url: string) {
       const endpoint = platform === "YouTube" ? `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}` : `https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`;
       const response = await fetch(endpoint, { signal: AbortSignal.timeout(6_000) });
       if (response.ok) { const body = await response.json() as Record<string, unknown>; facts.title = String(body.title ?? ""); facts.channel = String(body.author_name ?? ""); facts.thumbnail = String(body.thumbnail_url ?? ""); }
-      const id = platform === "YouTube" ? videoId(url) : "", key = process.env.YOUTUBE_API_KEY?.trim();
-      if (id && key) {
-        const stats = await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${encodeURIComponent(id)}&key=${encodeURIComponent(key)}`, { signal: AbortSignal.timeout(6_000) });
-        const item = stats.ok ? ((await stats.json()) as { items?: { statistics?: { viewCount?: string; likeCount?: string } }[] }).items?.[0]?.statistics : undefined;
-        if (item?.viewCount) facts.views = Number(item.viewCount);
-        if (item?.likeCount) facts.likes = Number(item.likeCount);
-      }
+      const id = platform === "YouTube" ? videoId(url) : "";
+      if (id) Object.assign(facts, (await youtubeReach([id])).get(id));
       return facts;
     }
     const response = await fetch(url, { signal: AbortSignal.timeout(6_000), headers: { "User-Agent": "Mozilla/5.0 (compatible; BrandyOS/1.0)" }, redirect: "follow" });

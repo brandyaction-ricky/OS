@@ -5,12 +5,13 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
+import { gradeBounds, type GradeBounds } from "@/lib/archive-grade";
 import { ARCHIVE_FOLDER, ARCHIVE_HIDDEN_STATE, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, chatterCandidate, formatOf, linkKey, normalizeLink, platformOf, readArchive,
-  safeComment, withArchiveChange } from "@/lib/telegram-archive";
+  safeComment, withArchiveChange, withArchiveNumbers } from "@/lib/telegram-archive";
 import { parseYoutubeRef, projectName, sameRef, YP_KIND_LABEL } from "@/lib/youtube-process/project";
 import { teamV1Enabled } from "@/lib/team/gate";
 import type { RequestActor } from "./auth";
-import { aiTopic, linkFacts, photoForAi } from "./telegram-archive";
+import { aiTopic, linkFacts, photoForAi, youtubeReach } from "./telegram-archive";
 import { getYoutubeProject, listYoutubeProjects, youtubeV1Allowed } from "./youtube-process";
 import { readStages, saveYoutubeStage } from "./youtube-process-stages";
 
@@ -40,7 +41,50 @@ export async function listArchive(actor: RequestActor) {
     return { id: doc.id as string, version: doc.current_version as number, title: cardTitle(doc.title), folderTopic, createdAt: String(doc.created_at ?? ""),
       ...card, topic: topicOf(folderTopic, card.topic), image: images[i], thumbnail: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : card.thumbnail };
   }),
-    topics: ARCHIVE_TOPICS, states: ARCHIVE_STATES, truncated: rows.length === LIMIT };
+    topics: ARCHIVE_TOPICS, states: ARCHIVE_STATES, truncated: rows.length === LIMIT, grades: await readGradeBounds() };
+}
+
+// ── 성과 등급 (개발 요청 2026-12-10): the 경계값 the team can change (one company setting, fixed id), and the YouTube numbers filled in ──
+const GRADES_ID = "a7c4e9d0-0000-4000-8000-000000000001";
+async function readGradeBounds(): Promise<GradeBounds> {
+  const { data } = await createServiceSupabase().from("os_records").select("metadata").eq("id", GRADES_ID).eq("record_type", "company_setting").maybeSingle();
+  return gradeBounds(data?.metadata?.bounds);
+}
+const edges = z.array(z.number().positive()).length(4).refine((row) => row.every((n, i) => i === 0 || n > row[i - 1]), "경계값은 작은 것부터 커지게 넣어 주세요.");
+export const archiveGradesSchema = z.object({ grades: z.object({ perfViews: edges, perfLikes: edges, contrib: edges }).strict() }).strict();
+export async function saveGradeBounds(actor: RequestActor, input: z.infer<typeof archiveGradesSchema>) {
+  if (actor.type !== "user" || actor.role !== "admin") throw new ApiError(403, "ARCHIVE_GRADES_ADMIN", "관리자만 등급 기준을 바꿀 수 있어요.");
+  const row = { record_type: "company_setting", title: "아카이브 성과 등급 기준", description: "아카이브 카드 성과도·기여도 등급의 경계값", status: "active", priority: "normal",
+    brand: "브랜디액션", team: "콘텐츠", tags: ["콘텐츠", "아카이브"], metadata: { kind: "archive_grade_bounds", bounds: input.grades }, updated_by: actor.id };
+  const service = createServiceSupabase();
+  const { data: seen } = await service.from("os_records").select("id").eq("id", GRADES_ID).maybeSingle();
+  const { error } = seen ? await service.from("os_records").update(row).eq("id", GRADES_ID)
+    : await service.from("os_records").insert({ ...row, id: GRADES_ID, owner_id: actor.id, created_by: actor.id });
+  if (error) throw new ApiError(500, "ARCHIVE_GRADES_SAVE_FAILED", "등급 기준을 저장하지 못했어요.");
+  return { grades: input.grades };
+}
+
+export const archiveReachSchema = z.object({ reach: z.literal("youtube") }).strict();
+/** 「유튜브 수치 채우기」 (admin): every YouTube video card gets its views · likes and its channel's subscribers · average views, read now. */
+export async function fillArchiveReach(actor: RequestActor) {
+  if (actor.type !== "user" || actor.role !== "admin") throw new ApiError(403, "ARCHIVE_REACH_ADMIN", "관리자만 수치를 채울 수 있어요.");
+  const service = createServiceSupabase();
+  const { data, error } = await service.from("os_documents").select("id,content_md,current_version")
+    .like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").limit(LIMIT);
+  if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
+  const cards = (data ?? []).flatMap((doc) => { const card = readArchive(String(doc.content_md ?? "")); const ref = card.format !== "채널" ? parseYoutubeRef(card.link) : null;
+    return ref?.videoId ? [{ doc, id: ref.videoId }] : []; });
+  const reach = await youtubeReach([...new Set(cards.map((card) => card.id))]);
+  const day = new Date().toISOString().slice(0, 10);
+  let filled = 0;
+  for (const { doc, id } of cards) {
+    const numbers = reach.get(id), content = String(doc.content_md ?? "");
+    const next = numbers ? withArchiveNumbers(content, numbers, day) : content;
+    if (next === content) continue;
+    const { data: done } = await service.from("os_documents").update({ content_md: next }).eq("id", doc.id).eq("current_version", doc.current_version).select("id").maybeSingle();
+    if (done) filled += 1;
+  }
+  return { videos: cards.length, filled };
 }
 
 export const archiveChangeSchema = z.object({ id: z.string().uuid(), version: z.number().int().min(1),

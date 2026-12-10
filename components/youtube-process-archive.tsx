@@ -5,14 +5,16 @@ import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
 import { instagramEmbed, threadsPicture } from "@/lib/instagram-embed";
 import { parseYoutubeRef, stepHref } from "@/lib/youtube-process/project";
+import { cardGrade, DEFAULT_GRADE_BOUNDS, GRADE_FILTERS, GRADES, gradePasses, versusUsual, type CardGrade, type Grade, type GradeBounds, type GradeFilter } from "@/lib/archive-grade";
 import { useSession } from "./session-provider";
 
 /** One reference card: the document's header block (텔레그램 수집, 1단계) read back by the server. */
 interface ArchiveCard {
   id: string; version: number; title: string; createdAt: string; link: string; platform: string; format: string; topic: string; room: string; who: string;
   at: string; channel: string; thumbnail: string; image: string; views: string; likes: string; mentions: number; state: string; note: string;
+  followers?: string; avgViews?: string; avgLikes?: string;
 }
-interface ArchiveList { cards: ArchiveCard[]; topics: string[]; states: string[]; truncated: boolean }
+interface ArchiveList { cards: ArchiveCard[]; topics: string[]; states: string[]; truncated: boolean; grades?: GradeBounds }
 
 const DEMO: ArchiveList = {
   topics: ["후킹·대본 구조", "썸네일·제목", "채널·계정 포맷", "영상 연출·편집", "AI 툴·자동화", "마케팅·세일즈 사례", "콘텐츠 주제 소재", "미분류"],
@@ -22,7 +24,7 @@ const DEMO: ArchiveList = {
       topic: "후킹·대본 구조", room: "인스타 아카이빙", who: "직원A", at: "2026-11-16T07:12:00.000Z", channel: "@demo.account", thumbnail: "", image: "", views: "", likes: "",
       mentions: 1, state: "새로 들어옴", note: "#후킹 첫 3초 질문 → 바로 답 안 줌. 우리 숏폼 도입에 써 보면 좋겠어요" },
     { id: "demo-a2", version: 1, title: "썸네일 글자 두 줄 비교", createdAt: "2026-11-15T03:00:00.000Z", link: "https://youtube.com/watch?v=DemoVideo01", platform: "YouTube", format: "롱폼",
-      topic: "썸네일·제목", room: "썸네일 아카이빙", who: "직원B", at: "2026-11-15T03:00:00.000Z", channel: "데모 채널", thumbnail: "", image: "", views: "182000", likes: "4100",
+      topic: "썸네일·제목", room: "썸네일 아카이빙", who: "직원B", at: "2026-11-15T03:00:00.000Z", channel: "데모 채널", thumbnail: "", image: "", views: "182000", likes: "4100", followers: "15000", avgViews: "21000",
       mentions: 0, state: "검토함", note: "큰 숫자 + 짧은 질문" },
     { id: "demo-a3", version: 1, title: "자막 자동 정렬 툴", createdAt: "2026-11-10T09:30:00.000Z", link: "https://example.com/tool", platform: "기타", format: "툴·기타",
       topic: "AI 툴·자동화", room: "AI방", who: "직원A", at: "2026-11-10T09:30:00.000Z", channel: "", thumbnail: "", image: "", views: "", likes: "", mentions: 0,
@@ -33,7 +35,16 @@ const ALL = "전체";
 const HIDDEN = "보관";
 const PERIODS = [["all", "전체 기간"], ["7", "지난 7일"], ["30", "지난 30일"]] as const;
 const day = (iso: string) => iso ? new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-const count = (value: string) => value && Number(value) ? Number(value).toLocaleString("ko-KR") : "";
+const count = (value: string | number | null | undefined) => value && Number(value) ? Number(value).toLocaleString("ko-KR") : "";
+// 성과 등급 (개발 요청 2026-12-10, 뷰트랩식): a badge with dots, Great 5 ~ Worst 1.
+const SORTS = [["new", "최신 등록순"], ["views", "조회수"], ["likes", "좋아요"], ["perf", "성과도"], ["contrib", "기여도"]] as const;
+type Sort = (typeof SORTS)[number][0];
+const urlParam = (key: string) => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get(key) ?? "";
+const asFilter = (value: string): GradeFilter => (GRADE_FILTERS as readonly string[]).includes(value) ? value as GradeFilter : "전체";
+const Badge = ({ label, grade }: { label: string; grade: Grade | null }) => grade
+  ? <span className={`yp-arc-grade yp-arc-g${GRADES.indexOf(grade)}`} title={`${label} ${grade}`}><small>{label}</small> {grade} <i aria-hidden="true">{"●".repeat(GRADES.indexOf(grade) + 1)}</i></span>
+  : null;
+const BOUND_ROWS = [["perfViews", "성과도 (조회 ÷ 팔로워, 배)"], ["perfLikes", "성과도 (게시물 좋아요 ÷ 팔로워, 비율)"], ["contrib", "기여도 (÷ 계정 평균, 배)"]] as const;
 interface Meeting { id: string; title: string; brand: string; status: string; startsAt: string | null }
 interface PlanVideo { id: string; title: string; kind: string }
 const DEMO_MEETINGS: Meeting[] = [{ id: "demo-m1", title: "주간 콘텐츠 회의", brand: "브랜디액션", status: "planned", startsAt: "2026-11-18T01:00:00.000Z" }];
@@ -59,7 +70,7 @@ const nameOf = (card: ArchiveCard) => card.title && card.title !== card.platform
  * 상태 and 주제 are the two things people change; moving a card to another folder is the answer the AI's guess yields to.
  */
 export function YoutubeArchiveScreen() {
-  const { accessToken, demo } = useSession();
+  const { accessToken, demo, profile } = useSession();
   const [list, setList] = useState<ArchiveList | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -68,6 +79,24 @@ export function YoutubeArchiveScreen() {
   const [pick, setPick] = useState({ room: ALL, who: ALL, platform: ALL, format: ALL, state: ALL });
   const [period, setPeriod] = useState<(typeof PERIODS)[number][0]>("all");
   const [query, setQuery] = useState("");
+  // 성과도 · 기여도 · 정렬 (and 플랫폼) stay in the address, so a refresh or a shared link keeps them.
+  const [perf, setPerf] = useState<GradeFilter>("전체");
+  const [contrib, setContrib] = useState<GradeFilter>("전체");
+  const [sort, setSort] = useState<Sort>("new");
+  const [bounds, setBounds] = useState<GradeBounds | null>(null);
+  const [reach, setReach] = useState("");
+  useEffect(() => {
+    setPerf(asFilter(urlParam("perf"))); setContrib(asFilter(urlParam("contrib")));
+    const sorted = urlParam("sort"); if (SORTS.some(([value]) => value === sorted)) setSort(sorted as Sort);
+    const platform = urlParam("platform"); if (platform) setPick((now) => ({ ...now, platform }));
+  }, []);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    for (const [key, value, none] of [["perf", perf, "전체"], ["contrib", contrib, "전체"], ["sort", sort, "new"], ["platform", pick.platform, ALL]] as const) {
+      if (value === none) url.searchParams.delete(key); else url.searchParams.set(key, value);
+    }
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [perf, contrib, sort, pick.platform]);
   const [sent, setSent] = useState<{ id: string; text: string; href: string } | null>(null);
   // 회의 안건으로 · 썸네일 참고로: what the card goes onto, picked on the card.
   const [pickFor, setPickFor] = useState<{ id: string; kind: keyof typeof PICKS; items: Pickable[] | null; chosen: string } | null>(null);
@@ -158,6 +187,28 @@ export function YoutubeArchiveScreen() {
   };
 
   const cards = useMemo(() => list?.cards ?? [], [list]);
+  const edges = list?.grades ?? DEFAULT_GRADE_BOUNDS;
+  const grades = useMemo(() => new Map(cards.map((card) => [card.id, cardGrade(card, edges)])), [cards, edges]);
+  const gradeOf = (card: ArchiveCard) => grades.get(card.id) as CardGrade;
+  const isAdmin = profile?.role === "admin";
+  const saveBounds = async () => {
+    if (!bounds) return;
+    setBusy("grades"); setError("");
+    try {
+      if (!demo) await apiRequest("/api/v1/content/archive", { method: "PATCH", token: accessToken, body: JSON.stringify({ grades: bounds }) });
+      setList((now) => now && { ...now, grades: bounds }); setBounds(null);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "등급 기준을 저장하지 못했어요."); }
+    finally { setBusy(""); }
+  };
+  const fillReach = async () => {
+    setBusy("reach"); setError(""); setReach("유튜브 영상 카드의 수치를 읽는 중이에요…");
+    try {
+      const done = demo ? { videos: 0, filled: 0 } : await apiRequest<{ videos: number; filled: number }>("/api/v1/content/archive", { method: "POST", token: accessToken, body: JSON.stringify({ reach: "youtube" }) });
+      setReach(`유튜브 영상 카드 ${done.videos}장 중 ${done.filled}장에 조회수 · 좋아요 · 구독자 수 · 채널 평균 조회수를 채웠어요.`);
+      await load();
+    } catch (reason) { setReach(""); setError(reason instanceof Error ? reason.message : "수치를 채우지 못했어요."); }
+    finally { setBusy(""); }
+  };
   const options = (key: keyof typeof pick) => [...new Set(cards.map((card) => card[key]).filter(Boolean))].sort();
   const since = period === "all" ? 0 : Date.now() - Number(period) * 86_400_000;
   const words = query.trim().toLowerCase();
@@ -167,7 +218,20 @@ export function YoutubeArchiveScreen() {
   const shown = inView.filter((card) => (topic === ALL || card.topic === topic)
     && (Object.keys(pick) as (keyof typeof pick)[]).every((key) => pick[key] === ALL || card[key] === pick[key])
     && (!since || Date.parse(card.at || card.createdAt) >= since)
-    && (!words || [card.title, card.note, card.channel, card.who, card.room, card.link].join(" ").toLowerCase().includes(words)));
+    && (!words || [card.title, card.note, card.channel, card.who, card.room, card.link].join(" ").toLowerCase().includes(words))
+    && gradePasses(gradeOf(card).perf, perf) && gradePasses(gradeOf(card).contrib, contrib));
+  // Highest first; a card with no number goes last.
+  const sortKey = (card: ArchiveCard) => { const grade = gradeOf(card);
+    return sort === "views" ? Number(card.views) || -1 : sort === "likes" ? Number(card.likes) || -1 : sort === "perf" ? grade.perfRatio ?? -1 : grade.contribRatio ?? -1; };
+  if (sort !== "new") shown.sort((a, b) => sortKey(b) - sortKey(a));
+  const gradeSelect = (label: string, value: GradeFilter, set: (next: GradeFilter) => void) => <label className="yp-arc-f"><span>{label}</span>
+    <select className="yp-in" value={value} onChange={(event) => set(event.target.value as GradeFilter)}>{GRADE_FILTERS.map((option) => <option key={option}>{option}</option>)}</select></label>;
+  const sortHead = (key: Sort, label: string) => <th aria-sort={sort === key ? "descending" : undefined}>
+    <button type="button" className="yp-arc-sort" onClick={() => setSort(sort === key ? "new" : key)}>{label}{sort === key ? " ↓" : ""}</button></th>;
+  const reaction = (card: ArchiveCard) => { const grade = gradeOf(card);
+    return grade.value === null && !grade.perf && !grade.contrib ? <span className="yp-tag yp-arc-none">수치 없음</span>
+      : <>{grade.value !== null ? <span className="yp-tag">{grade.basis} {count(grade.value)}</span> : null}<Badge label="성과도" grade={grade.perf} /><Badge label="기여도" grade={grade.contrib} />
+        {grade.perf || grade.contrib ? <small className="yp-arc-basis">{grade.basis} 기준</small> : null}</>; };
   const select = (key: keyof typeof pick, label: string) => <label className="yp-arc-f"><span>{label}</span>
     <select className="yp-in" value={pick[key]} onChange={(event) => setPick((now) => ({ ...now, [key]: event.target.value }))}>
       <option value={ALL}>{ALL}</option>{options(key).map((value) => <option key={value}>{value}</option>)}</select></label>;
@@ -229,6 +293,9 @@ export function YoutubeArchiveScreen() {
       {select("room", "방")}{select("who", "올린 사람")}{select("platform", "플랫폼")}{select("format", "형식")}{select("state", "상태")}
       <label className="yp-arc-f"><span>기간</span><select className="yp-in" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)}>
         {PERIODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      {gradeSelect("성과도", perf, setPerf)}{gradeSelect("기여도", contrib, setContrib)}
+      <label className="yp-arc-f"><span>정렬</span><select className="yp-in" value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+        {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className="yp-arc-f yp-arc-q"><span>찾기</span><input className="yp-in" type="search" value={query} placeholder="제목 · 코멘트 · 채널 · 사람" onChange={(event) => setQuery(event.target.value)} /></label>
       <div className="yp-seg2" role="group" aria-label="보기">
         <button type="button" className={view === "gallery" ? "yp-on" : ""} aria-pressed={view === "gallery"} onClick={() => setView("gallery")}><Images size={13} aria-hidden="true" /> 갤러리</button>
@@ -244,18 +311,40 @@ export function YoutubeArchiveScreen() {
           <b className="yp-arc-title">{nameOf(card)}</b>
           <span className="yp-arc-meta">{card.who} · {card.room} · {day(card.at || card.createdAt)}</span>
           <span className="yp-arc-chips"><span className="yp-tag">{card.platform}</span><span className="yp-tag">{card.format}</span>
-            {card.channel ? <span className="yp-tag">{card.channel}</span> : null}{count(card.views) ? <span className="yp-tag">조회 {count(card.views)}</span> : null}
+            {card.channel ? <span className="yp-tag">{card.channel}</span> : null}
             {card.mentions ? <span className="yp-tag yp-acc">추가 언급 {card.mentions}</span> : null}</span>
+          <span className="yp-arc-chips">{reaction(card)}</span>
+          {versusUsual(gradeOf(card).contribRatio) ? <span className="yp-arc-meta">{versusUsual(gradeOf(card).contribRatio)}</span> : null}
           {card.note ? <p className="yp-arc-note">{card.note}</p> : null}
           {controls(card)}{ways(card)}{links(card)}
         </div>
       </li>)}
         <li><button type="button" className="yp-arc-new" onClick={openPage}><Plus size={16} aria-hidden="true" /> 새 페이지</button></li></ul>
-      : <div className="yp-arc-table"><table><thead><tr><th>제목</th><th>주제</th><th>형식</th><th>플랫폼</th><th>올린 사람</th><th>방</th><th>시각</th><th>상태</th><th>원본</th></tr></thead>
-        <tbody>{shown.map((card) => <tr key={card.id}><td>{nameOf(card)}{card.mentions ? <small> · 추가 언급 {card.mentions}</small> : null}</td><td>{card.topic}</td><td>{card.format}</td>
-          <td>{card.platform}</td><td>{card.who}</td><td>{card.room}</td><td>{day(card.at || card.createdAt)}</td><td>{card.state}</td>
-          <td>{card.link ? <a href={card.link} target="_blank" rel="noreferrer">열기</a> : "–"}</td></tr>)}</tbody></table></div>}
+      : <div className="yp-arc-table"><table><thead><tr><th>제목</th><th>주제</th><th>형식</th><th>플랫폼</th>{sortHead("views", "조회수")}{sortHead("likes", "좋아요")}<th>팔로워</th>
+        {sortHead("perf", "성과도")}{sortHead("contrib", "기여도")}<th>올린 사람</th><th>방</th><th>게시일</th><th>상태</th><th>원본</th></tr></thead>
+        <tbody>{shown.map((card) => { const grade = gradeOf(card);
+          return <tr key={card.id}><td>{nameOf(card)}{card.mentions ? <small> · 추가 언급 {card.mentions}</small> : null}</td><td>{card.topic}</td><td>{card.format}</td>
+          <td>{card.platform}</td><td>{count(card.views) || "–"}</td><td>{count(card.likes) || "–"}</td><td>{count(card.followers) || "–"}</td>
+          <td>{grade.perf ? <Badge label={grade.basis} grade={grade.perf} /> : <small>수치 없음</small>}</td><td>{grade.contrib ? <Badge label={grade.basis} grade={grade.contrib} /> : <small>수치 없음</small>}</td>
+          <td>{card.who}</td><td>{card.room}</td><td>{day(card.at || card.createdAt)}</td><td>{card.state}</td>
+          <td>{card.link ? <a href={card.link} target="_blank" rel="noreferrer">열기</a> : "–"}</td></tr>; })}</tbody></table></div>}
     {list?.truncated ? <p className="yp-hint">최근 2,000장까지 보여요.</p> : null}
+    {list ? <details className="yp-arc-bounds">
+      <summary>성과 등급은 어떻게 매기나요?</summary>
+      <p className="yp-hint">성과도는 조회수를 팔로워(구독자) 수로, 기여도는 조회수를 그 계정 평균 조회수로 나눠요. 인스타 게시물은 조회수가 공개되지 않아 좋아요로 계산해요.
+        수치가 없는 카드는 「수치 없음」이에요.</p>
+      <table><thead><tr><th>기준</th>{GRADES.slice(1).map((grade) => <th key={grade}>{grade} 부터</th>)}</tr></thead>
+        <tbody>{BOUND_ROWS.map(([key, label]) => <tr key={key}><td>{label}</td>{(bounds ?? edges)[key].map((value, i) => <td key={i}>{bounds
+          ? <input className="yp-in" type="number" step="any" min="0" aria-label={`${label} ${GRADES[i + 1]} 경계`} value={value}
+              onChange={(event) => setBounds({ ...bounds, [key]: bounds[key].map((old, j) => j === i ? Number(event.target.value) : old) })} />
+          : value}</td>)}</tr>)}</tbody></table>
+      {isAdmin ? <span className="yp-arc-links">
+        {bounds ? <><button type="button" className="yp-btn yp-sm yp-pri" disabled={busy === "grades"} onClick={() => void saveBounds()}>기준 저장</button>
+          <button type="button" className="yp-btn yp-sm" onClick={() => setBounds(null)}>취소</button></>
+          : <button type="button" className="yp-btn yp-sm" onClick={() => setBounds(edges)}>기준 바꾸기</button>}
+        <button type="button" className="yp-btn yp-sm" disabled={busy === "reach"} onClick={() => void fillReach()}>유튜브 수치 채우기</button>
+        {reach ? <span className="yp-hint" role="status">{reach}</span> : null}</span> : null}
+    </details> : null}
     <dialog ref={pageDialog} className="yp-modal yp-arc-page" aria-label="새 페이지" onClose={() => setPageError("")}>
       <div className="yp-modal-h"><span>새 페이지</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={() => pageDialog.current?.close()}><X size={14} /></button></div>
       <div className="yp-modal-b">
