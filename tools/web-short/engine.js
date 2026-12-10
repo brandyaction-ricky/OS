@@ -22,17 +22,13 @@
   css.setProperty("--card-radius", `${T.card.radius}px`); css.setProperty("--card-shadow", T.card.shadow);
   css.setProperty("--photo-filter", `saturate(${T.photo.saturate}) contrast(${T.photo.contrast})`);
   // the frame: 9:16 draws the design as it is; 1:1 · 4:5 (feed) fit the design's text band (T.band) into the frame, photos fill it all
-  // a boxed look (letterbox · toon, in an ad) fits its whole frame instead: from the fixed title down to the band's bottom
-  // — full width; the picture band gives up the height the frame lacks (4:5 almost none, 1:1 about a quarter) and its caption moves up with it
+  // a boxed look (letterbox · toon, in an ad) fits its whole frame instead, from the fixed title down to the band's bottom: 4:5 as it is,
+  // 1:1 the whole frame smaller (about 0.8) with the look's ground at both sides — the picture is never cut (대표 12-10 「비율대로 줄여야」)
   // a format's own content band (theme looks.*.fit) fits the feed frame and sits in its middle: a format that fills the vertical frame
   // (2 · 3 · 4 · 5 · 8번) comes whole and smaller with its grounds bled to the frame's edges; a photo format (6 · 7번) keeps its photo over the
   // whole frame and its text block in the middle (대표 12-09 「포맷 광고도 1:1 · 4:5」 · 「잘랐을 때 중앙 정렬 안 되고 잘려 있다」)
   const F = window.__FORMAT || T.frame, vertical = F.h / F.w > 1.6;
   const boxed = look === "letterbox" || look === "toon", whole = !vertical && L.fit, fitTop = boxed ? L.titleTop - 44 : whole ? whole.top : T.band.top;
-  if (boxed && !vertical) {
-    const cut = Math.max(0, L.band.bottom - fitTop - F.h * T.frame.w / F.w);
-    L.band = { ...L.band, bottom: L.band.bottom - cut }; L.caption = { ...L.caption, bottom: L.caption.bottom - cut };
-  }
   const bandH = (boxed ? L.band.bottom : whole ? whole.bottom : T.band.bottom) - fitTop;
   const k = vertical ? 1 : Math.min(1, F.h / bandH, F.w / T.frame.w);
   const ox = vertical ? 0 : (F.w - T.frame.w * k) / 2, oy = vertical ? 0 : (F.h - bandH * k) / 2 - fitTop * k;

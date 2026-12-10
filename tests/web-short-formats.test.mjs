@@ -130,6 +130,8 @@ test("a format fits the feed frames, and an ad in a format comes in them from it
     assert.ok(f.top < safe.top && f.bottom > safe.bottom, `${key}: the fit band holds everything the vertical frame shows`);
   }
   for (const key of ["letterbox", "toon"]) assert.equal(theme.looks[key].fit, undefined, `${key} keeps its own frame's fit`);
+  // 대표 12-10 「비율대로 줄여야 … 잘려서 나왔어」: a boxed look comes whole and smaller in 1:1, its picture band is never made shorter
+  assert.doesNotMatch(engine, /L\.band = \{/);
   // a photo format: the photo fills the frame, the band only puts the text block in the frame's middle (대표 12-09 「중앙 정렬」)
   assert.equal((theme.looks.rules.fit.top + theme.looks.rules.fit.bottom) / 2, theme.looks.rules.rule.cy);
   assert.equal((theme.looks.kinetic.fit.top + theme.looks.kinetic.fit.bottom) / 2, theme.frame.h / 2);
