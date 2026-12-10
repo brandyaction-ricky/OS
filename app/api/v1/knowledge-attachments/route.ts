@@ -77,6 +77,9 @@ function respondError(error: unknown) {
   return apiErrorResponse(error);
 }
 
+// The pending-upload ledger and the path name a person: an AI key uploads as the person who owns it.
+const uploaderOf = (actor: { type?: string; id: string; ownerId?: string }) => actor.type === "agent" && actor.ownerId ? actor.ownerId : actor.id;
+
 export async function POST(request: Request) {
   try {
     const actor = await authenticateRequest(request, { allowAgent: true, requiredAgentScope: "knowledge.write" });
@@ -85,7 +88,7 @@ export async function POST(request: Request) {
       // AI upload, step 2: the bytes must be in the bucket before the tool links them into the document.
       const check = knowledgeAttachmentCheckSchema.parse(body);
       await assertEditableDocument(actor, knowledgeAttachmentDocumentId(check.path));
-      if (knowledgeAttachmentUploaderId(check.path) !== actor.id) throw new ApiError(403, "KNOWLEDGE_ATTACHMENT_FORBIDDEN", "이 키가 올린 파일이 아닙니다.");
+      if (knowledgeAttachmentUploaderId(check.path) !== uploaderOf(actor)) throw new ApiError(403, "KNOWLEDGE_ATTACHMENT_FORBIDDEN", "이 키가 올린 파일이 아닙니다.");
       const size = await storedSize(check.path);
       if (size !== check.fileSize) throw new ApiError(409, "KNOWLEDGE_ATTACHMENT_NOT_UPLOADED", size === null ? "파일이 아직 올라가지 않았어요. 올리기 주소로 먼저 보내 주세요." : `올라간 파일 크기(${size})가 알려 준 크기와 달라요.`);
       const line = knowledgeAttachmentMarkdown({ path: check.path, name: check.fileName, type: check.mimeType, size });
@@ -94,10 +97,10 @@ export async function POST(request: Request) {
     const input = knowledgeAttachmentCreateSchema.parse(body);
     const document = await assertEditableDocument(actor, input.documentId);
     const extension = KNOWLEDGE_ATTACHMENT_TYPES[input.mimeType];
-    const path = `documents/${input.documentId}/${actor.id}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+    const path = `documents/${input.documentId}/${uploaderOf(actor)}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+    await registerPendingKnowledgeAttachment({ path, documentId: input.documentId, uploaderId: uploaderOf(actor) });
     const { data, error } = await createServiceSupabase().storage.from(KNOWLEDGE_ATTACHMENT_BUCKET).createSignedUploadUrl(path);
     if (error || !data) throw new ApiError(400, "KNOWLEDGE_ATTACHMENT_SIGN_FAILED", "자료 업로드 경로를 만들지 못했습니다.", error?.message);
-    await registerPendingKnowledgeAttachment({ path, documentId: input.documentId, uploaderId: actor.id });
     await auditAgent(actor, document, "attachment.upload", `${input.fileName} (${input.fileSize} bytes)`);
     return NextResponse.json({ path, token: data.token, uploadUrl: data.signedUrl, name: input.fileName, size: input.fileSize, type: input.mimeType }, { status: 201, headers });
   } catch (error) { return respondError(error); }

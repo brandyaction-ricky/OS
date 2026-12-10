@@ -52,7 +52,7 @@ test("knowledge attachment API checks document access and keeps storage private"
   assert.doesNotMatch(route, /const editable = actor\.role === "admin"/);
   assert.match(route, /readableDocument\(actor, knowledgeAttachmentDocumentId\(path\)\)/);
   assert.match(route, /createSignedUploadUrl\(path\)/);
-  assert.match(route, /registerPendingKnowledgeAttachment\(\{ path, documentId: input\.documentId, uploaderId: actor\.id \}\)/);
+  assert.match(route, /registerPendingKnowledgeAttachment\(\{ path, documentId: input\.documentId, uploaderId: uploaderOf\(actor\) \}\)/);
   assert.match(route, /createSignedUrl\(path, 900[,)]/);
   assert.match(route, /forgetKnowledgeAttachment\(path\)/);
   assert.match(route, /claimPendingKnowledgeAttachment\(path\)/);
@@ -132,7 +132,10 @@ test("AI file tools: same edit rules as edit_document, bytes checked before link
   assert.match(route, /if \(document\.status === "canonical"\) return true;/, "canon takes the link as a proposal, like edit_document");
   assert.match(route, /return document\.status !== "draft" \|\| document\.owner_id === actor\.ownerId;/, "never someone else's personal note");
   assert.match(route, /actor\.type === "agent" && !canReadKnowledgeDocument\(actor, data\)/);
-  assert.match(route, /knowledgeAttachmentUploaderId\(check\.path\) !== actor\.id/, "attach only what this key uploaded");
+  assert.match(route, /knowledgeAttachmentUploaderId\(check\.path\) !== uploaderOf\(actor\)/, "attach only what this key's owner uploaded");
+  // 12-10 AI-key test: the ledger's uploader column takes people only, so a key id there failed every prepare.
+  assert.match(route, /actor\.type === "agent" && actor\.ownerId \? actor\.ownerId : actor\.id/, "an AI key uploads as its owner");
+  assert.ok(route.indexOf("registerPendingKnowledgeAttachment({ path") < route.indexOf("createSignedUploadUrl(path)"), "ledger row first: no unlisted upload slot if it fails");
   assert.match(route, /if \(size !== check\.fileSize\)/, "no link before the bytes are in the bucket");
   assert.match(route, /auditAgent\(actor, document, "attachment\.upload"/);
   assert.match(route, /auditAgent\(actor, document, "attachment\.download"/);
