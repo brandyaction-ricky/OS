@@ -30,6 +30,7 @@ const DEMO: ArchiveList = {
   ],
 };
 const ALL = "전체";
+const HIDDEN = "보관";
 const PERIODS = [["all", "전체 기간"], ["7", "지난 7일"], ["30", "지난 30일"]] as const;
 const day = (iso: string) => iso ? new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 const count = (value: string) => value && Number(value) ? Number(value).toLocaleString("ko-KR") : "";
@@ -160,7 +161,10 @@ export function YoutubeArchiveScreen() {
   const options = (key: keyof typeof pick) => [...new Set(cards.map((card) => card[key]).filter(Boolean))].sort();
   const since = period === "all" ? 0 : Date.now() - Number(period) * 86_400_000;
   const words = query.trim().toLowerCase();
-  const shown = cards.filter((card) => (topic === ALL || card.topic === topic)
+  // 「보관」 cards (a person's 보관, or a 잡담 photo the room hook kept as 보관, 2026-12-09) stay out until 상태 「보관」 is chosen.
+  const inView = pick.state === HIDDEN ? cards : cards.filter((card) => card.state !== HIDDEN);
+  const hidden = cards.length - cards.filter((card) => card.state !== HIDDEN).length;
+  const shown = inView.filter((card) => (topic === ALL || card.topic === topic)
     && (Object.keys(pick) as (keyof typeof pick)[]).every((key) => pick[key] === ALL || card[key] === pick[key])
     && (!since || Date.parse(card.at || card.createdAt) >= since)
     && (!words || [card.title, card.note, card.channel, card.who, card.room, card.link].join(" ").toLowerCase().includes(words)));
@@ -216,8 +220,9 @@ export function YoutubeArchiveScreen() {
       주제 폴더는 AI가 먼저 고르고, 사람이 옮기면 그게 정답이에요. 「새로 만들기」로 제목·본문·영상 링크를 직접 써서 넣을 수도 있어요.</p>
     {error ? <p className="yp-errline" role="alert">{error}</p> : null}
     {made ? <p className="yp-hint" role="status">{made}</p> : null}
+    {hidden > 0 && pick.state !== HIDDEN ? <p className="yp-hint">보관한 카드 {hidden}장은 빼고 보여요. 상태에서 「보관」을 고르면 보여요.</p> : null}
     <div className="yp-arc-topics" role="group" aria-label="주제 폴더">
-      {[ALL, ...(list?.topics ?? [])].map((value) => { const n = value === ALL ? cards.length : cards.filter((card) => card.topic === value).length;
+      {[ALL, ...(list?.topics ?? [])].map((value) => { const n = value === ALL ? inView.length : inView.filter((card) => card.topic === value).length;
         return <button key={value} type="button" className={`yp-arc-topic${topic === value ? " yp-on" : ""}`} aria-pressed={topic === value} onClick={() => setTopic(value)}>{value} <b>{n}</b></button>; })}
     </div>
     <div className="yp-arc-filters">

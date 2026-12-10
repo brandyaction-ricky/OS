@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
-  upcomingMeetings } from "@/lib/server/content-archive";
+import { addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveChatterSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
+  sweepArchiveChatter, upcomingMeetings } from "@/lib/server/content-archive";
 
 // 아카이브 (수정 요청 2026-11-13, 2단계): the Telegram reference cards, and their 상태 · 주제.
 export const dynamic = "force-dynamic";
@@ -39,6 +39,8 @@ export async function POST(request: Request) {
       if (!page.success) throw new ApiError(400, "INVALID_ARCHIVE_PAGE", page.error.issues[0]?.message ?? "제목과 링크를 확인해 주세요.");
       return NextResponse.json(await createArchivePage(actor, page.data), { headers });
     }
+    // 잡담 사진 정리 (2026-12-09, admin): preview lists, apply moves the listed cards to 보관.
+    if (body && "chatter" in body) return NextResponse.json(await sweepArchiveChatter(actor, archiveChatterSchema.parse(body)), { headers });
     if (body && "projectId" in body) return NextResponse.json(await addArchiveToPlan(actor, archivePlanSchema.parse(body)), { headers });
     if (body && "meetingId" in body) return NextResponse.json(await addArchiveToMeeting(actor, archiveMeetingSchema.parse(body)), { headers });
     return NextResponse.json(await keepArchiveVideo(actor, archiveKeepSchema.parse(body)), { headers });

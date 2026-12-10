@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { archiveChats, archiveDocument, commentOf, formatOf, handleOf, linkKey, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
+import { archiveChats, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKey, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
 import { instagramEmbed, threadsLink, threadsPicture } from "../lib/instagram-embed.ts";
 
 // 텔레그램 아카이브 (수정 요청 2026-11-13): links dropped in the archive rooms become OS reference documents.
@@ -195,4 +195,24 @@ test("Threads links show the post's picture through our redirect; anything else 
   const screen = read("components/youtube-process-archive.tsx");
   assert.match(screen, /threadsPicture\(card\.link\)/);
   assert.match(screen, /onError=\{\(event\) => \{ event\.currentTarget\.hidden = true; \}\}/);
+});
+
+test("잡담 사진 (2026-12-09): only an untagged photo outside the 썸네일 room is asked; a 잡담 one starts 보관 and the screen hides 보관 until chosen", () => {
+  assert.equal(chatterCandidate({ link: null, room: "AI방", comment: "근데 여기 따봉 왜주는거에요" }), true);
+  assert.equal(chatterCandidate({ link: null, room: "인스타 아카이빙", comment: "" }), true);
+  assert.equal(chatterCandidate({ link: null, room: "썸네일 아카이빙", comment: "이거 왜 이래요?" }), false, "the 썸네일 room's photos stay as they are");
+  assert.equal(chatterCandidate({ link: "https://instagram.com/reel/AB", room: "AI방", comment: "심심해서 가봄" }), false, "links stay as they are");
+  assert.equal(chatterCandidate({ link: null, room: "AI방", comment: "#AI툴 대시보드" }), false, "a tagged photo stays as it is");
+  const first = { at: "2026-12-09T01:02:03.000Z", room: "AI방", who: "직원A", comment: "저도 심심해서 가봄", receipt: "telegram:-1:20" };
+  const base = { link: null, platform: "텔레그램 이미지", format: "썸네일", topic: "미분류", title: "", channel: "", thumbnail: "", views: null, likes: null, image: "", first };
+  assert.equal(readArchive(archiveDocument({ ...base, chatter: true }).content).state, "보관");
+  assert.equal(readArchive(archiveDocument(base).content).state, "새로 들어옴");
+  const server = read("lib/server/telegram-archive.ts");
+  assert.match(server, /chatterCandidate\(\{ link, room: mention\.room, comment: text \}\)/, "asked in the same topic call, no second AI call");
+  assert.match(server, /answer\.kind === "잡담"/, "애매 keeps the card in view");
+  const screen = read("components/youtube-process-archive.tsx");
+  assert.match(screen, /pick\.state === HIDDEN \? cards : cards\.filter\(\(card\) => card\.state !== HIDDEN\)/);
+  const sweep = read("lib/server/content-archive.ts");
+  assert.match(sweep, /actor\.role !== "admin"/);
+  assert.match(sweep, /!\/\^## 바꾼 기록\$\/m\.test\(content\)/, "a card a person changed is never touched");
 });
