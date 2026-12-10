@@ -12,11 +12,17 @@ export type MeetingTodoResult = { state: "added" | "duplicate"; meeting: Meeting
 
 const QUEUE_KIND = "meeting_todo_queued";
 
-/** The soonest meeting not held yet whose business (its brand, or its title when the brand is empty) is the one asked for. */
+/** Midnight today in Korea, as an instant: meetings from then on are upcoming. */
+export const kstTodayStart = (now = new Date()) => new Date(`${now.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" })}T00:00:00+09:00`).toISOString();
+
+/**
+ * The soonest meeting not held yet whose business (its brand, or its title when the brand is empty) is the one asked for.
+ * Only today onward: meetings of past days left 「진행 중」 (2026-11 had several) are not upcoming, and a line there would never be read.
+ */
 async function nextMeeting(supabase: SupabaseClient, brand: string): Promise<Meeting | null> {
   const { data, error } = await supabase.from("os_records").select("id,title,brand,starts_at,metadata")
     .eq("record_type", "meeting").eq("metadata->>workspace", "knowledge").in("status", ["planned", "active"]).is("archived_at", null)
-    .order("starts_at", { ascending: true, nullsFirst: false }).limit(50);
+    .gte("starts_at", kstTodayStart()).order("starts_at", { ascending: true }).limit(50);
   if (error) throw new ApiError(500, "MEETING_TODO_READ_FAILED", "다가오는 회의를 읽지 못했어요.");
   return (data ?? []).find(row => meetingBusinessOf(String(row.brand ?? ""), String(row.title ?? ""))?.recordBrand === brand) as Meeting | undefined ?? null;
 }
