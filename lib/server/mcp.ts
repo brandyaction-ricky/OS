@@ -188,6 +188,46 @@ export const MCP_TOOLS = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },
   {
+    name: "upload_file",
+    description: "문서에 파일을 붙입니다. 두 번 부릅니다. ① action=prepare(document_id · file_name · mime_type · file_size): 올리기 주소(upload_url, 2시간)와 path를 받습니다. 파일 바이트를 그 주소로 HTTP PUT 합니다(Content-Type: mime_type, 예: curl -X PUT -H \"Content-Type: application/pdf\" --data-binary @파일 \"upload_url\"). ② action=attach(같은 document_id · path · file_name · mime_type · file_size): 파일이 다 올라갔는지 크기로 확인하고 본문 맨 끝에 파일 연결 줄을 넣습니다. 바로 고칠 수 없는 문서(정본 · 다른 사람의 팀 문서)는 변경 제안으로 남고 승인되면 보입니다. ②를 하지 않으면 파일은 24시간 뒤 자동으로 지워집니다. 한 파일 100MB까지, PDF · 이미지 · 영상 · 오피스 · txt · csv · zip. 권한은 edit_document와 같습니다(knowledge.write).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["prepare", "attach"] },
+        document_id: { type: "string", format: "uuid" },
+        file_name: { type: "string", minLength: 1, maxLength: 240 },
+        mime_type: { type: "string", description: "application/pdf · image/png · image/jpeg · video/mp4 · text/plain · text/csv · application/zip · 오피스 문서 종류" },
+        file_size: { type: "integer", minimum: 1, maximum: 104857600 },
+        path: { type: "string", description: "attach 때: prepare가 돌려준 path" },
+      },
+      required: ["action", "document_id", "file_name", "mime_type", "file_size"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "download_file",
+    description: "문서에 붙은 파일의 내려받기 주소(15분)를 받습니다. path는 list_files나 본문의 knowledge-attachment 연결 줄에서 얻습니다. 문서를 읽을 수 있으면 받을 수 있습니다(knowledge.read). 파일 지우기 도구는 없습니다: 문서에서 빼려면 edit_document로 연결 줄을 지웁니다(파일은 버전 기록에 남습니다).",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string" }, file_name: { type: "string", maxLength: 240, description: "받을 때 쓸 파일 이름(선택)" } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "list_files",
+    description: "문서 본문에 연결된 파일의 이름 · 종류 · 크기 · 올린 날 · path를 봅니다. 받을 때는 path를 download_file에 넘깁니다.",
+    inputSchema: {
+      type: "object",
+      properties: { document_id: { type: "string", format: "uuid" } },
+      required: ["document_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: "list_records",
     description: "업무·목표·회의·콘텐츠·성과·경영지원 등 OS 운영 기록을 유형별로 조회합니다. 브랜드·dataSource·metricMode·채널과 날짜 범위로 좁히고 정렬 기준을 고를 수 있습니다.",
     inputSchema: {
@@ -317,6 +357,16 @@ const searchArgs = z.object({
 }).strict();
 
 const getArgs = z.object({ document_id: documentId }).strict();
+// File rules (types, size, path shape, link line) live in the attachments API; these only shape the call.
+const uploadFileArgs = z.object({
+  action: z.enum(["prepare", "attach"]),
+  document_id: documentId,
+  file_name: z.string().trim().min(1).max(240),
+  mime_type: z.string().trim().min(1).max(120),
+  file_size: z.number().int().positive(),
+  path: z.string().max(200).optional(),
+}).strict();
+const downloadFileArgs = z.object({ path: z.string().max(200), file_name: z.string().trim().max(240).optional() }).strict();
 const listSkillArgs = z.object({
   query: z.string().trim().max(200).optional().default(""),
   scope: z.enum(["all", "company", "personal"]).optional().default("all"),
@@ -536,6 +586,29 @@ export async function callMcpTool(request: ToolRequest, organizationId: string, 
     const input = deleteArgs.parse(args);
     const query = new URLSearchParams({ organizationId, documentId: input.document_id, reason: input.reason });
     return fetchApi(`/api/v1/knowledge-documents?${query}`, { method: "DELETE" });
+  }
+  if (request.name === "upload_file") {
+    const input = uploadFileArgs.parse(args);
+    if (input.action === "prepare") {
+      const made = await fetchApi("/api/v1/knowledge-attachments", { method: "POST", body: JSON.stringify({ documentId: input.document_id, fileName: input.file_name, fileSize: input.file_size, mimeType: input.mime_type }) }) as { path: string; uploadUrl: string };
+      return { path: made.path, upload_url: made.uploadUrl, method: "PUT", headers: { "Content-Type": input.mime_type },
+        next: "바이트를 upload_url로 PUT 한 뒤 같은 값과 이 path로 action=attach를 부르세요. 하지 않으면 24시간 뒤 지워집니다." };
+    }
+    if (!input.path || input.path.split("/")[1] !== input.document_id) throw new Error("attach에는 이 문서로 prepare해 받은 path가 필요합니다.");
+    const { line } = await fetchApi("/api/v1/knowledge-attachments", { method: "POST", body: JSON.stringify({ path: input.path, fileSize: input.file_size, fileName: input.file_name, mimeType: input.mime_type }) }) as { line: string };
+    const { document } = await fetchApi(`/api/v1/knowledge-documents?${new URLSearchParams({ organizationId, documentId: input.document_id })}`) as { document: { content_md: string; current_version: number } };
+    if (document.content_md.includes(input.path)) return { attached: true, already: true, line };
+    const saved = await fetchApi("/api/v1/knowledge-documents", { method: "PATCH", body: JSON.stringify({ organizationId, documentId: input.document_id,
+      expectedVersion: document.current_version, contentMd: `${document.content_md.trimEnd()}\n\n${line}\n`, reason: `파일 연결: ${input.file_name}` }) });
+    return { attached: true, line, result: saved };
+  }
+  if (request.name === "download_file") {
+    const input = downloadFileArgs.parse(args);
+    return fetchApi(`/api/v1/knowledge-attachments?${new URLSearchParams({ path: input.path, ...(input.file_name ? { download: input.file_name } : {}) })}`);
+  }
+  if (request.name === "list_files") {
+    const input = getArgs.parse(args);
+    return fetchApi(`/api/v1/knowledge-attachments?${new URLSearchParams({ documentId: input.document_id })}`);
   }
   if (request.name === "list_records") {
     const input = listRecordArgs.parse(args);
