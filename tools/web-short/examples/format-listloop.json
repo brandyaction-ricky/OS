@@ -1,0 +1,49 @@
+{
+ "renderer": "web",
+ "look": "listloop",
+ "title": {
+  "lines": [
+   [
+    {
+     "text": "지치기 전에 알아야 할 5가지"
+    }
+   ]
+  ]
+ },
+ "cta": [],
+ "duration": 4.5,
+ "scenes": [
+  {
+   "type": "sheet",
+   "from": 0.0,
+   "to": 4.5,
+   "title": "지치기 전에 알아야 할 5가지",
+   "static": true,
+   "items": [
+    {
+     "text": "잘하는 일과 원하는 일은 다르다",
+     "accent": "다르다"
+    },
+    {
+     "text": "쉬는 것도 실력이다",
+     "accent": "실력이다"
+    },
+    {
+     "text": "거절은 나를 지키는 일이다",
+     "accent": "지키는 일이다"
+    },
+    {
+     "text": "비교는 남의 기준일 뿐이다",
+     "accent": "남의 기준"
+    },
+    {
+     "text": "나를 채우는 일을 하루 하나",
+     "accent": "하루 하나"
+    }
+   ],
+   "cta": "전체 영상에서 이어 보기",
+   "style": "paper"
+  }
+ ],
+ "subtitles": []
+}

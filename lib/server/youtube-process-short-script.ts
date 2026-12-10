@@ -20,6 +20,7 @@ import { namedProcedures } from "./content-generation";
 import { createYoutubeProject, getYoutubeProject, readFailed, saveProject } from "./youtube-process";
 import { readStages, writeStage, ypUuid } from "./youtube-process-stages";
 import { doneShortRefs } from "./youtube-process-short-refs";
+import { WEB_SHORT_ENDING_KEYS, WEB_SHORT_FORMAT_KEYS, WEB_SHORT_FORMATS, webShortEndingScript } from "@/lib/web-short-formats";
 
 // 숏폼 대본 정본 (03_Content/숏폼, owner direction 2026-10-28): 입구 셋 · 길 하나. A 숏폼 starts from a 초안 주제 — keywords, a link, or
 // a candidate from a longform's 원고 (입구 A). On 주제 the references come first, the staff AI pulls their formulas and three 주제 후보,
@@ -242,7 +243,8 @@ export function assertShortScriptInputs(state: Pipeline) {
 /** The topic, the search words and the PD's references; the script being edited does not close a job. */
 export const shortScriptInputKey = (state: Pipeline, campaign?: YpShortBrief) => {
   const { project, shortScript } = v1Stages(state);
-  return digest(["yp-short-script", project.id, project.title, project.yp.topic, project.yp.shortFrom ?? null, shortScript.data.query, shortScript.data.refs, ...(campaign ? [[campaign.product,campaign.audience,campaign.goal,campaign.evidence,campaign.appeal,campaign.landingUrl,campaign.hypothesis ?? "",campaign.successCriterion ?? "",campaign.budget ?? ""]] : [])]);
+  return digest(["yp-short-script", project.id, project.title, project.yp.topic, project.yp.shortFrom ?? null, shortScript.data.query, shortScript.data.refs,
+    ...(shortScript.data.shortFormat && shortScript.data.shortFormat !== "classic" ? [`format:${shortScript.data.shortFormat}`, ...(shortScript.data.shortEnding && shortScript.data.shortEnding !== "auto" ? [`ending:${shortScript.data.shortEnding}`] : [])] : []), ...(campaign ? [[campaign.product,campaign.audience,campaign.goal,campaign.evidence,campaign.appeal,campaign.landingUrl,campaign.hypothesis ?? "",campaign.successCriterion ?? "",campaign.budget ?? ""]] : [])]);
 };
 export const shortScriptQuery = (state: Pipeline) => { const { project, shortScript } = v1Stages(state); return shortScript.data.query.trim() || projectName(project); };
 
@@ -258,6 +260,9 @@ export async function shortScriptCard(service: Service, state: Pipeline, leaseMi
   // 주제 확정 (owner 2026-10-28): the formula the PD fixed the topic with, from the 주제 step's run or the 공식 창고.
   const chosen = draft.formula.trim() ? [...(draft.research?.formulas ?? []), ...(draft.ai?.formulas ?? []), ...await readShortFormulas(service)].find(item => item.name === draft.formula.trim()) : undefined;
   const ad = project.yp.topic.purpose === "ad";
+  // 광고에도 포맷 (대표 2026-12-09): an ad in a format is made like a 숏폼 in that format, ending in the action card
+  const fmt = draft.shortFormat && draft.shortFormat !== "classic" ? WEB_SHORT_FORMATS[draft.shortFormat] : null;
+  const [minChars, maxChars] = fmt ? fmt.chars : [SHORT_SCRIPT.min, SHORT_SCRIPT.max];
   // 광고 성과 1단계 (로건 QA 10/30): an ad's script reads which earlier ads paid back.
   const pastAds = ad ? pastAdsForAi(await adHistory(service,project.ownerId).catch(() => []),project.yp.adSetup?.path) : null;
   const inputs = {
@@ -280,7 +285,8 @@ ${chosen ? `1. 공식: chosen.formula는 PD가 주제 단계에서 고른 구성
 2. 창고 먼저: warehouse(회사 공식 창고, 많이 쓴 순)에 이 주제에 맞는 공식이 있으면 그 이름을 use에 쓰고 formulas는 비워도 됩니다.
 3. 공식 뽑기(§2-3): ${DRAW_FORMULAS}`}
 4. 대본(§3~§9): 고른 공식에 이 주제의 장면을 넣어 우리 말로 새로 씁니다. headCopy는 이 숏폼 첫 3초 화면 맨 위 큰 글자(${SHORT_SCRIPT.head}자 이하, 첫 문장과 같지 않아도 됨)입니다. 한 줄 = 한 문장 = 화면 한 장. 첫 줄은 hooks 중 하나와 같게. 화면의 80% 이상이 도식이 되므로(§7) 첫 줄과 마지막 줄 사이는 그림이 되는 말(비교 · 순서 · 변화 · 선택 · 쌓이는 항목 · 질문)로 쓰고, 그런 줄 앞에 [관계], 인물이 처음 나오는 줄은 [사람]을 붙입니다.${from ? " 실제 사례 · 숫자는 from.script(롱폼 원고)에 있는 것만 씁니다." : ""}
-5. 기계 검사(§10)를 OS가 다시 셉니다: 전체 ${SHORT_SCRIPT.min}~${SHORT_SCRIPT.max}자(길게 쓸 때는 ${SHORT_SCRIPT.max60}자까지), 첫 문장 · 두 훅 ${SHORT_SCRIPT.first}자 이하, ${SHORT_SCRIPT.hard}자 넘는 줄 0개, ${SHORT_SCRIPT.line}자 넘는 줄 ${SHORT_SCRIPT.longLines}개까지, 바깥 지시어 · 「당신 · 여러분」 · 인사 · 예고 0건, 레퍼런스 제목 · 대본과 정본에서 10자 넘게 같은 구간 0건. 걸리면 고칠 점이 돌아옵니다.
+${fmt ? `4-1. 포맷 「${fmt.name}」(PD가 고름 — ${fmt.desc}): 이 포맷 그대로 장면이 그려집니다. 대본 구조: ${fmt.script} ${ad ? "끝 장면은 광고의 행동 카드(상품 · 한 줄 · 단추)입니다: 마지막 줄은 댓글을 청하지 않고 할 행동을 권하는 한 줄로 씁니다. " : draft.shortFormat === "listloop" || (draft.shortFormat === "quiz" && (draft.shortEnding ?? "auto") === "auto") ? "" : `${webShortEndingScript(draft.shortEnding)} `}[관계] · [사람] 표시는 이 포맷에서 쓰지 않아도 됩니다.
+` : ""}5. 기계 검사(§10)를 OS가 다시 셉니다: 전체 ${minChars}~${maxChars}자${fmt ? "" : `(길게 쓸 때는 ${SHORT_SCRIPT.max60}자까지)`}, 첫 문장 · 두 훅 ${SHORT_SCRIPT.first}자 이하, ${SHORT_SCRIPT.hard}자 넘는 줄 0개, ${SHORT_SCRIPT.line}자 넘는 줄 ${SHORT_SCRIPT.longLines}개까지, 바깥 지시어 · 「당신 · 여러분」 · 인사 · 예고 0건, 레퍼런스 제목 · 대본과 정본에서 10자 넘게 같은 구간 0건. 걸리면 고칠 점이 돌아옵니다.
 6. 판정 검사(§10 1~6)는 새 대화에서 대본만 보고 답해 notes에 한 줄로 남깁니다.${ad ? `\n7. 광고: ${AD_NOTE} brief(광고 브리프)에 적힌 상품 · 구매 이유 · 근거 · 할 행동 · 연결 페이지에 맞춰 쓰고, brief에 없는 효과 · 수치 · 후기를 만들지 않습니다. pastAds(지난 광고 성과)가 있으면 best의 구매 이유 · 헤드 카피 방향을 참고하고 weak와 같은 방향은 피합니다. 숫자는 판단 근거로만 쓰고 문구를 그대로 베끼지 않습니다.` : ""}
 
 ## 먼저 끝까지 열 문서
@@ -327,7 +333,7 @@ export async function saveShortScript(service: Service, ownerId: string, state: 
   for (const hook of result.hooks) if (hook.text.length > SHORT_SCRIPT.first) problems.push(`${hook.kind} 첫 문장이 ${hook.text.length}자예요 — ${SHORT_SCRIPT.first}자 이하로`);
   const known = new Set([...result.formulas.map(item => item.name), ...(current.research?.formulas ?? []).map(item => item.name), ...(await readShortFormulas(service)).map(item => item.name)]);
   if (!known.has(result.use)) problems.push(`use 「${result.use}」가 formulas에도 창고에도 없어요`);
-  problems.push(...checkShortScript(result.script, { refs: refTexts({ refs: current.refs, ai: { picked } as YpShortScript["ai"] }, fetched), canon: await canonText(service) }).problems);
+  problems.push(...checkShortScript(result.script, { refs: refTexts({ refs: current.refs, ai: { picked } as YpShortScript["ai"] }, fetched), canon: await canonText(service), format: current.shortFormat }).problems);
   if (problems.length) throw new ApiError(422, "SHORT_SCRIPT_CHECK", `대본 검사에서 걸린 곳 ${problems.length}건: ${problems.join(" / ")}`);
   const draft = { text: result.script, hooks: result.hooks, insight: result.insight, formula: result.use, headCopy: result.headCopy };
   // Untouched = empty, or still the AI's last text; then the new draft goes straight in.
@@ -346,6 +352,7 @@ export const shortScriptPatchSchema = z.object({
     views: z.number().int().min(0).nullable().optional(), likes: z.number().int().min(0).nullable().optional(), followers: z.number().int().min(0).nullable().optional() }).strict()).max(12),
   text: z.string().max(3000), insight: z.string().max(120), formula: z.string().max(40), headCopy: z.string().max(40),
   hooks: z.array(z.object({ kind: z.enum(["반전형", "직격형"]), text: z.string().max(60) }).strict()).max(2), aiDraft: z.null(),
+  shortFormat: z.enum(WEB_SHORT_FORMAT_KEYS), shortEnding: z.enum(WEB_SHORT_ENDING_KEYS),
 }).partial().strict();
 export function nextShortScript(project: YpProject, current: YpShortScript, patch: z.infer<typeof shortScriptPatchSchema>): YpShortScript {
   if (project.yp.topic.type !== "short") throw new ApiError(409, "NOT_SHORT_PROJECT", "숏폼 프로젝트에서만 쓸 수 있어요.");
@@ -358,5 +365,6 @@ export function nextShortScript(project: YpProject, current: YpShortScript, patc
 export async function fixConfirmedScript(actor: RequestActor, project: YpProject) {
   const service = createServiceSupabase();
   const stages = await readStages(service, project);
-  await writeStage(service, actor.id, actor.team, project, "shortScript", stages.shortScript, { ...stages.shortScript.data, confirmed: { at: new Date().toISOString(), text: stages.shortScript.data.text, headCopy: stages.shortScript.data.headCopy } });
+  await writeStage(service, actor.id, actor.team, project, "shortScript", stages.shortScript, { ...stages.shortScript.data, confirmed: { at: new Date().toISOString(), text: stages.shortScript.data.text, headCopy: stages.shortScript.data.headCopy,
+    ...(stages.shortScript.data.shortFormat ? { shortFormat: stages.shortScript.data.shortFormat } : {}) } });
 }

@@ -1,19 +1,626 @@
 {
   "_설명": "숏폼 웹 렌더러 디자인 값(「롱폼 재활용 숏폼 정본」 §3~§8). 색·글꼴·크기·여백·자막·움직임은 여기만 고치면 모든 장면 틀에 함께 적용된다. 장면의 순서와 움직임 구조는 engine.js의 틀이 정한다.",
-  "frame": { "w": 1080, "h": 1920, "fps": 30 },
-  "formats": { "9:16": { "w": 1080, "h": 1920 }, "1:1": { "w": 1080, "h": 1080 }, "4:5": { "w": 1080, "h": 1350 } },
-  "_formats": "피드용 1:1 · 4:5는 세로 화면의 글자 · 카드 · 자막 자리(band, 위아래 px)를 그 화면에 맞춰 줄이고 가운데 놓아요. 사진은 화면 전체를 채워요. 쇼츠 아이콘 자리 검사는 9:16만 해요.",
-  "band": { "top": 110, "bottom": 1270 },
-  "colors": {
-    "brand": "#212CB0", "brand2": "#3340E6", "ink": "#15172A", "gray": "#7B80A8", "soft": "#EEF0FB", "line": "#E3E6F8",
-    "paper": "#FFFFFF", "tape": "#F4F1E6", "accentText": "#D2D8F5", "stamp": "#FF5A5F", "muted": "#C9CCE0", "mutedInk": "#9AA0E8"
+  "frame": {
+    "w": 1080,
+    "h": 1920,
+    "fps": 30
   },
-  "fonts": { "family": "P", "files": { "500": "Pretendard-Medium.otf", "600": "Pretendard-SemiBold.otf", "700": "Pretendard-Bold.otf", "900": "Pretendard-Black.otf" } },
-  "type": { "title": 96, "titleTopScale": 0.86, "subtitle": 52, "chip": 50, "tape": 74, "cardHead": 50, "cardBody": 54, "label": 50, "big": 96 },
-  "grid": { "left": 72, "right": 1008, "top": 420, "bottom": 1068, "titleTop": 152, "heroTop": 640 },
-  "card": { "radius": 36, "shadow": "0 30px 70px rgba(25,30,100,.22), 0 4px 12px rgba(25,30,100,.10)" },
-  "photo": { "saturate": 1.08, "contrast": 1.04, "blur": 8, "veil": "rgba(10,12,30,.36)", "topShade": "linear-gradient(180deg, rgba(6,8,22,.72) 0%, rgba(6,8,22,.38) 60%, rgba(6,8,22,0) 100%)" },
-  "subtitle": { "bottom": 684, "width": 700, "weight": 600, "bg": "rgba(13,14,30,.88)", "radius": 18, "pad": "12px 26px 14px", "lead": 0.033 },
-  "safe": { "top": 130, "bottom": 1248, "right": 888, "rightFrom": 900 },
-  "motion": { "enter": "back.out(1.8)", "pop": "back.out(2.2)", "move": "power3.inOut", "out": "power3.in", "ease": "power3.out", "stagger": 0.08, "whip": 0.38, "drift": 1.12 }
+  "formats": {
+    "9:16": {
+      "w": 1080,
+      "h": 1920
+    },
+    "1:1": {
+      "w": 1080,
+      "h": 1080
+    },
+    "4:5": {
+      "w": 1080,
+      "h": 1350
+    }
+  },
+  "_formats": "피드용 1:1 · 4:5는 세로 화면의 글자 · 카드 · 자막 자리(band, 위아래 px)를 그 화면에 맞춰 줄이고 가운데 놓아요. 사진은 화면 전체를 채워요. 쇼츠 아이콘 자리 검사는 9:16만 해요.",
+  "band": {
+    "top": 110,
+    "bottom": 1270
+  },
+  "colors": {
+    "brand": "#212CB0",
+    "brand2": "#3340E6",
+    "ink": "#15172A",
+    "gray": "#7B80A8",
+    "soft": "#EEF0FB",
+    "line": "#E3E6F8",
+    "paper": "#FFFFFF",
+    "tape": "#F4F1E6",
+    "accentText": "#D2D8F5",
+    "stamp": "#FF5A5F",
+    "muted": "#C9CCE0",
+    "mutedInk": "#9AA0E8"
+  },
+  "fonts": {
+    "family": "P",
+    "files": {
+      "500": "Pretendard-Medium.otf",
+      "600": "Pretendard-SemiBold.otf",
+      "700": "Pretendard-Bold.otf",
+      "900": "Pretendard-Black.otf"
+    },
+    "serif": "NotoSerifKR-VF.ttf"
+  },
+  "type": {
+    "title": 96,
+    "titleTopScale": 0.86,
+    "subtitle": 52,
+    "chip": 50,
+    "tape": 74,
+    "cardHead": 50,
+    "cardBody": 54,
+    "label": 50,
+    "big": 96
+  },
+  "grid": {
+    "left": 72,
+    "right": 1008,
+    "top": 420,
+    "bottom": 1068,
+    "titleTop": 152,
+    "heroTop": 640
+  },
+  "card": {
+    "radius": 36,
+    "shadow": "0 30px 70px rgba(25,30,100,.22), 0 4px 12px rgba(25,30,100,.10)"
+  },
+  "photo": {
+    "saturate": 1.08,
+    "contrast": 1.04,
+    "blur": 8,
+    "veil": "rgba(10,12,30,.36)",
+    "topShade": "linear-gradient(180deg, rgba(6,8,22,.72) 0%, rgba(6,8,22,.38) 60%, rgba(6,8,22,0) 100%)"
+  },
+  "subtitle": {
+    "bottom": 684,
+    "width": 700,
+    "weight": 600,
+    "bg": "rgba(13,14,30,.88)",
+    "radius": 18,
+    "pad": "12px 26px 14px",
+    "lead": 0.033
+  },
+  "safe": {
+    "top": 130,
+    "bottom": 1248,
+    "right": 888,
+    "rightFrom": 900
+  },
+  "motion": {
+    "enter": "back.out(1.8)",
+    "pop": "back.out(2.2)",
+    "move": "power3.inOut",
+    "out": "power3.in",
+    "ease": "power3.out",
+    "stagger": 0.08,
+    "whip": 0.38,
+    "drift": 1.12
+  },
+  "_looks": "포맷별 화면 문법(2026-12-08, 조회수 100만+ 레퍼런스 50편 실측 → 개발/임시/숏폼레퍼런스/spec). story.look이 고른 포맷의 값이 여기서 오고, 틀은 engine.js의 그 포맷 장면들이 그린다. safe는 그 포맷의 레퍼런스가 실제로 쓰는 자리(쇼츠 버튼 자리만 비움). music: 엔진 패키지 assets/bgm의 곡과 목소리 대비 음량(dB). 12-09: music.drop/start, music.duck(타이머 동안 dB), sfx {사건: [파일, dB]}(assets/sfx), lufs(마스터, 기본 −14), grade(레터박스 한 화풍).",
+  "looks": {
+    "letterbox": {
+      "bg": "#000000",
+      "accent": "#FCD000",
+      "band": {
+        "top": 430,
+        "bottom": 1510
+      },
+      "titleTop": 196,
+      "titleSize": 96,
+      "titlePitch": 112,
+      "accentLine": 1,
+      "caption": {
+        "size": 70,
+        "weight": 500,
+        "stroke": 10,
+        "bottom": 1410,
+        "width": 860,
+        "pitch": 84,
+        "chars": 11,
+        "lead": 0.1
+      },
+      "kenBurns": 1.06,
+      "dissolve": 0.3,
+      "blurReveal": 1.2,
+      "safe": {
+        "top": 130,
+        "bottom": 1430,
+        "right": 960,
+        "rightFrom": 1430
+      },
+      "music": {
+        "file": "music_20_B_mid_research_moonlight_magic.mp3",
+        "gain": -19
+      },
+      "grades": {
+        "cinema": "sepia(0.28) saturate(0.78) contrast(1.12) brightness(0.84)",
+        "ink": "grayscale(1) sepia(0.55) contrast(1.2) brightness(0.86)"
+      },
+      "grade": "cinema",
+      "sfx": {
+        "reveal": [
+          "sfx_swoosh_short_1.mp3",
+          -16
+        ]
+      }
+    },
+    "listcard": {
+      "grounds": {
+        "light": {
+          "bg": "#E7EAF3",
+          "ink": "#111111",
+          "accent": "#7E0C06",
+          "card": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#001036",
+          "ink": "#FFFFFF",
+          "accent": "#E03A30",
+          "card": "#0D2260"
+        },
+        "paper": {
+          "bg": "#E6E0D3",
+          "ink": "#1A1714",
+          "accent": "#7E0C06",
+          "card": "#F8F5EE"
+        }
+      },
+      "pill": "#212CB0",
+      "titleSize": 78,
+      "itemSize": 84,
+      "itemMin": 40,
+      "listTop": 450,
+      "listBottom": 1600,
+      "left": 75,
+      "drop": 0.47,
+      "slide": 0.27,
+      "safe": {
+        "top": 160,
+        "bottom": 1620,
+        "right": 1024,
+        "rightFrom": 1620
+      },
+      "music": {
+        "file": "music_14_B_mid_recall_june_time.mp3",
+        "gain": -18
+      },
+      "itemSizeSub": 76,
+      "itemWeight": 600,
+      "ctaSize": 54,
+      "fit": {
+        "top": 150,
+        "bottom": 1670
+      }
+    },
+    "listloop": {
+      "safe": {
+        "top": 160,
+        "bottom": 1620,
+        "right": 1024,
+        "rightFrom": 1620
+      },
+      "music": {
+        "file": "music_16_B_bright_recall_glass.mp3",
+        "start": 12
+      },
+      "styles": {
+        "paper": {
+          "bg": "#F5F2EC",
+          "ink": "#1B1814",
+          "accent": "#B3261E",
+          "accentWeight": 700,
+          "weight": 500,
+          "size": 60,
+          "min": 40,
+          "left": 96,
+          "right": 96,
+          "bottom": 1560,
+          "num": "#B3261E",
+          "line": "rgba(27,24,20,.12)",
+          "title": {
+            "top": 236,
+            "left": 96,
+            "size": 100,
+            "weight": 900,
+            "lh": 1.16,
+            "ink": "#14110E",
+            "align": "left",
+            "bar": "#B3261E"
+          },
+          "ctaBg": "#1B1814",
+          "ctaInk": "#FFFFFF"
+        },
+        "card": {
+          "bg": "#20242B",
+          "card": "#FFFFFF",
+          "ink": "#1A1C20",
+          "accent": "#111111",
+          "accentWeight": 700,
+          "accentMark": "#FFE266",
+          "weight": 500,
+          "size": 54,
+          "min": 38,
+          "left": 124,
+          "right": 124,
+          "bottom": 1560,
+          "num": "#9AA0AA",
+          "line": "rgba(17,17,17,.09)",
+          "photoFilter": "blur(14px) brightness(0.6) saturate(0.9)",
+          "title": {
+            "top": 300,
+            "left": 124,
+            "size": 88,
+            "weight": 900,
+            "lh": 1.18,
+            "ink": "#111111",
+            "align": "left",
+            "mark": "#FFE266"
+          },
+          "ctaBg": "#111111",
+          "ctaInk": "#FFFFFF"
+        },
+        "dark": {
+          "bg": "#0E1014",
+          "ink": "#ECEEF2",
+          "accent": "#FFD666",
+          "accentWeight": 700,
+          "weight": 500,
+          "size": 60,
+          "min": 40,
+          "left": 96,
+          "right": 96,
+          "bottom": 1560,
+          "num": "#FFD666",
+          "line": "rgba(255,255,255,.13)",
+          "photoFilter": "blur(10px) brightness(0.22) saturate(0.7)",
+          "title": {
+            "top": 250,
+            "left": 96,
+            "size": 100,
+            "weight": 900,
+            "lh": 1.16,
+            "ink": "#FFFFFF",
+            "align": "left",
+            "bar": "#FFD666"
+          },
+          "ctaBg": "#FFD666",
+          "ctaInk": "#14110E"
+        }
+      },
+      "lufs": -22,
+      "fit": {
+        "top": 150,
+        "bottom": 1680
+      }
+    },
+    "explainer": {
+      "ground": "radial-gradient(circle at 50% 38%, #22405E 0%, #0B1622 78%)",
+      "dark": {
+        "top": "radial-gradient(circle at 50% 60%,#2C1518,#120C10)",
+        "bottom": "radial-gradient(circle at 50% 60%,#142B37,#081C2C)",
+        "divider": "#DAC154"
+      },
+      "word": {
+        "size": 118,
+        "stroke": 30,
+        "cy": 1320,
+        "colors": [
+          "#00F0FF",
+          "#42FA14",
+          "#FFF01A"
+        ],
+        "lead": 0.1,
+        "chars": 8,
+        "weight": 500
+      },
+      "moral": {
+        "size": 96,
+        "line2": "#F8E840"
+      },
+      "figure": {
+        "limb": 26,
+        "head": 38,
+        "ink": "#111111",
+        "char": 350
+      },
+      "safe": {
+        "top": 130,
+        "bottom": 1600,
+        "right": 900,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_10_A_bright_case_this_close.mp3",
+        "gain": -10
+      },
+      "sfx": {
+        "moral": [
+          "sfx_impact_soft_1.mp3",
+          -6
+        ],
+        "count": [
+          "sfx_count_tick_1.mp3",
+          -8
+        ]
+      },
+      "popScale": 0.4,
+      "fit": {
+        "top": 80,
+        "bottom": 1810
+      }
+    },
+    "parable": {
+      "moral": {
+        "size": 90,
+        "line2": "#F8E840"
+      },
+      "safe": {
+        "top": 130,
+        "bottom": 1600,
+        "right": 900,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_18_B_bright_empathy_boom_bap_flick.mp3",
+        "start": 4
+      },
+      "sfx": {
+        "moral": [
+          "sfx_impact_soft_1.mp3",
+          -4
+        ]
+      },
+      "panel": {
+        "skyTop": "#BFE6F7",
+        "sky": "#E6F5FB",
+        "hill": "#8FD08A",
+        "fence": "#F6E2BC",
+        "fenceLine": "#B58E55",
+        "grass": "#6CC65A",
+        "soil": "#B9814A",
+        "soilDot": "#8B5A2E",
+        "stem": "#3FA13B",
+        "leaf": "#6CC65A",
+        "wilted": "#A8935A",
+        "petal": "#FF7FA3",
+        "can": "#4DB1EA",
+        "skin": "#F6C9A0",
+        "hair": "#3A2A20",
+        "jeans": "#2B3A55",
+        "shirtA": "#E8553F",
+        "shirtB": "#22BDAA",
+        "ink": "#1C1B22",
+        "hillFar": "#B7E2B0",
+        "grassLine": "#3F8F3A",
+        "soilDeep": "#93612F"
+      },
+      "lufs": -22,
+      "ground": "linear-gradient(180deg,#1E2A4A,#111830)",
+      "fit": {
+        "top": 70,
+        "bottom": 1630
+      }
+    },
+    "kinetic": {
+      "grades": {
+        "mono": "grayscale(1) contrast(1.15) brightness(0.78)",
+        "cold": "saturate(0.55) contrast(1.1) brightness(0.8)",
+        "film": "saturate(0.9) contrast(1.12) brightness(0.85)"
+      },
+      "accent": "#F8F302",
+      "push": 1.04,
+      "phrase": {
+        "size": 70,
+        "pitch": 96,
+        "top": 883,
+        "left": 150,
+        "width": 780
+      },
+      "hook": {
+        "size": 88,
+        "top": 420
+      },
+      "safe": {
+        "top": 200,
+        "bottom": 1540,
+        "right": 950,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_37_D_dark_problem_push_thru.mp3",
+        "gain": -8,
+        "drop": 22.0
+      },
+      "lufs": -9,
+      "fit": {
+        "top": 360,
+        "bottom": 1560
+      }
+    },
+    "rules": {
+      "grades": {
+        "mono": "grayscale(1) contrast(1.15) brightness(0.78)",
+        "cold": "saturate(0.55) contrast(1.1) brightness(0.8)",
+        "film": "saturate(0.9) contrast(1.12) brightness(0.85)"
+      },
+      "accent": "#F8F302",
+      "push": 1.04,
+      "hook": {
+        "size": 88,
+        "top": 420
+      },
+      "rule": {
+        "size": 92,
+        "numSize": 250,
+        "titleSize": 100,
+        "fill": "#E01208",
+        "stroke": "#FFE9A0",
+        "glow": "rgba(255,30,0,.8)",
+        "titleGlow": "#D4AA53",
+        "cy": 900,
+        "rise": 300,
+        "pop": [
+          0.92,
+          1.05,
+          1.0
+        ]
+      },
+      "safe": {
+        "top": 200,
+        "bottom": 1540,
+        "right": 950,
+        "rightFrom": 900
+      },
+      "music": {
+        "file": "music_37_D_dark_problem_push_thru.mp3",
+        "drop": 22.0,
+        "dropGain": -2.5
+      },
+      "lufs": -20,
+      "sfx": {
+        "cut": [
+          "sfx_swoosh_short_1.mp3",
+          -10
+        ],
+        "payoff": [
+          "sfx_impact_soft_1.mp3",
+          -7
+        ]
+      },
+      "fit": {
+        "top": 360,
+        "bottom": 1440
+      }
+    },
+    "quiz": {
+      "bg": "radial-gradient(circle at 50% 35%,#24263F 0%,#0C0D18 75%)",
+      "keyword": "#F9DE1E",
+      "timer": "#FBCB49",
+      "badge": "#111111",
+      "label": "#F0B828",
+      "commit": "#E53935",
+      "ring": "#F9DE1E",
+      "header": {
+        "size": 96,
+        "cy": 390,
+        "left": 90,
+        "width": 900,
+        "weight": 500
+      },
+      "timer_sec": 3,
+      "safe": {
+        "top": 150,
+        "bottom": 1600,
+        "right": 960,
+        "rightFrom": 1300
+      },
+      "music": {
+        "file": "music_26_A_mid_tip_mission.mp3",
+        "gain": -26,
+        "duck": -12
+      },
+      "correct": "#E00000",
+      "sfx": {
+        "tick": [
+          "sfx_tick_wood_1.mp3",
+          -6,
+          0.3,
+          0.6
+        ],
+        "commit": [
+          "sfx_impact_soft_1.mp3",
+          -9
+        ],
+        "reveal": [
+          "sfx_pop_soft_1.mp3",
+          -9
+        ],
+        "cta": [
+          "sfx_swoosh_short_1.mp3",
+          -8
+        ]
+      },
+      "fit": {
+        "top": 90,
+        "bottom": 1630
+      }
+    },
+    "toon": {
+      "bg": "#000000",
+      "accent": "#FCD000",
+      "band": {
+        "top": 430,
+        "bottom": 1510
+      },
+      "titleTop": 196,
+      "titleSize": 96,
+      "titlePitch": 112,
+      "accentLine": 1,
+      "caption": {
+        "size": 66,
+        "weight": 700,
+        "bottom": 1400,
+        "width": 980,
+        "bg": "rgba(0,0,0,.92)",
+        "pad": "10px 30px 12px",
+        "radius": 6,
+        "lead": 0.1
+      },
+      "punch": {
+        "size": 68,
+        "weight": 900,
+        "color": "#FF3B2F",
+        "bg": "rgba(14,8,8,.95)",
+        "pad": "12px 36px 14px",
+        "radius": 4
+      },
+      "kenBurns": 1.05,
+      "dissolve": 0.2,
+      "blurReveal": 0.8,
+      "safe": {
+        "top": 130,
+        "bottom": 1430,
+        "right": 960,
+        "rightFrom": 1430
+      },
+      "music": {
+        "file": "music_20_B_mid_research_moonlight_magic.mp3",
+        "gain": -19
+      },
+      "sfx": {
+        "reveal": [
+          "sfx_swoosh_short_1.mp3",
+          -16
+        ],
+        "punch": [
+          "sfx_impact_soft_1.mp3",
+          -22
+        ]
+      }
+    }
+  },
+  "more": {
+    "lines": [
+      "이 이야기의 전체는",
+      "긴 영상에 있어요"
+    ],
+    "button": "전체 영상 보기",
+    "accent": "#FFD43B",
+    "size": 92,
+    "seconds": 2.4,
+    "comment": {
+      "lines": [
+        "여러분은 어떤가요?",
+        "댓글로 남겨 주세요"
+      ],
+      "button": "댓글 남기기"
+    }
+  }
 }

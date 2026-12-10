@@ -1,0 +1,45 @@
+{
+ "renderer": "web",
+ "look": "parable",
+ "title": {
+  "lines": [
+   [
+    {
+     "text": "같은 날 심은 두 씨앗"
+    }
+   ]
+  ]
+ },
+ "cta": [],
+ "duration": 18.4,
+ "scenes": [
+  {
+   "type": "versus",
+   "from": 0.0,
+   "to": 16.0,
+   "top": {
+    "label": "남과 비교한 사람",
+    "quitAt": 6.0
+   },
+   "bottom": {
+    "label": "어제와 비교한 사람"
+   },
+   "bubble": {
+    "text": "쟤는 벌써 저만큼…",
+    "at": 1.8
+   },
+   "tintAt": 7.0,
+   "tintTo": 10.0,
+   "moral": [
+    "비교할 상대는",
+    "어제의 나"
+   ]
+  },
+  {
+   "type": "more",
+   "from": 16.0,
+   "to": 18.4
+  }
+ ],
+ "subtitles": []
+}

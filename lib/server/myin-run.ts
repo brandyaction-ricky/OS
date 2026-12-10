@@ -12,6 +12,7 @@ import { brollSubtitles } from "@/lib/broll-storyboard";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
+import { WEB_SHORT_FORMAT_KEYS, type WebShortFormat } from "@/lib/web-short-formats";
 import type { OsRecord } from "@/lib/record-types";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import type { RequestActor } from "./auth";
@@ -100,6 +101,8 @@ const runSchema = z.object({
   // 웹 숏폼 (2026-11-19): a 숏폼 drawn by the web short renderer (tools/web-short) from a scene-template storyboard, not the vertical engine.
   // B-roll 에세이형 (대표 2026-11-29): a longform drawn by tools/broll from the owner's own clips, only on the PC that keeps them (`broll` claims).
   renderer: z.enum(["web", "broll"]).optional(),
+  // 숏폼 포맷 (대표 2026-12-08 「OS에서 포맷별로 선택 · 포맷 그대로」): the web short's format picked on the 대본 step (absent = classic).
+  shortFormat: z.enum(WEB_SHORT_FORMAT_KEYS).optional(),
   // 피드용 1:1 · 4:5 (대표 2026-11-19): asked for once, every later final of this web short comes in the two feed sizes too.
   feedSizes: z.literal(true).optional(),
   // 롱폼에서 나온 숏폼 (「롱폼 재활용 숏폼 정본」 §1): no new voice — the render PC cuts the longform run's voice at these voice times
@@ -268,7 +271,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; voiceStyle?: "bright"; headCopy?: string; screenScript?: string;
+  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; shortFormat?: WebShortFormat; voiceStyle?: "bright"; headCopy?: string; screenScript?: string;
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
@@ -276,7 +279,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, voiceStyle, headCopy, screenScript, recycle };
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
 }
 
 async function save(service: Service, record: OsRecord, status: string, stage: string, run: MyinRun) {
@@ -582,14 +585,14 @@ async function runTempo(service: Service, run: MyinRun, createdAt: string, pulli
   if (!longformRun(run) || createdAt < PULLING_D_SINCE) return "1";
   return (pulling ?? await pullingProject(run.sourceId, service).catch(() => null)) ? LONGFORM_TEMPO : "1";
 }
-async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout" | "voiceStyle">, tempo: string, before?: string) {
+async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout" | "voiceStyle" | "shortFormat">, tempo: string, before?: string) {
   let query = service.from("os_records").select("id, metadata, created_at").eq("parent_id", sourceId).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .is("archived_at", null);
   if (before) query = query.lt("created_at", before);
   const { data } = await query.order("created_at", { ascending: false }).limit(10);
   const pulling = Boolean(await pullingProject(sourceId, service).catch(() => null));
   const same = ((data ?? []) as { id: string; metadata: MyinRun; created_at: string }[]).filter(({ metadata: m }) => m.voiceOn && m.words && m.voiceModel === like.voiceModel
-    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null) && (m.voiceStyle ?? null) === (like.voiceStyle ?? null));
+    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null) && (m.shortFormat ?? null) === (like.shortFormat ?? null) && (m.voiceStyle ?? null) === (like.voiceStyle ?? null));   // a format reads in its own voice
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
   return same.filter((_, i) => paces[i] === tempo).slice(0, 3);
 }
@@ -716,6 +719,8 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   if (!input.layout) await assertSpokenScript(actor.supabase, input.markdown, null);
   const channel = channelOf(cards, (input.state.source.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel);
   const channelVoice = channel?.voice?.trim() || undefined;
+  // 포맷 광고 (대표 2026-12-09 「포맷 광고도 1:1 · 4:5」): an ad made in a format comes in the two feed sizes from its first video
+  const formatAd = input.renderer === "web" && Boolean(input.shortFormat) && (input.state.source.metadata?.yp as { topic?: { purpose?: string } } | undefined)?.topic?.purpose === "ad";
   const voiceReference = runVoice({ voiceReference: channelVoice });
   if (!process.env.FISH_API_KEY?.trim() || !voiceReference) throw new ApiError(503, "VOICE_WORKER_NOT_CONFIGURED", "Fish Audio 연결을 확인해 주세요.");
   const fingerprint = digestVoiceValue(voiceReference);
@@ -725,10 +730,10 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   // 롱폼에서 나온 숏폼: its voice is the longform's, on the render PC that made it — that PC takes the run from the start.
   const recycled = input.recycle ? await recycleFrom(input.recycle) : null;
   const onPc = myinVoiceOnRenderPc() || Boolean(recycled);
-  const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : [])]);
+  const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : [])]);
   const id = voiceRunId(runKey);
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
-    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
+    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
@@ -948,7 +953,7 @@ export async function claimMyinWords(service: Service = createServiceSupabase(),
     return { runId: record.id, lease: lease.token, ...voice, bundleUploadUrl: upload.signedUrl, ...(voiceUploadUrls.length === MYIN_VOICE_PARTS ? { voiceUploadUrls } : {}),
       ...(earlier.length ? { earlier } : {}), ...(run.recycle ? { recycle: run.recycle } : {}), ...(tempo !== "1" ? { voiceTempo: tempo, pulling: true } : {}),
       ...(preview ? { previewUploadUrl: preview.signedUrl } : {}), ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}),
-      ...(run.voiceStyle ? { voiceStyle: run.voiceStyle } : {}), ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
+      ...(run.shortFormat ? { shortFormat: run.shortFormat } : {}), ...(run.voiceStyle ? { voiceStyle: run.voiceStyle } : {}), ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
       ...(run.voicePatch && run.final && !owner ? { patch: { videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, finalFiles(record, run, lease.token).video) } } : {}),
       ...(run.voiceFixes?.length ? { fixes: run.voiceFixes.map(({ memo, say, read, video, take, pause }) => ({ memo, ...(say ? { say } : {}), ...(read ? { read } : {}), ...(video ? { video } : {}),
         ...(take ? { take } : {}), ...(pause ? { pause } : {}) })) } : {}) };

@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/http";
 import { adCaptionBeats } from "@/lib/ad-video-editing.mjs";
 import { parseTimedTranscript } from "@/lib/content-input";
 import type { OsRecord } from "@/lib/record-types";
-import { shortformDiagramSchema, DEFAULT_SHORTFORM_BRIEF, parseShortformBrief, validateDirectCuts, type ShortformBrief } from "@/lib/shortform-production";
+import { AD_LOOK_KEYS, shortformDiagramSchema, DEFAULT_SHORTFORM_BRIEF, parseShortformBrief, validateDirectCuts, type ShortformBrief } from "@/lib/shortform-production";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { editableFields, GateError } from "@/lib/youtube-process/confirm";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
@@ -70,7 +70,7 @@ function assertShortEditable(project: YpProject) {
 }
 
 const briefOf = (brief: ShortformBrief): YpShortBrief => ({ purpose: brief.purpose, duration: brief.duration, product: brief.product, audience: brief.audience,
-  goal: brief.goal, landingUrl: brief.landingUrl, evidence: brief.evidence, appeal: brief.appeal, adEditing: brief.adEditing, hypothesis: brief.hypothesis, successCriterion: brief.successCriterion, budget: brief.budget });
+  goal: brief.goal, landingUrl: brief.landingUrl, evidence: brief.evidence, appeal: brief.appeal, adEditing: brief.adEditing, look: brief.look, lookTitle: brief.lookTitle, hypothesis: brief.hypothesis, successCriterion: brief.successCriterion, budget: brief.budget });
 async function renders(service: Service, itemIds: string[]) {
   if (!itemIds.length) return [];
   const { data, error } = await service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", SHORTFORM_RENDER_KIND)
@@ -113,7 +113,7 @@ const text = (max: number) => z.string().max(max);
 const sceneSchema = z.object({ seconds: z.number().min(0).max(60), text: text(240), voice: text(1800), note: text(3000), asset: text(3000), assetId: z.string().uuid().optional(),diagram:shortformDiagramSchema.optional() }).strict();
 export const shortSaveSchema = z.object({
   expectedVersion: z.number().int().positive(),
-  brief: z.object({ purpose: z.enum(["organic", "ad"]), adEditing: z.enum(["basic", "dynamic"]), duration: z.union([z.literal(15), z.literal(30), z.literal(60)]), product: text(5000), audience: text(5000),
+  brief: z.object({ purpose: z.enum(["organic", "ad"]), adEditing: z.enum(["basic", "dynamic"]), look: z.enum(AD_LOOK_KEYS), lookTitle: text(60), duration: z.union([z.literal(15), z.literal(30), z.literal(60)]), product: text(5000), audience: text(5000),
     goal: text(5000), landingUrl: text(2000), evidence: text(5000), appeal: text(5000), hypothesis: text(2000), successCriterion: text(2000), budget: text(2000) }).partial().strict().optional(),
   scenes: z.array(sceneSchema).max(20).optional(),
   /** [이 초안으로 바꾸기]: the AI's scenes replace the current ones; images already picked stay on the same scene number. */
@@ -128,6 +128,7 @@ export async function saveYoutubeShort(actor: RequestActor, id: string, input: z
   if (row.version !== input.expectedVersion) throw conflict();
   const current = parseShortformBrief(row.metadata.shortformBrief ?? DEFAULT_SHORTFORM_BRIEF);
   const brief = parseShortformBrief({ ...current, ...input.brief });
+  if (brief.look === "classic") delete brief.look;   // 기본 = no frame: stored as before, so an ad already made keeps its render
   let scenes: YpShortScene[] | undefined = input.scenes;
   if (input.useAiScenes) {
     const ai = Array.isArray(row.metadata.ypAiCuts) ? scenesFromCuts(row.metadata.ypAiCuts as YpShortCut[]) : null;

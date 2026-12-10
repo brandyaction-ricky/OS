@@ -7,7 +7,7 @@ html, body { margin: 0; background: #000; }
 #stage * { box-sizing: border-box; }
 .abs { position: absolute; }
 .layer { position: absolute; inset: 0; }
-.photo { position: absolute; inset: 0; background-size: cover; background-position: center; filter: var(--photo-filter); }
+.photo { position: absolute; inset: 0; background-size: cover; background-position: var(--photo-at, center); filter: var(--photo-filter); }
 .veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(8,9,24,.15) 0%, rgba(8,9,24,.05) 40%, rgba(8,9,24,.78) 100%); }
 .sub { position: absolute; bottom: 0; text-align: center; line-height: 1.32; color: #fff; opacity: 0; white-space: nowrap; }
 .card { position: absolute; background: var(--paper); border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
@@ -21,7 +21,8 @@ svg text { font-family: P, sans-serif; }
 // render.py injects window.__THEME, window.__STORY and window.__ASSETS ({ gsap, fonts } file addresses) before this runs
 (() => {
   const T = window.__THEME, A = window.__ASSETS;
-  const css = Object.entries(T.fonts.files).map(([w, f]) => `@font-face { font-family: ${T.fonts.family}; font-weight: ${w}; src: url(${A.fonts}${f}); }`).join("\n");
+  const css = Object.entries(T.fonts.files).map(([w, f]) => `@font-face { font-family: ${T.fonts.family}; font-weight: ${w}; src: url(${A.fonts}${f}); }`).join("\n")
+    + (T.fonts.serif ? `\n@font-face { font-family: S; font-weight: 200 900; src: url(${A.fonts}${T.fonts.serif}); }` : "");   // S: the toon conclusion line
   document.head.appendChild(Object.assign(document.createElement("style"), { textContent: css }));
   document.documentElement.style.setProperty("--chip-size", `${T.type.chip}px`);
   document.documentElement.style.setProperty("--tape-size", `${T.type.tape}px`);

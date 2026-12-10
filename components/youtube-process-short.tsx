@@ -8,7 +8,8 @@ import { projectName } from "@/lib/youtube-process/project";
 import { latestAdMeasurement } from "@/lib/youtube-process/ad-results";
 import { AdResultsSection } from "./youtube-process-ads";
 import { saveLatest } from "@/lib/save-latest";
-import { shortformDiagramSchema } from "@/lib/shortform-production";
+import { AD_LOOKS, AD_LOOK_KEYS, AD_TOON_STYLE, shortformDiagramSchema } from "@/lib/shortform-production";
+import { adLookTitle } from "@/lib/ad-web-short.mjs";
 import { ShortformDiagramFields } from "./shortform-diagram-fields";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Download, ExternalLink, ImagePlus, Plus, Sparkles, X, Youtube } from "lucide-react";
@@ -272,6 +273,9 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
   };
   const missing = shortMissing(brief, scenes);
   if(ad && brief.adEditing === "dynamic") missing.push(...auditAdVideo(scenes, brief.duration).blockers);
+  // 광고 화면 틀 (대표 12-09): the scenes in a short format's frame; the frame needs its fixed two-line title
+  const look = ad && brief.look && brief.look !== "classic" ? brief.look : null, lookLines = adLookTitle(brief.lookTitle);
+  if (look && (lookLines.length !== 2 || lookLines.some(line => line.length > 13))) missing.push("화면 틀의 제목을 두 줄로 써 주세요 (한 줄 13자 이하)");
   if (scenes.some(scene => scene.diagram && !shortformDiagramSchema.safeParse(scene.diagram).success)) missing.push("도식 글자 칸을 모두 채워 주세요");
   const hasVoice = scenes.some(scene => scene.voice.trim());
   const before = scenes.slice(0, -1).reduce((total, scene) => total + scene.seconds, 0);
@@ -317,6 +321,15 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
 
     <YpSection n={n0 + 2} title="장면" gq={`${brief.duration}초 · 장면마다 이미지 한 장`} need>
       {ad && <AdVideoEditing brief={brief} scenes={scenes} editable={editable} onChange={adEditing => editBrief({ adEditing }, true)} />}
+      {ad && <section className="ad-video-editing" aria-label="광고 화면 틀">
+        <div><b>화면 틀</b><p className="yp-hint">같은 장면을 숏폼 포맷의 화면에 담아요. 세로 · 1:1 · 4:5 모두 같은 틀로 만들어요.</p></div>
+        <div className="ad-video-editing-options" role="group" aria-label="화면 틀">
+          {AD_LOOK_KEYS.map(key => <button key={key} type="button" className={`yp-btn${(look ?? "classic") === key ? " yp-pri" : ""}`} aria-pressed={(look ?? "classic") === key} disabled={!editable}
+            onClick={() => editBrief({ look: key, ...(key !== "classic" && !brief.lookTitle?.trim() ? { lookTitle: adLookTitle(page.bundle?.stages.shortScript.data.headCopy ?? "").join("\n") } : {}) }, true)}>{AD_LOOKS[key][0]}</button>)}
+        </div>
+        <p className="yp-hint">{AD_LOOKS[look ?? "classic"][1]}{look ? ` · 장면 이미지는 가운데 정사각형에 들어가요${look === "toon" ? " (「AI 이미지 만들기」가 툰 그림체로 그려요)" : ""}` : ""}</p>
+        {look && <textarea className="yp-in" rows={2} aria-label="화면 틀 제목" value={brief.lookTitle ?? ""} readOnly={!editable} placeholder={"화면 위에 고정되는 제목 · 두 줄\n(한 줄 13자 이하)"} onChange={event => editBrief({ lookTitle: event.target.value })} />}
+      </section>}
       {editable && project.yp.gates.review.state !== "wait" ? (job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => void requestScenePlan()} />
         : !scenes.length ? <div className="yp-ways">
           {ad && <button type="button" className="yp-way yp-rec" onClick={() => void requestScenePlan()}><b><Sparkles size={14} /> AI로 장면·이미지 요청 채우기</b><span>확정 대본으로 구매 이유·자막·내레이션·이미지 요청까지 채워요. 생성할 이미지는 장면에서 확인합니다.</span></button>}
@@ -336,8 +349,8 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
         onGenerate={() => setDrawing(drawing?.index === index ? null : {index,snapshot:JSON.stringify(draft.current?.scenes[index]),order:sceneOrder.current})}
         onMove={to => { sceneOrder.current++; editScenes(move(scenes, index, to), true); }} onRemove={() => { sceneOrder.current++; editScenes(scenes.filter((_, at) => at !== index), true); }} />
       {drawing?.index === index && editable ? <VideoSceneImageGenerator key={`${id}:${drawing.index}:${drawing.order}`} token={page.accessToken} demo={page.demo}
-        target={{kind:"short",projectId:id,scene:drawing.index+1}} initialPrompt={scenes[drawing.index].asset || scenes[drawing.index].text || scenes[drawing.index].voice}
-        narration={scenes[drawing.index].voice || scenes[drawing.index].text} aspect="9:16" disabled={Boolean(busy)} applyLabel={`${drawing.index+1}번 장면에 적용`}
+        target={{kind:"short",projectId:id,scene:drawing.index+1}} initialPrompt={`${look === "toon" ? `${AD_TOON_STYLE} ` : ""}${scenes[drawing.index].asset || scenes[drawing.index].text || scenes[drawing.index].voice}`}
+        narration={scenes[drawing.index].voice || scenes[drawing.index].text} aspect={look ? "1:1" : "9:16"} disabled={Boolean(busy)} applyLabel={`${drawing.index+1}번 장면에 적용`}
         onApply={file => upload(drawing.index, file, drawing)} /> : null}</Fragment>)}
       {editable && scenes.length && scenes.length < 20 ? <button type="button" className="yp-btn yp-sm" onClick={() => editScenes([...scenes, blank(0)], true)}><Plus size={14} /> 장면 추가</button> : null}
       <p className="yp-hint">직접 만들었거나 허락받은 이미지만 올려요.</p>

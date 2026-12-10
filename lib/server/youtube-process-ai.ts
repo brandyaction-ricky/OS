@@ -89,6 +89,8 @@ function v1ShortInput(state: Pipeline, stages: ReturnType<typeof v1Stages>) {
     // 웹 숏폼 (2026-11-19): drawn by the web short renderer in the 「롱폼 재활용 숏폼 정본」 editing style. Ads never reach this run — they
     // are made in the scene editor (2026-10-30) — so this is every 숏폼 · 릴스 made from its confirmed 대본 (대표 2026-11-19: 일반 숏폼부터).
     renderer: "web" as const,
+    // 숏폼 포맷 (대표 2026-12-08): the format picked on the 대본 step draws the whole short (story.look); classic when none was picked.
+    ...(confirmed?.shortFormat && confirmed.shortFormat !== "classic" ? { shortFormat: confirmed.shortFormat } : {}),
     // 롱폼에서 나온 숏폼 (정본 §1): the longform's voice, cut on the render PC that holds it — no new voice.
     ...(stages.project.yp.recycle ? { recycle: stages.project.yp.recycle } : {}),
     headCopy: confirmed?.headCopy ?? script.data.headCopy, screenScript: confirmed?.text ?? "",

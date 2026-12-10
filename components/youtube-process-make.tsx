@@ -62,7 +62,8 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
   const shortScript = bundle?.stages.shortScript.data.confirmed;
   // A 숏폼 goes to the automatic panel only with a confirmed 대본 text; one made in the older scene editor keeps it (2026-10-28 review).
   // An ad is made in the scene editor (owner decision 2026-10-30, 광고 A안): its 광고 브리프 and the 9:16 · 1:1 · 4:5 sizes live there.
-  const auto = anim || Boolean(short && shortScript?.text.trim() && project?.yp.topic.purpose !== "ad");
+  // An ad in a format (대표 2026-12-09) is made like a 숏폼 in that format — automatically, 9:16, ending in the action card.
+  const auto = anim || Boolean(short && shortScript?.text.trim() && (project?.yp.topic.purpose !== "ad" || (shortScript.shortFormat && shortScript.shortFormat !== "classic")));
 
   const save = async (patch: Record<string, unknown>, label: string) => {
     if (!page.client || !project || !make) return false;

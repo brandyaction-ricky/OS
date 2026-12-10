@@ -3,11 +3,19 @@ import { z } from "zod";
 import { ApiError } from "./http";
 
 const memo=z.string().trim().max(5000).default("");
+/** 광고 화면 틀: the short formats an ad's scenes (a picture, a caption, a narration each) fit as they are. */
+export const AD_LOOKS={classic:["기본","그림이 화면을 채우고 자막이 위에"],letterbox:["사진 해설 틀","두 줄 제목 고정 · 가운데 그림 · 테두리 자막"],toon:["툰 컷 틀","두 줄 제목 고정 · 가운데 툰 그림 · 검은 박스 자막"]} as const;
+export type AdLook=keyof typeof AD_LOOKS;
+export const AD_LOOK_KEYS=Object.keys(AD_LOOKS) as [AdLook,...AdLook[]];
+/** What the image request starts with in the 툰 컷 틀, so every scene comes in one drawn style. */
+export const AD_TOON_STYLE="Korean webtoon style illustration, clean line art, soft cel shading, warm muted colors, no text, no letters, no speech bubbles.";
 export const shortformBriefSchema=z.object({
   version:z.literal(1),
   mode:z.enum(["reuse","direct"]),
   purpose:z.enum(["organic","ad"]),
   adEditing:z.enum(["basic","dynamic"]).optional(),
+  // 광고 화면 틀 (대표 2026-12-09): the ad's scenes drawn in a short format's frame; lookTitle is that frame's fixed title (two lines).
+  look:z.enum(AD_LOOK_KEYS).optional(), lookTitle:z.string().trim().max(60).optional(),
   duration:z.union([z.literal(15),z.literal(30),z.literal(60)]),
   product:memo,audience:memo,goal:memo,landingUrl:z.string().trim().max(2000).default(""),
   evidence:memo,assets:memo,appeal:memo, hypothesis:memo.optional(), successCriterion:memo.optional(), budget:memo.optional(),
