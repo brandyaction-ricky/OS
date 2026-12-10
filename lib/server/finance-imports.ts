@@ -5,7 +5,9 @@ import { date, resourceSchemas, type FinanceRow } from "@/lib/finance/schema";
 import type { RequestActor } from "./auth";
 import { commitFinance, readLedger } from "./finance";
 const time=z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/);
-const cardRow=z.object({date,time,last:z.string().regex(/^\d{4}$/),merchant:z.string().min(1).max(120),appr:z.string().min(1).max(80),krw:z.number().int().safe().refine(x=>x!==0),fx:z.number().nonnegative().max(9999999999).optional(),cur:z.string().regex(/^[A-Z]{3}$/).optional()}).strict();
+const cardRow=z.object({date,time,last:z.string().regex(/^\d{4}$/),merchant:z.string().min(1).max(120),appr:z.string().min(1).max(80),krw:z.number().int().safe(),fx:z.number().nonnegative().max(9999999999).optional(),cur:z.string().regex(/^[A-Z]{3}$/).optional(),cancel:z.boolean().optional()}).strict()
+  // Won 0 only for an overseas line of an approval list: the bill has not set the won amount yet (「원화 확인 필요」).
+  .refine(r=>r.krw!==0||(r.fx??0)>0,"원화 금액이 없으면 외화 금액이 있어야 해요.");
 const bankRow=z.object({date,time,acct:z.string().uuid(),desc:z.string().min(1).max(200),in:z.number().int().nonnegative().safe(),out:z.number().int().nonnegative().safe(),balance:z.number().int().safe().nullable().optional()}).strict();
 const inputSchema=z.object({kind:z.enum(["cards","bank"]),rows:z.array(z.unknown()).min(1).max(1000),cards:z.array(z.object({last:z.string().regex(/^\d{4}$/),name:z.string().trim().min(1).max(30),user:z.string().trim().min(1).max(40)}).strict()).max(100),fileName:z.string().max(150),headers:z.array(z.string().max(8192)).max(100),mapping:z.record(z.number().int().min(-1).max(99)).refine(m=>{const used=Object.values(m).filter(i=>i>=0);return new Set(used).size===used.length;},"한 열을 두 항목에 연결했어요. 항목마다 다른 열을 골라 주세요."),account:z.string().optional()}).strict();
 /** Parsed JSON only; never stores the workbook, full card number, or unmapped columns. */
@@ -30,8 +32,13 @@ export async function importFinance(actor:RequestActor,input:unknown){
       const original=current.card_transactions.find(c=>c.card_id===card.id&&c.approval_no===r.appr&&c.used_date===r.date);
       const old=transactions.get(key)||original;
       // Same approval with changed FX settlement/cancellation updates provider fields only.
-      if(old&&old.amount_krw===Math.abs(r.krw)&&(old.canceled===(r.krw<0)||old.canceled)){duplicates++;continue;}
-      const row={...(old?{id:old.id,version:old.version}:base()),archived_at:old?.archived_at??null,card_id:card.id,used_date:r.date,time:r.time,merchant:r.merchant,amount_krw:Math.abs(r.krw),foreign_amount:r.fx||null,currency:r.fx?(r.cur||"USD"):null,approval_no:r.appr,installment:old?.installment??null,canceled:r.krw<0,manual_category:old?.manual_category??null,manual_biz:old?.manual_biz??null,manual_vat:old?.manual_vat??null,memo:old?.memo??null,receipt_path:old?.receipt_path??null,import_batch_id:batch.id};
+      const canceled=r.krw<0||Boolean(r.cancel);
+      // An overseas line (won 0) repeats when its foreign amount matches; a later 이용내역 line with the won amount fills it in.
+      // An approval list sent again after the bill never puts a filled won amount back to 0.
+      const sameUse=old&&(r.krw===0?Number(old.foreign_amount)===r.fx:old.amount_krw===Math.abs(r.krw));
+      if(sameUse&&(old.canceled===canceled||old.canceled)){duplicates++;continue;}
+      const fx=r.fx||Number(old?.foreign_amount)||null;
+      const row={...(old?{id:old.id,version:old.version}:base()),archived_at:old?.archived_at??null,card_id:card.id,used_date:r.date,time:r.time,merchant:r.merchant,amount_krw:r.krw===0&&old?Number(old.amount_krw):Math.abs(r.krw),foreign_amount:fx,currency:fx?(r.cur||(old?.currency as string|null)||"USD"):null,approval_no:r.appr,installment:old?.installment??null,canceled,manual_category:old?.manual_category??null,manual_biz:old?.manual_biz??null,manual_vat:old?.manual_vat??null,memo:old?.memo??null,receipt_path:old?.receipt_path??null,import_batch_id:batch.id};
       row.canceled=Boolean(old?.canceled)||row.canceled;
       transactions.set(key,resourceSchemas.card_transactions.parse(row) as FinanceRow);
     }else{
