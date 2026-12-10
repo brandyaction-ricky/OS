@@ -604,6 +604,33 @@
           -22
         ]
       }
+    },
+    "table": {
+      "safe": {
+        "top": 160,
+        "bottom": 1660,
+        "right": 1040,
+        "rightFrom": 1660
+      },
+      "fit": {
+        "top": 285,
+        "bottom": 1635
+      },
+      "ground": "#ECEEF2",
+      "ink": "#1E1F24",
+      "accent": "#2424B0",
+      "mark": "#D5D9F6",
+      "cell": "#E6E9F8",
+      "headBg": "#DADCE2",
+      "headInk": "#55585F",
+      "leftInk": "#6B6E76",
+      "faceBg": "#E3E7F5",
+      "titleSize": 64,
+      "titleTop": 362,
+      "itemSize": 31,
+      "ctaSize": 42,
+      "blink": 0.45,
+      "ctaMark": "👇"
     }
   },
   "more": {
