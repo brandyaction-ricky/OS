@@ -213,6 +213,21 @@ test("imports update same card approval without erasing manual classification or
   assert.equal(saved.id,old.id);assert.equal(saved.amount_krw,150);assert.equal(saved.memo,"keep");assert.equal(saved.manual_category,"회의비");assert.equal(saved.receipt_path,"private");
   body.rows[0].krw=-150;data.card_transactions=[saved];await importer.importFinance({},body);assert.equal(changes.find(c=>c.resource==="card_transactions").row.canceled,true);
 });
+test("an overseas approval line saves won 0 with its currency, and never zeroes a won amount the bill filled",async()=>{
+  const data=ledger({cards:[row(1,{last4:"1234"})],card_transactions:[]});let changes;
+  const importer=load("lib/server/finance-imports.ts",{"@/lib/finance/schema":schema,"./finance":{readLedger:async()=>data,commitFinance:async(_,b)=>{changes=b.changes;return b;}}});
+  const line={date:"2026-11-30",time:"23:36",last:"1234",merchant:"EXAMPLE",appr:"B1",krw:0,fx:100,cur:"EUR"};
+  const body={kind:"cards",rows:[line],cards:[],fileName:"synthetic.xls",headers:["date"],mapping:{date:0},account:""};
+  await importer.importFinance({},body);
+  const saved=changes.find(c=>c.resource==="card_transactions").row;
+  assert.deepEqual([saved.amount_krw,saved.foreign_amount,saved.currency,saved.canceled],[0,100,"EUR",false]);
+  data.card_transactions=[{...saved,amount_krw:146000}];
+  assert.equal((await importer.importFinance({},body)).duplicates,1,"the same approval list again adds nothing");
+  await importer.importFinance({},{...body,rows:[{...line,cancel:true}]});
+  const canceled=changes.find(c=>c.resource==="card_transactions").row;
+  assert.deepEqual([canceled.amount_krw,canceled.canceled],[146000,true]);
+  await assert.rejects(importer.importFinance({},{...body,rows:[{...line,fx:0}]}));
+});
 test("bank import hash includes account, time, directions, balance, and description",async()=>{
   const data=ledger({bank_accounts:[row(1,{name:"A"})]}),saved=[];
   const importer=load("lib/server/finance-imports.ts",{"@/lib/finance/schema":schema,"./finance":{readLedger:async()=>data,commitFinance:async(_,b)=>{saved.push(...b.changes);return b;}}});

@@ -164,7 +164,7 @@ test("통장 .xls as the bank hands it out: lines above the column names are dro
   assert.equal(ledgerTable(odd, "bank"), odd);
 });
 
-test("카드 승인내역: 승인일 · 승인시간 · 상태 connect, a dollar amount is an error, and a cancel line wins in either order", () => {
+test("카드 승인내역: 승인일 · 승인시간 · 상태 connect, an overseas line keeps its currency, and a cancel line wins in either order", () => {
   const headers = ["승인일", "승인시간", "카드번호", "가맹점명", "승인금액", "승인번호", "상태"];
   const mapping = inferMapping(headers, "cards");
   assert.deepEqual(mapping, { date: 0, time: 1, last: 2, merchant: 3, krw: 4, fx: -1, appr: 5, cancel: 6 });
@@ -173,10 +173,16 @@ test("카드 승인내역: 승인일 · 승인시간 · 상태 connect, a dollar
   const dollars = ["2026.10.07", "03:10:20", "0000-00**-****-1234", "EXAMPLE.COM", "$12.00", "200001", "정상"];
   for (const rows of [[cancel, approval], [approval, cancel]]) {
     const preview = previewImport({ headers, rows: [...rows, dollars] }, mapping, "cards", []);
-    assert.deepEqual(preview.valid.map(row => [row.appr, row.krw]), [["10000001", -5500]], "newest-first or oldest-first, the approval ends up canceled");
-    assert.equal(preview.errors.length, 1);
-    assert.match(preview.errors[0].error, /달러 금액/, "$12.00 is not 12원");
+    assert.deepEqual(preview.valid.map(row => [row.appr, row.krw, row.fx, row.cur ?? null]), [["10000001", -5500, 0, null], ["200001", 0, 12, "USD"]], "newest-first or oldest-first, the approval ends up canceled; $12.00 is 12 USD with won to confirm, not 12원");
+    assert.equal(preview.errors.length, 0);
+    assert.deepEqual([preview.counts.krw.valid, preview.counts.fx], [1, { valid: 1, duplicates: 0, errors: 0 }]);
   }
+  // KB lists 원화 and 외화 rows in one 승인금액 column: other currencies, overseas cancels, and the same file again.
+  const yen = ["2026.10.08", "09:00:00", "0000-00**-****-1234", "EXAMPLE JP", "¥1,200", "200002", "정상"];
+  const fxCancel = ["2026.10.07", "05:00:00", "0000-00**-****-1234", "EXAMPLE.COM", "-$12.00", "200001", "승인취소"];
+  const both = previewImport({ headers, rows: [dollars, fxCancel, yen] }, mapping, "cards", []);
+  assert.deepEqual(both.valid.map(row => [row.appr, row.krw, row.fx, row.cur, Boolean(row.cancel)]), [["200001", 0, 12, "USD", true], ["200002", 0, 1200, "JPY", false]]);
+  assert.equal(previewImport({ headers, rows: [dollars, yen] }, mapping, "cards", both.valid).valid.length, 0, "the same file again adds nothing");
   // Uploading the same file again adds nothing; a later cancel still reaches an approval saved earlier.
   const saved = [{ last: "1234", appr: "10000001", date: "2026-10-06", krw: 5500 }];
   assert.equal(previewImport({ headers, rows: [approval] }, mapping, "cards", saved).valid.length, 0);
