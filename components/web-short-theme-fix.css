@@ -1,0 +1,43 @@
+@layer os.vendor, os.base, os.legacy, os.kit, os.screen;
+@layer os.screen {
+/* 숏폼 말로 고치기 (components/web-short-theme-fix.tsx): shown on 제작 and on 최종 검토, so it carries its own few rules. Theme tokens only. */
+.linear-shell .ui-v2 .wsf { display: grid; gap: 10px; margin-top: 12px; padding: 16px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--panel-2); font-size: 14px; color: var(--text); }
+.linear-shell .ui-v2 .wsf-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.linear-shell .ui-v2 .wsf-head b { font-size: 15px; }
+.linear-shell .ui-v2 .wsf-head span { color: var(--muted); font-size: 12px; }
+.linear-shell .ui-v2 .wsf-step { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 600; }
+.linear-shell .ui-v2 .wsf-step i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--panel); font-size: 12px; font-style: normal; }
+.linear-shell .ui-v2 .wsf-say { display: flex; flex-wrap: wrap; gap: 6px; }
+.linear-shell .ui-v2 .wsf-say button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.linear-shell .ui-v2 .wsf-say button:hover { border-color: var(--accent); color: var(--text); }
+.linear-shell .ui-v2 .wsf textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; resize: vertical; }
+.linear-shell .ui-v2 .wsf-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.linear-shell .ui-v2 .wsf-row .wsf-link { margin-left: auto; }
+.linear-shell .ui-v2 .wsf-changes { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel); }
+.linear-shell .ui-v2 .wsf-link { border: 0; padding: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; text-decoration: underline; }
+.linear-shell .ui-v2 .wsf-keep { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.linear-shell .ui-v2 .wsf-keep input { margin-top: 3px; }
+.linear-shell .ui-v2 .wsf-keep em { display: block; color: var(--muted); font-size: 12px; font-style: normal; }
+.linear-shell .ui-v2 .wsf-line, .linear-shell .ui-v2 .wsf-on, .linear-shell .ui-v2 .wsf-done, .linear-shell .ui-v2 .wsf-wait { margin: 0; color: var(--text-2); }
+.linear-shell .ui-v2 .wsf-on { font-size: 13px; }
+.linear-shell .ui-v2 .wsf-on .wsf-link { margin-left: 8px; }
+.linear-shell .ui-v2 .wsf-done { padding: 10px 12px; border-radius: 8px; background: var(--mint-soft); }
+.linear-shell .ui-v2 .wsf-wait { padding: 10px 12px; border-radius: 8px; background: var(--warning-soft); }
+.linear-shell .ui-v2 .wsf-err { margin: 0; color: var(--danger); }
+/* 값 줄 (components/web-short-knobs.tsx): the same list on 영상 고치기 and on the style board */
+.linear-shell .ui-v2 .wsk { display: grid; gap: 10px; font-size: 14px; }
+.linear-shell .ui-v2 .wsk-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.linear-shell .ui-v2 .wsk-tabs button { display: inline-flex; gap: 6px; align-items: center; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font: inherit; cursor: pointer; }
+.linear-shell .ui-v2 .wsk-tabs button.wsk-on { border-color: var(--accent); background: var(--accent); color: var(--panel); }
+.linear-shell .ui-v2 .wsk-tabs b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--warning-soft); color: var(--text); font-size: 11px; line-height: 18px; text-align: center; }
+.linear-shell .ui-v2 .wsk ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.linear-shell .ui-v2 .wsk li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1.2fr) 92px 28px; gap: 12px; align-items: center; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel); }
+.linear-shell .ui-v2 .wsk li.wsk-on { border-color: var(--accent); background: var(--accent-soft); }
+.linear-shell .ui-v2 .wsk input[type="range"] { width: 100%; accent-color: var(--accent); }
+.linear-shell .ui-v2 .wsk input[type="color"] { width: 64px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); justify-self: start; }
+.linear-shell .ui-v2 .wsk-val { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.linear-shell .ui-v2 .wsk-val s { color: var(--muted); }
+.linear-shell .ui-v2 .wsk-undo { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.linear-shell .ui-v2 .wsk-undo:hover { background: var(--panel-2); color: var(--text); }
+@media (max-width: 520px) { .linear-shell .ui-v2 .wsk li { grid-template-columns: minmax(0, 1fr) auto 28px; } .linear-shell .ui-v2 .wsk-name { grid-column: 1 / -1; } }
+}

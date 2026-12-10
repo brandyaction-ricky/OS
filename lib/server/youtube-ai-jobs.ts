@@ -28,6 +28,8 @@ import { webShortSpoken } from "@/lib/web-short-storyboard";
 import { DIAGRAM_CATALOG } from "@/lib/shortform-diagram-catalog";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { readDiagramCatalog } from "./diagram-catalog";
+import { myinPartsCardSection } from "@/lib/myin-parts";
+import { kitForCard } from "@/lib/youtube-process/channel-style";
 import { assertKitInputs, kitInputKey, kitJobCard, saveStaffKit } from "./youtube-kit-job";
 import { assertV1ColumnInputs, assertV1PlanInputs, assertV1RetitleInputs, assertV1ShortsInputs, displayName, isYoutubeV1, saveV1Column, saveV1Plan, saveV1Retitle, saveV1Shorts, v1ColumnCard, v1ColumnInputKey, v1PlanCard, v1PlanInputKey, v1RetitleCard, v1RetitleInputKey, v1ShortsCard, v1ShortsInputKey, v1ShortsSource, v1Stages, v1Title } from "./youtube-process-ai";
 import { SLOTS } from "@/lib/youtube-process/stages";
@@ -828,20 +830,23 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const sceneNotes = scenes?.length ? { scenes, previous: myin.run.storyboard ? await storyboardJson(service(), myin.run)
       .then((storyboard) => ({ storyboard, assets: myin.run.storyboard!.assets })).catch(() => null) : null } : undefined;
     // B-roll 에세이형: clips from the warehouse (broll_search); a scene note comes as the 수정 요청 line, like a web short.
+    // 채널 스타일 보드: the channel bundle the video pinned at its voice (none → each card as before).
+    const kit = myin.run.kit && !myin.run.kit.scope.startsWith("web_") ? kitForCard(myin.run.kit) : null;   // a web short format's bundle keeps design values, not parts
+    const kitSection = kit ? `${myinPartsCardSection(null, diagramCatalogTypes(await readDiagramCatalog()), kit).trim()}\n\n` : "";
     if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
-      instructions: brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
+      instructions: kitSection + brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()) }) };
     if (myin.run.renderer === "web") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: webShortCard({ title: myin.title, headCopy: myin.headCopy, screenScript: myin.screenScript, script: webShortScript(myin.markdown), words: myin.words,
         durationSeconds: myin.run.words!.durationSeconds, ad: await adBrief(myin.run.sourceId), note: sceneNotes ? undefined : note, sceneNotes, leaseMinutes: minutes, docIds: await myinCardDocIds(WEB_SHORT_CARD_DOCS),
         photos: await myinRecyclePhotos(myin.run), format: myin.run.shortFormat }) };
     if (myin.run.layout === "short") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
-      instructions: shortStoryboardCard({ title: myin.title, headCopy: myin.headCopy, screenScript: myin.screenScript, markdown: myin.markdown, words: myin.words,
+      instructions: kitSection + shortStoryboardCard({ title: myin.title, headCopy: myin.headCopy, screenScript: myin.screenScript, markdown: myin.markdown, words: myin.words,
         durationSeconds: myin.run.words!.durationSeconds, note: sceneNotes ? undefined : note, sceneNotes, leaseMinutes: minutes, diagrams: DIAGRAM_CATALOG, docIds: await myinCardDocIds(SHORT_CARD_DOCS) }) };
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: myinStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: sceneNotes ? undefined : note, sceneNotes, leaseMinutes: minutes, catalog: await readDiagramCatalog(), docIds: await myinCardDocIds([...MYIN_CARD_DOCS, ...MYIN_CARD_REFERENCE_DOCS]),
-        pulling: await pullingProject(myin.run.sourceId), front: await frontBack(myin.run.sourceId) }) };
+        pulling: await pullingProject(myin.run.sourceId), front: await frontBack(myin.run.sourceId), kit }) };
   }
   if (m.task === "niche") {
     const lease = await take();

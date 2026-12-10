@@ -1,0 +1,171 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Check, Search, X } from "lucide-react";
+import { apiRequest } from "@/lib/api-client";
+import { partDrawable, STYLE_PART_KINDS, stylePartsOf, type StylePart, type StylePartKind } from "@/lib/myin-parts";
+import { boardKit, KIT_MOTION, KIT_SCOPE_LABEL, KIT_SCOPES, type ChannelKit, type ChannelStyle, type KitDraft, type KitScope } from "@/lib/youtube-process/channel-style";
+import { formatOfWebScope, knobView, themeKnobs, type ThemeValue } from "@/lib/web-short-theme";
+import { useSession } from "./session-provider";
+import { errorMessage } from "./youtube-process-data";
+import { KnobList } from "./web-short-knobs";
+
+// 채널 스타일 보드 1단계 (OS 문서 「채널 스타일 보드 설계 v0.1」, 대표 2026-12-08): the 부품 창고 on the left, the channel's bundle and its
+// defaults beside it, 확정 and the proposals on the right. A person picks (AI cannot pick taste); 확정 is the 대표's, and new videos of
+// that channel and format pin the confirmed version when their voice starts.
+type CatalogItem = { type: string; name: string; kind: string };
+type Board = { styles: ChannelStyle[]; version: number; admin: boolean; catalog: CatalogItem[]; catalogAt: string | null };
+const DEMO: Board = { styles: [{ id: "00000000-0000-4000-8000-000000000001", name: "브랜디액션", channel: "브랜디액션", tone: null, ending: "talk", logo: false, version: 1, updatedAt: "", by: "" }],
+  version: 1, admin: true, catalog: [], catalogAt: null };
+const same = (a: KitDraft, b: KitDraft | undefined) => Boolean(b) && JSON.stringify([a.parts, a.defaults, a.theme ?? {}]) === JSON.stringify([b!.parts, b!.defaults, b!.theme ?? {}]);
+
+export function YoutubeStyleBoardScreen() {
+  const { accessToken, demo } = useSession();
+  const [board, setBoard] = useState<Board | null>(null);
+  const [styleId, setStyleId] = useState(""), [scope, setScope] = useState<KitScope>("view");
+  const [draft, setDraft] = useState<KitDraft | null>(null);
+  const [kind, setKind] = useState<StylePartKind | "all">("all"), [query, setQuery] = useState(""), [onlyDrawable, setOnlyDrawable] = useState(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [saved, setSaved] = useState("");
+  useEffect(() => {
+    if (demo || !accessToken) { setBoard(DEMO); return; }
+    apiRequest<Board>("/api/v1/content/youtube/style-board", { token: accessToken }).then(setBoard, reason => setError(errorMessage(reason)));
+  }, [accessToken, demo]);
+  const index = board ? Math.max(0, board.styles.findIndex(card => card.id === styleId)) : 0;
+  const card = board?.styles[index];
+  const kit: ChannelKit | null = card ? boardKit(card, scope, index === 0) : null;
+  // The draft follows the picked channel and format until the person changes it.
+  useEffect(() => { setDraft(kit ? structuredClone(kit.draft) : null); setSaved(""); }, [card?.id, scope, board?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawable = useMemo(() => new Set((board?.catalog ?? []).map(item => item.type)), [board]);
+  const parts = useMemo(() => stylePartsOf(board?.catalog ?? []), [board]);
+  const byId = useMemo(() => new Map(parts.map(part => [part.id, part])), [parts]);
+  // Without the render PC's list (demo, or none reported yet) every r5 part with a scene reads as drawable.
+  const can = (part: StylePart) => board?.catalog.length ? partDrawable(part, drawable) : Boolean(part.scene);
+  if (!board) return error ? <p className="yp-errline" role="alert">{error}</p> : <p className="yp-hint" role="status">불러오는 중이에요…</p>;
+  if (!card || !kit || !draft) return <p className="yp-hint">채널 카드가 아직 없어요. <Link className="yp-lnk" href="/content/links">채널/링크 관리 › 채널</Link>에서 먼저 만들어 주세요.</p>;
+
+  const picked = new Set(draft.parts.map(row => row.id));
+  const shown = parts.filter(part => (kind === "all" || part.kind === kind) && (!onlyDrawable || can(part))
+    && (!query.trim() || `${part.id} ${part.name}`.toLowerCase().includes(query.trim().toLowerCase())));
+  const toggle = (id: string) => { setSaved(""); setDraft(d => d && ({ ...d, parts: d.parts.some(row => row.id === id) ? d.parts.filter(row => row.id !== id) : [...d.parts, { id, note: "" }] })); };
+  const note = (id: string, value: string) => { setSaved(""); setDraft(d => d && ({ ...d, parts: d.parts.map(row => row.id === id ? { ...row, note: value } : row) })); };
+  const setDefault = (patch: Partial<KitDraft["defaults"]>) => { setSaved(""); setDraft(d => d && ({ ...d, defaults: { ...d.defaults, ...patch } })); };
+  const changed = !same(draft, kit.draft), confirmedSame = same(draft, kit.confirmed);
+  // 숏폼 포맷 (web short): the bundle keeps the format's design values instead of parts — a value equal to the canon is not kept
+  const format = formatOfWebScope(scope);
+  const knobs = format ? themeKnobs(format) : [];
+  const theme = draft.theme ?? {};
+  const canonOf = new Map(knobs.map(knob => [knob.path, knob.canon]));
+  const setValue = (path: string, value: ThemeValue | null) => { setSaved(""); setDraft(d => { if (!d) return d;
+    const rest = Object.fromEntries(Object.entries(d.theme ?? {}).filter(([key]) => key !== path));
+    return { ...d, theme: value === null || value === canonOf.get(path) ? rest : { ...rest, [path]: value } }; }); };
+  const themed = knobs.filter(knob => knob.path in theme);
+  const save = async (confirm: boolean) => {
+    setBusy(true); setError("");
+    try {
+      if (demo || !accessToken) {
+        const next = { ...kit, draft, ...(confirm && !confirmedSame ? { confirmed: { ...structuredClone(draft), version: (kit.confirmed?.version ?? 0) + 1, at: new Date().toISOString(), by: "데모" } } : {}) };
+        setBoard(b => b && ({ ...b, version: b.version + 1, styles: b.styles.map(row => row.id === card.id ? { ...row, kits: { ...row.kits, [scope]: next } } : row) }));
+      } else setBoard(await apiRequest<Board>("/api/v1/content/youtube/style-board", { method: "PUT", token: accessToken,
+        body: JSON.stringify({ expectedVersion: board.version, styleId: card.id, scope, draft, confirm }) }));
+      setSaved(confirm ? format ? "확정했어요. 이 채널의 다음 영상부터 이 값으로 그려요." : "확정했어요. 이 채널의 새 영상 기획표가 이 묶음에서 먼저 골라요." : board.admin ? "저장했어요. 아직 확정 전이라 영상에는 쓰이지 않아요." : "저장했어요. 대표가 확정하면 영상에 쓰여요.");
+    } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
+  };
+  const decide = async (proposalId: string, approve: boolean) => {
+    if (demo || !accessToken) return;
+    setBusy(true); setError("");
+    try { setBoard(await apiRequest<Board>("/api/v1/content/youtube/style-board", { method: "POST", token: accessToken, body: JSON.stringify({ action: "proposal", expectedVersion: board.version, styleId: card.id, scope, proposalId, approve }) })); }
+    catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
+  };
+  const waiting = (kit.proposals ?? []).filter(row => row.state === "waiting");
+  const fixes = (kit.fixes ?? []).slice(-5).reverse();
+
+  return <div className="yp-sb">
+    <div className="yp-sb-top">
+      <div className="yp-sb-pick"><span>채널</span><div className="yp-seg2" role="group" aria-label="채널">{board.styles.map((row, at) => <button key={row.id} type="button" className={row.id === card.id ? "yp-on" : ""} aria-pressed={row.id === card.id} onClick={() => setStyleId(row.id)}>{row.name}{at === 0 ? " · 기본 채널" : ""}</button>)}</div></div>
+      <div className="yp-sb-pick"><span>롱폼 · 그 밖</span><div className="yp-seg2" role="group" aria-label="영상 형식">{KIT_SCOPES.filter(item => !formatOfWebScope(item)).map(item => { const done = card.kits?.[item]?.confirmed;
+        return <button key={item} type="button" className={item === scope ? "yp-on" : ""} aria-pressed={item === scope} onClick={() => setScope(item)}>{KIT_SCOPE_LABEL[item]}{done ? ` · v${done.version}` : ""}</button>; })}</div></div>
+      {/* 숏폼 포맷: picked by its picture (the nine formats of the 대본 step + the 기본 one) */}
+      <div className="yp-sb-pick"><span>숏폼 포맷</span><div className="yp-sb-formats" role="group" aria-label="숏폼 포맷">{KIT_SCOPES.filter(item => formatOfWebScope(item)).map(item => { const done = card.kits?.[item]?.confirmed, key = formatOfWebScope(item)!;
+        return <button key={item} type="button" className={item === scope ? "yp-on" : ""} aria-pressed={item === scope} onClick={() => setScope(item)}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a small static still of the format */}
+          {key === "classic" ? <span className="yp-sb-noshot" aria-hidden="true">기본</span> : <img src={`/web-short-formats/${key}.jpg`} alt="" width={54} height={96} />}
+          <span>{KIT_SCOPE_LABEL[item].replace(/^숏폼 · /, "").replace(/ \(.*$/, "")}{done ? <b> v{done.version}</b> : null}</span></button>; })}</div></div>
+    </div>
+    <div className={`yp-sb-cols${format ? " yp-sb-two" : ""}`}>
+      {format ? <section className="yp-card yp-sb-store" aria-label="값 바꾸기">
+        <div className="yp-card-h">값 바꾸기 <span className="yp-muted yp-sb-light">막대를 움직이면 「{card.name}」 채널의 이 포맷 영상이 그 값으로 그려져요</span></div>
+        <div className="yp-card-b yp-sb-web">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a small static still of the format */}
+          {format === "classic" ? null : <figure className="yp-sb-shot"><img src={`/web-short-formats/${format}.jpg`} alt={`${KIT_SCOPE_LABEL[scope]} 예시 화면`} width={180} height={320} /><figcaption>예시 화면 (값을 바꿔도 이 그림은 그대로예요)</figcaption></figure>}
+          <KnobList knobs={knobs.map(knobView)} from={path => canonOf.get(path)!} value={theme} onChange={(knob, value) => setValue(knob.path, value)} all />
+        </div>
+      </section> : <><section className="yp-card yp-sb-store" aria-label="부품 창고">
+        <div className="yp-card-h">부품 창고 <span className="yp-muted yp-sb-light">눌러서 이 채널 묶음에 넣어요</span><span className="yp-sp" /><span className="yp-muted yp-sb-light">{shown.length}/{parts.length}개</span></div>
+        <div className="yp-card-b">
+          <div className="yp-chips" role="group" aria-label="부품 종류"><button type="button" className={`yp-chip${kind === "all" ? " yp-on" : ""}`} onClick={() => setKind("all")}>전체</button>
+            {STYLE_PART_KINDS.map(([key, name]) => { const count = parts.filter(part => part.kind === key).length;
+              return count ? <button key={key} type="button" className={`yp-chip${kind === key ? " yp-on" : ""}`} onClick={() => setKind(key)}>{name} {count}</button> : null; })}</div>
+          <div className="yp-sb-find"><div className="yp-fbsearch-field"><Search size={14} aria-hidden="true" /><input className="yp-in" value={query} onChange={event => setQuery(event.target.value)} placeholder="번호나 이름 찾기 (예: S19, 빙산)" aria-label="부품 찾기" /></div>
+            <label className="yp-cbx"><input type="checkbox" checked={onlyDrawable} onChange={event => setOnlyDrawable(event.target.checked)} /> 바로 그릴 수 있는 것만</label></div>
+          {shown.length ? <div className="yp-sb-grid">{shown.map(part => { const on = picked.has(part.id), ok = can(part);
+            return <button key={part.id} type="button" className={`yp-sb-part${on ? " yp-on" : ""}`} aria-pressed={on} onClick={() => toggle(part.id)} title={part.scene ? `기획표에서: ${part.scene}` : "지금 엔진에는 이 장면이 없어요"}>
+              <span className="yp-sb-thumb" aria-hidden="true">{part.source === "r5" ? part.id : part.kind}{on ? <Check size={14} className="yp-sb-check" /> : null}</span>
+              <span className="yp-sb-name">{part.source === "r5" ? `${part.id} ` : ""}{part.name}</span>
+              <span className="yp-sb-meta"><span /><span className={`yp-tag${ok ? " yp-ok" : " yp-warn"}`}>{ok ? "바로 가능" : "개발 필요"}</span></span>
+            </button>; })}</div>
+            : <p className="yp-muted yp-sb-mt">맞는 부품이 없어요.</p>}
+          {!board.catalog.length && !demo ? <p className="yp-hint">영상 만드는 컴퓨터가 목록을 아직 안 보내서, 장면이 있는 부품을 모두 「바로 가능」으로 보여요.</p> : null}
+        </div>
+      </section>
+
+      <section className="yp-card yp-sb-kit" aria-label="이 채널의 묶음">
+        <div className="yp-card-h">이 채널의 묶음 <span className="yp-muted yp-sb-light">{card.name} · {KIT_SCOPE_LABEL[scope]}</span><span className="yp-sp" />
+          <span className="yp-tag">{draft.parts.length}개</span>{kit.confirmed ? <span className="yp-tag yp-acc">확정 v{kit.confirmed.version}</span> : <span className="yp-tag yp-warn">아직 확정 안 함</span>}</div>
+        <div className="yp-card-b">
+          {draft.parts.length ? <ol className="yp-sb-picked">{draft.parts.map(row => { const part = byId.get(row.id);
+            return <li key={row.id}><span className="yp-sb-id">{row.id.startsWith("lib_") ? "D" : row.id}</span>
+              <div><span className="yp-sb-pname">{part?.name ?? row.id}{part && !can(part) ? <span className="yp-tag yp-warn yp-sb-ml">개발 필요</span> : null}</span>
+                <input className="yp-in" maxLength={120} value={row.note} placeholder="메모 한 줄 (예: 어두운 바탕만, 강조색은 강조어에만)" aria-label={`${row.id} 메모`} onChange={event => note(row.id, event.target.value)} /></div>
+              <button type="button" className="yp-ib" aria-label={`${row.id} 빼기`} onClick={() => toggle(row.id)}><X size={14} /></button></li>; })}</ol>
+            : <p className="yp-muted">왼쪽 창고에서 부품을 눌러 넣어요. 처음 한 번 10~15개면 충분해요.</p>}
+          {index === 0 && scope === "view" && !card.kits?.view ? <p className="yp-hint">지금 관점형 영상이 쓰는 기본 묶음 15개로 시작했어요. 확정하기 전까지 기획표는 지금처럼 이 15개를 써요.</p> : null}
+          <div className="yp-sb-defaults"><b>채널 기본값</b> <span className="yp-hint yp-sb-flat">이 채널 영상의 기획표에 매번 함께 들어가요</span>
+            <dl className="yp-kv"><dt>색</dt><dd><span className="yp-sb-swatches" aria-hidden="true">{(card.tone ? [card.tone.key, card.tone.ink, card.tone.page] : ["#2F65D9", "#1E2430", "#F6F8FC", "#101010"]).map(color => <svg key={color} width="16" height="16" aria-hidden="true"><rect width="16" height="16" rx="4" fill={color} /></svg>)}</span>
+              {card.tone ? "채널 카드의 도식 색" : "r5 색 그대로 (메인 파랑 #2F65D9)"} · 강조색은 강조어에만 <Link className="yp-lnk" href="/content/links">채널 카드에서 바꾸기</Link></dd></dl>
+            <label><span>자막</span><input className="yp-in" maxLength={120} value={draft.defaults.subtitle} placeholder="비우면 r5 그대로 (한 줄 · 1프레임 먼저)" onChange={event => setDefault({ subtitle: event.target.value })} /></label>
+            <label><span>움직임 느낌</span><select className="yp-in" value={draft.defaults.motion} onChange={event => setDefault({ motion: event.target.value as KitDraft["defaults"]["motion"] })}>
+              {(Object.keys(KIT_MOTION) as (keyof typeof KIT_MOTION)[]).map(key => <option key={key} value={key}>{KIT_MOTION[key]}</option>)}</select></label>
+            <label><span>B-roll 종류</span><input className="yp-in" maxLength={120} value={draft.defaults.broll} placeholder="예: 손 · 책상 실사, 사람 얼굴 정면은 피함" onChange={event => setDefault({ broll: event.target.value })} /></label>
+            <label><span>음악 결</span><input className="yp-in" maxLength={120} value={draft.defaults.music} placeholder="예: 낮은 피아노, 말 아래로" onChange={event => setDefault({ music: event.target.value })} /></label>
+          </div>
+        </div>
+      </section></>}
+
+      <aside className="yp-sb-side">
+        <section className="yp-card"><div className="yp-card-h">{format ? <>바꾼 값 <span className="yp-tag">{themed.length}개</span></> : "확정"}<span className="yp-sp" />
+          {format ? kit.confirmed ? <span className="yp-tag yp-acc">확정 v{kit.confirmed.version}</span> : <span className="yp-tag yp-warn">아직 확정 안 함</span> : null}</div><div className="yp-card-b yp-sb-confirm">
+          {format ? themed.length ? <ul className="yp-sb-changed">{themed.map(knob => <li key={knob.path}>{knob.kind === "color" ? <svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" rx="4" fill={String(theme[knob.path])} /></svg> : null}
+            <span>{knob.label}</span><span className="yp-muted">{String(knob.canon)} → <b>{String(theme[knob.path])}</b></span>
+            <button type="button" className="yp-ib" aria-label={`${knob.label} 처음 값으로`} onClick={() => setValue(knob.path, null)}><X size={14} /></button></li>)}</ul>
+            : <p className="yp-muted">아직 바꾼 값이 없어요. 처음 값 그대로 그려요.</p>
+            : <p className="yp-muted">{kit.confirmed ? `지금 쓰는 묶음: v${kit.confirmed.version} · ${kit.confirmed.by} · ${kit.confirmed.at.slice(0, 10)}` : "확정한 묶음이 없어 이 채널 영상은 지금처럼 만들어요."}</p>}
+          {board.admin ? <button type="button" className="yp-btn yp-pri" disabled={busy || !(format ? themed.length || kit.confirmed : draft.parts.length) || confirmedSame} onClick={() => void save(true)}>{confirmedSame ? `확정됨 (v${kit.confirmed!.version})` : "확정하기"}</button>
+            : <button type="button" className="yp-btn yp-pri" disabled={busy || !changed} onClick={() => void save(false)}>{changed ? "저장하기" : "저장됨"}</button>}
+          {board.admin && changed && !confirmedSame ? <button type="button" className="yp-lnk" disabled={busy} onClick={() => void save(false)}>확정하지 않고 저장만</button> : null}
+          <p className="yp-hint yp-sb-flat">{confirmedSame ? format ? "확정돼 있어요. 이 채널의 다음 영상부터 이 값으로 그려요." : "확정돼 있어요. 이 채널의 새 영상 기획표가 이 묶음에서 먼저 골라요." : !board.admin ? "확정은 대표가 해요. 저장해 두면 대표가 보고 확정해요." : format ? "확정하면 이 채널의 다음 영상부터 이 값으로 그려요. 만들고 있는 영상은 그대로예요." : "확정하면 이 채널의 새 영상 기획표가 이 묶음에서 먼저 골라요. 만들고 있는 영상은 그대로예요."}</p>
+          {saved ? <p className="yp-hint yp-sb-flat" role="status">{saved}</p> : null}
+          {error ? <div className="yp-errline" role="alert">{error}</div> : null}
+        </div></section>
+        {waiting.length || fixes.length ?         <section className="yp-card"><div className="yp-card-h">기본값을 바꾸자는 제안 {waiting.length ? <span className="yp-tag yp-warn">{waiting.length}</span> : null}</div><div className="yp-card-b">
+          {waiting.length ? waiting.map(row => <div key={row.id} className="yp-sb-prop">
+            <p>{format ? null : <b>{row.part} </b>}{row.aspect} — 「{row.change}」 <span className="yp-muted">· {row.count}번 지적</span></p>
+            <p className="yp-hint yp-sb-note">{format ? "승인하면 이 값이 이 채널의 이 포맷 기본값으로 확정돼요." : "승인하면 이 부품 메모가 바뀐 묶음이 다음 버전으로 확정돼요."}</p>
+            {board.admin ? <div className="yp-row-btns"><button type="button" className="yp-btn yp-sm yp-pri" disabled={busy} onClick={() => void decide(row.id, true)}>승인</button>
+              <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => void decide(row.id, false)}>그대로 두기</button></div> : <span className="yp-tag yp-warn">대표 승인 대기</span>}
+          </div>) : <p className="yp-muted">지금 기다리는 제안은 없어요.</p>}
+          {fixes.length ? <details className="yp-sb-fixes"><summary className="yp-hint">최근 지적 {kit.fixes!.length}개</summary><ul>{fixes.map(row => <li key={`${row.at}-${row.part}`}>{format ? null : <b>{row.part} </b>}{row.change} <span className="yp-muted">· {row.by} · {row.at.slice(5, 10)}</span></li>)}</ul></details> : null}
+        </div></section> : null}
+      </aside>
+    </div>
+  </div>;
+}

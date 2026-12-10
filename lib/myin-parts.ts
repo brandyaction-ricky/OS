@@ -39,10 +39,61 @@ const VIEW_PARTS: Part[] = [
   ["D09", "lib_r5_steps", "직선 단계"], ["D13", "lib_r5_cycle", "순환"], ["D33", "lib_r5_iceberg", "빙산 · 겉과 속"],
 ];
 
-/** The card section (a blank line first) for a format with a starting bundle (관점형 only so far); parts the render PC cannot draw now are left out. */
-export function myinPartsCardSection(format: "view" | "lecture" | null | undefined, drawable: readonly string[]) {
+// 채널 스타일 보드 (설계 v0.1 §3-1, 대표 2026-12-08): the 부품 창고 every channel picks its bundle from — the r5 originals (S01–S48 ·
+// D01–D36) and the other diagrams the render PC reports. Kinds T · M · X · B · A have no parts yet (2단계 measures them from references).
+export type StylePartKind = "S" | "D" | "T" | "M" | "X" | "B" | "A";
+export const STYLE_PART_KINDS: [StylePartKind, string][] = [["S", "장면"], ["D", "도식"], ["T", "자막"], ["M", "움직임"], ["X", "전환"], ["B", "B-roll"], ["A", "소리"]];
+const S_NAMES = ("질문 후크|질문 타이포|공감 한 줄|핵심 반전|오프닝 제목 카드|범위 안내|목차 · 지금 위치|챕터 전환|인물 사례 소개|사례 화면 인서트|3가지 선택지|모바일 화면 인서트"
+  + "|메모 · 기록|두 인물 나란히|인물 · 상황 대화|집중 · 생각 분리|인터뷰 이름표|흔한 원인 나열|진짜 기준 짚기|원인 수렴|오해 · 재해석|이유 세 가지|순환 반복|A와 B 대비"
+  + "|비교표|얻는 것 · 내려놓는 것|전후 변화|갈림길 → 결론|선택 분기|관계도|겹치는 영역|2×2 위치 잡기|세 요소 · 개념 분해|항목별 설명 목록|용어 정의|단계 · 과정|시간 흐름"
+  + "|확대 · 부분 강조|숫자 하나 강조|수치 비교 · 막대|근거 · 원문 인용|말 인용 · 어두운 바탕|시청자에게 묻기|시청자 댓글 소개|체크리스트|3줄 요약|다음 행동|엔드 화면").split("|");
+const D_NAMES = ("교집합|차집합|포함|세 요소 결합|대조|전후|균형|2×2 매트릭스|직선 단계|분기|병합|병렬 진행|순환|피드백|확산|수렴|피라미드|역피라미드|계단|누적|트리|허브"
+  + "|레이어|연결망|번호 대응표|삼중 교집합|이중 경로|동심원|스펙트럼|타임라인|의사결정|병목|빙산|기둥|원인 · 결과|스윔레인").split("|");
+/** The storyboard scene the render PC draws an r5 part as (with the field that picks its look); a part without one needs engine work. */
+const PART_SCENE: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(R5_LIB_PARTS).filter(([, part]) => part.startsWith("D")).map(([type, part]) => [part, type])),
+  S01: "situation", S02: "statement", S03: "statement \"bg\": \"dark\" · 한 줄", S04: "statement \"bg\": \"dark\" · 보조 줄 + 핵심 줄", S05: "hero", S06: "lib_r5_scope",
+  S07: "lib_r5_toc", S18: "lib_r5_focus", S19: "lib_r5_focus", S22: "lib_r5_reasons", S24: "versus", S25: "lib_r5_table", S33: "lib_r5_combine3", S34: "list",
+  S41: "quote", S42: "quote \"bg\": \"dark\"", S46: "summary", S48: "endscreen",
+};
+export interface StylePart { id: string; kind: StylePartKind; name: string; source: "r5" | "engine"; scene: string }
+const pad = (n: number) => String(n).padStart(2, "0");
+export const R5_PARTS: StylePart[] = [
+  ...S_NAMES.map((name, i) => ({ id: `S${pad(i + 1)}`, kind: "S" as const, name, source: "r5" as const, scene: PART_SCENE[`S${pad(i + 1)}`] ?? "" })),
+  ...D_NAMES.map((name, i) => ({ id: `D${pad(i + 1)}`, kind: "D" as const, name, source: "r5" as const, scene: PART_SCENE[`D${pad(i + 1)}`] ?? "" })),
+];
+/** The whole 창고: r5, then the render PC's own diagrams r5 does not number (their type is their id). */
+export function stylePartsOf(catalog: readonly { type: string; name: string }[]): StylePart[] {
+  const r5 = new Set(Object.keys(R5_LIB_PARTS));
+  return [...R5_PARTS, ...catalog.filter((item) => !r5.has(item.type)).map((item) => ({ id: item.type, kind: "D" as const, name: item.name, source: "engine" as const, scene: item.type }))];
+}
+/** 「지금 엔진이 그릴 수 있음」: the part has a scene, and a lib_ scene is in the render PC's list. */
+export const partDrawable = (part: Pick<StylePart, "scene">, drawable: ReadonlySet<string>) => Boolean(part.scene) && (!part.scene.startsWith("lib_") || drawable.has(part.scene.split(" ")[0]));
+
+/** 관점형's starting bundle as a channel draft (the 기본 채널's first 관점형 묶음 on the board). */
+export const VIEW_BUNDLE = VIEW_PARTS.map(([id, , note]) => ({ id, note }));
+
+/** A confirmed channel bundle as a video pinned it (lib/youtube-process/channel-style.ts ChannelKit). */
+export interface KitForCard { channel: string; scopeLabel: string; version: number; parts: { id: string; note: string }[]; defaults: Record<string, string> }
+
+/**
+ * The card section (a blank line first): a confirmed channel bundle when the video has one, else the format's starting bundle (관점형 only)
+ * — so a channel without a bundle works as before. Parts the render PC cannot draw now are left out.
+ */
+export function myinPartsCardSection(format: "view" | "lecture" | null | undefined, drawable: readonly string[], kit?: KitForCard | null) {
+  const can = new Set(drawable);
+  if (kit) {
+    const parts = stylePartsOf([]), byId = new Map(parts.map((part) => [part.id, part]));
+    const rows = kit.parts.map((row) => ({ ...row, part: byId.get(row.id) ?? (row.id.startsWith("lib_") ? { id: row.id, name: row.id, scene: row.id } : null) }));
+    const ok = rows.filter((row) => row.part && partDrawable(row.part, can)), later = rows.filter((row) => !ok.includes(row));
+    const defaults = Object.entries(kit.defaults).filter(([, value]) => value.trim());
+    return `\n## 채널 묶음 — 「${kit.channel}」 ${kit.scopeLabel} v${kit.version} (${ok.length}개 · 채널 스타일 보드에서 확정)
+- 장면은 먼저 이 묶음에서 고르고, 부품 옆 메모를 지킵니다. 말하려는 관계가 묶음에 없을 때만 아래 도식 창고 전체에서 고릅니다.
+${ok.map((row) => `- ${row.id.startsWith("lib_") ? "" : `${row.id} `}${row.part!.name} → ${row.part!.scene}${row.note ? ` · 메모: ${row.note}` : ""}`).join("\n")}
+${later.length ? `- 엔진이 아직 못 그리는 부품 ${later.length}개(${later.map((row) => row.id).join(" · ")})는 고르지 않습니다.\n` : ""}${defaults.length ? `### 채널 기본값 (모든 장면)\n${defaults.map(([key, value]) => `- ${key}: ${value}`).join("\n")}\n` : ""}`;
+  }
   if (format !== "view") return "";
-  const can = new Set(drawable), rows = VIEW_PARTS.filter(([, scene]) => { const type = scene.split(" ")[0]; return !type.startsWith("lib_") || can.has(type); });
+  const rows = VIEW_PARTS.filter(([, scene]) => { const type = scene.split(" ")[0]; return !type.startsWith("lib_") || can.has(type); });
   return `\n## 기본 부품 묶음 — 관점형 ${rows.length}개 (「영상 편집 반복 방식 v0.1」 · 스타일 가이드 r5 번호)
 - 장면은 먼저 이 묶음에서 고릅니다. 말하려는 관계가 묶음에 없을 때만 아래 도식 창고 전체에서 고릅니다.
 ${rows.map(([part, scene, note]) => `- ${part} ${note} → ${scene}`).join("\n")}

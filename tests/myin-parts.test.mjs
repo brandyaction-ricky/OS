@@ -26,7 +26,7 @@ test("⑤ 관점형 starts from its 15 parts, before the whole warehouse; parts 
   assert.equal(myinPartsCardSection("lecture", all), "", "강의형 has no bundle yet");
   assert.equal(myinPartsCardSection(null, all), "");
   const job = await readFile(new URL("../lib/server/myin-storyboard-job.ts", import.meta.url), "utf8");
-  assert.match(job, /\n\$\{myinPartsCardSection\(input\.pulling, diagramCatalogTypes\(input\.catalog \?\? null\)\)\}\n\$\{input\.catalog \? `\\n\$\{diagramCatalogCardSection/, "the bundle comes right before the warehouse");
+  assert.match(job, /\n\$\{myinPartsCardSection\(input\.pulling, diagramCatalogTypes\(input\.catalog \?\? null\), input\.kit\)\}\n\$\{input\.catalog \? `\\n\$\{diagramCatalogCardSection/, "the bundle comes right before the warehouse");
 });
 
 test("④ a scene's voice start is carried into the finished video by the subtitle lines both have", () => {

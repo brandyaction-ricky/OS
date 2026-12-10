@@ -1,4 +1,4 @@
-import { Activity, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Megaphone, Mic, PenLine, Radar, Scissors, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
+import { Activity, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Megaphone, Mic, Palette, PenLine, Radar, Scissors, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
 import type { NavPage, NavStage } from "../navigation";
 
 // Owner decision 2026-10-21: the side menu is 내 영상 · 스케줄 · 성과; the steps live inside a video (its progress line), so nobody
@@ -40,6 +40,8 @@ export const YOUTUBE_V1_STEP_PAGES: NavPage[] = [
 export const OVERVIEW_PAGE: NavPage = { label: "한눈에 보기", href: "/content/overview", icon: Activity, aliases: ["관제실", "진행 현황", "확인 필요", "AI 일하는 중", "맡긴 일 현황"], ready: true };
 /** 아카이브 (수정 요청 2026-11-13): what the team drops in the Telegram archive rooms, as reference cards by topic folder. */
 export const ARCHIVE_PAGE: NavPage = { label: "아카이브", href: "/content/archive", icon: Archive, aliases: ["레퍼런스 아카이브", "텔레그램 아카이브", "인스타 아카이빙", "썸네일 아카이빙", "AI방", "레퍼런스 인박스"], ready: true };
+/** 채널 스타일 보드 (설계 v0.1, 대표 2026-12-08): the 부품 창고 and each channel's bundle — picked once per channel, used by every video after. */
+export const STYLE_BOARD_PAGE: NavPage = { label: "채널 스타일 보드", href: "/content/style-board", icon: Palette, aliases: ["스타일 보드", "부품 창고", "채널 묶음", "부품 묶음", "r5 부품", "채널 스타일"], ready: true };
 export const PRODUCTION_CANON_PAGE: NavPage = { label: "제작 정본 현황", href: "/content/canon", icon: SlidersHorizontal, ready: true };
 export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
   OVERVIEW_PAGE,
@@ -47,6 +49,7 @@ export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
   { label: "주제 찾기", href: "/content/projects?view=discover", icon: Radar, aliases: ["주제", "레퍼런스", "참고 영상", "새 주제", "주제·기획", "콘텐츠 레이더"], ready: true },
   ARCHIVE_PAGE,
   ...YOUTUBE_V1_PAGES.slice(1),
+  STYLE_BOARD_PAGE,
 ];
 const platformStage = (id: string, label: string, page: string, platform: string, icon: NavPage["icon"]): NavStage => {
   const href = `/content/projects?platform=${platform}`;
@@ -119,6 +122,7 @@ export const YOUTUBE_V1_SCREENS = {
   "/content/script-canon": "script-canon",
   "/content/voice-dictionary": "voice-dictionary",
   "/content/broll": "broll",
+  "/content/style-board": "style-board",
 } as const;
 export type YoutubeV1Screen = (typeof YOUTUBE_V1_SCREENS)[keyof typeof YOUTUBE_V1_SCREENS];
 /** The new routes (and 단축 링크, 2026-10-26); /content/shorts is the existing screen and is not listed. */
