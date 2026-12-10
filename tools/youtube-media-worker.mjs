@@ -1042,7 +1042,9 @@ export async function webShort(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "web_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
   const code = await runCode(myinPython, [path.join(webShortDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out,
-    "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"), ...webTheme(job, videoDir), ...mode], { env: myinEnv() });
+    "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"),
+    // a format's music and effects (theme looks.*.music / sfx) are files of the engine package; a story without a format has neither
+    "--music-dir", path.join(myinPkg, "assets", "bgm"), "--sfx-dir", path.join(myinPkg, "assets", "sfx"), ...webTheme(job, videoDir), ...mode], { env: myinEnv() });
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`web short renderer exited with ${code}`), { code: "WORKER_WEB_SHORT_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
 }

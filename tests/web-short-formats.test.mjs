@@ -201,3 +201,8 @@ test("the ending card asks for the long video or, when the script's last line as
   assert.deepEqual((({ kind, line }) => [kind, line])(board(["늦어도 괜찮다", "멈추지만 않으면 된다"], { ending: { kind: "comment", line: "나의 한 줄을 댓글로" } })), ["comment", "나의 한 줄을 댓글로"]);
   assert.ok(theme.more.comment.button);
 });
+
+test("the worker hands a format short its music and effects folders (운영 반영 전 점검 12-10: without them every format came out silent)", () => {
+  const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /render\.py"\), story, path\.join\(work, "voice", "os_voice", "voice\.wav"\), out,[\s\S]{0,400}"--music-dir", path\.join\(myinPkg, "assets", "bgm"\), "--sfx-dir", path\.join\(myinPkg, "assets", "sfx"\)/);
+});
