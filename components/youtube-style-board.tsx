@@ -81,6 +81,9 @@ export function YoutubeStyleBoardScreen() {
 
   return <div className="yp-sb">
     <div className="yp-sb-top">
+      {/* 대표 12-10 「칸에 뭘 써야 하는 거야? 쓰는 방법을 모르겠어」: the three steps, always on top */}
+      <ol className="yp-sb-how" aria-label="쓰는 법">{(format ? ["아래에서 숏폼 포맷을 골라요", "막대를 움직여 값을 바꿔요", "오른쪽 「확정하기」를 눌러요"]
+        : ["왼쪽 창고에서 이 채널이 쓸 부품을 눌러요", "가운데 묶음에 담겼는지 봐요 (메모는 안 써도 돼요)", "오른쪽 「확정하기」를 눌러요"]).map((step, at) => <li key={step}><b>{at + 1}</b>{step}</li>)}</ol>
       <div className="yp-sb-pick"><span>채널</span><div className="yp-seg2" role="group" aria-label="채널">{board.styles.map((row, at) => <button key={row.id} type="button" className={row.id === card.id ? "yp-on" : ""} aria-pressed={row.id === card.id} onClick={() => setStyleId(row.id)}>{row.name}{at === 0 ? " · 기본 채널" : ""}</button>)}</div></div>
       <div className="yp-sb-pick"><span>롱폼 · 그 밖</span><div className="yp-seg2" role="group" aria-label="영상 형식">{KIT_SCOPES.filter(item => !formatOfWebScope(item)).map(item => { const done = card.kits?.[item]?.confirmed;
         return <button key={item} type="button" className={item === scope ? "yp-on" : ""} aria-pressed={item === scope} onClick={() => setScope(item)}>{KIT_SCOPE_LABEL[item]}{done ? ` · v${done.version}` : ""}</button>; })}</div></div>
@@ -88,7 +91,7 @@ export function YoutubeStyleBoardScreen() {
       <div className="yp-sb-pick"><span>숏폼 포맷</span><div className="yp-sb-formats" role="group" aria-label="숏폼 포맷">{KIT_SCOPES.filter(item => formatOfWebScope(item)).map(item => { const done = card.kits?.[item]?.confirmed, key = formatOfWebScope(item)!;
         return <button key={item} type="button" className={item === scope ? "yp-on" : ""} aria-pressed={item === scope} onClick={() => setScope(item)}>
           {/* eslint-disable-next-line @next/next/no-img-element -- a small static still of the format */}
-          {key === "classic" ? <span className="yp-sb-noshot" aria-hidden="true">기본</span> : <img src={`/web-short-formats/${key}.jpg`} alt="" width={54} height={96} />}
+          {key === "classic" ? <span className="yp-sb-noshot" aria-hidden="true">기본</span> : <img src={`/web-short-formats/${key}.jpg`} alt="" width={27} height={48} />}
           <span>{KIT_SCOPE_LABEL[item].replace(/^숏폼 · /, "").replace(/ \(.*$/, "")}{done ? <b> v{done.version}</b> : null}</span></button>; })}</div></div>
     </div>
     <div className={`yp-sb-cols${format ? " yp-sb-two" : ""}`}>
@@ -109,9 +112,9 @@ export function YoutubeStyleBoardScreen() {
             <label className="yp-cbx"><input type="checkbox" checked={onlyDrawable} onChange={event => setOnlyDrawable(event.target.checked)} /> 바로 그릴 수 있는 것만</label></div>
           {shown.length ? <div className="yp-sb-grid">{shown.map(part => { const on = picked.has(part.id), ok = can(part);
             return <button key={part.id} type="button" className={`yp-sb-part${on ? " yp-on" : ""}`} aria-pressed={on} onClick={() => toggle(part.id)} title={part.scene ? `기획표에서: ${part.scene}` : "지금 엔진에는 이 장면이 없어요"}>
-              <span className="yp-sb-thumb" aria-hidden="true">{part.source === "r5" ? part.id : part.kind}{on ? <Check size={14} className="yp-sb-check" /> : null}</span>
-              <span className="yp-sb-name">{part.source === "r5" ? `${part.id} ` : ""}{part.name}</span>
-              <span className="yp-sb-meta"><span /><span className={`yp-tag${ok ? " yp-ok" : " yp-warn"}`}>{ok ? "바로 가능" : "개발 필요"}</span></span>
+              <span className="yp-sb-thumb" aria-hidden="true">{on ? <Check size={14} /> : part.source === "r5" ? part.id : "D"}</span>
+              <span className="yp-sb-name">{part.name.replace(new RegExp(`^${part.id} `), "")}</span>
+              {ok ? null : <span className="yp-tag yp-warn">개발 필요</span>}
             </button>; })}</div>
             : <p className="yp-muted yp-sb-mt">맞는 부품이 없어요.</p>}
           {!board.catalog.length && !demo ? <p className="yp-hint">영상 만드는 컴퓨터가 목록을 아직 안 보내서, 장면이 있는 부품을 모두 「바로 가능」으로 보여요.</p> : null}
@@ -122,22 +125,14 @@ export function YoutubeStyleBoardScreen() {
         <div className="yp-card-h">이 채널의 묶음 <span className="yp-muted yp-sb-light">{card.name} · {KIT_SCOPE_LABEL[scope]}</span><span className="yp-sp" />
           <span className="yp-tag">{draft.parts.length}개</span>{kit.confirmed ? <span className="yp-tag yp-acc">확정 v{kit.confirmed.version}</span> : <span className="yp-tag yp-warn">아직 확정 안 함</span>}</div>
         <div className="yp-card-b">
+          {draft.parts.length ? <p className="yp-hint yp-sb-flat yp-sb-mb">메모 칸은 비워 둬도 돼요. 이 채널에서 그 부품을 쓸 때 지킬 점이 있을 때만 적어요 (예: 어두운 바탕만).</p> : null}
           {draft.parts.length ? <ol className="yp-sb-picked">{draft.parts.map(row => { const part = byId.get(row.id);
             return <li key={row.id}><span className="yp-sb-id">{row.id.startsWith("lib_") ? "D" : row.id}</span>
-              <div><span className="yp-sb-pname">{part?.name ?? row.id}{part && !can(part) ? <span className="yp-tag yp-warn yp-sb-ml">개발 필요</span> : null}</span>
-                <input className="yp-in" maxLength={120} value={row.note} placeholder="메모 한 줄 (예: 어두운 바탕만, 강조색은 강조어에만)" aria-label={`${row.id} 메모`} onChange={event => note(row.id, event.target.value)} /></div>
+              <span className="yp-sb-pname" title={part && !can(part) ? "개발이 필요한 부품이에요" : undefined}>{(part?.name ?? row.id).replace(new RegExp(`^${row.id} `), "")}{part && !can(part) ? <span className="yp-tag yp-warn yp-sb-ml">개발 필요</span> : null}</span>
+              <input className="yp-in" maxLength={120} value={row.note} placeholder="메모 (안 써도 돼요)" aria-label={`${row.id} 메모`} onChange={event => note(row.id, event.target.value)} />
               <button type="button" className="yp-ib" aria-label={`${row.id} 빼기`} onClick={() => toggle(row.id)}><X size={14} /></button></li>; })}</ol>
             : <p className="yp-muted">왼쪽 창고에서 부품을 눌러 넣어요. 처음 한 번 10~15개면 충분해요.</p>}
           {index === 0 && scope === "view" && !card.kits?.view ? <p className="yp-hint">지금 관점형 영상이 쓰는 기본 묶음 15개로 시작했어요. 확정하기 전까지 기획표는 지금처럼 이 15개를 써요.</p> : null}
-          <div className="yp-sb-defaults"><b>채널 기본값</b> <span className="yp-hint yp-sb-flat">이 채널 영상의 기획표에 매번 함께 들어가요</span>
-            <dl className="yp-kv"><dt>색</dt><dd><span className="yp-sb-swatches" aria-hidden="true">{(card.tone ? [card.tone.key, card.tone.ink, card.tone.page] : ["#2F65D9", "#1E2430", "#F6F8FC", "#101010"]).map(color => <svg key={color} width="16" height="16" aria-hidden="true"><rect width="16" height="16" rx="4" fill={color} /></svg>)}</span>
-              {card.tone ? "채널 카드의 도식 색" : "r5 색 그대로 (메인 파랑 #2F65D9)"} · 강조색은 강조어에만 <Link className="yp-lnk" href="/content/links">채널 카드에서 바꾸기</Link></dd></dl>
-            <label><span>자막</span><input className="yp-in" maxLength={120} value={draft.defaults.subtitle} placeholder="비우면 r5 그대로 (한 줄 · 1프레임 먼저)" onChange={event => setDefault({ subtitle: event.target.value })} /></label>
-            <label><span>움직임 느낌</span><select className="yp-in" value={draft.defaults.motion} onChange={event => setDefault({ motion: event.target.value as KitDraft["defaults"]["motion"] })}>
-              {(Object.keys(KIT_MOTION) as (keyof typeof KIT_MOTION)[]).map(key => <option key={key} value={key}>{KIT_MOTION[key]}</option>)}</select></label>
-            <label><span>B-roll 종류</span><input className="yp-in" maxLength={120} value={draft.defaults.broll} placeholder="예: 손 · 책상 실사, 사람 얼굴 정면은 피함" onChange={event => setDefault({ broll: event.target.value })} /></label>
-            <label><span>음악 결</span><input className="yp-in" maxLength={120} value={draft.defaults.music} placeholder="예: 낮은 피아노, 말 아래로" onChange={event => setDefault({ music: event.target.value })} /></label>
-          </div>
         </div>
       </section></>}
 
@@ -156,6 +151,17 @@ export function YoutubeStyleBoardScreen() {
           {saved ? <p className="yp-hint yp-sb-flat" role="status">{saved}</p> : null}
           {error ? <div className="yp-errline" role="alert">{error}</div> : null}
         </div></section>
+        {format ? null : <section className="yp-card"><div className="yp-card-h">채널 기본값</div><div className="yp-card-b">
+          <div className="yp-sb-defaults"><span className="yp-hint yp-sb-flat">이 채널 영상의 기획표에 매번 함께 들어가요</span>
+            <dl className="yp-kv"><dt>색</dt><dd><span className="yp-sb-swatches" aria-hidden="true">{(card.tone ? [card.tone.key, card.tone.ink, card.tone.page] : ["#2F65D9", "#1E2430", "#F6F8FC", "#101010"]).map(color => <svg key={color} width="16" height="16" aria-hidden="true"><rect width="16" height="16" rx="4" fill={color} /></svg>)}</span>
+              {card.tone ? "채널 카드의 도식 색" : "r5 색 그대로 (메인 파랑 #2F65D9)"} · 강조색은 강조어에만 <Link className="yp-lnk" href="/content/links">채널 카드에서 바꾸기</Link></dd></dl>
+            <label><span>자막</span><input className="yp-in" maxLength={120} value={draft.defaults.subtitle} placeholder="비우면 r5 그대로 (한 줄 · 1프레임 먼저)" onChange={event => setDefault({ subtitle: event.target.value })} /></label>
+            <label><span>움직임 느낌</span><select className="yp-in" value={draft.defaults.motion} onChange={event => setDefault({ motion: event.target.value as KitDraft["defaults"]["motion"] })}>
+              {(Object.keys(KIT_MOTION) as (keyof typeof KIT_MOTION)[]).map(key => <option key={key} value={key}>{KIT_MOTION[key]}</option>)}</select></label>
+            <label><span>B-roll 종류</span><input className="yp-in" maxLength={120} value={draft.defaults.broll} placeholder="예: 손 · 책상 실사, 사람 얼굴 정면은 피함" onChange={event => setDefault({ broll: event.target.value })} /></label>
+            <label><span>음악 결</span><input className="yp-in" maxLength={120} value={draft.defaults.music} placeholder="예: 낮은 피아노, 말 아래로" onChange={event => setDefault({ music: event.target.value })} /></label>
+          </div>
+        </div></section>}
         {waiting.length || fixes.length ?         <section className="yp-card"><div className="yp-card-h">기본값을 바꾸자는 제안 {waiting.length ? <span className="yp-tag yp-warn">{waiting.length}</span> : null}</div><div className="yp-card-b">
           {waiting.length ? waiting.map(row => <div key={row.id} className="yp-sb-prop">
             <p>{format ? null : <b>{row.part} </b>}{row.aspect} — 「{row.change}」 <span className="yp-muted">· {row.count}번 지적</span></p>
