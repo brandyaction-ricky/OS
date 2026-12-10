@@ -16,12 +16,14 @@ import { summarizeMeetingText } from "@/lib/server/meeting-summary";
 import { synthesizeOperatingBaseline } from "@/lib/server/operating-baseline";
 import { archiveChats } from "@/lib/telegram-archive";
 import { archiveInRoom } from "@/lib/server/telegram-archive";
+import { addMeetingTodo } from "@/lib/server/meeting-todo";
+import { parseTodoCommand, telegramMessageLink, todoAgendaKey, todoAgendaLine, TODO_BUSINESSES } from "@/lib/telegram-todo";
 
 export const runtime = "nodejs";
 
 interface TelegramPhoto { file_id: string; file_size?: number }
 interface TelegramMessage {
-  message_id: number; date?: number; chat: { id: number; type: string; title?: string }; from?: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
+  message_id: number; date?: number; chat: { id: number; type: string; title?: string; username?: string }; from?: { id: number; first_name?: string; last_name?: string; username?: string; is_bot?: boolean };
   text?: string; caption?: string; photo?: TelegramPhoto[]; voice?: { file_id: string }; reply_to_message?: { message_id?: number; text?: string; from?: { is_bot?: boolean; username?: string } };
 }
 interface TelegramCallbackQuery {
@@ -386,6 +388,24 @@ function renderMeetingPrepSection(label: string, brief: MeetingPrepResult) {
   ].join("\n");
 }
 
+// 「@봇 할일 내용」 (2026-12-10 대표 결정): one line at the end of the next meeting's 안건 of the room's business — 액션팀 업무 소통방 →
+// 마이인, 마케팅 업무 소통방 → 브랜디액션 에듀, as set by /회의공유. Any approved member with an OS profile may add one; who owns the work
+// and by when is settled in the meeting's ④ 검토·확정, so no task is made here.
+async function handleMeetingTodo(supabase: ReturnType<typeof createServiceSupabase>, message: TelegramMessage, profileId: string | null, content: string, origin: string) {
+  if (!content) return "사용법: @brandyOS_Bot 할일 [할 일 내용]";
+  if (!profileId) return "OS 구성원 계정 연결 후 할일을 올릴 수 있어요. 관리자에게 설정의 Telegram 계정 연결을 요청해 주세요.";
+  const { data: chat } = await supabase.from("os_telegram_chats").select("meeting_share_business").eq("external_chat_id", String(message.chat.id)).maybeSingle();
+  const business = TODO_BUSINESSES[String(chat?.meeting_share_business ?? "")];
+  if (!business) return "이 방은 보낼 회의가 정해져 있지 않아요.";
+  const { data: profile } = await supabase.from("os_profiles").select("display_name").eq("id", profileId).maybeSingle();
+  const line = todoAgendaLine({ content, who: String(profile?.display_name ?? ""), room: message.chat.title ?? "", link: telegramMessageLink(message.chat, message.message_id) });
+  const result = await addMeetingTodo(supabase, { brand: business.brand, line, key: todoAgendaKey(content), actor: profileId });
+  if (result.state === "queued") return `다가오는 ${business.label} 회의가 없어 대기로 두었어요. 다음 회의가 생기면 안건에 들어가요.`;
+  const day = result.meeting.starts_at ? new Date(result.meeting.starts_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" }).replace(/\.\s*/g, "/").replace(/\/$/, "") : "";
+  const link = `${origin}/organization/meetings?meeting=${encodeURIComponent(result.meeting.id)}`;
+  return `${day ? `${day} ` : ""}${business.label} 회의 안건에 ${result.state === "duplicate" ? "이미 올라가 있어요" : "올렸어요"}\n${link}`;
+}
+
 // /회의준비 [사업] — 사업을 생략하면 두 사업(마이인·브랜디에듀) 모두를 순회해
 // 보여준다(읽기 전용이라 오분류 위험이 없다 — 옛 사내 봇과 같은 규칙).
 async function handleMeetingPrep(supabase: ReturnType<typeof createServiceSupabase>, text: string) {
@@ -598,6 +618,14 @@ export async function POST(request: Request) {
         question: text, answer: help.answer, source_document_ids: [help.documentId], metadata: { kind: "telegram_help" },
       });
       return NextResponse.json({ ok: true, help: true, started: /^\/?start$/i.test(text) });
+    }
+    // 「할일」 also comes before capture, for the same reason: it goes onto the room's next meeting, never to the inbox.
+    const todo = parseTodoCommand(text);
+    if (todo !== null) {
+      const answer = await handleMeetingTodo(supabase, message, registered?.profile_id ?? null, todo, new URL(request.url).origin);
+      await sendTelegram(message.chat.id, answer, message.message_id);
+      await supabase.from("os_channel_turns").insert({ channel: "telegram", external_user_id: externalUserId, external_chat_id: String(message.chat.id), request_message_id: message.message_id, question: text, answer, source_document_ids: [], metadata: { kind: "meeting_todo" } });
+      return NextResponse.json({ ok: true, meetingTodo: true });
     }
     // 회의 명령은 캡처 분류(AI 폴백 포함)보다 먼저 확인한다 — captureKind의 TypeSafe
     // AI 폴백이 "회의준비"/"회의기록"을 모르는 문장으로 보고 인박스 등으로 오분류해

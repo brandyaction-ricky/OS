@@ -34,6 +34,8 @@ async function setup(file, handler, options = {}) {
     "@/lib/telegram-team": await import("../lib/telegram-team.ts"),
     "@/lib/telegram-meeting": await import("../lib/telegram-meeting.ts"),
     "@/lib/meeting-business": await import("../lib/meeting-business.ts"),
+    "@/lib/telegram-todo": await import("../lib/telegram-todo.ts"),
+    "@/lib/server/meeting-todo": { addMeetingTodo: options.addMeetingTodo ?? (async () => { throw new Error("addMeetingTodo should not be called"); }) },
     "@/lib/meeting-documents": await import("../lib/meeting-documents.ts"),
     "@/lib/server/meeting-prep": { prepareMeetingBrief: options.prepareMeetingBrief ?? (async () => ({ latestMeeting: null, pending: [], todos: [], kpis: [] })) },
     "@/lib/server/meeting-summary": { summarizeMeetingText: options.summarizeMeetingText ?? (async () => ({ summary: "", decisions: [], pending: [], todos: [], mode: "local" })) },
@@ -572,4 +574,49 @@ test("텔레그램 아카이브: a message in an archive room is kept and gets n
   // A bot's own message is not kept.
   await ctx.api.POST(incoming(group(-700, { from: { id: 41, first_name: "봇", is_bot: true } })));
   assert.deepEqual(kept, [20]);
+});
+
+const todoHandler = (business) => (query) => {
+  if (query.table === "os_telegram_chats" && query.operations.some((op) => op.method === "maybeSingle")) return { data: business ? { meeting_share_business: business } : null, error: null };
+  if (query.table === "os_profiles" && where(query, "id") === "member-profile") return { data: { display_name: "직원A" }, error: null };
+  return normalHandler(query);
+};
+const roomMessage = (text) => incoming({ text, chat: { id: -1001234567890, type: "supergroup", title: "액션팀 업무 소통방" } });
+
+test("「할일」 in a work room goes onto that business's next meeting, as one line with who, room and link", async () => {
+  const added = [];
+  const ctx = await setup("webhook", todoHandler("myin"), { addMeetingTodo: async (_db, todo) => { added.push(todo); return { state: "added", meeting: { id: "m-next", title: "마이인 회의", starts_at: "2026-12-15T01:00:00Z", metadata: {} } }; } });
+  const body = await (await ctx.api.POST(roomMessage("@our_bot 할일 랜딩 문구 점검"))).json();
+  assert.equal(body.meetingTodo, true);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].brand, "마이인");
+  assert.equal(added[0].actor, "member-profile");
+  assert.equal(added[0].line, "- [할일] 랜딩 문구 점검 · 직원A · 액션팀 업무 소통방 · https://t.me/c/1234567890/20");
+  assert.equal(added[0].key, "- [할일] 랜딩 문구 점검 ·");
+  assert.match(ctx.sent[0].text, /^12\/15 마이인 회의 안건에 올렸어요\nhttps:\/\/example\.com\/organization\/meetings\?meeting=m-next$/);
+  assert.equal(ctx.inserts.some((insert) => insert.table === "os_documents"), false, "never captured to the inbox");
+});
+
+test("「할 일」 from the marketing room joins 에듀, and with no upcoming meeting it waits", async () => {
+  const added = [];
+  const ctx = await setup("webhook", todoHandler("edu"), { addMeetingTodo: async (_db, todo) => { added.push(todo); return { state: "queued" }; } });
+  await ctx.api.POST(roomMessage("/할 일@our_bot 웨비나 자료 정리"));
+  assert.equal(added[0].brand, "브랜디액션 에듀");
+  assert.match(ctx.sent[0].text, /다가오는 브랜디액션 에듀 회의가 없어 대기로 두었어요/);
+});
+
+test("「할일」 in a room with no meeting business, or with no text, saves nothing", async () => {
+  const ctx = await setup("webhook", todoHandler(null));
+  await ctx.api.POST(incoming({ text: "@our_bot 할일 개인 메모" }));
+  assert.equal(ctx.sent[0].text, "이 방은 보낼 회의가 정해져 있지 않아요.");
+  const empty = await setup("webhook", todoHandler("myin"));
+  await empty.api.POST(roomMessage("@our_bot 할일"));
+  assert.match(empty.sent[0].text, /사용법: @brandyOS_Bot 할일/);
+});
+
+test("「할일」 without a mention or reply is ignored", async () => {
+  const ctx = await setup("webhook", todoHandler("myin"));
+  const body = await (await ctx.api.POST(roomMessage("할일 랜딩 문구 점검"))).json();
+  assert.equal(body.ignored, true);
+  assert.equal(ctx.sent.length, 0);
 });

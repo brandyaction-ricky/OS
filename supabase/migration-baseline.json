@@ -1228,6 +1228,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "Additive table only; rows are loaded once from a local file, never from the repo. RLS on, no policies, service_role only. Rollback: supabase/rollback/20261209150000_liveklass_ga_sales.down.sql."
+    },
+    {
+      "file": "20261210160000_meeting_agenda_append.sql",
+      "sha256": "b1a296d744423322e240015fa50821d4e208a8108e9123ef3dd5a589f74b6613",
+      "purpose": "텔레그램 「할일」 → 회의 안건 (2026-12-10): service-only function os_meeting_agenda_append adds one line to an upcoming knowledge meeting's 안건 for the bot, which runs as the service role.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Additive function only; planned/active meetings only, no duplicate line, execute granted to service_role alone. Rollback: supabase/rollback/20261210160000_meeting_agenda_append.down.sql."
     }
   ],
   "legacyMigrations": [
