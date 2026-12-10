@@ -42,12 +42,11 @@ test("knowledge attachment markdown round-trips safe image, video and file metad
 
 test("knowledge attachment API checks document access and keeps storage private", async () => {
   const route = await readFile(new URL("../app/api/v1/knowledge-attachments/route.ts", import.meta.url), "utf8");
-  for (const handler of ["POST", "GET", "DELETE"]) {
-    const start = route.indexOf("export async function " + handler);
-    const next = route.indexOf("export async function", start + 1);
-    const body = route.slice(start, next < 0 ? undefined : next);
-    assert.match(body, /authenticateRequest\(request\)/, handler);
-  }
+  const handler = (name) => { const start = route.indexOf("export async function " + name); const next = route.indexOf("export async function", start + 1); return route.slice(start, next < 0 ? undefined : next); };
+  // 2026-12-10: AI keys upload (knowledge.write) and download (knowledge.read) through the MCP file tools; deleting stays human-only.
+  assert.match(handler("POST"), /authenticateRequest\(request, \{ allowAgent: true, requiredAgentScope: "knowledge\.write" \}\)/);
+  assert.match(handler("GET"), /authenticateRequest\(request, \{ allowAgent: true \}\)/);
+  assert.match(handler("DELETE"), /authenticateRequest\(request\)/);
   assert.match(route, /assertEditableDocument\(actor, input\.documentId\)/);
   assert.match(route, /canEditDocument\(access\.actor, document, access\.context\)/);
   assert.doesNotMatch(route, /const editable = actor\.role === "admin"/);
@@ -125,4 +124,29 @@ test("a file link is found by its on-screen text even when the markdown escapes 
   const markdown = `회신\n\n[approved\\_native\\_adapter\\_v4.zip](${target}) [다른 파일](knowledge-attachment:?path=x)`;
   assert.equal(attachmentForLinkText(markdown, "approved_native_adapter_v4.zip")?.name, "approved_native_adapter_v4.zip");
   assert.equal(attachmentForLinkText(markdown, "없는 파일"), null);
+});
+
+test("AI file tools: same edit rules as edit_document, bytes checked before linking, moves audited (2026-12-10)", async () => {
+  const route = await readFile(new URL("../app/api/v1/knowledge-attachments/route.ts", import.meta.url), "utf8");
+  const mcp = await readFile(new URL("../lib/server/mcp.ts", import.meta.url), "utf8");
+  assert.match(route, /if \(document\.status === "canonical"\) return true;/, "canon takes the link as a proposal, like edit_document");
+  assert.match(route, /return document\.status !== "draft" \|\| document\.owner_id === actor\.ownerId;/, "never someone else's personal note");
+  assert.match(route, /actor\.type === "agent" && !canReadKnowledgeDocument\(actor, data\)/);
+  assert.match(route, /knowledgeAttachmentUploaderId\(check\.path\) !== actor\.id/, "attach only what this key uploaded");
+  assert.match(route, /if \(size !== check\.fileSize\)/, "no link before the bytes are in the bucket");
+  assert.match(route, /auditAgent\(actor, document, "attachment\.upload"/);
+  assert.match(route, /auditAgent\(actor, document, "attachment\.download"/);
+  for (const name of ["upload_file", "download_file", "list_files"]) assert.match(mcp, new RegExp(`name: "${name}"`));
+  assert.doesNotMatch(mcp, /name: "delete_file"/, "removing a file = removing its link line (owner 12-10)");
+  assert.match(mcp, /expectedVersion: document\.current_version, contentMd: `\$\{document\.content_md\.trimEnd\(\)\}\\n\\n\$\{line\}\\n`/);
+  assert.match(mcp, /if \(document\.content_md\.includes\(input\.path\)\) return \{ attached: true, already: true, line \}/);
+
+  const { documentAttachments, knowledgeAttachmentMarkdown } = await import("../lib/knowledge-attachments.ts");
+  const pdf = { path: "documents/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/2026-12-10/33333333-3333-4333-8333-333333333333.pdf", name: "계약서_v2.pdf", type: "application/pdf", size: 2600000 };
+  const png = { ...pdf, path: pdf.path.replace("33333333-3333", "44444444-4444").replace(".pdf", ".png"), name: "표.png", type: "image/png", size: 10 };
+  const body = `# 색인\n\n${knowledgeAttachmentMarkdown(pdf)}\n\n${knowledgeAttachmentMarkdown(png).replaceAll("&", "\\&")}\n\n${knowledgeAttachmentMarkdown(pdf)}\n[일반 링크](https://example.com)`;
+  assert.deepEqual(documentAttachments(body), [
+    { name: "계약서_v2.pdf", type: "application/pdf", size: 2600000, uploadedOn: "2026-12-10", path: pdf.path },
+    { name: "표.png", type: "image/png", size: 10, uploadedOn: "2026-12-10", path: png.path },
+  ]);
 });

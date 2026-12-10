@@ -27,6 +27,14 @@ export const knowledgeAttachmentPathSchema = z.string().regex(
   /^documents\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9]{4}-[0-9]{2}-[0-9]{2}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|mp4|mov|webm|pdf|txt|csv|doc|docx|ppt|pptx|xls|xlsx|zip)$/,
 );
 
+/** AI upload, step 2: the tool asks whether the bytes it was told about are in the bucket. */
+export const knowledgeAttachmentCheckSchema = z.object({
+  path: knowledgeAttachmentPathSchema,
+  fileSize: z.number().int().positive().max(KNOWLEDGE_ATTACHMENT_MAX_BYTES),
+  fileName: z.string().trim().min(1).max(240),
+  mimeType: z.enum(Object.keys(KNOWLEDGE_ATTACHMENT_TYPES) as [keyof typeof KNOWLEDGE_ATTACHMENT_TYPES, ...(keyof typeof KNOWLEDGE_ATTACHMENT_TYPES)[]]),
+}).strict();
+
 export interface KnowledgeAttachmentReference {
   path: string;
   name: string;
@@ -75,4 +83,15 @@ export function knowledgeAttachmentMarkdown(reference: KnowledgeAttachmentRefere
   const target = knowledgeAttachmentTarget(reference);
   const safeName = reference.name.replace(/[\[\]\r\n]/g, " ").trim() || "첨부 파일";
   return reference.type.startsWith("image/") ? `![${safeName}](${target})` : `[${safeName}](${target})`;
+}
+
+/** Every file link in a document body, in order, once each (the AI list_files tool). */
+export function documentAttachments(markdown: string) {
+  const seen = new Set<string>();
+  return [...markdown.matchAll(/\[[^\]]*\]\((knowledge-attachment:\?[^)\s]+)\)/g)].flatMap((match) => {
+    const file = parseKnowledgeAttachmentTarget(match[1]);
+    if (!file || seen.has(file.path)) return [];
+    seen.add(file.path);
+    return [{ name: file.name, type: file.type, size: file.size ?? null, uploadedOn: file.path.split("/")[3], path: file.path }];
+  });
 }
