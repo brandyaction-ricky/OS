@@ -3,6 +3,9 @@ import { z } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
 import { shareConfirmedMeeting } from "@/lib/server/meeting-telegram";
+import { flushMeetingTodos } from "@/lib/server/meeting-todo";
+import { TODO_BUSINESSES } from "@/lib/telegram-todo";
+import { createServiceSupabase } from "@/lib/supabase/server";
 import { teamV1Enabled } from "@/lib/team/gate";
 
 export const runtime = "nodejs";
@@ -46,6 +49,8 @@ export async function POST(request: Request) {
     }
     // A confirmed meeting's summary goes to the Telegram chats that asked for it; a failed send never undoes the confirm.
     if (parsed.data.action === "meeting.review" && parsed.data.id) { const id = parsed.data.id, origin = new URL(request.url).origin; after(() => shareConfirmedMeeting(id, origin).catch(cause => console.warn("[telegram] meeting summary", cause))); }
+    // A new meeting takes the Telegram 「할일」 that were waiting for one of its business.
+    if (parsed.data.action === "meeting.create") after(() => Promise.all(Object.values(TODO_BUSINESSES).map(item => flushMeetingTodos(createServiceSupabase(), item.brand))).catch(cause => console.warn("[meeting-todo] flush", cause)));
     return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return apiErrorResponse(error); }
 }

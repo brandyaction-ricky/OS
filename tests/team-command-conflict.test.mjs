@@ -14,6 +14,9 @@ function fixture(code, action='meeting.review') {
     '@/lib/server/auth':{authenticateRequest:async()=>({type:'user',role:'admin',id:'actor',supabase:{rpc:async(name,args)=>{calls.push({name,args});return code?{error:{code,message:'OS_VERSION_CONFLICT'}}:{data:{id:'meeting',version:5}};}}})},
     '@/lib/team/gate':{teamV1Enabled:()=>true},
     '@/lib/server/meeting-telegram':{shareConfirmedMeeting:()=>{throw new Error('No real sends in tests');}},
+    '@/lib/server/meeting-todo':{flushMeetingTodos:async(_db,brand)=>{calls.push({name:'flush',args:brand});return 0;}},
+    '@/lib/telegram-todo':{TODO_BUSINESSES:{myin:{brand:'마이인'},edu:{brand:'브랜디액션 에듀'}}},
+    '@/lib/supabase/server':{createServiceSupabase:()=>({})},
   };
   const exports={};
   runInNewContext(ts.transpileModule(readFileSync(new URL('../app/api/v1/team/command/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,
@@ -30,4 +33,12 @@ for(const action of ['meeting.save','meeting.finish','meeting.review','meeting.a
 test('successful confirmation retains the existing deferred notification contract',async()=>{
   const f=fixture(),r=await f.run();assert.equal(r.status,200);assert.equal((await r.json()).version,5);
   assert.equal(f.calls.length,1);assert.equal(f.scheduled.length,1); // callback deliberately never invoked
+});
+
+test('a new meeting takes the Telegram to-dos waiting for both businesses', async () => {
+  const {calls,scheduled,run}=fixture(null,'meeting.create');
+  assert.equal((await run()).status,200);
+  assert.equal(scheduled.length,1);
+  await scheduled[0]();
+  assert.deepEqual(calls.filter(call=>call.name==='flush').map(call=>call.args).sort(),['마이인','브랜디액션 에듀']);
 });
