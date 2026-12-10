@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveChatterSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
+import { archiveGradesSchema, archiveReachSchema, fillArchiveReach, saveGradeBounds, addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveChatterSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
   sweepArchiveChatter, upcomingMeetings } from "@/lib/server/content-archive";
 
 // 아카이브 (수정 요청 2026-11-13, 2단계): the Telegram reference cards, and their 상태 · 주제.
@@ -22,7 +22,14 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const actor = await authenticateRequest(request);
-    return NextResponse.json(await changeArchive(actor, archiveChangeSchema.parse(await parseJson(request, 4_000))), { headers });
+    const body = await parseJson(request, 4_000) as Record<string, unknown>;
+    // 성과 등급 기준 (admin, 2026-12-10)
+    if (body && "grades" in body) {
+      const grades = archiveGradesSchema.safeParse(body);
+      if (!grades.success) throw new ApiError(400, "INVALID_ARCHIVE_GRADES", grades.error.issues[0]?.message ?? "등급 기준을 확인해 주세요.");
+      return NextResponse.json(await saveGradeBounds(actor, grades.data), { headers });
+    }
+    return NextResponse.json(await changeArchive(actor, archiveChangeSchema.parse(body)), { headers });
   } catch (error) {
     return apiErrorResponse(error instanceof ZodError ? new ApiError(400, "INVALID_ARCHIVE_CHANGE", "바꿀 상태나 주제를 확인해 주세요.") : error);
   }
@@ -40,6 +47,8 @@ export async function POST(request: Request) {
       return NextResponse.json(await createArchivePage(actor, page.data), { headers });
     }
     // 잡담 사진 정리 (2026-12-09, admin): preview lists, apply moves the listed cards to 보관.
+    // 유튜브 수치 채우기 (admin, 2026-12-10)
+    if (body && "reach" in body) { archiveReachSchema.parse(body); return NextResponse.json(await fillArchiveReach(actor), { headers }); }
     if (body && "chatter" in body) return NextResponse.json(await sweepArchiveChatter(actor, archiveChatterSchema.parse(body)), { headers });
     if (body && "projectId" in body) return NextResponse.json(await addArchiveToPlan(actor, archivePlanSchema.parse(body)), { headers });
     if (body && "meetingId" in body) return NextResponse.json(await addArchiveToMeeting(actor, archiveMeetingSchema.parse(body)), { headers });

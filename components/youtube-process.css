@@ -1855,4 +1855,20 @@
 @media (max-width: 820px){
   .linear-shell .ui-v2.yp .yp-sb-part,.linear-shell .ui-v2.yp .yp-fx-scene{min-height:44px}
 }
+/* 아카이브 성과 등급 (2026-12-10): Great 5 dots ~ Worst 1 */
+.linear-shell .ui-v2.yp .yp-arc-grade{display:inline-flex;align-items:center;gap:3px;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--panel);color:var(--text-2);white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-arc-grade small{font-weight:400;color:var(--muted)}
+.linear-shell .ui-v2.yp .yp-arc-grade i{font-style:normal;font-size:11px;letter-spacing:-2px}
+.linear-shell .ui-v2.yp .yp-arc-g4{background:var(--mint-soft);border-color:var(--mint);color:var(--text)}
+.linear-shell .ui-v2.yp .yp-arc-g3{background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+.linear-shell .ui-v2.yp .yp-arc-g1{background:var(--warning-soft);border-color:var(--warning)}
+.linear-shell .ui-v2.yp .yp-arc-g0{background:var(--danger-soft);border-color:var(--danger)}
+.linear-shell .ui-v2.yp .yp-arc-basis{font-size:11px;color:var(--muted);align-self:center}
+.linear-shell .ui-v2.yp .yp-arc-none{color:var(--muted)}
+.linear-shell .ui-v2.yp .yp-arc-sort{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}
+.linear-shell .ui-v2.yp .yp-arc-bounds{min-width:0;border:1px solid var(--line-soft);border-radius:10px;padding:8px 12px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-arc-bounds summary{cursor:pointer;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-arc-bounds table{border-collapse:collapse;margin:8px 0;display:block;max-width:100%;overflow-x:auto}
+.linear-shell .ui-v2.yp .yp-arc-bounds th,.linear-shell .ui-v2.yp .yp-arc-bounds td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-arc-bounds .yp-in{width:80px}
 }
