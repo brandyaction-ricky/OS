@@ -75,3 +75,16 @@ test("tools/call works on a bare /api/mcp URL: the organization comes from the k
   assert.equal((await call("http://localhost/api/mcp")).error.code, -32001);
   assert.equal((await call("http://localhost/api/mcp?key=bos_pat_good")).result.isError, undefined);
 });
+
+test("OAuth discovery addresses answer 404, so a connector adds the key address without a login", async () => {
+  const { default: ts } = await import("typescript");
+  const { runInNewContext } = await import("node:vm");
+  const code = ts.transpileModule(await read("app/.well-known/[...path]/route.ts"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const mod = { exports: {} };
+  runInNewContext(code, { module: mod, exports: mod.exports, require: (id) => ({ "next/server": { NextResponse: Response } })[id] });
+  for (const method of ["GET", "POST"]) {
+    const response = await mod.exports[method]();
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("content-type") ?? "", /application\/json/);
+  }
+});
