@@ -52,3 +52,11 @@ export function meetingBusinessOf(brand: string, title = ""): MeetingBusiness | 
 /** 사업을 지정하지 않고 /회의준비를 부르면 순회할 KPI 추적 대상 사업 두 곳.
  * 회사(전체)는 회의 문서함 목적지일 뿐 KPI를 추적하는 사업이 아니라 제외한다. */
 export const PRIMARY_MEETING_BUSINESSES: MeetingBusiness[] = [MYIN, BRANDYEDU];
+
+/** 「○일 지남」: days past the due date, or for a task without one, days since its meeting. Empty when not behind. */
+export function followUpLate(task: { due_date?: unknown; meetingDate?: unknown }, today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" })) {
+  const due = typeof task.due_date === "string" ? task.due_date.slice(0, 10) : "";
+  const from = due || (typeof task.meetingDate === "string" ? task.meetingDate : "");
+  const days = from ? Math.round((Date.parse(today) - Date.parse(from)) / 86_400_000) : 0;
+  return days > 0 ? `${due ? "기한 " : "회의 후 "}${days}일 지남` : "";
+}

@@ -9,7 +9,7 @@ import { searchDocuments } from "@/lib/server/search";
 import { evidenceQueryText, hasLexicalEvidence, rankTelegramEvidence, telegramAuthorityQueryText } from "@/lib/search-relevance";
 import { actionPreview, isOutdatedEvidence, knowledgeConflictNotice, parseTelegramAction, type TelegramActionDraft } from "@/lib/telegram-team";
 import { isMeetingPrepCommand, isMeetingRecordCommand, parseMeetingPrepBrand, parseMeetingRecordCommand, type MeetingBusiness } from "@/lib/telegram-meeting";
-import { PRIMARY_MEETING_BUSINESSES, resolveMeetingBusiness } from "@/lib/meeting-business";
+import { PRIMARY_MEETING_BUSINESSES, followUpLate, resolveMeetingBusiness } from "@/lib/meeting-business";
 import { buildMeetingRawDocument, buildMeetingSummaryDocument, buildOpsDecisionDocument, operatingBaselineLocation, parseOperatingBaseline, renderOperatingBaseline, type OpsLedgerEntry } from "@/lib/meeting-documents";
 import { prepareMeetingBrief, type MeetingPrepResult } from "@/lib/server/meeting-prep";
 import { summarizeMeetingText } from "@/lib/server/meeting-summary";
@@ -360,6 +360,7 @@ function prepSummaryLines(summary: string) {
 
 function renderMeetingPrepSection(label: string, brief: MeetingPrepResult) {
   const todos = brief.todos.slice(0, 8) as Array<{ title?: string; due_date?: string | null }>;
+  const followUps = brief.followUps as Array<{ title?: string; due_date?: string | null; meetingDate?: string | null }>;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
   const meeting = brief.latestMeeting;
   const summary = meeting?.summary?.trim();
@@ -372,6 +373,10 @@ function renderMeetingPrepSection(label: string, brief: MeetingPrepResult) {
     "",
     "⏳ 지난 회의 미해결",
     ...(brief.pending.length ? brief.pending.map((item) => `• ${item}`) : ["남은 안건이 없습니다."]),
+    "",
+    `🔁 지난 회의에서 나온 할 일${followUps.length ? ` (${followUps.length}건)` : ""}`,
+    ...(followUps.length ? followUps.slice(0, 15).map((item) => { const late = followUpLate(item); return `• ${item.title ?? ""}${late ? ` · ${late}` : ""}`; }) : ["남은 할 일이 없습니다."]),
+    ...(followUps.length > 15 ? [`외 ${followUps.length - 15}건 더 (OS 회의 준비에서 전체 보기)`] : []),
     "",
     `✅ 완료 전 업무${todos.length ? ` (${brief.todos.length}건)` : ""}`,
     ...(todos.length ? todos.map((item) => `• ${item.title ?? ""}${item.due_date ? ` · 기한 ${item.due_date.slice(5)}${item.due_date < today ? " 지남" : ""}` : ""}`) : ["미완료 업무가 없습니다."]),
@@ -387,7 +392,7 @@ async function handleMeetingPrep(supabase: ReturnType<typeof createServiceSupaba
   const brand = parseMeetingPrepBrand(text);
   if (brand) {
     const brief = await prepareMeetingBrief(supabase, { brand });
-    return renderMeetingPrepSection(brand, brief);
+    return [renderMeetingPrepSection(brand, brief)];
   }
   const sections = await Promise.all(
     PRIMARY_MEETING_BUSINESSES.map(async (business) => {
@@ -395,7 +400,8 @@ async function handleMeetingPrep(supabase: ReturnType<typeof createServiceSupaba
       return renderMeetingPrepSection(business.label, brief);
     }),
   );
-  return sections.join("\n\n━━━━━━━━━━\n\n");
+  // One message per business: both together can pass Telegram's length cap and lose the second one.
+  return sections;
 }
 
 // /회의기록 {사업} {회의 내용} — 사업별 회의 레코드 생성 + AI 추출(결정·미결·업무) +
@@ -597,9 +603,9 @@ export async function POST(request: Request) {
     // AI 폴백이 "회의준비"/"회의기록"을 모르는 문장으로 보고 인박스 등으로 오분류해
     // 캡처 분기가 먼저 저장·리턴해버리면 아래 회의 처리에 영영 도달하지 못하기 때문.
     if (isMeetingPrepCommand(text)) {
-      const brief = await handleMeetingPrep(supabase, text);
-      await sendTelegram(message.chat.id, brief, message.message_id);
-      await supabase.from("os_channel_turns").insert({ channel: "telegram", external_user_id: externalUserId, external_chat_id: String(message.chat.id), request_message_id: message.message_id, question: text, answer: brief, source_document_ids: [] });
+      const briefs = await handleMeetingPrep(supabase, text);
+      for (const brief of briefs) await sendTelegram(message.chat.id, brief, message.message_id);
+      await supabase.from("os_channel_turns").insert({ channel: "telegram", external_user_id: externalUserId, external_chat_id: String(message.chat.id), request_message_id: message.message_id, question: text, answer: briefs.join("\n\n━━━━━━━━━━\n\n"), source_document_ids: [] });
       return NextResponse.json({ ok: true, meetingPrep: true });
     }
     if (isMeetingRecordCommand(text)) {

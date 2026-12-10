@@ -21,11 +21,17 @@ function extractBulletList(markdown: string, heading: string) {
   return section.split("\n").map((line) => line.replace(/^[-*]\s*/, "").trim()).filter((line) => line && line !== "(없음)");
 }
 
+/** Sort key: overdue (oldest due first) → due later (soonest first) → no due date (oldest meeting first). */
+function followUpRank(task: { due_date?: string | null; meetingDate?: string | null }, today: string) {
+  const due = typeof task.due_date === "string" ? task.due_date.slice(0, 10) : "";
+  return due && due < today ? `0${due}` : due ? `1${due}` : `2${task.meetingDate ?? ""}`;
+}
+
 export interface MeetingPrepKpi { id: string; title: string; current: number; previous: number; unit: string; signal: string }
 export interface MeetingPrepResult {
   latestMeeting: { id: string; title: string; date: string | null; pending: string[]; summary: string } | null;
   pending: string[];
-  /** Unfinished tasks that came out of this business's meetings of the last 60 days, newest meeting first. */
+  /** Every unfinished task from this business's meetings: overdue first, then due soonest, then oldest meeting. Each carries meetingDate. */
   followUps: Array<Record<string, unknown>>;
   todos: Array<Record<string, unknown>>;
   completed: Array<Record<string, unknown>>;
@@ -63,15 +69,16 @@ export async function prepareMeetingBrief(
   // Only the last meeting's open questions. Decision candidates of unreviewed meetings are not open questions
   // (they read "~하기로 했다"); they stay listed under unreviewed for review instead (대표 2026-11-12).
   pending = [...new Set(pending)];
-  // 체크할 할 일: tasks created from this business's meetings of the last 30 days that are not finished yet.
-  // Only dated meetings count: imported old records carry a recent updated_at and brought back September tasks.
-  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
-  const recentIds = matchingMeetings.filter(item => item.status !== "cancelled" && item.metadata?.workspace === "knowledge" && typeof item.starts_at === "string" && item.starts_at >= since).map(item => item.id);
-  const followUpRead = recentIds.length ? await supabase.from("os_records").select("*").eq("record_type", "task").in("parent_id", recentIds).is("archived_at", null) : { data: [], error: null };
+  // 체크할 할 일: every unfinished task from this business's meetings, however old, so a task stays on the agenda until it is done.
+  // Only dated, current-system meetings count: imported old records carry a recent updated_at and brought back September tasks.
+  const meetingIds = matchingMeetings.filter(item => item.status !== "cancelled" && item.metadata?.workspace === "knowledge" && typeof item.starts_at === "string").map(item => item.id);
+  const followUpRead = meetingIds.length ? await supabase.from("os_records").select("*").eq("record_type", "task").in("parent_id", meetingIds).is("archived_at", null) : { data: [], error: null };
   if (followUpRead.error) throw new ApiError(400, "MEETING_PREP_FAILED", "회의 준비 자료를 불러오지 못했습니다.", followUpRead.error.message);
-  const order = new Map(recentIds.map((id, index) => [id, index]));
-  const followUps = (followUpRead.data ?? []).filter(item => recentIds.includes(item.parent_id) && !["done", "cancelled"].includes(item.status))
-    .sort((a, b) => (order.get(a.parent_id) ?? 0) - (order.get(b.parent_id) ?? 0)).slice(0, 15);
+  const meetingDate = new Map(matchingMeetings.map(item => [item.id, String(item.starts_at ?? "")]));
+  const kstToday = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+  const followUps = (followUpRead.data ?? []).filter(item => meetingIds.includes(item.parent_id) && !["done", "cancelled"].includes(item.status))
+    .map(item => ({ ...item, meetingDate: meetingDate.get(item.parent_id)?.slice(0, 10) ?? null }))
+    .sort((a, b) => followUpRank(a, kstToday).localeCompare(followUpRank(b, kstToday)));
   let latestSummary = typeof latest?.metadata?.summary === "string" && latest.metadata.summary ? latest.metadata.summary
     : typeof latest?.metadata?.transcript === "string" ? latest.metadata.transcript.slice(0, 800) : String(latest?.description ?? "").slice(0, 800);
   let latestTitle = latest?.title ?? "";
