@@ -81,6 +81,9 @@ export function YoutubeStyleBoardScreen() {
 
   return <div className="yp-sb">
     <div className="yp-sb-top">
+      {/* 대표 12-10 「칸에 뭘 써야 하는 거야? 쓰는 방법을 모르겠어」: the three steps, always on top */}
+      <ol className="yp-sb-how" aria-label="쓰는 법">{(format ? ["아래에서 숏폼 포맷을 골라요", "막대를 움직여 값을 바꿔요", "오른쪽 「확정하기」를 눌러요"]
+        : ["왼쪽 창고에서 이 채널이 쓸 부품을 눌러요", "가운데 묶음에 담겼는지 봐요 (메모는 안 써도 돼요)", "오른쪽 「확정하기」를 눌러요"]).map((step, at) => <li key={step}><b>{at + 1}</b>{step}</li>)}</ol>
       <div className="yp-sb-pick"><span>채널</span><div className="yp-seg2" role="group" aria-label="채널">{board.styles.map((row, at) => <button key={row.id} type="button" className={row.id === card.id ? "yp-on" : ""} aria-pressed={row.id === card.id} onClick={() => setStyleId(row.id)}>{row.name}{at === 0 ? " · 기본 채널" : ""}</button>)}</div></div>
       <div className="yp-sb-pick"><span>롱폼 · 그 밖</span><div className="yp-seg2" role="group" aria-label="영상 형식">{KIT_SCOPES.filter(item => !formatOfWebScope(item)).map(item => { const done = card.kits?.[item]?.confirmed;
         return <button key={item} type="button" className={item === scope ? "yp-on" : ""} aria-pressed={item === scope} onClick={() => setScope(item)}>{KIT_SCOPE_LABEL[item]}{done ? ` · v${done.version}` : ""}</button>; })}</div></div>
@@ -122,10 +125,11 @@ export function YoutubeStyleBoardScreen() {
         <div className="yp-card-h">이 채널의 묶음 <span className="yp-muted yp-sb-light">{card.name} · {KIT_SCOPE_LABEL[scope]}</span><span className="yp-sp" />
           <span className="yp-tag">{draft.parts.length}개</span>{kit.confirmed ? <span className="yp-tag yp-acc">확정 v{kit.confirmed.version}</span> : <span className="yp-tag yp-warn">아직 확정 안 함</span>}</div>
         <div className="yp-card-b">
+          {draft.parts.length ? <p className="yp-hint yp-sb-flat yp-sb-mb">메모 칸은 비워 둬도 돼요. 이 채널에서 그 부품을 쓸 때 지킬 점이 있을 때만 적어요 (예: 어두운 바탕만).</p> : null}
           {draft.parts.length ? <ol className="yp-sb-picked">{draft.parts.map(row => { const part = byId.get(row.id);
             return <li key={row.id}><span className="yp-sb-id">{row.id.startsWith("lib_") ? "D" : row.id}</span>
               <span className="yp-sb-pname" title={part && !can(part) ? "개발이 필요한 부품이에요" : undefined}>{(part?.name ?? row.id).replace(new RegExp(`^${row.id} `), "")}{part && !can(part) ? <span className="yp-tag yp-warn yp-sb-ml">개발 필요</span> : null}</span>
-              <input className="yp-in" maxLength={120} value={row.note} placeholder="메모 (예: 어두운 바탕만)" aria-label={`${row.id} 메모`} onChange={event => note(row.id, event.target.value)} />
+              <input className="yp-in" maxLength={120} value={row.note} placeholder="메모 (안 써도 돼요)" aria-label={`${row.id} 메모`} onChange={event => note(row.id, event.target.value)} />
               <button type="button" className="yp-ib" aria-label={`${row.id} 빼기`} onClick={() => toggle(row.id)}><X size={14} /></button></li>; })}</ol>
             : <p className="yp-muted">왼쪽 창고에서 부품을 눌러 넣어요. 처음 한 번 10~15개면 충분해요.</p>}
           {index === 0 && scope === "view" && !card.kits?.view ? <p className="yp-hint">지금 관점형 영상이 쓰는 기본 묶음 15개로 시작했어요. 확정하기 전까지 기획표는 지금처럼 이 15개를 써요.</p> : null}

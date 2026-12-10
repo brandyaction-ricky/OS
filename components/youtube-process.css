@@ -1772,6 +1772,9 @@
 .linear-shell .ui-v2.yp .yp-sb-top{display:flex;flex-wrap:wrap;gap:8px 28px}
 .linear-shell .ui-v2.yp .yp-sb-pick{display:flex;gap:12px;align-items:center;min-width:0}
 .linear-shell .ui-v2.yp .yp-sb-pick:last-child{flex-basis:100%}
+.linear-shell .ui-v2.yp .yp-sb-how{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:8px 12px;list-style:none;border-radius:8px;background:var(--panel-2);color:var(--text-2);font-size:13px}
+.linear-shell .ui-v2.yp .yp-sb-how li{display:flex;gap:6px;align-items:center}
+.linear-shell .ui-v2.yp .yp-sb-how b{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:11px}
 .linear-shell .ui-v2.yp .yp-sb-pick>span{flex:none}
 .linear-shell .ui-v2.yp .yp-sb-pick>span{color:var(--muted);font-size:12px;font-weight:600}
 .linear-shell .ui-v2.yp .yp-sb-pick .yp-seg2{justify-self:start;flex-wrap:wrap}
