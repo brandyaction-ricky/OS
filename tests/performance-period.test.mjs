@@ -18,6 +18,8 @@ test("each preset covers the right Korean days, both ends kept", () => {
   assert.deepEqual(periodRange("lastMonth", today), { from: "2026-10-01", to: "2026-10-31" });
   assert.deepEqual(periodRange("lastMonth", "2026-03-05"), { from: "2026-02-01", to: "2026-02-28" });
   assert.deepEqual(periodRange("lastMonth", "2026-01-10"), { from: "2025-12-01", to: "2025-12-31" });
+  assert.deepEqual(periodRange("all", today), { from: "2026-06-01", to: "2026-11-12" });
+  assert.deepEqual(readPeriod(at("period=all"), today), { id: "all", from: "2026-06-01", to: "2026-11-12" });
 });
 
 test("the address picks the period; a broken custom range falls back to 최근 30일", () => {

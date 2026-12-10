@@ -11,6 +11,8 @@ export const ARCHIVE_PAGE_ROOM = "직접 작성";
 export const ARCHIVE_TOPICS = ["후킹·대본 구조", "썸네일·제목", "채널·계정 포맷", "영상 연출·편집", "AI 툴·자동화", "마케팅·세일즈 사례", "콘텐츠 주제 소재", "미분류"] as const;
 export type ArchiveTopic = (typeof ARCHIVE_TOPICS)[number];
 export const ARCHIVE_STATES = ["새로 들어옴", "검토함", "주제 후보", "사용함", "보관"] as const;
+/** 보관 cards stay out of the archive's first view (choose 상태 「보관」 to see them). */
+export const ARCHIVE_HIDDEN_STATE = "보관";
 /** A first-word tag decides the folder without asking the AI. */
 const TAG_TOPIC: Record<string, ArchiveTopic> = { 후킹: "후킹·대본 구조", 썸네일: "썸네일·제목", 채널: "채널·계정 포맷", 연출: "영상 연출·편집",
   ai툴: "AI 툴·자동화", 마케팅: "마케팅·세일즈 사례", 주제: "콘텐츠 주제 소재" };
@@ -85,6 +87,11 @@ export function tagTopic(text: string): ArchiveTopic | null {
   return tag ? TAG_TOPIC[tag] ?? null : null;
 }
 
+/** 잡담 사진 (수정 요청 2026-12-09): a photo with no link and no first-word tag, from a room other than 썸네일 아카이빙, may be a chat capture.
+ *  The AI that picks its folder also says 자료 or 잡담; 잡담 is kept as 「보관」, out of the first view. Links, tagged photos and the 썸네일
+ *  room's photos are never asked. */
+export const chatterCandidate = (input: { link: string | null; room: string; comment: string }) => !input.link && !/썸네일/.test(input.room) && !tagTopic(input.comment);
+
 /** Account details in a note (아이디 · 비밀번호 · pw: …) are never stored: the whole note is replaced. */
 export function safeComment(text: string) {
   return /(아이디|비번|비밀번호|패스워드|password|passwd|\bpw\b|\bid\b)\s*[:：=]|id\s*\/\s*pw/i.test(text) ? "(계정 정보 제외)" : text;
@@ -97,6 +104,8 @@ export interface ArchiveMention { at: string; room: string; who: string; comment
 export interface ArchiveCard {
   link: string | null; platform: string; format: string; topic: ArchiveTopic; title: string; channel: string; thumbnail: string;
   views: number | null; likes: number | null; image: string; first: ArchiveMention;
+  /** set when the AI read a photo as 잡담: the card starts 「보관」 */
+  chatter?: boolean;
 }
 
 const line = (key: string, value: string | number | null) => value === null || value === "" ? [] : [`${key}: ${String(value).replace(/\n/g, " ")}`];
@@ -107,7 +116,8 @@ export function archiveDocument(card: ArchiveCard, source: (typeof ARCHIVE_SOURC
   const title = (card.title || card.first.comment.split("\n")[0] || `${card.platform} ${card.format}`).slice(0, 120);
   const header = ["---", `source: ${source}`, ...line("링크", card.link), ...line("플랫폼", card.platform), ...line("형식", card.format), ...line("주제", card.topic),
     ...line("방", card.first.room), ...line("올린 사람", card.first.who), ...line("올린 시각", card.first.at), ...line("채널", card.channel), ...line("썸네일", card.thumbnail),
-    ...line("이미지", card.image), ...line("수집 시점 조회수", card.views), ...line("수집 시점 좋아요", card.likes), "상태: 새로 들어옴", "---"];
+    ...line("이미지", card.image), ...line("수집 시점 조회수", card.views), ...line("수집 시점 좋아요", card.likes),
+    ...(card.chatter ? ["자동 정리: 잡담으로 보이는 사진이라 보관 (상태를 바꾸면 다시 보여요)", `상태: ${ARCHIVE_HIDDEN_STATE}`] : ["상태: 새로 들어옴"]), "---"];
   const body = [`# ${title}`, "", card.first.comment ? card.first.comment.split("\n").map((row) => `> ${row}`).join("\n") : "", "",
     card.link ? `[원본 열기](${card.link})` : "", "", "## 올린 기록", mentionLine(source === "telegram" ? card.first : { ...card.first, comment: "" })];
   return { title, content: [...header, "", ...body].filter((row, i, rows) => row !== "" || rows[i - 1] !== "").join("\n").trim() + "\n" };

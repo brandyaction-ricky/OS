@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, FileText, Images, Plus, Table2, X } from "lucide-react";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
+import { instagramEmbed, threadsPicture } from "@/lib/instagram-embed";
 import { parseYoutubeRef, stepHref } from "@/lib/youtube-process/project";
 import { useSession } from "./session-provider";
 
@@ -29,6 +30,7 @@ const DEMO: ArchiveList = {
   ],
 };
 const ALL = "전체";
+const HIDDEN = "보관";
 const PERIODS = [["all", "전체 기간"], ["7", "지난 7일"], ["30", "지난 30일"]] as const;
 const day = (iso: string) => iso ? new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 const count = (value: string) => value && Number(value) ? Number(value).toLocaleString("ko-KR") : "";
@@ -159,7 +161,10 @@ export function YoutubeArchiveScreen() {
   const options = (key: keyof typeof pick) => [...new Set(cards.map((card) => card[key]).filter(Boolean))].sort();
   const since = period === "all" ? 0 : Date.now() - Number(period) * 86_400_000;
   const words = query.trim().toLowerCase();
-  const shown = cards.filter((card) => (topic === ALL || card.topic === topic)
+  // 「보관」 cards (a person's 보관, or a 잡담 photo the room hook kept as 보관, 2026-12-09) stay out until 상태 「보관」 is chosen.
+  const inView = pick.state === HIDDEN ? cards : cards.filter((card) => card.state !== HIDDEN);
+  const hidden = cards.length - cards.filter((card) => card.state !== HIDDEN).length;
+  const shown = inView.filter((card) => (topic === ALL || card.topic === topic)
     && (Object.keys(pick) as (keyof typeof pick)[]).every((key) => pick[key] === ALL || card[key] === pick[key])
     && (!since || Date.parse(card.at || card.createdAt) >= since)
     && (!words || [card.title, card.note, card.channel, card.who, card.room, card.link].join(" ").toLowerCase().includes(words)));
@@ -193,6 +198,18 @@ export function YoutubeArchiveScreen() {
       {sent?.id === card.id ? <span className="yp-hint" role="status">{sent.text}{sent.href ? <> <a href={sent.href}>열기</a></> : null}</span> : null}
     </span>;
   };
+  // A picture first; an Instagram link with none shows Instagram's own embed (a reel's cover, an account's grid), uncovered on click.
+  const picture = (card: ArchiveCard) => {
+    const src = card.image || card.thumbnail, embed = src ? null : instagramEmbed(card.link);
+    // eslint-disable-next-line @next/next/no-img-element -- the platform's own thumbnail or a short-lived signed address
+    if (src) return <img className={`yp-arc-pic${card.platform === "YouTube" ? "" : " yp-arc-fit"}`} src={src} alt="" loading="lazy" referrerPolicy="no-referrer" />;
+    if (embed) return <a className="yp-arc-pic yp-arc-embed" href={card.link} target="_blank" rel="noreferrer" aria-label={`${nameOf(card)} 원본 보기`}>
+      <span className={`yp-arc-ig yp-arc-ig-${embed.kind}`}><iframe src={embed.src} title={`${card.platform} 미리보기`} loading="lazy" scrolling="no" tabIndex={-1} /></span></a>;
+    const threads = threadsPicture(card.link);
+    // A Threads picture that cannot be found hides itself, so the card shows its kind as before.
+    // eslint-disable-next-line @next/next/no-img-element -- Threads' picture through our redirect (its own address expires)
+    return <div className="yp-arc-pic yp-arc-nopic" aria-hidden="true">{card.platform} · {card.format}{threads ? <img className="yp-arc-th" src={threads} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}</div>;
+  };
   const links = (card: ArchiveCard) => <span className="yp-arc-links">
     {card.link ? <a className="yp-btn yp-sm" href={card.link} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" /> 원본</a> : null}
     {demo ? null : <a className="yp-btn yp-sm" href={`/knowledge?document=${encodeURIComponent(card.id)}`}><FileText size={12} aria-hidden="true" /> 문서</a>}
@@ -203,8 +220,9 @@ export function YoutubeArchiveScreen() {
       주제 폴더는 AI가 먼저 고르고, 사람이 옮기면 그게 정답이에요. 「새로 만들기」로 제목·본문·영상 링크를 직접 써서 넣을 수도 있어요.</p>
     {error ? <p className="yp-errline" role="alert">{error}</p> : null}
     {made ? <p className="yp-hint" role="status">{made}</p> : null}
+    {hidden > 0 && pick.state !== HIDDEN ? <p className="yp-hint">보관한 카드 {hidden}장은 빼고 보여요. 상태에서 「보관」을 고르면 보여요.</p> : null}
     <div className="yp-arc-topics" role="group" aria-label="주제 폴더">
-      {[ALL, ...(list?.topics ?? [])].map((value) => { const n = value === ALL ? cards.length : cards.filter((card) => card.topic === value).length;
+      {[ALL, ...(list?.topics ?? [])].map((value) => { const n = value === ALL ? inView.length : inView.filter((card) => card.topic === value).length;
         return <button key={value} type="button" className={`yp-arc-topic${topic === value ? " yp-on" : ""}`} aria-pressed={topic === value} onClick={() => setTopic(value)}>{value} <b>{n}</b></button>; })}
     </div>
     <div className="yp-arc-filters">
@@ -221,9 +239,7 @@ export function YoutubeArchiveScreen() {
     {!list ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : !shown.length ? <p className="yp-hint">{cards.length ? "조건에 맞는 카드가 없어요." : "아직 모인 링크가 없어요. 아카이브 방에 링크를 올리면 1분 안에 여기 나타나요."}</p>
       : view === "gallery" ? <ul className="yp-arc-grid">{shown.map((card) => <li key={card.id} className="yp-arc-card">
-        {/* eslint-disable-next-line @next/next/no-img-element -- the platform's own thumbnail or a short-lived signed address */}
-        {card.image || card.thumbnail ? <img className="yp-arc-pic" src={card.image || card.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />
-          : <div className="yp-arc-pic yp-arc-nopic" aria-hidden="true">{card.platform} · {card.format}</div>}
+        {picture(card)}
         <div className="yp-arc-body">
           <b className="yp-arc-title">{nameOf(card)}</b>
           <span className="yp-arc-meta">{card.who} · {card.room} · {day(card.at || card.createdAt)}</span>

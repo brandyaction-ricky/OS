@@ -1,4 +1,4 @@
-import { releaseLogRooms, releaseLogText, requestCommentRooms, requestCommentText, type CommentRoom } from "@/lib/development-comment-telegram";
+import { newRequestRoom, newRequestText, releaseLogRooms, releaseLogText, requestCommentRooms, requestCommentText, type CommentRoom } from "@/lib/development-comment-telegram";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 /** Sends one text, as the bot, to every room set for those businesses (os_telegram_chats.meeting_share_business). Returns how many got it. */
@@ -51,4 +51,18 @@ export async function shareReleaseLog(log: { id: string; title: string; parent_i
   const text = releaseLogText({ project: String(project?.title || project?.brand || ""), title: log.title, plain,
     url: `${origin}/knowledge/development?project=${log.parent_id}&tab=history` });
   return sendToRooms(token, releaseLogRooms(project ?? {}, requester?.affiliation as string | null | undefined), text, "release log");
+}
+
+/** 새 개발 요청 → 그 사업의 업무 소통방 (에듀 → 마케팅, 그 밖 → 액션팀). Called once, right after the request is first saved. */
+export async function shareNewRequest(request: { id: string; title: string; description?: string | null; priority?: string | null; parent_id?: string | null; metadata?: Record<string, unknown> | null },
+  requester: string, origin: string) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!token) return 0;
+  const { data: project } = request.parent_id
+    ? await createServiceSupabase().from("os_records").select("title,brand").eq("id", request.parent_id).maybeSingle()
+    : { data: null };
+  const text = newRequestText({ project: String(project?.title || project?.brand || ""), title: request.title, category: String(request.metadata?.category ?? ""),
+    priority: String(request.priority ?? "normal"), requester, body: request.description, attachments: request.metadata?.attachmentPath || request.metadata?.attachmentUrl ? 1 : 0,
+    url: `${origin}/knowledge/development?request=${request.id}` });
+  return sendToRooms(token, [newRequestRoom(project ?? {})], text, "new request");
 }

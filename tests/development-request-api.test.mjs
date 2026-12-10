@@ -67,8 +67,10 @@ function createDatabase(rows, profiles = [], insertError = null, rejectInsertRet
 
 function setup(rows = [], profiles = [], { insertError = null, rejectInsertReturning = false, readErrorAfterInsert = false, logger = console } = {}) {
   const actor = { id: "reporter", role: "member", team: "콘텐츠", supabase: createDatabase(rows, profiles, insertError, rejectInsertReturning, readErrorAfterInsert) };
+  const announced = [];
   const modules = {
-    "next/server": { NextResponse: Response }, zod,
+    "next/server": { NextResponse: Response, after: (task) => { announced.push(task); } }, zod,
+    "@/lib/server/development-comment-telegram": { shareNewRequest: async () => 0 },
     "node:crypto": { randomUUID: () => requestId },
     "@/lib/development-requests": requests,
     "@/lib/development-request-db-error": dbError,
@@ -84,7 +86,7 @@ function setup(rows = [], profiles = [], { insertError = null, rejectInsertRetur
     if (!(key in modules)) throw new Error(`Unexpected module ${key}`);
     return modules[key];
   }, commonJsModule, commonJsModule.exports);
-  return { routes: commonJsModule.exports, actor, rows };
+  return { routes: commonJsModule.exports, actor, rows, announced };
 }
 
 function request(method, body, query = "", authenticated = true) {
@@ -116,11 +118,12 @@ test("request API creates linked backlog request with server-owned identity and 
 });
 
 test("request API saves and reads in separate statements when INSERT RETURNING is blocked by RLS", async () => {
-  const { routes, rows } = setup([{ id: projectId, record_type: "project", archived_at: null }], [], { rejectInsertReturning: true });
+  const { routes, rows, announced } = setup([{ id: projectId, record_type: "project", archived_at: null }], [], { rejectInsertReturning: true });
   const response = await routes.POST(request("POST", { title: "저장 오류", parentId: projectId }));
   assert.equal(response.status, 201);
   assert.equal((await response.json()).record.id, requestId);
   assert.equal(rows.length, 2);
+  assert.equal(announced.length, 1, "a saved request is announced once, after the answer");
 });
 
 test("request API distinguishes a saved request from a failed confirmation read", async () => {

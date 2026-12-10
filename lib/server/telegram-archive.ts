@@ -4,7 +4,7 @@
 import { CLAUDE_FAST_MODEL } from "@/lib/config";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { ARCHIVE_FOLDER, ARCHIVE_SOURCES, ARCHIVE_TOPICS, archiveDocument, commentOf, formatOf, handleOf, linkKey, messageLinks, normalizeLink, platformOf, safeComment, tagTopic, usefulFact, withMention,
+import { ARCHIVE_FOLDER, ARCHIVE_SOURCES, ARCHIVE_TOPICS, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKey, messageLinks, normalizeLink, platformOf, safeComment, tagTopic, usefulFact, withMention,
   type ArchiveMention, type ArchiveTopic } from "@/lib/telegram-archive";
 import { generateContentText, hasClaudeKey } from "./content-model";
 
@@ -67,39 +67,59 @@ export async function linkFacts(url: string) {
 }
 
 const TOPIC_SCHEMA = { type: "object", properties: { topic: { type: "string", enum: [...ARCHIVE_TOPICS] } }, required: ["topic"], additionalProperties: false };
-/** The folder the company's cheapest Claude picks from the note, the link and what the page says (미분류 when unsure or unavailable). */
-export async function aiTopic(input: { comment: string; link: string | null; platform: string; format: string; title: string; channel: string; room: string }): Promise<ArchiveTopic> {
-  if (!hasClaudeKey()) return "미분류";
+const CHATTER_SCHEMA = { type: "object", properties: { topic: TOPIC_SCHEMA.properties.topic, kind: { type: "string", enum: ["자료", "잡담", "애매"] } },
+  required: ["topic", "kind"], additionalProperties: false };
+const PHOTO_TO_AI = 3_500_000;   // Claude takes an image up to 5 MB as base64; a Telegram photo is far smaller
+export interface TopicInput { comment: string; link: string | null; platform: string; format: string; title: string; channel: string; room: string;
+  /** 잡담 사진 (2026-12-09): ask 자료 or 잡담 in the same call, with the photo when there is one (a data: URL) */
+  chatter?: { photo: string } }
+/** The folder the company's cheapest Claude picks from the note, the link and what the page says (미분류 when unsure or unavailable); for a
+ *  chatterCandidate photo also whether it is 잡담 — only a clear 잡담 is true (애매 and any failure keep the card in view). */
+export async function aiTopic(input: TopicInput): Promise<{ topic: ArchiveTopic; chatter: boolean }> {
+  if (!hasClaudeKey()) return { topic: "미분류", chatter: false };
+  const ask = input.chatter ? `
+그리고 이게 남길 자료인지, 방에서 대화하다 올린 잡담 사진인지도 kind로 골라.
+잡담: 코멘트가 질문이나 대화체(예: "여기 왜 이래요?", "심심해서 가봄")이거나, 사진이 메신저·채팅 대화 캡처.
+자료: 툴·서비스 화면, 썸네일·광고 화면, 코멘트에 방법이나 정보가 담긴 경우(예: "~로 해결함", "~ 대시보드").
+조금이라도 애매하면 애매. 자료를 숨기는 실수가 잡담이 섞이는 것보다 아까워.` : "";
   const prompt = `콘텐츠팀이 텔레그램 레퍼런스 방에 올린 것 하나를 주제 폴더 하나로 나눠. 방 이름이 아니라 올린 사람의 코멘트와 링크 내용으로 판단해.
 폴더: 후킹·대본 구조(도입·후킹·말하는 구조) / 썸네일·제목 / 채널·계정 포맷(채널·계정의 운영 방식·시리즈 형식) / 영상 연출·편집(장면·연출·편집 방식) / AI 툴·자동화 / 마케팅·세일즈 사례 / 콘텐츠 주제 소재(다룰 만한 주제·상황·이야깃거리)
-가장 가까운 폴더 하나를 골라. 코멘트에 다룰 상황이나 아이디어가 있으면 콘텐츠 주제 소재, 보여 주는 방식을 말하면 영상 연출·편집이야. 코멘트도 제목도 거의 없어 판단할 거리가 없을 때만 미분류.
+가장 가까운 폴더 하나를 골라. 코멘트에 다룰 상황이나 아이디어가 있으면 콘텐츠 주제 소재, 보여 주는 방식을 말하면 영상 연출·편집이야. 코멘트도 제목도 거의 없어 판단할 거리가 없을 때만 미분류.${ask}
 방: ${input.room}
 코멘트: ${input.comment || "(없음)"}
 링크: ${input.link ?? "(이미지만)"} · ${input.platform} · ${input.format}
 페이지 제목: ${input.title || "(모름)"} · 채널: ${input.channel || "(모름)"}`;
   try {
-    const text = await generateContentText({ prompt, model: CLAUDE_FAST_MODEL, jsonSchema: TOPIC_SCHEMA, maxTokens: 100, timeoutMs: 20_000 });
-    const topic = (JSON.parse(text) as { topic?: string }).topic;
-    return ARCHIVE_TOPICS.includes(topic as ArchiveTopic) ? topic as ArchiveTopic : "미분류";
+    const photo = input.chatter?.photo;
+    const text = await generateContentText({ prompt, model: CLAUDE_FAST_MODEL, jsonSchema: input.chatter ? CHATTER_SCHEMA : TOPIC_SCHEMA, maxTokens: 100, timeoutMs: 20_000,
+      ...(photo ? { images: [photo] } : {}) });
+    const answer = JSON.parse(text) as { topic?: string; kind?: string };
+    const topic = ARCHIVE_TOPICS.includes(answer.topic as ArchiveTopic) ? answer.topic as ArchiveTopic : "미분류";
+    return { topic, chatter: Boolean(input.chatter) && answer.kind === "잡담" };
   } catch (error) {
     console.warn("telegram-archive topic", error instanceof ApiError ? error.code : "AI_TOPIC_FAILED");   // the code only: no note, no key
-    return "미분류";
+    return { topic: "미분류", chatter: false };
   }
 }
 
-/** The message's largest photo, kept in the media bucket (the archive screen signs it); "" when there is none or it cannot be fetched. */
+/** A kept photo as the data: URL the AI reads ("" when it is too big or cannot be read). */
+export const photoForAi = (bytes: Uint8Array | null) => bytes && bytes.byteLength <= PHOTO_TO_AI ? `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}` : "";
+
+/** The message's largest photo, kept in the media bucket (the archive screen signs it), with its bytes for the AI; no path when there is
+ *  none or it cannot be fetched. */
 async function keepPhoto(supabase: Service, message: ArchiveMessage) {
   const photo = message.photo?.at(-1), token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!photo || !token || (photo.file_size ?? 0) > PHOTO_MAX) return "";
+  const none = { path: "", bytes: null as Uint8Array | null };
+  if (!photo || !token || (photo.file_size ?? 0) > PHOTO_MAX) return none;
   try {
     const file = await telegram("getFile", { file_id: photo.file_id });
     const response = await fetch(`https://api.telegram.org/file/bot${token}/${String(file.file_path ?? "")}`, { signal: AbortSignal.timeout(15_000) });
     const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!response.ok || bytes.byteLength > PHOTO_MAX) return "";
+    if (!response.ok || bytes.byteLength > PHOTO_MAX) return none;
     const path = `telegram-archive/${String(message.chat.id).replace("-", "g")}/${message.message_id}.jpg`;
     const { error } = await supabase.storage.from(PHOTO_BUCKET).upload(path, bytes, { contentType: "image/jpeg", upsert: true });
-    return error ? "" : `${PHOTO_BUCKET}/${path}`;
-  } catch { return ""; }
+    return error ? none : { path: `${PHOTO_BUCKET}/${path}`, bytes };
+  } catch { return none; }
 }
 
 /** One message from an archive room: a document per new link (or per image when it has no link), 추가 언급 on a link already kept. */
@@ -130,9 +150,11 @@ export async function archiveTelegramMessage(supabase: Service, message: Archive
     }
     const platform = link ? platformOf(link) : "텔레그램 이미지", format = formatOf(link);
     const facts = link ? await linkFacts(link) : { title: "", channel: "", thumbnail: "", views: null, likes: null };
-    const image = index === 0 ? await keepPhoto(supabase, message) : "";
-    const topic = tagged ?? await aiTopic({ comment: mention.comment, link, platform, format, title: facts.title, channel: facts.channel, room: mention.room });
-    const { title, content } = archiveDocument({ link, platform, format, topic, ...facts, image, first: mention });
+    const photo = index === 0 ? await keepPhoto(supabase, message) : { path: "", bytes: null };
+    const chatterAsk = chatterCandidate({ link, room: mention.room, comment: text }) ? { photo: photoForAi(photo.bytes) } : undefined;
+    const { topic, chatter } = tagged ? { topic: tagged, chatter: false }
+      : await aiTopic({ comment: mention.comment, link, platform, format, title: facts.title, channel: facts.channel, room: mention.room, chatter: chatterAsk });
+    const { title, content } = archiveDocument({ link, platform, format, topic, ...facts, image: photo.path, first: mention, chatter });
     const { error } = await supabase.from("os_documents").insert({ title, content_md: content, folder: `${ARCHIVE_FOLDER}/${topic}`, status: "team", source: "telegram",
       source_ref: links.length > 1 ? `${receipt}#${index + 1}` : receipt, owner_id: ownerId, created_by: ownerId, brand: "", team: "", tags: ["telegram", "reference", key] });
     if (error) throw new ApiError(500, "ARCHIVE_SAVE_FAILED", "레퍼런스 문서를 저장하지 못했어요.");

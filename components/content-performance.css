@@ -24,8 +24,8 @@
   /* Refetch keeps the frame: the last figures stay, dimmed, until the new ones arrive. */
   .perf-body { display: grid; gap: var(--os-space-7); min-width: 0; transition: opacity var(--os-motion) var(--os-ease); }
   .perf-body.is-loading { opacity: 0.55; }
-  .perf-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--os-space-5); }
-  .perf-metrics .metric-value { font-variant-numeric: tabular-nums; }
+  .perf-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--os-space-5); }
+  .perf-metrics .metric-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .perf-change { font-weight: var(--os-weight-bold); color: var(--text-2); }
   .perf-change[data-tone="flat"] { font-weight: var(--os-weight-regular); color: var(--muted); }
   .perf-skeleton { height: 28px; margin-top: var(--os-space-3); }
