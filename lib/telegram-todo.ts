@@ -1,5 +1,5 @@
-// 텔레그램 「할일」 → 회의 안건 (2026-12-10 대표 결정): 「@봇 할일 내용」 in a work room becomes one line at the end of the
-// next meeting's 안건 of that room's business. Pure parsing and formatting, shared by the webhook and the server helper.
+// 텔레그램 「할일」 → 회의 미결 (2026-12-10, 12-11 대표 결정): 「@봇 할일 내용」 in a work room waits, and the next meeting made
+// for that room's business takes it as a 미결 item. Pure parsing and formatting, shared by the webhook and the server helper.
 
 const TODO_PREFIX = /^\/?할\s?일(?:@\w+)?(?=\s|$)/;
 

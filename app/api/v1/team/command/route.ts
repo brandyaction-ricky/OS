@@ -3,8 +3,8 @@ import { z } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
 import { shareConfirmedMeeting } from "@/lib/server/meeting-telegram";
-import { flushMeetingTodos } from "@/lib/server/meeting-todo";
-import { TODO_BUSINESSES } from "@/lib/telegram-todo";
+import { joinMeetingTodos } from "@/lib/server/meeting-todo";
+import { resolveMeetingBusiness } from "@/lib/meeting-business";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { teamV1Enabled } from "@/lib/team/gate";
 
@@ -49,8 +49,14 @@ export async function POST(request: Request) {
     }
     // A confirmed meeting's summary goes to the Telegram chats that asked for it; a failed send never undoes the confirm.
     if (parsed.data.action === "meeting.review" && parsed.data.id) { const id = parsed.data.id, origin = new URL(request.url).origin; after(() => shareConfirmedMeeting(id, origin).catch(cause => console.warn("[telegram] meeting summary", cause))); }
-    // A new meeting takes the Telegram 「할일」 that were waiting for one of its business.
-    if (parsed.data.action === "meeting.create") after(() => Promise.all(Object.values(TODO_BUSINESSES).map(item => flushMeetingTodos(createServiceSupabase(), item.brand))).catch(cause => console.warn("[meeting-todo] flush", cause)));
+    // A new meeting takes its business's waiting Telegram 「할일」 as 미결 items before the maker gets its version back,
+    // so the maker's next save does not conflict. A failed join leaves them waiting and never fails the create.
+    const made = data as { id?: string; version?: number; existing?: boolean } | null;
+    const business = parsed.data.action === "meeting.create" && made?.id && made.version && !made.existing ? resolveMeetingBusiness(String(parsed.data.brand ?? "")) : null;
+    if (business && made?.id && made.version) {
+      made.version = await joinMeetingTodos(createServiceSupabase(), actor.supabase, { id: made.id, version: made.version }, business.recordBrand)
+        .catch(cause => { console.warn("[meeting-todo] join", cause); return made.version!; });
+    }
     return NextResponse.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return apiErrorResponse(error); }
 }
