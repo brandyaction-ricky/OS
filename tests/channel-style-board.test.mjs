@@ -151,7 +151,7 @@ test("같은 지적 두 번 on a format value: the approved proposal sets the va
 });
 
 test("the slider of every value: its ends are inside the range and the first value sits on a step", () => {
-  for (const format of ["classic", "letterbox", "listcard", "listloop", "explainer", "parable", "kinetic", "rules", "quiz", "toon", "table"]) for (const knob of themeKnobs(format)) {
+  for (const format of ["classic", "letterbox", "listcard", "listloop", "explainer", "parable", "kinetic", "rules", "quiz", "toon", "table", "venn"]) for (const knob of themeKnobs(format)) {
     const view = knobView(knob);
     assert.ok(KNOB_GROUPS.includes(view.group));
     if (view.color) continue;

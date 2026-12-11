@@ -29,7 +29,7 @@ Path(a.out).parent.mkdir(parents=True, exist_ok=True)
 
 theme = json.loads(Path(a.theme).read_text()); story = json.loads(Path(a.story).read_text())
 story["photoBase"] = Path(a.photos).resolve().as_uri() + "/"
-assets = {"gsap": (HERE / "vendor" / "gsap.min.js").as_uri(), "fonts": Path(a.fonts).resolve().as_uri() + "/"}
+assets = {"gsap": (HERE / "vendor" / "gsap.min.js").as_uri(), "fonts": Path(a.fonts).resolve().as_uri() + "/", "hand": (HERE / "vendor" / "hand.woff2").as_uri()}
 if a.format not in theme["formats"]: sys.exit(f"unknown format {a.format}")
 FMT = theme["formats"][a.format]
 FPS, DUR, W, H = theme["frame"]["fps"], float(story["duration"]), FMT["w"], FMT["h"]

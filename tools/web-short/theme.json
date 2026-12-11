@@ -631,6 +631,50 @@
       "ctaSize": 42,
       "blink": 0.45,
       "ctaMark": "👇"
+    },
+    "venn": {
+      "safe": {
+        "top": 160,
+        "bottom": 1660,
+        "right": 1040,
+        "rightFrom": 1660
+      },
+      "fit": {
+        "top": 285,
+        "bottom": 1635
+      },
+      "ground": "#EDEEF1",
+      "ink": "#1E1F24",
+      "accent": "#202BAF",
+      "mark": "#D1D7F5",
+      "line": "#1F1B21",
+      "fills": [
+        "#B4DACB",
+        "#F3E2B6",
+        "#F2CABA"
+      ],
+      "mixes": [
+        "#CAD59E",
+        "#CABC9F",
+        "#F5BF91"
+      ],
+      "dots": 0.24,
+      "titleSize": 64,
+      "titleTop": 349,
+      "titleLine": 1.28,
+      "label": {
+        "size": 52
+      },
+      "hand": {
+        "size": 52
+      },
+      "answer": {
+        "size": 52
+      },
+      "ctaSize": 46,
+      "flash": 0.6,
+      "ctaMark": "👇🏻",
+      "titleWeight": 700
     }
   },
   "more": {
