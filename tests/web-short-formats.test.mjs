@@ -14,7 +14,7 @@ test("every format has its scenes in the renderer, its frame values in the theme
   for (const [key, f] of Object.entries(WEB_SHORT_FORMATS)) {
     for (const type of f.scenes) assert.match(engine, new RegExp(`\\n    ${type}\\(s\\) \\{`), `${key}: no template for ${type}`);
     if (key === "classic") continue;
-    assert.ok(theme.looks[key]?.safe && (theme.looks[key]?.music?.file || key === "table"), `theme.looks.${key}`);   // table: silent like the finished ad
+    assert.ok(theme.looks[key]?.safe && (theme.looks[key]?.music?.file || key === "table" || key === "venn"), `theme.looks.${key}`);   // table · venn: silent like the finished ads
     const story = JSON.parse(readFileSync(new URL(`examples/format-${key}.json`, dir), "utf8"));
     assert.equal(story.look, key);
     for (const s of story.scenes) assert.ok(f.scenes.includes(s.type) || s.type === "more", `${key} example uses ${s.type}`);   // more: the ending card the check adds
@@ -189,6 +189,23 @@ test("table: one still table, 3.6 s, muted, no ending card, the marked word keep
   const bad = checkWebShort(board({ rows: [...rows.slice(0, 2), { left: "가만히 있지 못하는 편이다", mid: "실행력", right: "창업가", face: "grin" }] }),
     { ...read(lines), headCopy: lines.slice(0, 2).join(" "), durationSeconds: 14, ad: true, format: "table" });
   assert.match(bad.issues.join("\n"), /rows\.2\.left .*8자 이하/); assert.match(bad.issues.join("\n"), /rows\.2\.face/);
+});
+
+// 광고 포맷 11 (대표 12-11): three circles that overlap, 6 s, silent, closing on its own button — in a short and in an ad
+test("venn: one still picture, 6 s, muted, no ending card, the marked word keeps its place in the line", () => {
+  const lines = ["뭐해 먹고 살지 모를 때", "내 평생직업 찾는 방법", "돈이 되는 일 / 잘하는 일 / 좋아하는 일", "지겨움 / 불안함 / 배고픔", "평생직업", "지금 평생직업 찾는 검사 해보기"];
+  const board = (over = {}) => ({ title: { lines: lines.slice(0, 2), accent: "평생직업" },
+    scenes: [{ type: "venn", at: "뭐해 먹고", circles: ["돈이 되는 일", "잘하는 일", "좋아하는 일"], overlaps: ["지겨움", "불안함", "배고픔"], center: "평생직업", cta: lines.at(-1), ...over }],
+    subtitles: ["뭐해 먹고 살지 모를 때", "내 평생직업 찾는 방법", "돈이 되는 일 / 잘하는 일", "/ 좋아하는 일", "지겨움 / 불안함 / 배고픔", "평생직업", "지금 평생직업 찾는", "검사 해보기"] });
+  for (const ad of [false, true]) {
+    const r = checkWebShort(board(), { ...read(lines), headCopy: lines.slice(0, 2).join(" "), durationSeconds: 12, ad, adCard: { name: "마이인", line: "" }, format: "venn" });
+    assert.deepEqual(r.issues, []);
+    assert.deepEqual([r.story.look, r.story.mute, r.story.duration, r.story.scenes.length, r.story.scenes[0].to, r.story.subtitles.length], ["venn", true, 6, 1, 6, 0]);
+    assert.deepEqual(r.story.title.lines[1].map((p) => p.text), ["내 ", "평생직업", " 찾는 방법"]);
+  }
+  const bad = checkWebShort(board({ circles: ["돈이 되는 일", "잘하는 일"], overlaps: ["지겨움", "불안해서 못 견딤", "배고픔"] }),
+    { ...read(lines), headCopy: lines.slice(0, 2).join(" "), durationSeconds: 12, ad: true, format: "venn" });
+  assert.match(bad.issues.join("\n"), /circles/); assert.match(bad.issues.join("\n"), /overlaps\.1 .*4자 이하/);
 });
 
 // 직원 QA 12-09: 6번 「메인 카피부터 나오고 1~2초 뒤에 대사 시작」 · 3번 「8가지에서 5가지 정도로」 · 공통 엔딩은 반복 재생되는 한 장 목록에는 붙지 않음

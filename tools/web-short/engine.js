@@ -302,9 +302,28 @@
     stage.style.background = (L.grounds[story.scenes.find(x => x.type === "sheet")?.ground ?? "light"] ?? L.grounds.light).bg;
   } else if (look === "listloop") {
     stage.style.background = (L.styles[story.scenes[0]?.style ?? "paper"] ?? L.styles.paper).bg;
-  } else if (look === "table") {
+  } else if (look === "table" || look === "venn") {
     stage.style.background = L.ground;
   }
+
+  // the one-sheet ads (table · venn): the layer, a two-line title with one marked word, the button under the picture and words that shrink
+  // to their room once the fonts are in. Drawn in the 1350-high band from L.fit.top, so 4:5 shows it at full size, 9:16 with the ground
+  // above and below and 1:1 whole and smaller.
+  const oneSheet = (s, [bx, by, bw, bh] = [120, 1178, 840, 110]) => {
+    const Y = L.fit.top, A = L.accent, fits = [];
+    const w = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to);
+    const word = (parent, text, size, room, css) => { const e = qa(mk("span", "", parent, esc(text), { whiteSpace: "nowrap", fontSize: `${size}px`, letterSpacing: "-0.02em", ...css }), text); fits.push([e, room, size]); return e; };
+    const mark = `color:${A};background:linear-gradient(transparent 14%,${L.mark} 14%);padding:0 .05em;margin:0 -.05em`;
+    qa(mk("div", "abs", w, (story.title?.lines ?? []).map(l => `<div>${l.map(p => p.accent ? `<span style="${mark}">${esc(p.text)}</span>` : esc(p.text)).join("")}</div>`).join(""),
+      { left: "40px", right: "40px", top: `${L.titleTop}px`, textAlign: "center", color: L.ink, fontWeight: L.titleWeight ?? 900, fontSize: `${L.titleSize}px`, lineHeight: L.titleLine ?? 1.18, letterSpacing: "-0.025em", whiteSpace: "pre" }),
+      (story.title?.lines ?? []).map(l => l.map(p => p.text).join("")).join(" "));
+    const btn = mk("div", "abs", w, null, { left: `${bx}px`, top: `${Y + by}px`, width: `${bw}px`, height: `${bh}px`, borderRadius: `${bh / 2}px`, background: A, display: "flex", alignItems: "center", justifyContent: "center" });
+    const say = mk("div", "", btn, null, { display: "flex", alignItems: "center", gap: "18px", color: "#fff", fontWeight: 700 });
+    const hand = () => L.ctaMark ? mk("span", "", say, L.ctaMark, { display: "inline-block", fontSize: `${L.ctaSize * 0.9}px` }) : null;
+    const h1 = hand(), line = word(say, s.cta, L.ctaSize, bw - 96 - (L.ctaMark ? 2 * (L.ctaSize + 18) : 0), {}), h2 = hand();
+    afterFonts.push(() => fits.forEach(([e, room, size]) => { let fs = size; while (e.offsetWidth > room && fs > 18) e.style.fontSize = `${--fs}px`; }));
+    return { w, Y, A, word, line, hands: h1 ? [h1, h2] : [] };
+  };
 
   const scenes = {
     opening(s) {
@@ -652,17 +671,10 @@
     },
     // ── 광고 포맷 10 (대표 2026-12-10, 완료본 「단점 → 강점 → 천직」: 4:5 · 3.5초 반복 · 무음): one still table — a two-line title with one
     // marked word, three header pills, a row a line (마이니 face + the grey word → the light cell → the solid cell) and a button whose
-    // words blink. Drawn in the 1350-high band from L.fit.top, so 4:5 shows it at full size, 9:16 with the ground above and below and
-    // 1:1 whole and smaller. Every word shrinks to its cell (fits) once the fonts are in.
+    // words blink.
     table(s) {
-      const Y = L.fit.top, A = L.accent, X = [[52, 378], [460, 246], [738, 290]], n = s.rows.length, fits = [];
-      const w = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to);
-      const word = (parent, text, size, room, css) => { const e = qa(mk("span", "", parent, esc(text), { whiteSpace: "nowrap", fontSize: `${size}px`, letterSpacing: "-0.02em", ...css }), text); fits.push([e, room, size]); return e; };
+      const X = [[52, 378], [460, 246], [738, 290]], n = s.rows.length, { w, Y, A, word, line, hands } = oneSheet(s);
       const cell = (i, y, h, css) => mk("div", "abs", w, null, { left: `${X[i][0]}px`, top: `${y}px`, width: `${X[i][1]}px`, height: `${h}px`, display: "flex", alignItems: "center", justifyContent: "center", ...css });
-      const mark = `color:${A};background:linear-gradient(transparent 14%,${L.mark} 14%);padding:0 .05em;margin:0 -.05em`;
-      qa(mk("div", "abs", w, (story.title?.lines ?? []).map(l => `<div>${l.map(p => p.accent ? `<span style="${mark}">${esc(p.text)}</span>` : esc(p.text)).join("")}</div>`).join(""),
-        { left: "40px", right: "40px", top: `${L.titleTop}px`, textAlign: "center", color: L.ink, fontWeight: 900, fontSize: `${L.titleSize}px`, lineHeight: 1.18, letterSpacing: "-0.025em", whiteSpace: "pre" }),
-        (story.title?.lines ?? []).map(l => l.map(p => p.text).join("")).join(" "));
       const heads = [[L.headBg, L.headInk], [L.mark, A], [A, "#fff"]];
       s.heads.forEach((h, i) => word(cell(i, Y + 277, 70, { borderRadius: "35px", background: heads[i][0] }), h, 30, X[i][1] - 48, { color: heads[i][1], fontWeight: 700 }));
       // six rows fill 370–1098 as the finished ad does (pitch 124); fewer rows grow to 150 and sit in the middle of the same zone
@@ -678,15 +690,28 @@
         word(cell(2, y, h, { background: A, borderRadius: "22px" }), r.right, L.itemSize + 1, X[2][1] - 32, { color: "#fff", fontWeight: 700 });
         arrow(445, y + h / 2); arrow(722, y + h / 2);
       });
-      const btn = mk("div", "abs", w, null, { left: "120px", top: `${Y + 1178}px`, width: "840px", height: "110px", borderRadius: "55px", background: A, display: "flex", alignItems: "center", justifyContent: "center" });
-      const say = mk("div", "", btn, null, { display: "flex", alignItems: "center", gap: "18px", color: "#fff", fontWeight: 700 });
-      const hand = () => L.ctaMark ? mk("span", "", say, L.ctaMark, { display: "inline-block", fontSize: `${L.ctaSize * 0.9}px` }) : null;
-      const h1 = hand(), line = word(say, s.cta, L.ctaSize, 840 - 96 - (L.ctaMark ? 2 * (L.ctaSize + 18) : 0), {}), h2 = hand();
       // the button's words dim and come back while the hands nod (the finished ad: one blink a 0.9 s), ending as they began so the short loops
       const beat = { duration: L.blink, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, 2 * Math.floor((s.to - s.from) / (2 * L.blink)) - 1) };
       tl.to(line, { opacity: 0.15, ...beat }, s.from);
-      if (h1) tl.to([h1, h2], { y: 8, ...beat }, s.from);
-      afterFonts.push(() => fits.forEach(([e, room, size]) => { let fs = size; while (e.offsetWidth > room && fs > 18) e.style.fontSize = `${--fs}px`; }));
+      if (hands.length) tl.to(hands, { y: 8, ...beat }, s.from);
+    },
+    // ── 광고 포맷 11 (대표 2026-12-11, 완료본 「평생직업」: 4:5 · 6초 반복 · 무음): three circles that overlap — a name in each, a handwritten
+    // word where two meet (what is missing without the third) and the answer where all three meet, which alone goes on and off (0.6 s
+    // each, a hard cut as in the finished ad). Nothing else moves; the button stays lit.
+    venn(s) {
+      const { w, Y, A, word } = oneSheet(s, [144, 1170, 792, 106]), C = [[540, 559], [379, 838], [701, 838]], R = 290;
+      const ring = (i, attrs) => `<circle cx="${C[i][0]}" cy="${C[i][1]}" r="${R}" ${attrs}/>`, all = (attrs) => [0, 1, 2].map(i => ring(i, attrs)).join("");
+      mk("div", "abs", w, `<svg width="1080" height="1350" viewBox="0 0 1080 1350"><defs>${[0, 1, 2].map(i => `<clipPath id="venn${i}">${ring(i, "")}</clipPath>`).join("")}<clipPath id="vennAll">${all("")}</clipPath>
+        <pattern id="vennDots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.1" fill="${L.line}" opacity="${L.dots}"/></pattern></defs>
+        ${[0, 1, 2].map(i => ring(i, `fill="${L.fills[i]}"`)).join("")}
+        <g clip-path="url(#venn0)">${ring(1, `fill="${L.mixes[0]}"`)}${ring(2, `fill="${L.mixes[1]}"`)}</g><g clip-path="url(#venn1)">${ring(2, `fill="${L.mixes[2]}"`)}</g>
+        <rect width="1080" height="1350" fill="url(#vennDots)" clip-path="url(#vennAll)"/>
+        <g clip-path="url(#venn0)"><g clip-path="url(#venn1)">${ring(2, `fill="${A}"`)}</g></g>${all(`fill="none" stroke="${L.line}" stroke-width="5"`)}</svg>`, { left: 0, top: `${Y}px` });
+      const put = (text, x, y, size, room, css) => word(mk("div", "abs", w, null, { left: `${x - room / 2}px`, top: `${Y + y - 45}px`, width: `${room}px`, height: "90px", display: "flex", alignItems: "center", justifyContent: "center" }), text, size, room, css);
+      [[540, 394, 330], [259, 904, 280], [819, 904, 280]].forEach(([x, y, room], i) => put(s.circles[i], x, y, L.label.size, room, { color: L.ink, fontWeight: 600 }));
+      [[370, 637, -9], [714, 645, 9], [544, 947, 6]].forEach(([x, y, turn], i) => put(s.overlaps[i], x, y, L.hand.size, 150, { color: L.ink, fontFamily: "H, P, sans-serif", fontWeight: 400, letterSpacing: "-0.2em", display: "inline-block", transform: `rotate(${turn}deg)` }));
+      const answer = put(s.center, 540, 738, L.answer.size, 215, { color: "#fff", fontWeight: 900 });
+      for (let k = 1; k * L.flash < s.to - s.from - 1e-6; k++) tl.set(answer, { opacity: k % 2 ? 0 : 1 }, s.from + k * L.flash);
     },
     // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
     sheet(s) {
@@ -947,7 +972,7 @@
   // The formats draw them their own way: letterbox = stroked white in the image band (instant swap, accent word yellow), explainer = one
   // big word at a time with the measured pop, kinetic = the phrase builds word by word in the middle, quiz = the question header,
   // listcard = none (the list items are the words). A line's 4th value is its accent word.
-  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none", table: "none" }[look] ?? "box";
+  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none", table: "none", venn: "none" }[look] ?? "box";
   const accentHtml = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   if (mode === "stroke" || mode === "tbox") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
   if (mode === "header") Object.assign(subs.style, { left: `${L.header.left}px`, width: `${L.header.width}px`, bottom: "auto", top: "200px", height: "380px", alignItems: "center" });
@@ -1065,5 +1090,5 @@
       e.style.fontSize = `${Math.floor(T.type.subtitle * (room - pad) / (e.offsetWidth - pad))}px`;
     }
   };
-  document.fonts.ready.then(() => Promise.all([...Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)), ...(T.fonts.serif ? [document.fonts.load("900 50px S")] : [])])).then(() => Promise.all([...document.images].map(i => i.decode().catch(() => {})))).then(() => { fitSubs(); afterFonts.forEach(f => f()); tl.time(0); window.__ready = true; });
+  document.fonts.ready.then(() => Promise.all([...Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)), ...(T.fonts.serif ? [document.fonts.load("900 50px S")] : []), ...(window.__ASSETS.hand ? [document.fonts.load("400 50px H")] : [])])).then(() => Promise.all([...document.images].map(i => i.decode().catch(() => {})))).then(() => { fitSubs(); afterFonts.forEach(f => f()); tl.time(0); window.__ready = true; });
 })();

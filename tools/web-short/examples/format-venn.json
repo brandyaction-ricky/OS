@@ -1,0 +1,8 @@
+{
+  "renderer": "web", "look": "venn", "duration": 6, "mute": true,
+  "title": { "lines": [[{ "text": "뭐해 먹고 살지 모를 때" }], [{ "text": "내 " }, { "text": "평생직업", "accent": true }, { "text": " 찾는 방법" }]] },
+  "scenes": [
+    { "type": "venn", "from": 0, "to": 6, "circles": ["돈이 되는 일", "잘하는 일", "좋아하는 일"], "overlaps": ["지겨움", "불안함", "배고픔"], "center": "평생직업", "cta": "지금 평생직업 찾는 검사 해보기" }
+  ],
+  "subtitles": []
+}

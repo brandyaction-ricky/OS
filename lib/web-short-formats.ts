@@ -38,6 +38,10 @@ export const WEB_SHORT_FORMATS = {
   table: { name: "세 칸 표 (소리 없이 반복)", desc: "두 줄 제목 아래 세 칸 표(왼쪽 말 → 가운데 말 → 오른쪽 말, 줄마다 마이니 표정)가 첫 화면부터 그대로, 아래 버튼 글자만 깜빡이며 3.6초로 반복 (피드 광고 4:5 기준)", chars: [50, 170],
     script: "헤드 카피는 두 줄(윗줄은 보는 사람의 생각, 아랫줄은 그것을 뒤집는 물음 「사실 내 천직이 따로 있었다면?」 꼴, 한 줄 띄어쓰기 포함 17자 이하)이고 첫 문장은 그 제목입니다. 이어서 표의 머리말 한 줄(세 낱말, 「단점 강점 천직」), 표의 줄 하나에 한 줄씩 4~6줄(「예민하다 꼼꼼함 품질 관리자」처럼 왼쪽 말 8자 이하 · 가운데 말 6자 이하 · 오른쪽 말 7자 이하, 줄끼리 같은 꼴), 마지막 줄은 버튼 문구 한 줄(「지금 나에게 딱 맞는 천직 검사 해보기」, 18자 이하). 읽어 주는 목소리 없이 화면 글자만 남습니다.",
     scenes: ["table"], voiceless: true },
+  // 광고 포맷 11 (대표 2026-12-11 「광고 포맷으로 이 포맷도 추가하자」 — 완료본 「평생직업」 세 원 그림, 4:5 · 6초 반복 · 무음)
+  venn: { name: "세 원 겹침 (소리 없이 반복)", desc: "두 줄 제목 아래 세 원이 겹친 그림(원마다 한 마디, 둘씩 겹친 자리에 손글씨 한 마디, 셋이 다 겹친 가운데에 답)이 첫 화면부터 그대로, 가운데 답만 켜졌다 꺼지며 6초로 반복 (피드 광고 4:5 기준)", chars: [40, 120],
+    script: "헤드 카피는 두 줄(윗줄은 보는 사람의 막막한 순간 「뭐해 먹고 살지 모를 때」, 아랫줄은 찾는 것 「내 평생직업 찾는 방법」, 한 줄 띄어쓰기 포함 17자 이하)이고 첫 문장은 그 제목입니다. 이어서 세 원의 이름 한 줄(「돈이 되는 일 / 잘하는 일 / 좋아하는 일」처럼 빗금으로 나눈 세 마디, 마디마다 7자 이하), 둘만 겹칠 때 남는 아쉬움 한 줄(「지겨움 / 불안함 / 배고픔」 — 차례는 첫째와 둘째, 첫째와 셋째, 둘째와 셋째가 겹친 자리, 마디마다 4자 이하), 셋이 다 겹친 가운데의 답 한 줄(「평생직업」, 5자 이하), 마지막 줄은 버튼 문구 한 줄(「지금 평생직업 찾는 검사 해보기」, 18자 이하). 읽어 주는 목소리 없이 화면 글자만 남습니다.",
+    scenes: ["venn"], voiceless: true },
 } as const;
 /** 끝 장면 (CEO 12-09 「CTA는 무조건 영상 보기가 아니라 영상 스타일에 맞게 댓글 유도나 영상 유도 선택」): the PD picks on the 대본 step (absent =
  *  auto); the script's last line carries the choice — a line that asks for a comment gets the comment card, any other the long-video card. */
@@ -50,7 +54,7 @@ export const webShortEndingScript = (ending: WebShortEnding = "auto") => ending 
 export type WebShortFormat = keyof typeof WEB_SHORT_FORMATS;
 /** Music-only formats: the reader's voice still times the script, but the video drops it and lays the scenes on the references' grid. */
 /** Formats that close on their own button (the one-sheet loops): no ending card is added, in a short or in an ad. */
-export const endsOnOwnButton = (f: WebShortFormat | null | undefined) => f === "listloop" || f === "table";
+export const endsOnOwnButton = (f: WebShortFormat | null | undefined) => f === "listloop" || f === "table" || f === "venn";
 export const isVoicelessFormat = (f: WebShortFormat) => "voiceless" in WEB_SHORT_FORMATS[f];
 export const WEB_SHORT_FORMAT_KEYS = Object.keys(WEB_SHORT_FORMATS) as [WebShortFormat, ...WebShortFormat[]];
 export const isWebShortFormat = (v: unknown): v is WebShortFormat => typeof v === "string" && v in WEB_SHORT_FORMATS;
