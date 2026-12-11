@@ -391,7 +391,7 @@ function renderMeetingPrepSection(label: string, brief: MeetingPrepResult) {
 // 「@봇 할일 내용」 (2026-12-10 대표 결정): one line at the end of the next meeting's 안건 of the room's business — 액션팀 업무 소통방 →
 // 마이인, 마케팅 업무 소통방 → 브랜디액션 에듀, as set by /회의공유. Any approved member with an OS profile may add one; who owns the work
 // and by when is settled in the meeting's ④ 검토·확정, so no task is made here.
-async function handleMeetingTodo(supabase: ReturnType<typeof createServiceSupabase>, message: TelegramMessage, profileId: string | null, content: string, origin: string) {
+async function handleMeetingTodo(supabase: ReturnType<typeof createServiceSupabase>, message: TelegramMessage, profileId: string | null, content: string) {
   if (!content) return "사용법: @brandyOS_Bot 할일 [할 일 내용]";
   if (!profileId) return "OS 구성원 계정 연결 후 할일을 올릴 수 있어요. 관리자에게 설정의 Telegram 계정 연결을 요청해 주세요.";
   const { data: chat } = await supabase.from("os_telegram_chats").select("meeting_share_business").eq("external_chat_id", String(message.chat.id)).maybeSingle();
@@ -400,10 +400,7 @@ async function handleMeetingTodo(supabase: ReturnType<typeof createServiceSupaba
   const { data: profile } = await supabase.from("os_profiles").select("display_name").eq("id", profileId).maybeSingle();
   const line = todoAgendaLine({ content, who: String(profile?.display_name ?? ""), room: message.chat.title ?? "", link: telegramMessageLink(message.chat, message.message_id) });
   const result = await addMeetingTodo(supabase, { brand: business.brand, line, key: todoAgendaKey(content), actor: profileId });
-  if (result.state === "queued") return `다가오는 ${business.label} 회의가 없어 대기로 두었어요. 다음 회의가 생기면 안건에 들어가요.`;
-  const day = result.meeting.starts_at ? new Date(result.meeting.starts_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" }).replace(/\.\s*/g, "/").replace(/\/$/, "") : "";
-  const link = `${origin}/organization/meetings?meeting=${encodeURIComponent(result.meeting.id)}`;
-  return `${day ? `${day} ` : ""}${business.label} 회의 안건에 ${result.state === "duplicate" ? "이미 올라가 있어요" : "올렸어요"}\n${link}`;
+  return result.state === "duplicate" ? `이미 ${business.label} 다음 회의 미결로 기다리고 있어요.` : `${business.label} 다음 회의 미결로 넣어 둘게요. 회의를 새로 열면 들어가요.`;
 }
 
 // /회의준비 [사업] — 사업을 생략하면 두 사업(마이인·브랜디에듀) 모두를 순회해
@@ -622,7 +619,7 @@ export async function POST(request: Request) {
     // 「할일」 also comes before capture, for the same reason: it goes onto the room's next meeting, never to the inbox.
     const todo = parseTodoCommand(text);
     if (todo !== null) {
-      const answer = await handleMeetingTodo(supabase, message, registered?.profile_id ?? null, todo, new URL(request.url).origin);
+      const answer = await handleMeetingTodo(supabase, message, registered?.profile_id ?? null, todo);
       await sendTelegram(message.chat.id, answer, message.message_id);
       await supabase.from("os_channel_turns").insert({ channel: "telegram", external_user_id: externalUserId, external_chat_id: String(message.chat.id), request_message_id: message.message_id, question: text, answer, source_document_ids: [], metadata: { kind: "meeting_todo" } });
       return NextResponse.json({ ok: true, meetingTodo: true });
