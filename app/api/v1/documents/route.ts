@@ -8,6 +8,7 @@ import { readableKnowledgePages } from "@/lib/server/knowledge-page-access";
 import { documentIndex } from "@/lib/server/document-index";
 import { createCanonicalProposal } from "@/lib/server/document-proposals";
 import { documentCreateSchema, documentUpdateSchema } from "@/lib/validation";
+import { textMatch } from "@/lib/search-relevance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
     else if (["canonical", "team", "archived"].includes(scope ?? "")) builder = builder.eq("status", scope);
     else if (scope === "review") builder = builder.in("status", ["review", "reviewed"]);
     if (scope && scope !== "archived") builder = builder.neq("status", "archived");
-    if (query) builder = builder.or(`title.ilike.%${query}%,content_md.ilike.%${query}%,source_ref.ilike.%${query}%`);
+    if (query) builder = builder.or(["title", "content_md", "source_ref"].map((column) => textMatch(column, query)).join(","));
       return builder;
     };
     const strip = (row: KnowledgeDocument) => includeContent ? row : { ...row, content_md: undefined };

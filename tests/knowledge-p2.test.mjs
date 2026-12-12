@@ -167,3 +167,11 @@ test('classification suggestions include actual folders, teams, brands and uniqu
   const result=knowledgeFacets([{folder:'A/B',team:'Team',brand:'Brand',tags:['one','two']},{folder:'',team:'Team',brand:'',tags:['two']}]);
   assert.deepEqual(result.teams,['Team']);assert.deepEqual(result.tags,['one','two']);assert.ok(result.folders.includes('분류 없음'));assert.deepEqual(result.brands,['Brand']);
 });
+
+test("Korean search terms use LIKE (no letter case to fold); words with letter case keep ILIKE", async () => {
+  const { textMatch } = await import("../lib/search-relevance.ts");
+  assert.equal(textMatch("content_md", "강점"), "content_md.like.%강점%");
+  assert.equal(textMatch("title", "2026"), "title.like.%2026%");
+  assert.equal(textMatch("title", "gpt"), "title.ilike.%gpt%");
+  assert.equal(textMatch("title", "ai자동화"), "title.ilike.%ai자동화%");
+});
