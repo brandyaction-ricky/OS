@@ -60,6 +60,16 @@ export const brollTagText = (t: BrollTags) => [t.summary, t.place, t.action, t.t
 
 export interface BrollRow { id: string; tag_text: string; used: { runId: string; at: string }[]; width: number; height: number; start_s: number; end_s: number }
 
+type Page<T> = { data: T[] | null; error: unknown; count?: number | null };
+/** Every row of a select, 1,000 at a time (a select returns at most 1,000 rows; 2026-12-12 the warehouse passed that many usable clips many
+ *  times over and newly added stock never came up in broll_search). The first page brings the count, the rest are read side by side. */
+export async function brollAllPages<T>(read: (from: number, to: number, count: boolean) => PromiseLike<Page<T>>) {
+  const first = await read(0, 999, true);
+  const rest = first.error ? [] : await Promise.all(Array.from({ length: Math.max(0, Math.ceil((first.count ?? 0) / 1000) - 1) }, (_, i) => read((i + 1) * 1000, (i + 1) * 1000 + 999, false)));
+  const failed = [first, ...rest].find((r) => r.error);
+  return { rows: [first, ...rest].flatMap((r) => r.data ?? []), error: failed?.error ?? null };
+}
+
 /** 촬영본: one source video, the first 12 characters of a clip id (its pieces are <source>-NNN). Rotation goes by 촬영본, not by piece —
  * a different piece of the same shoot still reads as 「the same scene again」 (대표 2026-12-07 3편 시안: 72% of the first five minutes
  * came from shoots the earlier videos had used). */

@@ -7,7 +7,7 @@ import { CLAUDE_FAST_MODEL } from "@/lib/config";
 import { ApiError } from "@/lib/http";
 import { generateContentText } from "@/lib/server/content-model";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { BROLL_PEOPLE, brollExcludeReason, brollTagText, type BrollRow, type BrollTags } from "@/lib/broll";
+import { BROLL_PEOPLE, brollAllPages, brollExcludeReason, brollTagText, type BrollRow, type BrollTags } from "@/lib/broll";
 
 const BUCKET = "os-content-media";
 const TAG_BATCH = 8;       // strips per Claude call
@@ -126,11 +126,12 @@ async function saveTags(service: ReturnType<typeof createServiceSupabase>, rows:
   return n;
 }
 
-/** Usable clips (tagged, not 빼 둠) as the ranking reads them. ponytail: one scan of the table; a trigram index when it passes ~20,000 clips. */
+/** Usable clips (tagged, not 빼 둠) as the ranking reads them, every page. ponytail: the whole table per search; a trigram index / SQL search if it gets slow. */
 export async function usableBrollRows(client = createServiceSupabase()) {
-  const { data, error } = await client.from("os_broll_clips").select("id,tag_text,used,width,height,start_s,end_s").eq("excluded", false).not("tagged_at", "is", null).limit(20_000);
+  const { rows, error } = await brollAllPages((from, to, count) => client.from("os_broll_clips").select("id,tag_text,used,width,height,start_s,end_s", count ? { count: "exact" } : undefined)
+    .eq("excluded", false).not("tagged_at", "is", null).order("id").range(from, to));
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
-  return (data ?? []) as BrollRow[];
+  return rows as BrollRow[];
 }
 
 /** The warehouse screen: newest first, with signed strips; `excluded` shows the 빼 둔 clips. */
