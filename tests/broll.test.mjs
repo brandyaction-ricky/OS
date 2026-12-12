@@ -449,6 +449,7 @@ print(json.dumps({"ass": render.build_ass(story, theme, 1920, 1080), "plain": re
   const { ass, plain, theme } = JSON.parse(run.stdout);
   assert.equal(theme.sub.font, "Gmarket Sans TTF Bold");
   assert.equal(theme.pen.file, "page_turn.mp3", "a page turn, not the pencil, under the number cards");
+  assert.equal(theme.pen.lufs, -32, "6 dB over the first −38, which the voice covered in the first real preview (owner 12-12)");
   assert.equal(theme.hand.font, "Nanum Pen Script", "handwritten lines stay");
   assert.match(ass, /Style: Sub,Gmarket Sans TTF Bold,54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H69000000,0,0,0,0,100,100,0,0,1,5\.0,4\.0,2,60,60,95,1/);
   assert.match(ass, /Style: Card,Nanum Myeongjo,44,/);
