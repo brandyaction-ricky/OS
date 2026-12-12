@@ -126,12 +126,25 @@ async function saveTags(service: ReturnType<typeof createServiceSupabase>, rows:
   return n;
 }
 
-/** Usable clips (tagged, not 빼 둠) as the ranking reads them, every page. ponytail: the whole table per search; a trigram index / SQL search if it gets slow. */
+/** The video (project) each run belongs to: the run record's parent. A run not found stays its own video. */
+export async function brollVideoOf(runIds: string[], client = createServiceSupabase()) {
+  const ids = [...new Set(runIds)], videos = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await client.from("os_records").select("id,parent_id").in("id", ids.slice(i, i + 100));
+    if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립을 쓴 영상을 읽지 못했습니다.");
+    for (const r of data ?? []) if (r.parent_id) videos.set(String(r.id), String(r.parent_id));
+  }
+  return videos;
+}
+
+/** Usable clips (tagged, not 빼 둠) as the ranking reads them, every page, each use marked with its video (restingOrigins counts videos).
+ * ponytail: the whole table per search; a trigram index / SQL search if it gets slow. */
 export async function usableBrollRows(client = createServiceSupabase()) {
   const { rows, error } = await brollAllPages((from, to, count) => client.from("os_broll_clips").select("id,tag_text,used,width,height,start_s,end_s", count ? { count: "exact" } : undefined)
     .eq("excluded", false).not("tagged_at", "is", null).order("id").range(from, to));
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
-  return rows as BrollRow[];
+  const videos = await brollVideoOf((rows as BrollRow[]).flatMap((r) => (r.used ?? []).map((u) => u.runId)), client);
+  return (rows as BrollRow[]).map((r) => ({ ...r, used: (r.used ?? []).map((u) => ({ ...u, video: videos.get(u.runId) ?? u.runId })) }));
 }
 
 /** The warehouse screen: newest first, with signed strips; `excluded` shows the 빼 둔 clips. */

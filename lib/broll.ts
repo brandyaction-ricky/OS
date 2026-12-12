@@ -58,7 +58,7 @@ export function brollExcludeReason(t: BrollTags, size?: { w: number; h: number }
 /** The one line the search reads: the AI's sentence, then the tags. */
 export const brollTagText = (t: BrollTags) => [t.summary, t.place, t.action, t.time, t.mood, t.people, t.shaky ? "흔들림" : ""].filter(Boolean).join(" · ").slice(0, 600);
 
-export interface BrollRow { id: string; tag_text: string; used: { runId: string; at: string }[]; width: number; height: number; start_s: number; end_s: number }
+export interface BrollRow { id: string; tag_text: string; used: { runId: string; at: string; video?: string }[]; width: number; height: number; start_s: number; end_s: number }
 
 type Page<T> = { data: T[] | null; error: unknown; count?: number | null };
 /** Every row of a select, 1,000 at a time (a select returns at most 1,000 rows; 2026-12-12 the warehouse passed that many usable clips many
@@ -79,11 +79,14 @@ export const brollOrigin = (id: string) => id.slice(0, 12);
 export const BROLL_REST_VIDEOS = 5;
 export const BROLL_ORIGIN_MAX = 2;
 
-/** 촬영본s used in the last BROLL_REST_VIDEOS videos (by `used`), leaving out `exceptRun` (the video being planned, when it is planned again). */
-export function restingOrigins(rows: Pick<BrollRow, "id" | "used">[], exceptRun?: string) {
-  const runs = [...new Map(rows.flatMap((r) => r.used ?? []).filter((u) => u.runId !== exceptRun).sort((a, b) => b.at.localeCompare(a.at)).map((u) => [u.runId, u.at])).keys()]
+/** 촬영본s used in the last BROLL_REST_VIDEOS videos (by `used`), leaving out `except` (the video being planned, when it is planned again).
+ * A video is `video` (the run's project, filled by usableBrollRows), else the run: a video made again from an edited 원고 is a new run of the
+ * same video, and its earlier run must neither rest its own clips nor take one of the five places (2편 2026-12-12). */
+export function restingOrigins(rows: Pick<BrollRow, "id" | "used">[], except?: string) {
+  const key = (u: BrollRow["used"][number]) => u.video ?? u.runId;
+  const videos = [...new Map(rows.flatMap((r) => r.used ?? []).filter((u) => key(u) !== except).sort((a, b) => b.at.localeCompare(a.at)).map((u) => [key(u), u.at])).keys()]
     .slice(0, BROLL_REST_VIDEOS);
-  return new Set(rows.filter((r) => (r.used ?? []).some((u) => runs.includes(u.runId))).map((r) => brollOrigin(r.id)));
+  return new Set(rows.filter((r) => (r.used ?? []).some((u) => videos.includes(key(u)))).map((r) => brollOrigin(r.id)));
 }
 
 // Korean search words lose a trailing particle (「체중계를」 → 「체중계」) so they meet the tags.
