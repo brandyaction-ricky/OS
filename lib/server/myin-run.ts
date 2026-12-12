@@ -8,7 +8,7 @@ import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { planVoiceFix } from "@/lib/myin-voice-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
-import { brollSubtitles } from "@/lib/broll-storyboard";
+import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory } from "@/lib/broll-storyboard";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
@@ -151,6 +151,8 @@ const runSchema = z.object({
   voiceChanged: z.object({ at: z.string().datetime(), count: z.number().int().min(0) }).strict().optional(),
   voiceCheck: z.object({ skipped: z.boolean(), by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict().optional(),
   // Stage 2: the staff AI's storyboard (kept in the voice-timing bucket) and what Logan sees to confirm it.
+  // 화면 스타일 the saved B-roll storyboard was made in (its own `look`), so ③ can say when the setting asks for a new one.
+  storyboardLook: z.enum(BROLL_LOOK_KEYS).optional(),
   storyboard: z.object({ path: z.string(), scenes: z.number().int().positive(), model: z.string(), at: z.string().datetime(),
     metaphors: z.array(z.object({ scene: z.number().int(), type: z.string(), at: z.string() }).strict()),
     cta: z.array(z.object({ after: z.string(), line: z.string() }).strict()),
@@ -222,7 +224,9 @@ const runSchema = z.object({
   // 제작 설정 (직원 요청 2026-11-05): where every later step is made and whether GPT checks the screens, chosen once when the video starts
   // (or changed later) instead of at each step. 「내 컴퓨터」 is the computer of whoever chose it.
   // 로건 11-13 (대표 11-16 「자동」): whether the storyboard waits for a person's 확인 or goes on by itself once the OS check passes (기본 자동, 롱폼).
-  settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict().optional(),
+  // 화면 스타일 (대표 2026-12-12): a B-roll video's look, 「감성 유지판」 or absent = 기본; the next storyboard follows it, the renderer draws by the storyboard's.
+  settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(),
+    look: z.enum(BROLL_LOOK_KEYS).optional(), by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict().optional(),
   // 로건 11-13: the paid steps (voice, 구독 대사 voice) approved once by a person when the video starts — 「완성」 then asks no more.
   paidOk: z.object({ by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict().optional(),
   // 쉼 점검 → 다시 낭독 (풀링형 요청 ③, 대표 11-24): how many times the sentences the pause check caught were voiced again by themselves.
@@ -316,7 +320,9 @@ export function presentMyinRun(record: OsRecord) {
     aiPhotos: run.aiPhotos ?? null, lastErrorCode: run.lastError?.code ?? null, waitingPhotos: (run.lastError?.files ?? []).filter((file) => !run.ours?.[file]), createdAt: record.created_at, local: run.local ? { by: run.local.by, name: run.local.name } : null,
     localFinish: run.localFinish ? { by: run.localFinish.by, name: run.localFinish.name } : null, clipsStale: previewStale(run),
     localVoice: run.localVoice ? { by: run.localVoice.by, name: run.localVoice.name } : null, waitingSince: record.status === "backlog" ? record.updated_at : null,
-    settings: run.settings ? { place: run.settings.place, voice: run.settings.voice ?? "pc", screenCheck: run.settings.screenCheck, confirm: run.settings.confirm ?? "auto", name: run.settings.name } : null,
+    settings: run.settings ? { place: run.settings.place, voice: run.settings.voice ?? "pc", screenCheck: run.settings.screenCheck, confirm: run.settings.confirm ?? "auto", ...(run.settings.look ? { look: run.settings.look } : {}), name: run.settings.name } : null,
+    // 화면 스타일: what the saved storyboard was made in, so ③ can say when the setting asks for a new one.
+    storyboardLook: run.renderer === "broll" && run.storyboard ? (run.storyboardLook ?? "") : null,
     autoConfirm: autoConfirms(run), paidOk: Boolean(run.paidOk), gateRounds: run.gateRounds ?? 0, pauseRounds: run.pauseRounds ?? 0,
     photoCredits: Object.fromEntries(Object.entries(run.ours ?? {}).map(([file, image]) => [file, image.credit ? { source: image.credit.source, license: image.credit.license, url: image.credit.url }
       : { source: `우리 이미지 · ${image.name}`, license: "", url: null }])), localReady: Boolean(run.words?.voice) && !run.layout,
@@ -362,6 +368,8 @@ export async function saveMyinStoryboard(service: Service, record: OsRecord, run
   const next: MyinRun = { ...run, storyboard: storyboardEntry(await storyboardFile(service, record, run, value.storyboard), { ...value, carried }) };
   delete next.review;
   delete next.aiPhotos;
+  const look = run.renderer === "broll" ? (value.storyboard as { look?: unknown }).look : undefined;
+  if (look === "gamsung") next.storyboardLook = look; else delete next.storyboardLook;
   // 첫 화면 (영상 시스템 피드백 8번): a first scene on ours_thumb.png is thumbnail A's own picture — kept as the run's image, like an upload.
   if (myinPhotoFolders(value.storyboard).has(THUMB_OPENING) && !run.ours?.[THUMB_OPENING]) {
     const thumb = await thumbOpeningPicture(service, run.sourceId).catch(() => null);
@@ -503,7 +511,7 @@ function placeStep(run: MyinRun, actor: RequestActor, place?: "pc" | "local") {
 }
 
 /** 제작 설정 바꾸기: steps that start after this follow the new choice; a step already waiting is moved with 만드는 곳 buttons. */
-export async function setMyinSettings(actor: RequestActor, runId: string, choice: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person" }) {
+export async function setMyinSettings(actor: RequestActor, runId: string, choice: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person"; look?: BrollLook }) {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
   if (run.final && record.stage === "final_ready") throw new ApiError(409, "MYIN_SETTINGS_DONE", "완성된 영상이에요. 다시 만들 때 바꿔 주세요.");
@@ -716,7 +724,7 @@ async function recycleFrom(recycle: { runId: string; cuts: [number, number][] })
   return { recycle: { from: recycle.runId, cuts: recycle.cuts }, pc: run.pc };
 }
 
-export async function createMyinRun(actor: RequestActor, sourceId: string, styleId?: string, settings?: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person" }, paidOk = false) {
+export async function createMyinRun(actor: RequestActor, sourceId: string, styleId?: string, settings?: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person"; look?: BrollLook }, paidOk = false) {
   const input = await currentInput(actor.supabase, sourceId);
   const cards = (await readChannelStyles()).styles;
   const picked = styleId ? cards.find((style) => style.id === styleId) : undefined;
@@ -1301,7 +1309,9 @@ async function renderStory<T extends { scenes: Record<string, unknown>[] }>(stor
 }
 /** What a render job gets, by renderer: a B-roll story carries stage 1's subtitles (with edits); the others get renderStory. */
 async function drawStory<T extends { scenes: Record<string, unknown>[] }>(service: Service, run: MyinRun, story: T) {
-  return run.renderer === "broll" ? { ...story, subtitles: brollSubtitles((await subtitleState(service, run)).edited.ass) } : renderStory(story);
+  if (run.renderer !== "broll") return renderStory(story);
+  const subtitles = brollSubtitles((await subtitleState(service, run)).edited.ass);
+  return { ...story, subtitles: brollMarkSubtitles(subtitles, (story as { hl?: BrollStory["hl"] }).hl) };
 }
 export async function storyboardJson(service: Service, run: MyinRun) {
   const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.storyboard?.path ?? "");

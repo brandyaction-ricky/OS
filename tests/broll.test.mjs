@@ -385,3 +385,81 @@ test("B-roll search reads every usable clip, 1,000 at a time (2026-12-12: past 2
   assert.deepEqual(broken.error, { message: "down" });
   assert.match(readFileSync(new URL("../lib/server/broll-clips.ts", import.meta.url), "utf8"), /usableBrollRows[\s\S]{0,200}brollAllPages/);
 });
+
+test("B-roll 감성 유지판 (대표 2026-12-12): quote cards, yellow keywords and the enumeration check only in that look; 기본 stays as it was", async () => {
+  const { checkBroll, brollMarkSubtitles } = await import("../lib/broll-storyboard.ts");
+  const words = "그런 말 많이 듣잖아요 적을 만들지 말라든지 둥글게 살라든지 이런 좋은 사람 되는 법들 미국의 테사 웨스트는 이렇게 말해요 모두의 영웅이 되려고 하면 누구의 영웅도 될 수 없다 저는 그 말이 정확하다고 생각했어요"
+    .split(" ").map((w, i) => [i, i + 1, w]);
+  const clip = (file) => ({ file, start: 0, end: 20, place: file, excluded: false, reason: "" });
+  const clips = new Map(["a", "b", "c", "d"].map((x) => [`${x.repeat(12)}-001`, clip(`${x}.mov`)]));
+  const quote = { at: "모두의 영웅이", quote: { lines: ["모두의 영웅이 되려고 하면,", "누구의 영웅도 될 수 없다."], source: "배런 라이언" } };
+  const scenes = [{ at: "그런 말", clip: "aaaaaaaaaaaa-001" }, { at: "적을 만들지", clip: "bbbbbbbbbbbb-001" }, { at: "둥글게 살라든지", clip: "cccccccccccc-001" }, quote, { at: "저는 그 말이", clip: "dddddddddddd-001" }];
+  const hl = [{ at: "테사 웨스트는", word: "테사웨스트" }, { at: "말이 정확하다고", word: "정확" }];
+  const input = { words, durationSeconds: 32, clips };
+
+  const ok = checkBroll({ scenes, hl }, { ...input, look: "gamsung" });
+  assert.deepEqual(ok.issues, []);
+  assert.equal(ok.story.look, "gamsung");
+  assert.deepEqual(ok.story.scenes[3], { from: 19, to: 28, at: "모두의 영웅이", quote: quote.quote });
+  assert.deepEqual(ok.story.hl, [{ from: 15, at: "테사 웨스트는", word: "테사웨스트" }, { from: 31, at: "말이 정확하다고", word: "정확" }]);
+
+  const basic = checkBroll({ scenes, hl }, input);
+  assert.match(basic.issues.join("\n"), /\[장면 4\] 인용 카드\(quote\)는 감성 유지판에서만/);
+  assert.match(basic.issues.join("\n"), /\[핵심어\] hl\(노랑 핵심어\)은 감성 유지판에서만/);
+  const plain = checkBroll({ scenes: scenes.map((sc) => sc.quote ? { at: sc.at, clip: "dddddddddddd-001" } : sc).slice(0, 4) }, input);
+  assert.deepEqual(plain.issues, []);
+  assert.equal(plain.story.look, undefined, "기본 stories carry no look");
+  assert.equal(plain.story.hl, undefined);
+
+  const bad = checkBroll({ scenes: [scenes[0], { ...scenes[1] }, { at: "모두의 영웅이", quote: { lines: ["한 줄", "두 줄", "세 줄"], source: "" }, clip: "cccccccccccc-001" }, scenes[4]],
+    hand: [{ at: "누구의 영웅도", text: "손글씨" }], hl: [{ at: "테사 웨스트는", word: "라이언" }] }, { ...input, look: "gamsung" }).issues.join("\n");
+  assert.match(bad, /\[장면 3\] 인용 카드는 검은 바탕 카드라 클립 · 도식을 함께 두지 않아요/);
+  assert.match(bad, /\[장면 3\] 인용 카드 lines는 2줄까지/);
+  assert.match(bad, /\[장면 3\] 인용 카드 source/);
+  assert.match(bad, /「누구의 영웅도」는 인용 카드 장면이라 손글씨를 얹지 않아요/);
+  assert.match(bad, /\[장면 2\] 나열하는 말\(말라든지 · 살라든지\)이 장면 하나에 \d+초 이어져요/, "two 「라든지」 held on one clip go back");
+  assert.match(bad, /\[핵심어 1\] word 「라이언」가 at 「테사 웨스트는」 안에 없어요/);
+
+  const subs = [[15, 17.5, "미국의 테사 웨스트는"], [17.5, 20, "이렇게 말해요"], [29, 32, "저는 그 말이 정확하다고"]];
+  assert.deepEqual(brollMarkSubtitles(subs, ok.story.hl), [[15, 17.5, "미국의 테사 웨스트는", "테사 웨스트"], [17.5, 20, "이렇게 말해요"], [29, 32, "저는 그 말이 정확하다고", "정확"]],
+    "the word as the subtitle spells it, on the subtitle shown when it is said");
+  const card = read("lib/server/broll-storyboard-job.ts");
+  assert.match(card, /\$\{input\.look === "gamsung" \? gamsungRules\(\) : ""\}/, "only a 감성 유지판 video's card asks for quote and hl");
+  assert.match(read("lib/server/youtube-ai-jobs.ts"), /look: myin\.run\.settings\?\.look \}\) \};/);
+  assert.match(read("lib/server/myin-run.ts"), /brollMarkSubtitles\(subtitles, \(story as \{ hl\?: BrollStory\["hl"\] \}\)\.hl\)/);
+  assert.match(read("lib/server/youtube-process-ai.ts"), /inputKey: ready \? digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(voiceStyle \? \[voiceStyle\] : \[\]\)\]\)/,
+    "the look lives in the run's 제작 설정, no part of the voice's input key: choosing it never makes a new voice");
+});
+
+test("B-roll renderer 감성 유지판: big subtitles on a dark band with the keyword yellow, Myeongjo number and quote cards, no subtitle under a quote; 기본 unchanged", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const python = process.env.MINDMAP_PYTHON || "python3";
+  const script = `
+import json, sys
+sys.path.insert(0, "tools/broll"); import render
+base = json.load(open("tools/broll/theme.json"))
+story = {"look": "gamsung", "duration": 20, "scenes": [{"from": 0, "to": 4, "black": "2. 다 좋다는 말에는 쓸 게 없다"}, {"from": 4, "to": 9, "clip": "a.mp4"},
+  {"from": 9, "to": 14, "quote": {"lines": ["모두의 영웅이 되려고 하면,", "누구의 영웅도 될 수 없다."], "source": "배런 라이언"}}, {"from": 14, "to": 20, "clip": "b.mp4"}],
+  "hand": [], "subtitles": [[4, 6, "미국의 테사 웨스트는", "테사 웨스트"], [8, 11, "모두의 영웅이 되려고 하면,"], [11, 14, "누구의 영웅도 될 수 없다"], [15, 17, "저는 그 말이"]]}
+theme = render.with_look(base, "gamsung")
+plain = dict(story); plain.pop("look")
+print(json.dumps({"ass": render.build_ass(story, theme, 1920, 1080), "plain": render.build_ass(plain, render.with_look(base, None), 1920, 1080), "theme": theme}))`;
+  const run = spawnSync(python, ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const { ass, plain, theme } = JSON.parse(run.stdout);
+  assert.equal(theme.sub.font, "Gmarket Sans TTF Bold");
+  assert.equal(theme.pen.file, "page_turn.mp3", "a page turn, not the pencil, under the number cards");
+  assert.equal(theme.hand.font, "Nanum Pen Script", "handwritten lines stay");
+  assert.match(ass, /Style: Sub,Gmarket Sans TTF Bold,54,&H00FFFFFF,&H00FFFFFF,&H00000000,&H69000000,0,0,0,0,100,100,0,0,1,5\.0,4\.0,2,60,60,95,1/);
+  assert.match(ass, /Style: Card,Nanum Myeongjo,44,/);
+  const events = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+  assert.ok(events.filter((l) => /\\1a&H[0-9A-F]{2}&\\p1\}m 0 (8[6-9]\d|9\d\d|10\d\d) l 1920/.test(l)).length >= 20, "the band runs from y 860 to the bottom");
+  assert.match(events.find((l) => l.includes("번째")), /\\an8\\pos\(960,470\)\\fs28\\1c&H969696&\\fad\(400,400\)\}두 번째$/);
+  assert.match(events.find((l) => l.includes("다 좋다는 말에는")), /\\an8\\pos\(960,520\)\\1c&HF0F0F0&\\fad\(400,400\)\}다 좋다는 말에는 쓸 게 없다$/);
+  assert.match(events.find((l) => l.includes("배런 라이언")), /\\pos\(960,625\)\\fs26\\1c&H969696&/);
+  assert.match(events.find((l) => l.includes(",Sub,") && l.includes("테사")), /미국의 \{\\1c&H45C9F6&\}테사 웨스트\{\\1c&HFFFFFF&\}는$/);
+  const subs = events.filter((l) => l.includes(",Sub,"));
+  assert.deepEqual(subs.map((l) => l.split(",").slice(1, 3).join("-")), ["0:00:04.00-0:00:06.00", "0:00:08.00-0:00:09.00", "0:00:15.00-0:00:17.00"], "subtitles hidden under the quote card");
+  assert.doesNotMatch(plain, /번째|Gmarket|Myeongjo|45C9F6|\\an8/, "기본 draws as before");
+  assert.match(plain, /,Card,,0,0,0,,\{\\fad\(300,300\)\}2\.\\N다 좋다는 말에는 쓸 게 없다/);
+});
