@@ -742,6 +742,8 @@ const BRIGHT_TONE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설�
 // edited profile with no 0.35 s floor; the kinetic one reads low and weighty like its references (133–189 wpm, long pauses).
 const SHORT_PACE = { VOICE_TIMING_PROFILE: "edited", SENT_GAP_MIN: "0.12", VOICE_PARA_GAP: "0.2", VOICE_PAUSE_TO: "0.3" };
 const SHORT_LIVELY = { VOICE_SPEED: "1.12", VOICE_TEMP: "0.75", VOICE_TOP_P: "0.75", ...SHORT_PACE, ...BROLL_MODEL };
+const COMMON_VOICE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설명하듯, 적당히 힘 있게, 생각을 정리하며 편하게 말하듯]", VOICE_TEMP: "0.3", VOICE_TOP_P: "0.45",
+  VOICE_TEMPO: "1", VOICE_PAUSE_TO: "99", ...BROLL_MODEL };
 export const VOICE_STYLES = {
   broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", ...BROLL_PAUSES, ...BROLL_MODEL },
   bright: { ...BRIGHT_TONE, ...BROLL_MODEL },
@@ -754,6 +756,10 @@ export const VOICE_STYLES = {
   "short-quiz": { VOICE_DIRECTION: "[퀴즈를 내듯 밝고 생기 있게, 빠르고 또렷하게, 듣는 사람에게 말을 걸듯]", ...SHORT_LIVELY },
   "short-kinetic": { VOICE_DIRECTION: "[낮고 묵직하게, 단호하게, 한 마디 한 마디 힘주어]", VOICE_SPEED: "1.12", VOICE_TEMP: "0.6", VOICE_TOP_P: "0.7",
     VOICE_TIMING_PROFILE: "mid", SENT_GAP_MIN: "0.2", VOICE_PARA_GAP: "0.3", ...BROLL_MODEL },
+  // 유튜브 공통 음성 로직 정본 (대표 2026-12-12): the engine reads a paragraph whole (VOICE_LOGIC, voice_timing/voice_logic.py) in takes
+  // picked by transcript, never stretched or sped up (no 낭독 D); L2 keeps the AI's pauses, M2 refits them to heard lengths.
+  m2: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_SPEED: "1.04", VOICE_PARA_GAP: "0.6,0.75" },
+  l2: { ...COMMON_VOICE, VOICE_LOGIC: "L2", VOICE_SPEED: "0.96", VOICE_PARA_GAP: "1.1,1.2" },
 };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
@@ -761,7 +767,8 @@ const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragra
 // style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
 export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
 /** The style a fresh voice is made in: B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
-export const jobVoiceStyle = (job) => job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll"
+export const jobVoiceStyle = (job) => job.voiceStyle === "m2" || job.voiceStyle === "l2" ? job.voiceStyle
+  : job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll"
   : Object.hasOwn(VOICE_STYLES, `short-${job.shortFormat}`) ? `short-${job.shortFormat}` : job.voiceStyle === "bright" ? "bright" : "";
 /** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */
 const styleTag = (style) => !style || !brollVoiceTag ? "" : style === "broll" ? brollVoiceTag : `${brollVoiceTag}-${style}`;
@@ -789,9 +796,9 @@ export async function processMyinWords() {
     // between paragraphs before that speed-up — the engine does it where it writes pNN_t.wav, so the words, subtitles, checks and
     // re-voiced paragraphs all use the faster sound. The OS says the run's pace; a voice that already exists keeps the pace it was made at.
     const made = existsSync(path.join(voiceDir, "voice.wav"));
-    const tempo = made ? voiceTempoOf(voiceDir) : job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1";
-    if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
     const style = made ? voiceStyleOf(voiceDir) : jobVoiceStyle(job);
+    const tempo = made ? voiceTempoOf(voiceDir) : VOICE_STYLES[style]?.VOICE_TEMPO ?? (job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1");
+    if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
     if (style) Object.assign(speaker.env, VOICE_STYLES[style]);
     for (const paragraph of speaker.onPc || job.recycle ? [] : job.paragraphs) {
       const n = String(paragraph.index).padStart(2, "0");

@@ -63,8 +63,10 @@ export const ypKeyStyle = (plan: Pick<YpPlan, "format" | "keyStyle"> | null | un
   ypFormat(plan) !== "key" ? null : plan?.keyStyle === "intro" ? "intro" : "method";
 /** 영상 목소리 (대표 2026-12-07, 시안 C): 롱폼 어느 형식이든 B-roll 목소리 모델을 밝게 읽은 목소리를 고를 수 있다. 빠르기 · 쉼은 형식 그대로
  *  (풀링형 · 키형 · 키풀링형 = 낭독 D, B-roll 에세이형 = 1배 · 긴 쉼). null = 그 형식의 기본(B-roll 에세이형은 차분한 B-roll 목소리). */
-export type YpVoiceStyle = "base" | "bright";
-export const ypVoiceStyle = (plan: Pick<YpPlan, "voiceStyle"> | null | undefined): "bright" | null => plan?.voiceStyle === "bright" ? "bright" : null;
+// m2 · l2 = 유튜브 공통 음성 로직 정본 (대표 2026-12-12): the B-roll model read a whole paragraph at once, picked by its transcript, nothing stretched.
+export type YpVoiceStyle = "base" | "bright" | "m2" | "l2";
+export const ypVoiceStyle = (plan: Pick<YpPlan, "voiceStyle"> | null | undefined): Exclude<YpVoiceStyle, "base"> | null =>
+  plan?.voiceStyle && plan.voiceStyle !== "base" ? plan.voiceStyle : null;
 export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
   opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle;

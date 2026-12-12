@@ -116,7 +116,7 @@ const runSchema = z.object({
   // 낭독 D (대표 2026-11-25): a longform voice made 1.1× with short paragraph gaps; runs from before keep their old pace.
   voiceTempo: z.literal("1.1").optional(),
   // 영상 목소리 (대표 2026-12-07, 시안 C): a 풀링형 · 키형 voice in the B-roll model read brightly, at the run's own pace (낭독 D).
-  voiceStyle: z.literal("bright").optional(),
+  voiceStyle: z.enum(["bright", "m2", "l2"]).optional(),
   voiceModel: z.literal(MYIN_VOICE_MODEL), voiceReferenceFingerprint: hex,
   // 채널 목소리 (다채널 2단계, 2026-11-07): the Fish voice of the video's channel, when its card names one; none = the OS's own voice.
   voiceReference: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
@@ -281,7 +281,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; shortFormat?: WebShortFormat; voiceStyle?: "bright"; headCopy?: string; screenScript?: string;
+  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; shortFormat?: WebShortFormat; voiceStyle?: "bright" | "m2" | "l2"; headCopy?: string; screenScript?: string;
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
@@ -926,7 +926,7 @@ const fits = (short: boolean) => (run: MyinRun) => short || !run.layout;
 /** Drawing (③ · ④): a B-roll run goes only to the PC that keeps the clip warehouse (its worker says `broll`); the voice goes anywhere. */
 const draws = (short: boolean, broll: boolean) => (run: MyinRun) => fits(short)(run) && (broll || run.renderer !== "broll");
 /** Voiced in the B-roll model (BROLL_FISH_VOICE_ID): only a render PC that has it (its words claim says `broll`), never a member's computer. */
-const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || run.voiceStyle === "bright";
+const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || Boolean(run.voiceStyle);
 
 /** 음성도 내 컴퓨터에서: a longform's voice goes to the chooser's own computer only while that computer says it can make one. */
 async function voiceHere(actor: { ownerId: string }, choice: "pc" | "local" | undefined, layout?: string | null) {
