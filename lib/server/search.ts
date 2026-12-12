@@ -6,7 +6,7 @@ import { searchSchema } from "@/lib/validation";
 import type { DocumentStatus, SearchResult } from "@/lib/types";
 import type { RequestActor } from "./auth";
 import { createEmbeddings, toPgVector } from "./embeddings";
-import { hasLexicalEvidence, keywordQueryText, searchTerms } from "@/lib/search-relevance";
+import { hasLexicalEvidence, keywordQueryText, searchTerms, textMatch } from "@/lib/search-relevance";
 import { readableKnowledgePages } from "./knowledge-page-access";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
@@ -57,7 +57,7 @@ async function addVersions(supabase: SupabaseClient, results: SearchResult[]) {
 async function fallbackDocuments(actor: RequestActor, input: SearchInput, statuses: DocumentStatus[]): Promise<SearchResult[]> {
   const terms = searchTerms(input.query);
   if (!terms.length) return [];
-  const filter = terms.flatMap((term) => [`title.ilike.%${term}%`, `content_md.ilike.%${term}%`]).join(",");
+  const filter = terms.flatMap((term) => [textMatch("title", term), textMatch("content_md", term)]).join(",");
   let builder = actor.supabase
     .from("os_documents")
     .select("id,title,folder,status,brand,content_md,current_version,updated_at")

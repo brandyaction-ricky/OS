@@ -114,3 +114,11 @@ export function evidenceQueryText(value: string) {
   const withoutLeadingLabel = value.replace(/^\s*\[[^\]\r\n]{1,80}\]\s*/u, "").trim();
   return withoutLeadingLabel || value.trim();
 }
+
+/**
+ * A PostgREST pattern filter on one column. Text with no letter case (Korean) uses LIKE: ILIKE case-folds every body it reads,
+ * 1.85 s against 0.16 s for the same two-syllable search over ~2,000 documents on Production (2026-12-12).
+ */
+export function textMatch(column: string, term: string) {
+  return `${column}.${term.toLowerCase() === term.toUpperCase() ? "like" : "ilike"}.%${term}%`;
+}
