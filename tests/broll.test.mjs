@@ -206,7 +206,7 @@ test("B-roll voice: calm and never 1.1× (owner 2026-11-30, sample S4 + longer s
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(worker, /broll: \{ VOICE_DIRECTION: "\[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯\]", VOICE_TEMP: "0\.3", \.\.\.BROLL_PAUSES,/);
   assert.match(worker, /const BROLL_PAUSES = \{ SENT_GAP_MIN: "0\.8", VOICE_PARA_GAP: "0\.6" \};/);
-  assert.match(worker, /: job\.renderer === "broll" \? "1" : job\.voiceTempo === D_TEMPO/, "a fresh B-roll voice is made at 1.0");
+  assert.match(worker, /: VOICE_STYLES\[style\]\?\.VOICE_TEMPO \?\? \(job\.renderer === "broll" \? "1" : job\.voiceTempo === D_TEMPO/, "a fresh B-roll voice is made at 1.0 (a 공통 음성 style at its own)");
   assert.match(worker, /const style = made \? voiceStyleOf\(voiceDir\) : jobVoiceStyle\(job\);/, "an existing voice keeps the style it was made in");
   assert.match(worker, /if \(style\) writeFileSync\(path\.join\(voiceDir, "voice_style\.txt"\), style\);/);
   assert.equal((worker.match(/if \(style\) Object\.assign\(speaker\.env, VOICE_STYLES\[style\]\);/g) ?? []).length, 3, "the voice, CTA lines and 「이 문장 다시」 takes speak in the same style");

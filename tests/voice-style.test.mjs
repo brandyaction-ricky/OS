@@ -12,15 +12,16 @@ test("영상 목소리 「밝은 B-roll 목소리」 (owner 2026-12-07, draft C)
   assert.equal(ypVoiceStyle({ format: "broll" }), null, "B-roll 에세이형 stays calm unless bright is picked");
   assert.equal(ypVoiceStyle({ format: "pulling", voiceStyle: "base" }), null);
   assert.equal(ypVoiceStyle({ format: "pulling" }), null);
+  for (const style of ["m2", "l2"]) assert.equal(ypVoiceStyle({ format: "broll", voiceStyle: style }), style, "공통 음성 로직 in every format");
   const ai = read("lib/server/youtube-process-ai.ts");
   assert.match(ai, /digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(voiceStyle \? \[voiceStyle\] : \[\]\)\]\)/, "unset keeps every existing key; a switch asks for a new voice");
 });
 
 test("the OS keeps the style on the run, hands it only to a render PC with the B-roll model and never lends a voice across styles", () => {
   const run = read("lib/server/myin-run.ts");
-  assert.match(run, /voiceStyle: z\.literal\("bright"\)\.optional\(\),/);
+  assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2"\]\)\.optional\(\),/);
   assert.match(run, /\.\.\.\(input\.voiceStyle \? \{ voiceStyle: input\.voiceStyle \} : \{\}\),/);
-  assert.match(run, /const brollModel = \(run: Pick<MyinRun, "renderer" \| "voiceStyle">\) => run\.renderer === "broll" \|\| run\.voiceStyle === "bright";/);
+  assert.match(run, /const brollModel = \(run: Pick<MyinRun, "renderer" \| "voiceStyle">\) => run\.renderer === "broll" \|\| Boolean\(run\.voiceStyle\);/);
   assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && voiceFilter\(owner\)\(run\)/);
   assert.match(run, /\.\.\.\(run\.voiceStyle \? \{ voiceStyle: run\.voiceStyle \} : \{\}\), \.\.\.\(dictionary\?\.exists/);
   assert.match(run, /\(m\.voiceStyle \?\? null\) === \(like\.voiceStyle \?\? null\)\);/);
@@ -52,6 +53,14 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   assert.equal(broll.VOICE_DIRECTION, "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", "the calm set is unchanged");
   assert.equal(broll.VOICE_TEMP, "0.3");
   assert.equal(worker.jobVoiceStyle({}), "");
+  // 유튜브 공통 음성 로직 (owner 2026-12-12): whole paragraph, picked by transcript, nothing stretched — in the B-roll model, at 1.0
+  for (const [style, logic, speed, gap] of [["m2", "M2", "1.04", "0.6,0.75"], ["l2", "L2", "0.96", "1.1,1.2"]]) {
+    const v = worker.VOICE_STYLES[style];
+    assert.deepEqual([v.VOICE_LOGIC, v.VOICE_SPEED, v.VOICE_PARA_GAP, v.VOICE_TEMPO, v.VOICE_TEMP, v.VOICE_TOP_P], [logic, speed, gap, "1", "0.3", "0.45"], style);
+    assert.deepEqual([v.FISH_VOICE_ID, v.VOICE_EQ], ["test-model", "volume=0.8"], style);
+    assert.equal(worker.jobVoiceStyle({ voiceStyle: style, voiceTempo: "1.1" }), style);
+    assert.equal(worker.jobVoiceStyle({ renderer: "broll", voiceStyle: style }), style, "베이직한 생각: B-roll format, L2 voice");
+  }
   const dir = mkdtempSync(path.join(os.tmpdir(), "voice-style-"));
   assert.equal(worker.voiceStyleOf(dir), "");
   writeFileSync(path.join(dir, "voice_style.txt"), "bright");
@@ -63,6 +72,6 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   const src = read("tools/youtube-media-worker.mjs");
   assert.match(src, /const styleTag = \(style\) => !style \|\| !brollVoiceTag \? "" : style === "broll" \? brollVoiceTag : `\$\{brollVoiceTag\}-\$\{style\}`;/, "B-roll tags unchanged; a bright voice lends only to the same bright style");
   const ui = read("components/youtube-process-draft.tsx");
-  assert.match(ui, /\["base", ypFormat\(form\) === "broll" \? "차분한 B-roll 목소리" : "기본 목소리"\], \["bright", "밝은 B-roll 목소리"\]/);
+  assert.match(ui, /\["base", ypFormat\(form\) === "broll" \? "차분한 B-roll 목소리" : "기본 목소리"\], \["bright", "밝은 B-roll 목소리"\], \["m2", "또렷한 설명 \(M2\)"\], \["l2", "생각하듯 차분히 \(L2\)"\]/);
   delete process.env.BROLL_FISH_VOICE_ID; delete process.env.BROLL_VOICE_EQ;
 });
