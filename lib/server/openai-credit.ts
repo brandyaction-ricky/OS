@@ -42,8 +42,15 @@ async function fetchOpenAiCredit(now = new Date()) {
   for (let i = 0; i < 5; i++) {   // a cycle is at most 31 daily buckets: one page
     const url = new URL("https://api.openai.com/v1/organization/costs");
     url.search = new URLSearchParams({ start_time: String(Math.floor(start.getTime() / 1000)), bucket_width: "1d", limit: "31", ...(page ? { page } : {}) }).toString();
-    const response = await fetch(url, { headers: { authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) })
-      .catch(() => { throw new ApiError(502, "OPENAI_COSTS_UNREACHABLE", "OpenAI에 연결하지 못했어요. 잠시 뒤 다시 열어 주세요."); });
+    let response: Response;
+    for (let attempt = 0; ; attempt++) {
+      response = await fetch(url, { headers: { authorization: `Bearer ${key}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) })
+        .catch(() => { throw new ApiError(502, "OPENAI_COSTS_UNREACHABLE", "OpenAI에 연결하지 못했어요. 잠시 뒤 다시 열어 주세요."); });
+      if (response.status !== 429 || attempt === 2) break;
+      // Server instances refreshing the shared cache in the same second trip the Costs API rate limit (2026-12-12):
+      // each waits a random 1–5 s and asks again, so they no longer arrive together.
+      await new Promise((resolve) => setTimeout(resolve, 1000 + Math.random() * 4000));
+    }
     if (!response.ok) {
       // OpenAI's error code (e.g. invalid_api_key) says what to fix; its message is not shown, it can quote part of the key.
       const code = await response.json().then((body: { error?: { code?: unknown; type?: unknown } }) => String(body.error?.code || body.error?.type || "").replace(/[^\w.-]/g, "").slice(0, 60), () => "");
