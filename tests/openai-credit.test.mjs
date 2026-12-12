@@ -52,7 +52,7 @@ test("the forecast uses the last 7 days' pace and only counts days inside the cy
 });
 
 // 2026-11-02: every GPT job asked OpenAI for the credit and the 작동 상태 panel got 429 — one read per 5 minutes, last good on failure.
-test("the credit is read from OpenAI at most once per 5 minutes; a failed read shows the last good one from the past hour", async () => {
+test("the credit is read from OpenAI at most once per 15 minutes; a failed read shows the last good one from the past hour", async () => {
   const { readFile } = await import("node:fs/promises");
   const { runInNewContext } = await import("node:vm");
   const ts = (await import("typescript")).default;
@@ -72,13 +72,13 @@ test("the credit is read from OpenAI at most once per 5 minutes; a failed read s
       "next/cache": { unstable_cache: (fn, keys, options) => { shared.push([keys[0], options.revalidate]); return fn; } } })[name],
   });
   const { readOpenAiCredit } = compiled.exports;
-  assert.deepEqual(shared, [["openai-credit", 300]], "kept in Next's data cache, shared by every server instance, for 5 minutes");
+  assert.deepEqual(shared, [["openai-credit", 900]], "kept in Next's data cache, shared by every server instance, for 15 minutes");
   const [a, b] = await Promise.all([readOpenAiCredit(), readOpenAiCredit()]);
   assert.equal(calls, 1, "calls made at once share one read");
   assert.equal(a.spent, 1); assert.equal(b.spent, 1);
-  clock += 4 * 60_000;
+  clock += 14 * 60_000;
   assert.equal((await readOpenAiCredit()).spent, 1);
-  assert.equal(calls, 1, "still fresh after 4 minutes");
+  assert.equal(calls, 1, "still fresh after 14 minutes");
   clock += 2 * 60_000; fail = true;
   assert.equal((await readOpenAiCredit()).spent, 1, "OpenAI said 429: the last good read");
   assert.equal(calls, 2);

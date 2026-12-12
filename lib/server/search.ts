@@ -144,9 +144,11 @@ export async function searchDocuments(actor: RequestActor, input: SearchInput): 
     p_min_score: 0,
   }).abortSignal(AbortSignal.timeout(4_000)) : { data: [], error: null };
   if (error) {
-    console.error("os_search_knowledge rpc failed", { category: error.code === "57014" ? "timeout" : "database" });
+    // The 4 s abort above comes back without a database code: count it as a timeout too.
+    const timedOut = error.code === "57014" || /abort|timeout/i.test(`${error.message} ${error.details ?? ""}`);
+    console.error("os_search_knowledge rpc failed", { category: timedOut ? "timeout" : "database" });
     const fallback = await fallbackDocuments(actor, input, statuses);
-    degradationReasons.push(error.code === "57014" || /abort|timeout/i.test(error.message) ? "search_timeout" : "search_failed");
+    degradationReasons.push(timedOut ? "search_timeout" : "search_failed");
     return { results: await visiblePageResults(actor, fallback), degraded: true, degradationReasons };
   }
 
