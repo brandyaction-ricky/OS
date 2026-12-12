@@ -28,11 +28,12 @@ export function normalizeObservedVideo(item: YoutubeItem): BaselineVideo & { cha
   };
 }
 
-export async function youtube(resource: string, parameters: Record<string, string>) {
+export async function youtube(resource: string, parameters: Record<string, string>, { missingIsEmpty = false } = {}) {
   const key = process.env.YOUTUBE_API_KEY?.trim();
   if (!key) throw new ApiError(503, "YOUTUBE_NOT_CONFIGURED", "YouTube Data API 연결이 필요합니다.");
   const response = await fetch(`https://www.googleapis.com/youtube/v3/${resource}?${new URLSearchParams({ ...parameters, key })}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   const body = await response.json().catch(() => ({})) as { items?: YoutubeItem[]; error?: { message?: string } };
+  if (response.status === 404 && missingIsEmpty) return [];
   if (!response.ok) throw new ApiError(502, "YOUTUBE_OBSERVATION_FAILED", "관찰 채널 데이터를 가져오지 못했습니다.", body.error?.message);
   return body.items ?? [];
 }
@@ -56,7 +57,8 @@ export async function channelVideos(channel: Pick<TrackedChannel, "channelId">) 
   const details = (await youtube("channels", { part: "contentDetails", id: channel.channelId }))[0];
   const playlistId = details?.contentDetails?.relatedPlaylists?.uploads;
   if (!playlistId) return [];
-  const uploads = await youtube("playlistItems", { part: "contentDetails", playlistId, maxResults: "50" });
+  // A channel with no public video has no uploads playlist: YouTube answers 404 playlistNotFound every hour.
+  const uploads = await youtube("playlistItems", { part: "contentDetails", playlistId, maxResults: "50" }, { missingIsEmpty: true });
   const ids = uploads.map((item) => item.contentDetails?.videoId).filter(Boolean).join(",");
   if (!ids) return [];
   return (await youtube("videos", { part: "snippet,statistics,contentDetails,liveStreamingDetails", id: ids })).map(normalizeObservedVideo).filter((video) => video.id);

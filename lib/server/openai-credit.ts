@@ -3,10 +3,12 @@ import { ApiError } from "@/lib/http";
 import { creditCycle, dailyCosts, sumCosts } from "@/lib/openai-credit";
 import { GPT_SAVING_BELOW_USD, type GptTier } from "@/lib/youtube-process/gpt-draft";
 
-const FRESH_MS = 5 * 60_000, STALE_MS = 60 * 60_000;
+// 15 minutes: at 5, the shared cache's background refresh still got 429 rate_limit_exceeded ~80 times a day (2026-12-12),
+// several instances refreshing in the same second. The stale figure stays on screen meanwhile.
+const FRESH_MS = 15 * 60_000, STALE_MS = 60 * 60_000;
 
 /**
- * A provider's cost read at most once per 5 minutes (calls made at once share the read). Every GPT job asks for the tier too,
+ * A provider's cost read at most once per 15 minutes (calls made at once share the read). Every GPT job asks for the tier too,
  * and OpenAI's Costs API answered 429 to the 작동 상태 panel (2026-11-02). The read is kept in Next's data cache, shared by every
  * server instance — each instance asking for itself still got 429 right after the deploy; a failed read falls back to the last
  * good one from the past hour.
