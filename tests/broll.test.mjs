@@ -52,6 +52,21 @@ test("B-roll: search goes by 촬영본 — resting shoots hidden, fresh first, a
   assert.ok(rankBrollClips(rows, "밤 물가 걷기", { skip: ["000000000008-001"] }).some((c) => c.id.startsWith("000000000008")), "one scene: one more may come");
   assert.equal(rankBrollClips(rows, "잔디밭").length, 0);
   assert.deepEqual([...restingOrigins(rows, "r7")].sort(), ["000000000092", "000000000093", "000000000094", "000000000095", "000000000096"], "a plan made again does not rest on itself");
+  // 2편 2026-12-12: a new run from an edited 원고 is the same video — its earlier run neither rests its clips nor takes one of the five places.
+  const v = (run, video, day) => ({ runId: run, video, at: `2026-12-${String(day).padStart(2, "0")}T00:00:00Z` });
+  const byVideo = [
+    row("00000000a001-001", "x", [v("old2", "p2", 12)]),
+    ...[1, 3, 4, 5, 6].map((n) => row(`00000000a00${n + 1}-001`, "x", [v(`run${n}`, `p${n}`, n)])),
+    row("00000000a009-001", "x", [v("old2b", "p2", 11)]),
+  ];
+  assert.ok(!restingOrigins(byVideo, "p2").has("00000000a001"), "the video's own earlier run does not rest its clips");
+  assert.equal(restingOrigins(byVideo, "p2").size, 5, "the other five videos rest");
+  assert.equal(restingOrigins(byVideo).size, 6, "two runs of one video take one place: p2 plus four others, p1 back");
+  assert.ok(!restingOrigins(byVideo).has("00000000a002"), "the sixth video back (p1) comes back");
+  assert.ok(restingOrigins([row("00000000b001-001", "x", [{ runId: "r9", at: "2026-12-01T00:00:00Z" }])]).has("00000000b001"), "an old use without a video counts by its run");
+  const clipsSrc = readFileSync(new URL("../lib/server/broll-clips.ts", import.meta.url), "utf8");
+  assert.match(clipsSrc, /from\("os_records"\)\.select\("id,parent_id"\)/, "a run's video is its record's parent");
+  assert.match(readFileSync(new URL("../lib/server/broll-storyboard-job.ts", import.meta.url), "utf8"), /restingOrigins\(await usableBrollRows\(\), except\)/);
 });
 
 test("B-roll import: a group or a small face may go to the OS, one face in focus or an unread clip stays (대표 2026-12-07)", () => {
