@@ -32,6 +32,7 @@ const LOOK: Record<string, [string, Kind]> = {
   lufs: ["전체 소리 크기", "db"],
   ground: ["배경색", "color"], blink: ["버튼 글자가 깜빡이는 시간(초)", "time"],
   flash: ["가운데 답이 켜졌다 꺼지는 시간(초)", "time"], "label.size": ["원 이름 글자 크기", "size"], "hand.size": ["손글씨 글자 크기", "size"], "answer.size": ["가운데 답 글자 크기", "size"],
+  "item.size": ["항목 글자 크기", "size"], bar: ["항목 띠 색", "color"],
 };
 // 2 · 3번의 바탕 세 가지 (story가 하나를 고른다): the same four or five values under each
 const GROUND = { light: "밝은 바탕", dark: "어두운 바탕", paper: "종이 바탕", card: "흰 카드 바탕" } as const;

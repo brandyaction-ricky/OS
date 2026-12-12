@@ -53,6 +53,8 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
   // 광고 포맷 11 (대표 2026-12-11): three circles that overlap, the answer in the middle goes on and off
   venn: { name: "세 원 겹침", use: "세 원 겹침 포맷(소리 없음). 두 줄 제목 아래 세 원(circles: 위 · 왼쪽 아래 · 오른쪽 아래)이 겹쳐 있고, 둘만 겹친 자리에 손글씨 한 마디(overlaps: 위+왼쪽 · 위+오른쪽 · 왼쪽+오른쪽), 셋이 다 겹친 가운데에 답(center)이 있어요. 가운데 답만 켜졌다 꺼지고, 아래 버튼(cta)은 그대로예요.",
     f: { circles: list(3, 3, text(7)), overlaps: list(3, 3, text(4)), center: text(5), cta: text(18) } },
+  checklist: { name: "사진 위 체크리스트", use: "사진 위 체크리스트 포맷(소리 없음). 사진 한 장(photo)이 화면을 채우고 천천히 다가갔다 돌아와요. 그 위에 흰 제목 띠 한 줄, 번호 붙은 검은 띠 항목(items — 번호는 렌더러가 붙여요), 아래 파란 버튼(cta)이 처음부터 끝까지 그대로예요.",
+    f: { photo, items: list(5, 10, text(17)), cta: text(18) } },
   source: { name: "출처 카드", use: "(옛 기획표용 — 지금은 쓰지 않아요: 모든 포맷의 끝은 렌더러가 붙이는 긴 영상 안내 카드예요.) 레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
   rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장 가운데에 큰 번호와 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드, 1.8초). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
@@ -148,9 +150,10 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   const accent = typeof title.accent === "string" ? title.accent.trim() : "";
   if (lines.length < 1 || lines.length > 2) issues.push("title.lines는 헤드 카피를 1~2줄로 나눈 글자예요.");
   else if (myinNorm(lines.join("")) !== myinNorm(input.headCopy)) issues.push(`title.lines는 확정한 헤드 카피 「${input.headCopy}」 그대로예요(줄 나눔만 자유, 지금 「${lines.join(" / ")}」).`);
-  const sheet = format === "table" || format === "venn";   // the one-sheet ads draw their title at 64 px (theme looks.*.titleSize)
-  const titleSize = sheet ? 64 : TITLE_SIZE;
-  for (const line of lines) if (shortLineWidth(line, titleSize) > TITLE_MAX_PX) issues.push(`title 줄 「${line}」이 화면보다 넓어요 — 줄을 다시 나눠요(한 줄 ${sheet ? 15 : 11}자 안팎).`);
+  const sheet = format === "table" || format === "venn" || format === "checklist";   // the one-sheet ads draw their title at 64 px (theme looks.*.titleSize), the checklist its one line at 50
+  const titleSize = format === "checklist" ? 46 : sheet ? 64 : TITLE_SIZE;
+  if (format === "checklist" && lines.length > 1) issues.push("사진 위 체크리스트의 제목은 한 줄이에요(나누지 않아요).");
+  for (const line of lines) if (shortLineWidth(line, titleSize) > TITLE_MAX_PX) issues.push(`title 줄 「${line}」이 화면보다 넓어요 — 줄을 다시 나눠요(한 줄 ${format === "checklist" ? 20 : sheet ? 15 : 11}자 안팎).`);
   if (accent && !lines.some((l) => l.includes(accent))) issues.push(`title.accent 「${accent}」는 한 줄 안에 그대로 있는 말이에요.`);
   const boxed = format === "letterbox" || format === "toon";   // the fixed two-line title above the square band
   if (boxed && lines.length !== 2) issues.push("레터박스 포맷의 제목은 꼭 두 줄이에요(윗줄 주제, 아랫줄 궁금증 — 아랫줄이 노란색).");
@@ -188,7 +191,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
   }
   if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("어두운 사진 명언 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
   if (format === "rules" && (scenes[0]?.title !== true || scenes.length < 4 || scenes.length > 8)) issues.push("사진 컷 규칙은 제목 카드(title true) 하나로 시작하고 규칙 3~7장이 이어져요.");
-  if ((format === "listloop" || format === "parable" || format === "table" || format === "venn") && scenes.length !== 1) issues.push(`${WEB_SHORT_FORMATS[format].name}는 장면 하나예요.`);
+  if ((format === "listloop" || format === "parable" || sheet) && scenes.length !== 1) issues.push(`${WEB_SHORT_FORMATS[format].name}는 장면 하나예요.`);
   // 직원 QA 12-09 「한 번에 내용이 너무 많이 들어와서 중간에 이탈할 것 같음. 8가지에서 5가지 정도로」
   if (format === "listloop" && Array.isArray(scenes[0]?.items) && (scenes[0].items as unknown[]).length > 6) issues.push("한 장 목록은 한눈에 읽히게 4~6가지예요(5가지가 기본). 항목을 줄여요.");
   if (format === "letterbox" && scenes.some((sc, n) => sc.type === "source" && n < scenes.length - 1)) issues.push("source(출처 카드)는 마지막 장면이에요.");
@@ -258,7 +261,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
 
   const titleLines = lines.map((line) => { const k = accent ? line.indexOf(accent) : -1; return k < 0 ? [{ text: line }]
     // the table joins its pieces as they are (「천직」 + 「이 따로」 — no space to add), the other formats lay them out word by word
-    : [{ text: line.slice(0, k) }, { text: accent, accent: true }, { text: line.slice(k + accent.length) }].map((p) => format === "table" || format === "venn" ? p : { ...p, text: p.text.trim() }).filter((p) => p.text); });
+    : [{ text: line.slice(0, k) }, { text: accent, accent: true }, { text: line.slice(k + accent.length) }].map((p) => sheet ? p : { ...p, text: p.text.trim() }).filter((p) => p.text); });
   const story = { renderer: "web", ...(format === "classic" ? {} : { look: format }), duration: round(input.durationSeconds), title: { lines: titleLines }, scenes: out, subtitles: timedSubs, cta: [] as never[] };
   // the personality test's timer: the voice stops after the cue_timer phrase for timer seconds (render.py puts the silence in), so
   // everything after it moves later by that much
@@ -339,6 +342,8 @@ function voicelessStory(format: WebShortFormat, scenes: Record<string, unknown>[
   if (format === "table") return { mute: true, duration: 3.6, subtitles: [], scenes: [{ ...scenes[0], from: 0, to: 3.6 }] };
   // venn: one still, the answer in the middle on and off five times (theme looks.venn.flash 0.6 s each) — it loops
   if (format === "venn") return { mute: true, duration: 6, subtitles: [], scenes: [{ ...scenes[0], from: 0, to: 6 }] };
+  // checklist: one still over a photo that drifts in and back (theme looks.checklist.push), 10 s as the finished ad — it loops
+  if (format === "checklist") return { mute: true, duration: 10, subtitles: [], scenes: [{ ...scenes[0], from: 0, to: 10 }] };
   if (format === "parable") {   // 16 s: bubble 1.8, the top one stops at 6, a night tint 7–10, moral at T − 2
     const v = scenes[0], T = 16;
     return { mute: true, duration: T, subtitles: [], scenes: [{ ...v, from: 0, to: T, top: { ...(v.top as object), quitAt: 6 }, ...(v.bubble ? { bubble: { ...(v.bubble as object), at: 1.8 } } : {}), tintAt: 7, tintTo: 10 }] };

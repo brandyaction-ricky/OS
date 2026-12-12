@@ -713,6 +713,28 @@
       const answer = put(s.center, 540, 738, L.answer.size, 215, { color: "#fff", fontWeight: 900 });
       for (let k = 1; k * L.flash < s.to - s.from - 1e-6; k++) tl.set(answer, { opacity: k % 2 ? 0 : 1 }, s.from + k * L.flash);
     },
+    // ── 광고 포맷 12 (대표 2026-12-12, 완료본 「나와 안 맞는 일을 하고 있다는 신호 10」: 9:16 · 10초 반복 · 무음): a list typed over a scene the way
+    // the app's own text tool does it — a white band for the title, a black band a numbered line, digits in the serif — and a flat blue
+    // button. The words never move; the photo drifts in and back so the loop has no jump (the finished ad lies on hand-held footage).
+    // Fewer than ten lines keep the block in the middle of the same zone.
+    checklist(s) {
+      const ph = mk("div", "photo", bg, null, { backgroundImage: photoUrl(s.photo), opacity: 0, filter: L.photoFilter });
+      tl.set(ph, { opacity: 1 }, s.from).set(ph, { opacity: 0 }, s.to).fromTo(ph, { scale: 1 }, { scale: L.push, duration: (s.to - s.from) / 2, ease: "sine.inOut", yoyo: true, repeat: 1 }, s.from);
+      const w = mk("div", "layer", vis, null, { opacity: 0 }); tl.set(w, { opacity: 1 }, s.from).set(w, { opacity: 0 }, s.to);
+      const n = s.items.length, y0 = (10 - n) * L.pitch / 2, fits = [], head = (story.title?.lines ?? []).map(l => l.map(p => p.text).join("")).join(" ");
+      const digits = t => esc(t).replace(/\d+/g, d => `<span style="font-family:S,serif">${d}</span>`);
+      // a band as wide as its words: [left, top, height, side padding, ground, ink, size, room for the words]
+      const band = (text, [x, y, h, pad, ground, ink, size, room], mark, both) => {
+        const b = mk("div", "abs", w, null, { left: `${x}px`, top: `${y0 + y}px`, height: `${h}px`, padding: `0 ${pad}px`, background: ground, color: ink, display: "flex", alignItems: "center", gap: "16px", whiteSpace: "nowrap", fontWeight: 500, letterSpacing: "-0.01em" });
+        const hand = () => mark ? mk("span", "", b, mark, { fontSize: `${size * 0.92}px` }) : null;
+        hand(); const e = qa(mk("span", "", b, digits(text), { fontSize: `${size}px` }), text); if (both) hand();
+        fits.push([e, room - (mark ? (both ? 2 : 1) * (size + 16) : 0), size]); return b;
+      };
+      const title = band(head, [0, L.titleTop, 96, 36, L.paper, L.titleInk, L.titleSize, 888], L.titleMark);
+      s.items.forEach((it, i) => band(`${i + 1}. ${it}`, [140, L.listTop + i * L.pitch, L.pitch - 16, 22, L.bar, L.ink, L.item.size, 836]));
+      band(s.cta, [140, L.listTop + n * L.pitch + 20, 94, 30, L.accent, "#fff", L.ctaSize, 800], L.ctaMark, true);
+      afterFonts.push(() => { fits.forEach(([e, room, size]) => { let fs = size; while (e.offsetWidth > room && fs > 18) e.style.fontSize = `${--fs}px`; }); title.style.left = `${(T.frame.w - title.offsetWidth) / 2}px`; });
+    },
     // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
     sheet(s) {
       if (look === "listloop") return loopSheet(s);
@@ -972,7 +994,7 @@
   // The formats draw them their own way: letterbox = stroked white in the image band (instant swap, accent word yellow), explainer = one
   // big word at a time with the measured pop, kinetic = the phrase builds word by word in the middle, quiz = the question header,
   // listcard = none (the list items are the words). A line's 4th value is its accent word.
-  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none", table: "none", venn: "none" }[look] ?? "box";
+  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none", table: "none", venn: "none", checklist: "none" }[look] ?? "box";
   const accentHtml = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   if (mode === "stroke" || mode === "tbox") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
   if (mode === "header") Object.assign(subs.style, { left: `${L.header.left}px`, width: `${L.header.width}px`, bottom: "auto", top: "200px", height: "380px", alignItems: "center" });
