@@ -835,7 +835,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const kitSection = kit ? `${myinPartsCardSection(null, diagramCatalogTypes(await readDiagramCatalog()), kit).trim()}\n\n` : "";
     if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: kitSection + brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
-        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()) }) };
+        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()), look: myin.run.settings?.look }) };
     if (myin.run.renderer === "web") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: webShortCard({ title: myin.title, headCopy: myin.headCopy, screenScript: myin.screenScript, script: webShortScript(myin.markdown), words: myin.words,
         durationSeconds: myin.run.words!.durationSeconds, ad: await adBrief(myin.run.sourceId), note: sceneNotes ? undefined : note, sceneNotes, leaseMinutes: minutes, docIds: await myinCardDocIds(WEB_SHORT_CARD_DOCS),
@@ -1175,7 +1175,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
     const checked = await keepIssues(job, m, async () => myin.run.renderer === "broll"
-      ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id })
+      ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look })
       : myin.run.renderer === "web"
       ? recycledWebShort(checkWebShortResult(queried ? queried.result : input.result, { words: myin.words, script: webShortScript(myin.markdown), headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, ad: Boolean(ad), format: myin.run.shortFormat, ...(ad ? { adCard: { name: ad.product, line: ad.appeal } } : {}) }),
         photos && [...photos, ...queried!.found.map((url) => ({ url }))], queried?.issues)

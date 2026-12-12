@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
+import { brollLookName, type BrollLook } from "@/lib/broll-storyboard";
 import { localVoiceBlocker, type LocalRenderStatus } from "@/lib/myin-local";
 import { CostTag } from "./cost-notice";
 import { DraftPlacePicker, type DraftPlace } from "./myin-local-render";
@@ -11,13 +12,15 @@ import { ago, sinceIso, type StaffJobStatus } from "./youtube-production-steps";
 // 다시 묻지 않고, 바꾸면 그다음 단계부터 따른다. 새 영상은 이 브라우저에서 지난번에 고른 값으로 시작한다.
 // 로건 11-13 (대표 11-16): 기획표 확인 「자동」 — the storyboard that passes the OS check goes straight to the scene pictures; 「사람이 확인」 waits as before.
 // 음성도 내 컴퓨터에서 (로건 요청 11-16): where the longform voice is made — the render PC, or the chooser's computer once it has the voice tools.
-export interface MakeSettings { place: DraftPlace; voice: DraftPlace; screenCheck: boolean; confirm: "auto" | "person" }
+// 화면 스타일 (대표 2026-12-12): a B-roll video is drawn 기본 or 「감성 유지판」; the storyboard is written for it.
+export interface MakeSettings { place: DraftPlace; voice: DraftPlace; screenCheck: boolean; confirm: "auto" | "person"; look?: BrollLook }
 export interface RunSettings extends MakeSettings { name: string }
 const KEY = "myin-make-settings";
 export function lastSettings(): MakeSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<MakeSettings> | null;
-    return { place: saved?.place === "local" ? "local" : "pc", voice: saved?.voice === "local" ? "local" : "pc", screenCheck: saved?.screenCheck !== false, confirm: saved?.confirm === "person" ? "person" : "auto" };
+    return { place: saved?.place === "local" ? "local" : "pc", voice: saved?.voice === "local" ? "local" : "pc", screenCheck: saved?.screenCheck !== false, confirm: saved?.confirm === "person" ? "person" : "auto",
+      ...(saved?.look === "gamsung" ? { look: "gamsung" as const } : {}) };
   } catch { return { place: "pc", voice: "pc", screenCheck: true, confirm: "auto" }; }
 }
 export function rememberSettings(settings: MakeSettings) {
@@ -31,9 +34,10 @@ export function placeName(settings: RunSettings | null | undefined, run: { local
 }
 
 type Style = { id: string; name: string; version: number };
-export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, onEditing, styles, styleId, onStyle, value, onChange, localPc, onLocalConnected, onSaved }: {
+export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, onEditing, styles, styleId, onStyle, broll = false, value, onChange, localPc, onLocalConnected, onSaved }: {
   sourceId: string; token: string | null; short: boolean;
-  run: { id: string; localReady: boolean; layout?: string | null; settings?: RunSettings | null; style?: { name: string; version: number } | null } | null;
+  run: { id: string; localReady: boolean; layout?: string | null; settings?: RunSettings | null; style?: { name: string; version: number } | null; storyboardLook?: string | null } | null;
+  /** B-roll 에세이형: asks 화면 스타일. */ broll?: boolean;
   /** No video yet (or a changed script): the card is the first thing to fill in and the start button takes it. */ fresh: boolean;
   editing: boolean; onEditing: (open: boolean) => void;
   styles: Style[]; styleId: string; onStyle: (id: string) => void;
@@ -65,6 +69,7 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
       {!open && run ? <button type="button" className="secondary-button compact" onClick={() => onEditing(true)}>바꾸기</button> : null}</div>
     {!open && run ? <small>{run.style ? `채널 모양 ${run.style.name} · v${run.style.version} · ` : ""}만드는 곳 {placeName(current, run)}{short ? "" : ` · 음성 ${current?.voice === "local" ? `${current.name}님 컴퓨터` : "영상 만드는 컴퓨터"}`} · GPT 화면 검사 {(current?.screenCheck ?? true) ? "켬" : "끔"}
       {short ? "" : ` · 기획표 확인 ${(current?.confirm ?? "auto") === "auto" ? "자동" : "사람이 확인"}`}
+      {broll ? ` · 화면 스타일 ${brollLookName(current?.look)}` : ""}
       {current ? "" : " · 이 영상은 제작 설정 전에 시작해서 기본값을 따라요"}</small> : null}
     {open ? <>
       <small>한 번 정하면 단계마다 다시 묻지 않아요. 바꾸면 그다음 단계부터 따라요.</small>
@@ -82,6 +87,13 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
           <DraftPlacePicker label="만드는 곳 (미리보기 · 자료 준비 · 전체 영상)" value={value.place} onChange={(place) => onChange({ ...value, place })} status={localPc} ready token={token} onConnected={onLocalConnected} /></>}
       <label className="yt-check"><input type="checkbox" checked={value.screenCheck} onChange={(event) => onChange({ ...value, screenCheck: event.target.checked })} />
         점검 시트가 나오면 GPT가 바로 화면을 검사해요 <CostTag kind="paid" /> <small>급하면 끄고 바로 편집으로 넘어가요. 빈 화면 · 그리기 오류 검사는 언제나 해요(무료).</small></label>
+      {broll ? <fieldset className="yt-choice"><legend>화면 스타일</legend>
+        <label><input type="radio" name={`myin-look-${sourceId}`} checked={!value.look} onChange={() => onChange({ ...value, look: undefined })} />
+          기본 <small>지금까지의 B-roll 화면 그대로예요.</small></label>
+        <label><input type="radio" name={`myin-look-${sourceId}`} checked={value.look === "gamsung"} onChange={() => onChange({ ...value, look: "gamsung" })} />
+          감성 유지판 <small>큰 아래 자막에 노랑 핵심어 · 명조 번호 카드와 종이 넘기는 소리 · 연구자 말은 검은 바탕 인용 카드 · 나열하는 말은 짧은 장면 여러 개.</small></label>
+        {run?.storyboardLook != null && run.storyboardLook !== (value.look ?? "") ? <small className="yt-warn">지금 기획표는 「{brollLookName(run.storyboardLook)}」으로 만들었어요. 바꾼 스타일은 기획표를 다시 받아야(미리보기 확인의 「수정 요청」) 영상에 나와요.</small> : null}
+      </fieldset> : null}
       {short ? <small>사람이 확인하는 단계 · 기획표 확인 · 미리보기 확인</small>
         : <fieldset className="yt-choice"><legend>기획표 확인</legend>
           <label><input type="radio" name={`myin-confirm-${sourceId}`} checked={value.confirm === "auto"} onChange={() => onChange({ ...value, confirm: "auto" })} />

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
+import { BROLL_LOOK_KEYS } from "@/lib/broll-storyboard";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
 import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinSubtitleChangeSchema, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
@@ -69,7 +70,7 @@ const patchSchema = z.discriminatedUnion("action", [
   // place / screenCheck left out: the video's 제작 설정 decides.
   z.object({ action: z.literal("review"), runId: z.string().uuid(), decision: z.enum(["confirmed", "revise"]), note: z.string().max(2000).default(""), place: z.enum(["pc", "local"]).optional(),
     screenCheck: z.boolean().optional() }),
-  z.object({ action: z.literal("settings"), runId: z.string().uuid(), place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional() }),
+  z.object({ action: z.literal("settings"), runId: z.string().uuid(), place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), look: z.enum(BROLL_LOOK_KEYS).optional() }),
   z.object({ action: z.literal("screen_check_auto"), runId: z.string().uuid(), on: z.boolean() }),
   z.object({ action: z.literal("place"), runId: z.string().uuid(), place: z.enum(["pc", "local"]) }),
   // 음성도 내 컴퓨터에서 (로건 요청 11-16): the waiting first voice of a longform.
@@ -123,7 +124,7 @@ export async function PATCH(request: Request) {
       : input.action === "screen_check_auto" ? { run: await setMyinScreenCheck(actor, input.runId, input.on) }
       : input.action === "place" ? { run: await setMyinDraftPlace(actor, input.runId, input.place) }
       : input.action === "voice_place" ? { run: await setMyinVoicePlace(actor, input.runId, input.place) }
-      : input.action === "settings" ? { run: await setMyinSettings(actor, input.runId, { place: input.place, screenCheck: input.screenCheck, ...(input.voice ? { voice: input.voice } : {}), ...(input.confirm ? { confirm: input.confirm } : {}) }) }
+      : input.action === "settings" ? { run: await setMyinSettings(actor, input.runId, { place: input.place, screenCheck: input.screenCheck, ...(input.voice ? { voice: input.voice } : {}), ...(input.confirm ? { confirm: input.confirm } : {}), ...(input.look ? { look: input.look } : {}) }) }
       : input.action === "clips_ok" ? { run: await confirmMyinClips(actor, input.runId, input.note, input.place) }
       : input.action === "storyboard_gpt" ? await retryMyinGptStoryboard(actor, input.runId)
       // [다시 검사]: only someone who can read the run (myinScreenCheck checks it) asks GPT again.
@@ -154,7 +155,7 @@ export async function POST(request: Request) {
   try {
     pilot();
     const actor = await authenticateRequest(request, { allowAgent: false });
-    const input = z.object({ sourceId: z.string().uuid(), styleId: z.string().uuid().optional(), settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional() }).strict().optional(), paidOk: z.boolean().optional() })
+    const input = z.object({ sourceId: z.string().uuid(), styleId: z.string().uuid().optional(), settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), look: z.enum(BROLL_LOOK_KEYS).optional() }).strict().optional(), paidOk: z.boolean().optional() })
       .passthrough().parse(await parseJson(request, 1_000));
     return NextResponse.json({ run: await createMyinRun(actor, input.sourceId, input.styleId, input.settings, input.paidOk) }, { status: 202, headers });
   } catch (error) {

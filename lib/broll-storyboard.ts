@@ -11,12 +11,34 @@ type Words = [number, number, string][];
 export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string; tagged?: boolean }
 export interface BrollStory {
   renderer: "broll"; duration: number;
+  /** 감성 유지판 (BROLL_LOOKS); absent = 기본. The renderer draws the subtitles, number cards and quote cards by it. */
+  look?: BrollLook;
   /** sound: the place sound under that scene (BROLL_AMBIENCE, 대표 2026-11-30); the renderer plays a run of the same sound as one bed. */
-  scenes: (({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string; diagram?: BrollDiagram } | { from: number; to: number; at: string; black: string }) & { sound?: string })[];
+  scenes: (({ from: number; to: number; at: string; id: string; clip: string; in: number; place: string; diagram?: BrollDiagram } | { from: number; to: number; at: string; black: string }
+    | { from: number; to: number; at: string; quote: BrollQuote }) & { sound?: string })[];
   hand: { from: number; to: number; at: string; text: string }[];
   music: { from: number; at: string; track: string; start: number }[];
-  subtitles: [number, number, string][];
+  /** 감성 유지판: the words drawn yellow, each from the second it is said; brollMarkSubtitles puts each on its subtitle. */
+  hl?: { from: number; at: string; word: string }[];
+  /** [start, end, text] or, with a 감성 유지판 keyword, [start, end, text, word]. */
+  subtitles: ([number, number, string] | [number, number, string, string])[];
 }
+
+// 감성 유지판 (대표 2026-12-09 「롱폼 퀄리티업 규격 v3」, 2026-12-12 「지금의 버전과 뉴 버전을 구분해서 2개 다 쓸 수 있게」): the same B-roll
+// with big bottom subtitles and one yellow keyword, Myeongjo number cards with a page-turn sound, Myeongjo quote cards on black for a
+// researcher's or a book's words, and short scenes through an enumeration. Picked per video in 제작 설정 (run.settings.look).
+export const BROLL_LOOKS = { gamsung: "감성 유지판" } as const;
+export type BrollLook = keyof typeof BROLL_LOOKS;
+export const BROLL_LOOK_KEYS = Object.keys(BROLL_LOOKS) as [BrollLook, ...BrollLook[]];
+export const brollLookName = (look?: string | null) => BROLL_LOOKS[look as BrollLook] ?? "기본";
+export interface BrollQuote { lines: string[]; source: string }
+/** Quote card: up to two lines of 24 letters (Myeongjo 46 px), a source line; a few a video (규격 §1-1: 3~4곳). */
+export const BROLL_QUOTE = { lines: 2, chars: 24, source: 30, most: 6 } as const;
+/** Yellow keywords: one word of at most 12 letters inside its phrase (규격 §1: 40~60곳 a video, one a subtitle at most). */
+export const BROLL_HL = { chars: 12, most: 80 } as const;
+/** 장면 길이 대비 (규격 §1-3): an enumeration (two 「…라든지 · …거나」 in one scene) longer than this is 3~4 short scenes of 1.5~2.5 s. */
+export const BROLL_LIST = { marks: 2, longest: 5 } as const;
+const LIST_MARK = /(라든지|라든가|거나)$/;
 
 /** 스톡 위 도식 (대표 2026-12-07): a clip scene dimmed, white lines and short words drawn in as each item's phrase is said. */
 export interface BrollDiagram { kind: BrollDiagramKind; items: { from: number; at: string; text: string }[] }
@@ -44,9 +66,10 @@ function wordIndex(words: Words) {
 }
 
 /** The B-roll storyboard as the renderer takes it, or the problems for the staff AI (subtitles are added from stage 1's at the claim). */
-export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo>; resting?: Set<string> }) {
+export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo>; resting?: Set<string>; look?: BrollLook }) {
   const issues: string[] = [], fuzzy: string[] = [];
-  const board = (value ?? {}) as { scenes?: unknown; hand?: unknown; music?: unknown };
+  const look = input.look && input.look in BROLL_LOOKS ? input.look : undefined;
+  const board = (value ?? {}) as { scenes?: unknown; hand?: unknown; music?: unknown; hl?: unknown };
   const scenes = Array.isArray(board.scenes) ? board.scenes as Record<string, unknown>[] : [];
   const hands = Array.isArray(board.hand) ? board.hand as Record<string, unknown>[] : [];
   if (scenes.length < 2) return { issues: ["scenes가 비었거나 하나뿐이에요."], story: null, fuzzy };
@@ -89,6 +112,16 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     const from = n === 0 ? 0 : starts[n]?.at ?? 0, to = starts.slice(n + 1).find(Boolean)?.at ?? input.durationSeconds;
     if (starts[n] && n < scenes.length - 1 && to - from < BROLL_SCENE.min) issues.push(`${where} ${round(to - from)}초뿐이에요 — 앞뒤 장면과 합치거나 시작 문구를 바꿔요.`);
     if (starts[n] && to - from > BROLL_SCENE.max) issues.push(`${where} ${round(to - from)}초 동안 한 클립이 머물러요 — 두 장면으로 나눠요.`);
+    if (sc.quote !== undefined) {
+      const q = (sc.quote ?? {}) as { lines?: unknown; source?: unknown };
+      const lines = Array.isArray(q.lines) ? q.lines.map((l) => String(l ?? "").trim()) : [], source = String(q.source ?? "").trim();
+      if (!look) issues.push(`${where} 인용 카드(quote)는 감성 유지판에서만 써요 — 이 영상의 화면 스타일은 기본이에요.`);
+      if (sc.diagram !== undefined || sc.clip !== undefined) issues.push(`${where} 인용 카드는 검은 바탕 카드라 클립 · 도식을 함께 두지 않아요.`);
+      if (!lines.length || lines.length > BROLL_QUOTE.lines || lines.some((l) => !l || l.length > BROLL_QUOTE.chars))
+        issues.push(`${where} 인용 카드 lines는 ${BROLL_QUOTE.lines}줄까지, 한 줄 1~${BROLL_QUOTE.chars}자예요.`);
+      if (!source || source.length > BROLL_QUOTE.source) issues.push(`${where} 인용 카드 source(누구의 말인지)는 1~${BROLL_QUOTE.source}자예요.`);
+      return withSound({ from: round(from), to: round(to), at, quote: { lines, source } });
+    }
     if (typeof sc.black === "string") {
       const text = sc.black.trim();
       // black: "" is a black screen with only the bottom subtitle (the reference videos' pause between clips, 대표 2026-11-29).
@@ -116,6 +149,13 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (length < to - from - 0.05) issues.push(`${where} ${id}는 이어지는 조각까지 ${round(length)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
     return withSound({ from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place, ...(diagram ? { diagram } : {}) });
   });
+  const quotes = out.filter((sc) => "quote" in sc).length;
+  if (quotes > BROLL_QUOTE.most) issues.push(`[인용 카드] 인용 카드는 ${BROLL_QUOTE.most}곳까지예요(지금 ${quotes}곳) — 연구자 · 책의 말 자리에만 써요.`);
+  if (look) out.forEach((sc, n) => {   // 장면 길이 대비: an enumeration is cut in short scenes, not held on one clip
+    if (!("clip" in sc) || sc.to - sc.from <= BROLL_LIST.longest) return;
+    const marks = input.words.filter(([a, , w]) => a >= sc.from && a < sc.to && LIST_MARK.test(myinNorm(w))).map(([, , w]) => w);
+    if (marks.length >= BROLL_LIST.marks) issues.push(`[장면 ${n + 1}] 나열하는 말(${marks.slice(0, 3).join(" · ")})이 장면 하나에 ${round(sc.to - sc.from)}초 이어져요 — 1.5~2.5초 장면 3~4개로 나눠요.`);
+  });
   const diagrams = out.flatMap((sc, n) => "diagram" in sc && sc.diagram ? [{ n: n + 1, from: sc.from, to: sc.to, kind: sc.diagram.kind }] : []);
   const most = brollDiagramMost(input.durationSeconds);
   if (diagrams.length > most) issues.push(`[도식] 도식은 이 영상(${round(input.durationSeconds / 60)}분)에 ${most}곳까지예요(지금 ${diagrams.length}곳).`);
@@ -137,6 +177,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (!s) return;
     const scene = out.find((sc) => sc.from <= s.at + 0.01 && s.at < sc.to);
     if (!scene || "black" in scene) { issues.push(`${where} 「${at}」는 검은 화면 장면이라 손글씨를 얹지 않아요.`); return; }
+    if ("quote" in scene) { issues.push(`${where} 「${at}」는 인용 카드 장면이라 손글씨를 얹지 않아요.`); return; }
     if ("diagram" in scene) { issues.push(`${where} 「${at}」는 도식 장면이라 손글씨를 얹지 않아요.`); return; }
     const to = Math.min(scene.to, s.at + BROLL_HAND.seconds);
     if (to - s.at < BROLL_HAND.min) { issues.push(`${where} 장면이 바뀌기 ${round(to - s.at)}초 전이라 읽을 틈이 없어요 — 장면 앞쪽 문구로 옮겨요.`); return; }
@@ -155,8 +196,25 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     if (last && s.at - last.from < BROLL_MUSIC.apart) { issues.push(`${where} 앞 곡이 ${round(s.at - last.from)}초밖에 안 돼요 — ${BROLL_MUSIC.apart}초 넘게 두고 바꿔요.`); return; }
     music.push({ from: round(s.at), at, track: track.file, start: track.start });
   });
+  // 감성 유지판 노랑 핵심어: each word inside its phrase, in script order; the subtitle it lands on is found at render time (brollMarkSubtitles).
+  const hl: NonNullable<BrollStory["hl"]> = [];
+  const marks = Array.isArray(board.hl) ? board.hl as Record<string, unknown>[] : [];
+  if (marks.length && !look) issues.push("[핵심어] hl(노랑 핵심어)은 감성 유지판에서만 써요 — 이 영상의 화면 스타일은 기본이에요.");
+  else if (marks.length > BROLL_HL.most) issues.push(`[핵심어] hl은 ${BROLL_HL.most}곳까지예요(지금 ${marks.length}곳).`);
+  else {
+    let hpos = 0;
+    marks.forEach((m, k) => {
+      const where = `[핵심어 ${k + 1}]`, at = String(m.at ?? ""), word = String(m.word ?? "").trim(), inside = myinNorm(at).indexOf(myinNorm(word));
+      if (!word || word.length > BROLL_HL.chars) { issues.push(`${where} word는 1~${BROLL_HL.chars}자예요.`); return; }
+      if (inside < 0) { issues.push(`${where} word 「${word}」가 at 「${at}」 안에 없어요 — at은 그 낱말이 든 말(받아쓰기 그대로)이에요.`); return; }
+      const s = second(at, hpos, 1e9, where);
+      if (!s) return;
+      hpos = s.char + 1;
+      hl.push({ from: input.words[idx.at(s.char + inside)][0], at, word });
+    });
+  }
   if (issues.length) return { issues: issues.slice(0, 40), story: null, fuzzy };
-  return { issues, fuzzy, story: { renderer: "broll", duration: round(input.durationSeconds), scenes: out, hand, music, subtitles: [] } as BrollStory };
+  return { issues, fuzzy, story: { renderer: "broll", ...(look ? { look } : {}), duration: round(input.durationSeconds), scenes: out, hand, music, ...(look ? { hl } : {}), subtitles: [] } as BrollStory };
 }
 
 /** Stage 1's subtitles (with the run's edits) as the B-roll renderer draws them: [start, end, text], ASS tags dropped. */
@@ -164,6 +222,17 @@ export function brollSubtitles(ass: string): [number, number, string][] {
   const sec = (t: string) => { const [h = "0", m = "0", s = "0"] = t.trim().split(":"); return round(Number(h) * 3600 + Number(m) * 60 + Number(s)); };
   return subtitleLines(ass).map((l) => [sec(l.start), sec(l.end), l.text.replace(/\{[^}]*\}/g, "").replace(/\\[Nn]/g, "\n").trim()] as [number, number, string])
     .filter(([a, b, text]) => b > a && text);
+}
+
+/** 감성 유지판: each keyword on the subtitle shown when it is said, one a subtitle ([start, end, text, word] — word as the subtitle spells it). */
+export function brollMarkSubtitles(subtitles: [number, number, string][], hl: BrollStory["hl"]): BrollStory["subtitles"] {
+  const left = [...(hl ?? [])];
+  const spelled = (text: string, word: string) =>
+    text.match(new RegExp(word.replace(/\s+/g, "").split("").map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s*")))?.[0];
+  return subtitles.map(([a, b, text]) => {
+    const k = left.findIndex((h) => h.from >= a - 0.3 && h.from < b && spelled(text, h.word));
+    return k < 0 ? [a, b, text] : [a, b, text, spelled(text, left.splice(k, 1)[0].word)!];
+  });
 }
 
 /** Clip ids a B-roll storyboard names and the pieces each may run on into, to read their rows before the check. */
