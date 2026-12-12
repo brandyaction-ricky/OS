@@ -59,14 +59,14 @@ test("the credit is read from OpenAI at most once per 15 minutes; a failed read 
   const lib = await import("../lib/openai-credit.ts");
   class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
   const source = await readFile(new URL("../lib/server/openai-credit.ts", import.meta.url), "utf8");
-  let clock = Date.UTC(2026, 10, 2, 8), calls = 0, fail = false;
+  let clock = Date.UTC(2026, 10, 2, 8), calls = 0, failures = 0, waits = 0;
   const shared = [];
   class FakeDate extends Date { constructor(...args) { super(...(args.length ? args : [clock])); } static now() { return clock; } }
-  const fetch = async () => { calls++; return fail ? { ok: false, status: 429, json: async () => ({ error: { code: "rate_limit_exceeded" } }) }
+  const fetch = async () => { calls++; return failures-- > 0 ? { ok: false, status: 429, json: async () => ({ error: { code: "rate_limit_exceeded" } }) }
     : { ok: true, json: async () => ({ data: [{ start_time: Date.UTC(2026, 10, 1) / 1000, results: [{ amount: { value: calls, currency: "usd" } }] }], next_page: null }) }; };
   const compiled = { exports: {} };
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
-    module: compiled, exports: compiled.exports, console: { error: () => undefined }, Date: FakeDate, fetch, URL, URLSearchParams, AbortSignal, Math, Number, String, Promise,
+    module: compiled, exports: compiled.exports, console: { error: () => undefined }, Date: FakeDate, setTimeout: (done) => { waits++; done(); }, fetch, URL, URLSearchParams, AbortSignal, Math, Number, String, Promise,
     process: { env: { OPENAI_ADMIN_KEY: "test-admin-key" } },
     require: (name) => ({ "@/lib/http": { ApiError }, "@/lib/openai-credit": lib, "@/lib/youtube-process/gpt-draft": { GPT_SAVING_BELOW_USD: 20 },
       "next/cache": { unstable_cache: (fn, keys, options) => { shared.push([keys[0], options.revalidate]); return fn; } } })[name],
@@ -79,13 +79,15 @@ test("the credit is read from OpenAI at most once per 15 minutes; a failed read 
   clock += 14 * 60_000;
   assert.equal((await readOpenAiCredit()).spent, 1);
   assert.equal(calls, 1, "still fresh after 14 minutes");
-  clock += 2 * 60_000; fail = true;
-  assert.equal((await readOpenAiCredit()).spent, 1, "OpenAI said 429: the last good read");
-  assert.equal(calls, 2);
-  clock += 61 * 60_000;
+  clock += 2 * 60_000; failures = 1;
+  assert.equal((await readOpenAiCredit()).spent, 3, "one 429 (instances asking in the same second): wait and ask again");
+  assert.deepEqual([calls, waits], [3, 1]);
+  clock += 16 * 60_000; failures = 3;
+  assert.equal((await readOpenAiCredit()).spent, 3, "OpenAI kept saying 429: the last good read");
+  assert.deepEqual([calls, waits], [6, 3], "asks three times in all, never more");
+  clock += 61 * 60_000; failures = 3;
   await assert.rejects(readOpenAiCredit(), /429/, "over an hour old: the error shows");
-  fail = false;
-  assert.equal((await readOpenAiCredit()).spent, 4, "a failed read is not kept: the next call asks again");
+  assert.equal((await readOpenAiCredit()).spent, 10, "a failed read is not kept: the next call asks again");
 });
 
 test("Claude's cost analytics: one total row, cents as a decimal string with six places, in dollars", async () => {
