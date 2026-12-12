@@ -14,7 +14,7 @@ test("every format has its scenes in the renderer, its frame values in the theme
   for (const [key, f] of Object.entries(WEB_SHORT_FORMATS)) {
     for (const type of f.scenes) assert.match(engine, new RegExp(`\\n    ${type}\\(s\\) \\{`), `${key}: no template for ${type}`);
     if (key === "classic") continue;
-    assert.ok(theme.looks[key]?.safe && (theme.looks[key]?.music?.file || key === "table" || key === "venn"), `theme.looks.${key}`);   // table · venn: silent like the finished ads
+    assert.ok(theme.looks[key]?.safe && (theme.looks[key]?.music?.file || key === "table" || key === "venn" || key === "checklist"), `theme.looks.${key}`);   // table · venn · checklist: silent like the finished ads
     const story = JSON.parse(readFileSync(new URL(`examples/format-${key}.json`, dir), "utf8"));
     assert.equal(story.look, key);
     for (const s of story.scenes) assert.ok(f.scenes.includes(s.type) || s.type === "more", `${key} example uses ${s.type}`);   // more: the ending card the check adds
@@ -206,6 +206,23 @@ test("venn: one still picture, 6 s, muted, no ending card, the marked word keeps
   const bad = checkWebShort(board({ circles: ["돈이 되는 일", "잘하는 일"], overlaps: ["지겨움", "불안해서 못 견딤", "배고픔"] }),
     { ...read(lines), headCopy: lines.slice(0, 2).join(" "), durationSeconds: 12, ad: true, format: "venn" });
   assert.match(bad.issues.join("\n"), /circles/); assert.match(bad.issues.join("\n"), /overlaps\.1 .*4자 이하/);
+});
+
+// 광고 포맷 12 (대표 12-12): a numbered list in black bands over a photo, 10 s, silent, closing on its own button — in a short and in an ad
+test("checklist: one still over a photo, 10 s, muted, no ending card, a one-line title", () => {
+  const items = ["경력은 쌓이는데 불안하다.", "업무를 시작할 때 에너지를 많이 쓴다.", "이 일을 언제까지 할지 확신이 없다.", "남들과 비교했을 때 뒤처지는 것 같다.", "조건이 아무리 좋아도 오래 못 할 것 같다."];
+  const head = "나와 안 맞는 일을 하고 있다는 신호 10", cta = "지금 나랑 딱 맞는 일 찾는 검사 해보기", lines = [head, ...items, cta];
+  const board = (over = {}, title = [head]) => ({ title: { lines: title }, scenes: [{ type: "checklist", at: "나와 안 맞는", photo: "desk_night.jpg", items, cta, ...over }], subtitles: lines.flatMap((l) => l.split(" ").reduce((all, w) => { const last = all.at(-1) ?? "";
+      if (last && (last + w).replace(/\s/g, "").length <= 14) all[all.length - 1] = `${last} ${w}`; else all.push(w); return all; }, [])) });
+  for (const ad of [false, true]) {
+    const r = checkWebShort(board(), { ...read(lines), headCopy: head, durationSeconds: 30, ad, adCard: { name: "마이인", line: "" }, format: "checklist" });
+    assert.deepEqual(r.issues, []);
+    assert.deepEqual([r.story.look, r.story.mute, r.story.duration, r.story.scenes.length, r.story.scenes[0].to, r.story.subtitles.length], ["checklist", true, 10, 1, 10, 0]);
+    assert.equal(r.story.scenes[0].photo, "desk_night.jpg");
+  }
+  const bad = checkWebShort(board({ items: [...items.slice(0, 4), "조건이 아무리 좋아도 정말 오래 못 할 것만 같다."] }, ["나와 안 맞는 일을", "하고 있다는 신호 10"]),
+    { ...read(lines), headCopy: head, durationSeconds: 30, ad: true, format: "checklist" });
+  assert.match(bad.issues.join("\n"), /제목은 한 줄/); assert.match(bad.issues.join("\n"), /items\.4 .*17자 이하/);
 });
 
 // 직원 QA 12-09: 6번 「메인 카피부터 나오고 1~2초 뒤에 대사 시작」 · 3번 「8가지에서 5가지 정도로」 · 공통 엔딩은 반복 재생되는 한 장 목록에는 붙지 않음

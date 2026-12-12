@@ -675,6 +675,35 @@
       "flash": 0.6,
       "ctaMark": "👇🏻",
       "titleWeight": 700
+    },
+    "checklist": {
+      "safe": {
+        "top": 160,
+        "bottom": 1660,
+        "right": 1040,
+        "rightFrom": 1660
+      },
+      "fit": {
+        "top": 185,
+        "bottom": 1535
+      },
+      "photoFilter": "brightness(0.82) saturate(0.95)",
+      "push": 1.06,
+      "titleTop": 229,
+      "titleSize": 50,
+      "titleMark": "🚨",
+      "paper": "#FFFFFF",
+      "titleInk": "#111111",
+      "bar": "#000000",
+      "ink": "#FFFFFF",
+      "listTop": 408,
+      "pitch": 97,
+      "item": {
+        "size": 44
+      },
+      "accent": "#00A1FF",
+      "ctaSize": 41,
+      "ctaMark": "👇🏻"
     }
   },
   "more": {
