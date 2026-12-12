@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { BROLL_AMBIENCE, brollExcludeReason, brollTagText, rankBrollClips, restingOrigins } from "../lib/broll.ts";
+import { BROLL_AMBIENCE, brollAllPages, brollExcludeReason, brollTagText, rankBrollClips, restingOrigins } from "../lib/broll.ts";
 
 const tags = (over = {}) => ({ summary: "밤 물가 난간을 따라 걷는 뒷모습", place: "물가", action: "걷기", time: "밤", mood: "차분함", people: "뒷모습",
   otherFaces: false, sign: false, plate: false, screen: false, shaky: false, ...over });
@@ -371,4 +371,17 @@ print(json.dumps({"ass": render.build_ass(story, theme, 1920, 1080), "parts": pa
   }
   assert.deepEqual(parts.flow.map(([, , [[x]]]) => x), [...parts.flow.map(([, , [[x]]]) => x)].sort((a, b) => a - b), "a flow reads left to right");
   assert.match(read("tools/broll/render.py"), /if sc\.get\("diagram"\): t = max\(sc\["from"\], sc\["to"\] - 0\.5\)/, "the ③ sheet shows the diagram with every item drawn");
+});
+
+test("B-roll search reads every usable clip, 1,000 at a time (2026-12-12: past 20,000 the newest stock never came up)", async () => {
+  const table = Array.from({ length: 2_345 }, (_, i) => ({ id: String(i) }));
+  const asked = [];
+  const read = async (from, to, count) => { asked.push([from, to, count]); return { data: table.slice(from, Math.min(to + 1, from + 1000)), error: null, count: count ? table.length : null }; };
+  const { rows, error } = await brollAllPages(read);
+  assert.equal(error, null);
+  assert.deepEqual(rows.map((r) => r.id), table.map((r) => r.id));
+  assert.deepEqual(asked, [[0, 999, true], [1000, 1999, false], [2000, 2999, false]]);
+  const broken = await brollAllPages(async (from) => ({ data: from ? null : table.slice(0, 1000), error: from ? { message: "down" } : null, count: table.length }));
+  assert.deepEqual(broken.error, { message: "down" });
+  assert.match(readFileSync(new URL("../lib/server/broll-clips.ts", import.meta.url), "utf8"), /usableBrollRows[\s\S]{0,200}brollAllPages/);
 });
