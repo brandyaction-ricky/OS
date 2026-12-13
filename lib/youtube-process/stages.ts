@@ -65,8 +65,9 @@ export const ypKeyStyle = (plan: Pick<YpPlan, "format" | "keyStyle"> | null | un
  *  (풀링형 · 키형 · 키풀링형 = 낭독 D, B-roll 에세이형 = 1배 · 긴 쉼). null = 그 형식의 기본(B-roll 에세이형은 차분한 B-roll 목소리). */
 // m2 · l2 = 유튜브 공통 음성 로직 정본 (대표 2026-12-12): the B-roll model read a whole paragraph at once, picked by its transcript, nothing stretched.
 export type YpVoiceStyle = "base" | "bright" | "m2" | "l2";
-export const ypVoiceStyle = (plan: Pick<YpPlan, "voiceStyle"> | null | undefined): Exclude<YpVoiceStyle, "base"> | null =>
-  plan?.voiceStyle && plan.voiceStyle !== "base" ? plan.voiceStyle : null;
+/** 통일판 (대표 2026-12-13 「풀링 키풀링 할 거 없이 이 버전으로 음성 통일하자」「B-roll도 통일」): every longform reads in m2, whatever an older
+ *  기획안 picked. A voice already made keeps its own style (the render PC's voice_style.txt). */
+export const ypVoiceStyle = (): "m2" => "m2";
 export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
   opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle;
