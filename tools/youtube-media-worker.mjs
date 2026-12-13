@@ -742,7 +742,8 @@ const BRIGHT_TONE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설�
 // edited profile with no 0.35 s floor; the kinetic one reads low and weighty like its references (133–189 wpm, long pauses).
 const SHORT_PACE = { VOICE_TIMING_PROFILE: "edited", SENT_GAP_MIN: "0.12", VOICE_PARA_GAP: "0.2", VOICE_PAUSE_TO: "0.3" };
 const SHORT_LIVELY = { VOICE_SPEED: "1.12", VOICE_TEMP: "0.75", VOICE_TOP_P: "0.75", ...SHORT_PACE, ...BROLL_MODEL };
-const COMMON_VOICE = { VOICE_DIRECTION: "[밝고 또렷하게, 친근하게 설명하듯, 적당히 힘 있게, 생각을 정리하며 편하게 말하듯]", VOICE_TEMP: "0.3", VOICE_TOP_P: "0.45",
+// 통일판 (대표 2026-12-13 「이 버전으로 음성 통일하자」「B-roll도 통일」): one direction for every longform voice, at M2's speed and pauses.
+const COMMON_VOICE = { VOICE_DIRECTION: "[확신에 차서 단호하게, 힘 있고 또렷하게, 상대를 설득하려고 밀어붙이듯, 자신 있게 말하듯]", VOICE_TEMP: "0.3", VOICE_TOP_P: "0.45",
   VOICE_TEMPO: "1", VOICE_PAUSE_TO: "99", ...BROLL_MODEL };
 export const VOICE_STYLES = {
   broll: { VOICE_DIRECTION: "[감정을 가라앉히고, 낮고 조용하게, 담담하게 혼잣말하듯]", VOICE_TEMP: "0.3", ...BROLL_PAUSES, ...BROLL_MODEL },
