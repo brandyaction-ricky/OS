@@ -28,6 +28,10 @@ const BANNED: [string, string[]][] = [
 ];
 // ponytail: keyword heuristic for "수치·연구·후기·인용" paragraphs; the separate fact review (관문 5) is the real check.
 const NEEDS_SOURCE = /%|연구|논문|조사|후기|에 따르면/;
+// 가벼운 권유 (대표 2026-12-13 「가벼운 권유 수준으로 하자」): one light ask at most, e.g. 「요즘 고민인 거 있으면 댓글로 남겨 주세요」.
+// 구독자 (the audience) is not an ask; begging = 구독·좋아요·알림 pressed with 꼭 · 부탁 · 눌러.
+const SUBSCRIBE = /구독(?!자)/g;
+const BEGGING = /(?:꼭\s*)?(?:구독|좋아요|알림)[^.!?]{0,15}(?:꼭|부탁|눌러)[^.!?]{0,8}|꼭\s*(?:구독|좋아요|알림)/;
 const MAX_ISSUES = 30;
 // A banned word counts only where a word starts: "마디" (the outline unit) is banned, "첫마디" and "한마디" are ordinary speech.
 const bannedAt = (text: string, word: string) => new RegExp(`(^|[^가-힣])${word}`).test(text);
@@ -128,10 +132,12 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
     if (copied) issues.push(`${n}번 문단 정본 겹침 "${copied}" — 정본 문장을 옮기지 말고 이 편의 말로 새로 씁니다.`);
     const cue = paragraph.match(/\([^)]*\)/);
     if (cue) issues.push(`${n}번 문단 괄호 지시 "${cue[0]}"`);
-    subscribe += paragraph.split("구독").length - 1;
+    subscribe += paragraph.match(SUBSCRIBE)?.length ?? 0;
+    const begging = paragraph.match(BEGGING);
+    if (begging) issues.push(`${n}번 문단 조르는 요청 "${begging[0].trim()}" — 구독·좋아요·알림을 조르지 않고, 「요즘 고민인 거 있으면 댓글로 남겨 주세요」 정도로 가볍게 권합니다.`);
     if (sourced && NEEDS_SOURCE.test(paragraph) && !sourced.has(n)) issues.push(`${n}번 문단에 수치·연구·후기가 있는데 출처 줄에 ${n}번이 없습니다. (예: <!-- 출처: ${n} → 칙센트미하이·르페브르(1989) | 9~15 → 같은 연구 | 8, 9 → 통계청 -->)`);
   });
-  if (subscribe >= 3) issues.push(`구독 요청이 ${subscribe}회입니다(2회까지).`);
+  if (subscribe >= 2) issues.push(`구독 요청이 ${subscribe}회입니다(1회까지, 가볍게).`);
   const body = paragraphs.join("\n");
   const supposes = body.match(/[라다]고\s?해\s?보죠/g)?.length ?? 0;
   if (supposes >= 4) issues.push(`틀 반복 "~라고 해보죠" ${supposes}회입니다(3회까지).`);
