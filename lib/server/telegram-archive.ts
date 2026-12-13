@@ -7,6 +7,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import { ARCHIVE_FOLDER, ARCHIVE_SOURCES, ARCHIVE_TOPICS, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKey, messageLinks, normalizeLink, platformOf, safeComment, tagTopic, usefulFact, withMention,
   type ArchiveMention, type ArchiveTopic } from "@/lib/telegram-archive";
 import { generateContentText, hasClaudeKey } from "./content-model";
+import { instagramCardFacts, instagramReady } from "./instagram-reach";
 
 type Service = ReturnType<typeof createServiceSupabase>;
 export interface ArchiveMessage {
@@ -60,7 +61,8 @@ export async function youtubeReach(ids: string[]) {
 /** Title, channel and thumbnail where the platform gives them (YouTube · TikTok oEmbed, else the page's og: tags); views and likes from the
  *  YouTube Data API. Instagram and Threads mostly answer nothing to a server: those cards keep the link and the note. Never throws. */
 export async function linkFacts(url: string) {
-  const facts = { title: "", channel: "", thumbnail: "", views: null as number | null, likes: null as number | null, followers: null as number | null, avgViews: null as number | null };
+  const facts: { title: string; channel: string; thumbnail: string; views: number | null; likes: number | null; followers: number | null; avgViews: number | null;
+    comments?: number | null; avgLikes?: number | null; reachNote?: string } = { title: "", channel: "", thumbnail: "", views: null, likes: null, followers: null, avgViews: null };
   try {
     const platform = platformOf(url), host = new URL(url).hostname;
     if (/^(localhost|\d+\.\d+\.\d+\.\d+|\[.*\])$/.test(host)) return facts;   // a public page only
@@ -84,6 +86,8 @@ export async function linkFacts(url: string) {
   facts.title = usefulFact(platform, "title", facts.title);
   facts.channel = usefulFact(platform, "channel", facts.channel) || handleOf(url);
   facts.thumbnail = usefulFact(platform, "thumbnail", facts.thumbnail);
+  // 인스타 카드 반응 수치 (2026-12-13): the post's and its account's numbers through the company's business account, once the key is set.
+  if (platform === "Instagram" && instagramReady()) return { ...facts, ...(await instagramCardFacts(url, facts.channel)) };
   return facts;
 }
 
