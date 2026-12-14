@@ -3,7 +3,7 @@ import { z, ZodError } from "zod";
 import { BROLL_LOOK_KEYS } from "@/lib/broll-storyboard";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinSubtitleChangeSchema, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
+import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinSubtitleChangeSchema, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
 import { findMyinPhotoCandidates, applyMyinPhotoCandidate } from "@/lib/server/myin-photo-candidates";
 import { readLocalRenderStatus } from "@/lib/server/youtube-render-pc";
 import { checkMyinScreens, myinScreenCheck } from "@/lib/server/myin-screen-check";
@@ -57,6 +57,10 @@ export async function GET(request: Request) {
     if (outputs) return NextResponse.json(await myinOutputs(actor, z.string().uuid().parse(outputs), z.string().datetime().optional().parse(query.get("at") ?? undefined)), { headers });
     // 내 컴퓨터: whether this member's own Mac is on and has the render PC's engine (?local=1).
     if (query.get("local")) return NextResponse.json({ local: await readLocalRenderStatus(actor.ownerId) }, { headers });
+    // 장면 클립 바꾸기 (대표 2026-12-14): the scene at a second of a finished B-roll video (or scene n) and clips that could replace it.
+    const swap = query.get("brollswap");
+    if (swap) return NextResponse.json(await myinBrollSwapView(actor, z.string().uuid().parse(swap), z.object({ t: z.coerce.number().min(0).max(36_000).optional(),
+      n: z.coerce.number().int().min(1).max(400).optional(), q: z.string().max(120).optional() }).parse({ t: query.get("t") ?? undefined, n: query.get("n") ?? undefined, q: query.get("q") ?? undefined })), { headers });
     const sound = query.get("sound");
     if (sound) return NextResponse.json(await myinSoundState(actor, z.string().uuid().parse(sound)), { headers });
     return NextResponse.json({ run: await latestMyinRun(actor, z.string().uuid().parse(query.get("sourceId"))), voiceOnPc: myinVoiceOnRenderPc() }, { headers });
@@ -96,6 +100,9 @@ const patchSchema = z.discriminatedUnion("action", [
   // ④ 자료 준비 (2026-10-27): the full video after the sound check, ⑤ → ④ for another sound pass, and the sound plan itself.
   z.object({ action: z.literal("final"), runId: z.string().uuid(), sizes: z.literal(true).optional(), quick: z.literal(true).optional() }),
   z.object({ action: z.literal("reopen"), runId: z.string().uuid() }),
+  // 장면 클립 바꾸기 (대표 2026-12-14): other clips on scenes of a finished B-roll video; the full video is made again with them.
+  z.object({ action: z.literal("broll_swap"), runId: z.string().uuid(), swaps: z.array(z.object({ n: z.number().int().min(1).max(400), clip: z.string().regex(/^[0-9a-f]{12}-\d{3}$/),
+    in: z.number().min(0).max(600).optional() }).strict()).min(1).max(20) }),
   z.object({ action: z.literal("voice_fix"), runId: z.string().uuid(), fixes: z.array(myinVoiceFixSchema).min(1).max(20) }),
   z.object({ action: z.literal("voice_fix_plan"), runId: z.string().uuid(), fixes: z.array(myinVoiceFixSchema).min(1).max(20) }),
   z.object({ action: z.literal("voice_check"), runId: z.string().uuid(), skipped: z.boolean() }),
@@ -131,6 +138,7 @@ export async function PATCH(request: Request) {
       : input.action === "screen_check" ? await myinScreenCheck(actor, input.runId).then(() => checkMyinScreens(input.runId, input.tier)).then((stage) => ({ check: stage?.data ?? null }))
       : input.action === "final" ? { run: await startMyinFinal(actor, input.runId, input.sizes, input.quick) }
       : input.action === "reopen" ? { run: await reopenMyinMaterials(actor, input.runId) }
+      : input.action === "broll_swap" ? { run: await swapMyinBrollClips(actor, input.runId, input.swaps) }
       : input.action === "voice_fix" ? { run: await requestMyinVoiceFix(actor, input.runId, input.fixes) }
       : input.action === "voice_fix_plan" ? await myinVoiceFixPlan(actor, input.runId, input.fixes)
       : input.action === "voice_check" ? { run: await checkMyinVoice(actor, input.runId, input.skipped) }

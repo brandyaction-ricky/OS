@@ -100,9 +100,9 @@ const mix = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imu
  * first. A 촬영본 resting (restingOrigins) does not come at all, nor one `skip` (clips already on this storyboard) already holds
  * BROLL_ORIGIN_MAX times; one 촬영본 fills at most three places in a list, so 30 places show ten shoots or more.
  */
-export function rankBrollClips(rows: BrollRow[], query: string, opts: { limit?: number; skip?: string[] } = {}) {
+export function rankBrollClips(rows: BrollRow[], query: string, opts: { limit?: number; skip?: string[]; except?: string } = {}) {
   const words = searchWords(query);
-  const resting = restingOrigins(rows);
+  const resting = restingOrigins(rows, opts.except);   // except: the video being changed (장면 클립 바꾸기) rests none of its own 촬영본s
   const skip = new Set(opts.skip ?? []);
   const onBoard = new Map<string, number>();
   for (const id of skip) onBoard.set(brollOrigin(id), (onBoard.get(brollOrigin(id)) ?? 0) + 1);

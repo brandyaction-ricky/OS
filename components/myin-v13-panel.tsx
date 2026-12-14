@@ -10,6 +10,7 @@ import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { useSession } from "./session-provider";
 import { StaffDesign, Step, WaitBar, type StaffJobStatus, type StepState } from "./youtube-production-steps";
 import { WebShortThemeFix } from "./web-short-theme-fix";
+import { BrollClipSwap } from "./broll-clip-swap";
 import "./youtube-production-steps.css";
 import { CostTag, useCostConfirm, useCostModels, voiceEstimate } from "./cost-notice";
 import { MyinSoundEditor } from "./myin-sound-editor";
@@ -194,6 +195,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     apiRequest<SceneSheetsReply>(`/api/v1/content/youtube-automation/myin?sheets=${run.id}`, { token: accessToken }).then((got) => setSheets(sceneSheets(got)), () => undefined);
   }, [redrawKey, run?.id, sheetsOpen, accessToken]);
   const [outputs, setOutputs] = useState<Outputs | null>(null);
+  const finalVideo = useRef<HTMLVideoElement>(null);
   const lastStage = useRef<string | null>(null);
   // The clips' and video's signed addresses are asked for again only when they change or near their 30 minutes: a new address on every
   // 20-second poll made the browser download every clip again (2026-10-29: about 970 times a clip a day, most of the OS's egress).
@@ -651,7 +653,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.final ? <div className="yt-run"><div className="yt-run-head">
         <span className="status-pill" data-status={run.final.quick ? "review" : Math.abs(run.final.lufs + 14) <= 1 && run.final.peak <= -1 ? "approved" : "review"}>{run.final.quick ? "빠른 미리보기 540p" : "완성"} · {short ? `${Math.round(run.final.durationSeconds)}초` : `${Math.floor(run.final.durationSeconds / 60)}분 ${Math.round(run.final.durationSeconds % 60)}초`}</span>
         <small>{(run.final.bytes / 1e6).toFixed(1)}MB · 음량 {run.final.lufs} LUFS · 최대 {run.final.peak} dB · {when(run.final.at)}</small></div></div> : null}
-      {outputs?.video && !folded ? <video src={outputs.video} controls preload="metadata" style={short ? { width: "100%", maxWidth: 360, aspectRatio: "9 / 16", borderRadius: 8, background: "#000" } : { width: "100%", borderRadius: 8, background: "#000" }} /> : null}
+      {outputs?.video && !folded ? <video ref={finalVideo} src={outputs.video} controls preload="metadata" style={short ? { width: "100%", maxWidth: 360, aspectRatio: "9 / 16", borderRadius: 8, background: "#000" } : { width: "100%", borderRadius: 8, background: "#000" }} /> : null}
       {run?.final && outputs ? <ul className="yt-list">
         {outputs.summary ? <li><a href={outputs.summary} target="_blank" rel="noreferrer">한 장 정리 이미지 (PNG)</a></li> : null}
         {outputs.deck ? <li><a href={outputs.deck} target="_blank" rel="noreferrer">덱 전체 (PDF) — 설명란·고정 댓글용</a></li> : null}
@@ -665,6 +667,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
           await act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }));
         })()}>{busy === "final" ? "시작하는 중…" : "고화질로 만들기 (1080p)"}</button>
         <small>지금 영상은 빠른 미리보기(540p · 10fps)라 유튜브에 올라가지 않고 최종 검토 컨펌도 기다려요. 최종 검토에서 보고 고칠 곳이 없으면 1080p를 만들어요.</small></div> : null}
+      {run?.renderer === "broll" && run.stage === "final_ready" && run.final && !folded ? <BrollClipSwap runId={run.id} token={accessToken} video={finalVideo} onChanged={() => void load()} /> : null}
       {run?.renderer === "web" && (run.final || run.stage === "final_pending") ? <WebShortThemeFix runId={run.id} token={accessToken} stamp={`${run.stage}${run.final?.at ?? ""}`} onChanged={() => void load()} /> : null}
       {run?.stage === "final_ready" && run.renderer === "web" && run.final && !run.final.sizes ? <div className="yt-actions">
         <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("sizes", () => post("/myin", "PATCH", { action: "final", runId: run.id, sizes: true }))}>{busy === "sizes" ? "시작하는 중…" : "피드용 1:1 · 4:5도 만들기"}</button>

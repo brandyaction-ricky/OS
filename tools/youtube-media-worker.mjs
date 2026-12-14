@@ -1096,7 +1096,9 @@ export async function broll(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "broll_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
   const code = await runCode(myinPython, [path.join(brollDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--clips", brollRoot,
-    "--fonts", path.join(myinPkg, "assets", "fonts"), ...(process.env.BROLL_FONTS ? ["--fonts", process.env.BROLL_FONTS] : []), ...(mode[0] === "--sheets" ? [] : ["--music-dir", path.join(myinPkg, "assets", "bgm"), ...brollMusic(job.runId)]), ...mode],
+    "--fonts", path.join(myinPkg, "assets", "fonts"), ...(process.env.BROLL_FONTS ? ["--fonts", process.env.BROLL_FONTS] : []), ...(mode[0] === "--sheets" ? [] : ["--music-dir", path.join(myinPkg, "assets", "bgm"), ...brollMusic(job.runId)]),
+    // the full video keeps its scene pieces: made again with one clip changed (장면 클립 바꾸기), it draws that scene only
+    ...(mode.length ? [] : ["--cache", path.join(videoDir, "broll_cache")]), ...mode],
   { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`broll renderer exited with ${code}`), { code: "WORKER_BROLL_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
