@@ -920,7 +920,10 @@ export async function processMyinWords() {
     const heard = !aligned && existsSync(before) && (await runOut(myinPython, [wordsScript, "words", voiceDir, out, before], { cwd: myinDir, env })).ok;
     if (!aligned && !heard) await runAsync(myinPython, ["stage_words.py", voiceJob, videoJob], { cwd: myinDir, env });
     // 자막 1프레임 앞 (요청 ②): with the script's words the package's subtitles start one frame before the word (MYIN_WORDS=script).
-    await runAsync(myinPython, ["stage_subs_myin.py", voiceJob, videoJob, script], { cwd: myinDir, env: aligned ? { ...env, MYIN_WORDS: "script" } : env });
+    // 「↳ 자막:」 (관점형 정본 v0.4): the subtitles take their letters from the OS's subtitle copy (「27%」) where the voice read 「스물일곱 퍼센트」.
+    const subtitleScript = job.subtitleMarkdown ? path.join(voiceDir, "subtitles.md") : script;
+    if (job.subtitleMarkdown) writeFileSync(subtitleScript, job.subtitleMarkdown);
+    await runAsync(myinPython, ["stage_subs_myin.py", voiceJob, videoJob, subtitleScript], { cwd: myinDir, env: aligned ? { ...env, MYIN_WORDS: "script" } : env });
     const bundle = path.join(out, "myin-words.json");
     writeFileSync(bundle, JSON.stringify({ words: JSON.parse(readFileSync(path.join(out, "words.json"), "utf8")),
       subtitlesAss: readFileSync(path.join(out, "subs_myin.ass"), "utf8"), subtitleQc: readFileSync(path.join(out, "subs_qc.md"), "utf8"),
