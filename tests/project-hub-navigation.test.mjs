@@ -50,6 +50,7 @@ function setup(initialQuery = "", { delayProjects = false } = {}) {
   const events = new EventTarget();
   const modules = {
     "@/lib/development-status": developmentStatus,
+    "./release-notice-check": { ReleaseNoticeCheck: "release-notice-check" },
     "./development-request-drawer": { DevelopmentRequestDrawer:"request-drawer" },
     "./page-title": { PageTitle: () => null },
     react,

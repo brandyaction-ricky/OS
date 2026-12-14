@@ -616,6 +616,7 @@ async function genericRecordsHarness(path,currentMetadata={space:"personal",proc
     "@/lib/content-comments":{isCommentDraftPatch:()=>false},"@/lib/server/meeting-review":{assertReviewedMeetingTask:noOp},
     "@/lib/html-entities":{decodeHtmlEntities:value=>value},"@/lib/content-origin":{contentOrigin:()=>"own"},
     "@/lib/server/skill-source":{assertSkillSource:noOp},"next/server":{NextResponse:Response,after:()=>{}},zod,
+    "@/lib/release-notices": { releaseReminder: () => ({}) },
     "@/lib/development-comment-telegram": { isReleaseLog: () => false }, "@/lib/server/development-comment-telegram": { shareReleaseLog: async () => 0 },
     "@/lib/http":{ApiError,parseJson:request=>request.json(),apiErrorResponse:error=>Response.json({error:{code:error.code}},{status:error.status??500})},
     "@/lib/server/auth":{authenticateRequest:async()=>({...actor,id:owner,type:path.includes("agent-records")?"agent":"user",supabase:db}),requireAgentScope:()=>{}},

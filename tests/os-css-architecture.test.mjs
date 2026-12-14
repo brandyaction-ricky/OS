@@ -40,6 +40,7 @@ const FILE_LAYER = {
   "app/final-uiux.css": "os.legacy",
   "components/content-automation-hub.css": "os.legacy",
   "components/development-workspace.css": "os.legacy",
+  "components/release-notice-check.module.css": "os.screen",
   "components/development-notifications.css": "os.legacy",
   "components/os-ui.css": "os.kit",
   "components/canon-rail.module.css": "os.kit",

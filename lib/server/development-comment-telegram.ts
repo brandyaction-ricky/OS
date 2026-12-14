@@ -1,4 +1,5 @@
 import { newRequestRoom, newRequestText, releaseLogRooms, releaseLogText, requestCommentRooms, requestCommentText, type CommentRoom } from "@/lib/development-comment-telegram";
+import { sendWithReceipts } from "@/lib/release-notices";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 /** Sends one text, as the bot, to every room set for those businesses (os_telegram_chats.meeting_share_business). Returns how many got it. */
@@ -34,23 +35,48 @@ export async function shareRequestComment(input: { requestId: string; title: str
 }
 
 /** 운영 · 완료 개발 로그 → 그 프로젝트 사업의 업무 소통방. A company-wide project (브랜디액션 OS, TIPS) goes to the requester's room, 액션팀 without a request. */
-export async function shareReleaseLog(log: { id: string; title: string; parent_id?: string | null; metadata?: Record<string, unknown> | null }, origin: string) {
+export async function shareReleaseLog(log: { id: string; version: number; title: string; parent_id?: string | null; metadata?: Record<string, unknown> | null }, origin: string) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token || !log.parent_id) return 0;
   const supabase = createServiceSupabase();
+  // A unique claim precedes the HTTP call. A lost response must never cause a second send.
+  const table = "os_release_notice_receipts";
+  const { error: claimError } = await supabase.from(table).insert({ log_id: log.id, log_version: log.version,
+    deployment_id: log.metadata?.deploymentRecordId ?? null });
+  if (claimError) {
+    if (claimError.code !== "23505") console.warn("[telegram] release receipt unavailable");
+    return 0;
+  }
+  async function finish(state: string, room: CommentRoom | null = null, message_ids: number[] = []) {
+    const { error } = await supabase.from(table).update({ state, room, message_ids, finished_at: new Date().toISOString() })
+      .eq("log_id", log.id).eq("state", "sending");
+    if (error) console.warn("[telegram] release receipt not confirmed");
+    return message_ids.length;
+  }
+  if (!token || !log.parent_id) return finish("failed");
   const requestId = typeof log.metadata?.requestId === "string" ? log.metadata.requestId : null;
   const [{ data: project }, { data: request }] = await Promise.all([
     supabase.from("os_records").select("title,brand").eq("id", log.parent_id).maybeSingle(),
     requestId ? supabase.from("os_records").select("created_by,metadata").eq("id", requestId).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  if (!project || (requestId && !request)) return finish("failed");
   const { data: requester } = request?.created_by
     ? await supabase.from("os_profiles").select("affiliation").eq("id", request.created_by).maybeSingle()
     : { data: null };
+  if (request?.created_by && !requester) return finish("failed");
   // ponytail: the request's 쉬운 설명 is read once, at save time; a log saved before the request is resolved goes out with the title alone.
   const plain = String(log.metadata?.plainSummary || request?.metadata?.plainSummary || "");
   const text = releaseLogText({ project: String(project?.title || project?.brand || ""), title: log.title, plain,
     url: `${origin}/knowledge/development?project=${log.parent_id}&tab=history` });
-  return sendToRooms(token, releaseLogRooms(project ?? {}, requester?.affiliation as string | null | undefined), text, "release log");
+  const [room] = releaseLogRooms(project ?? {}, requester?.affiliation as string | null | undefined);
+  if (!room) return finish("failed");
+  const { data: chats, error } = await supabase.from("os_telegram_chats").select("external_chat_id").eq("meeting_share_business", room);
+  if (error || !chats?.length) return finish("failed", room);
+  const result = await sendWithReceipts(chats.map(c => String(c.external_chat_id ?? "")), chat_id =>
+    fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ chat_id, text, link_preview_options: { is_disabled: true } }),
+    }));
+  return finish(result.state, room, result.message_ids);
 }
 
 /** 새 개발 요청 → 그 사업의 업무 소통방 (에듀 → 마케팅, 그 밖 → 액션팀). Called once, right after the request is first saved. */
