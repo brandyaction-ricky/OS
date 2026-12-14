@@ -1248,6 +1248,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "Additive service-only tables with RLS. Apply before code. Roll back the application first and retain message receipts for reconciliation."
+    },
+    {
+      "file": "20261214120000_incentive_settings.sql",
+      "sha256": "e84eca5b7676ee62fc9af4e33e9d6b4f429dbf67b97b9b5f28f70c8bce9e1a04",
+      "purpose": "인센티브 계산기 (2026-12-14, 개발 요청 67120fcd): os_incentive_settings keeps who is paid and at what rate, readable and editable only through the finance-access API.",
+      "requiresApproval": true,
+      "developmentApprovedAt": "2026-12-14",
+      "productionApprovedAt": "2026-12-14",
+      "appliedEnvironments": ["development", "production"],
+      "notes": "Additive: one new table with RLS on and no policy for signed-in users (the API checks finance access and uses the service role). Rollback: supabase/rollback/20261214120000_incentive_settings.down.sql."
     }
   ],
   "legacyMigrations": [

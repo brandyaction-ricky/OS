@@ -1,0 +1,36 @@
+@layer os.vendor, os.base, os.legacy, os.kit, os.screen;
+@layer os.screen {
+/* 인센티브 계산기: one step per card and large numbers, so a first-time user can follow it top to bottom. */
+.inc-page .inc-step h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; margin: 0 0 14px; }
+.inc-page .inc-num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 15px; flex: none; }
+.inc-page .inc-say { font-size: 15px; line-height: 1.6; margin: 0 0 12px; }
+.inc-page .inc-money { display: grid; gap: 4px; margin-top: 10px; }
+.inc-page .inc-money-l { font-weight: 700; font-size: 15px; }
+.inc-page .inc-money-h, .inc-page .inc-money-read, .inc-page .inc-names { font-size: 13px; color: var(--muted); }
+.inc-page .inc-money-read { text-align: right; }
+.inc-page .inc-money-row { display: flex; align-items: center; gap: 8px; }
+.inc-page .inc-money-row input { flex: 1; min-width: 0; font-size: 22px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.inc-page .inc-settings summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+.inc-page .inc-month { font: inherit; font-size: 18px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); max-width: 240px; }
+.inc-page .inc-sales { font-size: 15px; line-height: 1.6; margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
+.inc-page .inc-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.inc-page .inc-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.inc-page .inc-box h3 { font-size: 15px; margin: 0 0 8px; }
+.inc-page .inc-each { font-size: 18px; margin: 4px 0; }
+.inc-page .inc-names { margin: 0; }
+.inc-page .inc-tbl td b { font-size: 18px; }
+.inc-page .inc-pay { margin-bottom: 10px; }
+.inc-page .inc-pay td, .inc-page .inc-pay th { font-size: 15px; font-variant-numeric: tabular-nums; }
+.inc-page .inc-pay td b { font-size: 20px; }
+.inc-page .inc-pay tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+.inc-page .inc-detail { margin-top: 14px; }
+.inc-page .inc-detail summary { cursor: pointer; font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+.inc-page .inc-warn { color: var(--warning); font-weight: 600; }
+.inc-page .inc-people { border: 0; padding: 0; margin: 14px 0; display: grid; gap: 8px; }
+.inc-page .inc-people legend { font-weight: 700; margin-bottom: 6px; }
+.inc-page .inc-person { display: flex; align-items: center; gap: 8px; }
+.inc-page .inc-person input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); font: inherit; }
+.inc-page .inc-person input:first-child { flex: 1; min-width: 0; }
+.inc-page .inc-person input:nth-child(2) { width: 80px; text-align: right; }
+@media (max-width: 520px) { .inc-page .inc-pay td b { font-size: 15px; } .inc-page .inc-pay td, .inc-page .inc-pay th { font-size: 13px; } }
+}
