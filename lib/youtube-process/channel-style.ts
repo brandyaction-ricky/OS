@@ -35,7 +35,7 @@ export const channelStyleInput = z.object({
   // where the SEO 칼럼 goes after the upload, and the thumbnail's 기본 틀 and accent colour.
   desc: z.string().max(3000).default(""), pinned: z.string().max(1000).default(""),
   column: z.enum(CHANNEL_COLUMNS).default("myin"),
-  thumbFrame: z.enum(["", "person", "collage", "spec"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
+  thumbFrame: z.enum(["", "person", "collage", "spec", "basic"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
   // 채널별 롱폼 형식 (2026-12-14, 채널 정본 2절): a new longform on this channel starts in it; "" = 키풀링형, the 영상 형식's own default.
   longform: z.enum(LONGFORM_FORMATS).default(""),
 }).strict();
