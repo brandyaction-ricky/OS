@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type RefObject } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
 import { apiRequest } from "@/lib/api-client";
 import "./web-short-theme-fix.css";
 import "./broll-clip-swap.css";
@@ -23,7 +23,9 @@ const message = (reason: unknown, fallback: string) => reason instanceof Error ?
  * ① stop the video where the scene is (or type its time) ② pick another clip from the warehouse ③ one button makes the video again.
  * Several scenes can be gathered first, so the video is made once. Nothing is planned, previewed or prepared again.
  */
-export function BrollClipSwap({ runId, token, video, onChanged }: { runId: string; token: string | null; video?: RefObject<HTMLVideoElement | null>; onChanged?: () => void }) {
+export function BrollClipSwap({ runId, token, video, probe, stamp, onChanged }: { runId: string; token: string | null; video?: RefObject<HTMLVideoElement | null>;
+  /** 최종 검토 shows any kind of video: ask first whether this one is a finished B-roll video (again when `stamp`, the version's time, changes). */ probe?: boolean; stamp?: string | null; onChanged?: () => void }) {
+  const [open, setOpen] = useState(!probe);
   const [time, setTime] = useState("");
   const [view, setView] = useState<View | null>(null);
   const [words, setWords] = useState("");
@@ -40,6 +42,12 @@ export function BrollClipSwap({ runId, token, video, onChanged }: { runId: strin
       setView(next); setWords(at.q ?? ""); setTime(mmss(next.scene.from));
     } catch (reason) { setError(message(reason, "장면을 읽지 못했어요.")); } finally { setBusy(""); }
   }, [runId, token]);
+  useEffect(() => {
+    if (!probe) return;
+    let live = true;
+    apiRequest<{ open: boolean }>(`${API}?brollswap=${runId}&probe=1`, { token }).then((answer) => { if (live) setOpen(answer.open); }).catch(() => { if (live) setOpen(false); });
+    return () => { live = false; };
+  }, [probe, runId, stamp, token]);
   const fromTime = () => { const t = clockSeconds(time); if (t === null) setError("시간을 10:29처럼 적어 주세요."); else void look({ t }); };
   const fromVideo = () => { video?.current?.pause(); void look({ t: video?.current?.currentTime ?? 0 }); };
   const choose = (clip: Candidate) => { if (view) setPicks((list) => [...list.filter((pick) => pick.n !== view.scene.n), { n: view.scene.n, from: view.scene.from, clip }].sort((a, b) => a.n - b.n)); };
@@ -52,6 +60,7 @@ export function BrollClipSwap({ runId, token, video, onChanged }: { runId: strin
     } catch (reason) { setError(message(reason, "영상을 다시 만들지 못했어요.")); } finally { setBusy(""); }
   };
 
+  if (!open && !done) return null;
   const scene = view?.scene, picked = picks.find((pick) => pick.n === scene?.n), taken = new Set(picks.map((pick) => pick.clip.id));
   return <section className="wsf bcs" aria-label="장면 클립 바꾸기">
     <div className="wsf-head"><b>장면 클립 바꾸기</b><span>한 장면의 그림만 다른 클립으로 바꿔요. 기획표 · 미리보기 · 자료 준비는 다시 하지 않아요.</span></div>

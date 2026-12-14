@@ -2271,6 +2271,11 @@ async function runWords(service: Service, run: MyinRun) {
   if (!data) throw new ApiError(409, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
   return (JSON.parse(await data.text()) as { words: [number, number, string][] }).words;
 }
+/** Whether 장면 클립 바꾸기 is open for a run: asked by 최종 검토, which shows any kind of video. */
+export async function myinBrollSwapOpen(actor: RequestActor, runId: string) {
+  const { record, run } = await visibleRun(actor, runId);
+  return { open: brollSwapOpen(record, run) };
+}
 export async function myinBrollSwapView(actor: RequestActor, runId: string, pick: { t?: number; n?: number; q?: string }) {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
