@@ -28,18 +28,32 @@ const categoryTerms: Record<DiscoverLetter, string[]> = {
   J: ["워라밸"], K: ["팀장", "리더십"], L: ["퇴사", "진로", "인생 전환"],
 };
 
+// 채널별 주제 찾기 (대표 2026-12-14): a channel card's own 분류, one per line 「이름: 검색어, 검색어」 (no colon = the name is the
+// search word), lettered A, B, C… in order. The 기본 채널 without its own lines keeps the A~L above; another channel without them has none.
+export type DiscoverCategory = readonly [string, string, readonly string[]];
+export function parseDiscoverCategories(text: string): DiscoverCategory[] {
+  return text.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 26).map((line, index) => {
+    const [name, words = ""] = line.split(/[:：]/, 2).map(part => part.trim());
+    const list = words.split(/[,，]/).map(word => word.trim()).filter(Boolean);
+    return [String.fromCharCode(65 + index), name, list.length ? list : [name]] as const;
+  });
+}
+export const discoverCategoriesOf = (card: { discover?: string } | null | undefined, home: boolean): readonly DiscoverCategory[] =>
+  card?.discover?.trim() ? parseDiscoverCategories(card.discover) : home ? DISCOVER_CATEGORIES : [];
+
 /** Category searches can also return unrelated popular videos. Use the visible title, not the search that returned it. */
-export function matchesDiscoverScope(title: string, category: string = "all") {
+export function matchesDiscoverScope(title: string, category: string = "all", categories: readonly DiscoverCategory[] = DISCOVER_CATEGORIES) {
+  if (!categories.length) return true;
   const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
   const text = normalize(title);
-  return DISCOVER_CATEGORIES.some(([key, label, phrases]) =>
-    (category === "all" || category === key) && [...label.split("·"), ...phrases, ...categoryTerms[key]]
+  return categories.some(([key, label, phrases]) =>
+    (category === "all" || category === key) && [...label.split("·"), ...phrases, ...(categories === DISCOVER_CATEGORIES ? categoryTerms[key as DiscoverLetter] : [])]
       .some(word => normalize(word).length >= 2 && text.includes(normalize(word))));
 }
 
 /** One YouTube search per category: its words joined with OR ("강점 찾기"|재능|"잘하는 것"). */
-export function categoryQuery(letter: DiscoverLetter) {
-  const words = DISCOVER_CATEGORIES.find(([key]) => key === letter)![2];
+export function categoryQuery(letter: string, categories: readonly DiscoverCategory[] = DISCOVER_CATEGORIES) {
+  const words = categories.find(([key]) => key === letter)?.[2] ?? [];
   return words.map(word => word.includes(" ") ? `"${word}"` : word).join("|");
 }
 
@@ -114,10 +128,11 @@ export const packagingPick = (refs: PackagingRef[], short: boolean) => { const s
  * A 틈새 재료 record for one found video. Its upload date goes under videoPublishedAt: publishedAt is a protected
  * publish-history key on records, and sending it made every save fail since 2026-10-03 (로건 피드백 A-1).
  */
-export function keptVideoRecord(video: DiscoverVideo, query: string, team: string) {
+/** channel: the channel card it was found for (none = the 기본 채널, as every one kept before 2026-12-14). */
+export function keptVideoRecord(video: DiscoverVideo, query: string, team: string, channel?: string) {
   return { recordType: "content_topic", title: video.title, description: `${video.channelTitle}에서 찾은 터진 영상`, status: "review", priority: "normal",
     stage: "레퍼런스", team, sourceUrl: video.url, metricCurrent: video.viewCount, metricUnit: "조회", tags: ["레퍼런스", "틈새재료"],
     metadata: { studioKind: "outlier", discoverySource: "keyword", baseline: null, youtubeId: video.id, channelId: video.channelId, channelTitle: video.channelTitle, thumbnail: video.thumbnail,
       videoPublishedAt: video.publishedAt, views: video.viewCount, subscribers: video.subscribers, median: video.median, ratio: video.ratio, viewSubscriberRatio: video.viewSubscriberRatio,
-      durationSeconds: video.durationSeconds, query } };
+      durationSeconds: video.durationSeconds, query, ...(channel ? { ypChannel: channel } : {}) } };
 }

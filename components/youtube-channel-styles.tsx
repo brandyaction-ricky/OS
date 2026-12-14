@@ -11,11 +11,11 @@ import { errorMessage } from "./youtube-process-data";
 
 const TONE = { base: "myin" as const, key: "#212CB0", ink: "#1E1D1D", page: "#FFFFFF" };
 const blank = (): ChannelStyleInput => ({ id: crypto.randomUUID(), name: "", channel: "", tone: null, ending: "talk", logo: false, purpose: "", concept: "", topics: "",
-  formats: [...CHANNEL_FORMATS], voice: "", youtube: "", desc: "", pinned: "", column: "none", thumbFrame: "spec", thumbAccent: "", longform: "" });
+  formats: [...CHANNEL_FORMATS], voice: "", youtube: "", desc: "", pinned: "", column: "none", thumbFrame: "spec", thumbAccent: "", longform: "", discover: "" });
 type Loaded = { styles: ChannelStyle[]; version: number; channelCanons?: { id: string; title: string }[] };
 type Card = ChannelStyleInput & Partial<Pick<ChannelStyle, "version">>;
 const cardOf = (style: ChannelStyle): Card => ({ ...style, purpose: style.purpose ?? "", concept: style.concept ?? "", topics: style.topics ?? "", formats: channelFormats(style),
-  voice: style.voice ?? "", youtube: style.youtube ?? "", desc: style.desc ?? "", pinned: style.pinned ?? "", column: style.column ?? "myin", thumbFrame: style.thumbFrame ?? "spec", thumbAccent: style.thumbAccent ?? "", longform: style.longform ?? "" });
+  voice: style.voice ?? "", youtube: style.youtube ?? "", desc: style.desc ?? "", pinned: style.pinned ?? "", column: style.column ?? "myin", thumbFrame: style.thumbFrame ?? "spec", thumbAccent: style.thumbAccent ?? "", longform: style.longform ?? "", discover: style.discover ?? "" });
 const THUMB_FRAME_LABEL = { spec: "규격형", collage: "콜라주형", person: "인물형", basic: "베마이형", "": "기본형" } as const;
 
 // The 채널 카드 every screen picks from; read once per page and refreshed when the editor saves.
@@ -87,8 +87,8 @@ export function ChannelStyleEditor() {
     if (version === null || !accessToken) return;
     setBusy(true); setError("");
     try {
-      const body = { expectedVersion: version, styles: styles.map(({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform }) =>
-        ({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform })) };
+      const body = { expectedVersion: version, styles: styles.map(({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover }) =>
+        ({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover })) };
       const result = await apiRequest<Loaded>("/api/v1/content/youtube/channel-styles", { method: "PUT", token: accessToken, body: JSON.stringify(body) });
       setStyles(result.styles.map(cardOf)); setVersion(result.version); setOwn(result.channelCanons ?? []); setSaved(true); cards = Promise.resolve(result.styles);
     } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
@@ -118,6 +118,8 @@ export function ChannelStyleEditor() {
             {CHANNEL_COLUMNS.map(item => <option key={item} value={item}>{CHANNEL_COLUMN_LABEL[item]}</option>)}</select></label>
           <label><span>롱폼 기본 형식 <span className="yp-hint">이 채널의 새 롱폼이 이 형식으로 시작해요</span></span><select className="yp-in" value={style.longform} onChange={event => set(index, { longform: event.target.value as Card["longform"] })}>
             {LONGFORM_FORMATS.map(item => <option key={item} value={item}>{LONGFORM_LABEL[item]}</option>)}</select></label>
+          <label><span>주제 찾기 분류 <span className="yp-hint">{index === 0 ? "선택 · 비우면 지금 쓰는 A~L 분류" : "한 줄에 하나 · 「이름: 검색어, 검색어」"}</span></span>
+            <textarea className="yp-in" rows={4} maxLength={1500} value={style.discover} placeholder={"관계: 관계\n태도: 태도"} onChange={event => set(index, { discover: event.target.value })} /></label>
           <div className="yp-chstyle-row"><label><span>썸네일 기본 틀</span><select className="yp-in" value={style.thumbFrame} onChange={event => set(index, { thumbFrame: event.target.value as Card["thumbFrame"] })}>
             {(Object.keys(THUMB_FRAME_LABEL) as (keyof typeof THUMB_FRAME_LABEL)[]).map(key => <option key={key} value={key}>{THUMB_FRAME_LABEL[key]}</option>)}</select></label>
             <label><span>썸네일 강조색 <span className="yp-hint">비우면 틀의 기본색</span></span><span className="yp-chstyle-color"><input type="color" aria-label="썸네일 강조색 고르기" value={style.thumbAccent || "#212CB0"} onChange={event => set(index, { thumbAccent: event.target.value.toUpperCase() })} />

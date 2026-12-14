@@ -38,10 +38,12 @@ export const channelStyleInput = z.object({
   thumbFrame: z.enum(["", "person", "collage", "spec", "basic"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
   // 채널별 롱폼 형식 (2026-12-14, 채널 정본 2절): a new longform on this channel starts in it; "" = 키풀링형, the 영상 형식's own default.
   longform: z.enum(LONGFORM_FORMATS).default(""),
+  // 채널별 주제 찾기 (2026-12-14): its 분류, a line each 「이름: 검색어, 검색어」 (parseDiscoverCategories); empty on the 기본 채널 = A~L.
+  discover: z.string().max(1500).default(""),
 }).strict();
 export type ChannelStyleInput = z.infer<typeof channelStyleInput>;
 /** Cards saved before 2026-11-07 have no purpose · concept · topics · formats · voice: read them as empty and every format. */
-type CardFields = "purpose" | "concept" | "topics" | "formats" | "voice" | "youtube" | "desc" | "pinned" | "column" | "thumbFrame" | "thumbAccent" | "longform";
+type CardFields = "purpose" | "concept" | "topics" | "formats" | "voice" | "youtube" | "desc" | "pinned" | "column" | "thumbFrame" | "thumbAccent" | "longform" | "discover";
 export interface ChannelStyle extends Omit<ChannelStyleInput, CardFields>, Partial<Pick<ChannelStyleInput, CardFields>> { version: number; updatedAt: string; by: string;
   /** 채널 스타일 보드: the channel's bundle per video format (kept apart from the card's version). */ kits?: Partial<Record<KitScope, ChannelKit>> }
 
@@ -144,7 +146,7 @@ export const keepsDefault = (prev: Pick<ChannelStyle, "id">[], input: Pick<Chann
 export function nextStyles(prev: ChannelStyle[], input: ChannelStyleInput[], by: string, at: string): ChannelStyle[] {
   const look = (style: ChannelStyle | ChannelStyleInput) => JSON.stringify([style.name, style.channel, style.tone, style.ending, style.logo,
     style.purpose ?? "", style.concept ?? "", style.topics ?? "", channelFormats(style), style.voice ?? "", style.youtube ?? "",
-    style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? "", style.longform ?? ""]);
+    style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? "", style.longform ?? "", style.discover ?? ""]);
   return input.map((style) => {
     const before = prev.find((row) => row.id === style.id);
     // The board's bundles are saved by their own route; the card editor never sends them, so they carry over.
