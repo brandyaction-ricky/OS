@@ -740,7 +740,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   if (styleId && !picked) throw new ApiError(400, "CHANNEL_STYLE_NOT_FOUND", "고른 채널 모양을 찾지 못했어요. 새로 불러와 주세요.");
   // A 원고 edited after 제작 started reaches the voice here. ponytail: length is left to the 구성안 → 제작 check (no runtime here).
   // A 숏폼's 대본 passed its own check (숏폼 대본 정본 §10) at 대본 확정 and cannot change after it.
-  if (!input.layout) await assertSpokenScript(actor.supabase, input.markdown, null);
+  if (!input.layout) await assertSpokenScript(actor.supabase, input.markdown, null, Boolean(input.news));
   const channel = channelOf(cards, (input.state.source.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel);
   const channelVoice = channel?.voice?.trim() || undefined;
   // 포맷 광고 (대표 2026-12-09 「포맷 광고도 1:1 · 4:5」): an ad made in a format comes in the two feed sizes from its first video

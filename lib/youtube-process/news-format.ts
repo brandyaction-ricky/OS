@@ -89,7 +89,7 @@ export function clipSeconds(value: string): number | null {
   if (!parts[0] || parts.length > 3 || parts.some(part => !/^\d+(?:\.\d+)?$/.test(part))) return null;
   return parts.reduce((sum, part) => sum * 60 + Number(part), 0);
 }
-export const clipTime = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}${sec % 1 ? `.${Math.round((sec % 1) * 10)}` : ""}`;
+export const clipTime = (sec: number) => { const t = Math.round(sec * 10); return `${Math.floor(t / 600)}:${String(Math.floor(t / 10) % 60).padStart(2, "0")}${t % 10 ? `.${t % 10}` : ""}`; };
 
 /** What still stops a 최신정보형 원고 at 클립 준비: every [클립 n] needs an address and a part of 0.5–60 seconds. */
 export function newsClipsMissing(script: string, clips: NewsClip[] | undefined) {

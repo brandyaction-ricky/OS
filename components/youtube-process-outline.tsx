@@ -101,6 +101,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const latest = useRef(outline), latestForm = useRef(form), again = useRef(false);
   useEffect(() => { latest.current = outline; }, [outline]);
   useEffect(() => { latestForm.current = form; }, [form]);
+  // 클립 준비 rides along, so a clip saved while another save is on its way is sent again with it (never dropped).
+  const body = (current: YpOutline) => ({ spec: current.spec, script: current.script, ...(current.clips ? { clips: current.clips } : {}) });
   const save = async (patch: Record<string, unknown>, next?: YpOutline): Promise<boolean> => {
     if (!page.client || !project || !latest.current) return false;
     if (saving.current) { again.current = true; return false; }
@@ -116,7 +118,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
     } catch (reason) { page.fail(reason); return false; } finally {
       saving.current = false;
       const current = latestForm.current;
-      if (again.current) { again.current = false; if (current && editRev.current !== rev) void save({ spec: current.spec, script: current.script }); }
+      if (again.current) { again.current = false; if (current && editRev.current !== rev) void save(body(current)); }
     }
   };
   const saveNow = (extra: Record<string, unknown> = {}) => { if (timer.current) window.clearTimeout(timer.current); if (form) void save({ spec: form.spec, script: form.script, ...extra }, form); };
@@ -124,7 +126,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
     editRev.current += 1;
     setForm(current => current ? { ...current, ...patch } : current); setDirty(true);
     if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => { const current = latestForm.current; if (current) void save({ spec: current.spec, script: current.script }); }, 2500);
+    timer.current = window.setTimeout(() => { const current = latestForm.current; if (current) void save(body(current)); }, 2500);
   };
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
 
@@ -288,7 +290,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {runtimeError(form.spec.runtimeMin) ? <div className="yp-errline">{runtimeError(form.spec.runtimeMin)}</div> : null}
         </YpSection>
         {news ? <YpSection n={2} title="클립 준비" gq="원고의 [클립 n]마다 영상 주소 · 구간" need>
-          <NewsClipPrep script={form.script} clips={form.clips} editable={editable && !viewing} save={clips => saveNow({ clips })} /></YpSection> : null}
+          <NewsClipPrep script={form.script} clips={form.clips} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
         <YpSection n={news ? 3 : 2} title="원고" need extra={<span className="yp-sec-acts">
           {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}
           {editable && !viewing ? <><button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { clipSeconds, newsClipsMissing, newsInserts, newsJobInserts, newsSpoken, newsVoiceMarkdown } from "../lib/youtube-process/news-format.ts";
+import { clipSeconds, clipTime, newsClipsMissing, newsInserts, newsJobInserts, newsSpoken, newsVoiceMarkdown } from "../lib/youtube-process/news-format.ts";
 import { PD_LINES, PD_NEWS_LINES, pdLines } from "../lib/youtube-process/pd-check.ts";
 import { ypPullStyle } from "../lib/youtube-process/stages.ts";
 import { checkScriptBody } from "../lib/youtube-script-check.ts";
@@ -103,4 +103,14 @@ test("a 원고 saved by the editor (escaped marks) reads the same: 「\\[클립 
   assert.deepEqual(myinCleanScript(newsVoiceMarkdown(escaped)).spoken, myinCleanScript(newsVoiceMarkdown(SAMPLE)).spoken);
   assert.deepEqual(newsInserts(escaped).map(item => [item.kind, item.n, item.after]), [["clip", 1, -1], ["note", 0, 1], ["text", 1, 1]]);
   assert.deepEqual(myinCleanScript(newsSpoken(escaped)).spoken, myinCleanScript(newsSpoken(SAMPLE)).spoken);
+});
+
+test("clip times keep tenths and the 제작 / 음성 gates check a news 원고 by its 낭독 lines", async () => {
+  assert.deepEqual([951.2, 969.3, 945, 0.95, 59.96].map(clipTime), ["15:51.2", "16:09.3", "15:45", "0:01", "1:00"]);
+  assert.equal(clipSeconds(clipTime(951.2)), 951.2);
+  const { readFile } = await import("node:fs/promises");
+  const canon = await readFile(new URL("../lib/server/youtube-script-canon.ts", import.meta.url), "utf8");
+  assert.match(canon, /news \? newsSpoken\(markdown\) : markdown\)\.spoken, targetMinutes, null, await scriptCanonText\(supabase\), false, news\)/);
+  assert.match(await readFile(new URL("../lib/server/youtube-process-stages.ts", import.meta.url), "utf8"), /assertSpokenScript\([^)]*runtimeMin, ypPullStyle\(stages\.plan\.data\) === "news"\)/);
+  assert.match(await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /assertSpokenScript\(actor\.supabase, input\.markdown, null, Boolean\(input\.news\)\)/);
 });

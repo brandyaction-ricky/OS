@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/http";
 import { myinCleanScript } from "@/lib/myin-script";
 import { checkScriptBody } from "@/lib/youtube-script-check";
+import { newsSpoken } from "@/lib/youtube-process/news-format";
 import type { RequestActor } from "./auth";
 
 export const SCRIPT_CANON = ["원고 공정 정본", "원고 구조 정본", "원고 말투 정본", "원고 검수 정본"];
@@ -33,7 +34,8 @@ export const scriptCanonText = async (supabase: RequestActor["supabase"]) => Obj
  * 관문 1 body rules on the 원고 as it will be spoken, whoever wrote it last (원고 검수 정본 §7: a paragraph a person edited
  * runs 관문 1 again). The AI's own submission is counted in full when it arrives; this covers the 구성안 editor.
  */
-export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null) {
-  const { issues } = checkScriptBody(myinCleanScript(markdown).spoken, targetMinutes, null, await scriptCanonText(supabase));
+/** 최신정보형 (news): only its 낭독 lines are checked, with its own sentence rule in place of 80~300자 — as the 구성안 screen checks it. */
+export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null, news = false) {
+  const { issues } = checkScriptBody(myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken, targetMinutes, null, await scriptCanonText(supabase), false, news);
   if (issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사(관문 1)에서 걸린 곳 ${issues.length}건: ${issues.join(" / ")}`);
 }
