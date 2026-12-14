@@ -34,3 +34,21 @@ test("early rising signals require both velocity and positive acceleration", () 
   assert.equal(rising.velocity, 100); assert.equal(rising.previousVelocity, 40); assert.equal(rising.rising, true);
   assert.equal(youtubeMomentum([{ views: 1, measuredAt: "2026-09-09T00:00:00Z" }]).state, "insufficient");
 });
+
+test("watched channels go in turns of 25 a run (own channels every hour); only recent watched videos keep the hourly count", async () => {
+  const { channelsThisRun, keepsHourlyMetric, MARKET_PER_RUN } = await import("../lib/youtube-outliers.ts");
+  const market = Array.from({ length: 132 }, (_, i) => ({ channelId: `c${String(i).padStart(3, "0")}`, origin: "market" }));
+  const own = [{ channelId: "mine", origin: "own" }];
+  const seen = new Map();
+  for (let hour = 0; hour < 6; hour += 1) {
+    const run = channelsThisRun([...market, ...own], hour * 3_600_000);
+    assert.ok(run.some(c => c.channelId === "mine"));
+    assert.ok(run.length - 1 <= MARKET_PER_RUN);
+    for (const c of run) seen.set(c.channelId, (seen.get(c.channelId) ?? 0) + 1);
+  }
+  assert.ok(market.every(c => seen.get(c.channelId) === 1));   // every one once in six hours
+  assert.equal(channelsThisRun(market.slice(0, 4), 0).length, 4);
+  assert.equal(keepsHourlyMetric("own", "2020-01-01T00:00:00Z", now), true);
+  assert.equal(keepsHourlyMetric("market", new Date(now - 3 * 86_400_000).toISOString(), now), true);
+  assert.equal(keepsHourlyMetric("market", new Date(now - 30 * 86_400_000).toISOString(), now), false);
+});

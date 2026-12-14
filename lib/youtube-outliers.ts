@@ -52,3 +52,18 @@ export function outlierBaseline(target: BaselineVideo, candidates: BaselineVideo
   const news = target.categoryId === "25";
   return { state: "measured", sampleCount: sample.length, ratio, robustZ, medianViews: baseline, outlier: !news && ((ratio !== null && ratio >= 3) || (robustZ !== null && robustZ >= 3.5)), reason: news ? "뉴스 카테고리 · 화제성 별도 검토" : `현재 누적 기준 · 같은 채널 ${formatBucket} 20개 · 유사 경과일 · 인물 의존도 수동 검토`, sampleIds: sample.map((video) => video.id), formatBucket, ageCheckpoint: youtubeAgeCheckpoint(target.publishedAt, now) };
 }
+
+/**
+ * 매일 보는 채널 (대표 2026-12-15, 한 채널에 132곳): our own channels every hour; the watched ones in turns of at most
+ * MARKET_PER_RUN a run (each comes round every ⌈n / 25⌉ hours), so a run ends inside its two minutes and the YouTube quota holds.
+ */
+export const MARKET_PER_RUN = 25;
+export function channelsThisRun<T extends { channelId: string; origin: "own" | "market" }>(channels: T[], now = Date.now()) {
+  const market = channels.filter(channel => channel.origin !== "own").sort((a, b) => a.channelId.localeCompare(b.channelId));
+  const turns = Math.max(1, Math.ceil(market.length / MARKET_PER_RUN));
+  const turn = Math.floor(now / 3_600_000) % turns;
+  return [...channels.filter(channel => channel.origin === "own"), ...market.filter((_, index) => index % turns === turn)];
+}
+/** The hourly view count is kept for every video of ours, and for a watched channel's videos of the last 7 days only (조기 급상승 reads it). */
+export const keepsHourlyMetric = (origin: "own" | "market", publishedAt: string, now = Date.now()) =>
+  origin === "own" || now - Date.parse(publishedAt) <= 7 * 86_400_000;

@@ -1,7 +1,7 @@
 import { decodeHtmlEntities } from "@/lib/html-entities";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { outlierBaseline, youtubeAgeCheckpoint, youtubeFormatBucket, youtubeMomentum, type BaselineVideo, type YoutubeViewSnapshot } from "@/lib/youtube-outliers";
+import { channelsThisRun, keepsHourlyMetric, outlierBaseline, youtubeAgeCheckpoint, youtubeFormatBucket, youtubeMomentum, type BaselineVideo, type YoutubeViewSnapshot } from "@/lib/youtube-outliers";
 
 type YoutubeItem = {
   id?: string;
@@ -66,15 +66,18 @@ export async function channelVideos(channel: Pick<TrackedChannel, "channelId">) 
 
 export async function observeYoutubeChannels(now = new Date()) {
   const service = createServiceSupabase();
-  const channels = await trackedChannels();
+  const watched = await trackedChannels();
+  const channels = channelsThisRun(watched, now.getTime());
   const measuredAt = now.toISOString();
   const day = measuredAt.slice(0, 10);
   const hour = measuredAt.slice(0, 13);
-  const counts = { channels: channels.length, videos: 0, metricsCreated: 0, metricsUpdated: 0, outliersCreated: 0, risingCreated: 0, failures: 0 };
+  const counts = { watched: watched.length, channels: channels.length, videos: 0, metricsCreated: 0, metricsUpdated: 0, outliersCreated: 0, risingCreated: 0, failures: 0 };
   for (const channel of channels) {
     try {
-      const videos = await channelVideos(channel);
-      counts.videos += videos.length;
+      const all = await channelVideos(channel);
+      counts.videos += all.length;
+      // the outlier check reads all 50; the hourly record and 조기 급상승 only the videos kept hourly
+      const videos = all.filter((video) => keepsHourlyMetric(channel.origin, video.publishedAt, now.getTime()));
       const observationKeys = videos.map((video) => `${channel.channelId}:${video.id}:${hour}`);
       const { data: existingMetrics, error: metricReadError } = observationKeys.length ? await service.from("os_records").select("id,metadata").eq("record_type", "content_metric").in("metadata->>observationKey", observationKeys).is("archived_at", null) : { data: [], error: null };
       if (metricReadError) throw metricReadError;
@@ -106,13 +109,14 @@ export async function observeYoutubeChannels(now = new Date()) {
         if (existingId) counts.metricsUpdated += 1; else counts.metricsCreated += 1;
       }
       const existingOutliers = new Set<string>();
-      if (ids.length) {
-        const { data, error } = await service.from("os_records").select("metadata").eq("record_type", "content_topic").eq("metadata->>studioKind", "outlier").eq("metadata->>discoverySource", "tracked_channel").in("metadata->>youtubeId", ids).is("archived_at", null);
+      const allIds = all.map((video) => video.id);
+      if (allIds.length) {
+        const { data, error } = await service.from("os_records").select("metadata").eq("record_type", "content_topic").eq("metadata->>studioKind", "outlier").eq("metadata->>discoverySource", "tracked_channel").in("metadata->>youtubeId", allIds).is("archived_at", null);
         if (error) throw error;
         for (const record of data ?? []) existingOutliers.add(String(record.metadata?.youtubeId ?? ""));
       }
-      for (const video of videos) {
-        const baseline = outlierBaseline(video, videos, now.getTime());
+      for (const video of all) {
+        const baseline = outlierBaseline(video, all, now.getTime());
         if (!baseline.outlier || existingOutliers.has(video.id)) continue;
         const { error } = await service.from("os_records").insert({
           record_type: "content_topic", title: video.title, description: `${video.channelTitle || channel.title} 추적 채널에서 자동 발견한 아웃라이어`, status: "review", priority: "high", stage: "아웃라이어 근거", brand: "브랜디액션", team: "콘텐츠", owner_id: channel.ownerId, created_by: channel.ownerId, updated_by: channel.ownerId,
