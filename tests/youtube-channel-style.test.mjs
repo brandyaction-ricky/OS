@@ -132,7 +132,7 @@ test("every voice the OS asks Fish for or hands the render PC is the run's chann
 test("where a video goes up: picked, else its card's channel, else the card's channel name, else the first — on all three upload screens", async () => {
   const read = (file) => readFile(new URL(`../components/${file}`, import.meta.url), "utf8");
   const [styles, upload, short, shorts] = await Promise.all([read("youtube-channel-styles.tsx"), read("youtube-process-upload.tsx"), read("youtube-process-short.tsx"), read("youtube-process-shorts.tsx")]);
-  assert.match(styles, /const chosen = rows\.find\(row => row\.channelId === picked\) \?\? rows\.find\(row => card\?\.youtube && row\.channelId === card\.youtube\)\s+\?\? rows\.find\(row => card\?\.channel\.trim\(\) && row\.accountName\.trim\(\) === card\.channel\.trim\(\)\) \?\? rows\[0\];/);
+  assert.match(styles, /const chosen = rows\.find\(row => row\.channelId === picked\) \?\? rows\.find\(row => card\?\.youtube && row\.channelId === card\.youtube\)\s+\?\? rows\.find\(row => card\?\.channel\.trim\(\) && row\.accountName\.trim\(\) === card\.channel\.trim\(\)\) \?\? \(home \? rows\[0\] : undefined\);/);
   assert.match(styles, /account: chosen \? \{ connectionOwnerId: chosen\.ownerId, connectionChannelId: chosen\.channelId \} : \{\}/);
   for (const [name, screen] of [["upload", upload], ["short", short], ["shorts", shorts]]) {
     assert.match(screen, /useUploadChannel\((page\.bundle\?\.)?project(\?)?\.yp\.topic\.channel\)/, `${name} uses the shared rule`);
@@ -281,7 +281,7 @@ test("a channel's 칼럼 goes to the place its card names, and its thumbnail tak
 test("a video can be moved to its channel at any step; the list keeps the channel in the address and makes new videos in it", async () => {
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [server, list] = await Promise.all(["../lib/server/youtube-process.ts", "../components/youtube-process-projects.tsx"].map(read));
-  assert.match(server, /!topicFieldEditable\(project, key\) && !\(key === "channel" && mayTrash\(project, actor\.ownerId, actor\.role === "admin"\)\)/, "its maker · PD · an admin move it after the 주제 컨펌 too");
+  assert.match(server, /!topicFieldEditable\(project, key\) && !\(key === "channel" && channelMovable\(project, actor\.ownerId, actor\.role === "admin"\)\)/, "its maker · PD · an admin move it after the 주제 컨펌 too");
   assert.match(list, /const channel = channels\.find\(card => card\.id === search\.get\("channel"\)\)\?\.id \?\? "all";/, "the picked channel lives in the address; an unknown id reads as all");
   assert.match(list, /client\.create\(\{ title: title\.trim\(\), assigneeId: profile\?\.id \?\? null, \.\.\.\(channel === "all" \? \{\} : \{ channel \}\) \}\)/);
   assert.match(list, /client!\.update\(project\.id, project\.version, \{ channel: to\.id \}\)/);

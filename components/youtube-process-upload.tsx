@@ -154,7 +154,7 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
     catch (reason) { page.fail(reason); }
   };
 
-  const reason = !form ? "" : early ? "최종 검토 컨펌 OK 뒤에 올릴 수 있어요" : !last ? "최종본이 없어요" : !descWritten(form.desc) ? "설명란을 채워 주세요" : !channels.length && !page.demo ? "유튜브 채널을 연결해 주세요"
+  const reason = !form ? "" : early ? "최종 검토 컨펌 OK 뒤에 올릴 수 있어요" : !last ? "최종본이 없어요" : !descWritten(form.desc) ? "설명란을 채워 주세요" : !channels.length && !page.demo ? "유튜브 채널을 연결해 주세요" : !chosen && !page.demo ? "올릴 유튜브 채널을 골라 주세요"
     : publishAtProblem(form.publishAt) ? "예약 시각을 10분 뒤 이후로 정해 주세요" : !form.ai ? "AI 사용 공개를 골라 주세요" : "";
   const others = form?.utm.others ?? [];
   const setOthers = (list: { note: string; url: string }[], now = false) => edit({ utm: { ...form!.utm, others: list } }, now);
@@ -168,7 +168,7 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
   const aiDraftWaiting = Boolean(form?.descBy && form.desc !== form.descBy.draft);
 
   return <YpFrame page={page} view={5} action={action} header={header} title="업로드" sub={done ? "유튜브에 올렸어요. 이어서 쇼츠 · 칼럼을 만들어요." : "설명란을 채우고 유튜브에 올려요."} savedAt={savedAt}
-    todo={form && !done ? [{ label: "최종본", done: Boolean(last) }, { label: "설명란", done: descWritten(form.desc) }, { label: "유튜브 채널", done: page.demo || channels.length > 0 }, { label: "AI 사용 공개", done: Boolean(form.ai) }] : undefined}
+    todo={form && !done ? [{ label: "최종본", done: Boolean(last) }, { label: "설명란", done: descWritten(form.desc) }, { label: "유튜브 채널", done: page.demo || Boolean(chosen) }, { label: "AI 사용 공개", done: Boolean(form.ai) }] : undefined}
     onSave={editable ? () => void save() : undefined} saveDisabled={!dirty}>
     {page.bundle && form && project && make ? !["make", "review", "upload", "done", "shorts"].includes(project.yp.stage) ? <LockedStep page={page} name="업로드" /> : <div onBlur={() => { if (dirty) void save(); }}>
       {done ? <div className="yp-note yp-ok" role="status"><Check size={16} className="yp-i" aria-hidden="true" /><div><b>유튜브에 올렸어요.</b> {form.run?.thumbnail === "ok" ? "썸네일 A도 넣었어요." : "썸네일은 스튜디오에서 넣어 주세요."}
@@ -273,8 +273,9 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
             <label key={value} className={`yp-radio${form.ai === value ? " yp-on" : ""}`}><input type="radio" name="yp-ai" checked={form.ai === value} disabled={!editable} onChange={() => edit({ ai: value }, true)} />{text}</label>)}</div>
           {!form.ai ? <p className="yp-hint">아직 고르지 않았어요. 골라야 유튜브에 올릴 수 있어요.</p> : null}
           {channelMismatch(runStyle, uploadChannel) ? <p className="yp-note yp-warn" role="status">이 영상은 「{runStyle!.name}」 모양({runStyle!.channel} 채널용)으로 만들었는데, 올릴 채널은 「{uploadChannel}」이에요. 맞는지 확인해 주세요.</p> : null}
-          {channels.length > 1 ? <label className="yp-lbl">올릴 채널<select className="yp-in" value={chosen?.channelId ?? ""} onChange={event => pick(event.target.value)}>{channels.map(row => <option key={row.channelId} value={row.channelId}>{row.accountName}{row.teamShared ? " · 팀 공유" : " · 나만"}</option>)}</select></label> : null}
-          <div style={{ marginTop: 12 }}>{channels.length ? <span className="yp-chan"><Youtube size={15} aria-hidden="true" /> 유튜브 채널 연결됨 · {chosen?.accountName}</span>
+          {channels.length > 0 && !chosen ? <p className="yp-note yp-warn" role="alert">이 영상의 채널 「{channelCard?.name ?? "고른 채널"}」에 맞는 유튜브 연결이 없어요. 그 채널을 관리하는 구글 계정으로 <Link className="yp-lnk" href="/settings/account">내 계정 › 채널 연결</Link>에서 연결하고 팀 공유를 켜 주세요. 다른 채널에 올릴 거면 아래에서 직접 골라요.</p> : null}
+          {channels.length > 1 || (channels.length > 0 && !chosen) ? <label className="yp-lbl">올릴 채널<select className="yp-in" value={chosen?.channelId ?? ""} onChange={event => pick(event.target.value)}>{chosen ? null : <option value="">고르세요</option>}{channels.map(row => <option key={row.channelId} value={row.channelId}>{row.accountName}{row.teamShared ? " · 팀 공유" : " · 나만"}</option>)}</select></label> : null}
+          <div style={{ marginTop: 12 }}>{chosen ? <span className="yp-chan"><Youtube size={15} aria-hidden="true" /> 유튜브 채널 연결됨 · {chosen.accountName}</span> : channels.length ? null
             : page.demo ? <span className="yp-hint">데모에서는 채널 연결이 없어요</span> : <span className="yp-hint">유튜브 채널이 연결되지 않았어요. <Link className="yp-lnk" href="/settings/account">내 계정 › 채널 연결</Link>에서 연결해요.</span>}</div>
         </YpSection>
         {/* 업로드 뒤 저절로 (요청 11-25 D2): on unless the PD turns it off here, since each upload spends GPT on the 숏폼 구간 and the 칼럼. */}

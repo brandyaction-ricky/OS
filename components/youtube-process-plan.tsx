@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Info, X } from "lucide-react";
 import {
-  emptyGates, parseYoutubeRef, projectHref, projectName, sameRef, recentProjects, similarProjects, stageLabel, stepHref, stepName, topicEditable, topicFieldEditable, topicKeywords, topicLines, topicMissing, refsMissing,
+  channelMovable, emptyGates, parseYoutubeRef, projectHref, projectName, sameRef, recentProjects, similarProjects, stageLabel, stepHref, stepName, topicEditable, topicFieldEditable, topicKeywords, topicLines, topicMissing, refsMissing,
   YP_FLOW, YP_KIND_LABEL, YP_KIND_SHORT, YP_STAGE_INDEX, type YpKind, type YpProject, type YpRef,
 } from "@/lib/youtube-process/project";
 import { apiRequest } from "@/lib/api-client";
@@ -160,7 +160,9 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
     const rev = editRev.current;
     const run = (async () => {
       try {
-        const saved = base ? await client.update(base.id, base.version, topicEditable(base) ? input : { assigneeId: next.assigneeId }) : await client.create(input);
+        // 채널 옮기기 (대표 2026-12-14): past 주제 the channel still moves on its own, next to the PD.
+        const moved = (next.channel ?? null) !== (base?.yp.topic.channel ?? null);
+        const saved = base ? await client.update(base.id, base.version, topicEditable(base) ? input : { assigneeId: next.assigneeId, ...(moved ? { channel: next.channel } : {}) }) : await client.create(input);
         setProject(saved); setSavedAt(hhmm(new Date())); setUnsaved(false); savedRev.current = Math.max(savedRev.current, rev);
         if (editRev.current === rev) setDirty(false);
         if (!base) {
@@ -183,7 +185,8 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   // filled (or by 임시 저장 · 참고 영상 추가 · 컨펌); a 숏폼 once it has a 주제 and 숏폼 is chosen, because its 참고 영상 need the video.
   const ready = (next: Form) => Boolean(project) || !topicMissing(next.title, { type: next.kind, target: next.target }) || (next.kind === "short" && topicLines(next.title).length > 0);
   const saveIfDirty = () => { if (dirty && editable && ready(form)) void save(); };
-  const open = (key: "title" | "kind" | "target" | "refs" | "refsWhy" | "note" | "purpose" | "channel") => project ? topicFieldEditable(project, key) : projectParam === "new";
+  const open = (key: "title" | "kind" | "target" | "refs" | "refsWhy" | "note" | "purpose" | "channel") => project
+    ? topicFieldEditable(project, key) || (key === "channel" && channelMovable(project, profile?.id, profile?.role === "admin")) : projectParam === "new";
   const editAndSave = (patch: Partial<Form>, make = false) => { editRev.current += 1; const next = { ...form, ...patch }; setForm(next); setDirty(true); if (make || ready(next)) void save(next); };
 
   const askTo = useRef<string | undefined>(undefined);

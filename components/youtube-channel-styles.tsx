@@ -57,8 +57,11 @@ export function useUploadChannel(channel: string | undefined) {
   // 채널별 설명란 · 고정 댓글 (대표 2026-12-14); null until the cards load, read as the 기본 채널.
   const text: ChannelText | null = card ? { myin: card.id === cards[0].id, desc: card.desc ?? "", pinned: card.pinned ?? "" } : null;
   const [picked, pick] = useState("");
+  // 업로드 안전장치 (대표 2026-12-14): only a 기본 채널 video may fall back to the first connection; a video of another channel
+  // with no connection of its own gets none (it used to go up on 브랜디액션), until one is connected or picked by hand.
+  const home = !channel || (cards.length > 0 && card?.id === cards[0].id);
   const chosen = rows.find(row => row.channelId === picked) ?? rows.find(row => card?.youtube && row.channelId === card.youtube)
-    ?? rows.find(row => card?.channel.trim() && row.accountName.trim() === card.channel.trim()) ?? rows[0];
+    ?? rows.find(row => card?.channel.trim() && row.accountName.trim() === card.channel.trim()) ?? (home ? rows[0] : undefined);
   return { rows, chosen, pick, text, card, account: chosen ? { connectionOwnerId: chosen.ownerId, connectionChannelId: chosen.channelId } : {} };
 }
 

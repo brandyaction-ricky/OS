@@ -110,6 +110,9 @@ export interface YpTrash { at: string; by: string; name: string; reason: string;
 export interface YpTrashed { project: YpProject; trash: YpTrash }
 export const trashDaysLeft = (at: string, now = Date.now()) => Math.max(0, TRASH_KEEP_DAYS - Math.floor((now - Date.parse(at)) / 86_400_000));
 /** Who may trash or restore a video: the person who made it, its PD, or an admin. */
+/** 채널 옮기기 (대표 2026-12-14): the maker · PD · an admin may move a video to another channel until it is uploaded. */
+export const channelMovable = (project: Pick<YpProject, "ownerId" | "assigneeId" | "yp">, who: string | undefined, admin: boolean) =>
+  project.yp.stage !== "shorts" && project.yp.stage !== "done" && mayTrash(project, who, admin);
 export const mayTrash = (project: Pick<YpProject, "ownerId" | "assigneeId">, who: string | undefined, admin: boolean) => admin || Boolean(who && (project.ownerId === who || project.assigneeId === who));
 
 /** Project name = first topic line (4-2); stays as the record title. */
