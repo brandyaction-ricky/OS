@@ -13,11 +13,12 @@ import {
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { CostTag } from "./cost-notice";
 import { useSession } from "./session-provider";
+import { XPostSearch } from "./youtube-process-x-search";
 import { errorMessage } from "./youtube-process-data";
 
 // 주제 찾기 (owner decision 2026-10-21: the original 기획실 concept): ① 채널 모으기 → ② 터진 영상 (a channel's own normal ×2)
 // → ③ 틈새 (the same title formula at different channels: 3 = 확인된 주제, 2 = 지켜보는 것) → [기획으로 넘기기] makes a new video.
-type Tab = "channels" | "breakouts" | "niche";
+type Tab = "channels" | "breakouts" | "niche" | "x";
 type Source = "found" | "tracked" | "kept";
 type Query = { category: string } | { q: string };
 type Found = { videos: DiscoverVideo[]; channels: DiscoverChannel[]; at: string; cached: boolean };
@@ -57,6 +58,7 @@ const TAB_HINT: Record<Tab, string> = {
   channels: "매일 볼 채널을 골라 넣어요.",
   breakouts: `평소의 ${BREAKOUT.ratio}배 넘게 나온 영상이에요.`,
   niche: "3곳 이상에서 통한 제목 공식이에요.",
+  x: "X의 최신 글에서 최신정보형 주제를 찾아요.",
 };
 
 /** bare: inside 주제 찾기 (TopicHub), which shows the page title and the platform switch above. */
@@ -146,12 +148,12 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
     } catch (reason) { setError(errorMessage(reason)); } finally { setSaving(""); }
   };
   const label = "q" in pick ? `“${pick.q}”` : pick.category === "all" ? "전체 분류" : DISCOVER_CATEGORIES.find(([letter]) => letter === pick.category)?.[1] ?? "";
-  const searchable = tab !== "niche";
+  const searchable = tab === "channels" || tab === "breakouts";
   const emptyCache = !demo && found?.cached && !found.at;
 
   return <>
     {bare ? null : <div className="yp-mv-head"><h1 className="page-title" data-ui="page-title">주제 찾기</h1><span style={{ flex: 1 }} /><Link className="yp-btn" href="/content/projects">← 내 영상</Link></div>}
-    <div className="yp-seg2 yp-disc-tabs" role="tablist" aria-label="주제 찾기 단계">{([["channels", `① 채널 모으기 ${channels.length}`], ["breakouts", `② 터진 영상 ${busy ? "" : foundBreakouts.length + tracked.length}`], ["niche", `③ 틈새 ${openNiches}`]] as const).map(([key, text]) =>
+    <div className="yp-seg2 yp-disc-tabs" role="tablist" aria-label="주제 찾기 단계">{([["channels", `① 채널 모으기 ${channels.length}`], ["breakouts", `② 터진 영상 ${busy ? "" : foundBreakouts.length + tracked.length}`], ["niche", `③ 틈새 ${openNiches}`], ["x", "X 글"]] as const).map(([key, text]) =>
       <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{text}</button>)}</div>
     <p className="yp-hint" style={{ margin: "8px 0 12px" }}>{TAB_HINT[tab]}</p>
     {searchable ? <>
@@ -216,6 +218,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
           : emptyCache ? "저장된 검색 결과가 없어요. 찾기를 눌러 첫 검색을 시작하세요." : onlyBreakouts && foundVideos.length ? `분류에 맞는 영상 ${foundVideos.length}개 중 평소의 ${BREAKOUT.ratio}배를 넘은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요.` : "찾은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요."}</p>}
     </> : null}
 
+    {tab === "x" ? <XPostSearch /> : null}
     <div hidden={tab !== "niche"}><NicheBoard token={accessToken} demo={demo} profile={profile} onCount={setOpenNiches} /></div>
   </>;
 }

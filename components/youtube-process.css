@@ -1874,4 +1874,12 @@
 .linear-shell .ui-v2.yp .yp-arc-bounds table{border-collapse:collapse;margin:8px 0;display:block;max-width:100%;overflow-x:auto}
 .linear-shell .ui-v2.yp .yp-arc-bounds th,.linear-shell .ui-v2.yp .yp-arc-bounds td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line-soft);white-space:nowrap}
 .linear-shell .ui-v2.yp .yp-arc-bounds .yp-in{width:80px}
+/* 주제 찾기 › X 글 (2026-12-14) */
+.linear-shell .ui-v2.yp .yp-xs-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.linear-shell .ui-v2.yp .yp-xs-grow{flex:1}
+.linear-shell .ui-v2.yp .yp-xs-pair{display:inline-flex;gap:2px}
+.linear-shell .ui-v2.yp .yp-xs-hint{margin:8px 0 0}
+.linear-shell .ui-v2.yp .yp-xs-gap{margin-top:16px}
+.linear-shell .ui-v2.yp .yp-xs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
+.linear-shell .ui-v2.yp .yp-xs-grid>.yp-field{margin:0}
 }
