@@ -39,16 +39,30 @@ function MoneyInput({ label, hint, value, onChange }: { label: string; hint?: st
   </label>;
 }
 
-/** 사업 하나의 계산 과정 (자세히 보기 안). */
+/** 사업 하나의 계산 과정 (자세히 보기 안): 요약 세 칸 + 팀 몫까지 더한 사람별 표. */
 function Breakdown({ label, n, result, team }: { label: string; n: number; result: IncentiveResult; team: string[] }) {
-  return <div className="inc-box">
-    <h3>{label} · N {won(n)}원 → 총액 {won(result.total)}원</h3>
-    <p className="inc-names">회사 확보 기준액 {won(result.base)}원을 넘은 부분의 10%{result.total === 0 ? " (5,000만원 이하라 0원)" : ""}</p>
-    <p className="inc-each">팀 몫 20% {won(result.team)}원 → {team.length}명 × <b>{won(result.teamEach)}원</b></p>
-    <table className="fin-tbl inc-tbl"><thead><tr><th>개인 몫 80% · {won(result.personal)}원</th><th className="fin-r">비율</th><th className="fin-r">받는 돈</th></tr></thead>
-      <tbody>{result.people.map(row => <tr key={row.name}><td>{row.name}</td><td className="fin-r">{row.rate}%</td><td className="fin-r">{won(row.amount)}원</td></tr>)}</tbody></table>
-    <p className="inc-names">지급 후 회사에 남는 돈 {won(result.companyLeft)}원{result.remainder ? ` (나누고 남은 ${won(result.remainder)}원 포함)` : ""}</p>
-  </div>;
+  const names = [...result.people.map(person => person.name), ...team.filter(name => !result.people.some(person => person.name === name))];
+  const rows = names.map(name => {
+    const person = result.people.find(row => row.name === name);
+    const teamShare = team.includes(name) ? result.teamEach : 0;
+    return { name, rate: person?.rate ?? null, personal: person?.amount ?? 0, team: teamShare, total: (person?.amount ?? 0) + teamShare };
+  });
+  const paid = rows.reduce((sum, row) => sum + row.total, 0);
+  return <section className="inc-biz" aria-label={`${label} 계산`}>
+    <header className="inc-biz-h"><h3>{label}</h3><span>N {won(n)}원</span></header>
+    <dl className="inc-stats">
+      <div><dt>인센티브 총액</dt><dd>{won(result.total)}원</dd><small>{manText(result.base)} 넘은 부분의 10%</small></div>
+      <div><dt>팀 몫 20%</dt><dd>{won(result.team)}원</dd><small>{team.length}명 × {won(result.teamEach)}원</small></div>
+      <div><dt>개인 몫 80%</dt><dd>{won(result.personal)}원</dd><small>정한 비율대로</small></div>
+    </dl>
+    <table className="fin-tbl inc-biz-tbl"><thead><tr><th>이름</th><th className="fin-r">개인 몫</th><th className="fin-r">팀 몫</th><th className="fin-r">받을 돈</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.name}><td>{row.name}</td>
+        <td className="fin-r">{row.rate === null ? <span className="inc-dim">—</span> : <>{won(row.personal)}<span className="inc-rate">{row.rate}%</span></>}</td>
+        <td className="fin-r">{row.team ? won(row.team) : <span className="inc-dim">—</span>}</td>
+        <td className="fin-r"><b>{won(row.total)}원</b></td></tr>)}</tbody>
+      <tfoot><tr><td>합계</td><td className="fin-r">{won(rows.reduce((sum, row) => sum + row.personal, 0))}</td><td className="fin-r">{won(result.teamEach * team.length)}</td><td className="fin-r"><b>{won(paid)}원</b></td></tr></tfoot></table>
+    <p className="inc-names">지급 후 회사에 남는 돈 <b>{won(result.companyLeft)}원</b>{result.remainder ? ` · 원 단위로 나누고 남은 ${won(result.remainder)}원 포함` : ""}</p>
+  </section>;
 }
 
 export function IncentiveCalculator({ token, demo }: { token: string | null; demo: boolean }) {
@@ -134,7 +148,7 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
         <p className="fin-note">세금 떼기 전 금액이에요 · 에듀·마이인 각각 개인 몫과 팀 몫을 더했어요 · 원 단위 아래는 버렸어요 · 팀 몫 인원은 지급하는 날 기준으로 맞춰 주세요</p>
         <button type="button" className="secondary-button" onClick={copy}>{copied ? "복사했어요" : "결과 복사하기"}</button>
         <details className="inc-detail"><summary>에듀·마이인 계산 자세히 보기</summary>
-          <div className="inc-split">{(["myin", "edu"] as const).map(key => results[key] ? <Breakdown key={key} label={BUSINESS[key]} n={toNumber(inputs[key])} result={results[key]} team={config.team} /> : null)}</div>
+          <div className="inc-biz-list">{(["myin", "edu"] as const).map(key => results[key] ? <Breakdown key={key} label={BUSINESS[key]} n={toNumber(inputs[key])} result={results[key]} team={config.team} /> : null)}</div>
         </details>
       </>}
     </div>

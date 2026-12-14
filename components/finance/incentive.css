@@ -13,12 +13,22 @@
 .inc-page .inc-settings summary { cursor: pointer; font-weight: 700; font-size: 15px; }
 .inc-page .inc-month { font: inherit; font-size: 18px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); max-width: 240px; }
 .inc-page .inc-sales { font-size: 15px; line-height: 1.6; margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
-.inc-page .inc-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.inc-page .inc-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
-.inc-page .inc-box h3 { font-size: 15px; margin: 0 0 8px; }
-.inc-page .inc-each { font-size: 18px; margin: 4px 0; }
 .inc-page .inc-names { margin: 0; }
-.inc-page .inc-tbl td b { font-size: 18px; }
+.inc-page .inc-biz-list { display: grid; gap: 16px; }
+.inc-page .inc-biz { display: grid; gap: 14px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; }
+.inc-page .inc-biz-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.inc-page .inc-biz-h h3 { font-size: 18px; margin: 0; }
+.inc-page .inc-biz-h span { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.inc-page .inc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.inc-page .inc-stats div { display: grid; gap: 2px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); }
+.inc-page .inc-stats dt { font-size: 12.5px; color: var(--muted); }
+.inc-page .inc-stats dd { margin: 0; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.inc-page .inc-stats small { font-size: 12px; color: var(--muted); }
+.inc-page .inc-biz-tbl td, .inc-page .inc-biz-tbl th { font-size: 14px; font-variant-numeric: tabular-nums; }
+.inc-page .inc-biz-tbl td b { font-size: 15px; }
+.inc-page .inc-biz-tbl tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+.inc-page .inc-rate { margin-left: 6px; font-size: 12px; color: var(--muted); }
+.inc-page .inc-dim { color: var(--muted); }
 .inc-page .inc-pay { margin-bottom: 10px; }
 .inc-page .inc-pay td, .inc-page .inc-pay th { font-size: 15px; font-variant-numeric: tabular-nums; }
 .inc-page .inc-pay td b { font-size: 20px; }
@@ -32,5 +42,5 @@
 .inc-page .inc-person input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); font: inherit; }
 .inc-page .inc-person input:first-child { flex: 1; min-width: 0; }
 .inc-page .inc-person input:nth-child(2) { width: 80px; text-align: right; }
-@media (max-width: 520px) { .inc-page .inc-pay td b { font-size: 15px; } .inc-page .inc-pay td, .inc-page .inc-pay th { font-size: 13px; } }
+@media (max-width: 520px) { .inc-page .inc-stats { grid-template-columns: 1fr; } .inc-page .inc-pay td b { font-size: 15px; } .inc-page .inc-pay td, .inc-page .inc-pay th { font-size: 13px; } }
 }
