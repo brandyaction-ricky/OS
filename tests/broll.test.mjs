@@ -507,16 +507,20 @@ test("B-roll 장면 클립 바꾸기 (대표 2026-12-14): only the named scenes'
   assert.deepEqual(swapBrollClips(story, [{ n: 2, clip: "eeeeeeeeeeee-001" }], { words, clips: later }).story.scenes[1].clip, "e.mov");
 });
 
-test("B-roll 장면 클립 바꾸기: a full video keeps its joined scene groups, so the one made again draws only what changed (render.py --cache)", async () => {
+test("B-roll 장면 클립 바꾸기: the video is made a scene at a time and glued, so the one made again makes only what changed (render.py --cache)", async () => {
   const { spawnSync } = await import("node:child_process");
   const render = read("tools/broll/render.py"), worker = read("tools/youtube-media-worker.mjs");
   // the worker keeps them for the full video only: a preview and the ③ sheets are another size
   assert.match(worker, /\.\.\.\(mode\.length \? \[\] : \["--cache", path\.join\(videoDir, "broll_cache"\)\]\), \.\.\.mode\]/);
-  // a scene is known by every ffmpeg argument that draws it and its clip file's size and date; a group of 24 by its scenes' keys; the whole by its groups'
+  // a scene is known by every ffmpeg argument that draws it and its clip file's size and date
   assert.match(render, /return args, Cache\.key\(args, st\.st_size, int\(st\.st_mtime\)\)/);
-  assert.match(render, /ckeys = \[Cache\.key\("join", \[key for _, key in pieces\[k:k \+ 24\]\], xf, fast\) for k in range\(0, len\(pieces\), 24\)\]/);
-  assert.match(render, /if cache\.take\(jkey, joined\): \[cache\.has\(key\) for key in ckeys\]/, "nothing on screen changed: no scene drawn, and the groups are not pruned");
-  assert.match(render, /if not cache\.has\(ckeys\[c\]\):/, "only a group with a changed scene draws its scenes");
+  // 대표 2026-12-14 「딱 해당부분만 작업하게」: a scene's stretch is known by its own piece and the one it fades in from, its place, its frames,
+  // the subtitle file and the encode; a stretch found is not made again, and the stretches are glued with no encode (video copied, only sound mixed)
+  assert.match(render, /key = Cache\.key\("part", pieces\[i - 1\]\[1\] if i else None, pieces\[i\]\[1\], xf, lead, sc\["from"\], frames, subs, enc\)\n\s+if cache\.take\(key, p\): continue/);
+  assert.match(render, /cut = \[round\(sc\["from"\] \* fps\) for sc in scenes\] \+ \[round\(scenes\[-1\]\["to"\] \* fps\)\]/, "whole frames: the stretches add up to the voice");
+  assert.match(render, /file '\{p\}'\\nduration \{\(cut\[i \+ 1\] - cut\[i\]\) \/ fps:\.6f\}/, "each stretch's length is said, or the next starts a frame early");
+  assert.match(render, /ff\(\*video, \*audio, "-t", f"\{float\(story\['duration'\]\):\.3f\}", "-c:v", "copy", "-c:a", "aac"/);
+  assert.doesNotMatch(render, /joined\.mp4|def xjoin/, "no pass over the whole video is left");
   assert.match(render, /cache\.prune\(\)/, "what the video no longer uses is removed");
   // the Cache itself, run: a miss, a keep, a hit as a link from another folder, a half-written file never taken, a prune of what was not used
   const check = `
