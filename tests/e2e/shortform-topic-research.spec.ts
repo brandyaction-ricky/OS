@@ -69,7 +69,7 @@ test("a new 숏폼 starts from a 초안 키워드 and finds its references befor
 test("a 롱폼 at 주제 finds 참고 영상 by keyword and takes a 주제 후보 with its formula", async ({ page }) => {
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto("/content/plan?project=demo-p1&view=topic");
-  await page.getByRole("button", { name: "참고 영상 찾기" }).click();
+  await page.getByRole("button", { name: "레퍼런스 영상 찾기" }).click();
   await page.getByRole("button", { name: "넣기", exact: true }).first().click();
   await expect(page.getByText("넣었어요", { exact: true })).toHaveCount(1);
   await page.getByRole("button", { name: "이 주제로" }).nth(1).click();

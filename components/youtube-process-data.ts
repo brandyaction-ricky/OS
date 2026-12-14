@@ -293,7 +293,7 @@ const DEMO_ME = "demo-ricky";
 const DEMO_MEMBERS: YpMember[] = [{ id: DEMO_ME, name: "리키" }, { id: "demo-logan", name: "로건" }, { id: "demo-pd", name: "예시 PD" }];
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 function demoProject(id: string, title: string, kind: YpKind, stage: YpProject["yp"]["stage"], days: number, assigneeId = DEMO_ME): YpProject {
-  const meta = newProjectMeta({ type: kind, target: "퇴근 후 2시간 안에서 무엇부터 할지 막힌 30대 직장인", note: "", refs: [] }, daysAgo(days));
+  const meta = newProjectMeta({ type: kind, target: "퇴근 후 2시간 안에서 무엇부터 할지 막힌 30대 직장인", note: "", refs: [], ...(kind === "live" || kind === "anim" ? { refsWhy: "레퍼런스 없음 — 예시 영상이라 넣지 않았어요" } : {}) }, daysAgo(days));
   if (stage !== "topic") meta.yp.gates.topic = { state: "ok", round: 1 };
   if (!["topic", "draft"].includes(stage)) meta.yp.gates.draft = { state: "ok", round: 1 };
   if (["upload", "done"].includes(stage)) meta.yp.gates.review = { state: "ok", round: 1 };
