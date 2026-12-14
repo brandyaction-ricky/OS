@@ -69,7 +69,13 @@ export function YoutubeProjectsScreen() {
   const admin = profile?.role === "admin";
   // 다채널 1단계: with two or more 채널 카드 each row names its channel and the list can show one channel.
   const channels = useChannelCards(), many = channels.length > 1;
-  const [channel, setChannel] = useState("all");
+  // 채널 3개 관리 (대표 2026-12-14): the channel picked stays in the address (a refresh · a shared link keep it) and a new video is made in it.
+  const channel = channels.find(card => card.id === search.get("channel"))?.id ?? "all";
+  const setChannel = (value: string) => {
+    const params = new URLSearchParams(search.toString());
+    if (value === "all") params.delete("channel"); else params.set("channel", value);
+    router.replace(`/content/projects${params.size ? `?${params}` : ""}`, { scroll: false });
+  };
   const inChannel = (project: YpProject) => channel === "all" || channelOf(channels, project.yp.topic.channel)?.id === channel;
 
   useEffect(() => {
@@ -85,7 +91,7 @@ export function YoutubeProjectsScreen() {
   const create = async () => {
     if (!client || !title.trim()) return;
     setBusy(true); setError("");
-    try { const project = await client.create({ title: title.trim(), assigneeId: profile?.id ?? null }); router.push(stepHref(0, project.id)); }
+    try { const project = await client.create({ title: title.trim(), assigneeId: profile?.id ?? null, ...(channel === "all" ? {} : { channel }) }); router.push(stepHref(0, project.id)); }
     catch (reason) { setError(errorMessage(reason)); setBusy(false); }
   };
   const adopt = async () => {
@@ -162,6 +168,7 @@ export function YoutubeProjectsScreen() {
         </div>
         {cardLibrary && <><CategoryFilters projects={filter === "trash" ? binSearch.map(item => item.project) : inView} value={category} onChange={changeCategoryFilter} />
           <span className="yp-library-announcement" role="status">{categoryNotice}</span></>}
+        {!cardLibrary && categoryNotice ? <span className="yp-library-announcement" role="status">{categoryNotice}</span> : null}
         {!projects?.length && !legacy.length && !trashed.length && !platform ? <div className="yp-mv-empty"><b>첫 영상을 만들어 보세요</b><span className="yp-muted">주제 한 줄만 쓰면 시작돼요. 나머지는 화면이 차례로 알려 줘요.</span>
           <button type="button" className="yp-btn yp-pri yp-lg" onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" /> 새 영상 만들기</button></div>
           : filter === "trash" ? <div className={`yp-mv-list${cardLibrary ? " yp-library-list" : ""}`}>
@@ -192,7 +199,12 @@ export function YoutubeProjectsScreen() {
                 await client!.update(project.id, project.version, { cardCategory: value });
                 setCategoryNotice(`${projectName(project)} 카테고리를 ${value ? LIBRARY_LABELS[value] : "자동 분류"}로 저장했어요.`);
               }) : undefined} />}
-                <div className="yp-mv-th">{many ? <span className="yp-tag">{channelOf(channels, project.yp.topic.channel)?.name}</span> : null}{kind && !cardLibrary ? <span className={`yp-tag yp-pf-tag yp-pf-${platform}`}>{kind}</span> : null}
+                <div className="yp-mv-th">{!many ? null : mayTrash(project, profile?.id, admin)
+                  // 채널 옮기기: the tag is the control, for the video's maker · PD · an admin
+                  ? <select className="yp-tag yp-tag-pick" aria-label={`${projectName(project)} 채널 옮기기`} title="채널 옮기기" disabled={busy} value={channelOf(channels, project.yp.topic.channel)?.id ?? ""}
+                    onChange={event => { const to = channels.find(card => card.id === event.target.value); if (to) void act(async () => { await client!.update(project.id, project.version, { channel: to.id }); setCategoryNotice(`${projectName(project)} 영상을 「${to.name}」 채널로 옮겼어요.`); }); }}>
+                    {channels.map(card => <option key={card.id} value={card.id}>{card.name}</option>)}</select>
+                  : <span className="yp-tag">{channelOf(channels, project.yp.topic.channel)?.name}</span>}{kind && !cardLibrary ? <span className={`yp-tag yp-pf-tag yp-pf-${platform}`}>{kind}</span> : null}
                 {project.yp.topic.type === "live" || project.yp.topic.type === "anim" ? <span className="yp-tag">{YP_KIND_SHORT[project.yp.topic.type]}</span> : null}
                 {project.yp.isTest ? <span className="yp-tag">시험</span> : null}
                 {original ? <Link className="yp-tag" href={nextAction(original).href} title={`원본: ${projectName(original)}`}>원본 보기</Link> : null}

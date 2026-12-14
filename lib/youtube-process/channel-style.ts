@@ -146,6 +146,9 @@ export const channelMismatch = (style: Pick<PinnedStyle, "channel"> | null | und
 // channels with that purpose — and its card first (lib/server/channel-canon.ts finds the document).
 export const purposeCanonTitle = (purpose: string) => `목적 정본 — ${purpose.trim()}`;
 export const PURPOSE_CANON_PREFIX = "목적 정본 — ";
+/** 채널 3개 관리 (대표 2026-12-14): a channel that has its own 「{채널} — 채널 정본」 (유튜브 채널 지도) is made by it when its purpose has no 목적 정본. */
+export const channelCanonTitle = (name: string) => `${name.trim()} — 채널 정본`;
+export const CHANNEL_CANON_SUFFIX = " — 채널 정본";
 
 /** A channel row a 목적 정본 offers under 「## 채널 카드」 (| 채널 | 컨셉 | 주제 축 |), so a card is picked from the 정본, not typed. ⛔ = not decided yet. */
 export function canonChannels(markdown: string) {
@@ -163,9 +166,10 @@ export function followCanon<T extends { name: string; concept?: string; topics?:
 
 /** What an AI reads first for a channel that is not the 기본 채널: its card, then its 목적 정본 (opened by doc_id). */
 export function channelBriefText(card: ChannelStyle, canon: { id: string; title: string }) {
-  return [`## 이 영상의 채널 — 「${card.name}」 (먼저 읽기)`, `- 목적: ${card.purpose}`, card.concept ? `- 컨셉: ${card.concept}` : "",
+  const kind = canon.title.startsWith(PURPOSE_CANON_PREFIX) ? "목적 정본" : "채널 정본";
+  return [`## 이 영상의 채널 — 「${card.name}」 (먼저 읽기)`, card.purpose ? `- 목적: ${card.purpose}` : "", card.concept ? `- 컨셉: ${card.concept}` : "",
     card.topics ? `- 주제 축: ${card.topics}` : "", `- 운영 형식: ${channelFormats(card).map(format => CHANNEL_FORMAT_LABEL[format]).join(" · ")}`,
-    `- 목적 정본: 「${canon.title}」 (doc_id: ${canon.id}) — 이 채널의 타겟 · 메시지 · 말투 · 행동 유도 · 링크 · 금지 표현은 이 문서를 따릅니다.`,
-    "- 아래 작업 카드가 여는 정본들은 마이인(기본 채널) 기준이에요. 구성 · 분량 · 제출 형식은 그대로 따르고, 내용이 목적 정본과 다르면 목적 정본이 이깁니다. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다.",
+    `- ${kind}: 「${canon.title}」 (doc_id: ${canon.id}) — 이 채널의 타겟 · 메시지 · 말투 · 행동 유도 · 링크 · 금지 표현은 이 문서를 따릅니다.`,
+    `- 아래 작업 카드가 여는 정본들은 마이인(기본 채널) 기준이에요. 구성 · 분량 · 제출 형식은 그대로 따르고, 내용이 ${kind}과 다르면 ${kind}이 이깁니다. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다.`,
   ].filter(Boolean).join("\n");
 }

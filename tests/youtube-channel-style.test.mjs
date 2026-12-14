@@ -233,7 +233,7 @@ test("the editor picks 목적 from the OS 목적 정본 list and fills a channel
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [editor, route] = await Promise.all([read("../components/youtube-channel-styles.tsx"), read("../app/api/v1/content/youtube/channel-styles/route.ts")]);
   assert.match(route, /purposes: await purposeCanons\(\)/);
-  assert.match(editor, /<span>목적 <span className="yp-hint">필수 · OS의 목적 정본 문서에서 골라요<\/span><\/span><select/); assert.doesNotMatch(editor, /datalist|placeholder="예\)/);
+  assert.match(editor, /: "필수 · OS의 목적 정본 문서에서 골라요"\}<\/span><\/span><select/);   // a channel with its own 채널 정본 reads 「안 골라도 돼요」 (2026-12-14) assert.doesNotMatch(editor, /datalist|placeholder="예\)/);
   assert.match(editor, /index === 0 \? <dl className="yp-kv"><dt>목적<\/dt><dd>마이인 진단 유입<\/dd>/);
   // same frame as the other 채널/링크 관리 tabs: a yp-card per channel, the look folded away, no inline style
   assert.match(editor, /<section key=\{style\.id\} className="yp-card">/); assert.match(editor, /<details className="yp-chstyle-more">/);
@@ -250,4 +250,23 @@ test("a card named like a 정본 row follows that row; renamed in the 정본, it
   const [server, editor] = await Promise.all(["../lib/server/channel-canon.ts", "../components/youtube-channel-styles.tsx"].map(file => readFile(new URL(file, import.meta.url), "utf8")));
   assert.match(server, /const followed = followCanon\(card, canon\.channels\);\n  return \{ card: followed, canon, text: channelBriefText\(followed, canon\) \};/);
   assert.match(editor, /고치기<\/Link> <span className="yp-hint">고치면 이 채널에 바로 반영돼요/);
+});
+
+// 채널 3개 관리 (대표 2026-12-14 「브랜디액션 / 베이직한 생각 / 베이직한 마케팅 이야기 이 3개 채널을 다 관리할 수 있게」)
+test("a channel with its own 「{채널} — 채널 정본」 is made by it without a 목적; a video can be moved to its channel at any step; the list keeps the channel and makes new videos in it", async () => {
+  const { channelCanonTitle } = await import("../lib/youtube-process/channel-style.ts");
+  assert.equal(channelCanonTitle(" 베이직한 생각 "), "베이직한 생각 — 채널 정본");
+  const text = channelBriefText({ ...brandyaction, name: "베이직한 생각", purpose: "" }, { id: "55555555-5555-4555-8555-555555555555", title: channelCanonTitle("베이직한 생각") });
+  assert.match(text, /- 채널 정본: 「베이직한 생각 — 채널 정본」 \(doc_id: 55555555-5555-4555-8555-555555555555\)/);
+  assert.match(text, /내용이 채널 정본과 다르면 채널 정본이 이깁니다\./);
+  assert.doesNotMatch(text, /- 목적:/, "no empty 목적 line");
+  const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
+  const [canon, server, list, editor] = await Promise.all(["../lib/server/channel-canon.ts", "../lib/server/youtube-process.ts", "../components/youtube-process-projects.tsx", "../components/youtube-channel-styles.tsx"].map(read));
+  assert.match(canon, /const own = await canonByTitle\(channelCanonTitle\(card\.name\)\);\n  if \(!own && !card\.purpose\?\.trim\(\)\) throw/, "the channel's own 정본 first; a 목적 only without one");
+  assert.match(canon, /const canon = own \?\? await purposeCanon\(card\.purpose!\);/);
+  assert.match(server, /!topicFieldEditable\(project, key\) && !\(key === "channel" && mayTrash\(project, actor\.ownerId, actor\.role === "admin"\)\)/, "its maker · PD · an admin move it after the 주제 컨펌 too");
+  assert.match(list, /const channel = channels\.find\(card => card\.id === search\.get\("channel"\)\)\?\.id \?\? "all";/, "the picked channel lives in the address; an unknown id reads as all");
+  assert.match(list, /client\.create\(\{ title: title\.trim\(\), assigneeId: profile\?\.id \?\? null, \.\.\.\(channel === "all" \? \{\} : \{ channel \}\) \}\)/);
+  assert.match(list, /client!\.update\(project\.id, project\.version, \{ channel: to\.id \}\)/);
+  assert.match(editor, /own\.includes\(style\.name\.trim\(\)\) \? `안 골라도 돼요/);
 });
