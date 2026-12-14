@@ -522,7 +522,7 @@ import importlib.util, sys, tempfile
 from pathlib import Path
 spec = importlib.util.spec_from_file_location("render", sys.argv[1]); render = importlib.util.module_from_spec(spec); spec.loader.exec_module(render)
 with tempfile.TemporaryDirectory() as tmp:
-    tmp = Path(tmp); cache = render.Cache(tmp / "cache"); out = tmp / "s.mp4"
+    import os; tmp = Path(tmp).resolve(); os.chdir(tmp); cache = render.Cache("cache"); out = tmp / "work" / "s.mp4"; out.parent.mkdir()   # a folder given from where the render runs
     a, b = render.Cache.key(["-ss", "1.000", Path("clip.mp4")], 10, 5), render.Cache.key(["-ss", "1.600", Path("clip.mp4")], 10, 5)
     assert a != b and a == render.Cache.key(["-ss", "1.000", Path("clip.mp4")], 10, 5)
     assert not cache.take(a, out); out.write_bytes(b"piece"); cache.keep(a, out); out.unlink()

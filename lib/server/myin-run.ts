@@ -2289,7 +2289,11 @@ export async function swapMyinBrollClips(actor: RequestActor, runId: string, swa
   await assertCurrent(service, run);
   const story = await checkBrollSwap(await storyboardJson(service, run) as unknown as BrollStory, await runWords(service, run), run.sourceId, swaps) as unknown as Record<string, unknown>;
   const at = new Date().toISOString();
-  const next: MyinRun = { ...run, attempts: 0, storyboard: { ...await putStoryboard(service, record, run, story), ...storyboardFields(story), at }, finalStart: { by: actor.id, name: actor.name, at } };
+  // the ③ sheets keep showing the storyboard they were drawn from, as after a 장면 수정안 (saveMyinSceneEdit)
+  const prepared = run.prepared && !run.prepared.storyboardPath && (run.prepared.used?.storyboard ?? run.storyboard!.at) === run.storyboard!.at
+    ? { ...run.prepared, storyboardPath: run.storyboard!.path } : run.prepared;
+  const next: MyinRun = { ...run, attempts: 0, ...(prepared ? { prepared } : {}), storyboard: { ...run.storyboard!, ...storyboardFields(story), path: (await putStoryboard(service, record, run, story)).path, at },
+    finalStart: { by: actor.id, name: actor.name, at } };
   delete next.lastError; delete next.lease; retireFinal(next);
   const saved = await save(service, record, "backlog", "final_pending", next);
   await markBrollUsed(story, record.id).catch(() => undefined);   // the new clips' 촬영본s rest for the next videos, like a planned clip's

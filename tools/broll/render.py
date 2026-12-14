@@ -207,7 +207,7 @@ class Cache:
     """--cache DIR: a piece is a file named by the hash of everything that made it. take() links one made before into place (True) or says
     the caller must make it; keep() files a new one. prune() drops what this render did not use. Without a DIR it does nothing."""
     def __init__(self, folder):
-        self.dir, self.used, self.hits = (Path(folder) if folder else None), set(), 0
+        self.dir, self.used, self.hits = (Path(folder).resolve() if folder else None), set(), 0   # absolute: pieces are linked from another folder
         if self.dir: self.dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
