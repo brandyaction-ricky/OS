@@ -13,7 +13,8 @@
 .linear-shell .ui-v2 .bcs-now img { width: 100%; max-width: 560px; border-radius: 8px; background: var(--panel-2); }
 .linear-shell .ui-v2 .bcs-now figcaption { color: var(--text-2); font-size: 13px; }
 .linear-shell .ui-v2 .bcs-now em { color: var(--danger); font-style: normal; }
-.linear-shell .ui-v2 .bcs-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+/* the candidates stay in one box that scrolls on its own, two across even in 최종 검토's narrow column, so the step never runs pages long (대표: 한 화면에) */
+.linear-shell .ui-v2 .bcs-list { list-style: none; margin: 0; padding: 2px; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; max-height: 380px; overflow-y: auto; }
 .linear-shell .ui-v2 .bcs-list button { display: grid; gap: 6px; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .linear-shell .ui-v2 .bcs-list button:hover { border-color: var(--accent); }
 .linear-shell .ui-v2 .bcs-list li.bcs-on button { border-color: var(--accent); background: var(--accent-soft); }
