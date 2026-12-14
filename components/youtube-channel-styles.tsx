@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
-import { CHANNEL_FORMAT_LABEL, CHANNEL_FORMATS, channelFormats, channelOf, type ChannelStyle, type ChannelStyleInput } from "@/lib/youtube-process/channel-style";
+import { CHANNEL_FORMAT_LABEL, CHANNEL_FORMATS, channelCanonTitle, channelFormats, channelOf, type ChannelStyle, type ChannelStyleInput } from "@/lib/youtube-process/channel-style";
 import type { ChannelConnection } from "@/lib/channel-types";
 import { useSession } from "./session-provider";
 import { errorMessage } from "./youtube-process-data";
@@ -12,7 +12,7 @@ const TONE = { base: "myin" as const, key: "#212CB0", ink: "#1E1D1D", page: "#FF
 const blank = (): ChannelStyleInput => ({ id: crypto.randomUUID(), name: "", channel: "", tone: null, ending: "talk", logo: false, purpose: "", concept: "", topics: "", formats: [...CHANNEL_FORMATS], voice: "", youtube: "" });
 // 목적 정본 (설계 문서 2026-11-07): a card's 목적 is one of the 「목적 정본 — 목적」 documents, its channel a row of that 정본's 「채널 카드」 table.
 type Canon = { id: string; title: string; purpose: string; channels: { name: string; concept: string; topics: string }[] };
-type Loaded = { styles: ChannelStyle[]; version: number; purposes?: Canon[] };
+type Loaded = { styles: ChannelStyle[]; version: number; purposes?: Canon[]; channelCanons?: { id: string; title: string }[] };
 type Card = ChannelStyleInput & Partial<Pick<ChannelStyle, "version">>;
 const cardOf = (style: ChannelStyle): Card => ({ ...style, purpose: style.purpose ?? "", concept: style.concept ?? "", topics: style.topics ?? "", formats: channelFormats(style), voice: style.voice ?? "", youtube: style.youtube ?? "" });
 
@@ -69,11 +69,12 @@ export function ChannelStyleEditor() {
   const [version, setVersion] = useState<number | null>(null);
   const [styles, setStyles] = useState<Card[]>([]);
   const [canons, setCanons] = useState<Canon[]>([]);
+  const [own, setOwn] = useState<{ id: string; title: string }[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [saved, setSaved] = useState(false);
   useEffect(() => {
     if (demo || !accessToken) { setVersion(0); return; }
     apiRequest<Loaded>("/api/v1/content/youtube/channel-styles", { token: accessToken })
-      .then(result => { setStyles(result.styles.map(cardOf)); setVersion(result.version); setCanons(result.purposes ?? []); }, reason => setError(errorMessage(reason)));
+      .then(result => { setStyles(result.styles.map(cardOf)); setVersion(result.version); setCanons(result.purposes ?? []); setOwn(result.channelCanons ?? []); }, reason => setError(errorMessage(reason)));
   }, [accessToken, demo]);
   const set = (index: number, patch: Partial<ChannelStyleInput>) => { setSaved(false); setStyles(list => list.map((style, at) => at === index ? { ...style, ...patch } : style)); };
   const save = async () => {
@@ -82,7 +83,7 @@ export function ChannelStyleEditor() {
     try {
       const body = { expectedVersion: version, styles: styles.map(({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube }) => ({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube })) };
       const result = await apiRequest<Loaded>("/api/v1/content/youtube/channel-styles", { method: "PUT", token: accessToken, body: JSON.stringify(body) });
-      setStyles(result.styles.map(cardOf)); setVersion(result.version); setCanons(result.purposes ?? []); setSaved(true); cards = Promise.resolve(result.styles);
+      setStyles(result.styles.map(cardOf)); setVersion(result.version); setCanons(result.purposes ?? []); setOwn(result.channelCanons ?? []); setSaved(true); cards = Promise.resolve(result.styles);
     } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
   };
   if (version === null) return error ? <p className="yp-errline" role="alert">{error}</p> : <p className="yp-hint" role="status">불러오는 중이에요…</p>;
@@ -98,10 +99,11 @@ export function ChannelStyleEditor() {
         <div className="yp-card-b yp-chstyle">
           <label><span>채널 이름 <span className="yp-hint">필수</span></span><input className="yp-in" maxLength={30} value={style.name} onChange={event => set(index, { name: event.target.value })} /></label>
           {index === 0 ? <dl className="yp-kv"><dt>목적</dt><dd>마이인 진단 유입</dd><dt>컨셉 · 주제 축</dt><dd>지금 쓰는 마이인 정본을 그대로 따라요</dd></dl> : <>
-            <label><span>목적 <span className="yp-hint">필수 · OS의 목적 정본 문서에서 골라요</span></span><select className="yp-in" value={style.purpose} onChange={event => set(index, { purpose: event.target.value })}>
-              <option value="">고르세요</option>{canons.map(item => <option key={item.id} value={item.purpose}>{item.purpose}</option>)}
-              {style.purpose.trim() && !canon ? <option value={style.purpose}>{style.purpose} (정본 없음)</option> : null}</select>
-              {!canons.length ? <span className="yp-hint">OS에 「목적 정본 — 목적」 문서가 아직 없어요.</span> : null}</label>
+            <label><span>목적 <span className="yp-hint">선택 · 비우면 이 채널의 채널 정본을 읽어요</span></span><select className="yp-in" value={style.purpose} onChange={event => set(index, { purpose: event.target.value })}>
+              <option value="">채널 정본 읽기</option>{canons.map(item => <option key={item.id} value={item.purpose}>{item.purpose}</option>)}
+              {style.purpose.trim() && !canon ? <option value={style.purpose}>{style.purpose} (정본 없음)</option> : null}</select></label>
+            {style.purpose.trim() ? null : (() => { const mine = own.find(item => item.title === channelCanonTitle(style.name)); return <dl className="yp-kv"><dt>정본</dt><dd>{mine
+              ? <Link className="yp-lnk" href={`/knowledge?document=${mine.id}`}>「{mine.title}」</Link> : <span className="yp-muted">OS에 「{channelCanonTitle(style.name || "채널 이름")}」 문서가 없어요. 만들기 전에는 AI 작업이 멈춰요.</span>}</dd></dl>; })()}
             {canon?.channels.length ? <label><span>정본의 채널 <span className="yp-hint">고르면 컨셉 · 주제 축이 정본을 따라가요</span></span><select className="yp-in" value={row?.name ?? ""}
               onChange={event => { const pick = canon.channels.find(item => item.name === event.target.value); if (pick) set(index, pick); }}>
               <option value="">고르세요</option>{canon.channels.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label> : null}

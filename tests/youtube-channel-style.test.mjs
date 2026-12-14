@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { channelBriefText, channelFormats, channelMismatch, channelOf, channelStyleInput, formatOfKind, keepsDefault, nextStyles, pinStyle, purposeCanonTitle, canonChannels, followCanon } from "../lib/youtube-process/channel-style.ts";
+import { channelBriefText, channelCanonTitle, channelFormats, channelMismatch, channelOf, channelStyleInput, formatOfKind, keepsDefault, nextStyles, pinStyle, purposeCanonTitle, canonChannels, followCanon } from "../lib/youtube-process/channel-style.ts";
 
 // 유쓰 요청 5/8 (2026-11-02): per-channel look pinned to a video with its version; the render PC lays it over a copy of the storyboard.
 const style = { id: "11111111-1111-4111-8111-111111111111", name: "마이인", channel: "마이인", tone: { base: "myin", key: "#1F7A4D", ink: "#1B2420", page: "#FFFFFF" }, ending: "talk", logo: true };
@@ -177,12 +177,24 @@ test("a channel's brief names its card and its 목적 정본 by doc_id, and says
   assert.doesNotMatch(channelBriefText({ ...brandyaction, purpose: "x" }, canon), /컨셉|주제 축/, "empty card lines are left out");
 });
 
+// 대표 2026-12-14: 베이직한 생각 · 베이직한 마케팅 이야기 run like 브랜디액션; a card without a 목적 reads its own 「{이름} — 채널 정본」.
+test("a card without a 목적 reads its own channel 정본 by name, and the brief calls it the 채널 정본", async () => {
+  assert.equal(channelCanonTitle(" 베이직한 생각 "), "베이직한 생각 — 채널 정본");
+  const canon = { id: "55555555-5555-4555-8555-555555555555", title: channelCanonTitle("베이직한 생각") };
+  const text = channelBriefText({ ...moonshot, name: "베이직한 생각", purpose: "", version: 1, updatedAt: "", by: "" }, canon);
+  assert.match(text, /- 채널 정본: 「베이직한 생각 — 채널 정본」 \(doc_id: 55555555-5555-4555-8555-555555555555\)/);
+  assert.match(text, /내용이 채널 정본과 다르면 채널 정본이 이깁니다/); assert.doesNotMatch(text, /- 목적:/);
+  const server = await readFile(new URL("../lib/server/channel-canon.ts", import.meta.url), "utf8");
+  assert.match(server, /const title = card\.purpose\?\.trim\(\) \? purposeCanonTitle\(card\.purpose\) : channelCanonTitle\(card\.name\);/);
+  assert.doesNotMatch(server, /CHANNEL_PURPOSE_MISSING/, "no 목적 is no longer an error");
+});
+
 test("every AI job and the second review read the channel; the 기본 채널 and a channel without its 정본 are handled before the job is taken", async () => {
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [server, jobs, review, review2] = await Promise.all([read("../lib/server/channel-canon.ts"), read("../lib/server/youtube-ai-jobs.ts"),
     read("../lib/server/youtube-script-review2.ts"), read("../lib/youtube-script-review2.ts")]);
   assert.match(server, /if \(!card \|\| card\.id === styles\[0\]\.id\) return null;/, "the 기본 채널 adds nothing");
-  assert.match(server, /"CHANNEL_PURPOSE_MISSING"/); assert.match(server, /"CHANNEL_CANON_MISSING"/);
+  assert.match(server, /"CHANNEL_CANON_MISSING"/);
   assert.match(jobs, /if \(input\.task !== "image-creative"\) await channelContext\(input\.task === "niche" \? null : input\.sourceId\);\n  for \(const job of imageJobs \?\? await openJobs/, "a request without the 정본 fails at once");
   const claim = jobs.slice(jobs.indexOf("export async function claimStaffJob"), jobs.indexOf("async function claimJob("));
   assert.ok(claim.indexOf("channelContext(") < claim.indexOf("await claimJob("), "read before the job is taken");
@@ -232,8 +244,8 @@ test("a 목적 정본's 「채널 카드」 table gives the channels to pick; �
 test("the editor picks 목적 from the OS 목적 정본 list and fills a channel from its table; the 기본 채널 shows the 마이인 정본, no examples", async () => {
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [editor, route] = await Promise.all([read("../components/youtube-channel-styles.tsx"), read("../app/api/v1/content/youtube/channel-styles/route.ts")]);
-  assert.match(route, /purposes: await purposeCanons\(\)/);
-  assert.match(editor, /<span>목적 <span className="yp-hint">필수 · OS의 목적 정본 문서에서 골라요<\/span><\/span><select/); assert.doesNotMatch(editor, /datalist|placeholder="예\)/);
+  assert.match(route, /purposeCanons\(\), channelCanons\(\)/);
+  assert.match(editor, /<span>목적 <span className="yp-hint">선택 · 비우면 이 채널의 채널 정본을 읽어요<\/span><\/span><select/); assert.doesNotMatch(editor, /datalist|placeholder="예\)/);
   assert.match(editor, /index === 0 \? <dl className="yp-kv"><dt>목적<\/dt><dd>마이인 진단 유입<\/dd>/);
   // same frame as the other 채널/링크 관리 tabs: a yp-card per channel, the look folded away, no inline style
   assert.match(editor, /<section key=\{style\.id\} className="yp-card">/); assert.match(editor, /<details className="yp-chstyle-more">/);
