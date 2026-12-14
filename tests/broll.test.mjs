@@ -507,31 +507,33 @@ test("B-roll 장면 클립 바꾸기 (대표 2026-12-14): only the named scenes'
   assert.deepEqual(swapBrollClips(story, [{ n: 2, clip: "eeeeeeeeeeee-001" }], { words, clips: later }).story.scenes[1].clip, "e.mov");
 });
 
-test("B-roll 장면 클립 바꾸기: a full video keeps its scene pieces, so the one made again draws only what changed (render.py --cache)", async () => {
+test("B-roll 장면 클립 바꾸기: a full video keeps its joined scene groups, so the one made again draws only what changed (render.py --cache)", async () => {
   const { spawnSync } = await import("node:child_process");
   const render = read("tools/broll/render.py"), worker = read("tools/youtube-media-worker.mjs");
-  // the worker keeps pieces for the full video only: a preview and the ③ sheets are another size
+  // the worker keeps them for the full video only: a preview and the ③ sheets are another size
   assert.match(worker, /\.\.\.\(mode\.length \? \[\] : \["--cache", path\.join\(videoDir, "broll_cache"\)\]\), \.\.\.mode\]/);
-  // a piece is found again by every ffmpeg argument that draws it and its clip file's size and date; a join by its pieces' keys
-  assert.match(render, /key = Cache\.key\(args, st\.st_size, int\(st\.st_mtime\)\)\n    if not cache\.take\(key, out\): ff\(\*args, out\); cache\.keep\(key, out\)/);
-  assert.match(render, /ckeys\.append\(Cache\.key\("join", keys\[k:k \+ 24\], xf, fast\)\)/);
-  assert.match(render, /cache\.prune\(\)/, "pieces the video no longer uses are removed");
-  // the Cache itself, run: a miss, a keep, a hit as a link, a half-written piece never taken, a prune of what was not used
+  // a scene is known by every ffmpeg argument that draws it and its clip file's size and date; a group of 24 by its scenes' keys; the whole by its groups'
+  assert.match(render, /return args, Cache\.key\(args, st\.st_size, int\(st\.st_mtime\)\)/);
+  assert.match(render, /ckeys = \[Cache\.key\("join", \[key for _, key in pieces\[k:k \+ 24\]\], xf, fast\) for k in range\(0, len\(pieces\), 24\)\]/);
+  assert.match(render, /if cache\.take\(jkey, joined\): \[cache\.has\(key\) for key in ckeys\]/, "nothing on screen changed: no scene drawn, and the groups are not pruned");
+  assert.match(render, /if not cache\.has\(ckeys\[c\]\):/, "only a group with a changed scene draws its scenes");
+  assert.match(render, /cache\.prune\(\)/, "what the video no longer uses is removed");
+  // the Cache itself, run: a miss, a keep, a hit as a link from another folder, a half-written file never taken, a prune of what was not used
   const check = `
-import importlib.util, sys, tempfile
+import importlib.util, os, sys, tempfile
 from pathlib import Path
-spec = importlib.util.spec_from_file_location("render", sys.argv[1]); render = importlib.util.module_from_spec(spec); spec.loader.exec_module(render)
+spec = importlib.util.spec_from_file_location("render", os.path.abspath(sys.argv[1])); render = importlib.util.module_from_spec(spec); spec.loader.exec_module(render)
 with tempfile.TemporaryDirectory() as tmp:
-    import os; tmp = Path(tmp).resolve(); os.chdir(tmp); cache = render.Cache("cache"); out = tmp / "work" / "s.mp4"; out.parent.mkdir()   # a folder given from where the render runs
-    a, b = render.Cache.key(["-ss", "1.000", Path("clip.mp4")], 10, 5), render.Cache.key(["-ss", "1.600", Path("clip.mp4")], 10, 5)
-    assert a != b and a == render.Cache.key(["-ss", "1.000", Path("clip.mp4")], 10, 5)
-    assert not cache.take(a, out); out.write_bytes(b"piece"); cache.keep(a, out); out.unlink()
-    again = render.Cache(tmp / "cache"); (tmp / "cache" / "old.mp4").write_bytes(b"old"); (tmp / "cache" / f"{b}.mp4").write_bytes(b"")
-    assert again.take(a, out) and out.is_symlink() and out.read_bytes() == b"piece" and again.hits == 1
-    assert not again.take(b, out), "an empty file is not a piece"
+    tmp = Path(tmp).resolve(); os.chdir(tmp); cache = render.Cache("cache"); out = tmp / "work" / "c.mp4"; out.parent.mkdir()   # a folder given from where the render runs
+    a, b = render.Cache.key("join", ["k1", "k2"], 0.4, False), render.Cache.key("join", ["k1", "k3"], 0.4, False)
+    assert a != b and a == render.Cache.key("join", ["k1", "k2"], 0.4, False)
+    assert not cache.take(a, out); out.write_bytes(b"group"); cache.keep(a, out); out.unlink()
+    again = render.Cache("cache"); (tmp / "cache" / "old.mp4").write_bytes(b"old"); (tmp / "cache" / f"{b}.mp4").write_bytes(b"")
+    assert again.take(a, out) and out.is_symlink() and out.read_bytes() == b"group"
+    assert not again.has(b) and not again.take(b, out), "an empty file is not kept work"
     again.prune(); left = sorted(f.name for f in (tmp / "cache").iterdir())
     assert left == sorted([f"{a}.mp4", f"{b}.mp4"]), left
-    off = render.Cache(None); assert not off.take(a, out); off.keep(a, out); off.prune()
+    off = render.Cache(None); assert not off.has(a) and not off.take(a, out); off.keep(a, out); off.prune()
 print("ok")`;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", check, "tools/broll/render.py"], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
