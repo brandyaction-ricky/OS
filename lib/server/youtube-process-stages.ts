@@ -32,7 +32,7 @@ const gptJobsModule = () => import("./youtube-gpt-jobs");
 const cardsModule = () => import("./youtube-process-cards");
 import { shortScriptMissing } from "@/lib/youtube-process/short-script";
 import { PD_TESTS } from "@/lib/youtube-process/pd-check";
-import { NEWS_MAKE_WAIT } from "@/lib/youtube-process/news-format";
+import { newsClipsMissing } from "@/lib/youtube-process/news-format";
 import { withLegacyCardEvidence, actOnGate, confirmActionSchema, confirmYoutubeGate, conflict, gateActionSchema, getYoutubeProject, notify, readFailed, saveProject } from "./youtube-process";
 
 // 유튜브 공정 v1 stage records (지시서 6-1): each step keeps its own child record, so a 대표 decision on the project and a PD
@@ -120,6 +120,9 @@ export const stagePatchSchemas = {
     opening: text(2000), body: text(6000), closing: text(2000), note: text(2000), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture", "basic", "news"]), keyStyle: z.enum(["method", "intro"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), aiDraft: z.null() }).partial().strict(),
   outline: z.object({ spec: z.object({ runtimeMin: z.number().int().min(1).max(120).nullable(), res: text(60), fps: text(60), ratio: text(60) }).strict(),
     script: text(120_000), saveVersion: z.literal(true), restore: z.number().int().positive(),
+    // 최신정보형 클립 준비: the whole list each save (address, part in seconds, 화면 출처 표기).
+    clips: z.array(z.object({ n: z.number().int().min(1).max(50), url: z.string().trim().max(500).refine(value => !value || /^https?:\/\//.test(value), "영상 주소는 http로 시작해야 해요"),
+      start: z.number().min(0).max(36_000), end: z.number().min(0).max(36_000), label: text(80) }).strict()).max(30),
     // 구간 의견: write one, set one aside (or back), or put the AI's text for one into the 원고.
     note: z.object({ quote: z.string().trim().min(1).max(600), before: text(80), after: text(80), text: z.string().trim().min(1).max(1000),
       decision: z.object({ key: z.string().regex(/^[a-f0-9]{8}$/), issue: z.string().regex(/^[a-f0-9]{8}$/), action: z.enum(["adopt", "revise", "ignore"]) }).strict().optional() }).strict(),
@@ -172,7 +175,7 @@ function nextPlan(current: YpPlan, patch: Patch<"plan">, projectId: string): YpP
   return { ...current, ...fields, ...(aiDraft === null ? { aiDraft: undefined } : {}) };
 }
 function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: RequestActor, now: string): YpOutline {
-  let outline: YpOutline = { ...current, ...(patch.spec ? { spec: patch.spec } : {}), ...(patch.script !== undefined ? { script: oneArrow(patch.script) } : {}) };
+  let outline: YpOutline = { ...current, ...(patch.spec ? { spec: patch.spec } : {}), ...(patch.script !== undefined ? { script: oneArrow(patch.script) } : {}), ...(patch.clips ? { clips: patch.clips } : {}) };
   if (patch.restore) {
     const version = outline.versions.find(item => item.v === patch.restore);
     if (!version) throw new ApiError(404, "SCRIPT_VERSION_NOT_FOUND", "그 버전을 찾지 못했어요.");
@@ -460,7 +463,8 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     need(project.yp.stage === "outline", "구성안 단계에서만 제작으로 넘어갈 수 있어요.");
     const missing = outlineMissing(stages.outline.data);
     need(!missing, missing);
-    need(ypPullStyle(stages.plan.data) !== "news", NEWS_MAKE_WAIT);
+    // 최신정보형 클립 준비 (대표 2026-12-14): every [클립 n] has its address and part before 제작.
+    if (ypPullStyle(stages.plan.data) === "news") { const clips = newsClipsMissing(stages.outline.data.script, stages.outline.data.clips); need(!clips, clips); }
     // A 원고형 (자동 영상) 원고 is what the voice reads; whoever wrote it last, it passes 관문 1 before 제작 starts from it.
     if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin);
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).

@@ -1,4 +1,5 @@
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
+import { newsJobInserts, newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
@@ -56,7 +57,9 @@ export function v1AutomationInput(state: Pipeline) {
   const stages = v1Stages(state);
   if (stages.project.yp.topic.type === "short") return v1ShortInput(state, stages);
   const outline = state.records.find(row => row.id === stages.outline.id) ?? null;
-  const markdown = stages.outline.data.script;
+  // 최신정보형 (요청 2026-12-14): the voice reads only the 낭독 lines; the clips, quotes and 쪽지 are spliced in by the render PC.
+  const news = ypPullStyle(stages.plan.data) === "news";
+  const markdown = news ? newsVoiceMarkdown(stages.outline.data.script) : stages.outline.data.script;
   const scriptText = narrationFromMarkdown(markdown);
   const open = ["make", "review"].includes(stages.project.yp.stage);
   const ready = Boolean(open && outline && scriptText);
@@ -68,6 +71,7 @@ export function v1AutomationInput(state: Pipeline) {
     ...(ypFormat(stages.plan.data) === "broll" ? { renderer: "broll" as const } : {}),
     // 베마이 관점형 (2026-12-14): drawn by tools/basic (GPT 인계본: 검은 바탕 · 가운데 문장 · 캐릭터 · 빨간 자막 띠).
     ...(ypPullStyle(stages.plan.data) === "basic" ? { renderer: "basic" as const } : {}),
+    ...(news ? { news: newsJobInserts(stages.outline.data.script, stages.outline.data.clips) } : {}),
     // 영상 목소리 (대표 2026-12-07): the voice is part of the input, so switching it asks for a new voice like a changed 원고 does.
     ...(voiceStyle ? { voiceStyle } : {}),
     plan: { format: "narrated_visual" as const, privacyStatus: "private" as const, judgmentMode: "advisory_only" as const, sourceId: stages.project.id,

@@ -6,6 +6,9 @@
 const SKIP_PREFIX = ["[확인]", "[추론]", "[추측]", "구조 구분", "제목:", "썸네일", "# ", "https://", "[",
   "↳"];  // + 「↳ 자막:」 lines, which the OS also takes out of the file his clean_script reads (myinScriptMarkdown)
 
+/** A non-title line clean_script() would speak. */
+export const myinSpokenLine = (s: string) => Boolean(s) && !s.startsWith("#") && !SKIP_PREFIX.some((prefix) => s.startsWith(prefix));
+
 /** clean_script(): every non-empty line is a paragraph; "## " titles are sections (not spoken); a 출처 section ends the script. */
 export function myinCleanScript(md: string) {
   const paras: string[] = []; const sections: string[] = []; let inSource = false;
