@@ -52,6 +52,26 @@ export function calculateIncentive(n: number, people: IncentivePerson[], teamSiz
   return { base: tier.base, total, team, teamEach, personal, people: rows, companyLeft: n - paid, remainder: total - paid };
 }
 
+export interface IncentivePayRow { name: string; edu: number; myin: number; total: number }
+
+/** 한 달에 사람별로 받을 돈: 사업마다 개인 몫 + 팀 몫 1인분을 더한다. A business without a result (no N this month) adds nothing. */
+export function combineIncentive(results: Partial<Record<IncentiveBusiness, IncentiveResult | null>>, team: string[]): IncentivePayRow[] {
+  const rows = new Map<string, IncentivePayRow>();
+  const add = (name: string, key: IncentiveBusiness, amount: number) => {
+    const row = rows.get(name) ?? { name, edu: 0, myin: 0, total: 0 };
+    row[key] += amount;
+    row.total += amount;
+    rows.set(name, row);
+  };
+  for (const key of ["edu", "myin"] as const) {
+    const result = results[key];
+    if (!result) continue;
+    for (const person of result.people) add(person.name, key, person.amount);
+    for (const name of team) add(name, key, result.teamEach);
+  }
+  return [...rows.values()];
+}
+
 /** Returns a Korean message for the first problem, or "" when the setting can be saved. */
 export function incentiveConfigProblem(config: IncentiveConfig): string {
   for (const [key, label] of [["edu", "에듀"], ["myin", "마이인"]] as const) {

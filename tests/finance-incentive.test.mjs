@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateIncentive, incentiveConfigProblem, incentiveTotal, MAN } from "../lib/finance/incentive.ts";
+import { calculateIncentive, combineIncentive, incentiveConfigProblem, incentiveTotal, MAN } from "../lib/finance/incentive.ts";
 
 // Synthetic names and rates only: the real list lives in the database.
 const people = [{ name: "가", rate: 35 }, { name: "나", rate: 35 }, { name: "다", rate: 30 }];
@@ -37,4 +37,19 @@ test("settings check", () => {
   assert.equal(incentiveConfigProblem({ edu: people, myin: [], team: ["가"] }), "");
   assert.match(incentiveConfigProblem({ edu: [{ name: "가", rate: 50 }], myin: [], team: [] }), /100%/);
   assert.match(incentiveConfigProblem({ edu: [{ name: " ", rate: 100 }], myin: [], team: [] }), /이름/);
+});
+
+test("한 달 사람별 합계 adds each business's personal share and one team share", () => {
+  const team = ["가", "나", "라"];
+  const edu = calculateIncentive(12_000 * MAN, people, team.length);
+  const myin = calculateIncentive(8_000 * MAN, [{ name: "가", rate: 50 }, { name: "라", rate: 50 }], team.length);
+  const rows = combineIncentive({ edu, myin }, team);
+  assert.deepEqual(rows.map(row => row.name), ["가", "나", "다", "라"]);
+  assert.deepEqual(rows.find(row => row.name === "가"), { name: "가", edu: 1_624_000 + 386_666, myin: 1_200_000 + 200_000, total: 3_410_666 });
+  assert.deepEqual(rows.find(row => row.name === "다"), { name: "다", edu: 1_392_000, myin: 0, total: 1_392_000 });
+  assert.deepEqual(rows.find(row => row.name === "라"), { name: "라", edu: 386_666, myin: 1_400_000, total: 1_786_666 });
+  const paid = rows.reduce((sum, row) => sum + row.total, 0);
+  assert.equal(paid, edu.total - edu.remainder + myin.total - myin.remainder);
+  // 에듀 정산이 없는 달은 마이인만 더한다.
+  assert.deepEqual(combineIncentive({ edu: null, myin }, team).map(row => row.edu), [0, 0, 0]);
 });
