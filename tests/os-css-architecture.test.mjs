@@ -62,6 +62,7 @@ const FILE_LAYER = {
   "components/meeting-recorder.css": "os.screen",
   "components/myin-sound-editor.css": "os.screen",
   "components/web-short-theme-fix.css": "os.screen",
+  "components/broll-clip-swap.css": "os.screen",
   "components/team/meeting-board.css": "os.screen",
   "components/team/team-kpi.css": "os.screen",
   "components/threads-editorial-workspace.css": "os.screen",

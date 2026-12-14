@@ -1,8 +1,8 @@
 // B-roll 기획표 카드와 제출 검사 (대표 2026-11-29, 「B-roll 에세이형 정본」 §2). The card only says where the rules are (the canon's 화면
 // part) and how to find clips (broll_search); what to show and how often is the canon's. The check is lib/broll-storyboard.ts.
 import { ApiError } from "@/lib/http";
-import { BROLL_CARD_MAX, BROLL_DIAGRAM, BROLL_HAND, BROLL_HL, BROLL_LIST, BROLL_MUSIC, BROLL_QUOTE, BROLL_RUN, BROLL_SCENE, brollClipIds, brollDiagramMost, checkBroll, type BrollClipInfo, type BrollLook } from "@/lib/broll-storyboard";
-import { BROLL_AMBIENCE, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, BROLL_TRACKS, restingOrigins } from "@/lib/broll";
+import { BROLL_CARD_MAX, BROLL_DIAGRAM, BROLL_HAND, BROLL_HL, BROLL_LIST, BROLL_MUSIC, BROLL_QUOTE, BROLL_RUN, BROLL_SCENE, brollClipIds, brollDiagramMost, brollFill, checkBroll, swapBrollClips, type BrollClipInfo, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
+import { BROLL_AMBIENCE, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, BROLL_TRACKS, rankBrollClips, restingOrigins } from "@/lib/broll";
 import { brollVideoOf, usableBrollRows } from "./broll-clips";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
@@ -72,15 +72,20 @@ result = ${BROLL_STORYBOARD_SHAPE}
 - ${input.leaseMinutes}분 안에 끝내지 못하면 list부터 다시 확인해 claim 합니다. 처리할 수 없으면 action=fail, reason="멈춘 단계 · 이유"로 끝냅니다.`;
 }
 
+/** Warehouse rows by id as the check reads them, with each clip's strip and tag line for a screen. */
+async function brollClipRows(ids: string[], service = createServiceSupabase()) {
+  const { data, error } = ids.length ? await service.from("os_broll_clips").select("id,file,start_s,end_s,tags,tag_text,thumb_path,excluded,exclude_reason,tagged_at").in("id", ids) : { data: [], error: null };
+  if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
+  return new Map<string, BrollClipInfo & { thumb: string; text: string }>((data ?? []).map((r) => [String(r.id), { file: String(r.file), start: Number(r.start_s), end: Number(r.end_s),
+    place: String((r.tags as { place?: string } | null)?.place ?? ""), excluded: Boolean(r.excluded), reason: String(r.exclude_reason ?? ""), tagged: Boolean(r.tagged_at),
+    thumb: String(r.thumb_path ?? ""), text: String(r.tag_text ?? "") }]));
+}
+
 /** The submitted B-roll storyboard, checked against the warehouse and timed for the renderer, in the shape saveMyinStoryboard keeps. */
 export async function checkBrollResult(value: unknown, input: { words: [number, number, string][]; durationSeconds: number; runId?: string; look?: BrollLook }) {
   const result = (value ?? {}) as { storyboard?: unknown; suggestions?: unknown };
   const board = result.storyboard;
-  const ids = brollClipIds(board);
-  const { data, error } = ids.length ? await createServiceSupabase().from("os_broll_clips").select("id,file,start_s,end_s,tags,excluded,exclude_reason,tagged_at").in("id", ids) : { data: [], error: null };
-  if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
-  const clips = new Map<string, BrollClipInfo>((data ?? []).map((r) => [String(r.id), { file: String(r.file), start: Number(r.start_s), end: Number(r.end_s),
-    place: String((r.tags as { place?: string } | null)?.place ?? ""), excluded: Boolean(r.excluded), reason: String(r.exclude_reason ?? ""), tagged: Boolean(r.tagged_at) }]));
+  const clips = await brollClipRows(brollClipIds(board));
   // 촬영본s resting from the last videos, this video's own earlier plans left out (a 수정 요청, or a new run from an edited 원고, plans it again).
   const except = input.runId ? ((await brollVideoOf([input.runId])).get(input.runId) ?? input.runId) : undefined;
   const resting = restingOrigins(await usableBrollRows(), except);
@@ -103,4 +108,41 @@ export async function markBrollUsed(story: Record<string, unknown>, runId: strin
     const used = ((r.used as { runId: string; at: string }[]) ?? []).filter((u) => u.runId !== runId);
     return service.from("os_broll_clips").update({ used: [...used, { runId, at }].slice(-20), updated_at: at }).eq("id", r.id);
   }));
+}
+
+// 장면 클립 바꾸기 (대표 2026-12-14 「한 부분만 바꿀 때 … 하나만 수정할 수 있게」): a finished B-roll video's scene gets another clip without
+// going back through the 기획표, the preview and the material check. `videoId` is the video (project): its own 촬영본s never rest.
+type Words = [number, number, string][];
+const withPieces = (ids: string[]) => brollClipIds({ scenes: ids.map((clip) => ({ clip })) });
+const onStory = (story: BrollStory) => story.scenes.flatMap((sc) => "clip" in sc ? [sc.id] : []);
+
+/** The scene on screen at second `t` (or scene `n`) with what is said over it, and warehouse clips that could take its place: ranked
+ *  for the words given (the scene's own clip's tags when none), not on this video, not resting, long enough for the scene. */
+export async function brollSwapView(story: BrollStory, words: Words, videoId: string, pick: { t?: number; n?: number; q?: string }) {
+  const at = story.scenes.findIndex((sc) => (pick.t ?? 0) < sc.to) + 1;
+  const n = pick.n ?? (at || story.scenes.length), sc = story.scenes[n - 1];
+  if (!sc) throw new ApiError(404, "BROLL_SCENE_NOT_FOUND", "그 장면이 없어요.");
+  const need = sc.to - sc.from;
+  const base = { n, of: story.scenes.length, from: sc.from, to: sc.to, said: words.filter(([a]) => a >= sc.from && a < sc.to).map(([, , w]) => w).join(" ") };
+  if (!("clip" in sc)) return { scene: { ...base, id: "", text: "black" in sc ? sc.black || "검은 화면" : "인용 카드", thumb: null, excluded: "" }, query: "", candidates: [] };
+  const service = createServiceSupabase(), on = onStory(story);
+  const own = (await brollClipRows([sc.id], service)).get(sc.id);
+  const query = (pick.q ?? own?.text ?? "").trim().slice(0, 120);
+  const ranked = rankBrollClips(await usableBrollRows(service), query, { limit: 30, skip: on, except: videoId });
+  const clips = await brollClipRows(withPieces(ranked.map((c) => c.id)), service);
+  const fits = ranked.filter((c) => brollFill(c.id, 0, need, clips, (piece) => on.includes(piece)).length >= need - 0.05).slice(0, 12);
+  const paths = [own?.thumb ?? "", ...fits.map((c) => clips.get(c.id)?.thumb ?? "")];
+  const { data: signed } = await service.storage.from("os-content-media").createSignedUrls(paths.filter(Boolean), 3600);
+  const url = (path: string) => signed?.find((s) => s.path === path)?.signedUrl ?? null;
+  return { scene: { ...base, id: sc.id, text: own?.text ?? "", thumb: url(paths[0]), excluded: own?.excluded ? own.reason || "빼 둔 클립" : "" }, query,
+    candidates: fits.map((c, i) => ({ id: c.id, text: c.scene, seconds: c.seconds, fresh: c.fresh, thumb: url(paths[i + 1]) })) };
+}
+
+/** The storyboard with the swaps in (lib/broll-storyboard swapBrollClips), or what they would newly break. */
+export async function checkBrollSwap(story: BrollStory, words: Words, videoId: string, swaps: BrollSwap[]) {
+  const service = createServiceSupabase();
+  const clips = await brollClipRows(withPieces([...onStory(story), ...swaps.map((swap) => swap.clip)]), service);
+  const result = swapBrollClips(story, swaps, { words, clips, resting: restingOrigins(await usableBrollRows(service), videoId) });
+  if (!result.story) throw new ApiError(422, "BROLL_SWAP_ISSUES", `이 클립으로는 바꿀 수 없어요: ${result.issues.slice(0, 6).join(" / ")}`);
+  return result.story;
 }

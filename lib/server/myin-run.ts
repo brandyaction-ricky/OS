@@ -8,7 +8,8 @@ import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { planVoiceFix } from "@/lib/myin-voice-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
-import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory } from "@/lib/broll-storyboard";
+import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
+import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
@@ -2257,6 +2258,46 @@ export async function setMyinWebTheme(actor: RequestActor, runId: string, patch:
   }
   if (redrawOpen(record, run)) next.prepared = { ...run.prepared!, redraw: { state: "pending", at: new Date().toISOString(), attempts: 0 } };
   return presentMyinRun(await save(service, record, record.status, record.stage ?? "", next));
+}
+
+/**
+ * 장면 클립 바꾸기 (대표 2026-12-14 「한 부분만 바꿀 때 아예 장면 기획표로 돌아가서 바꾸면 시간 걸리는데 하나만 수정할 수 있게」): a finished B-roll
+ * video's scene gets another warehouse clip. The seconds, words, sound and every other scene stay, so nothing is planned, previewed or
+ * prepared again: the storyboard is saved as a new version and the full video is made again at once (a new version; the earlier one stays).
+ */
+const brollSwapOpen = (record: OsRecord, run: MyinRun) => run.renderer === "broll" && record.stage === "final_ready" && Boolean(run.final && run.storyboard && run.words && run.clipsReview && run.prepared);
+async function runWords(service: Service, run: MyinRun) {
+  const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words?.path ?? "");
+  if (!data) throw new ApiError(409, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
+  return (JSON.parse(await data.text()) as { words: [number, number, string][] }).words;
+}
+/** Whether 장면 클립 바꾸기 is open for a run: asked by 최종 검토, which shows any kind of video. */
+export async function myinBrollSwapOpen(actor: RequestActor, runId: string) {
+  const { record, run } = await visibleRun(actor, runId);
+  return { open: brollSwapOpen(record, run) };
+}
+export async function myinBrollSwapView(actor: RequestActor, runId: string, pick: { t?: number; n?: number; q?: string }) {
+  const service = createServiceSupabase();
+  const { record, run } = await visibleRun(actor, runId);
+  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "B-roll 에세이형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
+  return brollSwapView(await storyboardJson(service, run) as unknown as BrollStory, await runWords(service, run), run.sourceId, pick);
+}
+export async function swapMyinBrollClips(actor: RequestActor, runId: string, swaps: BrollSwap[]) {
+  const service = createServiceSupabase();
+  const { record, run } = await visibleRun(actor, runId);
+  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "B-roll 에세이형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
+  await assertCurrent(service, run);
+  const story = await checkBrollSwap(await storyboardJson(service, run) as unknown as BrollStory, await runWords(service, run), run.sourceId, swaps) as unknown as Record<string, unknown>;
+  const at = new Date().toISOString();
+  // the ③ sheets keep showing the storyboard they were drawn from, as after a 장면 수정안 (saveMyinSceneEdit)
+  const prepared = run.prepared && !run.prepared.storyboardPath && (run.prepared.used?.storyboard ?? run.storyboard!.at) === run.storyboard!.at
+    ? { ...run.prepared, storyboardPath: run.storyboard!.path } : run.prepared;
+  const next: MyinRun = { ...run, attempts: 0, ...(prepared ? { prepared } : {}), storyboard: { ...run.storyboard!, ...storyboardFields(story), path: (await putStoryboard(service, record, run, story)).path, at },
+    finalStart: { by: actor.id, name: actor.name, at } };
+  delete next.lastError; delete next.lease; retireFinal(next);
+  const saved = await save(service, record, "backlog", "final_pending", next);
+  await markBrollUsed(story, record.id).catch(() => undefined);   // the new clips' 촬영본s rest for the next videos, like a planned clip's
+  return presentMyinRun(saved);
 }
 
 /** ⑤ → ④: the finished video's sound needs another pass; the storyboard and drafts stay, only the full video is made again. */

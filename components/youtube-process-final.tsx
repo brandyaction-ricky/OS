@@ -18,6 +18,7 @@ import { FixedCheck } from "./youtube-process-fixed-check";
 import { ReviewersBar } from "./youtube-process-reviewers";
 import { StyleFixPanel } from "./youtube-style-fix";
 import { WebShortThemeFix } from "./web-short-theme-fix";
+import { BrollClipSwap } from "./broll-clip-swap";
 
 /** 영상 편집기 (v2 ④ · v3 6-6): where a 최종 검토 video comment is on the way to a fixed video. */
 const EDIT_STATE = { reading: "AI가 읽는 중", fixing: "고치는 중", made: "고친 영상 나옴 · 완성 기다림", failed: "못 만들었어요", cannot: "못 함" } as const;
@@ -345,6 +346,8 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
               }}>A {fmt(change.a[0])} · B {fmt(change.b[0])}</button> <span>{change.bText ? `B 「${change.bText.slice(0, 60)}${change.bText.length > 60 ? "…" : ""}」` : ""}{change.aText ? `${change.bText ? " · " : ""}A에만 「${change.aText.slice(0, 40)}${change.aText.length > 40 ? "…" : ""}」` : ""}</span></li>)}</ul></details> : null}
             {/* 숏폼 고치기: a web short's format values fixed in words (the panel shows nothing for any other video). */}
             {final?.source === "myin" && final.runId && !page.demo ? <WebShortThemeFix runId={final.runId} token={page.accessToken} stamp={final.at} onWeb={setWebShort} /> : null}
+            {/* 장면 클립 바꾸기 (대표 2026-12-14): one scene of a finished B-roll video gets another clip (shows nothing for any other video). */}
+            {final?.source === "myin" && final.runId && !page.demo ? <BrollClipSwap runId={final.runId} token={page.accessToken} video={video} probe stamp={final.at} /> : null}
             {/* 고치기 (채널 스타일 보드 1단계): scene strip + 말로 고치기, saved as an ordinary note so the editing AI takes it. */}
             {marks.length && !(webShort && final?.source === "myin") && project && (project.yp.stage === "review" || project.yp.stage === "upload") ? <StyleFixPanel projectId={project.id} marks={marks} duration={duration} time={time}
               onSeek={seconds => { video.current?.pause(); seek(seconds); }}
