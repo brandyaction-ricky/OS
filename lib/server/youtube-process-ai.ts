@@ -66,6 +66,8 @@ export function v1AutomationInput(state: Pipeline) {
     state, scriptText: ready ? scriptText : null, title: v1Title(stages), thumbnailCopy: v1ThumbCopy(stages),
     // B-roll 에세이형 (대표 2026-11-29): the run is drawn from the clip warehouse (tools/broll), not Logan's engine.
     ...(ypFormat(stages.plan.data) === "broll" ? { renderer: "broll" as const } : {}),
+    // 베마이 관점형 (2026-12-14): drawn by tools/basic (GPT 인계본: 검은 바탕 · 가운데 문장 · 캐릭터 · 빨간 자막 띠).
+    ...(ypPullStyle(stages.plan.data) === "basic" ? { renderer: "basic" as const } : {}),
     // 영상 목소리 (대표 2026-12-07): the voice is part of the input, so switching it asks for a new voice like a changed 원고 does.
     ...(voiceStyle ? { voiceStyle } : {}),
     plan: { format: "narrated_visual" as const, privacyStatus: "private" as const, judgmentMode: "advisory_only" as const, sourceId: stages.project.id,

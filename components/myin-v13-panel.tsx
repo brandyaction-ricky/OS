@@ -37,7 +37,7 @@ interface Storyboard { scenes: number; model: string; at: string; metaphors: { s
   assets: { kind: string; file: string; url: string; source: string; license: string; use: string; ai?: true; desc?: string }[]; fuzzy: string[]; notes: string[]; reading?: string[];
   /** 고친 원고 (요청 3번): lent by the video's earlier run — paragraphs the edit changed, scenes the AI fixed. */ carried?: { changed: number; scenes: number } }
 interface MyinRun { id: string; status: string; stage: string;
-  /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | null; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; waitingPhotos?: string[];
+  /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | "basic" | null; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; waitingPhotos?: string[];
   /** AI 사진: being drawn after the storyboard came in, or the ones that could not be drawn. */ aiPhotos?: { state: "drawing" | "failed"; files: string[]; at: string } | null;
   words: { words: number; subtitleLines: number; durationSeconds: number } | null; storyboard: Storyboard | null;
   review: { decision: "confirmed" | "revise"; name: string; note: string; at: string } | null;
@@ -411,7 +411,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         body = <>{gate || carry ? <p className="yt-note">{run.review!.note}</p> : null}
           {other ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={other.status === "active" ? "scheduled" : "waiting"}>{other.gpt ? "회사 GPT" : `${other.name}님 AI`} · {other.status === "active" ? "쓰는 중" : other.gpt ? "곧 시작해요" : "가져가기를 기다리는 중 · 10분 넘게 안 가져가면 회사 GPT가 대신 써요"}</span>
             {other.status === "active" && other.claimedAt ? <WaitBar minutes={Math.floor((Date.now() - Date.parse(other.claimedAt)) / 60_000)} typical={storyboardMinutes(run)} /> : null}</div></div>
-            : <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={recycled || run.renderer === "broll" ? undefined : 10} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />}</>;
+            : <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={recycled || run.renderer === "broll" || run.renderer === "basic" ? undefined : 10} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />}</>;
       }
     } else if (stepNo === 3) {
       if (run.stage === "clips_review" && run.stills) {
@@ -493,6 +493,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     <Step index={1} state={step2} title={recycled ? "장면 기획표 (GPT → OS 검사 → 자동 확인)" : autoMode ? "장면 기획표 (내 AI → OS 검사 → 자동 확인)" : "장면 기획표 (내 AI → 로건, 유쓰 확인)"} idBase="myin-step">
       {!run?.words ? <p>받아쓰기·자막이 끝나면 내 AI에 보낼 수 있습니다.</p> : null}
       {/* B-roll 에세이형: the staff AI picks from the clip warehouse; people keep a clip out there (빼 두기). */}
+      {run?.renderer === "basic" ? <p className="yp-hint">이 영상은 베마이 관점형이라 내 AI가 장면마다 가운데 문장 · 캐릭터 자세 · 말풍선을 정해요. 화면은 검은 바탕에 빨간 자막 띠로 그려져요.</p> : null}
       {run?.renderer === "broll" ? <p className="yp-hint">이 영상은 B-roll 에세이형이라 내 AI가 대표의 실사 클립에서 장면을 골라요. <Link className="yp-lnk" href="/content/broll">클립 창고 보기 · 빼 두기 →</Link></p> : null}
       {run?.stage === "words_ready" ? <>
         {run.review?.decision === "revise" ? <div className="yt-note yt-warn"><strong>{run.review.name === "렌더 전 관문" ? "렌더 전 관문 · 자동 수정 요청" : run.review.name === "원고 고친 곳" ? "원고를 고친 곳만 내 AI에게" : "로건, 유쓰 수정 요청"} · {when(run.review.at)}</strong><p>{run.review.note}</p>
