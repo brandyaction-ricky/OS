@@ -3,6 +3,8 @@
 // 대목, and the 자료 표 · 근거 표 at the end. Checks and length count only what 안저 reads.
 import { myinSpokenLine } from "../myin-script.ts";
 
+/** A 원고 saved by the editor escapes markdown marks (「\\[클립 1]」, 「\\>」): read each line without them. */
+const plain = (raw: string) => raw.trim().replace(/\\([\\`*_{}[\]()#+\-.!>|])/g, "$1");
 /** Sections that carry no 낭독: the reading key at the top and the tables at the end. */
 const QUIET_SECTION = /^(읽는 법|자료 표|원고에 쓴 숫자|근거)|출처/;
 /** Lines that are shown or noted, never read. */
@@ -13,7 +15,7 @@ export function newsSpoken(md: string) {
   const out: string[] = [];
   let quiet = false;
   for (const raw of md.replace(/\r/g, "").split("\n")) {
-    const line = raw.trim();
+    const line = plain(raw);
     if (line.startsWith("## ")) { quiet = QUIET_SECTION.test(line.slice(3).trim()); if (!quiet) out.push(line); continue; }
     if (!line || quiet || line.startsWith("# ") || QUIET_LINE.test(line)) continue;
     out.push(line);
@@ -26,7 +28,7 @@ export function newsVoiceMarkdown(md: string) {
   const out: string[] = [];
   let quiet = false;
   for (const raw of md.replace(/\r/g, "").split("\n")) {
-    const line = raw.trim();
+    const line = plain(raw);
     if (line.startsWith("## ")) { quiet = QUIET_SECTION.test(line.slice(3).trim()); if (!quiet) out.push(line); continue; }
     if (!line || quiet || line.startsWith("# ")) continue;
     if (line.startsWith("↳")) { if (out.length && !out.at(-1)!.startsWith("## ")) out.push(line); continue; }
@@ -58,7 +60,7 @@ export function newsInserts(md: string): NewsInsert[] {
   const out: NewsInsert[] = [];
   let quiet = false, spoken = 0, open: NewsInsert | null = null;
   for (const raw of md.replace(/\r/g, "").split("\n")) {
-    const line = raw.trim();
+    const line = plain(raw);
     if (line.startsWith("## ")) { quiet = QUIET_SECTION.test(line.slice(3).trim()); open = null; continue; }
     if (!line || quiet || line.startsWith("# ")) continue;
     const tag = TAG.exec(line);
