@@ -97,3 +97,10 @@ test("최신정보형 runs are made on a render PC: the worker splices the inser
   assert.match(run, /const manuscript = saved && news \? newsVoiceMarkdown\(saved\) : saved;/);
   assert.match(read("tools/news/splice.py"), /--download-sections/);
 });
+
+test("a 원고 saved by the editor (escaped marks) reads the same: 「\\[클립 1]」 is a clip, not a spoken line", () => {
+  const escaped = SAMPLE.replace("**[클립 1]**", "\\[클립 1]").replace("**[쪽지]**", "\\[쪽지]");
+  assert.deepEqual(myinCleanScript(newsVoiceMarkdown(escaped)).spoken, myinCleanScript(newsVoiceMarkdown(SAMPLE)).spoken);
+  assert.deepEqual(newsInserts(escaped).map(item => [item.kind, item.n, item.after]), [["clip", 1, -1], ["note", 0, 1], ["text", 1, 1]]);
+  assert.deepEqual(myinCleanScript(newsSpoken(escaped)).spoken, myinCleanScript(newsSpoken(SAMPLE)).spoken);
+});
