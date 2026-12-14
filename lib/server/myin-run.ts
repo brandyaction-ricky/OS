@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
-import { myinBreathText, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown } from "@/lib/myin-script";
+import { myinBreathText, myinCardMarkdown, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown, myinSubtitleMarkdown } from "@/lib/myin-script";
 import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, settingsPlace, voiceFilter } from "@/lib/myin-local";
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
@@ -290,7 +290,8 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title,
+    subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
 }
 
 async function save(service: Service, record: OsRecord, status: string, stage: string, run: MyinRun) {
@@ -352,7 +353,7 @@ export async function myinRunWords(service: Service, sourceId: string) {
 export async function myinRunWithWords(service: Service, sourceId: string) {
   const myin = await myinRunWords(service, sourceId);
   const input = await currentInput(service, sourceId);
-  return { ...myin, markdown: input.markdown, title: input.title, headCopy: input.headCopy, screenScript: input.screenScript };
+  return { ...myin, markdown: input.card, title: input.title, headCopy: input.headCopy, screenScript: input.screenScript };
 }
 
 /** A storyboard the OS checked goes to Logan: kept as a file, summarised for the ③ panel. */
@@ -919,7 +920,8 @@ async function voiceFiles(service: Service, run: MyinRun) {
     paragraphs.push({ index: p.index, text: input.spoken[p.index], url: data.signedUrl });
   }
   // The voice his stage_voice asks Fish for: the patched one makes every sentence itself, also for an older run that brings files.
-  return { scriptMarkdown: input.markdown, paragraphs, fishVoice: fishVoice(run) };
+  // 「↳ 자막:」: the subtitles' own spelling of those lines (a worker before 12-14 ignores it and shows the 낭독 spelling).
+  return { scriptMarkdown: input.markdown, ...(input.subtitles ? { subtitleMarkdown: input.subtitles } : {}), paragraphs, fishVoice: fishVoice(run) };
 }
 export const fishVoice = (run?: { voiceReference?: string }) => ({ referenceId: runVoice(run), model: MYIN_VOICE_MODEL });
 
