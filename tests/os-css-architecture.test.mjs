@@ -54,6 +54,7 @@ const FILE_LAYER = {
   "components/content-automation-worker.css": "os.screen",
   "components/hr/hr.css": "os.screen",
   "components/finance/finance.css": "os.screen",
+  "components/finance/incentive.css": "os.screen",
   "components/knowledge-vault.css": "os.screen",
   "components/knowledge/workspace.css": "os.screen",
   // 10/11 이후 생긴 파일 (03_1031_보충 2장 1). L0 에서는 모두 os.legacy 로 감싸지므로 오른쪽 값은 L1 에만 쓰인다 — L1 전에 다시 정한다.
@@ -87,6 +88,7 @@ const SCREEN_PREFIX = {
   "components/content-automation-worker.css": ["ca-"],
   "components/hr/hr.css": ["hr-"],
   "components/finance/finance.css": ["fin-", "finance-"],
+  "components/finance/incentive.css": ["inc-"],
   "components/knowledge-vault.css": ["vault-"],
   "components/knowledge/workspace.css": ["kw-"],
   "components/image-creative-workspace.css": ["ic-"],

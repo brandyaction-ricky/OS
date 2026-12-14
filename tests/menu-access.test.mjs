@@ -29,6 +29,16 @@ test("company document detail follows an allowed list without opening other menu
   assert.equal(access.canOpenMenu(member,"/finance/sales",["/knowledge"]),false);
 });
 
+test("인센티브 계산기 opens only for listed members, not for admins or finance access", () => {
+  const admin = { role: "admin", isActive: true, financeAccess: true };
+  assert.equal(access.canOpenMenu(admin, "/finance/incentive"), false);
+  assert.equal(access.canOpenMenu({ ...member, financeAccess: true }, "/finance/incentive", null), false);
+  assert.equal(access.canOpenMenu({ ...member, incentiveAccess: true }, "/finance/incentive", []), true);
+  assert.equal(access.canOpenMenu({ ...admin, incentiveAccess: true }, "/finance/incentive"), true);
+  assert.equal(access.canOpenMenu({ ...member, incentiveAccess: true, isActive: false }, "/finance/incentive"), false);
+  assert.equal(access.MENU_HREFS.includes("/finance/incentive"), false);
+});
+
 test("menu selection preserves role/data boundaries and always-available destinations", () => {
   assert.equal(access.canOpenMenu(member, "/home", []), true);
   assert.equal(access.canOpenMenu(member, "/settings/account", []), true);
@@ -122,7 +132,8 @@ test("admin cannot restrict administrators, inactive accounts, or elevate financ
 });
 
 test("existing finance eligibility permits saving all ten finance menu choices", async () => {
-  const financeMenus = navigation.NAV_STAGES.find(stage => stage.id === "finance").pages.map(page => page.href);
+  // 인센티브 계산기 follows its own viewer list, so it is never a per-member menu choice.
+  const financeMenus = navigation.NAV_STAGES.find(stage => stage.id === "finance").pages.map(page => page.href).filter(href => href !== "/finance/incentive");
   assert.equal(financeMenus.length, 10);
   const route = api({ finance: true });
   const response = await route.PATCH(patch({ allowedMenus: financeMenus }));

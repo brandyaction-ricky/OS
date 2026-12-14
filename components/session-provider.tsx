@@ -28,6 +28,7 @@ const demoProfile: SessionProfile = {
   mustChangePassword: false,
   isActive: true,
   financeAccess: true,
+  incentiveAccess: true,
 };
 
 function clientIsDemo() {
@@ -58,12 +59,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function hydrate(nextSession: Session, requestGeneration: number, controller: AbortController) {
-      const { data } = await client
-        .from("os_profiles")
-        .select("id,email,display_name,role,team,must_change_password,is_active,finance_access,person_kind,is_shared_account")
-        .eq("id", nextSession.user.id)
-        .abortSignal(controller.signal)
-        .maybeSingle();
+      const [{ data }, incentive] = await Promise.all([
+        client
+          .from("os_profiles")
+          .select("id,email,display_name,role,team,must_change_password,is_active,finance_access,person_kind,is_shared_account")
+          .eq("id", nextSession.user.id)
+          .abortSignal(controller.signal)
+          .maybeSingle(),
+        // 인센티브 계산기 menu: a missing function (not yet migrated) simply reads as "no".
+        client.rpc("os_incentive_viewer").abortSignal(controller.signal),
+      ]);
 
       // A sign-out, account switch, or newer auth event invalidates this response.
       if (!active || controller.signal.aborted || requestGeneration !== generation) return;
@@ -80,6 +85,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         mustChangePassword: Boolean(data?.must_change_password),
         isActive: data?.is_active === true,
         financeAccess: data?.finance_access === true,
+        incentiveAccess: incentive.data === true,
         personKind: data?.person_kind ?? null,
         isSharedAccount: data?.is_shared_account === true,
       });

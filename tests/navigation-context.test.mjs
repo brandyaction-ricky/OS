@@ -56,7 +56,7 @@ test("command palette finds both new labels and former menu labels", () => {
 });
 
 test('company documents and finance menus coexist with gated HR navigation',()=>{
-  assert.deepEqual(NAV_STAGES.filter(stage=>!stage.requiresHr).map(stage=>stage.pages.length),[8,11,1,5,4,10,3,4]);
+  assert.deepEqual(NAV_STAGES.filter(stage=>!stage.requiresHr).map(stage=>stage.pages.length),[8,11,1,5,4,11,3,4]);
   assert.equal(NAV_STAGES.find(stage=>stage.id==='ads').label,'광고');
   assert.deepEqual(NAV_STAGES.find(stage=>stage.id==='ads').pages.map(page=>page.href),['/content/images']);
   assert.ok(!NAV_STAGES.find(stage=>stage.id==='automation').pages.some(page=>page.href==='/content/images'));

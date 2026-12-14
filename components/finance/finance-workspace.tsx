@@ -12,6 +12,7 @@ import { TaxInvoicePanel } from "./tax-invoice-panel";
 import { VatReference, VatReferenceDemo } from "./vat-reference";
 import { CompanyDocuments } from "./company-documents";
 import { ProfitLoss } from "./profit-loss";
+import { IncentiveCalculator } from "./incentive-calculator";
 import { FinanceTilesLoading } from "./tiles-loading";
 import "./finance.css";
 
@@ -81,8 +82,11 @@ export function FinanceWorkspace() {
   const vatPage = pathname === "/finance/vat";
   const documentsPage = pathname === "/finance/documents";
   const pnlPage = pathname === "/finance/pnl";
-  if (!validPage && !vatPage && !documentsPage && !pnlPage) return null;
+  const incentivePage = pathname === "/finance/incentive";
+  if (!validPage && !vatPage && !documentsPage && !pnlPage && !incentivePage) return null;
   if (loading) return <p role="status">재무 접근 권한을 확인하고 있습니다.</p>;
+  // 인센티브 계산기 (2026-12-14) has its own viewer list instead of finance access; the app shell and the API both check it.
+  if (incentivePage) return <IncentiveCalculator token={accessToken} demo={demo} />;
   if (!allowed)
     return (
       <section className="panel empty-state" role="status"><div>

@@ -12,6 +12,7 @@ const names: Record<string, string> = {
   budget: "예산 관리",
   vat: "부가세 신고 참고 자료",
   documents: "서류함",
+  incentive: "인센티브 계산기",
 };
 type Props = { params: Promise<{ page: string }> };
 
