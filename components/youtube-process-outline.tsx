@@ -6,8 +6,9 @@ import { apiRequest } from "@/lib/api-client";
 import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
 import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody } from "@/lib/youtube-script-check";
+import { NEWS_MAKE_WAIT, newsSpoken } from "@/lib/youtube-process/news-format";
 import { KnowledgeRichEditor, type KnowledgeRichEditorMethods } from "./knowledge-rich-editor";
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { GateBanner, hhmm, LockedStep, stepAction, Subject, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -139,9 +140,12 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
 
   // 관문 1 on the 원고 as it will be spoken (자동 영상 only); the OS counts it again with the canon (정본 겹침) on 다음: 제작 and on v13 음성.
   const spokenOnly = project?.yp.topic.type === "anim";
+  // 최신정보형: only the 낭독 lines are checked and timed (news-format.ts); it waits at 구성안 until clips can be made.
+  const news = ypPullStyle(page.bundle?.stages.plan.data) === "news";
+  const spoken = useCallback((md: string) => news ? newsSpoken(md) : md, [news]);
   const script = form?.script ?? "", runtime = form?.spec.runtimeMin ?? null;
-  const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(script).spoken, runtime).issues : [], [spokenOnly, script, runtime]);
-  const missing = form ? outlineMissing(form) || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "") : "";
+  const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news).issues : [], [spokenOnly, script, runtime, spoken, news]);
+  const missing = form ? outlineMissing(form) || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "") || (news ? NEWS_MAKE_WAIT : "") : "";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
   const viewing = viewV && viewV !== current ? form?.versions.find(item => item.v === viewV) ?? null : null;
@@ -152,9 +156,9 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const reviewKey = scriptKey(viewing?.md ?? script);
   const judgement = review?.state === "done" && review.key === reviewKey ? review : [...(review?.history ?? [])].reverse().find(item => item.key === reviewKey);
   const pulling = ypPace(page.bundle?.stages.plan.data);
-  const estimate = form ? lengthEstimate(viewing?.md ?? form.script, form.spec.runtimeMin, viewing ? null : voiceSec, pulling) : null;
+  const estimate = form ? lengthEstimate(spoken(viewing?.md ?? form.script), form.spec.runtimeMin, viewing ? null : voiceSec, pulling) : null;
   // 로건 QA 10/30: a 최종 검토 note at 00:56 had nowhere to point in 4,609 letters — each spoken paragraph with its number and time.
-  const paragraphs = form ? paragraphTimes(myinCleanScript(viewing?.md ?? form.script).spoken.map(text => shotLine(text)?.before ?? text).filter(Boolean), viewing ? null : voiceSec, pulling) : [];
+  const paragraphs = form ? paragraphTimes(myinCleanScript(spoken(viewing?.md ?? form.script)).spoken.map(text => shotLine(text)?.before ?? text).filter(Boolean), viewing ? null : voiceSec, pulling) : [];
   // 실사 촬영 콘티 (로건 QA 10/30): the [샷] · [B롤] · [인서트] lines of the 원고, under the paragraph they follow.
   const shots = form && project?.yp.topic.type === "live" ? shotList(viewing?.md ?? form.script) : [];
   const downloadShots = () => {
@@ -285,7 +289,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
         <YpSection n={2} title="원고" need extra={<span className="yp-sec-acts">
           {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}
           {editable && !viewing ? <><button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>
-          <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button></> : null}</span>}>
+          {news ? null : <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button>}</> : null}</span>}>
+          {news ? <p className="yp-hint">최신정보형 원고는 작업 세션이 「최신정보형 정본」대로 써서 여기에 붙여 넣어요. [클립] · [글] · [쪽지] · 원문 · 「↳ 자막」 줄은 낭독 검사와 길이에서 빠져요.</p> : null}
           <div className="yp-est"><span className="yp-tag yp-acc"><Clock size={12} aria-hidden="true" /> 예상 길이 {estimate?.label}</span><span className="yp-muted" style={{ fontSize: 12 }} title={pulling ? "공백 · 제목 줄 · 사진 · 표를 빼고 한 글자 0.148초로 셈" : "공백 · 제목 줄 · 사진 · 표를 빼고 분당 390자로 셈"}>원고 {estimate?.chars.toLocaleString()}자</span>
             {voiceSec ? <span className="yp-tag" title="영상 만드는 컴퓨터가 만든 음성의 실제 길이">실제 음성 {Math.floor(voiceSec / 60)}분 {Math.round(voiceSec % 60)}초</span> : null}
             {estimate?.verdict ? <span className={estimate.verdict.ok ? "yp-ok" : "yp-bad"}>{estimate.verdict.ok ? "✓" : "⚠"} {estimate.verdict.text}</span> : null}</div>
@@ -342,7 +347,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {checked.length && editable && !viewing ? <details className="yp-note yp-warn" role="status" style={{ display: "block" }}><summary style={{ cursor: "pointer" }}>원고 형식 검사에서 걸린 곳 {checked.length}건 — 고쳐야 제작·음성으로 넘어가요</summary>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13 }}>{checked.map(issue => <li key={issue}>{issue}</li>)}</ul></details> : null}
           {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty || noteBusy} saveDecision={notePatch} onRewrite={id => setAskIds([id])} /> : null}
-          {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} script={form.script} editable={editable} busy={noteBusy} save={notePatch} projectId={project.id} format={ypFormat(plan)}
+          {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} lines={news ? "news" : undefined} script={form.script} editable={editable} busy={noteBusy} save={notePatch} projectId={project.id} format={ypFormat(plan)}
             lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}
           {!viewing && form.script.trim() && project ? <div className="yp-row-btns"><CanonFeedback projectId={project.id} format={ypFormat(plan)} label="원고 피드백을 정본에 반영" /></div> : null}
           {form.ai ? <details className="yp-card" open={notesOpen} onToggle={event => setNotesOpen((event.target as HTMLDetailsElement).open)} style={{ marginTop: 8 }}>

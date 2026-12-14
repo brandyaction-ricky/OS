@@ -184,9 +184,9 @@ test("풀링형 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형
   assert.equal(ypPullStyle({ format: "keypulling", pullStyle: "lecture" }), null, "키풀링형 has no 갈래");
   assert.equal(ypPullStyle(null), null);
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  assert.match(read("lib/server/youtube-process-stages.ts"), /pullStyle: z\.enum\(\["view", "lecture", "basic"\]\)/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /pullStyle: z\.enum\(\["view", "lecture", "basic", "news"\]\)/);
   assert.match(read("lib/youtube-process/stages.ts"), /format: "draft\.format", pullStyle: "draft\.format"/, "the 영상 형식 review tick covers the 갈래");
-  assert.match(read("components/youtube-process-draft.tsx"), /aria-label="풀링형 갈래"[\s\S]*?\["view", "관점형"\], \["lecture", "강의형"\][\s\S]*?edit\(\{ pullStyle: value \}, true\)/);
+  assert.match(read("components/youtube-process-draft.tsx"), /\["view", "관점형"\], \.\.\.\(homeChannel \? \[\["news", "최신정보형"\]\] : \[\]\)[\s\S]*?aria-label="풀링형 갈래"[\s\S]*?edit\(\{ pullStyle: value \}, true\)/);
   const job = read("lib/server/youtube-script-job.ts");
   // the 강의형 material ban leaked into 관점형 (관점형 allows short real 1인칭 and real channel comments, 정본 §2-2)
   for (const gone of [/대표 라이브 발언 · 대표 실제 경험 · 고객 후기 금지/, /가상 인물 장면과 원리로 완결/]) assert.doesNotMatch(job, gone);

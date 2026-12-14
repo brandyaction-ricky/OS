@@ -103,7 +103,8 @@ export const BROLL_CHARS_PER_MINUTE = 340;
  * Body rules that also apply when a staff member edits the narration text directly (no headings left to check).
  * `canon` is the text of the four 원고 정본 for the 정본 겹침 count; without it that count is skipped.
  */
-export function checkScriptBody(paragraphs: string[], targetMinutes: number | null, sourced: Set<number> | null = null, canon = "", pulling: boolean | "broll" = false) {
+/** `sentences`: 최신정보형 writes one sentence a line (최신정보형 정본 §5), so a line is not held to the 80~300자 문단 length. */
+export function checkScriptBody(paragraphs: string[], targetMinutes: number | null, sourced: Set<number> | null = null, canon = "", pulling: boolean | "broll" = false, sentences = false) {
   const issues: string[] = [];
   // Length is a note, not a refusal (owner decision 2026-10-26): good content is not cut or padded to fit; the 러닝타임 follows the 원고.
   const notes: string[] = [];
@@ -119,7 +120,7 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
   paragraphs.forEach((paragraph, index) => {
     const n = index + 1;
     if (paragraph.includes("\n")) issues.push(`${n}번 문단 안에 줄바꿈이 있습니다.`);
-    if (paragraph.length < 80 || paragraph.length > 300) issues.push(`${n}번 문단 ${paragraph.length}자 — 80~300자여야 합니다.`);
+    if (!sentences && (paragraph.length < 80 || paragraph.length > 300)) issues.push(`${n}번 문단 ${paragraph.length}자 — 80~300자여야 합니다.`);
     for (const [kind, words] of BANNED) for (const word of words) if (bannedAt(paragraph, word)) issues.push(`${n}번 문단 ${kind} "${word}"`);
     // 낭독 규칙 (대표 2026-11-25, 가족 영상 낭독 규칙 6판): 숫자 2에 조사가 붙으면 「이에서」처럼, 대답 「네」에 조사가 붙으면 「니」로 읽힌다.
     for (const m of paragraph.matchAll(TWO_PARTICLE)) issues.push(`${n}번 문단 「${m[0].trim()}」 — 숫자 2 뒤에 조사를 붙이면 「이」로 읽혀요. 「2단」「2분의 1」처럼 단위를 붙이거나 말을 바꿔요.`);
