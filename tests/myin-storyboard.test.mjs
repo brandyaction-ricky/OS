@@ -317,7 +317,7 @@ test("풀링형 관점형 (정본 v0.9): no reel and no 잠깐 멈춤 (hold 3 s 
   assert.match(job, /\$\{input\.pulling === "view" \? `## 쇼릴 · 구독 · 잠깐 멈춤 \(풀링형 관점형[\s\S]*?reel을 쓰지 않고, cta는 빈 목록 \[\]으로 두고/);
   assert.match(job, /\$\{pulling === "view" \? "" : `\n- 진단은 원고가 진단을 말하는 문장에서/, "강의형's one 진단 line gets the 고정 댓글 screen; 관점형 has none");
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
-  assert.match(run, /return ypPullStyle\(\(data\?\.\[0\]\?\.metadata/, "the run asks the 기획안 for its 갈래");
+  assert.match(run, /const style = ypPullStyle\(\(data\?\.\[0\]\?\.metadata/, "the run asks the 기획안 for its 갈래");
 });
 
 test("AI 사진: the storyboard may ask for up to 15 (대표 2026-11-29, was 6); the OS draws them with GPT Image 2 and the storyboard goes on once they are in", async () => {

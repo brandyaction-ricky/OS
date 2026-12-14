@@ -941,7 +941,9 @@ export async function pullingProject(sourceId: string, service: Service = create
   const plan = STAGE_RECORD.plan;
   const { data } = await service.from("os_records").select("metadata").eq("parent_id", sourceId).eq("record_type", plan.recordType)
     .eq(`metadata->>${plan.key}`, plan.value).is("archived_at", null).order("created_at", { ascending: false }).limit(1);
-  return ypPullStyle((data?.[0]?.metadata as { yp?: Pick<YpPlan, "format" | "pullStyle"> } | undefined)?.yp);
+  const style = ypPullStyle((data?.[0]?.metadata as { yp?: Pick<YpPlan, "format" | "pullStyle"> } | undefined)?.yp);
+  // 베마이 관점형 (2026-12-14) is a 관점형 for the 기획표: no 쇼릴, no 말로 하는 구독, no 잠깐 멈춤.
+  return style === "basic" ? "view" : style;
 }
 
 /** A B-roll run is voiced on the PC that keeps the clip warehouse too, so its folder (the voice) is where its drawing happens. */

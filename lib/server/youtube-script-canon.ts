@@ -6,6 +6,8 @@ import type { RequestActor } from "./auth";
 export const SCRIPT_CANON = ["원고 공정 정본", "원고 구조 정본", "원고 말투 정본", "원고 검수 정본"];
 /** The format canon of each 롱폼 형식 is found by its title prefix, so a new version (the title carries it) needs no change here. */
 export const FORMAT_CANON_PREFIX = { pulling: "풀링형 롱폼", broll: "B-roll 에세이형 롱폼", key: "키형 롱폼" } as const;
+/** 베마이 관점형 (대표 2026-12-14): 베이직한 마케팅 이야기의 집필 정본, found by title like the 형식 정본. */
+export const BASIC_CANON_PREFIX = "베이직한 마케팅 이야기 — 관점형 원고 집필 정본";
 /** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. Found by title like the 형식 정본. */
 export const SPEAKER_DOC_PREFIX = "화자 설정집";
 export const canonIds = () => (process.env.YOUTUBE_SCRIPT_CANON_IDS ?? "").split(",").map((value) => value.trim()).filter((id) => /^[0-9a-f-]{36}$/i.test(id));

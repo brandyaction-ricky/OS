@@ -60,7 +60,7 @@ export async function readStages(supabase: Supabase, project: YpProject): Promis
   // 채널별 롱폼 형식 (2026-12-14): a longform 기획안 not yet confirmed and with no 영상 형식 picked starts in its channel's format.
   if (project.yp.topic.type === "anim" && !stages.plan.data.format && !stages.plan.data.confirmed) {
     const format = channelOf((await readChannelStyles()).styles, project.yp.topic.channel)?.longform;
-    if (format) stages.plan.data = { ...stages.plan.data, format };
+    if (format) stages.plan.data = { ...stages.plan.data, ...(format === "basic" ? { format: "pulling", pullStyle: "basic" } : { format }) };
   }
   // 4-5: the first 원고 starts from the 기획안 영상 흐름.
   if (!stages.outline.id && stages.plan.data.opening) stages.outline.data = { ...stages.outline.data, script: scriptFromPlan(stages.plan.data) };
@@ -116,7 +116,7 @@ const thumbSchema = z.object({ id: text(40), mode: z.enum(["img", "text"]), path
   pick: z.object({ candidate: z.string().uuid(), accent: text(20).optional(), diff: z.enum(["카피", "그림", "배치"]).optional(), frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(), extras: thumbEditSchema.shape.extras, kickerAt: thumbEditSchema.shape.kickerAt }).strict().optional() }).strict();
 export const stagePatchSchemas = {
   plan: z.object({ titles: z.array(z.object({ id: text(40), text: text(200) }).strict()).min(1).max(12), thumbs: z.array(thumbSchema).min(1).max(8),
-    opening: text(2000), body: text(6000), closing: text(2000), note: text(2000), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture"]), keyStyle: z.enum(["method", "intro"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), aiDraft: z.null() }).partial().strict(),
+    opening: text(2000), body: text(6000), closing: text(2000), note: text(2000), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture", "basic"]), keyStyle: z.enum(["method", "intro"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), aiDraft: z.null() }).partial().strict(),
   outline: z.object({ spec: z.object({ runtimeMin: z.number().int().min(1).max(120).nullable(), res: text(60), fps: text(60), ratio: text(60) }).strict(),
     script: text(120_000), saveVersion: z.literal(true), restore: z.number().int().positive(),
     // 구간 의견: write one, set one aside (or back), or put the AI's text for one into the 원고.
