@@ -3,8 +3,8 @@
 import type { YpKind } from "./project.ts";
 
 export type ThumbTool = "flow" | "chatgpt";
-/** The frames a candidate can be set in besides the 기본형: 인물형 (2026-11-24), 콜라주형 (2026-11-28) and 규격형 (정본, 2026-12-08). */
-export const THUMB_FRAMES = ["person", "collage", "spec"] as const;
+/** The frames a candidate can be set in besides the 기본형: 인물형 (2026-11-24), 콜라주형 (2026-11-28), 규격형 (정본, 2026-12-08) and 베마이형 (2026-12-14). */
+export const THUMB_FRAMES = ["person", "collage", "spec", "basic"] as const;
 export type ThumbFrameKind = typeof THUMB_FRAMES[number];
 export interface ThumbStyle {
   id: string; name: string; kinds: readonly YpKind[];
@@ -98,7 +98,9 @@ export interface ThumbLayout { lines: string[]; size: number; titleTop: number; 
     left?: number };
   /** 규격형: one line (밝은 사진) or two (어두운 사진) with the 소문구 above; tops are the line boxes' tops (px), kicker.left absent = right-aligned. */
   spec?: { kind: "one" | "two"; kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null;
-    main: { text: string; top: number; size: number } } }
+    main: { text: string; top: number; size: number } };
+  /** 베마이형: the white band and the two lines, each a box whose centre sits at (cx, cy) and is turned, slanted and narrowed there. */
+  basic?: { band: ThumbBox; lines: { text: string; size: number; top: number; cx: number; scaleX: number; skew: number; outline: number; fatten: number; onBand: boolean }[] } }
 export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "extras" | "inside"; ok: boolean; text: string }
 
 /** Glyph width in em (Pretendard Black): Hangul and wide symbols ≈ 1, Latin and digits narrower, spaces a third. */
@@ -243,6 +245,50 @@ function specLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): Thumb
     subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height, checks, spec: { kind, kicker, sub, main } };
 }
 
+/**
+ * 베마이형 (베이직한 마케팅 이야기 첫 편 A안 「첫 행동」, GPT 인계 2026-12-14 §7 · canvas.js): 1280×720, the photo at (34, 0) 1280 wide, the left
+ * darkened twice, the two lines grouped at (399, 355) turned −0.038 rad — the top line black on a white band, the bottom line white with a
+ * black outline, one emphasised word red; canvas.js thickens every letter by a 1.45 stroke of its own colour (fatten). Each line is fitted to its box as canvas.js does: 100 px advances less 3.2 (a space 20), then
+ * p = min(h, w·100/(W·0.69)), drawn p tall and min(w/W, p·0.0114) wide. Advances are Pretendard Black's (Hangul 1770/2048 em).
+ */
+export const THUMB_BASIC = {
+  bg: "#100F11", photo: { left: 34, top: 0 }, white: "#FFFEFA", ink: "#09090B", red: "#FF343A", redOnBand: "#DB0714", maxChars: 11,
+  shades: ["linear-gradient(90deg, rgba(3,4,6,0.86) 0%, rgba(3,4,6,0) 62.11%)", "linear-gradient(90deg, rgba(8,7,9,0.66) 39.06%, rgba(8,7,9,0) 63.91%)"],
+  origin: { x: 399, y: 355 }, rotate: -0.038, band: { x: -344, y: -189, width: 692, height: 170 },
+  lines: [{ x: 0, y: -104, w: 648, h: 159, skew: 0.055, outline: 0 }, { x: 0, y: 92, w: 721, h: 176, skew: 0.06, outline: 6 }],
+  // Pretendard at line-height 1: the baseline sits 0.8555 em below the top of the line box (ascent 1950, descent 494 of 2048).
+  baselineK: 0.8555,
+  prompt: "가로 16:9 유튜브 썸네일 배경이 될 실사 사진 한 장. 이 영상의 온라인 상황이 한눈에 읽히는 물건이나 손 — 예: 손에 든 스마트폰 화면, 노트북의 광고 관리 화면 — 을 화면 오른쪽 절반에 크고 또렷하게, 배경은 어둡고 차분하게(검정 · 진회색, 가장자리에 붉은 빛 정도). 화면 왼쪽 60%는 나중에 큰 한글 두 줄이 올라가므로 비슷한 어둠으로 비워 둔다. 사람 얼굴 · 캐릭터 · 실존 인물 · 회사 로고 · 워터마크 · 글자 없이(화면 속 앱 아이콘은 흐리게 괜찮음). 실사 · 전체 컬러.",
+  rules: [
+    "사진 한 장 + 두 줄 문구. 캐릭터 0개 — 사람 얼굴 · 우리 캐릭터 없이, 온라인 상황이 읽히는 물건(휴대폰 · 노트북 화면 · 손)이나 간결한 그래픽이 화면 오른쪽에.",
+    "제목은 배울 내용, 썸네일은 지금 볼 이유를 말해요. 위 줄(흰 띠 · 검정)은 누구 · 어떤 처지(「마케팅 왕초보」), 아래 줄(흰 글자)은 지금 볼 이유(「이것부터 보세요」).",
+    "두 줄 모두 공백 포함 11자까지, 빨강 강조는 아래 줄 안의 말 한 곳(accent). 160px · 320px 폭에서도 읽히고, 오른쪽 아래 재생 시간 자리는 비워요.",
+  ],
+} as const;
+/** canvas.js's advance at 100 px: Pretendard Black widths less 3.2, a space 20. */
+const basicAdvance = (ch: string) => /\s/.test(ch) ? 20 : (/[가-힣ㄱ-ㅎㅏ-ㅣ一-龥%]/.test(ch) ? 86.4 : /[A-Z]/.test(ch) ? 69.3 : /[0-9]/.test(ch) ? 63.8 : /[a-z]/.test(ch) ? 56.3 : 32) - 3.2;
+function basicLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): ThumbLayout {
+  const B = THUMB_BASIC, rows = collageRows(copy.text), cos = Math.cos(B.rotate), sin = Math.sin(B.rotate);
+  const turn = (x: number, y: number) => ({ x: B.origin.x + x * cos - y * sin, y: B.origin.y + x * sin + y * cos });
+  const lines = rows.slice(0, 2).map((text, i) => {
+    const L = B.lines[i], W = [...text].reduce((sum, ch) => sum + basicAdvance(ch), 0) + 3.2;
+    const p = Math.min(L.h, L.w * 100 / (W * 0.69)), sy = p / 100, sx = Math.min(L.w / W, p * 0.0114), at = turn(L.x, L.y);
+    return { text, size: Math.round(p * 10) / 10, top: Math.round((at.y + (35 - B.baselineK * 100) * sy) * 10) / 10, cx: Math.round(at.x * 10) / 10,
+      scaleX: Math.round(sx / sy * 1000) / 1000, skew: L.skew, outline: Math.round(L.outline * sy * 10) / 10, fatten: Math.round(1.45 * sy * 10) / 10, onBand: i === 0 };
+  });
+  const mid = turn(B.band.x + B.band.width / 2, B.band.y + B.band.height / 2);
+  const band = { left: Math.round(mid.x - B.band.width / 2), top: Math.round(mid.y - B.band.height / 2), width: B.band.width, height: B.band.height };
+  const long = rows.filter((row) => row.length > B.maxChars);
+  const checks: ThumbCheck[] = [
+    { id: "lines", ok: rows.length === 2, text: `${rows.length}줄 (베마이형은 두 줄: 위 줄 · 아래 줄)` },
+    { id: "chars", ok: !long.length, text: long.length ? `「${long[0]}」 ${long[0].length}자 — 한 줄은 공백 포함 ${B.maxChars}자까지` : `줄마다 ${B.maxChars}자 안` },
+    ...(edit?.extras?.length ? [extrasCheck(edit.extras, style)] : []),
+  ];
+  const photoBox = scalePhoto({ left: B.photo.left, top: B.photo.top, width: style.width, height: style.height }, edit?.photo, null);
+  return { lines: rows, size: lines[1]?.size ?? lines[0]?.size ?? 0, titleTop: band.top, subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height,
+    checks, basic: { band, lines } };
+}
+
 /** The 속마음's size: 53 px, smaller only when the line would not fit across the frame. */
 const kickerPx = (text: string, width: number) => {
   const C = THUMB_COLLAGE;
@@ -344,6 +390,7 @@ export function thumbLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit
   if (edit?.frame === "person") return personLayout(copy, style, edit);
   if (edit?.frame === "collage") return collageLayout(copy, style, edit);
   if (edit?.frame === "spec") return specLayout(copy, style, edit);
+  if (edit?.frame === "basic") return basicLayout(copy, style, edit);
   const t = style.title, lines = thumbLines(copy.text, style);
   const widest = Math.max(1, ...lines.map((line) => thumbLineEm(line, t.tracking)));
   const fit = Math.floor((style.width - 2 * t.sidePx) / widest);
@@ -399,12 +446,12 @@ const clamp = (value: number, [low, high]: readonly [number, number]) => Math.mi
 export function cleanThumbEdit(edit: ThumbEdit | undefined, style: ThumbStyle): ThumbEdit {
   if (!edit) return {};
   const L = THUMB_PHOTO_LIMITS;
-  const person = edit.frame === "person", collage = edit.frame === "collage", spec = edit.frame === "spec";
+  const person = edit.frame === "person", collage = edit.frame === "collage", spec = edit.frame === "spec", basic = edit.frame === "basic";
   const sizes: readonly [number, number] = person ? [THUMB_PERSON.minPx, THUMB_PERSON.maxPx] : collage ? [THUMB_COLLAGE.main.minPx, THUMB_COLLAGE.main.maxPx] : [style.title.minPx, style.title.maxPx];
   return {
-    ...(person || collage || spec ? { frame: edit.frame } : {}), ...(person && edit.flip ? { flip: true } : {}),
+    ...(person || collage || spec || basic ? { frame: edit.frame } : {}), ...(person && edit.flip ? { flip: true } : {}),
     ...(spec && edit.kickerAt ? { kickerAt: { x: Math.round(clamp(edit.kickerAt.x, THUMB_TUNE_LIMITS.move)), y: Math.round(clamp(edit.kickerAt.y, THUMB_TUNE_LIMITS.move)) } } : {}),
-    ...(edit.size && !spec ? { size: clamp(Math.round(edit.size), sizes) } : {}),
+    ...(edit.size && !spec && !basic ? { size: clamp(Math.round(edit.size), sizes) } : {}),
     ...(edit.photo ? { photo: { scale: clamp(edit.photo.scale, L.scale), x: Math.round(clamp(edit.photo.x, L.x)), y: Math.round(clamp(edit.photo.y, L.y)), brightness: clamp(edit.photo.brightness, L.brightness) } } : {}),
     ...(edit.extras?.length ? { extras: edit.extras.slice(0, 4).map((x) => ({ ...x, size: clamp(Math.round(x.size), [36, 140]), x: Math.round(x.x), y: Math.round(x.y) })) } : {}),
     ...(collage ? cleanCollageTune(edit) : {}),

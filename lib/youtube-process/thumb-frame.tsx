@@ -2,7 +2,7 @@
 // server), so what the PD picks and edits is what goes up. Only styles next/og understands (flex, absolute positions, px sizes,
 // filter brightness, overflow hidden — checked on its renderer 2026-11-11). The picture's place is worked out in thumbLayout.
 import type { ReactNode } from "react";
-import { cleanThumbEdit, THUMB_COLLAGE, THUMB_PERSON, THUMB_SPEC, thumbAccentParts, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
+import { cleanThumbEdit, THUMB_BASIC, THUMB_COLLAGE, THUMB_PERSON, THUMB_SPEC, thumbAccentParts, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
 
 const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string; band?: string; edge?: string }> => ({
   ink: { color: style.title.ink }, accent: { color: style.title.accent }, red: { color: "#D92B2B" }, white: { color: "#FFFFFF", band: style.title.ink },
@@ -19,6 +19,7 @@ export function ThumbFrame({ style, image, copy, edit: raw, subject, titleFamily
   if (layout.collage) return <CollageFrame style={style} image={image} copy={copy} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor}
     assets={collageAssets ?? { noise: THUMB_COLLAGE.noise.src }} />;
   if (layout.spec) return <SpecFrame style={style} image={image} copy={copy} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor} />;
+  if (layout.basic) return <BasicFrame style={style} image={image} copy={copy} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor} />;
   if (layout.person) return <PersonFrame style={style} image={image} edit={edit} layout={layout} titleFamily={titleFamily} extraColor={extraColor} />;
   return (
     <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: style.background }}>
@@ -158,6 +159,44 @@ function SpecFrame({ style, image, copy, edit, layout, titleFamily, extraColor }
       {kicker ? <div style={{ display: "flex", position: "absolute", top: kicker.top, ...(kicker.left !== undefined ? { left: kicker.left } : { right: S.kicker.right }),
         fontFamily: S.kicker.font, fontSize: kicker.size, fontWeight: S.kicker.weight, lineHeight: 1, letterSpacing: Math.round(S.tracking * kicker.size * 10) / 10, whiteSpace: "pre",
         color: S.kicker.color, WebkitTextStrokeWidth: S.kicker.strokePx, WebkitTextStrokeColor: S.kicker.stroke, paintOrder: "stroke", textShadow: S.kicker.shadow }}>{kicker.text}</div> : null}
+      {(edit.extras ?? []).map((extra) => (
+        <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
+          lineHeight: style.title.lineHeight, whiteSpace: "pre", color: extraColor[extra.color].color,
+          ...(extraColor[extra.color].band ? { background: extraColor[extra.color].band, padding: `0 ${Math.round(extra.size * 0.2)}px`, borderRadius: Math.round(extra.size * 0.12) } : {}),
+          ...(extraColor[extra.color].edge ? { border: `2px solid ${extraColor[extra.color].edge}` } : {}) }}>
+          {extra.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 베마이형 (2026-12-14, canvas.js A안): the photo → the left darkened twice → the white band and the two lines, each turned about its own
+ * centre at its place in the turned group, slanted and narrowed (CSS applies scaleX, then the slant, then the turn — canvas.js's order).
+ */
+function BasicFrame({ style, image, copy, edit, layout, titleFamily, extraColor }: { style: ThumbStyle; image?: string | null; copy: ThumbCopy; edit: ThumbEdit;
+  layout: ReturnType<typeof thumbLayout>; titleFamily: string; extraColor: ReturnType<typeof EXTRA_COLOR> }) {
+  const B = THUMB_BASIC, box = layout.photoBox, { band, lines } = layout.basic!, turn = `rotate(${Math.round(B.rotate * 180 / Math.PI * 1000) / 1000}deg)`;
+  return (
+    <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: B.bg }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- the same element is drawn by next/og, which takes no Image component */}
+      {image ? <img src={image} alt="" width={box.width} height={box.height}
+        style={{ position: "absolute", left: box.left, top: box.top, width: box.width, height: box.height, objectFit: "cover",
+          ...(edit.photo ? { filter: `brightness(${edit.photo.brightness})` } : {}) }} /> : null}
+      {B.shades.map((shade) => <div key={shade} style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: shade }} />)}
+      <div style={{ position: "absolute", left: band.left, top: band.top, width: band.width, height: band.height, display: "flex", background: B.white, transform: turn }} />
+      {lines.map((line) => (
+        <div key={line.onBand ? "top" : "bottom"} style={{ position: "absolute", left: line.cx - style.width / 2, top: line.top, width: style.width, height: line.size, display: "flex",
+          justifyContent: "center", fontFamily: titleFamily, fontWeight: 900, fontSize: line.size, lineHeight: 1, letterSpacing: Math.round(-3.2 * line.size) / 100,
+          whiteSpace: "pre", transform: `${turn} skewX(${Math.round(-Math.atan(line.skew) * 180 / Math.PI * 1000) / 1000}deg) scaleX(${line.scaleX})`, paintOrder: "stroke" }}>
+          {thumbAccentParts(line.text, copy.accent).map((part, j) => {
+            const color = !part.accent ? (line.onBand ? B.ink : B.white) : line.onBand ? B.redOnBand : style.channelAccent ?? B.red;
+            // the outline (behind the letters) less the thickening, which canvas.js paints over it in the letter's colour
+            return <span key={j} style={{ color, WebkitTextStrokeWidth: line.outline ? line.outline - line.fatten : line.fatten, WebkitTextStrokeColor: line.outline ? B.ink : color }}>{part.text}</span>;
+          })}
+        </div>
+      ))}
       {(edit.extras ?? []).map((extra) => (
         <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
           lineHeight: style.title.lineHeight, whiteSpace: "pre", color: extraColor[extra.color].color,
