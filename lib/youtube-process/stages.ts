@@ -53,9 +53,11 @@ export type YpPace = boolean | "broll";
 export const ypPace = (plan: Pick<YpPlan, "format"> | null | undefined): YpPace => ypFormat(plan) === "broll" ? "broll" : ypNarrated(plan);
 /** 풀링형의 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형 = 옆에서 이야기하듯(기본, 정본 §0~§7), 강의형 = 번호 마디 6~9개(정본 v1.0 §8, 6편 시험 2026-12-05).
  *  null = 풀링형이 아님. PD가 고르지 않았으면 관점형. */
-export type YpPullStyle = "view" | "lecture";
+export type YpPullStyle = "view" | "lecture" | "basic";
+/** basic = 베마이 관점형 (대표 2026-12-14 「베이직한 마케팅 이야기는 별도 정본이 있어」): 베이직한 마케팅 이야기 채널 전용. 풀링형 관점형을 바탕으로
+ *  「베이직한 마케팅 이야기 — 관점형 원고 집필 정본」이 앞서고, 관점형처럼 쇼릴 · 잠깐 멈춤이 없다. */
 export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpPullStyle | null =>
-  ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" ? "lecture" : "view";
+  ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" || plan?.pullStyle === "basic" ? plan.pullStyle : "view";
 /** 키형의 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 = 단계로 풀고 반전 자리에 진단 한 번(기본, 정본 §1),
  *  소개형 = 진단 받는 순서를 견본 인물 한 명과 따라감(정본 §2). null = 키형이 아님. PD가 고르지 않았으면 방법형. */
 export type YpKeyStyle = "method" | "intro";

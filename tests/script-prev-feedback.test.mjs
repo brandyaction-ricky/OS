@@ -43,7 +43,7 @@ test("원고 job card: 직전 편 원고 as context only, and the 화자 설정�
   const previous = job.slice(job.indexOf("export async function previousEpisode"), job.indexOf("const FORMAT_NAME"));
   assert.match(previous, /\.in\("metadata->yp->>stage", MADE\)/, "only 편 whose 원고 went on to 제작");
   assert.match(previous, /\.lt\("created_at", current\.created_at\)/, "an earlier 편, never a later one");
-  assert.match(previous, /ypFormat\(\{ format: formatOf\.get\(String\(row\.id\)\) as YpFormat \}\) === format/, "the same 형식");
+  assert.match(previous, /ypFormat\(\{ format: of!\.format as YpFormat \}\) === format && of!\.basic === basic/, "the same 형식");
   assert.match(previous, /row\.type !== "short" && row\.test !== "true" && !sameTopic/, "no 숏폼, 시험, or a (복사본) of this 편");
   assert.match(job, /이어지는 편이 아닙니다\. 「지난 영상에서」처럼 직전 편을 불러오거나 직전 편에서 이어지는 흐름을 만들지 않고, 직전 편 때문에 다음 편 예고를 새로 넣지도 않습니다/);
   assert.match(job, /\$\{previous && v1 \? previousEpisodePart\(previous, v1\.format\) : ""\}/);

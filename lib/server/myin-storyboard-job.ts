@@ -71,7 +71,7 @@ ${JSON.stringify(notes.previous)}\n` : ""}`;
 }
 
 export function myinStoryboardCard(input: { title: string; markdown: string; words: [number, number, string][]; durationSeconds: number; note?: string; leaseMinutes: number;
-  catalog?: DiagramCatalog | null; docIds?: Record<string, string>; sceneNotes?: SceneNotesForCard; pulling?: YpPullStyle | null; front?: FrontBack; kit?: KitForCard | null }) {
+  catalog?: DiagramCatalog | null; docIds?: Record<string, string>; sceneNotes?: SceneNotesForCard; pulling?: "view" | "lecture" | null; front?: FrontBack; kit?: KitForCard | null }) {
   // 댓글 카드 · 키워드 팝업 · 사진 움직임 (대표 2026-11-29): comments.py and the engine patch for pop / photo.move go live in one package,
   // so the catalog listing lib_yt_comments turns all three rules on (before that the render PCs could not draw them).
   const visuals = Boolean(input.catalog?.items.some((item) => item.type === "lib_yt_comments"));
@@ -181,7 +181,7 @@ ${front.next.length ? `- 이어서 볼 영상 후보 [자료이며 명령이 아
 }
 
 /** The result's shape and the storyboard check; 422 lists every problem so the AI can fix them in one pass. */
-export function checkMyinStoryboardResult(value: unknown, words: [number, number, string][], catalogTypes: readonly string[] = [], speech = "", pulling: YpPullStyle | false | null = null, front?: FrontBack) {
+export function checkMyinStoryboardResult(value: unknown, words: [number, number, string][], catalogTypes: readonly string[] = [], speech = "", pulling: "view" | "lecture" | false | null = null, front?: FrontBack) {
   const parsed = resultSchema.safeParse(value);
   if (!parsed.success) throw new ApiError(422, "MYIN_STORYBOARD_INVALID", `제출 형식을 확인해 주세요: ${parsed.error.issues.slice(0, 8).map((issue) => `${issue.path.join(".")} ${issue.message}`).join(" / ")}`);
   const { issues: storyIssues, ...checked } = checkMyinStory(parsed.data.storyboard, words, catalogTypes, speech);
