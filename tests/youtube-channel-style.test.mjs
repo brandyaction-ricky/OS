@@ -311,6 +311,6 @@ test("베마이 관점형: a channel card can start its longforms in it, and the
   assert.ok(stages.includes('format === "basic" ? { format: "pulling", pullStyle: "basic" } : { format }'), "the card's 베마이 관점형 becomes 풀링형 + its 갈래");
   assert.ok(job.includes("${basic ? `\\n${await basicCanonRef(supabase)}` : \"\"}"), "the job card lists the 집필 정본");
   assert.ok(job.includes("of!.basic === basic"), "직전 편 stays within 베마이 관점형");
-  assert.ok(run.includes('return style === "basic" ? "view" : style;'), "the 기획표 treats it as 관점형 (no 쇼릴 · 구독 대사 · 멈춤)");
+  assert.ok(run.includes('return style === "basic" || style === "news" ? "view" : style;'), "the 기획표 treats it as 관점형 (no 쇼릴 · 구독 대사 · 멈춤)");
   assert.ok(draft.includes('aria-checked className="yp-on" disabled>베마이 관점형</button>'));
 });

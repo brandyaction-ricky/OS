@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { parseYoutubeRef, projectName, sameRef, topicKeywords } from "@/lib/youtube-process/project";
-import { draftMissing, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypKeyStyle, ypPullStyle, type YpPlan, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { draftMissing, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypKeyStyle, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -12,6 +12,7 @@ import { ThumbView } from "./youtube-process-media";
 import { JobLine, PatternsBox, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { ShortScriptScreen } from "./youtube-process-short-script";
 import { CardMakeScreen } from "./youtube-process-card";
+import { useChannelCards } from "./youtube-channel-styles";
 
 const id = () => crypto.randomUUID().slice(0, 12);
 const SlotTag = ({ index }: { index: number }) => {
@@ -47,6 +48,10 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
 
   const project = page.bundle?.project;
   const fields = project ? editableFields(project, "draft") : [];
+  // 풀링형 갈래 (대표 2026-12-14): 관점형 · 최신정보형. 최신정보형은 브랜디액션(기본 채널)만, 강의형은 이미 강의형인 영상에만 보여요.
+  const channelCards = useChannelCards();
+  const homeChannel = !project?.yp.topic.channel || !channelCards.length || channelCards[0].id === project.yp.topic.channel;
+  const pullStyles = ([["view", "관점형"], ...(homeChannel ? [["news", "최신정보형"]] : []), ...(form && ypPullStyle(form) === "lecture" ? [["lecture", "강의형"]] : [])] as [YpPullStyle, string][]);
   const can = (key: keyof typeof PLAN_FIELD_KEY) => Boolean(project && project.yp.stage === "draft" && (fields === "all" || fields.includes(PLAN_FIELD_KEY[key])));
   const rev = (key: string) => project?.yp.gates.draft.state === "changes" && (project.yp.gates.draft.fields ?? []).includes(key);
 
@@ -172,12 +177,13 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">어떤 영상인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             {ypPullStyle(form) === "basic" ? <div className="yp-seg2" role="radiogroup" aria-label="영상 형식"><button type="button" role="radio" aria-checked className="yp-on" disabled>베마이 관점형</button></div> : <><div className="yp-seg2" role="radiogroup" aria-label="영상 형식">{([["keypulling", "키풀링형"], ["key", "키형"], ["pulling", "풀링형"], ["broll", "B-roll 에세이형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypFormat(form) === value} className={ypFormat(form) === value ? "yp-on" : ""} disabled={!can("format")} onClick={() => edit({ format: value }, true)}>{label}</button>)}</div>
-            {ypFormat(form) === "pulling" ? <div className="yp-seg2" role="radiogroup" aria-label="풀링형 갈래">{([["view", "관점형"], ["lecture", "강의형"]] as const).map(([value, label]) =>
+            {ypFormat(form) === "pulling" ? <div className="yp-seg2" role="radiogroup" aria-label="풀링형 갈래">{pullStyles.map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypPullStyle(form) === value} className={ypPullStyle(form) === value ? "yp-on" : ""} disabled={!can("pullStyle")} onClick={() => edit({ pullStyle: value }, true)}>{label}</button>)}</div> : null}
             {ypFormat(form) === "key" ? <div className="yp-seg2" role="radiogroup" aria-label="키형 갈래">{([["method", "방법형"], ["intro", "소개형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypKeyStyle(form) === value} className={ypKeyStyle(form) === value ? "yp-on" : ""} disabled={!can("keyStyle")} onClick={() => edit({ keyStyle: value }, true)}>{label}</button>)}</div> : null}</>}
             <p className="yp-hint">{ypPullStyle(form) === "basic" ? "베이직한 마케팅 이야기 채널의 형식이에요. 원고는 「베이직한 마케팅 이야기 — 관점형 원고 집필 정본」대로 써요. 말로 구독·판매를 권하지 않아요."
               : ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
+              : ypPullStyle(form) === "news" ? "권위자 · 공식 인물의 말을 원어 클립과 번역 자막으로 보여 주고, 대표 관점으로 풀어요(8분 안팎, 브랜디액션 채널만). 원고는 「최신정보형 정본」대로 써요. 지금은 구성안까지 쓰고, 클립 화면이 준비되면 제작으로 넘어가요."
               : ypPullStyle(form) === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문, 진단은 마무리 앞 한 줄(15초)만. 쇼릴 없이, 말로 구독을 권하지 않아요."
               : ypKeyStyle(form) === "method" ? "「이 순서대로」처럼 방법을 단계로 알려 주고, 끝의 반전 자리에 진단을 한 번 걸어요(약 10분). 구독 요청 한 곳이 들어가요."
               : ypKeyStyle(form) === "intro" ? "진단 받는 순서(검사 → 무료 → 핵심 → 정밀)를 견본 인물 한 명과 따라가요(12~13분). 진단 화면은 실제 화면을 「우리 이미지」로 올려요."

@@ -132,7 +132,7 @@ export async function readScriptCanon() {
   });
   // One project contributes its latest verified AI draft per canon bundle.
   const unique = [...new Map(verdicts.sort((a, b) => a.at.localeCompare(b.at)).map(row => [row.projectId + "/" + row.bundle, row])).values()];
-  const pd: PdVerdict[] = checks.filter(row => title.has(row.projectId)).map(({ projectId, check }) =>
+  const pd: PdVerdict[] = checks.filter(row => title.has(row.projectId) && row.check.lines !== "news").map(({ projectId, check }) =>
     ({ projectId, title: title.get(projectId)!, at: check.at, by: check.by, rows: check.rows, bundle: scriptBundle(check.bundle) }));
   const doc = canon.data?.[0];
   return { verdicts: unique, pd, excluded: eligible.length - verdicts.length, canon: doc ? { id: String(doc.id), version: canonVersion(String(doc.content_md ?? ""), Number(doc.current_version ?? 0)) } : null };

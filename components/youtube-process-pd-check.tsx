@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { PD_LINES, PD_MARK, PD_TESTS, PD_WHY, pdCheckProblem, pdCheckSummary, type PdMark, type PdRow, type PdWhy, type YpPdCheck } from "@/lib/youtube-process/pd-check";
+import { pdLines, PD_MARK, PD_TESTS, PD_WHY, pdCheckProblem, pdCheckSummary, type PdMark, type PdRow, type PdWhy, type YpPdCheck } from "@/lib/youtube-process/pd-check";
 import { scriptKey, type YpFormat } from "@/lib/youtube-process/stages";
 import { CanonFeedback } from "./canon-feedback";
 
@@ -12,8 +12,9 @@ const WHYS: PdWhy[] = ["script", "canon"];
  * PD 체크표 (PD 개발요청 2026-12-01): the PD reads the 원고 opening to ending by the same eleven lines. A ✗ says whether the 원고
  * (다시 쓰기) or the 정본 (규칙이 틀림) is wrong; the 정본 ones gather on 원고 정본 다듬기 beside the AI 검수.
  */
-export function PdCheck({ check, script, editable, busy, lengthNow, save, projectId, format }: { check?: YpPdCheck; script: string; editable: boolean; busy: boolean; lengthNow: string; save: (patch: Record<string, unknown>) => Promise<boolean>; projectId: string; format: YpFormat }) {
+export function PdCheck({ check, lines: style, script, editable, busy, lengthNow, save, projectId, format }: { check?: YpPdCheck; lines?: "news"; script: string; editable: boolean; busy: boolean; lengthNow: string; save: (patch: Record<string, unknown>) => Promise<boolean>; projectId: string; format: YpFormat }) {
   const [draft, setDraft] = useState<Draft | null>(null);
+  const LINES = pdLines(style);
   const saved: Draft = check ? { rows: check.rows, length: check.length, tests: check.tests } : { rows: {}, length: "", tests: [] };
   const current = draft ?? saved;
   const change = (next: (draft: Draft) => Partial<Draft>) => setDraft(prev => { const base = prev ?? saved; return { ...base, ...next(base) }; });
@@ -28,7 +29,7 @@ export function PdCheck({ check, script, editable, busy, lengthNow, save, projec
   const stale = Boolean(check && script.trim() && check.key !== scriptKey(script));
   const submit = async () => {
     const rows = Object.fromEntries(Object.entries(current.rows).map(([n, row]) => [n, { mark: row.mark, ...(row.mark === "bad" && row.why ? { why: row.why } : {}), ...(row.memo?.trim() ? { memo: row.memo.trim() } : {}) }]));
-    if (await save({ pdCheck: { rows, length: current.length.trim() || lengthNow, tests: current.tests } })) setDraft(null);
+    if (await save({ pdCheck: { rows, length: current.length.trim() || lengthNow, tests: current.tests, ...(style ? { lines: style } : {}) } })) setDraft(null);
   };
   return <details className="yp-card yp-pd-card" open={editable && !check ? true : undefined}>
     <summary>PD 체크표 · 오프닝부터 엔딩까지 11줄{" "}
@@ -37,7 +38,7 @@ export function PdCheck({ check, script, editable, busy, lengthNow, save, projec
     <div className="yp-pd">
       {check ? <p className="yp-hint yp-pd-meta">{check.by} · {new Date(check.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} 저장 · 원고 v{check.v || "–"}{check.bundle ? ` · 정본 묶음 ${check.bundle}` : ""}</p> : null}
       {stale ? <div className="yp-note yp-warn" role="status"><div>원고가 바뀌기 전에 남긴 체크예요. 지금 원고로 다시 보고 저장해 주세요.</div></div> : null}
-      <ol className="yp-pd-list">{PD_LINES.map(line => { const row = current.rows[line.n];
+      <ol className="yp-pd-list">{LINES.map(line => { const row = current.rows[line.n];
         return <li key={line.n} className="yp-pd-row">
           <div className="yp-pd-q"><span><b>{line.n}.</b> <span className="yp-muted">{line.at}</span> · {line.check}</span><small>✗ 기준: {line.fail} · {line.basis} · {line.kind}</small></div>
           <div className="yp-pd-acts">

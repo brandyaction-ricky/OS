@@ -32,7 +32,7 @@ import { myinPartsCardSection } from "@/lib/myin-parts";
 import { kitForCard } from "@/lib/youtube-process/channel-style";
 import { assertKitInputs, kitInputKey, kitJobCard, saveStaffKit } from "./youtube-kit-job";
 import { assertV1ColumnInputs, assertV1PlanInputs, assertV1RetitleInputs, assertV1ShortsInputs, displayName, isYoutubeV1, saveV1Column, saveV1Plan, saveV1Retitle, saveV1Shorts, v1ColumnCard, v1ColumnInputKey, v1PlanCard, v1PlanInputKey, v1RetitleCard, v1RetitleInputKey, v1ShortsCard, v1ShortsInputKey, v1ShortsSource, v1Stages, v1Title } from "./youtube-process-ai";
-import { SLOTS } from "@/lib/youtube-process/stages";
+import { SLOTS, ypPullStyle } from "@/lib/youtube-process/stages";
 import { packagingPick } from "@/lib/youtube-process/discover";
 import { projectFromRecord, projectName, topicKeywords, type YpProject } from "@/lib/youtube-process/project";
 import { overviewRows, type OvJob } from "@/lib/youtube-process/overview";
@@ -375,6 +375,9 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   } else {
     const state = await readPipeline(actor, input.sourceId);
     assertScriptInputs(state);
+    // 최신정보형 (대표 2026-12-14): its 원고 — clips, 원문, 자료 표 — is written by the writing session to the 최신정보형 정본 and pasted in.
+    if (input.task === "script" && isYoutubeV1(state.source) && ypPullStyle(v1Stages(state).plan.data) === "news")
+      throw new ApiError(409, "NEWS_SCRIPT_BY_SESSION", "최신정보형 원고는 작업 세션이 「최신정보형 정본」대로 써서 원고 칸에 붙여 넣어요.");
     source = state.source; title = jobTitle(state); inputKey = scriptInputKey(state);
   }
   // targetMinutes also carries how many 쇼츠 대본 or 칼럼 the PD asked for.
