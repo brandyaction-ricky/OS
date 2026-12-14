@@ -4,7 +4,7 @@
 import { myinSpokenLine } from "../myin-script.ts";
 
 /** Sections that carry no 낭독: the reading key at the top and the tables at the end. */
-const QUIET_SECTION = /^(읽는 법|자료 표|원고에 쓴 숫자|근거)/;
+const QUIET_SECTION = /^(읽는 법|자료 표|원고에 쓴 숫자|근거)|출처/;
 /** Lines that are shown or noted, never read. */
 const QUIET_LINE = /^(?:\*\*\[|\[(?:클립|글|쪽지|낭독)|>|↳|\/\/|---|\||- )/;
 
@@ -20,9 +20,6 @@ export function newsSpoken(md: string) {
   }
   return out.join("\n\n");
 }
-
-/** Until the render PC shows clips (TV 틀 · 번역 자막) and skips the quiet lines, a 최신정보형 원고 stops at 구성안. */
-export const NEWS_MAKE_WAIT = "최신정보형은 아직 영상으로 만들 수 없어요 — 클립 화면과 낭독 줄 고르기가 준비되면 제작으로 넘어가요";
 
 /** The script file the render PC reads for a 최신정보형 원고: 낭독 lines (one a paragraph) with their 「↳ 자막:」 lines kept under them. */
 export function newsVoiceMarkdown(md: string) {
@@ -53,7 +50,7 @@ export interface NewsInsert {
   text: string[];
 }
 
-const TAG = /^\*\*\[(클립|글|쪽지)\s*(\d*)\]\*\*\s*(.*)$/;
+const TAG = /^(?:\*\*)?\[(클립|글|쪽지)\s*(\d*)\](?:\*\*)?\s*(.*)$/;
 const QUOTE = /^>\s*(원문|자막|화면 번역)\s*[:：]\s*(.*)$/;
 
 /** Every [클립 n] · [글 n] · [쪽지] of a 최신정보형 원고, placed by the 낭독 paragraph it follows. */
@@ -97,4 +94,13 @@ export function newsClipsMissing(script: string, clips: NewsClip[] | undefined) 
   const wanted = [...new Set(newsInserts(script).filter(item => item.kind === "clip").map(item => item.n))].sort((a, b) => a - b);
   const bad = wanted.filter(n => { const clip = clips?.find(row => row.n === n); return !clip || !/^https?:\/\//.test(clip.url) || !(clip.end - clip.start >= 0.5 && clip.end - clip.start <= NEWS_CLIP_MAX_SEC); });
   return bad.length ? `클립 준비에서 클립 ${bad.join(" · ")}번의 영상 주소와 구간을 넣어 주세요` : "";
+}
+
+/** What the render PC splices into a 최신정보형 video: each [클립] · [글] · [쪽지] after its 낭독 line, a clip with where to take it. */
+export function newsJobInserts(script: string, clips: NewsClip[] | undefined) {
+  return newsInserts(script).map(item => {
+    if (item.kind !== "clip") return item;
+    const clip = clips?.find(row => row.n === item.n);
+    return { ...item, url: clip?.url ?? "", start: clip?.start ?? 0, end: clip?.end ?? 0, label: clip?.label || item.head.split("·").slice(0, 2).join("·").trim() };
+  });
 }

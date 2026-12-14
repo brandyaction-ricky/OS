@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { newsSpoken, NEWS_MAKE_WAIT } from "../lib/youtube-process/news-format.ts";
+import { clipSeconds, newsClipsMissing, newsInserts, newsJobInserts, newsSpoken, newsVoiceMarkdown } from "../lib/youtube-process/news-format.ts";
 import { PD_LINES, PD_NEWS_LINES, pdLines } from "../lib/youtube-process/pd-check.ts";
 import { ypPullStyle } from "../lib/youtube-process/stages.ts";
 import { checkScriptBody } from "../lib/youtube-script-check.ts";
@@ -59,10 +59,41 @@ test("최신정보형 is a 풀링형 갈래: picked on 브랜디액션 only, 강
   assert.match(read("lib/server/youtube-process-stages.ts"), /pullStyle: z\.enum\(\["view", "lecture", "basic", "news"\]\)/);
 });
 
-test("최신정보형 waits at 구성안: no 제작 until clips can be made, and its 원고 comes from the writing session", () => {
-  assert.match(read("lib/server/youtube-process-stages.ts"), /need\(ypPullStyle\(stages\.plan\.data\) !== "news", NEWS_MAKE_WAIT\)/);
-  assert.match(read("components/youtube-process-outline.tsx"), /\|\| \(news \? NEWS_MAKE_WAIT : ""\)/);
+test("최신정보형 goes to 제작 once every clip has its address and part; its 원고 comes from the writing session", () => {
+  assert.match(read("lib/server/youtube-process-stages.ts"), /newsClipsMissing\(stages\.outline\.data\.script, stages\.outline\.data\.clips\)/);
+  assert.match(read("components/youtube-process-outline.tsx"), /\|\| \(news \? newsClipsMissing\(form\.script, form\.clips\) : ""\)/);
   assert.match(read("lib/server/youtube-ai-jobs.ts"), /"NEWS_SCRIPT_BY_SESSION"/);
   assert.match(read("lib/server/canon-grind.ts"), /row\.check\.lines !== "news"/);
-  assert.ok(NEWS_MAKE_WAIT.includes("최신정보형"));
+  assert.match(newsClipsMissing(SAMPLE, []), /클립 1번/);
+  assert.match(newsClipsMissing(SAMPLE, [{ n: 1, url: "https://x.com/a/status/1", start: 18, end: 80, label: "" }]), /클립 1번/);   // over 60 s
+  assert.equal(newsClipsMissing(SAMPLE, [{ n: 1, url: "https://x.com/a/status/1", start: 18, end: 24, label: "" }]), "");
+  assert.equal(clipSeconds("15:45.0"), 945); assert.equal(clipSeconds("1:02:03"), 3723); assert.equal(clipSeconds("abc"), null); assert.equal(clipSeconds(""), null);
+});
+
+test("최신정보형 voice reads 낭독 lines only, and each clip · quote · 쪽지 sits after the 낭독 line before it", () => {
+  const voice = newsVoiceMarkdown(SAMPLE);
+  const { spoken } = myinCleanScript(voice);
+  assert.deepEqual(spoken, ["방금 이 말을 한 사람이요, 회사 사장이에요.", "이 영상을 지난달에 엑스에서만 팔백만 번 가까이 봤습니다.", "그 생각이 바뀐 게 시월이었습니다."]);
+  assert.match(voice, /봤습니다\.\n↳ 자막: 이 영상을 지난달에 X에서만 800만 번/);
+  const inserts = newsInserts(SAMPLE);
+  assert.deepEqual(inserts.map(item => [item.kind, item.n, item.after]), [["clip", 1, -1], ["note", 0, 1], ["text", 1, 1]]);
+  assert.deepEqual(inserts[0].original, ["we can do entry-level work."]);
+  assert.deepEqual(inserts[0].text, ["신입 수준의 일을 할 수 있습니다."]);
+  assert.equal(inserts[1].head, "첫 계단");
+  const job = newsJobInserts(SAMPLE, [{ n: 1, url: "https://x.com/a/status/1", start: 18, end: 24, label: "" }]);
+  assert.deepEqual([job[0].url, job[0].start, job[0].end, job[0].label], ["https://x.com/a/status/1", 18, 24, "어느 방송 · 2026년 1월"]);
+});
+
+test("최신정보형 runs are made on a render PC: the worker splices the inserts into his video, a clip it cannot take names itself", async () => {
+  const { myinStop } = await import("../lib/myin-stop.ts");
+  const { settingsPlace } = await import("../lib/myin-local.ts");
+  assert.equal(settingsPlace({ place: "local" }, { news: true, words: { voice: {} } }), "pc");
+  assert.match(myinStop("NEWS_CLIP_FAILED_3").why, /클립 3번/);
+  const worker = read("tools/youtube-media-worker.mjs");
+  assert.match(worker, /if \(job\.news\?\.length\) \{ await newsSplice\(job, work, videoDir, video\)/);
+  assert.match(worker, /code: `NEWS_CLIP_FAILED_\$\{n\}`/);
+  const run = read("lib/server/myin-run.ts");
+  assert.match(run, /\.\.\.styleFor\(run\), \.\.\.await newsFor\(service, run\) \}/);
+  assert.match(run, /const manuscript = saved && news \? newsVoiceMarkdown\(saved\) : saved;/);
+  assert.match(read("tools/news/splice.py"), /--download-sections/);
 });

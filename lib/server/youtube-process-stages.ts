@@ -32,7 +32,7 @@ const gptJobsModule = () => import("./youtube-gpt-jobs");
 const cardsModule = () => import("./youtube-process-cards");
 import { shortScriptMissing } from "@/lib/youtube-process/short-script";
 import { PD_TESTS } from "@/lib/youtube-process/pd-check";
-import { NEWS_MAKE_WAIT } from "@/lib/youtube-process/news-format";
+import { newsClipsMissing } from "@/lib/youtube-process/news-format";
 import { withLegacyCardEvidence, actOnGate, confirmActionSchema, confirmYoutubeGate, conflict, gateActionSchema, getYoutubeProject, notify, readFailed, saveProject } from "./youtube-process";
 
 // 유튜브 공정 v1 stage records (지시서 6-1): each step keeps its own child record, so a 대표 decision on the project and a PD
@@ -463,7 +463,8 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     need(project.yp.stage === "outline", "구성안 단계에서만 제작으로 넘어갈 수 있어요.");
     const missing = outlineMissing(stages.outline.data);
     need(!missing, missing);
-    need(ypPullStyle(stages.plan.data) !== "news", NEWS_MAKE_WAIT);
+    // 최신정보형 클립 준비 (대표 2026-12-14): every [클립 n] has its address and part before 제작.
+    if (ypPullStyle(stages.plan.data) === "news") { const clips = newsClipsMissing(stages.outline.data.script, stages.outline.data.clips); need(!clips, clips); }
     // A 원고형 (자동 영상) 원고 is what the voice reads; whoever wrote it last, it passes 관문 1 before 제작 starts from it.
     if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin);
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).

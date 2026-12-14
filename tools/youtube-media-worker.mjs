@@ -1122,6 +1122,26 @@ export async function basic(job, work, videoDir, out, mode = []) {
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`basic renderer exited with ${code}`), { code: "WORKER_BASIC_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
 }
+/**
+ * 최신정보형 (요청 2026-12-14): the 원고's clips · quotes · 쪽지 go into his finished video after their 낭독 lines (tools/news/splice.py).
+ * Only the part of each clip is taken from its address and deleted after; a clip that cannot be taken stops here and says which.
+ */
+const newsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "news");
+export async function newsSplice(job, work, videoDir, video) {
+  if (!basicRoot) throw Object.assign(new Error("news needs BASIC_ASSETS fonts"), { code: "WORKER_NEWS_FAILED" });
+  const plan = path.join(videoDir, "news_plan.json"), out = path.join(videoDir, "final_news.mp4"), result = path.join(videoDir, "news_result.json");
+  rmSync(result, { force: true });
+  const serif = process.env.MYIN_FONT_DIR ? path.join(process.env.MYIN_FONT_DIR, "NotoSerifKR-VF.ttf") : "";
+  writeFileSync(plan, JSON.stringify({ video, out, srt: path.join(videoDir, "subs_youtube.srt"), timings: path.join(work, "voice", "os_voice", "timings.json"),
+    timemap: path.join(videoDir, "시간대응.json"), fonts: path.join(basicRoot, "fonts"), serif, inserts: job.news }));
+  const code = await runCode(myinPython, [path.join(newsDir, "splice.py"), plan], { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
+  if (code === 3) {
+    const n = (() => { try { return JSON.parse(readFileSync(result, "utf8")).failedClip; } catch { return "?"; } })();
+    throw Object.assign(new Error(`news clip ${n} could not be taken`), { code: `NEWS_CLIP_FAILED_${n}` });
+  }
+  if (code !== 0) throw Object.assign(new Error(`news splice exited with ${code}`), { code: "WORKER_NEWS_FAILED" });
+  renameSync(out, video);
+}
 /** The 1.3 s opening clip comes before the voice in a 베마이 video: its YouTube subtitles move by as much. */
 export const BASIC_OPENING_SECONDS = 1.3;
 const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? broll : webShort;
@@ -1610,6 +1630,7 @@ export async function processMyinFinal() {
       stamp("drawn", job.runId);
       await runAsync(myinPython, ["render_myin.py", "os_myin", "remix", "../../voice/os_myin/myin_video_final_myin_v1_raw.mp4", "final_myin_v1.mp4"], { cwd: myinDir, env: drawEnv });
       stamp("mixed", job.runId);
+      if (job.news?.length) { await newsSplice(job, work, videoDir, video); stamp("spliced", job.runId); }
       if (job.quick) {
         const small = path.join(videoDir, "final_quick.mp4");
         await runAsync("ffmpeg", ["-y", "-loglevel", "error", "-i", video, "-vf", "scale=960:540", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",

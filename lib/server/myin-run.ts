@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { newsJobInserts, newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { after } from "next/server";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
@@ -103,6 +104,8 @@ const runSchema = z.object({
   // 웹 숏폼 (2026-11-19): a 숏폼 drawn by the web short renderer (tools/web-short) from a scene-template storyboard, not the vertical engine.
   // B-roll 에세이형 (대표 2026-11-29): a longform drawn by tools/broll from the owner's own clips, only on the PC that keeps them (`broll` claims).
   renderer: z.enum(["web", "broll", "basic"]).optional(),
+  // 최신정보형 (요청 2026-12-14): Logan's picture with the clips · quotes · 쪽지 spliced in by a render PC (yt-dlp takes the clip parts).
+  news: z.literal(true).optional(),
   // 숏폼 포맷 (대표 2026-12-08 「OS에서 포맷별로 선택 · 포맷 그대로」): the web short's format picked on the 대본 step (absent = classic).
   shortFormat: z.enum(WEB_SHORT_FORMAT_KEYS).optional(),
   // 피드용 1:1 · 4:5 (대표 2026-11-19): asked for once, every later final of this web short comes in the two feed sizes too.
@@ -286,11 +289,14 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
-  const manuscript = typeof script?.metadata.manuscript === "string" ? script.metadata.manuscript : null;
+  const saved = typeof script?.metadata.manuscript === "string" ? script.metadata.manuscript : null;
+  // 최신정보형: the 원고 as its voice reads it (낭독 lines and their 「↳ 자막」 only).
+  const news = (input as { news?: unknown[] }).news;
+  const manuscript = saved && news ? newsVoiceMarkdown(saved) : saved;
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title,
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, ...(news ? { news: true as const } : {}),
     subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
 }
 
@@ -529,7 +535,7 @@ export async function setMyinSettings(actor: RequestActor, runId: string, choice
 export async function setMyinDraftPlace(actor: RequestActor, runId: string, place: "pc" | "local") {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
-  if (place === "local" && run.renderer) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
+  if (place === "local" && (run.renderer || run.news)) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
   const open = run.clipsReview ? ["cta_pending", "prep_pending", "prep_ready", "final_pending"] : ["prep_pending", "clips_pending"];
   if (!open.includes(record.stage ?? ""))
     throw new ApiError(409, "MYIN_PLACE_NOT_OPEN", run.clipsReview ? "전체 영상을 만들기 전에만 만들 곳을 바꿀 수 있어요." : "미리보기를 기다리는 동안에만 만들 곳을 바꿀 수 있어요.");
@@ -752,7 +758,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : [])]);
   const id = voiceRunId(runKey);
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
-    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
+    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
@@ -1717,6 +1723,7 @@ export async function completeMyinVoiceBackfill(input: { runId: string; parts: n
 /** Only a run whose stage 1 left its voice for staff Macs can be sent to one. */
 const assertLocalReady = (run: MyinRun) => {
   if (run.layout) throw new ApiError(409, "MYIN_LOCAL_SHORT", "숏폼은 세로 엔진이 있는 영상 만드는 컴퓨터로만 만들어요.");
+  if (run.renderer || run.news) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
   if (!run.words?.voice) throw new ApiError(409, "MYIN_LOCAL_VOICE_MISSING", "이 영상은 내 컴퓨터로 만들 음성 파일이 없어요. 영상 만드는 컴퓨터로 만들어 주세요.");
 };
 
@@ -2355,6 +2362,15 @@ const finalFiles = (record: OsRecord, run: MyinRun, lease: string) => ({ video: 
   ...(run.renderer === "web" && run.feedSizes ? { sizes: { "1:1": outPath(record, run, `final_1x1-${tag(lease)}.mp4`), "4:5": outPath(record, run, `final_4x5-${tag(lease)}.mp4`) } } : {}) });
 
 /** Render PC: where the finished video, the handouts, the YouTube subtitles and the check report go. */
+/** 최신정보형: what to splice in, read at the claim so clip addresses fixed after the voice still reach the render. */
+async function newsFor(service: Service, run: MyinRun) {
+  if (!run.news) return {};
+  const input = await readYoutubeAutomationInput(service, run.sourceId) as { news?: ReturnType<typeof newsJobInserts> };
+  const missing = input.news?.filter(item => item.kind === "clip" && !("url" in item && item.url)).map(item => item.n) ?? [];
+  if (missing.length) throw new ApiError(409, "NEWS_CLIP_MISSING", `클립 ${missing.join(" · ")}번의 영상 주소가 없어요.`);
+  return { news: input.news ?? [] };
+}
+
 export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false) {
   const claimed = await claim(service, "final_pending", FINAL_LEASE_MS, (run) => placeFilter(owner)(run) && draws(short, broll, basic)(run), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
@@ -2366,7 +2382,7 @@ export async function claimMyinFinal(service: Service = createServiceSupabase(),
       storyboard: await drawStory(service, run, await storyboardJson(service, run)), videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, files.video), srtUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.srt),
       ...(files.summary && files.deck ? { summaryUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.summary), deckUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.deck) } : {}),
       ...(files.sizes ? { sizeUploadUrls: { "1:1": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["1:1"]), "4:5": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["4:5"]) } } : {}),
-      ...(owner ? { seed: await localSeed(service, run) } : {}), ...await subtitlesFor(service, run), ...styleFor(run) };
+      ...(owner ? { seed: await localSeed(service, run) } : {}), ...await subtitlesFor(service, run), ...styleFor(run), ...await newsFor(service, run) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_FINAL_CLAIM_FAILED");
     throw error;
