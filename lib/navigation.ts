@@ -122,7 +122,7 @@ export const NAV_STAGES: NavStage[] = [
     { label: "정기 결제", href: "/finance/recurring", icon: Repeat, aliases: ["구독 관리"], ready: true },
     { label: "예산 관리", href: "/finance/budget", icon: BarChart3, aliases: ["고정비", "변동비", "인건비"], ready: true },
     { label: "부가세 신고 참고 자료", href: "/finance/vat", icon: Receipt, aliases: ["부가세", "VAT", "세금계산서", "홈택스", "신고 참고"], ready: true },
-    // 인센티브 계산기 (2026-12-14): only the members in os_incentive_viewers see it (lib/menu-access, INCENTIVE_HREF).
+    // 인센티브 계산기 (2026-12-14): full finance access only, like the other non-staff finance menus.
     { label: "인센티브 계산기", href: "/finance/incentive", icon: Calculator, aliases: ["인센티브", "직원 인센티브"], ready: true },
     { label: "서류함", href: "/finance/documents", icon: FileText, aliases: ["회사 서류", "경영지원 서류함", "사업자 서류", "프로젝트 자료", "폴더 올리기"], ready: true },
   ] },

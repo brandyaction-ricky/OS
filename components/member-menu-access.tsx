@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getMenuAccess, saveMenuAccess, type OsMember } from "@/lib/api-client";
 import { roleLabel } from "@/lib/company-settings";
 import { availableMenuGroups, canOpenMenu, type MenuAccessPolicy } from "@/lib/menu-access";
-import { INCENTIVE_HREF } from "@/lib/finance/access";
 import { STAFF_FINANCE_MENUS } from "@/lib/finance/access";
 import { useHrEnabled } from "./hr/feature-context";
 import { NAV_STAGES } from "@/lib/navigation";
@@ -161,9 +160,7 @@ function MenuAccessDialog({ member, allowed, mode, saving, ready, error, onMode,
         <p id="menu-access-description">선택한 메뉴만 사이드바와 화면에서 사용할 수 있습니다. 홈과 내 계정은 항상 사용할 수 있습니다.</p>
         {isAdmin ? <p className="menu-access-info"><ShieldCheck size={17} />관리자는 모든 메뉴를 사용합니다. 관리 기능에 접근할 수 있도록 메뉴 제한을 적용하지 않습니다.</p> : <fieldset className="menu-access-mode" disabled={saving || !ready}><legend>설정 방식</legend><label><input type="radio" name="menu-access-mode" checked={mode === "default"} onChange={() => onMode("default")} />기본 권한 사용<small>역할·민감자료 권한에 맞는 메뉴 전체</small></label><label><input type="radio" name="menu-access-mode" checked={mode === "custom"} onChange={() => onMode("custom")} />메뉴 직접 선택<small>이 계정에 필요한 메뉴만 허용</small></label></fieldset>}
         <div className="menu-access-groups">
-          {NAV_STAGES.filter(group => group.pages.length && (!group.requiresHr || hrEnabled)).map(group => group.requiresHr ? { ...group, pages: group.pages.filter(page => canOpenMenu(memberProfile(member), page.href)) } : group)
-            // 인센티브 계산기 follows its own viewer list, never this per-member menu setting.
-            .map(group => ({ ...group, pages: group.pages.filter(page => page.href !== INCENTIVE_HREF) })).map(group => {
+          {NAV_STAGES.filter(group => group.pages.length && (!group.requiresHr || hrEnabled)).map(group => group.requiresHr ? { ...group, pages: group.pages.filter(page => canOpenMenu(memberProfile(member), page.href)) } : group).map(group => {
             const hrefs = group.pages.map(page => page.href);
             const financeLocked = Boolean(group.requiresFinance && !member.finance_access && !isAdmin);
             const groupDisabled = disabled || financeLocked;

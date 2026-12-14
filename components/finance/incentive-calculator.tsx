@@ -62,7 +62,7 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
   const result = n ? calculateIncentive(amount, people, config.team.length) : null;
 
   const header = <div className="fin-ph"><div className="fin-ph-t"><h1>인센티브 계산기</h1>
-    <p className="fin-ph-s">이익 금액 하나만 넣으면 사람별 인센티브가 바로 나와요. 이 화면은 정해진 사람만 볼 수 있어요.</p></div></div>;
+    <p className="fin-ph-s">이익 금액 하나만 넣으면 사람별 인센티브가 바로 나와요. 재무 권한이 있는 사람만 볼 수 있어요.</p></div></div>;
   if (error) return <section className="finance-workspace finance-react" aria-label="인센티브 계산기">{header}<p className="fin-callout fin-warn" role="alert">{error}</p></section>;
   if (!loaded) return <section className="finance-workspace finance-react" aria-label="인센티브 계산기">{header}<p role="status">불러오는 중이에요…</p></section>;
 
@@ -173,6 +173,6 @@ function Settings({ loaded, token, onSaved }: { loaded: Loaded; token: string | 
     {problem ? <p className="inc-warn" role="status">{problem}</p> : null}
     {message ? <p className="fin-callout fin-warn" role="alert">{message}</p> : null}
     <button type="button" className="primary-button" disabled={busy || Boolean(problem)} onClick={() => void save()}>{busy ? "저장하는 중…" : "저장"}</button>
-    <p className="fin-note">마지막 저장 {new Date(loaded.updatedAt).toLocaleString("ko-KR")} · 저장한 내용은 이 화면을 볼 수 있는 사람만 봐요</p>
+    <p className="fin-note">마지막 저장 {new Date(loaded.updatedAt).toLocaleString("ko-KR")} · 저장한 내용은 재무 권한이 있는 사람만 봐요</p>
   </details>;
 }

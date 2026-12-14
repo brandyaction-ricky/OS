@@ -1,4 +1,4 @@
-import { INCENTIVE_HREF, STAFF_FINANCE_MENUS } from "./finance/access";
+import { STAFF_FINANCE_MENUS } from "./finance/access";
 import { ACCOUNT_PAGE, findPage, NAV_STAGES, YOUTUBE_V1_HREFS } from "./navigation";
 
 export interface MenuAccessPolicy {
@@ -11,10 +11,9 @@ export interface MenuAccessProfile {
   role: string;
   isActive?: boolean;
   financeAccess?: boolean;
-  incentiveAccess?: boolean;
 }
 
-export const MENU_HREFS = [...NAV_STAGES.flatMap(stage => stage.pages.map(page => page.href)).filter(href => href !== INCENTIVE_HREF), "/knowledge/search"];
+export const MENU_HREFS = [...NAV_STAGES.flatMap(stage => stage.pages.map(page => page.href)), "/knowledge/search"];
 export const REQUIRED_MENUS = ["/home", ACCOUNT_PAGE.href];
 const LEGACY_DOCUMENT_MENUS = ["/knowledge", "/knowledge/decisions", "/knowledge/docs", "/knowledge/graph", "/knowledge/review", "/knowledge/templates"];
 const AUTOMATION_PERMISSION_ALIASES: Record<string, string[]> = {
@@ -41,8 +40,6 @@ export function canOpenMenu(profile: MenuAccessProfile | null, href: string, all
   if (profile?.isActive !== true) return false;
   const page = findPage(href);
   const canonical = page.navHref ?? page.href;
-  // 인센티브 계산기 opens only for the listed members; admin role and finance access do not reach it.
-  if (canonical === INCENTIVE_HREF) return profile.incentiveAccess === true;
   if (profile.role === "admin") return true;
   if (canonical === "/hr/my-leave") return true;
   if (STAFF_FINANCE_MENUS.includes(canonical)) return true;

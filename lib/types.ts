@@ -113,8 +113,6 @@ export interface SessionProfile {
   mustChangePassword: boolean;
   isActive?: boolean;
   financeAccess?: boolean;
-  /** Listed in os_incentive_viewers (인센티브 계산기). */
-  incentiveAccess?: boolean;
   memberKind?: "staff" | "partner";
   personKind?: "employee" | "owner" | "contractor" | null;
   isSharedAccount?: boolean;

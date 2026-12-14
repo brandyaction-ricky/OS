@@ -27,8 +27,6 @@ function setup() {
         return { data: { subscription: { unsubscribe() { unsubscribes += 1; } } } };
       },
     },
-    // 인센티브 계산기 menu check rides beside the profile read.
-    rpc(name) { assert.equal(name, "os_incentive_viewer"); return { abortSignal: async () => ({ data: false, error: null }) }; },
     from(table) {
       assert.equal(table, "os_profiles");
       const query = {};

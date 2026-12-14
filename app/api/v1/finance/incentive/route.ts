@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
-import { authenticateRequest, type RequestActor } from "@/lib/server/auth";
+import { type RequestActor } from "@/lib/server/auth";
+import { financeActor } from "@/lib/server/finance";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { incentiveConfigProblem, type IncentiveConfig } from "@/lib/finance/incentive";
 
@@ -16,13 +17,10 @@ const configSchema = z.object({
 });
 const putSchema = z.object({ config: configSchema, expectedVersion: z.number().int().min(1) });
 
-/** Only members listed in os_incentive_viewers (대표 결정: 정호·리키·시아). Admin role alone is not enough. */
+/** 인센티브 계산기: full finance access (admin or 재무 권한), 대표 결정 2026-12-14. */
 async function viewer(request: Request): Promise<RequestActor> {
-  const actor = await authenticateRequest(request);
+  const actor = await financeActor(request);
   if (actor.type !== "user") throw new ApiError(403, "USER_SESSION_REQUIRED", "직원 로그인으로 열어 주세요.");
-  const { data, error } = await createServiceSupabase().from("os_incentive_viewers").select("member_id").eq("member_id", actor.id).maybeSingle();
-  if (error) throw setupOrFail(error);
-  if (!data) throw new ApiError(403, "INCENTIVE_FORBIDDEN", "인센티브 계산기는 정해진 사람만 볼 수 있어요.");
   return actor;
 }
 function setupOrFail(error: { code?: string }) {
