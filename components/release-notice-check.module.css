@@ -1,0 +1,13 @@
+@layer os.vendor, os.base, os.legacy, os.kit, os.screen;
+@layer os.screen {
+.panel { margin: 12px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 4px 16px; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.panel summary { cursor: pointer; min-height: 44px; padding: 11px 0; font-weight: 650; }
+.panel summary span { display: inline-block; margin-inline-start: 10px; color: var(--text-2); }
+.panel strong { color: var(--danger); }
+.info { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.panel button { cursor: pointer; min-height: 44px; border: 1px solid var(--line); padding: 6px 12px; background: var(--panel); color: var(--text); border-radius: 8px; }
+.panel ul { padding: 0; list-style: none; margin: 8px 0; }
+.panel li { display: grid; grid-template-columns: 8rem minmax(0, 1fr); border-top: 1px solid var(--line); padding: 12px 0; }
+.panel small { display: block; color: var(--text-2); font-size: 13px; }
+@media (max-width: 520px) { .panel li { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+}

@@ -1238,6 +1238,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "Additive function only; planned/active meetings only, no duplicate line, execute granted to service_role alone. Rollback: supabase/rollback/20261210160000_meeting_agenda_append.down.sql."
+    },
+    {
+      "file": "20261214080000_release_notice_receipts.sql",
+      "sha256": "9d38ff1098b76fd8524b7b3e1daaf22d1919cac1ec96aeaae9a250d51f7525a3",
+      "purpose": "Record bot delivery evidence for production completion logs and the start of coverage.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Additive service-only tables with RLS. Apply before code. Roll back the application first and retain message receipts for reconciliation."
     }
   ],
   "legacyMigrations": [

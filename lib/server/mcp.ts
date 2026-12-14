@@ -258,7 +258,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "get_project_context",
-    description: "프로젝트의 현재 정보와 연결된 업무, AI 작업, 의사결정, 개발 로그, 배포 이력을 한 번에 조회합니다.",
+    description: "프로젝트의 현재 정보와 연결된 업무, AI 작업, 의사결정, 개발 로그, 배포 이력과 텔레그램 공지 상태를 조회합니다. releaseNotices에서 해당 운영 배포의 state가 sent인지, 방과 메시지 번호가 맞는지 확인하세요.",
     inputSchema: {
       type: "object",
       properties: { project_id: { type: "string", format: "uuid" } },
@@ -269,7 +269,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "create_development_log",
-    description: "프로젝트에 연결된 구조화 개발 로그를 남깁니다. 코드 배포를 실행하지는 않습니다.",
+    description: "프로젝트에 연결된 구조화 개발 로그를 남깁니다. 운영 검수 후 deployment_record_id에 배포 기록 ID를 넣고 같은 커밋·요청으로 production completed 로그를 한 번만 작성합니다. get_project_context로 업무방 도착을 확인한 뒤 완료 보고하세요.",
     inputSchema: {
       type: "object",
       properties: {
@@ -277,6 +277,7 @@ export const MCP_TOOLS = [
         request_id: { type: ["string", "null"], format: "uuid", description: "같은 프로젝트의 개발 요청 ID" },
         title: { type: "string", minLength: 1 },
         summary: { type: "string", minLength: 1 },
+        deployment_record_id: { type: "string", format: "uuid", description: "같은 프로젝트·커밋·요청의 운영 배포 기록 ID" },
         plain_summary: { type: "string", maxLength: 2500, description: "직원이 바로 이해할 쉬운 설명. 줄 수 제한 없이 이해에 맞춰 쓴다: 무엇이 생겼거나 바뀌었는지, 누가 어느 화면에서 언제 쓰는지(또는 언제 저절로 일어나는지), 전과 무엇이 달라졌는지, 직원이 할 일이 있으면 그것. 쉬운 말로, 코드 이름·PR 번호·기록 ID 없이. 운영·완료 로그면 brandyOS 봇이 업무방 공지에 제목과 함께 이 설명 전체를 씁니다. 없으면 연결된 요청의 쉬운 설명, 그것도 없으면 제목만 갑니다." },
         status: { type: "string", enum: ["working", "tested", "dev_deployed", "review", "completed", "blocked"] },
         environment: { type: "string", enum: ["local", "dev", "production"] },
@@ -297,7 +298,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "record_deployment",
-    description: "이미 수행한 DEV 또는 운영 배포 결과를 프로젝트 이력에 기록합니다. 이 도구 자체는 배포를 실행하지 않습니다.",
+    description: "이미 수행한 DEV 또는 운영 배포 결과를 프로젝트 이력에 기록합니다. 운영 배포 성공 시 기존 완료 로그 유무를 확인하고 없으면 create_development_log로 기록하세요. 이 도구 자체는 배포를 실행하지 않습니다.",
     inputSchema: {
       type: "object",
       properties: {
@@ -414,6 +415,7 @@ const createDevelopmentLogArgs = z.object({
   request_id: documentId.nullable().optional().default(null),
   title: z.string().trim().min(1).max(240),
   summary: z.string().trim().min(1).max(20_000),
+  deployment_record_id: documentId.optional(),
   plain_summary: z.string().trim().max(2500).optional().default(""),
   status: z.enum(["working", "tested", "dev_deployed", "review", "completed", "blocked"]),
   environment: z.enum(["local", "dev", "production"]),
@@ -643,6 +645,7 @@ export async function callMcpTool(request: ToolRequest, organizationId: string, 
         tags: ["development-log", input.environment],
         metadata: {
           requestId: input.request_id,
+          ...(input.deployment_record_id ? { deploymentRecordId: input.deployment_record_id } : {}),
           plainSummary: input.plain_summary,
           repository: input.repository,
           branch: input.branch,
