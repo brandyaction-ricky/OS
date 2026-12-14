@@ -15,8 +15,12 @@ usage: python render.py story.json voice.wav out.mp4 --clips DIR --fonts DIR [--
   --music-dir: the engine package's assets/bgm; the place sounds and the pen stroke are read from its neighbours assets/amb and assets/sfx.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes } in DIR.
   --preview: half size, fast encode (③ 미리보기).
+  --cache DIR: every scene's finished stretch of video (its fade-in from the scene before, its subtitles, the final encode) is kept in DIR by
+    what made it (clips, seconds, look, size, subtitle file); a render that finds one there links it instead of making it again, so a video
+    made again with one clip changed (장면 클립 바꾸기, 대표 2026-12-14 「딱 해당부분만 작업하게」) makes two stretches (the scene and the
+    fade into the next) and one with only its sound changed makes none. What the video no longer uses is removed.
   Writes out.qa.json { errors, issues, lines }. Exit 1 when a clip is missing or ffmpeg fails, 2 when the check finds problems (it still renders)."""
-import argparse, json, math, os, re, shutil, subprocess, sys, tempfile
+import argparse, hashlib, json, math, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -200,32 +204,55 @@ def check(story, clips):
     return errors, lines, info
 
 
-def segment(sc, n, info, clips, out, length, theme, W, H, fast):
+class Cache:
+    """--cache DIR: a scene's finished stretch of video is a file named by the hash of everything that made it. take() links one made
+    before into place (True) or says the caller must make it; keep() files a new one. prune() drops what this render did not use.
+    Without a DIR it does nothing."""
+    def __init__(self, folder):
+        self.dir, self.used = (Path(folder).resolve() if folder else None), set()   # absolute: files are linked from another folder
+        if self.dir: self.dir.mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def key(*parts):
+        return hashlib.sha1(json.dumps(parts, ensure_ascii=False, default=str).encode()).hexdigest()[:24]
+
+    def has(self, key):
+        if not self.dir: return False
+        self.used.add(key); f = self.dir / f"{key}.mp4"
+        return f.is_file() and f.stat().st_size > 0
+
+    def take(self, key, out):
+        if not self.has(key): return False
+        if out.exists(): out.unlink()
+        out.symlink_to(self.dir / f"{key}.mp4")
+        return True
+
+    def keep(self, key, out):
+        if not self.dir: return
+        tmp = self.dir / f"{key}.part"; shutil.copyfile(out, tmp); os.replace(tmp, self.dir / f"{key}.mp4")
+
+    def prune(self):
+        if not self.dir: return
+        for f in self.dir.iterdir():
+            if f.stem not in self.used: f.unlink(missing_ok=True)
+
+
+def piece(sc, n, info, clips, length, theme, W, H, fast):
+    """One scene's ffmpeg arguments (all but the output), and its key: those arguments with the clip file's size and date."""
     fps, look = theme["frame"]["fps"], theme["look"]
     enc = ["-c:v", "libx264", "-preset", "ultrafast" if fast else "veryfast", "-crf", "23" if fast else "17", "-pix_fmt", "yuv420p", "-an"]
     tail = f"fps={fps},format=yuv420p,setsar=1,settb=AVTB,setpts=PTS-STARTPTS"
     if "black" in sc or "quote" in sc:
-        return ff("-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={fps}", "-t", f"{length:.3f}", "-vf", tail, *enc, out)
+        args = ["-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={fps}", "-t", f"{length:.3f}", "-vf", tail, *enc]
+        return args, Cache.key(args)
     dur, w, h = info[n]
     start = max(0.0, min(float(sc.get("in", 0)), dur - 0.1))
     fill = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
     vf = (f"split[a][b];[a]{fill},boxblur={theme['portraitBlur']}[bg];[b]scale=-2:{H}[fg];[bg][fg]overlay=(W-w)/2:0" if h > w else fill)
     vf += f",{look},tpad=stop_mode=clone:stop_duration={length:.3f},trim=duration={length:.3f},{tail}"
-    ff("-ss", f"{start:.3f}", "-i", clips / sc["clip"], "-t", f"{length:.3f}", "-filter_complex", vf, *enc, out)
-
-
-def xjoin(files, lens, xf, out, fast):
-    """Dissolve files in order; each but the last carries xf seconds the next one fades over. Returns the joined length."""
-    if len(files) == 1: os.replace(files[0], out); return lens[0]
-    args, graph, acc, prev = [], [], lens[0], "0:v"
-    for f in files: args += ["-i", f]
-    for i in range(1, len(files)):
-        tag = f"x{i}"
-        graph.append(f"[{prev}][{i}:v]xfade=transition=fade:duration={xf}:offset={acc - xf:.3f}[{tag}]")
-        acc += lens[i] - xf; prev = tag
-    ff(*args, "-filter_complex", ";".join(graph), "-map", f"[{prev}]", "-c:v", "libx264", "-preset", "ultrafast" if fast else "veryfast",
-       "-crf", "23" if fast else "17", "-pix_fmt", "yuv420p", out)
-    return acc
+    src = clips / sc["clip"]; st = src.stat()
+    args = ["-ss", f"{start:.3f}", "-i", src, "-t", f"{length:.3f}", "-filter_complex", vf, *enc]
+    return args, Cache.key(args, st.st_size, int(st.st_mtime))
 
 
 def sheets(video, story, out, theme):
@@ -318,7 +345,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
     ap.add_argument("--clips", required=True); ap.add_argument("--fonts", required=True, action="append"); ap.add_argument("--theme", default=str(HERE / "theme.json"))
-    ap.add_argument("--music"); ap.add_argument("--music-dir"); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--music"); ap.add_argument("--music-dir"); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true"); ap.add_argument("--cache")
     a = ap.parse_args()
     story = json.loads(Path(a.story).read_text()); theme = with_look(json.loads(Path(a.theme).read_text()), story.get("look"))
     out, clips = Path(a.out), Path(a.clips)
@@ -329,27 +356,51 @@ def main():
     qa = out.with_suffix(".qa.json")
     if errors:
         qa.write_text(json.dumps({"errors": errors, "issues": [], "lines": lines}, ensure_ascii=False)); print("\n".join(errors)); sys.exit(1)
-    xf, scenes = float(theme["xfade"]), story["scenes"]
+    xf, scenes, fps = float(theme["xfade"]), story["scenes"], theme["frame"]["fps"]
+    cache, t0, times, drawn = Cache(a.cache), time.time(), {}, 0
+    def lap(name):
+        nonlocal t0
+        times[name] = round(time.time() - t0, 1); t0 = time.time()
     with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp); segs, lens = [], []
+        tmp = Path(tmp); pieces = []
         for i, sc in enumerate(scenes):
-            length = sc["to"] - sc["from"] + (xf if i < len(scenes) - 1 else 0)
-            p = tmp / f"s{i:04d}.mp4"; segment(sc, i + 1, info, clips, p, length, theme, W, H, fast); segs.append(p); lens.append(length)
-        # ponytail: two levels of 24 keep each ffmpeg graph small; a third level only if a video ever passes ~570 scenes.
-        chunks, clens = [], []
-        for k in range(0, len(segs), 24):
-            p = tmp / f"c{k:04d}.mp4"; clens.append(xjoin(segs[k:k + 24], lens[k:k + 24], xf, p, fast)); chunks.append(p)
-        joined = tmp / "joined.mp4"; xjoin(chunks, clens, xf, joined, fast)
+            pieces.append(piece(sc, i + 1, info, clips, sc["to"] - sc["from"] + (xf if i < len(scenes) - 1 else 0), theme, W, H, fast))
         ass = tmp / "story.ass"; ass.write_text(build_ass(story, theme, W, H), encoding="utf-8")
         fonts = tmp / "fonts"; fonts.mkdir()   # libass takes one fontsdir: every given folder's fonts, linked into one
         for d in a.fonts:
             for f in Path(d).glob("*"):
                 if f.suffix.lower() in (".ttf", ".otf", ".ttc") and not (fonts / f.name).exists(): (fonts / f.name).symlink_to(f.resolve())
         vf = f"ass={ass}:fontsdir={fonts}"
+        # The video is made a scene at a time and glued without encoding again (대표 2026-12-14 「딱 해당부분만 작업하게」): a scene's stretch
+        # runs from its first frame to the next scene's, opens on the fade from the scene before, carries its subtitles and is already the
+        # final encode. So one changed clip makes two stretches, not the whole video.
+        # ponytail: the whole subtitle file is in every stretch's key, so a changed subtitle makes them all again; key each by its own lines if subtitles are ever edited alone.
+        subs = Cache.key(ass.read_text(encoding="utf-8"), sorted((f.name, f.stat().st_size) for f in fonts.iterdir()))
+        enc = ["-c:v", "libx264", "-preset", "ultrafast" if fast else "medium", "-crf", "23" if fast else "19", "-pix_fmt", "yuv420p", "-an"]
+        cut = [round(sc["from"] * fps) for sc in scenes] + [round(scenes[-1]["to"] * fps)]   # whole frames, so the stretches add up to the voice's length
+        def draw(n):
+            f = tmp / f"s{n:04d}.mp4"
+            if not f.exists(): ff(*pieces[n][0], f)
+            return f
+        parts = []
+        for i, sc in enumerate(scenes):
+            p = tmp / f"p{i:04d}.mp4"; parts.append(p)
+            lead = scenes[i - 1]["to"] - scenes[i - 1]["from"] if i else 0.0   # where, in the scene before, this one starts fading in
+            frames = cut[i + 1] - cut[i]
+            key = Cache.key("part", pieces[i - 1][1] if i else None, pieces[i][1], xf, lead, sc["from"], frames, subs, enc)
+            if cache.take(key, p): continue
+            sub = f"setpts=PTS-STARTPTS+{sc['from']:.3f}/TB,{vf},setpts=PTS-STARTPTS"   # libass reads the frame's time: the scene's place in the video
+            if i: ff("-i", draw(i - 1), "-i", draw(i), "-filter_complex", f"[0:v][1:v]xfade=transition=fade:duration={xf}:offset={lead:.3f},trim=start={lead:.3f},{sub}",
+                     "-frames:v", frames, *enc, p)
+            else: ff("-i", draw(i), "-vf", sub, "-frames:v", frames, *enc, p)
+            cache.keep(key, p); drawn += 1
+        # each stretch's length is said in frames: read from the file it comes out a frame short, and the next stretch would start on the last one's final frame
+        glue = tmp / "parts.txt"; glue.write_text("".join(f"file '{p}'\nduration {(cut[i + 1] - cut[i]) / fps:.6f}\n" for i, p in enumerate(parts)), encoding="utf-8")
+        video = ["-f", "concat", "-safe", "0", "-i", glue]
+        lap("video")
         if a.sheets:
-            video = tmp / "sheet.mp4"
-            ff("-i", joined, "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-an", video)
-            Path(a.sheets).mkdir(parents=True, exist_ok=True); sheets(video, story, Path(a.sheets), theme)
+            sheet = tmp / "sheet.mp4"; ff(*video, "-c", "copy", sheet)
+            Path(a.sheets).mkdir(parents=True, exist_ok=True); sheets(sheet, story, Path(a.sheets), theme)
         else:
             m, d = theme["music"], theme["music"]["duck"]
             loud = "" if fast else ",loudnorm=I=-14:TP=-1.5:LRA=11"   # the longform's −14 LUFS, like the web short
@@ -357,7 +408,7 @@ def main():
             beds, missing = sound_beds(story, a, theme)
             lines += missing
             if tracks or beds:
-                audio, graph, n = ["-i", a.voice], [f"[0:v]{vf}[v]", "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2]"], 2
+                audio, graph, n = ["-i", a.voice], ["[1:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[v1][v2]"], 2
                 for _, f, start in tracks: audio += ["-ss", f"{start:.3f}", "-stream_loop", "-1", "-i", str(f)]
                 under, over = ([f"[mu]"] if tracks else []), []
                 c = m.get("comp")   # a song that keeps building is held down before ducking (대표 2026-12-08)
@@ -375,12 +426,14 @@ def main():
                 else: graph.append("[v1]anullsink")
                 mix = ["[v2]"] + (["[dk]"] if under else []) + over
                 graph.append("".join(mix) + f"amix=inputs={len(mix)}:duration=first:normalize=0{loud}[a]")
-                audio += ["-filter_complex", ";".join(graph), "-map", "[v]", "-map", "[a]"]
+                audio += ["-filter_complex", ";".join(graph), "-map", "0:v", "-map", "[a]"]
             else:
-                audio = ["-i", a.voice, "-filter_complex", f"[0:v]{vf}[v];[1:a]aformat=sample_rates=48000:channel_layouts=stereo{loud}[a]", "-map", "[v]", "-map", "[a]"]
-            ff("-i", joined, *audio, "-t", f"{float(story['duration']):.3f}", "-c:v", "libx264", "-preset", "ultrafast" if fast else "medium",
-               "-crf", "23" if fast else "19", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out)
-    qa.write_text(json.dumps({"errors": [], "issues": [], "lines": lines}, ensure_ascii=False))
+                audio = ["-i", a.voice, "-filter_complex", f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo{loud}[a]", "-map", "0:v", "-map", "[a]"]
+            ff(*video, *audio, "-t", f"{float(story['duration']):.3f}", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out)
+        lap("finish")
+    cache.prune()
+    if cache.dir: print(f"broll render: {drawn}/{len(scenes)} scenes made, the rest kept from the last render · seconds {times}", file=sys.stderr)
+    qa.write_text(json.dumps({"errors": [], "issues": [], "lines": lines, "times": times, "drawn": drawn}, ensure_ascii=False))
     print("\n".join(lines))
     sys.exit(2 if lines else 0)
 

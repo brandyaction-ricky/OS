@@ -1,0 +1,25 @@
+@layer os.vendor, os.base, os.legacy, os.kit, os.screen;
+@layer os.screen {
+/* 장면 클립 바꾸기 (components/broll-clip-swap.tsx): the frame and steps are 영상 고치기's (.wsf); these are its own few. Theme tokens only. */
+.linear-shell .ui-v2 .bcs input { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; }
+.linear-shell .ui-v2 .bcs-time { display: inline-flex; gap: 8px; align-items: center; color: var(--text-2); }
+.linear-shell .ui-v2 .bcs-time input { width: 96px; }
+.linear-shell .ui-v2 .bcs-words { flex: 1 1 320px; min-width: 0; }
+.linear-shell .ui-v2 .bcs-scene { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel); }
+.linear-shell .ui-v2 .bcs-scene .wsf-row span { color: var(--muted); font-size: 13px; }
+.linear-shell .ui-v2 .bcs-scene .wsf-row .wsf-link:first-of-type { margin-left: auto; }
+.linear-shell .ui-v2 .bcs-scene .wsf-row .bcs-next { margin-left: 0; }
+.linear-shell .ui-v2 .bcs-now { display: grid; gap: 6px; margin: 0; }
+.linear-shell .ui-v2 .bcs-now img { width: 100%; max-width: 560px; border-radius: 8px; background: var(--panel-2); }
+.linear-shell .ui-v2 .bcs-now figcaption { color: var(--text-2); font-size: 13px; }
+.linear-shell .ui-v2 .bcs-now em { color: var(--danger); font-style: normal; }
+.linear-shell .ui-v2 .bcs-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.linear-shell .ui-v2 .bcs-list button { display: grid; gap: 6px; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.linear-shell .ui-v2 .bcs-list button:hover { border-color: var(--accent); }
+.linear-shell .ui-v2 .bcs-list li.bcs-on button { border-color: var(--accent); background: var(--accent-soft); }
+.linear-shell .ui-v2 .bcs-list img { width: 100%; border-radius: 6px; background: var(--panel-2); }
+.linear-shell .ui-v2 .bcs-list span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.linear-shell .ui-v2 .bcs-list small { color: var(--muted); }
+.linear-shell .ui-v2 .bcs-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.linear-shell .ui-v2 .bcs-picks li { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel); }
+}
