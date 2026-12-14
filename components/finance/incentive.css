@@ -30,10 +30,8 @@
 .inc-page .inc-people { border: 0; padding: 0; margin: 14px 0; display: grid; gap: 8px; }
 .inc-page .inc-people legend { font-weight: 700; margin-bottom: 6px; }
 .inc-page .inc-person { display: flex; align-items: center; gap: 8px; }
-.inc-page .inc-person input, .inc-page .inc-team textarea { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); font: inherit; }
+.inc-page .inc-person input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); font: inherit; }
 .inc-page .inc-person input:first-child { flex: 1; min-width: 0; }
 .inc-page .inc-person input:nth-child(2) { width: 80px; text-align: right; }
-.inc-page .inc-team { display: grid; gap: 6px; font-weight: 700; margin: 10px 0; }
-.inc-page .inc-team textarea { font-weight: 400; }
 @media (max-width: 520px) { .inc-page .inc-choice { grid-template-columns: 1fr; } .inc-page .inc-total b { font-size: 24px; } }
 }

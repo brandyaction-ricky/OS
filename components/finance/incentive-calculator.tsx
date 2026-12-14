@@ -151,10 +151,10 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
 
 function Settings({ loaded, token, onSaved }: { loaded: Loaded; token: string | null; onSaved: (next: Loaded) => void }) {
   const [draft, setDraft] = useState<IncentiveConfig>(loaded.config);
-  const [teamText, setTeamText] = useState(loaded.config.team.join("\n"));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const next: IncentiveConfig = { ...draft, team: teamText.split("\n").map(name => name.trim()).filter(Boolean) };
+  const next: IncentiveConfig = { edu: draft.edu.map(person => ({ ...person, name: person.name.trim() })), myin: draft.myin.map(person => ({ ...person, name: person.name.trim() })), team: draft.team.map(name => name.trim()) };
+  const setTeam = (team: string[]) => setDraft(value => ({ ...value, team }));
   const problem = incentiveConfigProblem(next);
   const setPeople = (key: IncentiveBusiness, people: IncentivePerson[]) => setDraft(value => ({ ...value, [key]: people }));
   const save = async () => {
@@ -179,7 +179,13 @@ function Settings({ loaded, token, onSaved }: { loaded: Loaded; token: string | 
         <button type="button" className="secondary-button compact" onClick={() => setPeople(key, [...people, { name: "", rate: 0 }])}>사람 더하기</button>
       </fieldset>;
     })}
-    <label className="inc-team">팀 몫 받는 사람 (에듀·마이인 같음, 한 줄에 한 명)<textarea rows={6} value={teamText} onChange={event => setTeamText(event.target.value)} /></label>
+    <fieldset className="inc-people"><legend>팀 몫 받는 사람 (에듀·마이인 같음, {draft.team.length}명)</legend>
+      {draft.team.map((name, index) => <div key={index} className="inc-person">
+        <input aria-label="이름" placeholder="이름" value={name} onChange={event => setTeam(draft.team.map((row, at) => at === index ? event.target.value : row))} />
+        <button type="button" className="secondary-button compact" onClick={() => setTeam(draft.team.filter((_, at) => at !== index))}>빼기</button>
+      </div>)}
+      <button type="button" className="secondary-button compact" onClick={() => setTeam([...draft.team, ""])}>사람 더하기</button>
+    </fieldset>
     {problem ? <p className="inc-warn" role="status">{problem}</p> : null}
     {message ? <p className="fin-callout fin-warn" role="alert">{message}</p> : null}
     <button type="button" className="primary-button" disabled={busy || Boolean(problem)} onClick={() => void save()}>{busy ? "저장하는 중…" : "저장"}</button>
