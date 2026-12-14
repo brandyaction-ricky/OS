@@ -574,7 +574,7 @@ function demoClient(): YpClient {
       const project = find(id);
       checkVersion(project.version, expectedVersion);
       const content = Object.keys(fields).length > 0;
-      if ((Object.keys(fields) as (keyof typeof TOPIC_FIELD_OF)[]).some(key => !topicFieldEditable(project, key))) throw demoError(409, "FIELD_LOCKED", "지금은 이 칸을 고칠 수 없어요.");
+      if ((Object.keys(fields) as (keyof typeof TOPIC_FIELD_OF)[]).some(key => key !== "channel" && !topicFieldEditable(project, key))) throw demoError(409, "FIELD_LOCKED", "지금은 이 칸을 고칠 수 없어요.");   // the channel moves at any step, as on the server
       const topic = project.yp.topic;
       if (cardCategory !== undefined && (fields.kind === undefined ? topic.type : fields.kind) !== "card") throw demoError(400, "NOT_A_CARD", "카드뉴스의 카테고리만 바꿀 수 있어요.");
       const meta = { ...project.yp, ...(isTest !== undefined ? { isTest } : {}), ...(cardCategory !== undefined ? { cardCategory } : {}) };
@@ -582,7 +582,8 @@ function demoClient(): YpClient {
         ...project, version: project.version + 1, updatedAt: new Date().toISOString(),
         title: fields.title ?? project.title, assigneeId: assigneeId !== undefined ? assigneeId : project.assigneeId,
         yp: content ? { ...meta, contentUpdatedAt: new Date().toISOString(), topic: { type: fields.kind !== undefined ? fields.kind : topic.type, target: fields.target ?? topic.target, note: fields.note ?? topic.note, refs: fields.refs ?? topic.refs,
-          ...((fields.purpose !== undefined ? fields.purpose : topic.purpose) ? { purpose: (fields.purpose !== undefined ? fields.purpose : topic.purpose)! } : {}) } } : meta,
+          ...((fields.purpose !== undefined ? fields.purpose : topic.purpose) ? { purpose: (fields.purpose !== undefined ? fields.purpose : topic.purpose)! } : {}),
+          ...((fields.channel ?? topic.channel) ? { channel: fields.channel ?? topic.channel } : {}) } } : meta,
       });
     },
     topicGate: (id, action, expectedVersion, reply, to) => gate(id, "topic", action, expectedVersion, reply, to),

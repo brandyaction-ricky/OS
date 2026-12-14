@@ -168,7 +168,9 @@ export async function updateYoutubeProject(actor: RequestActor, id: string, inpu
   if (isTest !== undefined && !mayTrash(project, actor.ownerId, actor.role === "admin")) throw new ApiError(403, "TEST_FLAG_DENIED", "만든 사람 · 담당 PD · 관리자만 테스트 콘텐츠 표시를 바꿀 수 있어요.");
   const keys = Object.keys(fields) as (keyof typeof TOPIC_FIELD_OF)[];
   // 4-1: anyone may change the PD; topic fields lock while a confirm waits or after it, and after 수정 요청 only the ticked ones open.
-  const locked = keys.filter(key => !topicFieldEditable(project, key));
+  // 채널 옮기기 (대표 2026-12-14 「3개 채널을 다 관리할 수 있게」): the channel is where a video is filed, so its maker · PD · an admin may
+  // move it at any step (a video made under 브랜디액션 before its channel had a card goes to its own channel).
+  const locked = keys.filter(key => !topicFieldEditable(project, key) && !(key === "channel" && mayTrash(project, actor.ownerId, actor.role === "admin")));
   if (locked.length) {
     const gate = project.yp.gates.topic;
     throw gate.state === "wait" ? new ApiError(409, "GATE_WAITING", "대표 컨펌을 기다리는 중이라 고칠 수 없어요. 요청을 취소하면 고칠 수 있어요.")

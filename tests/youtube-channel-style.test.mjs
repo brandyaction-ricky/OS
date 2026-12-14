@@ -276,3 +276,13 @@ test("a channel's 칼럼 goes to the place its card names, and its thumbnail tak
   assert.equal(withChannelAccent(THUMB_STYLES.anim, "#E4572E").title.accent, "#E4572E");
   assert.equal(withChannelAccent(THUMB_STYLES.anim, ""), THUMB_STYLES.anim, "no colour = the frame's own");
 });
+
+// 채널 3개 관리 (대표 2026-12-14): a video moves to its channel at any step; the list keeps the picked channel and makes new videos in it.
+test("a video can be moved to its channel at any step; the list keeps the channel in the address and makes new videos in it", async () => {
+  const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
+  const [server, list] = await Promise.all(["../lib/server/youtube-process.ts", "../components/youtube-process-projects.tsx"].map(read));
+  assert.match(server, /!topicFieldEditable\(project, key\) && !\(key === "channel" && mayTrash\(project, actor\.ownerId, actor\.role === "admin"\)\)/, "its maker · PD · an admin move it after the 주제 컨펌 too");
+  assert.match(list, /const channel = channels\.find\(card => card\.id === search\.get\("channel"\)\)\?\.id \?\? "all";/, "the picked channel lives in the address; an unknown id reads as all");
+  assert.match(list, /client\.create\(\{ title: title\.trim\(\), assigneeId: profile\?\.id \?\? null, \.\.\.\(channel === "all" \? \{\} : \{ channel \}\) \}\)/);
+  assert.match(list, /client!\.update\(project\.id, project\.version, \{ channel: to\.id \}\)/);
+});
