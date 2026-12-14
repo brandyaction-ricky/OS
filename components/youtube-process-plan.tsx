@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Info, X } from "lucide-react";
 import {
-  emptyGates, parseYoutubeRef, projectHref, projectName, sameRef, recentProjects, similarProjects, stageLabel, stepHref, stepName, topicEditable, topicFieldEditable, topicKeywords, topicLines, topicMissing,
+  emptyGates, parseYoutubeRef, projectHref, projectName, sameRef, recentProjects, similarProjects, stageLabel, stepHref, stepName, topicEditable, topicFieldEditable, topicKeywords, topicLines, topicMissing, refsMissing,
   YP_FLOW, YP_KIND_LABEL, YP_KIND_SHORT, YP_STAGE_INDEX, type YpKind, type YpProject, type YpRef,
 } from "@/lib/youtube-process/project";
 import { apiRequest } from "@/lib/api-client";
@@ -28,8 +28,8 @@ import { useChannelCards } from "./youtube-channel-styles";
 
 const LAST_KEY = "brandy-yp-last-project";
 const VIEWS = ["topic", "draft", "outline"] as const;
-type Form = { title: string; kind: YpKind | null; target: string; note: string; refs: YpRef[]; purpose: "ad" | null; channel: string | null; assigneeId: string | null };
-const formOf = (project: YpProject): Form => ({ title: project.title, kind: project.yp.topic.type, target: project.yp.topic.target, note: project.yp.topic.note, refs: project.yp.topic.refs,
+type Form = { title: string; kind: YpKind | null; target: string; note: string; refs: YpRef[]; refsWhy: string; purpose: "ad" | null; channel: string | null; assigneeId: string | null };
+const formOf = (project: YpProject): Form => ({ title: project.title, kind: project.yp.topic.type, target: project.yp.topic.target, note: project.yp.topic.note, refs: project.yp.topic.refs, refsWhy: project.yp.topic.refsWhy ?? "",
   purpose: project.yp.topic.purpose ?? null, channel: project.yp.topic.channel ?? null, assigneeId: project.assigneeId });
 const hhmm = (date: Date) => `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 const md = (iso?: string) => { if (!iso) return ""; const date = new Date(iso); return `${date.getMonth() + 1}/${date.getDate()} ${hhmm(date)}`; };
@@ -69,7 +69,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   }, []);
   const [projects, setProjects] = useState<YpProject[]>([]);
   const [members, setMembers] = useState<YpMember[]>([]);
-  const [form, setForm] = useState<Form>({ title: "", kind: null, target: "", note: "", refs: [], purpose: null, channel: null, assigneeId: null });
+  const [form, setForm] = useState<Form>({ title: "", kind: null, target: "", note: "", refs: [], refsWhy: "", purpose: null, channel: null, assigneeId: null });
   const channels = useChannelCards();
   const catalog = useImageProductCatalog(false, undefined, form.kind === "card");
   const audiences = [...new Map((catalog.result?.items ?? []).filter(row => row.audience.trim() && row.audience.length <= 300)
@@ -147,7 +147,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
 
   const save = useCallback(async (next: Form = form): Promise<YpProject | null> => {
     if (!client) return null;
-    const input: YpTopicInput = { title: next.title, kind: next.kind, target: next.target, note: next.note, refs: next.refs, purpose: next.kind === "short" ? next.purpose : null, channel: next.channel, assigneeId: next.assigneeId };
+    const input: YpTopicInput = { title: next.title, kind: next.kind, target: next.target, note: next.note, refs: next.refs, refsWhy: next.refsWhy, purpose: next.kind === "short" ? next.purpose : null, channel: next.channel, assigneeId: next.assigneeId };
     const key = JSON.stringify(input);
     if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
     // One save at a time: a click during a save of the same content uses its result; newer content (a second reference added
@@ -183,7 +183,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   // filled (or by 임시 저장 · 참고 영상 추가 · 컨펌); a 숏폼 once it has a 주제 and 숏폼 is chosen, because its 참고 영상 need the video.
   const ready = (next: Form) => Boolean(project) || !topicMissing(next.title, { type: next.kind, target: next.target }) || (next.kind === "short" && topicLines(next.title).length > 0);
   const saveIfDirty = () => { if (dirty && editable && ready(form)) void save(); };
-  const open = (key: "title" | "kind" | "target" | "refs" | "note" | "purpose" | "channel") => project ? topicFieldEditable(project, key) : projectParam === "new";
+  const open = (key: "title" | "kind" | "target" | "refs" | "refsWhy" | "note" | "purpose" | "channel") => project ? topicFieldEditable(project, key) : projectParam === "new";
   const editAndSave = (patch: Partial<Form>, make = false) => { editRev.current += 1; const next = { ...form, ...patch }; setForm(next); setDirty(true); if (make || ready(next)) void save(next); };
 
   const askTo = useRef<string | undefined>(undefined);
@@ -211,7 +211,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   }
 
   if (!projectParam) return <>{header}<p className="yp-hint" role="status">영상을 여는 중이에요…</p></>;
-  const shell = project ?? { id: "new", version: 0, title: form.title, assigneeId: form.assigneeId, ownerId: "", updatedAt: "", yp: { v: 1 as const, stage: "topic" as const, topic: { type: form.kind, target: form.target, note: form.note, refs: form.refs }, gates: emptyGates(), contentUpdatedAt: "" } };
+  const shell = project ?? { id: "new", version: 0, title: form.title, assigneeId: form.assigneeId, ownerId: "", updatedAt: "", yp: { v: 1 as const, stage: "topic" as const, topic: { type: form.kind, target: form.target, note: form.note, refs: form.refs, refsWhy: form.refsWhy }, gates: emptyGates(), contentUpdatedAt: "" } };
   const topicGate = shell.yp.gates.topic;
   const rev = (field: string) => topicGate.state === "changes" && (topicGate.fields ?? []).includes(field);
   const lines = topicLines(form.title);
@@ -219,10 +219,12 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const quickAd = short && form.purpose === "ad" && Boolean(project?.yp.adSetup?.productSource);
   const channel = channelOf(channels, form.channel);
   const confirmLabel = gateName("topic", form.kind);
-  // A longform may go on without 4 참고 영상 (and so 5 공식), but the PD hears it once first (로건 수정 요청 eaf19dee).
-  const thin = !short && !form.refs.length;
+  // 롱폼 must have 4 레퍼런스 영상 + 선정 이유 (직원 요청 2026-12-14, refsMissing); a 카드뉴스 may still go on without one after one warning
+  // (로건 수정 요청 eaf19dee).
+  const longform = form.kind === "live" || form.kind === "anim";
+  const thin = form.kind === "card" && !form.refs.length;
   const thinAsked = thin && thinWarned;
-  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || (!short ? "" : !research.refs ? (quickAd ? "AI로 광고 방향을 추천받아 주세요" : "참고 영상을 찾아 주세요") : !research.formula ? (quickAd ? "추천 방향 하나를 선택해 주세요" : "공식을 고르고 주제를 정해 주세요") : "");
+  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || refsMissing({ type: form.kind, refs: form.refs, refsWhy: form.refsWhy }) || (!short ? "" : !research.refs ? (quickAd ? "AI로 광고 방향을 추천받아 주세요" : "참고 영상을 찾아 주세요") : !research.formula ? (quickAd ? "추천 방향 하나를 선택해 주세요" : "공식을 고르고 주제를 정해 주세요") : "");
   const action: YpAction = view !== current && current < YP_FLOW.length
     ? { kind: "link", label: `이어서 하기 · ${stepName(current, shell.yp.topic.type)}`, href: stepHref(current, shell.id) }
     : { kind: "button", label: thinAsked ? "비워 두고 컨펌하기" : `${confirmLabel}하고 다음으로${lines.length > 1 ? ` (${lines.length}개)` : ""}`, busy, reason: topicReason,
@@ -245,7 +247,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   return <>
     {loading ? null : <YoutubeFlow project={shell} view={view} action={action} />}
     <header className="page-header"><div className="page-title-group"><h1 className="page-title" data-ui="page-title">주제</h1>
-      <p>{topicGate.state === "wait" ? "대표 컨펌을 기다리고 있어요. 기다리지 않고 직접 컨펌해도 돼요." : topicGate.state === "changes" ? "대표 수정 요청을 반영하고 컨펌해요. 모든 칸을 고칠 수 있어요." : topicGate.state === "ok" ? `${confirmLabel}이 끝났어요. ${shell.yp.topic.type === "short" ? "대본으로" : "기획안으로"} 넘어가요.` : short ? "키워드나 링크로 참고 영상을 찾고, 공식을 뽑아 주제를 확정해요." : "주제 · 유형 · 정밀 타겟 세 칸을 채우고 컨펌해요."}</p></div>
+      <p>{topicGate.state === "wait" ? "대표 컨펌을 기다리고 있어요. 기다리지 않고 직접 컨펌해도 돼요." : topicGate.state === "changes" ? "대표 수정 요청을 반영하고 컨펌해요. 모든 칸을 고칠 수 있어요." : topicGate.state === "ok" ? `${confirmLabel}이 끝났어요. ${shell.yp.topic.type === "short" ? "대본으로" : "기획안으로"} 넘어가요.` : short ? "키워드나 링크로 참고 영상을 찾고, 공식을 뽑아 주제를 확정해요." : (longform ? "주제 · 유형 · 정밀 타겟 · 레퍼런스 영상과 선정 이유를 채우고 컨펌해요." : "주제 · 유형 · 정밀 타겟 세 칸을 채우고 컨펌해요.")}</p></div>
       <div className="header-actions yp-stool">{unsaved ? <span className="yp-stamp yp-unsaved" role="alert">저장 안 됨 · 위 안내를 봐 주세요</span> : savedAt ? <span className="yp-stamp"><i />저장됨 {savedAt}</span> : !project && dirty ? <span className="yp-stamp">아직 저장 전 · 필수 칸을 채우면 저장돼요</span> : null}{editable ? <button type="button" className="yp-btn yp-sm" disabled={!dirty} onClick={() => void save()}>임시 저장</button> : null}</div></header>
     {loading ? <p className="yp-hint" role="status">영상을 불러오는 중이에요…</p> : <>
       {conflict ? <div className="yp-note yp-warn" role="alert"><div>다른 사람이 먼저 고쳤어요. <button type="button" className="yp-lnk" onClick={() => void load(true)}>새로 불러오기</button> (지금 쓴 내용은 사라져요)</div></div> : null}
@@ -316,7 +318,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
         }} />
           : <p className="yp-hint">주제를 쓰면 참고 영상을 찾을 수 있어요.</p> : null}
         {/* 롱폼 (owner 2026-10-30): 참고 영상 by keyword like the 숏폼's, then the staff AI's 공식 · 주제 후보. */}
-        {short ? null : <Field n={4} title="참고 영상" question="키워드로 찾거나 유튜브 링크를 붙여 넣어요" need={false} rev={rev("topic.refs")}>
+        {short ? null : <Field n={4} title="레퍼런스 영상" question="키워드로 찾거나 유튜브 링크를 붙여 넣어요" need={longform} rev={rev("topic.refs")}>
           <div className="yp-max720">
             <TopicRefSearch initial={lines[0] ? topicKeywords(lines[0], form.target) : ""} refs={form.refs} can={open("refs")} onAdd={ref => editAndSave({ refs: [...form.refs, ref] }, true)} />
             {form.refs.length ? <ul className="yp-open-list">{form.refs.map((ref, index) => <li key={`${ref.url}-${index}`}>
@@ -338,10 +340,16 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
                 .then(info => info.title, () => undefined);
               editAndSave({ refs: [...form.refs, title ? { ...ref, title } : ref] }, true);
             }}>
-              <input className="yp-in" id="yp-topic-ref" placeholder="유튜브 영상 주소 붙여 넣기" aria-label="참고 영상 주소" value={refUrl} onChange={event => setRefUrl(event.target.value)} />
+              <input className="yp-in" id="yp-topic-ref" placeholder="유튜브 영상 주소 붙여 넣기" aria-label="레퍼런스 영상 주소" value={refUrl} onChange={event => setRefUrl(event.target.value)} />
               <button type="submit" className="yp-btn">추가</button>
             </form> : null}
             {refError ? <div className="yp-errline" role="alert">{refError}</div> : null}
+            {/* 직원 요청 2026-12-14: why each reference was picked sits right under the list, so the confirm reads the PD's reason. */}
+            {form.kind !== "card" ? <label className="yp-lbl"><b>레퍼런스 선정 이유{longform ? " (필수)" : ""}</b>
+              <span className="yp-gq">영상마다 한 줄씩 — 왜 골랐나 / 무엇을 가져오나 / 무엇은 안 가져오나. 레퍼런스 없이 시작하는 주제는 「레퍼런스 없음 — 이유」로 써요.</span>
+              <textarea className="yp-in yp-autogrow" id="yp-topic-refs-why" rows={3} aria-label="레퍼런스 선정 이유" readOnly={!open("refsWhy")} value={form.refsWhy}
+                placeholder="예) 「평생 직업, 진로 고민? 딱 이 순서대로만」 → 매출 2위 몰아보기. 대본·길이 그대로 가져옴. 제목은 새로 씀" onChange={event => edit({ refsWhy: event.target.value })} />
+            </label> : null}
           </div>
         </Field>}
         {!short && project ? <TopicFormulas project={project} onPick={(topic, formula) => editAndSave({ title: topic.title, note: noteWithPick(form.note, topic, formula) })} /> : null}
@@ -353,6 +361,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
         </Field>
         </details>
         <StepFooter action={action} todo={editable ? [{ label: "주제", done: Boolean(lines.length) }, { label: "유형", done: Boolean(form.kind) }, { label: "정밀 타겟", done: Boolean(form.target.trim()) },
+          ...(longform ? [{ label: "레퍼런스 영상", done: form.refs.length > 0 || /^레퍼런스\s*없음/.test(form.refsWhy.trim()) }, { label: "선정 이유", done: Boolean(form.refsWhy.trim()) }] : []),
           ...(short ? [{ label: quickAd ? "AI 추천 근거" : "참고 영상", done: research.refs }, { label: quickAd ? "광고 방향 선택" : "공식", done: Boolean(research.formula) }] : [])] : undefined} />
         <AdOptional enabled={quickAd} title="이전 주제 찾아보기"><div style={{ marginTop: 16 }}><section className="yp-card"><div className="yp-card-h">우리가 했던 주제</div>
           <div className="yp-card-b"><input className="yp-in" aria-label="했던 주제 검색" placeholder="이전에 쓴 주제 찾기" value={reuseQuery} onChange={event => { setReuseQuery(event.target.value); setReuseLimit(5); }} /></div>

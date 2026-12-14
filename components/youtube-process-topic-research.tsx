@@ -37,8 +37,8 @@ export function TopicRefSearch({ initial, refs, can, onAdd }: { initial: string;
   if (!can) return null;
   return <div style={{ marginTop: 10 }}>
     <form className="yp-savebar" onSubmit={event => { event.preventDefault(); void search(); }}>
-      <input className="yp-in" aria-label="참고 영상 검색어" placeholder={initial ? `키워드로 찾기 · 비우면 「${initial.slice(0, 20)}」` : "키워드로 찾기 · 예) 직장인 강점 찾기"} value={query} maxLength={120} onChange={event => setQuery(event.target.value)} />
-      <button type="submit" className="yp-btn" disabled={busy}><Search size={14} aria-hidden="true" /> {busy ? "찾는 중…" : "참고 영상 찾기"}</button>
+      <input className="yp-in" aria-label="레퍼런스 영상 검색어" placeholder={initial ? `키워드로 찾기 · 비우면 「${initial.slice(0, 20)}」` : "키워드로 찾기 · 예) 직장인 강점 찾기"} value={query} maxLength={120} onChange={event => setQuery(event.target.value)} />
+      <button type="submit" className="yp-btn" disabled={busy}><Search size={14} aria-hidden="true" /> {busy ? "찾는 중…" : "레퍼런스 영상 찾기"}</button>
     </form>
     <p className="yp-hint">주제 찾기와 같은 검색이에요. 채널 평소 조회수의 {BREAKOUT.ratio}배를 넘은 영상이 먼저 나와요. {!demo ? <CostTag kind="youtube" /> : null}</p>
     {error ? <div className="yp-errline" role="alert">{error}</div> : null}

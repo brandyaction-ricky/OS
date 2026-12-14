@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   newProjectMeta, parseYoutubeRef, projectFromRecord, sameRef, projectHref, protectedYoutubeChange, recentProjects, searchProjects,
-  similarProjects, stepHref, topicKeywords, topicEditable, topicFieldEditable, topicLines, topicMissing, YP_MAX_LINES,
+  similarProjects, stepHref, topicKeywords, topicEditable, topicFieldEditable, topicLines, topicMissing, refsMissing, YP_MAX_LINES,
 } from "../lib/youtube-process/project.ts";
 
 const project = (id, title, stage = "topic", days = 0, gate = "none") => {
@@ -101,4 +101,15 @@ test("the search words are the topic's meaning words and the 정밀 타겟's las
   assert.equal(topicKeywords("퇴사 고민"), "퇴사 고민");
   assert.equal(topicKeywords("「강점」이 뭔지 모를 때? 이렇게"), "강점");
   assert.equal(topicKeywords("하루"), "하루");
+});
+
+test("롱폼 주제 컨펌은 레퍼런스 영상과 선정 이유가 있어야 한다 (직원 요청 2026-12-14)", () => {
+  const ref = { url: "https://www.youtube.com/watch?v=abcdefghijk" };
+  assert.equal(refsMissing({ type: "anim", refs: [] }), "레퍼런스 영상을 1개 이상 넣어 주세요");
+  assert.equal(refsMissing({ type: "live", refs: [ref], refsWhy: " " }), "레퍼런스 선정 이유를 써 주세요");
+  assert.equal(refsMissing({ type: "anim", refs: [ref], refsWhy: "매출 2위 몰아보기. 대본 가져옴" }), "");
+  assert.equal(refsMissing({ type: "anim", refs: [], refsWhy: "레퍼런스 없음 — 대표 강의 인사이트에서 출발" }), "");
+  assert.match(refsMissing({ type: "anim", refs: [], refsWhy: "레퍼런스 없음 —" }), /뒤에 이유/);
+  assert.equal(refsMissing({ type: "short", refs: [] }), "");
+  assert.equal(refsMissing({ type: "card", refs: [] }), "");
 });

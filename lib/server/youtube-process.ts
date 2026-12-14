@@ -10,7 +10,7 @@ import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { authenticateRequest, type RequestActor } from "./auth";
 import { youtubeV1AllowedFor, youtubeV1Enabled, youtubeV1Users } from "@/lib/youtube-process/gate";
-import { mayTrash, newProjectMeta, projectFromRecord, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, YP_MAX_LINES, type YpGate, type YpMeta, type YpProject, type YpTopic } from "@/lib/youtube-process/project";
+import { mayTrash, newProjectMeta, projectFromRecord, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, YP_MAX_LINES, type YpGate, type YpMeta, type YpProject, type YpTopic } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, dueReminders, GateError, nextRemindAt, quietHours, type YpApproverAction, type YpGateInput } from "@/lib/youtube-process/confirm";
 import { isDesignatedApprover } from "./document-proposals";
 import { dueReviewers, kstDay, type YpReviewer } from "@/lib/youtube-process/reviewers";
@@ -25,6 +25,7 @@ const topicFields = {
   target: z.string().max(300),
   note: z.string().max(2000),
   refs: z.array(ref).max(50),
+  refsWhy: z.string().max(2000),
   purpose: z.enum(["ad"]).nullable(),
   /** The 채널 카드 (다채널 1단계); null puts it back on the 기본 채널. */
   channel: z.string().uuid().nullable(),
@@ -140,7 +141,7 @@ export async function saveProject(actor: RequestActor, project: YpProject, expec
 export async function createYoutubeProject(actor: RequestActor, input: z.infer<typeof projectCreateSchema>) {
   await assertAssignee(actor, input.assigneeId);
   await assertChannel(input.channel);
-  const topic: YpTopic = { type: input.kind ?? null, target: input.target ?? "", note: input.note ?? "", refs: input.refs ?? [],
+  const topic: YpTopic = { type: input.kind ?? null, target: input.target ?? "", note: input.note ?? "", refs: input.refs ?? [], ...(input.refsWhy ? { refsWhy: input.refsWhy } : {}),
     ...(input.purpose ? { purpose: input.purpose } : {}), ...(input.channel ? { channel: input.channel } : {}) };
   // 4-2: no PD picked means the person who wrote the topic.
   const meta = newProjectMeta(topic, new Date().toISOString());
@@ -184,6 +185,7 @@ export async function updateYoutubeProject(actor: RequestActor, id: string, inpu
   const yp: YpMeta | undefined = keys.length ? {
     ...project.yp,
     topic: { type: fields.kind !== undefined ? fields.kind : topic.type, target: fields.target ?? topic.target, note: fields.note ?? topic.note, refs: fields.refs ?? topic.refs,
+      ...((fields.refsWhy ?? topic.refsWhy) ? { refsWhy: fields.refsWhy ?? topic.refsWhy } : {}),
       ...(purpose ? { purpose } : {}), ...(channel ? { channel } : {}) },
     contentUpdatedAt: new Date().toISOString(),
   } : undefined;
@@ -217,7 +219,7 @@ export async function actOnGate(actor: RequestActor, id: string, gate: YpGate, i
     await recordConfirmation(saved, gate, "revert", actor.ownerId, { memo: "PD가 다시 열었어요" });
     return { project: saved, created: [] as YpProject[] };
   }
-  const reason = gate === "topic" ? topicMissing(project.title, project.yp.topic) : await missing(project);
+  const reason = gate === "topic" ? topicMissing(project.title, project.yp.topic) || refsMissing(project.yp.topic) : await missing(project);
   if (reason) throw new ApiError(400, gate === "topic" ? "TOPIC_INCOMPLETE" : "GATE_INCOMPLETE", reason);
   if (gateInput.to && !(await approverIds()).includes(gateInput.to)) throw new ApiError(400, "NOT_APPROVER", "컨펌 요청은 회사 승인자에게만 보낼 수 있어요.");
   // confirm (owner decision 2026-10-26): the PD confirms and the step opens; the 대표 is told and may leave a note. request (back on
