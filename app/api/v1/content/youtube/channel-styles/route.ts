@@ -3,16 +3,16 @@ import { ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { youtubeActor } from "@/lib/server/youtube-process";
 import { channelStylesSchema, readChannelStyles, saveChannelStyles } from "@/lib/server/youtube-channel-styles";
-import { purposeCanons } from "@/lib/server/channel-canon";
+import { channelCanons } from "@/lib/server/channel-canon";
 import type { ChannelStyle } from "@/lib/youtube-process/channel-style";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "cache-control": "private, no-store" };
 
-/** 다채널 3단계: the 목적 정본 in the OS — a card's 목적 is picked from these, and its channel from the 정본's 「채널 카드」 table. */
+/** The 채널 정본 in the OS, so each card shows the one it reads. */
 async function withCanons<T extends { styles: ChannelStyle[] }>(result: T) {
-  return { ...result, purposes: await purposeCanons() };
+  return { ...result, channelCanons: await channelCanons() };
 }
 
 /** 채널 카드 (채널 모양, 2026-11-02): a project picks its channel; the look is pinned when a video's voice starts. Kept on 채널/링크 관리 › 채널. */

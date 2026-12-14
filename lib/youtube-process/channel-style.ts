@@ -16,6 +16,9 @@ export const channelToneSchema = z.object({ base: z.enum(["myin", "card"]), key:
 export const CHANNEL_FORMATS = ["long", "short", "card", "threads"] as const;
 export type ChannelFormat = (typeof CHANNEL_FORMATS)[number];
 export const CHANNEL_FORMAT_LABEL: Record<ChannelFormat, string> = { long: "롱폼", short: "숏폼", card: "카드뉴스", threads: "스레드" };
+export const CHANNEL_COLUMNS = ["myin", "edu", "none"] as const;
+export type ChannelColumn = (typeof CHANNEL_COLUMNS)[number];
+export const CHANNEL_COLUMN_LABEL: Record<ChannelColumn, string> = { myin: "마이인 아티클", edu: "브랜디에듀 아티클", none: "올리지 않음" };
 export const channelStyleInput = z.object({
   id: z.string().uuid(), name: z.string().trim().min(1).max(30), channel: z.string().trim().max(60),
   tone: channelToneSchema.nullable(), ending: z.enum(["talk", "outro"]), logo: z.boolean(),
@@ -24,10 +27,15 @@ export const channelStyleInput = z.object({
   voice: z.string().trim().max(64).regex(/^[A-Za-z0-9_-]*$/, "목소리 ID는 영문 · 숫자로 적어 주세요").default(""),
   // The YouTube channel (its id, from a connection) this channel's videos go up on; empty = matched by name, else the first.
   youtube: z.string().trim().max(64).regex(/^[A-Za-z0-9_-]*$/).default(""),
+  // 대표 2026-12-14 (채널 셋을 똑같이): per channel, the 설명란 · 고정 댓글 틀 (empty on the 기본 채널 = the 마이인 틀 it always had),
+  // where the SEO 칼럼 goes after the upload, and the thumbnail's 기본 틀 and accent colour.
+  desc: z.string().max(3000).default(""), pinned: z.string().max(1000).default(""),
+  column: z.enum(CHANNEL_COLUMNS).default("myin"),
+  thumbFrame: z.enum(["", "person", "collage", "spec"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
 }).strict();
 export type ChannelStyleInput = z.infer<typeof channelStyleInput>;
 /** Cards saved before 2026-11-07 have no purpose · concept · topics · formats · voice: read them as empty and every format. */
-type CardFields = "purpose" | "concept" | "topics" | "formats" | "voice" | "youtube";
+type CardFields = "purpose" | "concept" | "topics" | "formats" | "voice" | "youtube" | "desc" | "pinned" | "column" | "thumbFrame" | "thumbAccent";
 export interface ChannelStyle extends Omit<ChannelStyleInput, CardFields>, Partial<Pick<ChannelStyleInput, CardFields>> { version: number; updatedAt: string; by: string;
   /** 채널 스타일 보드: the channel's bundle per video format (kept apart from the card's version). */ kits?: Partial<Record<KitScope, ChannelKit>> }
 
@@ -129,7 +137,8 @@ export const keepsDefault = (prev: Pick<ChannelStyle, "id">[], input: Pick<Chann
 /** The list saved: a card that changed gets the next version; an unchanged one keeps its version. */
 export function nextStyles(prev: ChannelStyle[], input: ChannelStyleInput[], by: string, at: string): ChannelStyle[] {
   const look = (style: ChannelStyle | ChannelStyleInput) => JSON.stringify([style.name, style.channel, style.tone, style.ending, style.logo,
-    style.purpose ?? "", style.concept ?? "", style.topics ?? "", channelFormats(style), style.voice ?? "", style.youtube ?? ""]);
+    style.purpose ?? "", style.concept ?? "", style.topics ?? "", channelFormats(style), style.voice ?? "", style.youtube ?? "",
+    style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? ""]);
   return input.map((style) => {
     const before = prev.find((row) => row.id === style.id);
     // The board's bundles are saved by their own route; the card editor never sends them, so they carry over.
@@ -142,30 +151,15 @@ export const pinStyle = ({ id, name, version, channel, tone, ending, logo }: Cha
 export const channelMismatch = (style: Pick<PinnedStyle, "channel"> | null | undefined, uploadChannel: string | null | undefined) =>
   Boolean(style?.channel && uploadChannel && style.channel.trim() !== uploadChannel.trim());
 
-// 다채널 3단계 (2026-11-07): a channel other than the 기본 채널 reads its 목적 정본 — one OS document per purpose, shared by the
-// channels with that purpose — and its card first (lib/server/channel-canon.ts finds the document).
-export const purposeCanonTitle = (purpose: string) => `목적 정본 — ${purpose.trim()}`;
-export const PURPOSE_CANON_PREFIX = "목적 정본 — ";
+// 대표 2026-12-14 (채널 셋을 OS에서 똑같이, 「불필요한 절차는 전부 없애」): a channel other than the 기본 채널 reads its own channel 정본,
+// 「{채널 이름} — 채널 정본」 (유튜브 채널 지도). No 목적 to pick; a channel without its 정본 yet still works from its card.
+export const CHANNEL_CANON_SUFFIX = " — 채널 정본";
+export const channelCanonTitle = (name: string) => `${name.trim()}${CHANNEL_CANON_SUFFIX}`;
 
-/** A channel row a 목적 정본 offers under 「## 채널 카드」 (| 채널 | 컨셉 | 주제 축 |), so a card is picked from the 정본, not typed. ⛔ = not decided yet. */
-export function canonChannels(markdown: string) {
-  const section = markdown.split(/^##\s+(?:\d+\.\s*)?채널 카드\s*$/m)[1]?.split(/^##\s/m)[0] ?? "";
-  return section.split("\n").filter(line => line.trim().startsWith("|")).slice(2)
-    .map(line => line.trim().replace(/^\||\|$/g, "").split("|").map(cell => cell.includes("⛔") ? "" : cell.trim()))
-    .filter(([name]) => name).map(([name, concept = "", topics = ""]) => ({ name: name.slice(0, 30), concept: concept.slice(0, 200), topics: topics.slice(0, 300) }));
-}
-
-/** 대표 2026-11-08 「정본은 언제든 편하게 바꿀 수 있게」: a card named like a row of its 정본's table follows that row, so the 정본 is the one place its concept · topic axis change. */
-export function followCanon<T extends { name: string; concept?: string; topics?: string }>(card: T, channels: ReturnType<typeof canonChannels>) {
-  const row = channels.find(item => item.name === card.name.trim());
-  return row ? { ...card, concept: row.concept, topics: row.topics } : card;
-}
-
-/** What an AI reads first for a channel that is not the 기본 채널: its card, then its 목적 정본 (opened by doc_id). */
-export function channelBriefText(card: ChannelStyle, canon: { id: string; title: string }) {
-  return [`## 이 영상의 채널 — 「${card.name}」 (먼저 읽기)`, `- 목적: ${card.purpose}`, card.concept ? `- 컨셉: ${card.concept}` : "",
-    card.topics ? `- 주제 축: ${card.topics}` : "", `- 운영 형식: ${channelFormats(card).map(format => CHANNEL_FORMAT_LABEL[format]).join(" · ")}`,
-    `- 목적 정본: 「${canon.title}」 (doc_id: ${canon.id}) — 이 채널의 타겟 · 메시지 · 말투 · 행동 유도 · 링크 · 금지 표현은 이 문서를 따릅니다.`,
-    "- 아래 작업 카드가 여는 정본들은 마이인(기본 채널) 기준이에요. 구성 · 분량 · 제출 형식은 그대로 따르고, 내용이 목적 정본과 다르면 목적 정본이 이깁니다. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다.",
+/** What an AI reads first for a channel that is not the 기본 채널: its card, then its channel 정본 (opened by doc_id) when there is one. */
+export function channelBriefText(card: ChannelStyle, canon: { id: string; title: string } | null) {
+  return [`## 이 영상의 채널 — 「${card.name}」 (먼저 읽기)`, `- 운영 형식: ${channelFormats(card).map(format => CHANNEL_FORMAT_LABEL[format]).join(" · ")}`,
+    canon ? `- 채널 정본: 「${canon.title}」 (doc_id: ${canon.id}) — 이 채널의 타겟 · 메시지 · 말투 · 행동 유도 · 링크 · 금지 표현은 이 문서를 따릅니다.` : "",
+    `- 아래 작업 카드가 여는 정본들은 마이인(기본 채널) 기준이에요. 구성 · 분량 · 제출 형식은 그대로 따르고${canon ? ", 내용이 채널 정본과 다르면 채널 정본이 이깁니다" : ""}. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다.`,
   ].filter(Boolean).join("\n");
 }

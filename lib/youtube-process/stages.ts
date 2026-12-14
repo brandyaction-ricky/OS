@@ -172,7 +172,8 @@ export interface YpColumnItem {
   /** Where it went on the MYIN 아티클 (2026-10-25): sent as a draft, made public from OS; `sig` is what was sent, to show a later edit. */
   myin?: YpColumnMyin;
 }
-export interface YpColumnMyin { id: string; slug: string; status: "draft" | "published"; url: string; at: string; by: string; publishedAt: string | null; sig: string }
+/** The 칼럼 as sent (the field keeps its first name): `site` = where it went, 마이인 when missing (columns sent before 2026-12-14). */
+export interface YpColumnMyin { site?: "myin" | "edu"; id: string; slug: string; status: "draft" | "published"; url: string; at: string; by: string; publishedAt: string | null; sig: string }
 /** A short fingerprint of a column's HTML and places, compared with the one last sent to MYIN (the same on both sides). */
 export function columnSignature(item: Pick<YpColumnItem, "html" | "fills">) {
   const text = `${item.html}\u0000${JSON.stringify(Object.entries(item.fills).sort(([a], [b]) => a.localeCompare(b)))}`;
@@ -605,13 +606,21 @@ function section(text: string, key: string) {
 export const DESC_TEMPLATE = "\n-----\n#\n-----\n⬇️ \n-----\n[타임라인]\n00:00 \n-----\n[설명문 본문]\n\n-----\n[인용 및 출처]\n- \n-----\n[히든 태그]\n";
 /** A description counts as written once it has something beyond that layout (usability QA 2026-10-25: the bare layout passed). */
 export const descWritten = (text: string) => text.split("\n").some(line => { const t = line.trim(); return Boolean(t) && !/^(#|-+|⬇️|00:00|\[[^\]]+\])$/.test(t); });
+/**
+ * 채널별 설명란 · 고정 댓글 (대표 2026-12-14): a project's channel gives the 틀 both start from. `myin` = the 기본 채널, which keeps the
+ * 마이인 진단 CTA, UTM and 진단 링크 checks; another channel's 틀 is its own and nothing in it is checked against 마이인.
+ */
+export interface ChannelText { myin: boolean; desc: string; pinned: string }
+export const descTemplate = (channel?: ChannelText | null) => channel?.desc.trim() ? channel.desc : !channel || channel.myin ? DESC_TEMPLATE : DESC_TEMPLATE.replace("⬇️ \n-----\n", "");
+export const pinnedStart = (utm: YpUpload["utm"], channel?: ChannelText | null) => channel?.pinned.trim() || (!channel || channel.myin ? pinnedDraft(utm) : "");
 const SOURCE_MARK = /미제공|불확실|확인 필요/;
-export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">) {
+export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">, channel?: ChannelText | null) {
+  const myin = !channel || channel.myin;
   // 정본 §1: the description opens with a 1–2 line introduction (what shows before 더보기), then the hashtags and the sections.
   const first = text.split("\n").map(line => line.trim()).find(Boolean) ?? "";
   const intro = Boolean(first) && !/^(#|-{3,}|⬇️|\[)/.test(first);
-  const keys = [text.search(/^\s*#\S/m), ...["⬇️", "[타임라인]", "[설명문 본문]", "[인용 및 출처]", "[히든 태그]"].map(key => text.indexOf(key))];
-  const order = intro && keys.every(at => at >= 0) && keys.every((at, i) => !i || at > keys[i - 1]) && text.lastIndexOf("-----") < keys[5];
+  const keys = [text.search(/^\s*#\S/m), ...[...(myin ? ["⬇️"] : []), "[타임라인]", "[설명문 본문]", "[인용 및 출처]", "[히든 태그]"].map(key => text.indexOf(key))];
+  const order = intro && keys.every(at => at >= 0) && keys.every((at, i) => !i || at > keys[i - 1]) && text.lastIndexOf("-----") < keys[keys.length - 1];
   const timeline = section(text, "[타임라인]") ?? [];
   const timelineOk = timeline.length >= 5 && timeline.length <= 8 && /^00:00\b/.test(timeline[0]) && timeline.every(line => line.replace(/^\S+\s*/, "").length <= 24);
   const tags = hiddenTagsOf(text);
@@ -620,8 +629,8 @@ export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">) 
   const links = text.match(/https?:\/\/\S+/g) ?? [];
   const short = shortLink(upload.utm);
   const base = utmBase(upload.utm);
-  const known = linkRows(upload.utm).map(row => row.url);
-  const fake = links.filter(link => !link.startsWith(base) && !(short && link.startsWith(short)) && !known.some(url => link.startsWith(url)));
+  const known = [...linkRows(upload.utm).map(row => row.url), ...(myin ? [] : `${channel!.desc}\n${channel!.pinned}`.match(/https?:\/\/\S+/g) ?? [])];
+  const fake = links.filter(link => !(myin && link.startsWith(base)) && !(myin && short && link.startsWith(short)) && !known.some(url => link.startsWith(url)));
   // 로건 피드백 10/26-11: the link under the ⬇️ 진단 CTA must be the UTM address or its short link — a youtu.be there passed before.
   const lines = text.split("\n");
   const ctaAt = lines.findIndex(line => line.trim().startsWith("⬇️"));
@@ -633,8 +642,9 @@ export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">) 
     { ok: timelineOk, text: timelineOk ? "타임라인: 00:00 시작 · 5~8줄 · 줄마다 20자 안팎" : "타임라인: 00:00 시작 · 5~8줄 · 줄마다 20자 안팎인지 봐 주세요" },
     { ok: Boolean(upload.srt), text: upload.srt ? "타임라인 시간이 자막 기준이에요" : "자막이 없어 타임라인 시간이 자리표시예요" },
     { ok: body.length >= 1 && body.length <= 3, text: body.length >= 1 && body.length <= 3 ? "요약이 3줄 이내예요" : `요약이 ${body.length}줄이에요 (1~3줄)` },
-    { ok: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)), text: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)) ? "진단 CTA가 짧고 '무료'가 없어요" : "진단 CTA가 길거나 '무료'가 붙었어요 (진단은 유료)" },
+    ...(myin ? [{ ok: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)), text: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)) ? "진단 CTA가 짧고 '무료'가 없어요" : "진단 CTA가 길거나 '무료'가 붙었어요 (진단은 유료)" }] : []),
     !links.length ? { ok: true, text: "링크는 자리표시예요 (지어낸 링크 없음)" }
+      : !myin ? { ok: !fake.length, text: fake.length ? `채널 틀 · 1번에 없는 링크가 있어요: ${fake[0]}` : "링크가 채널 틀 · 1번에 있는 주소예요" }
       : !diagnosisOk ? { ok: false, text: "진단 CTA 아래 링크가 UTM 주소(또는 그 단축 링크)가 아니에요" }
       : { ok: !fake.length, text: fake.length ? `확인 안 된 링크가 있어요: ${fake[0]}` : "진단 링크가 UTM 주소예요" },
     // 정본 §1-2 (v1.4, 2026-10-31): only what is known; 「미제공」「불확실」 never reach the viewer — unchecked sources leave the description.

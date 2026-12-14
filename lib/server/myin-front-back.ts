@@ -2,6 +2,9 @@
 import { STAGE_RECORD } from "@/lib/youtube-process/stages";
 import { NEXT_FALLBACK, VIDEO_ID, type NextVideo } from "@/lib/myin-front-back";
 import type { createServiceSupabase } from "@/lib/supabase/server";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { projectCard } from "./channel-canon";
+import { readChannelStyles } from "./youtube-channel-styles";
 import { thumbCandidatePicture } from "./youtube-thumbs";
 
 type Service = ReturnType<typeof createServiceSupabase>;
@@ -26,15 +29,23 @@ export async function thumbOpeningPicture(service: Service, projectId: string): 
   return bytes > 0 ? { path, bytes } : null;
 }
 
-/** The videos the storyboard AI may end on: our recent uploads (the script's last line names one of them) and the fallback three. */
-export async function nextVideoCandidates(service: Service): Promise<NextVideo[]> {
-  const { data } = await service.from("os_records").select("title,metadata,created_at").eq("record_type", "content_publish")
-    .not("metadata->>youtubeVideoId", "is", null).is("archived_at", null).order("created_at", { ascending: false }).limit(40);
+/**
+ * The videos the storyboard AI may end on: our recent uploads (the script's last line names one of them) and the fallback three.
+ * 채널 셋 (대표 2026-12-14): only uploads of the project's own channel; the fallback three are 브랜디액션's, so only the 기본 채널 gets them.
+ */
+export async function nextVideoCandidates(service: Service, projectId: string): Promise<NextVideo[]> {
+  const [{ card, isDefault }, { styles }, { data }] = await Promise.all([projectCard(projectId), readChannelStyles(),
+    service.from("os_records").select("title,parent_id,metadata,created_at").eq("record_type", "content_publish")
+      .not("metadata->>youtubeVideoId", "is", null).is("archived_at", null).order("created_at", { ascending: false }).limit(80)]);
+  const parents = [...new Set((data ?? []).map((row) => row.parent_id as string | null).filter((id): id is string => Boolean(id)))];
+  const { data: projects } = parents.length ? await service.from("os_records").select("id,metadata").in("id", parents) : { data: [] };
+  const channelOfProject = new Map((projects ?? []).map((row) => [row.id as string, channelOf(styles, (row.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel)?.id]));
   const ours = (data ?? []).flatMap((row) => {
     const m = row.metadata as { youtubeVideoId?: string; privacyStatus?: string };
-    return m.youtubeVideoId && VIDEO_ID.test(m.youtubeVideoId) && m.privacyStatus !== "private" && !/쇼츠|숏폼|#shorts|\[QA/i.test(String(row.title))
+    // A publish without its project (older uploads) was 브랜디액션's.
+    const same = row.parent_id && channelOfProject.has(row.parent_id as string) ? channelOfProject.get(row.parent_id as string) === card?.id : isDefault;
+    return same && m.youtubeVideoId && VIDEO_ID.test(m.youtubeVideoId) && m.privacyStatus !== "private" && !/쇼츠|숏폼|#shorts|\[QA/i.test(String(row.title))
       ? [{ id: m.youtubeVideoId, title: String(row.title).slice(0, 120) }] : [];
   });
-  return [...new Map([...NEXT_FALLBACK, ...ours].map((video) => [video.id, video])).values()].slice(0, 30);
+  return [...new Map([...(isDefault ? NEXT_FALLBACK : []), ...ours].map((video) => [video.id, video])).values()].slice(0, 30);
 }
-

@@ -6,7 +6,9 @@ import type { YpSlot } from "@/lib/youtube-process/stages";
 import type { ThumbSavedEdit } from "@/lib/youtube-process/thumb-edit";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
 import { specKickerWidth, THUMB_COLLAGE, THUMB_EXTRA_COLORS, THUMB_PERSON, THUMB_SPEC, THUMB_STYLES, THUMB_WEIGHTS, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbEdit, type ThumbExtraColor, type ThumbLineTune,
-  type ThumbSubject, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
+  type ThumbSubject, type ThumbWeight, withChannelAccent } from "@/lib/youtube-process/thumb-style";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { useChannelCards } from "./youtube-channel-styles";
 import type { YpPage } from "./youtube-process-frame";
 import { Scaled, SpecKickerFont } from "./youtube-thumb-picker";
 
@@ -26,6 +28,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
   onSave: (value: { path: string; name: string; edit: ThumbSavedEdit }) => Promise<boolean>; onClose: () => void;
 }) {
   const projectId = page.bundle?.project.id;
+  const channel = channelOf(useChannelCards(), page.bundle?.project.yp.topic.channel);
   const [draft, setDraft] = useState<ThumbSavedEdit>(start);
   const [history, setHistory] = useState<ThumbSavedEdit[]>([]);
   const [tab, setTab] = useState<"text" | "photo" | "extras">("text");
@@ -117,7 +120,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
     } catch (reason) { setError(reason instanceof Error ? reason.message : "저장하지 못했어요."); } finally { setBusy(""); }
   };
 
-  const frame = <ThumbFrame style={style} image={image} copy={draft.copy} edit={editOf(draft)} subject={subject} />;
+  const frame = <ThumbFrame style={withChannelAccent(style, channel?.thumbAccent)} image={image} copy={draft.copy} edit={editOf(draft)} subject={subject} />;
   return <div ref={panel} className="yp-card yp-te">
     <SpecKickerFont url={kickerFont} />
     <div className="yp-te-h"><span className={`yp-ltag${slot === "C" ? " yp-c" : ""}`}>{slot}</span><b>{slot} 썸네일 다듬기</b><span className="yp-sp" />

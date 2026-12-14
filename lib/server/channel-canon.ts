@@ -1,44 +1,43 @@
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { canonChannels, channelBriefText, channelOf, followCanon, PURPOSE_CANON_PREFIX, purposeCanonTitle } from "@/lib/youtube-process/channel-style";
+import { CHANNEL_CANON_SUFFIX, channelBriefText, channelCanonTitle, channelOf } from "@/lib/youtube-process/channel-style";
+import type { ChannelText } from "@/lib/youtube-process/stages";
 import { readChannelStyles } from "./youtube-channel-styles";
 
-// 다채널 3단계 (2026-11-07, OS 문서 「다채널 콘텐츠 운영 설계」 §2): a channel other than the 기본 채널 makes its content by its
-// 목적 정본 — one OS document per purpose, titled 「목적 정본 — {목적}」, shared by every channel with that purpose — and by its
-// channel card. The 기본 채널 keeps reading the canons it always read, so nothing changes for it.
+// 다채널 (2026-11-07; 대표 2026-12-14 「불필요한 절차는 전부 없애」): a channel other than the 기본 채널 makes its content by its card and
+// its own channel 정본, 「{채널 이름} — 채널 정본」. The 기본 채널 keeps reading the canons it always read, so nothing changes for it.
 
-/** The newest live 목적 정본 for a purpose, or null. */
-export async function purposeCanon(purpose: string) {
-  const { data, error } = await createServiceSupabase().from("os_documents").select("id,title,content_md").eq("title", purposeCanonTitle(purpose))
-    .neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
-  if (error) throw new ApiError(503, "CHANNEL_CANON_READ_FAILED", "목적 정본을 읽지 못했어요. 잠시 뒤 다시 해 주세요.");
-  const row = data?.[0];
-  return row ? { id: row.id as string, title: row.title as string, channels: canonChannels((row.content_md as string | null) ?? "") } : null;
-}
-
-/** Every live 목적 정본 (newest per title) with the channels its 「채널 카드」 table offers, for the channel card editor. */
-export async function purposeCanons() {
-  const { data, error } = await createServiceSupabase().from("os_documents").select("id,title,content_md").like("title", `${PURPOSE_CANON_PREFIX}%`)
+/** Every live 채널 정본 (newest per title), so the card editor shows the one each channel reads. */
+export async function channelCanons() {
+  const { data, error } = await createServiceSupabase().from("os_documents").select("id,title").like("title", `%${CHANNEL_CANON_SUFFIX}`)
     .neq("status", "archived").order("updated_at", { ascending: false }).limit(50);
-  if (error) throw new ApiError(503, "CHANNEL_CANON_READ_FAILED", "목적 정본을 읽지 못했어요. 잠시 뒤 다시 해 주세요.");
-  const rows = (data ?? []).filter((row, at, all) => all.findIndex(other => other.title === row.title) === at);
-  return rows.map(row => ({ id: row.id as string, title: row.title as string, purpose: (row.title as string).slice(PURPOSE_CANON_PREFIX.length).trim(),
-    channels: canonChannels((row.content_md as string | null) ?? "") }));
+  if (error) throw new ApiError(503, "CHANNEL_CANON_READ_FAILED", "채널 정본을 읽지 못했어요. 잠시 뒤 다시 해 주세요.");
+  return (data ?? []).filter((row, at, all) => all.findIndex(other => other.title === row.title) === at).map(row => ({ id: row.id as string, title: row.title as string }));
 }
 
-/**
- * The channel a project is made for when it is not the 기본 채널, with its 목적 정본; null for the 기본 채널, a record that is not a
- * project, or before any card exists. A card without a purpose, or a purpose without its 목적 정본, stops the AI work with what to do.
- */
+/** The channel card a project is made for (the 기본 채널 for a record without one), with whether it is the 기본 채널. */
+export async function projectCard(projectId: string | null | undefined) {
+  const { styles } = await readChannelStyles();
+  if (!projectId || !styles.length) return { card: styles[0] ?? null, isDefault: true };
+  const { data } = await createServiceSupabase().from("os_records").select("metadata").eq("id", projectId).maybeSingle();
+  const card = channelOf(styles, (data?.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel)!;
+  return { card, isDefault: card.id === styles[0].id };
+}
+
+/** The 설명란 · 고정 댓글 틀 of a project's channel (대표 2026-12-14); `myin` = the 기본 채널. */
+export async function channelText(projectId: string | null | undefined): Promise<ChannelText & { name: string }> {
+  const { card, isDefault } = await projectCard(projectId);
+  return { myin: isDefault, name: card?.name ?? "", desc: card?.desc ?? "", pinned: card?.pinned ?? "" };
+}
+
+/** The brief an AI reads first for a project on another channel; null for the 기본 채널. A channel without its 정본 yet works from its card. */
 export async function channelContext(projectId: string | null | undefined) {
   if (!projectId) return null;
-  const [{ data }, { styles }] = await Promise.all([
-    createServiceSupabase().from("os_records").select("metadata").eq("id", projectId).maybeSingle(), readChannelStyles()]);
-  const card = channelOf(styles, (data?.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel);
-  if (!card || card.id === styles[0].id) return null;
-  if (!card.purpose?.trim()) throw new ApiError(409, "CHANNEL_PURPOSE_MISSING", `「${card.name}」 채널 카드에 목적을 적어 주세요. 채널/링크 관리 › 채널에서 적어요.`);
-  const canon = await purposeCanon(card.purpose);
-  if (!canon) throw new ApiError(409, "CHANNEL_CANON_MISSING", `「${purposeCanonTitle(card.purpose)}」 문서가 OS에 없어요. 이 채널은 목적 정본을 만든 뒤에 AI로 만들 수 있어요.`);
-  const followed = followCanon(card, canon.channels);
-  return { card: followed, canon, text: channelBriefText(followed, canon) };
+  const { card, isDefault } = await projectCard(projectId);
+  if (!card || isDefault) return null;
+  const { data, error } = await createServiceSupabase().from("os_documents").select("id,title").eq("title", channelCanonTitle(card.name))
+    .neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
+  if (error) throw new ApiError(503, "CHANNEL_CANON_READ_FAILED", "채널 정본을 읽지 못했어요. 잠시 뒤 다시 해 주세요.");
+  const canon = data?.[0] ? { id: data[0].id as string, title: data[0].title as string } : null;
+  return { card, canon, text: channelBriefText(card, canon) };
 }

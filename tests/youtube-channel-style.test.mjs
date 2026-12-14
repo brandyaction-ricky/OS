@@ -4,7 +4,9 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { channelBriefText, channelFormats, channelMismatch, channelOf, channelStyleInput, formatOfKind, keepsDefault, nextStyles, pinStyle, purposeCanonTitle, canonChannels, followCanon } from "../lib/youtube-process/channel-style.ts";
+import { channelBriefText, channelCanonTitle, channelFormats, channelMismatch, channelOf, channelStyleInput, formatOfKind, keepsDefault, nextStyles, pinStyle } from "../lib/youtube-process/channel-style.ts";
+import { descChecks, descTemplate, DESC_TEMPLATE, pinnedStart } from "../lib/youtube-process/stages.ts";
+import { frontBackIssues } from "../lib/myin-front-back.ts";
 
 // 유쓰 요청 5/8 (2026-11-02): per-channel look pinned to a video with its version; the render PC lays it over a copy of the storyboard.
 const style = { id: "11111111-1111-4111-8111-111111111111", name: "마이인", channel: "마이인", tone: { base: "myin", key: "#1F7A4D", ink: "#1B2420", page: "#FFFFFF" }, ending: "talk", logo: true };
@@ -165,25 +167,29 @@ test("a YouTube connection is (person, channel): the key, every token, status an
   assert.match(metrics, /getYoutubeAccessToken\(connection\.owner_id, connection\.channel_id\)/, "metrics read each channel with its own token");
 });
 
-// 다채널 3단계: another channel's AI work reads its card and its 목적 정본 first; the 기본 채널 reads what it always read.
-test("a channel's brief names its card and its 목적 정본 by doc_id, and says the 정본 wins over the 마이인 ones", () => {
-  assert.equal(purposeCanonTitle(" 문샷 무료강의 유입 "), "목적 정본 — 문샷 무료강의 유입");
-  const canon = { id: "44444444-4444-4444-8444-444444444444", title: purposeCanonTitle("문샷 무료강의 유입") };
-  const text = channelBriefText({ ...moonshot, version: 1, updatedAt: "", by: "" }, canon);
-  assert.match(text, /^## 이 영상의 채널 — 「마케팅 신설」 \(먼저 읽기\)/);
-  assert.match(text, /- 목적 정본: 「목적 정본 — 문샷 무료강의 유입」 \(doc_id: 44444444-4444-4444-8444-444444444444\)/, "GPT pastes it in by this doc_id");
+// 대표 2026-12-14: 베이직한 생각 · 베이직한 마케팅 이야기 run like 브랜디액션; a channel's AI work reads its own 「{이름} — 채널 정본」 first.
+test("a channel's brief names its card and its 채널 정본 by doc_id, and says the 정본 wins over the 마이인 ones", async () => {
+  assert.equal(channelCanonTitle(" 베이직한 생각 "), "베이직한 생각 — 채널 정본");
+  const canon = { id: "55555555-5555-4555-8555-555555555555", title: channelCanonTitle("베이직한 생각") };
+  const text = channelBriefText({ ...moonshot, name: "베이직한 생각", version: 1, updatedAt: "", by: "" }, canon);
+  assert.match(text, /^## 이 영상의 채널 — 「베이직한 생각」 \(먼저 읽기\)/);
+  assert.match(text, /- 채널 정본: 「베이직한 생각 — 채널 정본」 \(doc_id: 55555555-5555-4555-8555-555555555555\)/, "GPT pastes it in by this doc_id");
   assert.match(text, /- 운영 형식: 숏폼 · 카드뉴스 · 스레드/);
-  assert.match(text, /내용이 목적 정본과 다르면 목적 정본이 이깁니다\. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다\./);
-  assert.doesNotMatch(channelBriefText({ ...brandyaction, purpose: "x" }, canon), /컨셉|주제 축/, "empty card lines are left out");
+  assert.match(text, /내용이 채널 정본과 다르면 채널 정본이 이깁니다\. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다\./);
+  assert.doesNotMatch(text, /목적|컨셉|주제 축/, "목적 · 컨셉 · 주제 축 are gone from the card");
+  const none = channelBriefText({ ...moonshot, name: "새 채널", version: 1, updatedAt: "", by: "" }, null);
+  assert.doesNotMatch(none, /채널 정본:|채널 정본이 이깁니다/, "a channel without its 정본 yet still gets the card");
+  const server = await readFile(new URL("../lib/server/channel-canon.ts", import.meta.url), "utf8");
+  assert.match(server, /\.eq\("title", channelCanonTitle\(card\.name\)\)/);
+  assert.doesNotMatch(server, /CHANNEL_PURPOSE_MISSING|CHANNEL_CANON_MISSING/, "no 정본 is no longer an error");
 });
 
 test("every AI job and the second review read the channel; the 기본 채널 and a channel without its 정본 are handled before the job is taken", async () => {
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [server, jobs, review, review2] = await Promise.all([read("../lib/server/channel-canon.ts"), read("../lib/server/youtube-ai-jobs.ts"),
     read("../lib/server/youtube-script-review2.ts"), read("../lib/youtube-script-review2.ts")]);
-  assert.match(server, /if \(!card \|\| card\.id === styles\[0\]\.id\) return null;/, "the 기본 채널 adds nothing");
-  assert.match(server, /"CHANNEL_PURPOSE_MISSING"/); assert.match(server, /"CHANNEL_CANON_MISSING"/);
-  assert.match(jobs, /if \(input\.task !== "image-creative"\) await channelContext\(input\.task === "niche" \? null : input\.sourceId\);\n  for \(const job of imageJobs \?\? await openJobs/, "a request without the 정본 fails at once");
+  assert.match(server, /if \(!card \|\| isDefault\) return null;/, "the 기본 채널 adds nothing");
+  assert.doesNotMatch(jobs, /await channelContext\(input\.task === "niche"/, "a request is never held back for a missing 정본");
   const claim = jobs.slice(jobs.indexOf("export async function claimStaffJob"), jobs.indexOf("async function claimJob("));
   assert.ok(claim.indexOf("channelContext(") < claim.indexOf("await claimJob("), "read before the job is taken");
   assert.match(claim, /const instructions = channel \? `\$\{channel\.text\}\\n\\n\$\{claimed\.instructions\}` : claimed\.instructions;/);
@@ -193,8 +199,8 @@ test("every AI job and the second review read the channel; the 기본 채널 and
   const { review2Prompt } = await import("../lib/youtube-script-review2.ts");
   const video = { title: "제목", thumbCopy: "", script: "첫 문단" };
   assert.doesNotMatch(review2Prompt({ review: "r", tone: "t" }, video).prefix, /이 영상의 채널/, "the 기본 채널's review is as before");
-  assert.match(review2Prompt({ review: "r", tone: "t" }, video, { text: "채널 글", title: "목적 정본 — x", content: "정본 본문" }).prefix,
-    /=== \[원고 말투 정본\] ===\nt\n\n=== \[이 영상의 채널\] ===\n채널 글\n\n=== \[목적 정본 — x\] ===\n정본 본문$/);
+  assert.match(review2Prompt({ review: "r", tone: "t" }, video, { text: "채널 글", title: "x — 채널 정본", content: "정본 본문" }).prefix,
+    /=== \[원고 말투 정본\] ===\nt\n\n=== \[이 영상의 채널\] ===\n채널 글\n\n=== \[x — 채널 정본\] ===\n정본 본문$/);
 });
 
 // 다채널 2단계 (3): one person connects several Instagram and Threads accounts; every use names the account.
@@ -222,32 +228,61 @@ test("an Instagram / Threads connection is (person, platform, account): key, Thr
   for (const source of [publication, publish]) assert.match(source, /settings\.account\.platform,"use",settings\.account\.accountKey\)/);
 });
 
-// 2026-11-08 대표: the 기본 채널 card showed marketing examples; a card's 목적 · channel come from the 정본, not typed.
-test("a 목적 정본's 「채널 카드」 table gives the channels to pick; ⛔ cells stay empty", () => {
-  const md = "# 목적 정본 — x\n\n## 10. 열린 질문\n| a | b |\n\n## 11. 채널 카드\n\n| 채널 | 컨셉 | 주제 축 |\n|---|---|---|\n| 퇴사선배윤익 | 강사가 직접 해 본 자동화 | ⛔ |\n| ⛔ 마케팅 신설 | ⛔ | ⛔ |\n\n## 근거\n| 표 | 아님 |\n";
-  assert.deepEqual(canonChannels(md), [{ name: "퇴사선배윤익", concept: "강사가 직접 해 본 자동화", topics: "" }], "a row without a decided name is left out");
-  assert.deepEqual(canonChannels("# 정본\n본문만"), []);
-});
-
-test("the editor picks 목적 from the OS 목적 정본 list and fills a channel from its table; the 기본 채널 shows the 마이인 정본, no examples", async () => {
+// 대표 2026-12-14 「불필요한 절차는 없애줘」: no 목적 · 컨셉 · 주제 축 · 목소리 on the card; 설명란 · 고정 댓글 · 칼럼 · 썸네일 per channel.
+test("the card shows its 채널 정본 and the per-channel 설명란 · 고정 댓글 · 칼럼 · 썸네일; the 기본 채널 follows the 마이인 정본", async () => {
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [editor, route] = await Promise.all([read("../components/youtube-channel-styles.tsx"), read("../app/api/v1/content/youtube/channel-styles/route.ts")]);
-  assert.match(route, /purposes: await purposeCanons\(\)/);
-  assert.match(editor, /<span>목적 <span className="yp-hint">필수 · OS의 목적 정본 문서에서 골라요<\/span><\/span><select/); assert.doesNotMatch(editor, /datalist|placeholder="예\)/);
-  assert.match(editor, /index === 0 \? <dl className="yp-kv"><dt>목적<\/dt><dd>마이인 진단 유입<\/dd>/);
+  assert.match(route, /channelCanons: await channelCanons\(\)/); assert.doesNotMatch(route, /purposeCanons/);
+  assert.match(editor, /index === 0 \? "지금 쓰는 마이인 정본을 그대로 따라요"/);
+  for (const label of ["설명란 틀", "고정 댓글 틀", "SEO 칼럼 올릴 곳", "썸네일 기본 틀", "썸네일 강조색"]) assert.ok(editor.includes(label), label);
+  assert.doesNotMatch(editor, /목소리 ID|<span>목적|컨셉|주제 축/);
   // same frame as the other 채널/링크 관리 tabs: a yp-card per channel, the look folded away, no inline style
   assert.match(editor, /<section key=\{style\.id\} className="yp-card">/); assert.match(editor, /<details className="yp-chstyle-more">/);
   assert.doesNotMatch(editor.slice(editor.indexOf("export function ChannelStyleEditor")), /style=\{\{/);
-  assert.match(editor, /if \(pick\) set\(index, pick\)/);
+  const parsed = channelStyleInput.parse({ id: brandyaction.id, name: "브랜디액션", channel: "브랜디액션", tone: null, ending: "talk", logo: false });
+  assert.deepEqual([parsed.desc, parsed.pinned, parsed.column, parsed.thumbFrame, parsed.thumbAccent], ["", "", "myin", "spec", ""], "older cards keep 마이인 칼럼 · 규격형");
 });
 
-// 대표 2026-11-08 「정본은 언제든 편하게 바꿀 수 있게」: the 정본 table is the one place; a picked channel follows it, in the AI brief and on the card.
-test("a card named like a 정본 row follows that row; renamed in the 정본, it keeps its own until picked again", async () => {
-  const channels = canonChannels("## 11. 채널 카드\n| 채널 | 컨셉 | 주제 축 |\n|---|---|---|\n| 퇴사선배윤익 | 새 컨셉 | ⛔ |\n");
-  assert.deepEqual(followCanon({ name: " 퇴사선배윤익 ", concept: "예전 컨셉", topics: "예전 축" }, channels), { name: " 퇴사선배윤익 ", concept: "새 컨셉", topics: "" });
-  const other = { name: "다른 채널", concept: "내 컨셉", topics: "" };
-  assert.equal(followCanon(other, channels), other);
-  const [server, editor] = await Promise.all(["../lib/server/channel-canon.ts", "../components/youtube-channel-styles.tsx"].map(file => readFile(new URL(file, import.meta.url), "utf8")));
-  assert.match(server, /const followed = followCanon\(card, canon\.channels\);\n  return \{ card: followed, canon, text: channelBriefText\(followed, canon\) \};/);
-  assert.match(editor, /고치기<\/Link> <span className="yp-hint">고치면 이 채널에 바로 반영돼요/);
+test("another channel's 설명란 · 고정 댓글 start from its own 틀, and the checks ask for no 마이인 진단 링크", () => {
+  const other = { myin: false, desc: "", pinned: "" };
+  assert.equal(descTemplate(null), DESC_TEMPLATE); assert.equal(descTemplate({ myin: true, desc: "", pinned: "" }), DESC_TEMPLATE);
+  assert.ok(!descTemplate(other).includes("⬇️"), "no 진단 링크 arrow for a channel without its own 틀");
+  assert.equal(descTemplate({ ...other, desc: "내 틀" }), "내 틀");
+  assert.equal(pinnedStart(undefined, other), ""); assert.equal(pinnedStart(undefined, { ...other, pinned: "고정 틀" }), "고정 틀");
+  const upload = { srt: null, utm: { cat: "", dest: "", camp: "", next: "", short: "" } };
+  const text = "첫 줄\n\nhttps://edu.example.com/webinar";
+  const rows = descChecks(text, upload, { ...other, desc: "링크 https://edu.example.com/webinar" });
+  assert.ok(!rows.some(row => /진단/.test(row.text)), "no 진단 CTA row");
+  assert.ok(rows.some(row => row.ok && /채널 틀/.test(row.text)), "a link from the channel's 틀 is fine");
+  assert.ok(descChecks(text, upload, other).some(row => !row.ok && /채널 틀/.test(row.text)), "a link outside the 틀 is pointed out");
+});
+
+test("a channel with no upload of its own yet ends without a 「다음 영상」 card", () => {
+  const issues = frontBackIssues([{ type: "endscreen" }], { thumb: false, nextIds: [] });
+  assert.ok(!issues.some(issue => /다음 영상/.test(issue)), "no next-card demand");
+});
+
+test("a channel's 칼럼 goes to the place its card names, and its thumbnail takes the card's frame and colour", async () => {
+  const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
+  const [stages, gpt, articles, thumbs, picker] = await Promise.all(["../lib/server/youtube-process-stages.ts", "../lib/server/youtube-gpt-jobs.ts",
+    "../lib/server/myin-articles.ts", "../lib/server/youtube-thumbs.ts", "../components/youtube-thumb-picker.tsx"].map(read));
+  assert.match(stages, /const site = item\.myin \? item\.myin\.site \?\? "myin" : await columnSite\(project\.id\);/, "a column already sent stays where it went");
+  assert.match(stages, /return column === "none" \? null : column;/);
+  assert.match(gpt, /!await columnSite\(projectId\)\) return;/, "a channel without a 칼럼 place publishes nothing after upload");
+  assert.match(articles, /edu: \["EDU_API_BASE", "EDU_OS_ARTICLE_SECRET"\]/);
+  assert.match(thumbs, /style: withChannelAccent\(style, card\?\.thumbAccent\)/);
+  assert.match(picker, /withChannelAccent\(THUMB_STYLES\[data\.style\], channel\?\.thumbAccent\)/);
+  const { withChannelAccent, THUMB_STYLES } = await import("../lib/youtube-process/thumb-style.ts");
+  assert.equal(withChannelAccent(THUMB_STYLES.anim, "#E4572E").title.accent, "#E4572E");
+  assert.equal(withChannelAccent(THUMB_STYLES.anim, ""), THUMB_STYLES.anim, "no colour = the frame's own");
+});
+
+// 채널 3개 관리 (대표 2026-12-14): a video moves to its channel at any step; the list keeps the picked channel and makes new videos in it.
+test("a video can be moved to its channel at any step; the list keeps the channel in the address and makes new videos in it", async () => {
+  const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
+  const [server, list] = await Promise.all(["../lib/server/youtube-process.ts", "../components/youtube-process-projects.tsx"].map(read));
+  assert.match(server, /!topicFieldEditable\(project, key\) && !\(key === "channel" && mayTrash\(project, actor\.ownerId, actor\.role === "admin"\)\)/, "its maker · PD · an admin move it after the 주제 컨펌 too");
+  assert.match(list, /const channel = channels\.find\(card => card\.id === search\.get\("channel"\)\)\?\.id \?\? "all";/, "the picked channel lives in the address; an unknown id reads as all");
+  assert.match(list, /client\.create\(\{ title: title\.trim\(\), assigneeId: profile\?\.id \?\? null, \.\.\.\(channel === "all" \? \{\} : \{ channel \}\) \}\)/);
+  assert.match(list, /client!\.update\(project\.id, project\.version, \{ channel: to\.id \}\)/);
 });

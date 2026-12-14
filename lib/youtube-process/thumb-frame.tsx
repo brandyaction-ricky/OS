@@ -67,7 +67,7 @@ function PersonFrame({ style, image, edit, layout, titleFamily, extraColor }: { 
         fontSize: person.band.size, lineHeight: 1, color: P.text, whiteSpace: "pre", textShadow: "0 0 4px rgba(0,0,0,0.9)" }}>{person.band.text}</div> : null}
       {person.boxes.map((row, i) => (
         <div key={i} style={{ position: "absolute", left: P.sidePx, top: row.top, height: row.height, display: "flex", alignItems: "center", padding: `0 ${P.padX / 2}px`,
-          background: row.bg, borderRadius: 12, fontFamily: titleFamily, fontWeight: 900, fontSize: layout.size, lineHeight: 1, color: P.text, whiteSpace: "pre" }}>{row.text}</div>
+          background: row.bg === P.blue && style.channelAccent ? style.channelAccent : row.bg, borderRadius: 12, fontFamily: titleFamily, fontWeight: 900, fontSize: layout.size, lineHeight: 1, color: P.text, whiteSpace: "pre" }}>{row.text}</div>
       ))}
       {(edit.extras ?? []).map((extra) => (
         <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
@@ -117,7 +117,7 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
         {kicker?.left === undefined ? kickerLine : null}
         {sub ? <div style={{ ...line("sub", sub.size, C.sub.weight), color: C.sub.color, WebkitTextStrokeWidth: C.sub.strokePx, marginBottom: C.gap }}>{ending("sub", sub.text, (t) => t)}</div> : null}
         <div style={{ ...line("main", main.size, C.main.weight), color: C.main.color, WebkitTextStrokeWidth: C.main.strokePx }}>
-          {ending("main", main.text, (body) => thumbAccentParts(body, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? C.main.accent : C.main.color }}>{part.text}</span>))}
+          {ending("main", main.text, (body) => thumbAccentParts(body, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? style.channelAccent ?? C.main.accent : C.main.color }}>{part.text}</span>))}
         </div>
       </div>
       {(edit.extras ?? []).map((extra) => (
@@ -152,7 +152,7 @@ function SpecFrame({ style, image, copy, edit, layout, titleFamily, extraColor }
       {two ? <div style={{ ...line(main.size, S.main.weight), position: "absolute", left: S.left, top: main.top, color: S.main.color, textShadow: S.shadow }}>{main.text}</div>
         : <div style={{ position: "absolute", left: 0, top: main.top, width: style.width, display: "flex", justifyContent: "center" }}>
           <div style={{ ...line(main.size, S.main.weight), color: S.one.color }}>
-            {thumbAccentParts(main.text, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? S.one.accent : S.one.color }}>{part.text}</span>)}
+            {thumbAccentParts(main.text, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? style.channelAccent ?? S.one.accent : S.one.color }}>{part.text}</span>)}
           </div>
         </div>}
       {kicker ? <div style={{ display: "flex", position: "absolute", top: kicker.top, ...(kicker.left !== undefined ? { left: kicker.left } : { right: S.kicker.right }),

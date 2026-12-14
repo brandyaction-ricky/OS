@@ -64,7 +64,7 @@ const jobTitle = (state: Awaited<ReturnType<typeof readPipeline>>) => isYoutubeV
 
 /** 첫 화면 · 끝 화면 (영상 시스템 피드백 8번): whether thumbnail A's picture is there, and the videos the end card may point to. */
 async function frontBack(projectId: string): Promise<FrontBack> {
-  const [thumb, next] = await Promise.all([thumbOpeningPicture(service(), projectId).catch(() => null), nextVideoCandidates(service()).catch(() => NEXT_FALLBACK)]);
+  const [thumb, next] = await Promise.all([thumbOpeningPicture(service(), projectId).catch(() => null), nextVideoCandidates(service(), projectId).catch(() => NEXT_FALLBACK)]);
   return { thumb: Boolean(thumb), next };
 }
 
@@ -383,8 +383,6 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   const slot = input.task === "retitle" ? input.slot : undefined;
   const role = input.task === "script" ? input.role : undefined;
   const jobOwner = input.task === "image-creative" ? actor.ownerId : actor.id;
-  // 다채널 3단계: a channel without its 목적 정본 is told now, not when its AI takes the job.
-  if (input.task !== "image-creative") await channelContext(input.task === "niche" ? null : input.sourceId);
   for (const job of imageJobs ?? await openJobs(jobOwner, input.sourceId, input.task)) {
     // 장면 의견: jobs wait in turn instead of replacing each other — a note already waiting in one is not sent twice.
     if (input.task === "scene-notes") {
@@ -800,8 +798,8 @@ async function myinCardDocIds(docs = MYIN_CARD_DOCS) {
 }
 
 export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = false) {
-  // 다채널 3단계: every card of a project on another channel starts with that channel and its 목적 정본 (GPT gets the 정본 pasted in by
-  // its doc_id, like any document a card names). Read before the job is taken, so a missing 정본 leaves it waiting.
+  // 다채널 3단계: every card of a project on another channel starts with that channel and its 채널 정본 (GPT gets the 정본 pasted in by
+  // its doc_id, like any document a card names). Read before the job is taken, so a read failure leaves it waiting.
   const job = await ownJob(agent, jobId);
   const channel = meta(job).task === "image-creative" ? null : await channelContext(job.parent_id);
   const claimed = await claimJob(agent, jobId, byGpt);
