@@ -286,3 +286,17 @@ test("a video can be moved to its channel at any step; the list keeps the channe
   assert.match(list, /client\.create\(\{ title: title\.trim\(\), assigneeId: profile\?\.id \?\? null, \.\.\.\(channel === "all" \? \{\} : \{ channel \}\) \}\)/);
   assert.match(list, /client!\.update\(project\.id, project\.version, \{ channel: to\.id \}\)/);
 });
+
+// 채널 정본 2절 (2026-12-14): each channel has one longform format; a new longform there starts in it, so nobody re-picks it every time.
+test("a channel's 롱폼 기본 형식 fills an unconfirmed 기획안 with no 영상 형식 picked; a picked or confirmed one stays", async () => {
+  const parsed = channelStyleInput.parse({ id: brandyaction.id, name: "브랜디액션", channel: "브랜디액션", tone: null, ending: "talk", logo: false });
+  assert.equal(parsed.longform, "", "older cards keep 키풀링형");
+  assert.equal(channelStyleInput.parse({ id: brandyaction.id, name: "베이직한 생각", channel: "", tone: null, ending: "talk", logo: false, longform: "broll" }).longform, "broll");
+  const first = nextStyles([], [{ ...style, longform: "" }], "a", "t");
+  assert.equal(nextStyles(first, [{ ...style, longform: "pulling" }], "a", "t2")[0].version, 2, "changing it is a new card version");
+  const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
+  const [stages, editor] = await Promise.all(["../lib/server/youtube-process-stages.ts", "../components/youtube-channel-styles.tsx"].map(read));
+  assert.match(stages, /if \(project\.yp\.topic\.type === "anim" && !stages\.plan\.data\.format && !stages\.plan\.data\.confirmed\) \{/);
+  assert.match(stages, /const plan = \{ \.\.\.stages\.plan\.data, confirmed: confirmPlan\(stages\.plan\.data, now\) \};/, "the confirm saves the filled format");
+  assert.ok(editor.includes("롱폼 기본 형식"));
+});

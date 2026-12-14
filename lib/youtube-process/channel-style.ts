@@ -7,6 +7,10 @@ import { WEB_SHORT_FORMATS, type WebShortFormat } from "../web-short-formats.ts"
 import { formatOfWebScope, WEB_KIT_SCOPES, webKitScope, type ThemeValue } from "../web-short-theme.ts";
 import { VIEW_BUNDLE } from "../myin-parts.ts";
 
+/** 롱폼 기본 형식 on a channel card: "" = 키풀링형 (what an unset 영상 형식 reads as). */
+export const LONGFORM_FORMATS = ["", "key", "pulling", "broll"] as const;
+export const LONGFORM_LABEL: Record<(typeof LONGFORM_FORMATS)[number], string> = { "": "키풀링형", key: "키형", pulling: "풀링형 (관점형)", broll: "B-roll 에세이형" };
+
 // 채널 카드 (다채널 설계 1단계, 2026-11-07, OS 문서 「다채널 콘텐츠 운영 설계」): the same list grew into the channel itself — what it is for
 // (목적, which 목적 정본 it will read), its one-line concept, its own topic axis and the formats it runs. A project picks its channel; the
 // first card is the 기본 채널, and every project made before channels belongs to it. Step 2: the channel's voice (a Fish Audio voice id;
@@ -32,10 +36,12 @@ export const channelStyleInput = z.object({
   desc: z.string().max(3000).default(""), pinned: z.string().max(1000).default(""),
   column: z.enum(CHANNEL_COLUMNS).default("myin"),
   thumbFrame: z.enum(["", "person", "collage", "spec"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
+  // 채널별 롱폼 형식 (2026-12-14, 채널 정본 2절): a new longform on this channel starts in it; "" = 키풀링형, the 영상 형식's own default.
+  longform: z.enum(LONGFORM_FORMATS).default(""),
 }).strict();
 export type ChannelStyleInput = z.infer<typeof channelStyleInput>;
 /** Cards saved before 2026-11-07 have no purpose · concept · topics · formats · voice: read them as empty and every format. */
-type CardFields = "purpose" | "concept" | "topics" | "formats" | "voice" | "youtube" | "desc" | "pinned" | "column" | "thumbFrame" | "thumbAccent";
+type CardFields = "purpose" | "concept" | "topics" | "formats" | "voice" | "youtube" | "desc" | "pinned" | "column" | "thumbFrame" | "thumbAccent" | "longform";
 export interface ChannelStyle extends Omit<ChannelStyleInput, CardFields>, Partial<Pick<ChannelStyleInput, CardFields>> { version: number; updatedAt: string; by: string;
   /** 채널 스타일 보드: the channel's bundle per video format (kept apart from the card's version). */ kits?: Partial<Record<KitScope, ChannelKit>> }
 
@@ -138,7 +144,7 @@ export const keepsDefault = (prev: Pick<ChannelStyle, "id">[], input: Pick<Chann
 export function nextStyles(prev: ChannelStyle[], input: ChannelStyleInput[], by: string, at: string): ChannelStyle[] {
   const look = (style: ChannelStyle | ChannelStyleInput) => JSON.stringify([style.name, style.channel, style.tone, style.ending, style.logo,
     style.purpose ?? "", style.concept ?? "", style.topics ?? "", channelFormats(style), style.voice ?? "", style.youtube ?? "",
-    style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? ""]);
+    style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? "", style.longform ?? ""]);
   return input.map((style) => {
     const before = prev.find((row) => row.id === style.id);
     // The board's bundles are saved by their own route; the card editor never sends them, so they carry over.

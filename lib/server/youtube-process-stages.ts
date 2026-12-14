@@ -23,6 +23,8 @@ import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
 import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
 import { projectCard } from "./channel-canon";
+import { readChannelStyles } from "./youtube-channel-styles";
+import { channelOf } from "@/lib/youtube-process/channel-style";
 // The 숏폼 대본 modules import this one (and, through the YouTube search, the 틈새 board's ypUuid at load time), so they are loaded on use.
 const shortScriptModule = () => import("./youtube-process-short-script");
 const shortRefsModule = () => import("./youtube-process-short-refs");
@@ -55,6 +57,11 @@ export async function readStages(supabase: Supabase, project: YpProject): Promis
     return { id: record?.id ?? null, version: record?.version ?? 0, data: stageData(kind, record?.metadata?.yp, project.yp.topic.type) };
   };
   const stages = { plan: pick("plan"), outline: pick("outline"), make: pick("make"), upload: pick("upload"), column: pick("column"), shortTopics: pick("shortTopics"), shortScript: pick("shortScript"), review2: pick("review2"), screenCheck: pick("screenCheck"), topicResearch: pick("topicResearch"), cards: pick("cards"), records };
+  // 채널별 롱폼 형식 (2026-12-14): a longform 기획안 not yet confirmed and with no 영상 형식 picked starts in its channel's format.
+  if (project.yp.topic.type === "anim" && !stages.plan.data.format && !stages.plan.data.confirmed) {
+    const format = channelOf((await readChannelStyles()).styles, project.yp.topic.channel)?.longform;
+    if (format) stages.plan.data = { ...stages.plan.data, format };
+  }
   // 4-5: the first 원고 starts from the 기획안 영상 흐름.
   if (!stages.outline.id && stages.plan.data.opening) stages.outline.data = { ...stages.outline.data, script: scriptFromPlan(stages.plan.data) };
   return stages;
