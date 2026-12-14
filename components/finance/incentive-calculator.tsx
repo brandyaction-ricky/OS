@@ -116,7 +116,7 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
           {demo ? <p className="inc-say">연습용 화면이라 매출을 불러오지 않아요. 아래에 직접 넣어 보세요.</p>
             : ledgerError ? <p className="fin-callout fin-warn" role="alert">{ledgerError} 아래에 직접 넣어도 돼요.</p>
             : sales === null ? <p className="inc-say" role="status">그달 매출을 불러오는 중이에요…</p>
-            : <p className="inc-sales">그달 마이인 매출 <b>{won(sales)}원</b> (환불 뺀 결제 + 외부 매출, 부가세 포함) → 부가세를 빼면 <b>{won(salesN ?? 0)}원</b>. 이 금액이 이익(N)으로 들어가요.</p>}
+            : <p className="inc-sales">그달 마이인 매출 <b>{won(sales)}원</b> (환불 뺀 결제 + 외부 매출, 부가세 포함) → 부가세를 빼면 <b>{won(salesN ?? 0)}원</b>. 이 금액이 아래 N으로 들어가요.</p>}
         </>}
       <MoneyInput label={business === "myin" ? "N — 부가세 뺀 그달 매출 (고칠 수 있어요)" : "이익(N)"} value={n} onChange={setN} />
     </div>
