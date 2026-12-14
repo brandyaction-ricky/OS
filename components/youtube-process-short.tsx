@@ -522,7 +522,7 @@ function ShortYoutube({ page, last }: { page: YpPage; last: YpFinalView | null }
   };
   const draft = upload.data.descBy;
   const draftWaiting = Boolean(draft && (form.desc !== draft.draft || (draft.title && form.title !== draft.title)));
-  const missing = !last ? "최종본이 없어요" : !form.title.trim() ? "제목을 써 주세요" : !form.desc.trim() ? "설명을 써 주세요" : page.demo ? "데모에서는 올리지 않아요" : !channels.length ? "유튜브 채널을 연결해 주세요" : "";
+  const missing = !last ? "최종본이 없어요" : !form.title.trim() ? "제목을 써 주세요" : !form.desc.trim() ? "설명을 써 주세요" : page.demo ? "데모에서는 올리지 않아요" : !channels.length ? "유튜브 채널을 연결해 주세요" : !chosen ? "올릴 유튜브 채널을 골라 주세요 (이 영상 채널의 연결이 없어요)" : "";
   return <YpSection n={2} title="유튜브에 올리기" gq={run?.status === "done" ? "올렸어요" : "제목 · 설명을 다듬고 올려요"} extra={run?.status === "done" ? null
     : <button type="button" className="yp-btn yp-sm yp-pri" disabled={page.demo || job.open} onClick={() => setSend(true)}><Sparkles size={14} /> 내 AI로 제목 · 설명 쓰기</button>}>
     {job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => setSend(true)} /> : null}
@@ -537,7 +537,7 @@ function ShortYoutube({ page, last }: { page: YpPage; last: YpFinalView | null }
       <div className="yp-savebar">
         <label className="yp-lbl" style={{ margin: 0 }}>공개 범위 <select className="yp-in" value={form.privacy} onChange={event => { const privacy = event.target.value as typeof form.privacy; edit({ privacy }); void save({ ...form, privacy }); }}>
           <option value="private">비공개</option><option value="unlisted">일부 공개</option><option value="public">공개</option></select></label>
-        {channels.length > 1 ? <select className="yp-in" value={chosen?.channelId ?? ""} onChange={event => pick(event.target.value)} aria-label="유튜브 채널">{channels.map(row => <option key={row.channelId} value={row.channelId}>{row.accountName}</option>)}</select>
+        {channels.length > 1 || (channels.length > 0 && !chosen) ? <select className="yp-in" value={chosen?.channelId ?? ""} onChange={event => pick(event.target.value)} aria-label="유튜브 채널">{chosen ? null : <option value="">올릴 채널 고르기</option>}{channels.map(row => <option key={row.channelId} value={row.channelId}>{row.accountName}</option>)}</select>
           : chosen ? <span className="yp-muted">채널: {chosen.accountName}</span> : null}
         <span className="yp-sp" />
         {missing ? <span className="yp-hint">{missing}</span> : null}
