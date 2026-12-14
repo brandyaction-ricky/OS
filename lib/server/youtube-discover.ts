@@ -4,11 +4,12 @@ import { ApiError } from "@/lib/http";
 import { decodeHtmlEntities } from "@/lib/html-entities";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import {
-  categoryQuery, channelNormal, DISCOVER_LETTERS, isBreakout, isLongform, KOREAN, NOT_A_TOPIC, matchesDiscoverScope, rankPackagingRefs,
-  type DiscoverChannel, type DiscoverLetter, type DiscoverVideo, type PackagingRef,
+  categoryQuery, channelNormal, discoverCategoriesOf, isBreakout, isLongform, KOREAN, NOT_A_TOPIC, matchesDiscoverScope, rankPackagingRefs,
+  type DiscoverChannel, type DiscoverVideo, type PackagingRef,
 } from "@/lib/youtube-process/discover";
 import type { RequestActor } from "./auth";
 import { keepFoundBreakouts } from "./youtube-niche";
+import { readChannelStyles } from "./youtube-channel-styles";
 
 // 유튜브 공정 v1 주제 찾기 (the 기획실 concept): a category or keyword search, then each found channel's normal — the median of
 // its recent long uploads — so a video counts as 터진 영상 against its own channel, and each channel shows how often it breaks out.
@@ -18,7 +19,9 @@ const CACHE_HOURS = 12;
 const CACHE_KIND = "youtube_discover_cache";
 const MAX_CHANNELS = 120;
 export const discoverSchema = z.object({
-  category: z.enum(["all", ...DISCOVER_LETTERS] as [string, ...string[]]).optional(),
+  category: z.string().regex(/^(all|[A-Z])$/).optional(),
+  // 채널별 주제 찾기 (대표 2026-12-14): the channel card whose 분류 the search uses; none = the 기본 채널.
+  channel: z.string().uuid().optional(),
   q: z.string().trim().min(2).max(120).optional(),
   days: z.enum(["30", "90", "365", "all"]).default("365"),
   refresh: z.boolean().default(false),
@@ -85,8 +88,20 @@ async function channelStats(row: Channel, key: string): Promise<DiscoverChannel>
     subscribers, median, breakouts: breakouts.length, best: breakouts[0]?.ratio ?? null, top: breakouts.slice(0, 3) };
 }
 
+/** The channel a search is for and its 분류: an unknown or missing card is the 기본 채널 (the first card). */
+async function discoverChannel(channel?: string) {
+  const { styles } = await readChannelStyles();
+  const card = styles.find(style => style.id === channel) ?? styles[0];
+  const home = !card || card.id === styles[0]?.id;
+  return { channel: home ? undefined : card.id, categories: discoverCategoriesOf(card, home) };
+}
+
 export async function discoverYoutube(actor: RequestActor, input: z.infer<typeof discoverSchema>, cacheOnly = false) {
-  const cacheKey = createHash("sha256").update(JSON.stringify(["v4", input.category ?? "", input.q ?? "", input.days, "KR"])).digest("hex");
+  const { channel, categories } = await discoverChannel(input.channel);
+  if (input.category && input.category !== "all" && !categories.some(([letter]) => letter === input.category)) throw new ApiError(400, "DISCOVER_CATEGORY_UNKNOWN", "이 채널에 없는 분류예요. 다시 골라 주세요.");
+  if (input.category === "all" && !categories.length) throw new ApiError(400, "DISCOVER_NO_CATEGORIES", "이 채널은 아직 분류가 없어요. 키워드로 찾거나 채널 카드에 분류를 넣어 주세요.");
+  // The 기본 채널's key is the one it always had; another channel's carries its id and its 분류 words (an edited 분류 searches again).
+  const cacheKey = createHash("sha256").update(JSON.stringify(["v4", input.category ?? "", input.q ?? "", input.days, "KR", ...(channel ? [channel, input.q ? "" : categories] : [])])).digest("hex");
   const service = createServiceSupabase();
   if (cacheOnly || !input.refresh) {
     let read = service.from("os_records").select("metadata").eq("record_type", "content_package")
@@ -100,10 +115,10 @@ export async function discoverYoutube(actor: RequestActor, input: z.infer<typeof
   }
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) throw new ApiError(503, "YOUTUBE_NOT_CONFIGURED", "YouTube Data API 키가 아직 연결되지 않았습니다.");
-  const letters: (DiscoverLetter | null)[] = input.q ? [null] : input.category === "all" ? DISCOVER_LETTERS : [input.category as DiscoverLetter];
+  const letters: (string | null)[] = input.q ? [null] : input.category === "all" ? categories.map(([letter]) => letter) : [input.category!];
   const after: Record<string, string> = input.days === "all" ? {} : { publishedAfter: new Date(Date.now() - Number(input.days) * 86_400_000).toISOString() };
   const searches = await Promise.all(letters.map(letter => {
-    const q = letter ? categoryQuery(letter) : input.q!;
+    const q = letter ? categoryQuery(letter, categories) : input.q!;
     return youtube<{ items?: { id?: { videoId?: string }; snippet?: Snippet }[] }>("search", { part: "snippet", type: "video", order: "viewCount", regionCode: "KR", relevanceLanguage: "ko", maxResults: "50", q, ...after }, key)
       .then(body => (body.items ?? []).map(item => ({ id: item.id?.videoId ?? "", title: decodeHtmlEntities(item.snippet?.title ?? ""), query: letter ?? input.q! })));
   }));
@@ -125,11 +140,12 @@ export async function discoverYoutube(actor: RequestActor, input: z.infer<typeof
   };
   const at = new Date().toISOString();
   // The search's 터진 영상 and each channel's best stay as 틈새 재료 after the 12-hour cache.
-  const inScope = (video: DiscoverVideo) => matchesDiscoverScope(video.title, input.category ?? "all");
-  await keepFoundBreakouts(service, actor, [...kept.videos.filter(isBreakout), ...kept.channels.flatMap(channel => channel.top)].filter(inScope));
+  const inScope = (video: DiscoverVideo) => matchesDiscoverScope(video.title, input.category ?? "all", categories);
+  // 틈새 is the 기본 채널's for now: another channel's finds stay out of its 재료.
+  if (!channel) await keepFoundBreakouts(service, actor, [...kept.videos.filter(isBreakout), ...kept.channels.flatMap(channel => channel.top)].filter(inScope));
   // ponytail: one cache row per fresh search, never cleaned up; archive rows older than a week if they pile up.
   await service.from("os_records").insert({ record_type: "content_package", title: `주제 찾기 · ${input.q ?? input.category}`, description: "", status: "done", priority: "normal",
     owner_id: actor.ownerId, created_by: actor.ownerId, updated_by: actor.ownerId, team: actor.team, tags: ["주제찾기"],
-    metadata: { packageKind: CACHE_KIND, cacheKey, query: { category: input.category ?? null, q: input.q ?? null, days: input.days }, at, ...kept } });
+    metadata: { packageKind: CACHE_KIND, cacheKey, query: { category: input.category ?? null, q: input.q ?? null, days: input.days, ...(channel ? { channel } : {}) }, at, ...kept } });
   return { ...kept, at, cached: false };
 }

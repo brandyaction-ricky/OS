@@ -35,7 +35,7 @@ test("첫 진입과 기간 변경은 저장 결과만 읽고 명시적 검색만
   const modules = {
     "node:crypto": { createHash }, zod: { z }, "@/lib/http": { ApiError: Error },
     "@/lib/html-entities": {}, "@/lib/supabase/server": { createServiceSupabase: () => ({ from: () => query }) },
-    "@/lib/youtube-process/discover": discover, "./youtube-niche": { keepFoundBreakouts: async () => {} },
+    "@/lib/youtube-process/discover": discover, "./youtube-niche": { keepFoundBreakouts: async () => {} }, "./youtube-channel-styles": { readChannelStyles: async () => ({ styles: [], version: 0 }) },
   };
   const source = readFileSync(new URL("../lib/server/youtube-discover.ts", import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
