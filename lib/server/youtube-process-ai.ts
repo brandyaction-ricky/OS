@@ -126,7 +126,7 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
       otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: card.role, format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : keyStyle === "intro" ? "키형 · 소개형" : keyStyle ? "키형 · 방법형" : "원고형",
-      topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url),
+      topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url), referencesWhy: project.yp.topic.refsWhy ?? "",
       plan: { opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing, note: [project.yp.topic.note, plan.data.note].filter(Boolean).join("\n") },
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
     },
