@@ -14,10 +14,9 @@
 .inc-page .inc-money-read { text-align: right; }
 .inc-page .inc-money-row { display: flex; align-items: center; gap: 8px; }
 .inc-page .inc-money-row input { flex: 1; min-width: 0; font-size: 22px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
-.inc-page .inc-helper { border: 1px dashed var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
-.inc-page .inc-helper summary, .inc-page .inc-settings summary { cursor: pointer; font-weight: 700; font-size: 15px; }
-.inc-page .inc-helper-grid { display: grid; gap: 4px; }
-.inc-page .inc-helper-out { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 15px; }
+.inc-page .inc-settings summary { cursor: pointer; font-weight: 700; font-size: 15px; }
+.inc-page .inc-month { font: inherit; font-size: 18px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); max-width: 240px; }
+.inc-page .inc-sales { font-size: 15px; line-height: 1.6; margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--accent-soft); }
 .inc-page .inc-total, .inc-page .inc-left { display: grid; gap: 2px; padding: 16px; border-radius: 14px; background: var(--accent-soft); margin-bottom: 14px; }
 .inc-page .inc-total b { font-size: 28px; font-variant-numeric: tabular-nums; }
 .inc-page .inc-left b { font-size: 22px; font-variant-numeric: tabular-nums; }

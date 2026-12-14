@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
+import { overviewOf } from "@/lib/finance/domain.mjs";
+import type { FinanceData } from "@/lib/finance/schema";
 import { calculateIncentive, EMPTY_INCENTIVE_CONFIG, incentiveConfigProblem, MAN, TIER_LIMIT, type IncentiveBusiness, type IncentiveConfig, type IncentivePerson } from "@/lib/finance/incentive";
 import "./incentive.css";
 
@@ -15,6 +17,11 @@ const DEMO: Loaded = { version: 1, updatedAt: "2026-12-14T00:00:00.000Z", config
 const won = (value: number) => Math.round(value).toLocaleString("ko-KR");
 const digits = (value: string) => value.replace(/[^\d]/g, "").slice(0, 13);
 const toNumber = (value: string) => Number(digits(value) || 0);
+/** 지난달 (서울 기준) — 정산은 다음 달에 하므로 기본값. */
+function lastMonth() {
+  const [year, month] = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).split("-").map(Number);
+  return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+}
 function manText(value: number) {
   if (!value) return "0원";
   const eok = Math.floor(value / (10_000 * MAN)), man = Math.floor((value % (10_000 * MAN)) / MAN), rest = value % MAN;
@@ -40,7 +47,10 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
   const [error, setError] = useState("");
   const [business, setBusiness] = useState<IncentiveBusiness>("myin");
   const [n, setN] = useState("");
-  const [helper, setHelper] = useState({ paid: "", fee: "", ads: "", costs: "", payroll: "" });
+  // 마이인 N = 그달 매출에서 부가세를 뺀 금액 (대표 결정 2026-12-14: 비용은 5,000만원 기준액에 이미 들어 있다).
+  const [month, setMonth] = useState(lastMonth);
+  const [ledger, setLedger] = useState<FinanceData | null>(null);
+  const [ledgerError, setLedgerError] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -51,25 +61,31 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
     return () => controller.abort();
   }, [token, demo]);
 
-  const helperN = useMemo(() => {
-    const paid = toNumber(helper.paid);
-    if (!paid) return null;
-    return Math.floor(paid / 1.1) - toNumber(helper.fee) - toNumber(helper.ads) - toNumber(helper.costs) - toNumber(helper.payroll);
-  }, [helper]);
+  useEffect(() => {
+    if (demo || business !== "myin" || ledger) return;
+    const controller = new AbortController();
+    // 재무 개요·손익 현황과 같은 원장, 같은 순매출 계산(overviewOf).
+    import("@/lib/finance/client").then(({ loadLedger }) => loadLedger(() => token, controller.signal)).then(setLedger)
+      .catch(reason => { if (!controller.signal.aborted) setLedgerError(reason instanceof Error ? reason.message : "매출을 불러오지 못했어요."); });
+    return () => controller.abort();
+  }, [demo, business, ledger, token]);
+  const sales = useMemo(() => ledger && /^\d{4}-\d{2}$/.test(month) ? (overviewOf(ledger, month, "myin") as { netRevenue: number }).netRevenue : null, [ledger, month]);
+  const salesN = sales === null ? null : Math.max(0, Math.floor(sales / 1.1));
+  useEffect(() => { if (business === "myin" && salesN !== null) setN(String(salesN)); }, [business, salesN]);
   const config = loaded?.config ?? EMPTY_INCENTIVE_CONFIG;
   const people = config[business];
   const amount = toNumber(n);
   const result = n ? calculateIncentive(amount, people, config.team.length) : null;
 
   const header = <div className="fin-ph"><div className="fin-ph-t"><h1>인센티브 계산기</h1>
-    <p className="fin-ph-s">이익 금액 하나만 넣으면 사람별 인센티브가 바로 나와요. 재무 권한이 있는 사람만 볼 수 있어요.</p></div></div>;
+    <p className="fin-ph-s">마이인은 그달 매출을 불러오고, 에듀는 이익 하나만 넣으면 사람별 인센티브가 바로 나와요. 재무 권한이 있는 사람만 볼 수 있어요.</p></div></div>;
   if (error) return <section className="finance-workspace finance-react" aria-label="인센티브 계산기">{header}<p className="fin-callout fin-warn" role="alert">{error}</p></section>;
   if (!loaded) return <section className="finance-workspace finance-react" aria-label="인센티브 계산기">{header}<p role="status">불러오는 중이에요…</p></section>;
 
   const copy = () => {
     if (!result) return;
     const lines = [
-      `[${BUSINESS[business].label} 인센티브] 이번 ${BUSINESS[business].unit} 이익(N) ${won(amount)}원`,
+      `[${BUSINESS[business].label} 인센티브] ${business === "myin" ? `${month} 매출(부가세 뺀) N` : "이번 기수 이익(N)"} ${won(amount)}원`,
       `직원 인센티브 총액 ${won(result.total)}원`,
       `팀 몫 ${won(result.team)}원 → ${config.team.length}명에게 1명당 ${won(result.teamEach)}원 (${config.team.join(", ")})`,
       ...result.people.map(row => `${row.name} ${row.rate}% → ${won(row.amount)}원`),
@@ -91,29 +107,23 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
     </div>
 
     <div className="fin-card inc-step">
-      <h2><span className="inc-num">2</span>이번 {BUSINESS[business].unit}의 이익(N)을 넣어 주세요</h2>
+      <h2><span className="inc-num">2</span>{business === "myin" ? "그달 매출을 불러와요" : "이번 기수의 이익(N)을 넣어 주세요"}</h2>
       {business === "edu"
         ? <p className="inc-say">에듀 정산표에서 <b>브액 배분이익</b>을 그대로 넣어요. 매출은 부가세를 뺀 금액(결제액 ÷ 1.1)으로 계산한 값이어야 해요.</p>
-        : <details className="inc-helper" open>
-          <summary>이익(N) 구하기 도우미 — 숫자를 순서대로 넣으면 N이 저절로 나와요</summary>
-          <div className="inc-helper-grid">
-            <MoneyInput label="① 그달 결제액" hint="환불을 뺀 금액" value={helper.paid} onChange={paid => setHelper(value => ({ ...value, paid }))} />
-            <MoneyInput label="② 결제 수수료" hint="토스 정산 내역의 수수료" value={helper.fee} onChange={fee => setHelper(value => ({ ...value, fee }))} />
-            <MoneyInput label="③ 광고비" value={helper.ads} onChange={ads => setHelper(value => ({ ...value, ads }))} />
-            <MoneyInput label="④ 서버·AI·구독 비용" hint="마이인에 쓴 것만" value={helper.costs} onChange={costs => setHelper(value => ({ ...value, costs }))} />
-            <MoneyInput label="⑤ 마이인에 배정한 인건비" value={helper.payroll} onChange={payroll => setHelper(value => ({ ...value, payroll }))} />
-          </div>
-          {helperN !== null ? <div className="inc-helper-out">
-            <span>① ÷ 1.1 − ② − ③ − ④ − ⑤ = <b>{won(helperN)}원</b></span>
-            {helperN >= 0 ? <button type="button" className="primary-button compact" onClick={() => setN(String(helperN))}>이 금액을 N에 넣기</button> : <span className="inc-warn">이익이 0원보다 적어요. 인센티브는 0원이에요.</span>}
-          </div> : null}
-        </details>}
-      <MoneyInput label="이익(N)" value={n} onChange={setN} />
+        : <>
+          <label className="inc-money"><span className="inc-money-l">몇 월 것을 계산하나요?</span>
+            <input className="inc-month" type="month" value={month} max={lastMonth()} onChange={event => setMonth(event.target.value)} /></label>
+          {demo ? <p className="inc-say">연습용 화면이라 매출을 불러오지 않아요. 아래에 직접 넣어 보세요.</p>
+            : ledgerError ? <p className="fin-callout fin-warn" role="alert">{ledgerError} 아래에 직접 넣어도 돼요.</p>
+            : sales === null ? <p className="inc-say" role="status">그달 매출을 불러오는 중이에요…</p>
+            : <p className="inc-sales">그달 마이인 매출 <b>{won(sales)}원</b> (환불 뺀 결제 + 외부 매출, 부가세 포함) → 부가세를 빼면 <b>{won(salesN ?? 0)}원</b>. 이 금액이 이익(N)으로 들어가요.</p>}
+        </>}
+      <MoneyInput label={business === "myin" ? "N — 부가세 뺀 그달 매출 (고칠 수 있어요)" : "이익(N)"} value={n} onChange={setN} />
     </div>
 
     <div className="fin-card inc-step" aria-live="polite">
       <h2><span className="inc-num">3</span>결과</h2>
-      {!n ? <p className="inc-say">위에 이익(N)을 넣으면 여기에 금액이 나와요.</p>
+      {!n ? <p className="inc-say">위에 N이 들어가면 여기에 금액이 나와요.</p>
         : amount > TIER_LIMIT ? <p className="fin-callout fin-warn"><b>1억 5,000만원이 넘으면 아직 정한 규칙이 없어요.</b> 대표에게 물어보세요.</p>
         : !people.length ? <p className="fin-callout fin-warn">아직 {BUSINESS[business].label} 개인 몫 받는 사람과 비율이 없어요. 맨 아래 「받는 사람·비율 설정」에서 넣어 주세요.</p>
         : result ? <>
