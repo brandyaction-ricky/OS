@@ -10,6 +10,8 @@ export interface ThumbStyle {
   id: string; name: string; kinds: readonly YpKind[];
   width: number; height: number; background: string;
   /** The title block from the bottom: Pretendard at this weight and tracking, ink with one accent, ≤ maxChars a line, ≤ maxLines. */
+  /** The channel card's accent (withChannelAccent), used by every frame in place of its own. */
+  channelAccent?: string;
   title: { weight: number; tracking: number; lineHeight: number; ink: string; accent: string; maxChars: number; maxLines: number;
     minPx: number; maxPx: number; sidePx: number; bottomPx: number };
   /** The subject sits centred above the title, filling this share of that height. */
@@ -44,6 +46,9 @@ export const THUMB_STYLES: Record<string, ThumbStyle> = {
 export const thumbStyleFor = (kind?: YpKind | null) => Object.values(THUMB_STYLES).find((style) => kind && style.kinds.includes(kind)) ?? null;
 
 export interface ThumbCopy { text: string; accent?: string }
+/** 채널별 썸네일 강조색 (대표 2026-12-14): the channel card's colour in place of each frame's accent; empty = the frame's own. */
+export const withChannelAccent = (style: ThumbStyle, accent?: string | null): ThumbStyle =>
+  accent && /^#[0-9A-Fa-f]{6}$/.test(accent) ? { ...style, channelAccent: accent, title: { ...style.title, accent } } : style;
 /**
  * 제작 「최종 썸네일」 상세 수정 (요청 P2): what the PD changed on a picked thumbnail. The frame draws it the same on screen and in the PNG.
  * size: the title size within the style's range (the blue accent stays a 글자색 only — 형광펜 · 밑줄 dropped by the owner 2026-11-11).

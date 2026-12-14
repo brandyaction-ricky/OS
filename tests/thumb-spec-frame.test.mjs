@@ -36,7 +36,9 @@ test("the AI's 소문구 spot stays inside the frame and in its top 55 %", () =>
 
 test("규격형 is the picker's default, draws in Paperlogy and keeps 부크크 명조 out of the repo", () => {
   const picker = readFileSync(new URL("../components/youtube-thumb-picker.tsx", import.meta.url), "utf8");
-  assert.match(picker, /saved === "collage" \? saved : "spec"; \} catch \{ return "spec"; \}/);
+  // 채널별 기본 틀 (2026-12-14): the channel card's frame, 규격형 when it has none.
+  assert.match(picker, /useState<FrameKey>\("spec"\)/);
+  assert.match(picker, /setMakeFrame\(channel\.thumbFrame \?\? "spec"\)/);
   const server = readFileSync(new URL("../lib/server/youtube-thumbs.ts", import.meta.url), "utf8");
   assert.match(server, /public\/thumb-spec\/Paperlogy-\$\{name\}\.ttf/);
   assert.match(server, /youtube\/_style\/fonts\/BookkMyungjo-Bold\.ttf/);

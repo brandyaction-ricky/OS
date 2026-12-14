@@ -6,7 +6,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { descWritten, diagnosisLink, type ChannelText, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -164,15 +164,24 @@ export function v1KitInputKey(state: Pipeline, myinFinalId: string | null) {
   const stages = v1Stages(state);
   return digest(["yp-v1-kit", myinFinalId, stages.upload.data.srt?.path ?? null, stages.upload.data.utm, v1Title(stages)]);
 }
-export function v1KitCardInputs(state: Pipeline) {
+export function v1KitCardInputs(state: Pipeline, channel?: (ChannelText & { name: string }) | null) {
   const stages = v1Stages(state);
   const { utm } = stages.upload.data;
+  const same = `- [타임라인]: 정본 §3대로 5~8줄, 아래 자막 시각을 그대로 씁니다(첫 줄 00:00). 자막이 없으면 시각을 [시각]으로 둡니다. 이 화면은 챕터를 설명란 [타임라인]으로만 받으니 chapters는 빈 배열로 둡니다.`;
   return {
     title: v1Title(stages), thumbnailCopy: v1ThumbCopy(stages), audience: stages.project.yp.topic.target,
     script: narrationFromMarkdown(stages.outline.data.script), srtPath: stages.upload.data.srt?.path ?? null,
     // The layout, timeline, links, pinned comment and tags are the 발행 키트 정본's (v1.3, owner decision 2026-10-26: the kit follows
     // the 정본); this block only hands over this video's values and says how the 업로드 칸 hold them.
-    rules: `## 유튜브 공정 업로드 칸 (위 「유튜브 발행 키트 만드는 절차」 정본 §1~§5대로, OS가 8줄로 점검합니다)
+    // 채널별 설명란 · 고정 댓글 (대표 2026-12-14): another channel's videos start from its own 틀, with no 마이인 진단 CTA or link.
+    rules: channel && !channel.myin ? `## 유튜브 공정 업로드 칸 (채널 「${channel.name}」의 틀대로)
+- description: ${channel.desc.trim() ? `아래 「설명란 틀」을 그대로 씁니다. 틀의 문구와 링크는 바꾸지 않고, 빈 자리만 이 영상에 맞게 채웁니다.\n설명란 틀:\n\`\`\`\n${channel.desc.trim()}\n\`\`\`` : "소개 1~2줄 → 해시태그 5개 → [타임라인] → [설명문 본문](핵심 요약 3줄 이내) → [인용 및 출처] → [히든 태그](맨 마지막). 구역 사이는 ----- 한 줄."}
+- 마이인 진단 CTA · 진단 링크 · 마이인 단축 링크는 넣지 않습니다. 틀과 아래에 없는 링크는 지어내지 않습니다.
+${same}
+- 링크: 이어서 볼 영상 ${utm.next || "(없음 — 넣지 않습니다)"}
+- [인용 및 출처](정본 §1-2 v1.4): 아는 항목만 씁니다. 모르는 기관·시점은 빼고, 「미제공」「불확실」「확인 필요」는 설명란·고정 댓글에 쓰지 않습니다. 확인 못 한 출처는 설명란에서 빼고 checklist에 「출처 확인: …」으로 적습니다.
+- pinnedComment: ${channel.pinned.trim() ? `아래 「고정 댓글 틀」을 그대로 쓰고 빈 자리만 채웁니다.\n고정 댓글 틀:\n\`\`\`\n${channel.pinned.trim()}\n\`\`\`` : "첫 줄 질문형 한 줄, 이어서 볼 영상이 있으면 \"이어서 보면 좋을 영상 보러가기\" + 그 링크."}
+- tags: [히든 태그]와 같은 값(6~12개). title은 아래 제목 그대로 둡니다(OS가 컨펌된 제목을 씁니다).` : `## 유튜브 공정 업로드 칸 (위 「유튜브 발행 키트 만드는 절차」 정본 §1~§5대로, OS가 8줄로 점검합니다)
 - description: 정본 §1 순서 그대로 — 소개 1~2줄 → 해시태그 5개 → ⬇️ 진단 CTA 한 줄 + 진단 링크 → [타임라인] → [설명문 본문](핵심 요약 3줄 이내) → [인용 및 출처] → [히든 태그](맨 마지막). 구역 사이는 ----- 한 줄.
 - [타임라인]: 정본 §3대로 5~8줄, 아래 자막 시각을 그대로 씁니다(첫 줄 00:00). 자막이 없으면 시각을 [시각]으로 둡니다. 이 화면은 챕터를 설명란 [타임라인]으로만 받으니 chapters는 빈 배열로 둡니다.
 - 링크(정본 §1-1): 진단 링크 ${diagnosisLink(utm, utmCode(stages.project.id))} · 이어서 볼 영상 ${utm.next || "(없음 — [이어서 볼 영상 링크]로 둡니다)"}

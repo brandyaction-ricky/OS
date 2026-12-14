@@ -7,6 +7,7 @@ import { PUBLIC_COPY_GUIDANCE, sanitizePublicCopyValue } from "@/lib/content-saf
 import type { RequestActor } from "./auth";
 import { procedureRefs } from "./content-generation";
 import type { readPipeline } from "./content-pipeline";
+import { channelText } from "./channel-canon";
 import { assertV1KitInputs, isYoutubeV1, saveV1Kit, v1KitCardInputs, v1KitInputKey } from "./youtube-process-ai";
 
 // ⑦ 발행키트 by the staff member's own AI (owner decision 2026-10-19): the same documents, shape and OS checks as the
@@ -60,7 +61,7 @@ export async function kitJobCard(supabase: RequestActor["supabase"], state: Pipe
   const docs = all.filter((doc) => /발행\s?키트/.test(doc.title)).length ? all.filter((doc) => /발행\s?키트/.test(doc.title)) : all;
   const source = state.source;
   const text = (value: unknown) => String((value as { text?: unknown } | null)?.text ?? "").trim();
-  const v1 = isYoutubeV1(source) ? v1KitCardInputs(state) : null;
+  const v1 = isYoutubeV1(source) ? v1KitCardInputs(state, await channelText(source.id)) : null;
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
 ## 할 일 — ⑦ 유튜브 발행키트

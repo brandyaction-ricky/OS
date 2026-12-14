@@ -21,7 +21,8 @@ import { GateError } from "@/lib/youtube-process/confirm";
 import { markReviewed, MAX_REVIEWERS, reviewerInput, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
-import { callMyin, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type MyinArticle } from "./myin-articles";
+import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
+import { projectCard } from "./channel-canon";
 // The 숏폼 대본 modules import this one (and, through the YouTube search, the 틈새 board's ypUuid at load time), so they are loaded on use.
 const shortScriptModule = () => import("./youtube-process-short-script");
 const shortRefsModule = () => import("./youtube-process-short-refs");
@@ -368,6 +369,9 @@ export async function columnToMyin(actor: RequestActor, id: string, input: z.inf
   const item = current.data.items.find(row => row.id === input.item);
   if (!item) throw new ApiError(404, "COLUMN_ITEM_MISSING", "칼럼을 찾지 못했어요.");
   const source = myinSourceId(project.id, item.id);
+  // 채널별 칼럼 (대표 2026-12-14): the project's channel says where its 칼럼 goes; a column already sent stays on the site it went to.
+  const site = item.myin ? item.myin.site ?? "myin" : await columnSite(project.id);
+  if (!site) throw new ApiError(409, "COLUMN_NO_SITE", "이 채널은 SEO 칼럼을 올리지 않아요. 채널/링크 관리 › 채널에서 바꿀 수 있어요.");
   let article: MyinArticle;
   if (input.action === "send") {
     const check = checkColumnHtml(item.html);
@@ -409,17 +413,24 @@ export async function columnToMyin(actor: RequestActor, id: string, input: z.inf
     const body = { slug: page.meta.slug, title: page.meta.title.slice(0, 160), excerpt: page.meta.description.slice(0, 500), category: "칼럼", html: page.html, jsonLd: page.jsonLd, images,
       ...(images.some(image => image.key === "img-hero") ? { coverKey: "img-hero" } : {}) };
     if (Buffer.byteLength(JSON.stringify(body)) > MYIN_BODY_MAX) throw new ApiError(413, "MYIN_TOO_LARGE", "이미지가 너무 커요. 합계 3MB 안으로 줄여 주세요.");
-    article = await callMyin(`/api/integrations/brandy-os/articles/${source}`, "PUT", body);
+    article = await callArticles(site, `/api/integrations/brandy-os/articles/${source}`, "PUT", body);
   } else {
-    if (!item.myin) throw new ApiError(409, "MYIN_NOT_SENT", "먼저 마이인에 임시 글로 올려 주세요.");
-    article = await callMyin(`/api/integrations/brandy-os/articles/${source}/publish`, "POST", { published: input.action === "publish" });
+    if (!item.myin) throw new ApiError(409, "MYIN_NOT_SENT", `먼저 ${ARTICLE_SITE_NAME[site]}에 임시 글로 올려 주세요.`);
+    article = await callArticles(site, `/api/integrations/brandy-os/articles/${source}/publish`, "POST", { published: input.action === "publish" });
   }
-  const myin: YpColumnMyin = { id: article.id, slug: article.slug, status: article.status, url: article.url, at: new Date().toISOString(), by: actor.name,
+  const myin: YpColumnMyin = { site, id: article.id, slug: article.slug, status: article.status, url: article.url, at: new Date().toISOString(), by: actor.name,
     publishedAt: article.publishedAt ?? (article.status === "published" ? item.myin?.publishedAt ?? null : null), sig: input.action === "send" ? columnSignature(item) : item.myin?.sig ?? "" };
   const data: YpColumn = { items: current.data.items.map(row => row.id === item.id ? { ...row, myin } : row) };
   const saved = await writeStage(actor.supabase, actor.id, actor.team, project, "column", current, data);
   const next = await touchProject(actor, project);
   return { stage: { ...saved, data }, project: next };
+}
+
+/** Where a project's 칼럼 goes: its channel card's place (the 기본 채널 and older cards: 마이인), or null when the channel posts none. */
+export async function columnSite(projectId: string): Promise<ArticleSite | null> {
+  const { card } = await projectCard(projectId);
+  const column = card?.column ?? "myin";
+  return column === "none" ? null : column;
 }
 
 /** The SEO 칼럼 is written from the final 원고: a longform after its 최종 검수 OK (업로드 · 쇼츠 · 칼럼 · 끝). */

@@ -5,7 +5,8 @@ import { lockDecision, type EditLock } from "@/lib/myin-edit";
 import type { OsRecord } from "@/lib/record-types";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { quietHours } from "@/lib/youtube-process/confirm";
-import { diagnosisLink, finalPair, pinnedDraft, SLOTS, utmCode, type YpUpload } from "@/lib/youtube-process/stages";
+import { channelText } from "./channel-canon";
+import { diagnosisLink, finalPair, pinnedStart, SLOTS, utmCode, type YpUpload } from "@/lib/youtube-process/stages";
 import { STUDIO_ITEMS, STUDIO_KIND, STUDIO_PROCEDURE_TITLE, studioSettled, studioStates, testKind, type StudioTask } from "@/lib/youtube-process/studio";
 import type { RequestActor } from "./auth";
 import { readEndscreenCard } from "./youtube-endscreen-card";
@@ -126,17 +127,22 @@ export async function studioTaskView(actor: RequestActor, projectId: string, sta
     await save(service, record, task, false, actor.ownerId);
   }
   const { stages: { plan, make, upload }, video, kind, items } = await taskStates(service, project, task);
-  const { card } = await readEndscreenCard();
-  const pinText = upload.pinned.trim();
+  const [{ card }, channel] = await Promise.all([readEndscreenCard(), channelText(projectId)]);
+  const pinText = upload.pinned.trim(), pinStart = pinnedStart(upload.utm, channel);
   const { data: doc } = await service.from("os_documents").select("id,title").eq("title", STUDIO_PROCEDURE_TITLE).neq("status", "archived").limit(1);
   return {
     projectId, title: project.title, items, lock: liveLock(task.lock),
     channel: task.channel.title, video: { id: task.videoId, url: `https://www.youtube.com/watch?v=${task.videoId}`, studio: `https://studio.youtube.com/video/${task.videoId}/edit`, ...video },
-    endscreen: endscreenValues(upload, card, utmCode(project.id), await cardImageUrl(service, card.image)),
+    endscreen: channel.myin ? endscreenValues(upload, card, utmCode(project.id), await cardImageUrl(service, card.image)) : videoOnlyEndscreen(upload),
     test: kind ? { kind, slots: await Promise.all(SLOTS.filter(slot => plan.confirmed?.[slot]).map(async slot => ({ slot, title: finalPair(plan, make, slot)?.title ?? "", thumbnail: await signed(service, make.thumbs[slot]?.path) }))) } : null,
-    pin: { text: pinText || pinnedDraft(upload.utm), missing: pinText ? [] : ["업로드 탭 3번의 고정 댓글이 비어 있어요(빈칸 자리 표시만 있어요)."] },
+    pin: { text: pinText || pinStart, missing: pinText ? [] : ["업로드 탭 3번의 고정 댓글이 비어 있어요(빈칸 자리 표시만 있어요)."] },
     procedure: doc?.[0] ? { title: doc[0].title as string, documentId: doc[0].id as string } : null,
   };
+}
+/** Another channel's end screen (대표 2026-12-14): the 이어서 볼 영상 alone — the 진단 카드 is 마이인's. */
+function videoOnlyEndscreen(upload: YpUpload) {
+  return { place: "영상 마지막 20초 · 동영상 요소(이어서 볼 영상) 하나 · 영상 끝까지", video: upload.utm.next || null, link: null, message: "", cta: "", image: null,
+    missing: upload.utm.next ? [] : ["이어서 볼 영상이 비어 있어요(업로드 탭 1번)."] };
 }
 function endscreenValues(upload: YpUpload, card: { name: string; cta: string; link: string; image: string }, code: string, image: string | null) {
   const missing = [...(upload.utm.next ? [] : ["이어서 볼 영상이 비어 있어요(업로드 탭 1번)."]), ...(card.name && card.image ? [] : ["진단 카드가 비어 있어요(채널/링크 관리 › 최종 화면 진단 카드)."])];

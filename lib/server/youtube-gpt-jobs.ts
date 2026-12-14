@@ -9,7 +9,7 @@ import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
 import { cardJobPhase, claimStaffJob, completeStaffJob, failStaffJob, requestStaffJob, staffJobRequestSchema } from "./youtube-ai-jobs";
 import { displayName } from "./youtube-process-ai";
-import { columnToMyin, readStages } from "./youtube-process-stages";
+import { columnSite, columnToMyin, readStages } from "./youtube-process-stages";
 import { getYoutubeProject, notify } from "./youtube-process";
 import { makeShortFromRecycle } from "./youtube-process-short-recycle";
 import { columnEmptyPlaces } from "@/lib/seo-column";
@@ -131,7 +131,8 @@ export async function publishColumnAfterUpload(projectId: string, owner: Owner) 
   try {
     const { actor, stages, ok } = await followReady(projectId, owner);
     const item = stages.column.data.items[0];
-    if (!ok || !item || stages.column.data.items.some((row) => row.myin)) return;
+    // A channel that posts no 칼럼 (채널 카드 「올리지 않음」) has nothing to publish.
+    if (!ok || !item || stages.column.data.items.some((row) => row.myin) || !await columnSite(projectId)) return;
     const empty = columnEmptyPlaces(item.html, item.fills, { hero: Boolean(stages.make.data.thumbs?.A), video: Boolean(stages.upload.data.run?.videoUrl) });
     if (!empty.length) {
       const sent = await columnToMyin(actor, projectId, { item: item.id, action: "send", expectedVersion: stages.column.version });

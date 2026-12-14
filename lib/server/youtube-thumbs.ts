@@ -10,7 +10,8 @@ import type { OsRecord } from "@/lib/record-types";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import { SLOTS } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { THUMB_COLLAGE, THUMB_FRAMES, THUMB_PERSON, THUMB_SPEC, thumbLayout, thumbStyleFor, type ThumbCopy, type ThumbFrameKind, type ThumbSubject, type ThumbTool, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
+import { projectCard } from "./channel-canon";
+import { THUMB_COLLAGE, THUMB_FRAMES, THUMB_PERSON, THUMB_SPEC, thumbLayout, thumbStyleFor, withChannelAccent, type ThumbCopy, type ThumbFrameKind, type ThumbSubject, type ThumbTool, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
 import { thumbCopySchema, thumbEditSchema } from "@/lib/youtube-process/thumb-edit";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
@@ -424,7 +425,9 @@ export async function renderThumbPick(actor: RequestActor, projectId: string, in
   if (!file) throw new ApiError(404, "THUMB_IMAGE_MISSING", "그림을 찾지 못했어요.");
   const image = `data:${source.endsWith(".png") ? "image/png" : "image/jpeg"};base64,${Buffer.from(await file.arrayBuffer()).toString("base64")}`;
   const assets = input.edit?.frame === "collage" ? await frameCollageAssets() : undefined;
-  const png = Buffer.from(await new ImageResponse(createElement(ThumbFrame, { style, image, copy, edit: input.edit, subject, collageAssets: assets }), { width: style.width, height: style.height, fonts: await frameFonts() }).arrayBuffer());
+  // 채널별 썸네일 강조색 (대표 2026-12-14): the PNG takes the project's channel colour, as the screen shows it.
+  const { card } = await projectCard(project.id);
+  const png = Buffer.from(await new ImageResponse(createElement(ThumbFrame, { style: withChannelAccent(style, card?.thumbAccent), image, copy, edit: input.edit, subject, collageAssets: assets }), { width: style.width, height: style.height, fonts: await frameFonts() }).arrayBuffer());
   const path = `youtube/${project.id}/${input.kind}/${randomUUID()}.png`;
   const { error } = await service.storage.from(BUCKET).upload(path, png, { contentType: "image/png" });
   if (error) throw new ApiError(502, "THUMB_SAVE_FAILED", "썸네일을 저장하지 못했어요.");

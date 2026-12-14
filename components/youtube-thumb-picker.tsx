@@ -4,8 +4,10 @@ import { ChevronLeft, ChevronRight, ImagePlus, Pin, Sparkles } from "lucide-reac
 import { apiRequest } from "@/lib/api-client";
 import { SLOTS, type YpSlot, type YpThumbPick } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { collageKickerAt, collageLabelExtras, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
+import { collageKickerAt, collageLabelExtras, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, withChannelAccent, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
 import type { useYpBundle } from "./youtube-process-frame";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { useChannelCards } from "./youtube-channel-styles";
 
 // 롱폼 애니메이션 썸네일 고르기 (요청 2026-11-09): a YouTube home feed with the PD's candidate among the market videos the AI read.
 // Picture ‹ › and copy ‹ › turn apart; 고정 keeps the copy while the pictures turn. 고르기 makes the PNG with the same frame.
@@ -56,7 +58,10 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   const [tool, setTool] = useState<ThumbTool>(() => { try { return localStorage.getItem("yp-thumb-tool") === "chatgpt" ? "chatgpt" : "flow"; } catch { return "flow"; } });
   const [count, setCount] = useState(6);
   // makeFrame: what the next candidates are made for (remembered per viewer); frame: the one the shown candidate is set in.
-  const [makeFrame, setMakeFrame] = useState<FrameKey>(() => { try { const saved = localStorage.getItem("yp-thumb-frame"); return saved === "" || saved === "person" || saved === "collage" ? saved : "spec"; } catch { return "spec"; } });
+  // 채널별 썸네일 기본 틀 (대표 2026-12-14): the project's channel card sets what new candidates are made for; picking here changes this video only.
+  const channel = channelOf(useChannelCards(), page.bundle?.project.yp.topic.channel);
+  const [makeFrame, setMakeFrame] = useState<FrameKey>("spec");
+  useEffect(() => { if (channel) setMakeFrame(channel.thumbFrame ?? "spec"); }, [channel]);
   const [frame, setFrame] = useState<FrameKey>("");
   const [flip, setFlip] = useState(false);
   const [refNote, setRefNote] = useState("");
@@ -78,7 +83,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
     const timer = window.setInterval(() => void load(), 15_000);
     return () => window.clearInterval(timer);
   }, [busyJob, load]);
-  const style = data?.style ? THUMB_STYLES[data.style] : null;
+  const style = data?.style ? withChannelAccent(THUMB_STYLES[data.style], channel?.thumbAccent) : null;
   const list = useMemo(() => data?.candidates ?? [], [data]);
   const current = list[Math.min(img, Math.max(0, list.length - 1))];
   // 기획안 문구가 1번: the PD's own copies first, then this picture's three.
@@ -135,7 +140,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
       <label>그림 도구<select className="yp-in yp-sel1" value={tool} onChange={event => { const next = event.target.value as ThumbTool; setTool(next); try { localStorage.setItem("yp-thumb-tool", next); } catch { /* per-viewer default only */ } }}>
         <option value="flow">Flow</option><option value="chatgpt">ChatGPT</option></select></label>
       <label>몇 개<input className="yp-in" type="number" min={1} max={12} value={count} onChange={event => setCount(Math.min(12, Math.max(1, Number(event.target.value) || 1)))} /></label>
-      <label>그림 종류<select className="yp-in yp-sel1" value={makeFrame} onChange={event => { const next = FRAMES.find(([key]) => key === event.target.value)?.[0] ?? "spec"; setMakeFrame(next); try { localStorage.setItem("yp-thumb-frame", next); } catch { /* per-viewer default only */ } }}>
+      <label>그림 종류<select className="yp-in yp-sel1" value={makeFrame} onChange={event => { const next = FRAMES.find(([key]) => key === event.target.value)?.[0] ?? "spec"; setMakeFrame(next); }}>
         {FRAMES.map(([key, label, hint]) => <option key={label} value={key}>{label} · {hint}</option>)}</select></label>
       {makeFrame === "collage" && page.profile?.role === "admin" ? <label className="yp-btn yp-sm" title="콜라주형 후보를 만들 때마다 AI가 함께 첨부하는 디자인 참고 그림"><ImagePlus size={13} /> 참고 그림 바꾸기
         <input type="file" hidden accept="image/png,image/jpeg" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadRef(file); }} /></label> : null}

@@ -48,10 +48,10 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
     const canons = await scriptCanonDocs(who.supabase);
     const pick = stages.plan.data.confirmed?.A;
     const channel = await channelContext(project.id);
-    const { data: canon } = channel ? await who.supabase.from("os_documents").select("content_md").eq("id", channel.canon.id).maybeSingle() : { data: null };
+    const { data: canon } = channel?.canon ? await who.supabase.from("os_documents").select("content_md").eq("id", channel.canon.id).maybeSingle() : { data: null };
     const { prefix, prompt, paragraphs } = review2Prompt({ review: canons["원고 검수 정본"], tone: canons["원고 말투 정본"] },
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
-      channel ? { text: channel.text, title: channel.canon.title, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined);
+      channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined);
     const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요.` : prompt;
     const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: REVIEW2_SCHEMA, maxTokens: 32_000, effort, timeoutMs });
     const result = parseReview2(text, paragraphs);

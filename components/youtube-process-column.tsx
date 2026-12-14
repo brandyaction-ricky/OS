@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Check, Clipboard, Code2, Download, ImagePlus, Plus, Sparkles, Trash2 } from "lucide-react";
 import { checkColumnHtml, columnEmptyPlaces, columnMeta, columnShorts, columnSlots, renderColumn, type ColumnFill, type ColumnShort } from "@/lib/seo-column";
 import { columnSignature, type YpColumnItem } from "@/lib/youtube-process/stages";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { useChannelCards } from "./youtube-channel-styles";
 import { JobLine, SendDialog, useStaffJob, type SendTab } from "./youtube-process-ai";
 import { draftTag } from "@/lib/youtube-process/gpt-draft";
 import { md, YpSection, type YpPage } from "./youtube-process-frame";
@@ -191,6 +193,9 @@ function ColumnItemView({ page, item, index, videoUrl, heroPath: thumbPath, busy
 /** 마이인 칼럼 (owner decision 2026-10-25, 「초안 → 공개 버튼」): sent to the MYIN 아티클 as a draft, checked in the preview above, then made public here. */
 function ColumnMyin({ page, item, issues, blocked }: { page: YpPage; item: YpColumnItem; issues: number; blocked: boolean }) {
   const [busy, setBusy] = useState("");
+  // 채널별 칼럼 (대표 2026-12-14): the channel card says where it goes; one already sent stays where it went.
+  const card = channelOf(useChannelCards(), page.bundle?.project.yp.topic.channel);
+  const site = item.myin ? item.myin.site ?? "myin" : card?.column ?? "myin", name = site === "edu" ? "브랜디에듀" : "마이인";
   const sent = item.myin, published = sent?.status === "published", changed = Boolean(sent && sent.sig !== columnSignature(item));
   // 업로드 뒤 저절로: an upload that went on by itself publishes the 칼럼 unless a place stays empty; then it waits here for the PD.
   const run = page.bundle?.stages.upload.data.run;
@@ -198,21 +203,22 @@ function ColumnMyin({ page, item, issues, blocked }: { page: YpPage; item: YpCol
   const act = async (action: "send" | "publish" | "unpublish") => {
     const bundle = page.bundle;
     if (!page.client || !bundle) return;
-    if (action === "publish" && !window.confirm("마이인 칼럼에 공개할까요? 누구나 볼 수 있게 돼요.")) return;
+    if (action === "publish" && !window.confirm(`${name} 칼럼에 공개할까요? 누구나 볼 수 있게 돼요.`)) return;
     setBusy(action); page.setError("");
     try {
       const result = await page.client.columnMyin(bundle.project.id, item.id, action, bundle.stages.column.version);
       page.setBundle(state => state ? { ...state, project: result.project, stages: { ...state.stages, column: result.stage } } : state);
     } catch (reason) { page.fail(reason); } finally { setBusy(""); }
   };
-  return <YpSection n={5} title="마이인 칼럼" gq={!sent ? "임시 글로 올리고, 위 미리보기로 확인한 뒤 공개해요" : published ? "공개 중" : "임시 글 · 공개 전"}>
+  if (site === "none") return <YpSection n={5} title="칼럼 올리기"><p className="yp-hint">이 채널은 SEO 칼럼을 사이트에 올리지 않아요. 위 파일로 내려받아 쓸 수 있어요.</p></YpSection>;
+  return <YpSection n={5} title={`${name} 칼럼`} gq={!sent ? "임시 글로 올리고, 위 미리보기로 확인한 뒤 공개해요" : published ? "공개 중" : "임시 글 · 공개 전"}>
     {sent ? <dl className="yp-kv" style={{ marginBottom: 10 }}>
       <dt>상태</dt><dd><span className={`yp-tag ${published ? "yp-ok" : "yp-acc"}`}>{published ? "공개" : "임시 글"}</span> {md(sent.at)} · {sent.by}{changed ? <> <span className="yp-tag yp-warn">보낸 뒤 고침</span></> : null}</dd>
       <dt>주소</dt><dd>{published ? <a href={sent.url} target="_blank" rel="noreferrer">{sent.url}</a> : <span className="yp-muted">{sent.url} (공개하면 열려요)</span>}</dd>
     </dl> : null}
     <div className="yp-row-btns" style={{ marginTop: 0 }}>
       <button type="button" className={`yp-btn${!sent || changed ? " yp-pri" : ""}`} disabled={Boolean(busy) || blocked} onClick={() => void act("send")}>
-        {busy === "send" ? "처리 중…" : !sent ? "마이인에 임시 글로 올리기" : changed ? "고친 내용 다시 보내기" : "다시 보내기"}</button>
+        {busy === "send" ? "처리 중…" : !sent ? `${name}에 임시 글로 올리기` : changed ? "고친 내용 다시 보내기" : "다시 보내기"}</button>
       {sent && !published ? <button type="button" className="yp-btn yp-pri" disabled={Boolean(busy) || changed} title={changed ? "고친 내용을 먼저 보내 주세요" : undefined} onClick={() => void act("publish")}>{busy === "publish" ? "처리 중…" : "공개하기"}</button> : null}
       {published ? <button type="button" className="yp-btn" disabled={Boolean(busy)} onClick={() => void act("unpublish")}>{busy === "unpublish" ? "처리 중…" : "비공개로 돌리기"}</button> : null}
     </div>
