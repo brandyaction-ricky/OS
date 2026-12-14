@@ -29,6 +29,14 @@ test("company document detail follows an allowed list without opening other menu
   assert.equal(access.canOpenMenu(member,"/finance/sales",["/knowledge"]),false);
 });
 
+test("인센티브 계산기 opens only with full finance access", () => {
+  assert.equal(access.canOpenMenu(member, "/finance/incentive"), false);
+  assert.equal(access.canOpenMenu(member, "/finance/incentive", ["/finance/incentive"]), false);
+  assert.equal(access.canOpenMenu({ ...member, financeAccess: true }, "/finance/incentive"), true);
+  assert.equal(access.canOpenMenu({ role: "admin", isActive: true, financeAccess: false }, "/finance/incentive"), true);
+  assert.equal(navigation.searchNavigation("인센티브", false).length, 0, "staff without finance access do not find it");
+});
+
 test("menu selection preserves role/data boundaries and always-available destinations", () => {
   assert.equal(access.canOpenMenu(member, "/home", []), true);
   assert.equal(access.canOpenMenu(member, "/settings/account", []), true);
