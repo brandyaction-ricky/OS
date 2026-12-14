@@ -47,7 +47,7 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
   const [error, setError] = useState("");
   const [business, setBusiness] = useState<IncentiveBusiness>("myin");
   const [n, setN] = useState("");
-  // 마이인 N = 그달 매출에서 부가세를 뺀 금액 (대표 결정 2026-12-14: 비용은 5,000만원 기준액에 이미 들어 있다).
+  // 마이인 N = 그달 매출 그대로 (대표 결정 2026-12-14: 비용은 5,000만원 기준액에 들어 있고, 부가세는 따로 계산한다).
   const [month, setMonth] = useState(lastMonth);
   const [ledger, setLedger] = useState<FinanceData | null>(null);
   const [ledgerError, setLedgerError] = useState("");
@@ -70,7 +70,7 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
     return () => controller.abort();
   }, [demo, business, ledger, token]);
   const sales = useMemo(() => ledger && /^\d{4}-\d{2}$/.test(month) ? (overviewOf(ledger, month, "myin") as { netRevenue: number }).netRevenue : null, [ledger, month]);
-  const salesN = sales === null ? null : Math.max(0, Math.floor(sales / 1.1));
+  const salesN = sales === null ? null : Math.max(0, Math.floor(sales));
   useEffect(() => { if (business === "myin" && salesN !== null) setN(String(salesN)); }, [business, salesN]);
   const config = loaded?.config ?? EMPTY_INCENTIVE_CONFIG;
   const people = config[business];
@@ -85,7 +85,7 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
   const copy = () => {
     if (!result) return;
     const lines = [
-      `[${BUSINESS[business].label} 인센티브] ${business === "myin" ? `${month} 매출(부가세 뺀) N` : "이번 기수 이익(N)"} ${won(amount)}원`,
+      `[${BUSINESS[business].label} 인센티브] ${business === "myin" ? `${month} 매출 N` : "이번 기수 이익(N)"} ${won(amount)}원`,
       `직원 인센티브 총액 ${won(result.total)}원`,
       `팀 몫 ${won(result.team)}원 → ${config.team.length}명에게 1명당 ${won(result.teamEach)}원 (${config.team.join(", ")})`,
       ...result.people.map(row => `${row.name} ${row.rate}% → ${won(row.amount)}원`),
@@ -116,9 +116,9 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
           {demo ? <p className="inc-say">연습용 화면이라 매출을 불러오지 않아요. 아래에 직접 넣어 보세요.</p>
             : ledgerError ? <p className="fin-callout fin-warn" role="alert">{ledgerError} 아래에 직접 넣어도 돼요.</p>
             : sales === null ? <p className="inc-say" role="status">그달 매출을 불러오는 중이에요…</p>
-            : <p className="inc-sales">그달 마이인 매출 <b>{won(sales)}원</b> (환불 뺀 결제 + 외부 매출, 부가세 포함) → 부가세를 빼면 <b>{won(salesN ?? 0)}원</b>. 이 금액이 아래 N으로 들어가요.</p>}
+            : <p className="inc-sales">그달 마이인 매출 <b>{won(sales)}원</b> (환불 뺀 결제 + 외부 매출, 재무 개요의 순매출과 같음). 이 금액이 아래 N으로 들어가요.</p>}
         </>}
-      <MoneyInput label={business === "myin" ? "N — 부가세 뺀 그달 매출 (고칠 수 있어요)" : "이익(N)"} value={n} onChange={setN} />
+      <MoneyInput label={business === "myin" ? "N — 그달 매출 (고칠 수 있어요)" : "이익(N)"} value={n} onChange={setN} />
     </div>
 
     <div className="fin-card inc-step" aria-live="polite">
