@@ -58,7 +58,7 @@ export const BROLL_CARD_MAX = 40;
 export const BROLL_MUSIC = { most: 6, apart: 60 };   // track changes: a cap and the least seconds between two (the renderer fades each one)
 const round = (n: number) => Math.round(n * 100) / 100;
 
-function wordIndex(words: Words) {
+export function wordIndex(words: Words) {
   const offsets: number[] = [];
   let length = 0;
   for (const [, , word] of words) { offsets.push(length); length += myinNorm(word).length; }

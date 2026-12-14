@@ -187,7 +187,7 @@ print([bool(stock.CHROMA.search(t)) for t in hit + miss])`;
 
 test("B-roll storyboard saves: the ③ summary of a broll storyboard never reads a scene type (B-roll scenes have none)", () => {
   const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
-  assert.match(src, /const drawn = storyboard\.renderer === "broll" \? \(\) => false/);
+  assert.match(src, /const drawn = storyboard\.renderer === "broll" \|\| storyboard\.renderer === "basic" \? \(\) => false/);
 });
 
 test("B-roll storyboard: black \"\" is a black screen with only the bottom subtitle; a card line still stops at 40 letters", async () => {

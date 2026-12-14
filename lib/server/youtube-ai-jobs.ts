@@ -55,6 +55,7 @@ import { assertScriptNotesInputs, saveScriptNotes, scriptNotesCard, scriptNotesI
 import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey, saveSceneNotes } from "./myin-scene-notes";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
+import { basicStoryboardCard, checkBasicResult } from "./basic-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
 import { assertCardJobOpen, cardCanon, cardDesignSource, cardRequiredProcedures, cardFormatsSchema, cardInputKey, cardJobCard, cardJobSource, checkCardResult, saveCardDrafts, MYIN_CANON_TITLES, VOICE_CANON_TITLE, WEBTOON_CAST_TITLE } from "./youtube-process-card-job";
@@ -471,7 +472,7 @@ export async function handOffStaleStoryboards(now = Date.now()) {
     const m = meta(job);
     if (m.executor || !job.owner_id || !job.parent_id || !m.myinRunId) continue;
     const { data: run } = await service().from("os_records").select("stage,renderer:metadata->>renderer").eq("id", m.myinRunId).is("archived_at", null).maybeSingle();
-    if (run?.stage !== "words_ready" || run.renderer === "broll") continue;
+    if (run?.stage !== "words_ready" || run.renderer === "broll" || run.renderer === "basic") continue;
     // The version check keeps a job an AI took in the meantime with that AI.
     const closed = await saveJob(job, { status: "cancelled", metadata: { ...m, failReason: `${STORYBOARD_HANDOFF_MINUTES}분 동안 가져간 AI가 없어 회사 GPT가 대신 써요.` } }).catch(() => null);
     if (!closed) continue;
@@ -831,6 +832,9 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     // 채널 스타일 보드: the channel bundle the video pinned at its voice (none → each card as before).
     const kit = myin.run.kit && !myin.run.kit.scope.startsWith("web_") ? kitForCard(myin.run.kit) : null;   // a web short format's bundle keeps design values, not parts
     const kitSection = kit ? `${myinPartsCardSection(null, diagramCatalogTypes(await readDiagramCatalog()), kit).trim()}\n\n` : "";
+    if (myin.run.renderer === "basic") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
+      instructions: basicStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
+        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes }) };
     if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: kitSection + brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()), look: myin.run.settings?.look }) };
@@ -1172,7 +1176,9 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     // 롱폼에서 나온 숏폼: photos GPT asked for by search words are found now (OS search), then checked like any other.
     const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
-    const checked = await keepIssues(job, m, async () => myin.run.renderer === "broll"
+    const checked = await keepIssues(job, m, async () => myin.run.renderer === "basic"
+      ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds })
+      : myin.run.renderer === "broll"
       ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look })
       : myin.run.renderer === "web"
       ? recycledWebShort(checkWebShortResult(queried ? queried.result : input.result, { words: myin.words, script: webShortScript(myin.markdown), headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, ad: Boolean(ad), format: myin.run.shortFormat, ...(ad ? { adCard: { name: ad.product, line: ad.appeal } } : {}) }),

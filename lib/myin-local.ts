@@ -54,8 +54,9 @@ export function localVoiceBlocker(status: LocalRenderStatus | null) {
 
 /** 제작 설정 (직원 요청 2026-11-05): where a confirm that brings no choice of its own places the next step. A staff computer only for a
  *  longform whose stage 1 left the voice for staff Macs; otherwise the render PC. */
-export function settingsPlace(settings: { place: "pc" | "local" } | undefined, run: { layout?: string | null; words?: { voice?: unknown } | null }) {
-  return settings?.place === "local" && !run.layout && run.words?.voice ? "local" as const : "pc" as const;
+export function settingsPlace(settings: { place: "pc" | "local" } | undefined, run: { layout?: string | null; renderer?: string; words?: { voice?: unknown } | null }) {
+  // B-roll · 베마이 are drawn only on a render PC that keeps their clips or art (a member's computer never claims them)
+  return settings?.place === "local" && !run.layout && !run.renderer && run.words?.voice ? "local" as const : "pc" as const;
 }
 
 /** 재작업 정리 (대표 2026-12-08): only a later full video landed from this time on clears older folders; folders made before stay. */

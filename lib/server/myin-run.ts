@@ -102,7 +102,7 @@ const runSchema = z.object({
   layout: z.literal("short").optional(),
   // 웹 숏폼 (2026-11-19): a 숏폼 drawn by the web short renderer (tools/web-short) from a scene-template storyboard, not the vertical engine.
   // B-roll 에세이형 (대표 2026-11-29): a longform drawn by tools/broll from the owner's own clips, only on the PC that keeps them (`broll` claims).
-  renderer: z.enum(["web", "broll"]).optional(),
+  renderer: z.enum(["web", "broll", "basic"]).optional(),
   // 숏폼 포맷 (대표 2026-12-08 「OS에서 포맷별로 선택 · 포맷 그대로」): the web short's format picked on the 대본 step (absent = classic).
   shortFormat: z.enum(WEB_SHORT_FORMAT_KEYS).optional(),
   // 피드용 1:1 · 4:5 (대표 2026-11-19): asked for once, every later final of this web short comes in the two feed sizes too.
@@ -282,7 +282,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; shortFormat?: WebShortFormat; voiceStyle?: "bright" | "m2" | "l2"; headCopy?: string; screenScript?: string;
+  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll" | "basic"; shortFormat?: WebShortFormat; voiceStyle?: "bright" | "m2" | "l2"; headCopy?: string; screenScript?: string;
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
@@ -456,7 +456,7 @@ function storyboardFields(storyboard: Record<string, unknown>) {
   const summary = scenes.find((sc) => sc.type === "summary");
   // 웹 숏폼: its 도식 · 카드 (변신 도식 B, 카드 D) are the templates that draw on a white card over the photo.
   // B-roll 에세이형: clips and black cards, no scene type and nothing drawn.
-  const drawn = storyboard.renderer === "broll" ? () => false
+  const drawn = storyboard.renderer === "broll" || storyboard.renderer === "basic" ? () => false
     : storyboard.renderer === "web" ? (type: string) => WEB_SHORT_CARD_TYPES.has(type) : (type: string) => metaphorTypes.has(type) || type.startsWith("lib_");
   return { scenes: scenes.length, metaphors: scenes.flatMap((sc, i) => drawn(sc.type) ? [{ scene: i + 1, type: sc.type, at: String(sc.at ?? "") }] : []),
     cta: ((storyboard.cta ?? []) as { after: string; line: string }[]).map(({ after, line }) => ({ after, line })),
@@ -528,6 +528,7 @@ export async function setMyinSettings(actor: RequestActor, runId: string, choice
 export async function setMyinDraftPlace(actor: RequestActor, runId: string, place: "pc" | "local") {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
+  if (place === "local" && run.renderer) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
   const open = run.clipsReview ? ["cta_pending", "prep_pending", "prep_ready", "final_pending"] : ["prep_pending", "clips_pending"];
   if (!open.includes(record.stage ?? ""))
     throw new ApiError(409, "MYIN_PLACE_NOT_OPEN", run.clipsReview ? "전체 영상을 만들기 전에만 만들 곳을 바꿀 수 있어요." : "미리보기를 기다리는 동안에만 만들 곳을 바꿀 수 있어요.");
@@ -925,7 +926,8 @@ export const fishVoice = (run?: { voiceReference?: string }) => ({ referenceId: 
 /** A 숏폼 run goes only to a render PC whose worker has the vertical engine (it says `short`); an older worker keeps taking longforms. */
 const fits = (short: boolean) => (run: MyinRun) => short || !run.layout;
 /** Drawing (③ · ④): a B-roll run goes only to the PC that keeps the clip warehouse (its worker says `broll`); the voice goes anywhere. */
-const draws = (short: boolean, broll: boolean) => (run: MyinRun) => fits(short)(run) && (broll || run.renderer !== "broll");
+/** 베마이 관점형 (2026-12-14): drawn by tools/basic only on a render PC that keeps its fonts, character and opening (its worker says `basic`). */
+const draws = (short: boolean, broll: boolean, basic = false) => (run: MyinRun) => fits(short)(run) && (broll || run.renderer !== "broll") && (basic || run.renderer !== "basic");
 /** Voiced in the B-roll model (BROLL_FISH_VOICE_ID): only a render PC that has it (its words claim says `broll`), never a member's computer. */
 const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || Boolean(run.voiceStyle);
 
@@ -947,8 +949,8 @@ export async function pullingProject(sourceId: string, service: Service = create
 }
 
 /** A B-roll run is voiced on the PC that keeps the clip warehouse too, so its folder (the voice) is where its drawing happens. */
-export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false) {
-  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => fits(short)(run) && (broll || !brollModel(run)) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
+export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false, basic = false) {
+  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => fits(short)(run) && (broll || !brollModel(run)) && (basic || run.renderer !== "basic") && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   // 음성 시작 알림 (2026-11-17): a voice that waited for the render PC (another video's voice, a final render) tells who started it.
@@ -1310,10 +1312,11 @@ async function renderStory<T extends { scenes: Record<string, unknown>[] }>(stor
   myinTextPairs(story, new Map(((await readDiagramCatalog())?.items ?? []).flatMap((item) => item.example ? [[item.type, item.example] as const] : [])));
   return myinDriftPairs(story);
 }
-/** What a render job gets, by renderer: a B-roll story carries stage 1's subtitles (with edits); the others get renderStory. */
+/** What a render job gets, by renderer: a B-roll or 베마이 story carries stage 1's subtitles (with edits); the others get renderStory. */
 async function drawStory<T extends { scenes: Record<string, unknown>[] }>(service: Service, run: MyinRun, story: T) {
-  if (run.renderer !== "broll") return renderStory(story);
+  if (run.renderer !== "broll" && run.renderer !== "basic") return renderStory(story);
   const subtitles = brollSubtitles((await subtitleState(service, run)).edited.ass);
+  if (run.renderer === "basic") return { ...story, subtitles };
   return { ...story, subtitles: brollMarkSubtitles(subtitles, (story as { hl?: BrollStory["hl"] }).hl) };
 }
 export async function storyboardJson(service: Service, run: MyinRun) {
@@ -1734,9 +1737,9 @@ const previewStale = (run: MyinRun) => { const made = run.clips ?? run.stills; r
 const drawnWith = (run: MyinRun) => run.layout ? Promise.resolve(undefined) : renderPcEngine();
 
 /** Render PC (or, with `owner`, that member's own Mac for a ③ draft): storyboard, approved files, CTA voice and where the sheets and report go. */
-export async function claimMyinPrep(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false) {
+export async function claimMyinPrep(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false, basic = false) {
   // A member's computer takes ④ only once every 구독 대사 line is a file it can use (it cannot make one).
-  const claimed = await claim(service, "prep_pending", WORDS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll)(run)
+  const claimed = await claim(service, "prep_pending", WORDS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll, basic)(run)
     && (!owner || !run.clipsReview || (run.cta ?? []).every((c) => c.path)), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
@@ -1898,14 +1901,14 @@ export async function requestMyinRedraw(actor: RequestActor, runId: string) {
  * Render PC (or, with `owner`, that member's own computer — the one that made ③): a video whose sheets wait to be drawn again. Only the
  * scenes resolved differently are drawn when the sheets have their cells (ours); sheets his preview() drew are drawn whole once.
  */
-export async function claimMyinRedraw(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false) {
+export async function claimMyinRedraw(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false, basic = false) {
   const { data } = await service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND).in("stage", REDRAW_STAGES)
     .not("metadata->prepared->redraw", "is", null).is("archived_at", null).order("updated_at").limit(10);
   for (const candidate of (data ?? []) as OsRecord[]) {
     let run: MyinRun; try { run = parse(candidate); } catch { continue; }
     const wait = run.prepared?.redraw;
     if (!wait || wait.state === "failed" || (wait.state === "drawing" && Date.parse(wait.expiresAt ?? "") > Date.now())) continue;
-    if (!redrawOpen(candidate, run) || !placeFilter(owner)(run) || !draws(short, broll)(run) || (!owner && pinnedElsewhere(run, pc))) continue;
+    if (!redrawOpen(candidate, run) || !placeFilter(owner)(run) || !draws(short, broll, basic)(run) || (!owner && pinnedElsewhere(run, pc))) continue;
     if (wait.attempts >= 3) {
       await save(service, candidate, candidate.status, candidate.stage ?? "", { ...run, prepared: { ...run.prepared!, redraw: { ...wait, state: "failed" } } }).catch(() => null);
       continue;
@@ -2083,8 +2086,8 @@ const uploadUrl = async (service: Service, bucket: string, path: string) => {
 const clipItems = (run: MyinRun) => run.layout ? [{ name: "clip_short", label: "숏폼 전체", scene: 1 }]
   : [{ name: "clip_opening", label: "오프닝 + 쇼릴", scene: 1 }, ...(run.storyboard?.metaphors ?? []).map((m) => ({ name: `clip_scene_${m.scene}`, label: `${m.scene}번 장면 · ${m.type}`, scene: m.scene }))];
 
-export async function claimMyinClips(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, stills = false, broll = false) {
-  const claimed = await claim(service, "clips_pending", CLIPS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll)(run), materialsKey, drawnWith,
+export async function claimMyinClips(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, stills = false, broll = false, basic = false) {
+  const claimed = await claim(service, "clips_pending", CLIPS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll, basic)(run), materialsKey, drawnWith,
     owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
@@ -2350,8 +2353,8 @@ const finalFiles = (record: OsRecord, run: MyinRun, lease: string) => ({ video: 
   ...(run.renderer === "web" && run.feedSizes ? { sizes: { "1:1": outPath(record, run, `final_1x1-${tag(lease)}.mp4`), "4:5": outPath(record, run, `final_4x5-${tag(lease)}.mp4`) } } : {}) });
 
 /** Render PC: where the finished video, the handouts, the YouTube subtitles and the check report go. */
-export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false) {
-  const claimed = await claim(service, "final_pending", FINAL_LEASE_MS, (run) => placeFilter(owner)(run) && draws(short, broll)(run), materialsKey, drawnWith, owner ? undefined : { name: pc });
+export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false) {
+  const claimed = await claim(service, "final_pending", FINAL_LEASE_MS, (run) => placeFilter(owner)(run) && draws(short, broll, basic)(run), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   try {
