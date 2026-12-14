@@ -1254,9 +1254,9 @@
       "sha256": "e84eca5b7676ee62fc9af4e33e9d6b4f429dbf67b97b9b5f28f70c8bce9e1a04",
       "purpose": "인센티브 계산기 (2026-12-14, 개발 요청 67120fcd): os_incentive_settings keeps who is paid and at what rate, readable and editable only through the finance-access API.",
       "requiresApproval": true,
-      "developmentApprovedAt": null,
+      "developmentApprovedAt": "2026-12-14",
       "productionApprovedAt": null,
-      "appliedEnvironments": [],
+      "appliedEnvironments": ["development"],
       "notes": "Additive: one new table with RLS on and no policy for signed-in users (the API checks finance access and uses the service role). Rollback: supabase/rollback/20261214120000_incentive_settings.down.sql."
     }
   ],
