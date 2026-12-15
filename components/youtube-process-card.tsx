@@ -15,7 +15,7 @@ import { CardSlideView } from "@/lib/cardnews/card-slide";
 import { formatSample } from "@/lib/cardnews/format-sample";
 import { planningOutline } from "@/lib/cardnews/planning";
 import { cardPublicationProgress, cardsMissing, instagramPostId } from "@/lib/cardnews/cards";
-import { GUIDE_CAST, MYIN_CAST, type CharacterScene, type MyinCharacter, addCardSlide, CARD_FORMAT_IDS, CARD_FORMATS, CARD_SIZE, firstCardLine, cardLetters, cardMaxSlides, cardProblems, moveCardSlide, parseCardHashtags, removeCardSlide, slideSpec, TOON_AIM, toonBattery, toonArtMissing, toonUploads, type CardDraft, type CardFormatId, type CardPhoto } from "@/lib/cardnews/formats";
+import { GUIDE_CAST, MYIN_CAST, type CharacterScene, type MyinCharacter, addCardSlide, CARD_FORMAT_IDS, CARD_FORMATS, CARD_SIZE, firstCardLine, cardLetters, cardMaxSlides, cardProblems, cardFieldMax, DECK_KINDS, deckFromText, deckText, type CardSlide, type DeckKind, moveCardSlide, parseCardHashtags, removeCardSlide, slideSpec, TOON_AIM, toonBattery, toonArtMissing, toonUploads, type CardDraft, type CardFormatId, type CardPhoto } from "@/lib/cardnews/formats";
 import { isCardTestProject, type CardSourceChoice } from "@/lib/cardnews/sources";
 import { apiRequest } from "@/lib/api-client";
 import { modelName } from "@/lib/cost";
@@ -367,6 +367,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
   const current = draft?.slides[slide] ? slide : 0;
   const scene = draft?.slides[current]?.scene;
   const spec = draft ? slideSpec(draft.format, draft.slides[current].type, draft.formatVersion) : null;
+  const deckDesign = Boolean(draft?.production?.design?.startsWith("deck-"));
   const addBlank = async () => { for (const format of chosen) if (!(await save({ add: format }))) return; };
   const sampleProject = page.demo && project.id === "demo-p13";
   const savePlan = () => save({ brief: brief.trim(), briefFormats: chosen });
@@ -585,14 +586,14 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
           {editable && <div className="yp-row-btns">{(["textLocked","imageLocked"] as const).map((key,i) => <label key={key}><input type="checkbox" checked={Boolean(draft.slides[current][key])} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, [key]: e.target.checked } : s) })} /> {i ? "이미지 잠금" : "문구 잠금"}</label>)}</div>}
           {editable && (spec?.photo || scene?.action) && draft.format !== "webtoon" && <label className="yp-field">이미지 영역 · 장면과 행동<textarea className="yp-in" maxLength={400} value={draft.slides[current].artDirection ?? scene?.action ?? ""} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, artDirection: e.target.value } : s) })} /></label>}
           {editable ? <p className="yp-hint">가장 먼저 읽힐 구절 하나를 *별표*로 감싸면 파란색으로 보여요 (표지 · 마무리는 노란색).</p> : null}
-          {editable && draft.format === "list" && ["cover", "item", "end"].includes(draft.slides[current].type) && <fieldset className="yp-field"><legend>장면 디자인</legend>
+          {editable && draft.format === "list" && !deckDesign && ["cover", "item", "end"].includes(draft.slides[current].type) && <fieldset className="yp-field"><legend>장면 디자인</legend>
             <label>캐릭터 <select value={scene?.kind === "character" ? scene.character : ""} onChange={event => setScene(event.target.value ? { side: "right", size: "large", ...scene, kind: "character", character: event.target.value as MyinCharacter } : undefined)}>
               <option value="">기본 레이아웃</option>{Object.entries(MYIN_CAST).map(([name, group]) => <option key={name} value={name}>{group} · {name}</option>)}</select></label>
             {scene?.kind === "character" && <><label>위치 <select value={scene.side} onChange={event => setScene({ ...scene, side: event.target.value as CharacterScene["side"] })}><option value="left">왼쪽</option><option value="right">오른쪽</option></select></label>
             <label>크기 <select value={scene.size} onChange={event => setScene({ ...scene, size: event.target.value as CharacterScene["size"] })}><option value="large">크게</option><option value="small">작게</option></select></label>
             <label><input type="checkbox" checked={scene.dark !== false} onChange={event => setScene({ ...scene, dark: event.target.checked })} /> 어두운 배경</label>{scene.reason && <small>{scene.reason}</small>}</>}
           </fieldset>}
-          {spec?.fields.map(field => { const value = draft.slides[current].fields[field.key] ?? ""; const n = cardLetters(value);
+          {spec?.fields.filter(field => !(deckDesign && field.key === "before")).map(field => { const value = draft.slides[current].fields[field.key] ?? ""; const n = cardLetters(value), max = cardFieldMax(draft.production?.design, draft.slides[current].type, field);
             const set = (text: string) => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, fields: { ...row.fields, [field.key]: text } } : row) });
             const tail = draft.format === "webtoon" && editable && draft.slides[current].photo && value.trim() && field.key in TOON_AIM && (field.key !== "sfx" || toonBattery(value) !== null) ? field.key as keyof typeof TOON_AIM : null;
             const aiming = aim?.index === current && aim.key === tail, aimed = tail ? draft.slides[current].fields[`${tail}At`] : "";
@@ -600,9 +601,10 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
               {tail === "sfx" ? (aiming ? "미리보기에서 배터리 캐릭터를 눌러요" : "배터리 표시 붙이기") : aiming ? "미리보기에서 말하는 사람을 눌러요" : "말풍선 꼬리 맞추기"}</button>
               {aimed ? <button type="button" className="yp-btn yp-sm" onClick={() => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, fields: { ...row.fields, [`${tail}At`]: "" } } : row) })}>{tail === "sfx" ? "표시 처음대로" : "꼬리 처음대로"}</button> : null}</div> : null;
             return <Fragment key={field.key}><label className="yp-field"><span className="yp-fld-h"><b>{field.label}</b>{field.optional ? <span className="yp-opt">선택</span> : null}
-              <span className={n > field.max ? "yp-card-n yp-bad" : "yp-card-n"}>{n}/{field.max}</span>{over[current]?.includes(field.key) ? <span className="yp-tag yp-bad">넘침</span> : null}</span>
+              <span className={n > max ? "yp-card-n yp-bad" : "yp-card-n"}>{n}/{max}</span>{over[current]?.includes(field.key) ? <span className="yp-tag yp-bad">넘침</span> : null}</span>
               <textarea className="yp-in" rows={field.max > 30 ? 3 : 2} value={value} aria-label={field.label} disabled={!editable} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} onChange={event => set(event.target.value)} /></label>{aimRow}</Fragment>; })}
-          {(spec?.photo || scene?.action) && editable && !draft.outline && !draft.slides[current].imageLocked ? <div className="yp-field"><span className="yp-fld-h"><b>사진</b><span className="yp-opt">선택</span></span>
+          {deckDesign ? <DeckBlock key={draft.id + ":" + current} slide={draft.slides[current]} editable={editable} onChange={patch => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, ...patch } : row) })} /> : null}
+          {(spec?.photo || scene?.action || deckDesign) && editable && !draft.outline && !draft.slides[current].imageLocked ? <div className="yp-field"><span className="yp-fld-h"><b>사진</b><span className="yp-opt">선택</span></span>
             <p className="yp-hint">실제 사진 · 자료를 넣거나 AI로 그려요. AI 그림은 설명용이라 실제 기록처럼 쓰지 않아요 (디자인 정본 §8).</p>
             <CardDrawPanel key={draft.id + ":" + current} page={page} projectId={project.id} photo={draft.slides[current].photo} designReference={draft.production?.reference?.purpose === "design" ? draft.production.reference.photo.path : undefined} onPhoto={photo => placePhoto(photo, current)}
               onFile={file => putPhoto(file, current)} label={`${current + 1}장`}
@@ -848,4 +850,20 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
       </YpSection>
     </>}
   </YpFrame>;
+}
+
+/** 디자인 카드 (요청 3종): the band of words under the title and the block drawn from text, typed in one box («|» parts a line). */
+function DeckBlock({ slide, editable, onChange }: { slide: CardSlide; editable: boolean; onChange: (patch: Partial<CardSlide>) => void }) {
+  const [kind, setKind] = useState<DeckKind | "">(slide.deck?.kind ?? "");
+  const [text, setText] = useState(slide.deck ? deckText(slide.deck) : "");
+  const put = (next: DeckKind | "", words: string) => { setKind(next); setText(words); onChange({ deck: next ? deckFromText(next, words) : undefined }); };
+  return <div className="yp-field">
+    <label className="yp-field"><span className="yp-fld-h"><b>강조 띠</b><span className="yp-opt">선택</span><span className="yp-card-n">{cardLetters(slide.chip ?? "")}/30</span></span>
+      <input className="yp-in" value={slide.chip ?? ""} disabled={!editable} aria-label="강조 띠" onChange={event => onChange({ chip: event.target.value || undefined })} /></label>
+    <label className="yp-field"><span className="yp-fld-h"><b>도식</b><span className="yp-opt">선택</span></span>
+      <select className="yp-in" value={kind} disabled={!editable} aria-label="도식 종류" onChange={event => put(event.target.value as DeckKind | "", text)}>
+        <option value="">없음 (사진 · 그림만)</option>{Object.entries(DECK_KINDS).map(([id, row]) => <option key={id} value={id}>{row.label}</option>)}</select></label>
+    {kind ? <label className="yp-field"><small className="yp-hint">{DECK_KINDS[kind].hint}</small>
+      <textarea className="yp-in" rows={4} value={text} disabled={!editable} aria-label={`${DECK_KINDS[kind].label} 내용`} onChange={event => put(kind, event.target.value)} /></label> : null}
+  </div>;
 }
