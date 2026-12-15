@@ -75,7 +75,12 @@ async function generateOpenAiContentText({ prompt, model, jsonSchema, maxTokens,
     { model, input: [{ role: "user", content: images?.length ? [{ type: "input_text", text: prompt }, ...images.map((url) => ({ type: "input_image", image_url: url, detail: "high" }))] : prompt }], max_output_tokens: maxTokens, ...(effort ? { reasoning: { effort } } : {}),
       text: { format: jsonSchema ? { type: "json_schema", name: "content_result", strict: true, schema: jsonSchema } : { type: "json_object" } }, store: false }, timeoutMs);
   if (!ok) throw new ApiError(502, "OPENAI_GENERATION_FAILED", "OpenAI 콘텐츠 생성 요청에 실패했습니다.");
-  if (body.status !== "completed") throw new ApiError(502, "OPENAI_OUTPUT_INCOMPLETE", "AI 결과가 완료되지 않았습니다. 원문을 줄이거나 생성 범위를 나눠 주세요.");
+  if (body.status !== "completed") {
+    // Say why and how much went to thinking, so the next unfinished run can be told apart from the 12-15 length cap.
+    const reason = (body.incomplete_details as { reason?: string } | undefined)?.reason ?? String(body.status ?? "");
+    const usage = body.usage as { output_tokens?: number; output_tokens_details?: { reasoning_tokens?: number } } | undefined;
+    throw new ApiError(502, "OPENAI_OUTPUT_INCOMPLETE", `AI 결과가 완료되지 않았습니다(${reason}${usage?.output_tokens ? ` · 출력 ${usage.output_tokens} · 생각 ${usage.output_tokens_details?.reasoning_tokens ?? 0}` : ""}). 원문을 줄이거나 생성 범위를 나눠 주세요.`);
+  }
   const output = Array.isArray(body.output) ? body.output : [];
   const text = output.flatMap((item) => item && typeof item === "object" && Array.isArray((item as { content?: unknown[] }).content)
     ? (item as { content: unknown[] }).content : []).filter((item) => item && typeof item === "object" && (item as { type?: string }).type === "output_text")
