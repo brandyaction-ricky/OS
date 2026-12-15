@@ -1891,4 +1891,17 @@
 .linear-shell .ui-v2.yp .yp-stylekeeps{margin-top:8px}
 .linear-shell .ui-v2.yp .yp-stylekeeps summary{padding:8px 10px;font-size:13px}
 .linear-shell .ui-v2.yp .yp-stylekeeps ul{margin:0 10px 10px;padding-left:18px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-steps{margin:0 0 8px;padding:8px 10px}
+.linear-shell .ui-v2.yp .yp-steps summary{cursor:pointer;font-size:13px;font-weight:600}
+.linear-shell .ui-v2.yp .yp-steprow{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:8px 0 0;padding:0}
+.linear-shell .ui-v2.yp .yp-stepchip{font-size:12px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);cursor:pointer}
+.linear-shell .ui-v2.yp .yp-stepchip.yp-past{color:inherit}
+.linear-shell .ui-v2.yp .yp-stepchip.yp-leak{border-color:var(--danger)}
+.linear-shell .ui-v2.yp .yp-stepchip.yp-here{background:var(--text);color:var(--card);border-color:var(--text)}
+.linear-shell .ui-v2.yp .yp-stepchip[aria-pressed="true"]{outline:2px solid var(--text);outline-offset:1px}
+.linear-shell .ui-v2.yp .yp-stepbody{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0 0;font-size:13px}
+.linear-shell .ui-v2.yp .yp-stepbody dt{color:var(--muted)}
+.linear-shell .ui-v2.yp .yp-stepbody dd{margin:0}
+.linear-shell .ui-v2.yp .yp-stepreport{display:grid;gap:6px;margin-top:10px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-stepreport label{display:grid;grid-template-columns:4.5em 1fr;align-items:center;gap:6px}
 }

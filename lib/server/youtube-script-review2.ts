@@ -1,14 +1,14 @@
 import { after } from "next/server";
 import { ApiError } from "@/lib/http";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
-import { scriptKey, type YpReview2 } from "@/lib/youtube-process/stages";
+import { scriptKey, ypPerspective, type YpReview2 } from "@/lib/youtube-process/stages";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, REVIEW2_SCHEMA } from "@/lib/youtube-script-review2";
 import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
 import { readStages, writeStage } from "./youtube-process-stages";
-import { scriptCanonDocs } from "./youtube-script-canon";
+import { PERSPECTIVE_CANON_ID, scriptCanonDocs } from "./youtube-script-canon";
 import { channelContext } from "./channel-canon";
 
 // 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when a staff AI's 원고 lands, and again from [다시 검수]. It only
@@ -49,7 +49,8 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
     const pick = stages.plan.data.confirmed?.A;
     const channel = await channelContext(project.id);
     const { data: canon } = channel?.canon ? await who.supabase.from("os_documents").select("content_md").eq("id", channel.canon.id).maybeSingle() : { data: null };
-    const { prefix, prompt, paragraphs } = review2Prompt({ review: canons["원고 검수 정본"], tone: canons["원고 말투 정본"] },
+    const { data: perspective } = ypPerspective(stages.plan.data) ? await who.supabase.from("os_documents").select("content_md").eq("id", PERSPECTIVE_CANON_ID).maybeSingle() : { data: null };
+    const { prefix, prompt, paragraphs } = review2Prompt({ review: canons["원고 검수 정본"], tone: canons["원고 말투 정본"], perspective: perspective?.content_md ? String(perspective.content_md).slice(0, 60_000) : undefined },
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
       channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined);
     const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요.` : prompt;

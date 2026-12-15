@@ -29,13 +29,19 @@ const RULES = `당신은 [원고 공정 정본] §12-3이 말하는 「별도 �
 - 결함이 없으면 억지로 채우지 않습니다. 대신 doubts에 "맞아 보이는데 틀렸을 만한 것 / 빠진 것 / 확인 안 된 가정"을 하나씩 적습니다(검수 정본 §0-6). doubts는 많아야 5개, 가장 중요한 것부터 적습니다.
 - 모든 문장은 한국어로, 직원이 바로 읽고 고칠 수 있는 쉬운 말로 씁니다.`;
 
+// 관점형 원고 (대표 2026-12-15 「원고 쓰는 순서」 10단계): the 검수 정본 was written for 키풀링형, so a 관점형 원고 is judged by 관점형 정본 first.
+const PERSPECTIVE_RULES = `이 원고는 관점형입니다(관점형 정본 v0.4로 씀). 아래 [관점형 정본 v0.4]가 [원고 검수 정본] · [원고 말투 정본]보다 앞섭니다.
+- 관문 3·4의 짜임(키풀링형 구조, CTA, 장면 수 같은 형식)은 관점형 정본과 다르면 판정하지 않습니다.
+- 관문 6(청각 이해)은 관점형 정본 0절 「쓰기 전후 절차」·1절 「입말」 쌍과 9-4 AI식 꼴을 기준으로 봅니다. 글말·보고 말투(낱말·까닭·가운데 같은 정본 낱말), 출처를 옮겨 적은 말투, 미리 막는 말·해명, 앞 문단과 이어지지 않는 문단 첫 문장을 찾아 지적합니다.`;
+
 /** The stable part first (rules and canons: OpenAI caches a repeated prefix), then this video's 제목 and 원고. */
 /** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ. */
-export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
+export function review2Prompt(canons: { review: string; tone: string; perspective?: string }, video: { title: string; thumbCopy: string; script: string },
   channel?: { text: string; title: string; content: string }) {
   const numbered = numberedScript(video.script);
   return {
     prefix: `${RULES}\n\n=== [원고 검수 정본] ===\n${canons.review}\n\n=== [원고 말투 정본] ===\n${canons.tone}`
+      + (canons.perspective ? `\n\n${PERSPECTIVE_RULES}\n\n=== [관점형 정본 v0.4] ===\n${canons.perspective}` : "")
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
     prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
     paragraphs: numbered.paragraphs,

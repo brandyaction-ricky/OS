@@ -13,6 +13,8 @@ export const FORMAT_CANON_PREFIX = { pulling: "풀링형 롱폼", broll: "B-roll
 export const BASIC_CANON_PREFIX = "베이직한 마케팅 이야기 — 관점형 원고 집필 정본";
 /** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. Found by title like the 형식 정본. */
 export const SPEAKER_DOC_PREFIX = "화자 설정집";
+/** 관점형 정본 v0.4 (대표 2026-12-13 「말투가 부딪히면 이 문서가 앞선다」): one document whose versions keep its id. */
+export const PERSPECTIVE_CANON_ID = "178c414c-dacf-4315-bfdd-9dccc54406bf";
 export const canonIds = () => (process.env.YOUTUBE_SCRIPT_CANON_IDS ?? "").split(",").map((value) => value.trim()).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
 
 /** The four 원고 정본 (현재기준 is not one of them) by title. */
@@ -45,9 +47,9 @@ export async function assertSpokenScript(supabase: RequestActor["supabase"], mar
   if (hits.length) throw new ApiError(422, "SCRIPT_STYLE_INVALID", `말투 기계 검사에서 걸린 줄 ${hits.length}개: ${hits.map(styleHitText).join(" / ")}`);
 }
 
-/** 원고 말투 기계 검사 규칙 (대표 2026-12-15): one OS document anyone on the team reads; none yet means no style rule. */
-export async function styleRulesText() {
-  const { data, error } = await createServiceSupabase().from("os_documents").select("content_md").eq("title", STYLE_RULES_TITLE).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
-  if (error) throw new ApiError(503, "SCRIPT_STYLE_RULES_UNAVAILABLE", "말투 기계 검사 규칙 문서를 열지 못했어요. 잠시 뒤 다시 해 주세요.");
+/** 원고 말투 기계 검사 규칙 · 원고 쓰는 순서 (대표 2026-12-15): one OS document anyone on the team reads; none yet means no rule (no steps). */
+export async function styleRulesText(title = STYLE_RULES_TITLE) {
+  const { data, error } = await createServiceSupabase().from("os_documents").select("content_md").eq("title", title).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
+  if (error) throw new ApiError(503, "SCRIPT_STYLE_RULES_UNAVAILABLE", `「${title}」 문서를 열지 못했어요. 잠시 뒤 다시 해 주세요.`);
   return String(data?.[0]?.content_md ?? "");
 }

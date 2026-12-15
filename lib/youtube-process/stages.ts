@@ -109,6 +109,8 @@ export interface YpOutline {
   pdCheck?: YpPdCheck;
   /** 말투 기계 검사: 낭독 lines the owner kept as they are, with who and when. */
   styleKeeps?: StyleKeep[];
+  /** 원고 쓰는 순서 11단계의 보고 두 줄 (대표 2026-12-15): 읽은 절 · 점검 결과, who wrote them and when. */
+  report?: { read: string; check: string; by: string; at: string };
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
   ai?: { trace?: CanonTrace[]; jobId: string; model: string; at: string; by: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[]; head?: string };
 }
@@ -463,6 +465,13 @@ export function paragraphTimes(spoken: string[], voiceSec?: number | null, pulli
 }
 /** 기획안 writes →, the 원고 came with -> (로건 QA 10/30): one arrow everywhere. */
 export const oneArrow = (text: string) => text.replace(/->/g, "→");
+/** 관점형 정본 v0.4로 쓰는 원고 (대표 2026-12-15 「원고 쓰는 순서」 지도): 풀링형 관점형 · 베마이 · 최신정보형, B-roll 에세이형(베생). */
+export const ypPerspective = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) => {
+  const style = ypPullStyle(plan);
+  return ypFormat(plan) === "broll" || (style !== null && style !== "lecture");
+};
+/** Its 대표 확인 waits for the 보고 두 줄. */
+export const reportMissing = (outline: YpOutline) => outline.report?.read.trim() && outline.report.check.trim() ? "" : "보고 두 줄(읽은 절 · 점검)을 채워 주세요";
 export function outlineMissing(outline: YpOutline) {
   if (outline.spec.runtimeMin === null) return "러닝타임을 정해 주세요";
   const error = runtimeError(outline.spec.runtimeMin);

@@ -6,9 +6,10 @@ import { apiRequest } from "@/lib/api-client";
 import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
 import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, reportMissing, ypFormat, ypPace, ypPerspective, ypPullStyle, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
+import { parseScriptSteps, SCRIPT_STEPS_TITLE, type ScriptStep } from "@/lib/youtube-script-steps";
 import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
 import { NewsClipPrep } from "./youtube-news-clips";
 import { KnowledgeRichEditor, type KnowledgeRichEditorMethods } from "./knowledge-rich-editor";
@@ -150,17 +151,20 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const script = form?.script ?? "", runtime = form?.spec.runtimeMin ?? null;
   const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news).issues : [], [spokenOnly, script, runtime, spoken, news]);
   // 말투 기계 검사 (대표 2026-12-15): the rules come from one OS document; the OS runs the same check again on 다음: 제작 and on the voice.
-  const [styleRules, setStyleRules] = useState("");
+  const [styleRules, setStyleRules] = useState(""), [stepsMd, setStepsMd] = useState("");
   useEffect(() => {
     if (!spokenOnly || demo) return;
     let live = true;
-    apiRequest<{ rules: string }>("/api/v1/content/youtube/script-style", { token }).then(result => { if (live) setStyleRules(result.rules); }, () => undefined);
+    apiRequest<{ rules: string; steps?: string }>("/api/v1/content/youtube/script-style", { token }).then(result => { if (live) { setStyleRules(result.rules); setStepsMd(result.steps ?? ""); } }, () => undefined);
     return () => { live = false; };
   }, [spokenOnly, token, demo]);
   const keeps = form?.styleKeeps;
+  // 원고 쓰는 순서 (대표 2026-12-15): a 관점형 원고 shows the map's steps above it and waits for the 보고 두 줄 before 다음: 제작.
+  const perspective = spokenOnly && ypPerspective(page.bundle?.stages.plan.data);
+  const steps = useMemo(() => perspective ? parseScriptSteps(stepsMd) : [], [perspective, stepsMd]);
   const styled = useMemo(() => spokenOnly && styleRules && scriptChars(script) ? checkScriptStyle(myinCleanScript(spoken(script)).spoken, parseStyleRules(styleRules), keeps) : [], [spokenOnly, styleRules, script, spoken, keeps]);
   const missing = form ? outlineMissing(form) || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
-    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") : "";
+    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (perspective ? reportMissing(form) : "") || (news ? newsClipsMissing(form.script, form.clips) : "") : "";
   const owner = page.profile?.role === "admin";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
@@ -312,6 +316,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           <div className="yp-est"><span className="yp-tag yp-acc"><Clock size={12} aria-hidden="true" /> 예상 길이 {estimate?.label}</span><span className="yp-muted" style={{ fontSize: 12 }} title={pulling ? "공백 · 제목 줄 · 사진 · 표를 빼고 한 글자 0.148초로 셈" : "공백 · 제목 줄 · 사진 · 표를 빼고 분당 390자로 셈"}>원고 {estimate?.chars.toLocaleString()}자</span>
             {voiceSec ? <span className="yp-tag" title="영상 만드는 컴퓨터가 만든 음성의 실제 길이">실제 음성 {Math.floor(voiceSec / 60)}분 {Math.round(voiceSec % 60)}초</span> : null}
             {estimate?.verdict ? <span className={estimate.verdict.ok ? "yp-ok" : "yp-bad"}>{estimate.verdict.ok ? "✓" : "⚠"} {estimate.verdict.text}</span> : null}</div>
+          {steps.length && !viewing ? <ScriptSteps steps={steps} here={!scriptChars(form.script) ? 7 : checked.length || styled.length ? 9 : reportMissing(form) ? 10 : 11}
+            report={form.report} editable={editable} busy={noteBusy} save={report => notePatch({ report })} /> : null}
           {listen && paragraphs.length ? <ScriptListen texts={paragraphs.map(row => row.text)} onClose={() => setListen(false)} /> : null}
           {aiOpen ? <JobLine job={job} onRetry={() => setSend(true)} /> : null}
           {form.versions.length ? <div className="yp-vstrip yp-vrel"><b style={{ fontSize: 12, color: "var(--muted)" }}>버전</b>
@@ -396,4 +402,33 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
       <SendDialog page={page} task="script-notes" open={Boolean(askIds?.length)} onClose={() => setAskIds(null)} job={notesJob} extra={askIds?.length ? { notes: askIds } : undefined} />
     </> : null}
   </YpFrame>;
+}
+
+/** Links of the map document (OS paths only) as links; the rest as text. */
+const linked = (text: string) => text.split(/(\[[^\]]+\]\([^)]+\))/).map((part, i) => {
+  const link = /^\[([^\]]+)\]\((\/[^)]*)\)$/.exec(part);
+  return link ? <a key={i} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a> : part.replace(/`/g, "");
+});
+
+/** 원고 쓰는 순서: the map's steps as a row (the one this 원고 is at marked), one opened below, and the 보고 두 줄 of step 11. */
+function ScriptSteps({ steps, here, report, editable, busy, save }: { steps: ScriptStep[]; here: number; report: YpOutline["report"]; editable: boolean; busy: boolean;
+  save: (report: { read: string; check: string }) => Promise<boolean> }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const [read, setRead] = useState(report?.read ?? ""), [check, setCheck] = useState(report?.check ?? "");
+  const step = steps.find(item => item.n === (open ?? here));
+  const changed = read.trim() !== (report?.read ?? "") || check.trim() !== (report?.check ?? "");
+  return <details className="yp-card yp-steps" open>
+    <summary>원고 쓰는 순서 — 지금 {here}단계{step && open === null ? ` · ${step.name}` : ""}</summary>
+    <ol className="yp-steprow">{steps.map(item => <li key={item.n}><button type="button" aria-pressed={(open ?? here) === item.n}
+      className={`yp-stepchip${item.n === here ? " yp-here" : ""}${item.n < here ? " yp-past" : ""}${item.leak ? " yp-leak" : ""}`}
+      title={item.name} onClick={() => setOpen(item.n === open ? null : item.n)}>{item.n}{item.owner ? " ●" : ""} {item.name}</button></li>)}</ol>
+    {step ? <dl className="yp-stepbody"><dt>여는 문서</dt><dd>{linked(step.open)}</dd><dt>하는 일</dt><dd>{linked(step.work)}</dd>
+      <dt>남기는 것</dt><dd>{linked(step.leave)}</dd><dt>누가</dt><dd>{step.who}</dd></dl> : null}
+    <div className="yp-stepreport"><b>보고 두 줄</b> <span className="yp-muted">— 11단계 대표 확인 전에 채워요. 비어 있으면 제작으로 못 넘어가요.</span>
+      <label>읽은 절<input className="yp-in" maxLength={500} value={read} readOnly={!editable} placeholder="예: 관점형 정본 본문 0·1절, 전체 판 2·4·6·7·8·9-4·11-5·12·17절" onChange={event => setRead(event.target.value)} /></label>
+      <label>점검<input className="yp-in" maxLength={500} value={check} readOnly={!editable} placeholder="예: 기계 점검 0곳 · 따로 검사 지적 5곳 중 5곳 고침(검사한 사람)" onChange={event => setCheck(event.target.value)} /></label>
+      {editable ? <span className="yp-row-btns"><button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !changed || !read.trim() || !check.trim()} onClick={() => void save({ read: read.trim(), check: check.trim() })}>{busy ? "저장하는 중…" : "보고 저장"}</button>
+        {report?.at ? <span className="yp-hint">{report.by} · {new Date(report.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span> : null}</span> : null}</div>
+    <p className="yp-hint">● 대표 확인 · 빨간 테두리는 원고가 자주 새는 곳이에요. 단계는 OS 문서 「{SCRIPT_STEPS_TITLE}」에서 와요.</p>
+  </details>;
 }
