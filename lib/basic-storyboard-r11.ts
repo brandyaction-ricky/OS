@@ -1,0 +1,117 @@
+// 베마이 장면표 · 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15). The scene numbers are the guide's: S02 · S03 · S04 · S08 text screens,
+// D01–D36 diagrams (lib/basic-diagrams.ts), and the character screens C01–C03 until the designer's 원화 arrive (stage 3). A run made
+// before r11 keeps v6 and its own numbers (lib/basic-storyboard.ts). The renderer is tools/basic/look_r11.py + diagram_r11.py.
+import { BASIC_DIAGRAMS } from "./basic-diagrams.ts";
+import { myinCueFinder } from "./myin-storyboard.ts";
+import { wordIndex } from "./broll-storyboard.ts";
+
+type Words = [number, number, string][];
+export const BASIC_R11_TEXT = {
+  S02: "질문 타이포 · 핵심 한 줄 — 가운데 1~2줄(둘째 줄은 reveal에서 뜸). 판단 · 반문만 남길 때",
+  S03: "공감 한 줄 · 어두운 바탕 — 검정 바탕 가운데 핵심 한 줄. 첫 질문 · 감정",
+  S04: "핵심 반전 · 문장 교체 — 질문 한 줄이 혼자 떠 있다가 reveal에서 같은 자리가 답 한 줄로 바뀜",
+  S08: "챕터 전환 · 레드 — 메인 레드 바탕에 짧은 한 줄(강조 없음). 생각의 순서가 뒤집힐 때",
+  C01: "인물과 문구 — 위 인물 + 가운데 1~2줄. 화자의 판단 · 개념 · 질문 (검정 바탕만)",
+  C02: "인물과 말풍선 — 왼쪽 말풍선(bubble) + 오른쪽 인물 + 가운데 1~2줄. 속말 · 남의 조언 (검정 바탕만)",
+  C03: "말풍선과 간판 — 말풍선(bubble) · 인물 먼저, 간판 한 줄은 reveal에서. 질문에 실제 문구로 답할 때 (검정 바탕만)",
+} as const;
+export const BASIC_R11_BGS = { black: "검정 — 질문을 혼자 읽을 때", red: "메인 레드 — 장 전환(생각의 순서가 뒤집힐 때), 짧은 말만 · 강조 없음", white: "흰색 — 해 볼 방법(제안)", gray: "밝은 회색 — 정보 · 비교 · 과정" } as const;
+export const BASIC_R11_POSES = { talk: "설명", think: "생각 · 질문", point: "짚기 · 개념", worry: "의문 · 막힘" } as const;
+/** Letters: 핵심 한 줄 (페이퍼로지 112px in x160–1760), 상황 (Pretendard 46px), 간판, 말풍선, 도식 제목 (페이퍼로지 80px); seconds a scene. */
+export const BASIC_R11 = { core: 15, situation: 30, sign: 15, bubble: 18, title: 18, min: 1.5, max: 15 } as const;
+type Bg = keyof typeof BASIC_R11_BGS;
+const ONLY_BG: Record<string, Bg[]> = { S03: ["black"], S08: ["red"], C01: ["black"], C02: ["black"], C03: ["black"] };
+const DIAGRAM_BG: Bg[] = ["gray", "white"];
+
+export interface BasicR11Scene { from: number; to: number; at: string; part: string; bg: Bg; lines?: string[]; pose?: string; bubble?: string;
+  reveal?: number; title?: string; items?: string[]; appear?: number[]; highlight?: number; focus?: number }
+const round = (n: number) => Math.round(n * 1000) / 1000;
+const letters = (s: string) => s.replace(/\*/g, "").length;
+const str = (v: unknown) => String(v ?? "").trim();
+
+export function checkBasicR11(value: unknown, input: { words: Words; durationSeconds: number }) {
+  const issues: string[] = [], fuzzy: string[] = [];
+  const scenes = Array.isArray((value as { scenes?: unknown })?.scenes) ? (value as { scenes: Record<string, unknown>[] }).scenes : [];
+  if (scenes.length < 2) return { issues: ["scenes가 비었거나 하나뿐이에요."], fuzzy, story: null };
+  const find = myinCueFinder(input.words), idx = wordIndex(input.words);
+  const hit = (phrase: string, pos: number, where: string) => {
+    const h = find(phrase, pos, 2500);
+    if (!h) { issues.push(`${where} 문구 못 찾음: ${phrase}`); return null; }
+    if (h.fuzzy) fuzzy.push(`${where} ${phrase}`);
+    return { char: h.at, at: input.words[idx.at(h.at)][0] };
+  };
+  let pos = 0;
+  const starts = scenes.map((sc, n) => { const s = hit(str(sc.at), pos, `[장면 ${n + 1}]`); if (s) pos = s.char + 1; return s; });
+  const parts = [...Object.keys(BASIC_R11_TEXT), ...Object.keys(BASIC_DIAGRAMS)];
+  const out = scenes.map((sc, n): BasicR11Scene => {
+    const where = `[장면 ${n + 1}]`, part = str(sc.part), at = str(sc.at), bg = str(sc.bg) as Bg;
+    const from = n === 0 ? 0 : starts[n]?.at ?? 0, to = starts.slice(n + 1).find(Boolean)?.at ?? input.durationSeconds;
+    const scene: BasicR11Scene = { from: round(from), to: round(to), at, part, bg };
+    if (!parts.includes(part)) { issues.push(`${where} part는 ${parts.join(" · ")} 중 하나예요(지금 ${part || "(비어 있음)"}).`); return scene; }
+    if (n === 0 && starts[0] && starts[0].char > 0) issues.push(`${where} 첫 장면 at은 원고 첫 말이에요.`);
+    if (starts[n] && n < scenes.length - 1 && to - from < BASIC_R11.min) issues.push(`${where} ${round(to - from)}초뿐이에요 — 앞뒤 장면과 합치거나 시작 문구를 바꿔요.`);
+    if (starts[n] && to - from > BASIC_R11.max) issues.push(`${where} ${round(to - from)}초 동안 한 화면이에요 — 판단이 바뀌는 말에서 나눠요(${BASIC_R11.max}초까지).`);
+    const diagram = BASIC_DIAGRAMS[part];
+    const allowed = diagram ? DIAGRAM_BG : ONLY_BG[part] ?? (Object.keys(BASIC_R11_BGS) as Bg[]);
+    if (!allowed.includes(bg)) issues.push(`${where} ${part}의 bg(배경)는 ${allowed.join(" · ")}${allowed.length > 1 ? " 중 하나" : ""}예요(지금 ${bg || "(비어 있음)"}).`);
+    // a phrase said inside this scene, after `after` (characters into the script); its second, or null
+    const inside = (phrase: string, after: number, label: string) => {
+      const h = starts[n] ? hit(phrase, after, `${where} ${label}`) : null;
+      if (h && (h.at <= from || h.at >= to)) { issues.push(`${where} ${label} 문구가 이 장면 안에 없어요: ${phrase}`); return null; }
+      return h;
+    };
+    if (diagram) {
+      const title = str(sc.title), items = Array.isArray(sc.items) ? sc.items.map(str) : [];
+      if (!title || title.length > BASIC_R11.title) issues.push(`${where} 도식 제목(title)은 1~${BASIC_R11.title}자예요(지금 ${title.length}자).`);
+      if (items.length !== diagram.items.length || items.some((t) => !t)) issues.push(`${where} ${part} ${diagram.name}의 items는 ${diagram.items.length}개예요: ${diagram.items.join(" · ")} (지금 ${items.length}개).`);
+      items.forEach((t, k) => { if (k < diagram.chars.length && t.length > diagram.chars[k]) issues.push(`${where} ${part} ${k + 1}번째 항목(${diagram.items[k]})은 ${diagram.chars[k]}자까지예요(지금 ${t.length}자): ${t}`); });
+      const reveal = Array.isArray(sc.reveal) ? sc.reveal.map(str) : [];
+      if (reveal.length !== diagram.groups.length - 1 || reveal.some((r) => !r)) issues.push(`${where} ${part}는 reveal 문구가 ${diagram.groups.length - 1}개예요(묶음이 하나씩 뜨는 말, 지금 ${reveal.length}개).`);
+      const appear = Array<number>(diagram.items.length).fill(round(from));
+      let after = starts[n]?.char ?? 0;
+      reveal.slice(0, diagram.groups.length - 1).forEach((phrase, k) => {
+        const h = inside(phrase, after, `reveal ${k + 1}`);
+        if (!h) return;
+        after = h.char + 1;
+        for (const i of diagram.groups[k + 1]) appear[i] = round(h.at);
+      });
+      scene.title = title; scene.items = items; scene.appear = appear;
+      if (sc.focus !== undefined || sc.highlight !== undefined) {
+        const focus = Number(sc.focus), phrase = str(sc.highlight);
+        if (!diagram.focus.includes(focus)) issues.push(diagram.focus.length ? `${where} ${part}의 focus(강조할 항목 번호, 0부터)는 ${diagram.focus.join(" · ")} 중 하나예요(지금 ${str(sc.focus) || "(비어 있음)"}).` : `${where} ${part}는 강조하지 않는 도식이에요 — focus · highlight를 빼요.`);
+        else if (!phrase) issues.push(`${where} 강조(focus)가 켜지는 말(highlight)이 필요해요.`);
+        else {
+          const h = inside(phrase, after, "highlight");
+          if (h && h.at < Math.max(...appear)) issues.push(`${where} highlight는 마지막 항목이 뜬 뒤의 말이에요.`);
+          else if (h) { scene.focus = focus; scene.highlight = round(h.at); }
+        }
+      }
+      return scene;
+    }
+    const lines = Array.isArray(sc.lines) ? sc.lines.map(str) : [];
+    const want = part === "S03" || part === "S08" || part === "C03" ? [1, 1] : part === "S04" ? [2, 2] : [1, 2];
+    if (lines.length < want[0] || lines.length > want[1] || lines.some((l) => !l)) issues.push(`${where} ${part}는 lines ${want[0] === want[1] ? want[0] : `${want[0]}~${want[1]}`}줄이에요(지금 ${lines.length}줄).`);
+    lines.forEach((l, k) => {
+      if (l.split("*").length % 2 === 0) issues.push(`${where} ${k + 1}번째 줄의 강조 별표(*)가 짝이 안 맞아요: ${l}`);
+      const most = part === "C03" ? BASIC_R11.sign : lines.length === 2 && k === 0 && part !== "S04" ? BASIC_R11.situation : BASIC_R11.core;
+      if (letters(l) > most) issues.push(`${where} ${k + 1}번째 줄은 ${most}자까지예요(지금 ${letters(l)}자): ${l}`);
+    });
+    scene.lines = lines;
+    if (bg === "red" && [...lines, str(sc.bubble)].some((l) => l.includes("*"))) issues.push(`${where} 메인 레드 바탕에는 강조(*)를 쓰지 않아요 — 한 장면에 레드 한 가지.`);
+    if (part === "C02" || part === "C03") {
+      const bubble = str(sc.bubble);
+      if (!bubble || bubble.length > BASIC_R11.bubble) issues.push(`${where} 말풍선(bubble)은 1~${BASIC_R11.bubble}자예요(지금 ${bubble.length}자).`);
+      scene.bubble = bubble;
+    }
+    if (part.startsWith("C")) {
+      const pose = str(sc.pose) || "talk";
+      if (!(pose in BASIC_R11_POSES)) issues.push(`${where} pose는 ${Object.keys(BASIC_R11_POSES).join(" · ")} 중 하나예요(지금 ${pose}).`);
+      scene.pose = pose;
+    }
+    const phrase = typeof sc.reveal === "string" ? str(sc.reveal) : "";
+    if (phrase) { const h = inside(phrase, starts[n]?.char ?? 0, "reveal"); if (h) scene.reveal = round(h.at); }
+    if ((part === "S04" || part === "C03") && scene.reveal === undefined) issues.push(`${where} ${part}는 ${part === "S04" ? "답으로 바뀌는" : "간판이 뜨는"} 말(reveal)이 필요해요.`);
+    return scene;
+  });
+  return { issues, fuzzy, story: issues.length ? null : { renderer: "basic" as const, look: "r11" as const, duration: round(input.durationSeconds), scenes: out, subtitles: [] as [number, number, string][] } };
+}

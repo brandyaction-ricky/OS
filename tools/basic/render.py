@@ -7,7 +7,8 @@ usage: python render.py story.json voice.wav out.mp4 --assets DIR [--sheets DIR]
   --assets DIR: fonts/, host/ (poses.json + pose images), video/brandy-opening.mp4, audio/brandy-opening.wav, audio/bgm-loop.wav.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes }.
   --preview: 960×540, fast encode (③ 미리보기).
-  story.look "r11": the designer's guide r11 (look_r11.py: backgrounds by role, the subtitle bar never hides, fades and dissolves);
+  story.look "r11": the designer's guide r11 (look_r11.py: backgrounds by role, the subtitle bar never hides, fades and dissolves;
+  diagram_r11.py + d_*.py: D01–D36, scenes { title, items, appear: [seconds per item], focus?, highlight? });
   absent = v6 (drawing.py), kept for the videos made before it.
 
 The 1.3 s opening clip comes first (39 frames), then the voice: N(t) = 39 + round(t × 30), a scene shows one frame before its first
@@ -37,6 +38,8 @@ def rows(story):
         for key in ("reveal", "highlight"):
             if sc.get(key) is not None:
                 row[key + "_frame"] = max(row["start"], frame(sc[key]) - 1)
+        if sc.get("appear") is not None:   # r11 도식: one second per item, the first with the scene
+            row["appear_frames"] = [row["start"] if k == 0 or t <= sc["from"] else max(row["start"], frame(t) - 1) for k, t in enumerate(sc["appear"])]
         out.append(row)
     total = frame(story["duration"] + TAIL)
     for i, row in enumerate(out):
@@ -151,7 +154,7 @@ def sheets(cut, out):
     for k in range(0, len(cut.rows), 12):
         sheet = Image.new("RGB", (4 * 480, 3 * 270), "#444444")
         for i, r in enumerate(cut.rows[k:k + 12]):
-            at = max(v for key, v in r.items() if key in ("start", "reveal_frame", "highlight_frame"))
+            at = max([v for key, v in r.items() if key in ("start", "reveal_frame", "highlight_frame")] + r.get("appear_frames", []))
             tile = cut.draw(min(r["end"] - 1, at + 10)).resize((476, 268))
             ImageDraw.Draw(tile).text((6, 4), str(r["number"]), fill="yellow", font=font(22, "bold"))
             sheet.paste(tile, ((i % 4) * 480, (i // 4) * 270))
