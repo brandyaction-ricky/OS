@@ -34,7 +34,7 @@ async function fixture(page:Page,old=false) {
   let project:YpProject={id,title:"시험용 업무 노트 영상 광고",version:1,ownerId:owner,assigneeId:owner,updatedAt:now,yp:{...meta.yp,adSetup:{product:product.product,brand:product.brand,audience:product.audience,offer:product.offer,goal:product.objective,evidence:product.offer,landingUrl:"",campaign:"fixture",path:"paid",aspects:["9x16"],productSource:{productId:product.id,source}}}};
   const stages=Object.fromEntries((Object.keys(STAGE_RECORD) as YpStageKind[]).map(kind=>[kind,{id:crypto.randomUUID(),version:1,data:stageData(kind,null,"short")} ])) as YpBundle["stages"];
   // An older ad: its 대본 was confirmed without a 포맷, so it is made in the scene editor.
-  if(old){project={...project,yp:{...project.yp,stage:"make",gates:{...project.yp.gates,topic:{state:"ok",decidedAt:now},draft:{state:"ok",decidedAt:now}}}};
+  if(old){project={...project,yp:{...project.yp,stage:"make",gates:{...project.yp.gates,topic:{...project.yp.gates.topic,state:"ok",decidedAt:now},draft:{...project.yp.gates.draft,state:"ok",decidedAt:now}}}};
     stages.shortScript.data={...stages.shortScript.data,headCopy:"작은 결정이 쌓일 때",text:script,confirmed:{at:now,text:script,headCopy:"작은 결정이 쌓일 때"}};}
   let short:YpShortView={id:crypto.randomUUID(),version:1,brief:{purpose:"ad",duration:30,product:product.product,audience:product.audience,goal:product.objective,landingUrl:"",evidence:product.offer,appeal:""},scenes:[],images:{},appeals:[],ai:null,aiScenes:null,render:null,square:null,portrait:null};
   const jobs=new Map<string,object>(), images=new Map<string,VideoImageResult>(), requests:string[]=[], notes:string[]=[], errors:string[]=[], renders:object[]=[], finals:object[]=[];
