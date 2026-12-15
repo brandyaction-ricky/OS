@@ -104,6 +104,9 @@ const runSchema = z.object({
   // 웹 숏폼 (2026-11-19): a 숏폼 drawn by the web short renderer (tools/web-short) from a scene-template storyboard, not the vertical engine.
   // B-roll 에세이형 (대표 2026-11-29): a longform drawn by tools/broll from the owner's own clips, only on the PC that keeps them (`broll` claims).
   renderer: z.enum(["web", "broll", "basic"]).optional(),
+  // 베마이 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15): a project's first 베마이 run takes it; later runs keep their project's look, so a
+  // video started on v6 (absent) stays v6 through its re-voices and lent storyboards.
+  basicLook: z.literal("r11").optional(),
   // 최신정보형 (요청 2026-12-14): Logan's picture with the clips · quotes · 쪽지 spliced in by a render PC (yt-dlp takes the clip parts).
   news: z.literal(true).optional(),
   // 숏폼 포맷 (대표 2026-12-08 「OS에서 포맷별로 선택 · 포맷 그대로」): the web short's format picked on the 대본 step (absent = classic).
@@ -757,8 +760,9 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const onPc = myinVoiceOnRenderPc() || Boolean(recycled);
   const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : [])]);
   const id = voiceRunId(runKey);
+  const basicLook = input.renderer === "basic" ? await basicLookOf(sourceId) : undefined;
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
-    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
+    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(basicLook ? { basicLook } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
@@ -1028,6 +1032,14 @@ const CARRY_SCENES_MAX = 20;
  * rest as it is. That run's subtitle edits (matched by the line's words) and the our-images its storyboard names come along.
  * Nothing to lend: null, and the AI writes the storyboard as before.
  */
+/** The look a new 베마이 run takes: its project's earlier 베마이 run's (none = v6), or r11 for the project's first. */
+async function basicLookOf(sourceId: string) {
+  const { data } = await createServiceSupabase().from("os_records").select("metadata").eq("parent_id", sourceId).eq("record_type", "ai_job")
+    .eq("metadata->>kind", MYIN_RUN_KIND).eq("metadata->>renderer", "basic").order("created_at", { ascending: false }).limit(1);
+  const earlier = data?.[0]?.metadata as { basicLook?: "r11" } | undefined;
+  return earlier ? earlier.basicLook : "r11" as const;
+}
+
 async function earlierLoan(service: Service, record: OsRecord, run: MyinRun, bundle: { words: [number, number, string][]; speech: string; subtitlesAss: string }, spoken: string[]) {
   if (run.layout || run.storyboard || run.subtitleEdits) return null;
   const { data } = await service.from("os_records").select("*").eq("parent_id", run.sourceId).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)

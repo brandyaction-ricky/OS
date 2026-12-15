@@ -45,6 +45,26 @@ test("베마이 장면표: what the renderer cannot draw comes back to the staff
   assert.match(text, /\[장면 3\] 1\.2초뿐이에요/);
 });
 
+test("베마이 화면 스타일 r11: every scene names its background; characters stay on black; no accent on red; a v6 run is unchanged", () => {
+  const r11 = { scenes: good.scenes.map((sc, n) => ({ ...sc, ...(n ? {} : { lines: ["마케팅을 다시 배우면"] }), bg: sc.part === "D05" ? "gray" : "black" })) };
+  const ok = checkBasic(r11, { words, durationSeconds: duration, look: "r11" });
+  assert.deepEqual(ok.issues, []);
+  assert.equal(ok.story.look, "r11");
+  assert.deepEqual(ok.story.scenes.map((s) => s.bg), ["black", "black", "black", "gray"]);
+  assert.equal(checkBasic(good, { words, durationSeconds: duration }).story.look, undefined, "v6 stays v6");
+  const bad = { scenes: [
+    { at: "마케팅을 처음부터", part: "S01", lines: ["마케팅을 처음부터"] },
+    { at: "물건 하나", part: "S03", bg: "white", pose: "point", lines: ["같은 물건으로", "광고를 *두 번*"] },
+    { at: "누구한테 쓴", part: "S02", bg: "red", lines: ["*장 전환*"] },
+    { at: "인스타에서 봤는데", part: "S02", bg: "gray", lines: ["열다섯 글자를 넘는 핵심 한 줄입니다"] },
+  ] };
+  const text = checkBasic(bad, { words, durationSeconds: duration, look: "r11" }).issues.join("\n");
+  assert.match(text, /\[장면 1\] bg\(배경\)는 black · red · white · gray/);
+  assert.match(text, /\[장면 2\] 인물이 나오는 S03는 지금 검정 바탕만/);
+  assert.match(text, /\[장면 3\] 메인 레드 바탕에는 강조/);
+  assert.match(text, /\[장면 4\] 1번째 줄은 15자까지/);
+});
+
 test("베마이: drawn only on a render PC with its art — routing, voice and the my-computer place", () => {
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(run, /\(basic \|\| run\.renderer !== "basic"\)/, "draws() and the voice claim skip 베마이 runs on a PC without BASIC_ASSETS");

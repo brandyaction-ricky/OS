@@ -7,6 +7,8 @@ usage: python render.py story.json voice.wav out.mp4 --assets DIR [--sheets DIR]
   --assets DIR: fonts/, host/ (poses.json + pose images), video/brandy-opening.mp4, audio/brandy-opening.wav, audio/bgm-loop.wav.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes }.
   --preview: 960×540, fast encode (③ 미리보기).
+  story.look "r11": the designer's guide r11 (look_r11.py: backgrounds by role, the subtitle bar never hides, fades and dissolves);
+  absent = v6 (drawing.py), kept for the videos made before it.
 
 The 1.3 s opening clip comes first (39 frames), then the voice: N(t) = 39 + round(t × 30), a scene shows one frame before its first
 word. Only frames where something changes are drawn; ffmpeg holds each. Sound: the voice +2 dB, the opening sound at 0.4 s, the
@@ -57,7 +59,9 @@ def subs(story, scenes, total):
         if last <= first or not text:
             continue
         sc = next((r for r in scenes if r["start"] <= first < r["end"]), scenes[-1])
-        if sc["number"] == 1 and sc["part"] == "S01":
+        if story.get("look") == "r11":
+            mode = "band"   # 화면 문장은 핵심, 자막은 내레이션: 같아도 숨기지 않는다 (가이드 r11 §4)
+        elif sc["number"] == 1 and sc["part"] == "S01":
             mode = "opening"
         elif sc["part"] != "D05" and same_words(text, " ".join(sc["lines"])) and sc.get("reveal_frame", first) <= first:
             mode = "center"
@@ -70,6 +74,7 @@ def subs(story, scenes, total):
 
 class Cut:
     def __init__(self, story):
+        self.look = story.get("look")
         self.rows, self.n = rows(story)
         self.subs = subs(story, self.rows, self.n)
         self.errors = {}
@@ -82,18 +87,31 @@ class Cut:
 
     def ticks(self):
         keys = ("start", "end", "reveal_frame", "highlight_frame")
-        return sorted({OPENING, self.n} | {v for r in self.rows + self.subs for k, v in r.items() if k in keys and OPENING <= v <= self.n})
+        moving = set()
+        if self.look == "r11":
+            from look_r11 import moving as frames
+            moving = {f for r in self.rows for f in frames(r)}
+        return sorted({OPENING, self.n} | moving | {v for r in self.rows + self.subs for k, v in r.items() if k in keys and OPENING <= v <= self.n})
 
     def draw(self, f):
         from drawing import render_frame, subtitle, paste, BAND_CENTER, BAND_TOP
         from PIL import Image
         sc, sub = self.scene(f), self.sub(f)
         try:
+            if self.look == "r11":
+                import look_r11
+                return look_r11.render_frame(sc, self.rows[sc["number"] - 2] if sc["number"] > 1 else None, sub, f)
             return render_frame(sc, sub, f)
         except ValueError as error:
             self.errors.setdefault(sc["number"], f"{sc['number']}번 장면을 그리지 못함: {error}")
         # the scene left black, its subtitle still on the band (shrunk to the band's width if it was the subtitle that failed)
         im = Image.new("RGB", (1920, 1080))
+        if self.look == "r11":
+            import look_r11
+            try:
+                return look_r11.render_frame(dict(sc, part="S02", lines=["…"]), None, sub, f) if sub else im
+            except ValueError:
+                return im
         if sub and sub["mode"] != "opening":
             try:
                 band = subtitle(sub["display_text"])
@@ -173,6 +191,11 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     need = ["host/poses.json", "fonts/Pretendard-Bold.otf", "fonts/Pretendard-ExtraBold.otf", "fonts/Pretendard-Black.otf",
             "fonts/NanumPenScript-Regular.ttf", "video/brandy-opening.mp4", "audio/brandy-opening.wav", "audio/bgm-loop.wav"]
+    story_look = json.loads(Path(a.story).read_text(encoding="utf-8")).get("look")
+    if story_look == "r11":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from look_r11 import NEED
+        need += NEED
     errors = [f"자산 없음: {n}" for n in need if not (assets / n).is_file()]
     if not a.sheets and not Path(a.voice).is_file():
         errors.append(f"목소리 파일 없음: {a.voice}")
