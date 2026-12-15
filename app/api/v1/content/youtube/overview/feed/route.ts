@@ -3,7 +3,7 @@ import { apiErrorResponse } from "@/lib/http";
 import type { RequestActor } from "@/lib/server/auth";
 import { youtubeActor } from "@/lib/server/youtube-process";
 import { scheduleEntries } from "@/lib/server/content-schedule-entries";
-import { overviewSocial } from "@/lib/server/overview-social";
+import { overviewPublications } from "@/lib/server/overview-meta";
 import { overviewYoutube } from "@/lib/server/overview-youtube";
 import { overviewDirectory } from "@/lib/server/overview-directory";
 import type { Feed, Plan } from "@/lib/youtube-process/publishing";
@@ -42,13 +42,15 @@ export async function GET(request: Request) {
   try {
     const actor = await youtubeActor(request);
     const [yt, social, calendar, manual, directory] = await Promise.allSettled([
-      overviewYoutube(actor), overviewSocial(actor), plans(actor), scheduleEntries(), overviewDirectory(actor),
+      overviewYoutube(actor), overviewPublications(actor), plans(actor), scheduleEntries(), overviewDirectory(actor),
     ]);
     const { map, instagram } = directory.status === "fulfilled" ? directory.value : { map: [], instagram: [] };
     const feed: Feed = {
       directory: map, instagram,
       youtube: yt.status === "fulfilled" ? yt.value : { channels: [], videos: [], checks: [], uploads: [] },
       social: social.status === "fulfilled" ? social.value.items : [],
+      socialAccountsIncomplete: social.status === "rejected" || social.value.incomplete,
+      socialChecks: social.status === "fulfilled" ? social.value.checks : [],
       plans: calendar.status === "fulfilled" ? calendar.value.plans : [],
       entries: manual.status === "fulfilled" ? manual.value.map(({ id, date, kind, title, assigneeId }) => ({ id, date, kind, title, assigneeId })) : [],
       warnings: [

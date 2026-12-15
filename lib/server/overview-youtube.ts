@@ -5,8 +5,8 @@ import { CHANNEL_REGISTRY_TITLE, parseChannelRegistry } from "@/lib/youtube-chan
 import type { RequestActor } from "./auth";
 import { readChannelStyles } from "./youtube-channel-styles";
 import { channelVideos } from "./youtube-observation";
+import { CHANNEL_ID, matchYoutubeCards, overviewYoutubeConnections } from "./overview-youtube-connections";
 
-const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const MAX_CHANNELS = 12, MAX_UPLOADS = 500, CACHE_SECONDS = 15 * 60;
 type Check = { channelId: string; name: string; at: string | null; oldest?: string; truncated?: boolean };
@@ -67,29 +67,34 @@ async function uploadRecords(actor: RequestActor, allowed: string[]) {
 export async function overviewYoutube(actor: RequestActor) {
   if (actor.type !== "user") throw new ApiError(403, "USER_REQUIRED", "로그인한 구성원만 확인할 수 있습니다.");
   const admin = actor.role === "admin";
-  const [registered, cards] = await Promise.all([overviewRegistry(actor).catch(() => null), readChannelStyles().catch(() => null)]);
-  const targets = new Map((registered ?? []).map(row => [row.channelId, row.title]));
-  const records = await uploadRecords(actor, [...targets.keys()]).catch(() => null);
+  const [registered, cards, connected] = await Promise.all([
+    overviewRegistry(actor).catch(() => null), readChannelStyles().catch(() => null), overviewYoutubeConnections(actor).catch(() => null),
+  ]);
+  const registry = new Map((registered ?? []).map(row => [row.channelId, row.title]));
+  const records = await uploadRecords(actor, [...registry.keys()]).catch(() => null);
   const warnings: string[] = [];
   if (!registered) warnings.push("유튜브 채널 등록부를 확인하지 못했어요.");
+  if (!connected) warnings.push("연결된 유튜브 채널을 확인하지 못했어요.");
   if (!cards) warnings.push("유튜브 채널 카드를 확인하지 못했어요.");
   if (!records) warnings.push("OS의 유튜브 업로드 기록을 불러오지 못했어요.");
   if (records?.length === MAX_UPLOADS) warnings.push("최근 유튜브 업로드 기록 500건을 확인했어요.");
 
-  // Cards and upload records describe content. Neither is an authority to grant access to a channel.
-  const channels = (cards?.styles ?? [])
-    .filter(card => admin || (card.youtube && targets.has(card.youtube)))
-    .map(({ id, name, youtube }) => {
-      if (!youtube || !CHANNEL_ID.test(youtube)) return { id, name };
-      if (!targets.has(youtube)) targets.set(youtube, name);
-      return { id, name, youtube };
-    });
+  // A connection enables public history only. It never grants access to
+  // additional workflow cards, upload receipts or personal registry rows.
+  const permitted = (cards?.styles ?? []).filter(card => admin || (card.youtube && registry.has(card.youtube)));
+  const channels = matchYoutubeCards(permitted, connected ?? [], registry);
+  const labels = new Map(registry);
+  for (const card of channels) {
+    if (card.youtube && (!labels.has(card.youtube) || labels.get(card.youtube) === card.youtube)) labels.set(card.youtube, card.name);
+  }
+  const targets = new Map((connected ?? []).map(c => [c.channelId, c.title]));
+  for (const [id, name] of labels) if (!targets.has(id) || name !== id) targets.set(id, name);
 
   const byId = new Map<string, Upload>();
   for (const row of records ?? []) {
     if (!VIDEO_ID.test(row.video) || !CHANNEL_ID.test(row.channel) || row.test === "true" || row.mock === "true") continue;
     const mine = row.owner_id === actor.ownerId;
-    if (!admin && (!targets.has(row.channel) || row.scope === "personal" || (row.privacy !== "public" && !mine))) continue;
+    if (!admin && (!registry.has(row.channel) || row.scope === "personal" || (row.privacy !== "public" && !mine))) continue;
     if (row.space === "personal" && !mine) continue;
     const at = row.published || row.uploaded;
     if (!Number.isFinite(Date.parse(at)) || byId.has(row.video)) continue;
@@ -98,7 +103,7 @@ export async function overviewYoutube(actor: RequestActor) {
   }
   const uploads = [...byId.values()];
   // A public check is separate from a successful upload. Sources without a recent result stay unverified.
-  if (targets.size > MAX_CHANNELS) warnings.push(`유튜브 공개 확인은 등록부 순서로 최대 ${MAX_CHANNELS}개 채널까지 제공해요.`);
+  if (targets.size > MAX_CHANNELS) warnings.push(`유튜브 공개 확인은 연결 계정을 우선해 최대 ${MAX_CHANNELS}개 채널까지 제공해요.`);
   const configured = Boolean(process.env.YOUTUBE_API_KEY?.trim());
   const results = await Promise.all([...targets].map(async ([channelId, name], index) => {
     const check: Check = { channelId, name, at: null };

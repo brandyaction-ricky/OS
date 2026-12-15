@@ -124,3 +124,16 @@ test("one Threads link entered against two drafts counts once across domain vari
   assert.equal(items.length, 1);
   assert.equal(items[0].state, "published");
 });
+
+test("destination keys match only the authorized owner and platform, never the first connected account", async () => {
+  const account = { accountPlatform: "instagram", accountOwner: "owner", accountKey: "key" };
+  const { items } = await overviewSocial(actor([
+    post("exact", account), post("absent", { ...account, accountKey: null }),
+    post("foreign", { ...account, accountOwner: "someone" }), post("other", { ...account, accountPlatform: "threads" }),
+  ]), [
+    { owner: "owner", platform: "instagram", key: "different", handle: "@alpha" },
+    { owner: "owner", platform: "instagram", key: "key", handle: "@beta" },
+  ]);
+  assert.deepEqual(items.map(i => i.account), ["beta", "", "", ""]);
+  assert.doesNotMatch(JSON.stringify(items), /accountKey|accountOwner/);
+});

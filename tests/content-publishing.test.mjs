@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePublishingMap } from "../lib/youtube-process/publishing-map.ts";
-import { buildChannels, cell, day, EMPTY_FEED, late, sevenDays } from "../lib/youtube-process/publishing.ts";
+import { buildChannels, cell, day, EMPTY_FEED, incompleteDay, late, sevenDays, socialProblem, socialStatus } from "../lib/youtube-process/publishing.ts";
 import { newProjectMeta } from "../lib/youtube-process/project.ts";
 
 const now = Date.parse("2026-12-15T01:00:00Z"), today = day(now), yesterday = "2026-12-14";
@@ -97,4 +97,70 @@ test("only the channel table and a matching, dated pair policy determine targets
   assert.equal(parsePublishingMap(source, policy.replace("쇼츠 5", "쇼츠 4")).some(c => c.daily), false);
   assert.equal(parsePublishingMap(source, "").some(c => c.daily), false);
   assert.deepEqual(parsePublishingMap("", policy), []);
+});
+
+test("checks, published records and directory aliases match by platform and normalized handle", () => {
+  const instagram = { platform: "instagram", account: "Studio", at };
+  const thread = { platform: "threads", account: "@STUDIO", at };
+  const story = { id: "post", platform: "instagram", account: " @STUDIO ", state: "published",
+    url: "https://www.instagram.com/reel/clip1/", provider: true, href: "", at };
+  const message = { ...story, platform: "threads", account: "studio", url: "https://www.threads.com/@studio/post/sample1" };
+  const list = groups({}, {
+    instagram: ["@studio", "studio.b"],
+    socialChecks: [instagram, thread, { ...thread, account: "studio.c" }],
+    social: [story, message, { ...message, id: "copy", url: "https://threads.net/@studio/post/sample1/?ref=share" }],
+  });
+  const account = key => list.find(g => g.key === key);
+  assert.equal(list.filter(g => g.platform === "instagram").length, 2);
+  assert.equal(list.filter(g => g.platform === "threads").length, 2);
+  assert.equal(account("instagram:@studio").socialCheck.account, "@studio");
+  assert.equal(account("instagram:@studio").items[0].source, "인스타그램 직접 조회");
+  assert.equal(account("threads:@studio").items[0].source, "Threads 직접 조회");
+  assert.equal(account("threads:@studio").items.length, 1);
+  assert.equal(account("threads:@studio.c").items.length, 0);
+  assert.equal(cell(account("threads:@studio.c"), today, today).status, "empty");
+  assert.equal(cell(account("instagram:@studio.b"), today, today).status, "unknown");
+  assert.equal(account("instagram:@studio.b").socialCheck.reason, "disconnected");
+  assert.match(socialStatus(account("instagram:@studio").socialCheck), /2026-12-15 00:00.*50건/);
+});
+
+test("live missing accounts stay unverified, empty demo rows keep their existing behavior", () => {
+  const demo = groups().find(g => g.platform === "instagram");
+  assert.equal(demo.socialCheck, undefined);
+  assert.equal(cell(demo, today, today).status, "empty");
+  const live = groups({}, { socialChecks: [] }).find(g => g.platform === "instagram");
+  assert.equal(cell(live, today, today).status, "unknown");
+  assert.equal(incompleteDay(live, today, today), true);
+  assert.equal(incompleteDay(live, "2026-12-16", today), false);
+  const unknown = groups({}, { socialChecks: [], socialAccountsIncomplete: true, instagram: ["@sample"] }).find(g => g.platform === "instagram");
+  assert.equal(unknown.socialCheck.reason, "unverified");
+  const blank = groups({}, { socialChecks: [{ platform: "threads", account: "", at }] }).find(g => g.platform === "threads");
+  assert.equal(blank.socialCheck.reason, "unverified");
+  assert.equal(cell(blank, today, today).status, "unknown");
+});
+
+test("failed account lookups keep verified OS posts without claiming a complete day or losing upcoming work", () => {
+  const item = { id: "receipt", platform: "instagram", account: "studio", state: "published", at, url: "https://www.instagram.com/p/one/" };
+  for (const reason of ["failed", "unverified", "expired", "disconnected"]) {
+    const check = { account: "@studio", platform: "instagram", at, reason };
+    const account = groups({}, { socialChecks: [check], social: [item, { ...item, id: "plan", state: "scheduled", url: undefined, due: "2026-12-16" }] })
+      .find(g => g.platform === "instagram");
+    assert.equal(cell(account, yesterday, today).status, "unknown");
+    assert.equal(cell(account, today, today).count, 1);
+    assert.equal(cell(account, today, today).incomplete, true);
+    assert.equal(cell(account, "2026-12-16", today).status, "planned");
+    assert.ok(socialProblem(account.socialCheck));
+    assert.match(socialStatus(account.socialCheck), /OS 기록만/);
+    assert.equal(account.items[0].source, "소셜 발행 기록");
+  }
+});
+
+test("a directly checked Instagram post supersedes an OS card link without adding a phantom unassigned row", () => {
+  const card = { ...project, yp: { ...project.yp, topic: { type: "card" },
+    cardPublication: { status: "published", urls: ["https://www.instagram.com/p/reused/"], at } } };
+  const event = { platform: "instagram", account: "@studio", at };
+  const post = { ...event, id: "one", state: "published", provider: true, url: "https://instagram.com/reel/reused/" };
+  const rows = groups({}, { socialChecks: [event], social: [post] }, [card]).filter(g => g.platform === "instagram");
+  assert.deepEqual(rows.map(g => [g.name, g.items.length]), [["@studio", 1]]);
+  assert.equal(rows[0].items[0].source, "인스타그램 직접 조회");
 });

@@ -9,6 +9,14 @@ import type { OvRow } from "./overview.ts";
 
 export interface Plan { id: string; date?: string; intended?: string; sent?: string; video?: string }
 interface Check { channelId: string; name: string; at: string | null; truncated?: boolean; oldest?: string }
+export interface SocialCheck {
+  platform: "instagram" | "threads";
+  account: string;
+  at: string | null;
+  reason?: "expired" | "failed" | "unverified" | "disconnected";
+  truncated?: boolean;
+  oldest?: string;
+}
 export interface Feed {
   directory: ChannelPlan[];
   instagram?: string[];
@@ -22,6 +30,8 @@ export interface Feed {
     checks: Check[];
   };
   social: SocialItem[];
+  socialChecks?: SocialCheck[];
+  socialAccountsIncomplete?: boolean;
   plans: Plan[];
   entries: Pick<ScheduleEntry, "id" | "kind" | "date" | "title" | "assigneeId">[];
   warnings: string[];
@@ -30,7 +40,7 @@ export interface Feed {
 export const PLATFORMS = { youtube: "유튜브", instagram: "인스타그램", threads: "Threads", x: "X", other: "기타" };
 export type Platform = keyof typeof PLATFORMS;
 export type Piece = SocialItem & { image?: string; source?: string; channel: string };
-export type Group = { classroom: boolean; key: string; platform: Platform; name: string; check?: Check; items: Piece[]; target: number; from?: string };
+export type Group = { classroom: boolean; key: string; platform: Platform; name: string; check?: Check; socialCheck?: SocialCheck; items: Piece[]; target: number; from?: string };
 export const EMPTY_FEED: Feed = { directory: [], youtube: { channels: [], checks: [], videos: [], uploads: [] }, social: [], entries: [], plans: [], warnings: [] };
 
 const videoId = /^[\w-]{11}$/;
@@ -49,6 +59,33 @@ export function late(item: Piece, now: number) {
 export const attention = (item: Piece, now: number) => ["blocked", "review", "unverified"].includes(item.state) || late(item, now);
 export function eventDate(item: Piece) {
   return day(item.state === "published" ? item.at : item.due);
+}
+
+const socialProblems = { expired: "연결 만료", failed: "조회 실패", unverified: "계정 미확인", disconnected: "미연결" };
+export function socialProblem(check: SocialCheck) {
+  return check.reason ? socialProblems[check.reason] : day(check.at ?? "") ? "" : "조회 미확인";
+}
+export function socialStatus(check: SocialCheck) {
+  const problem = socialProblem(check);
+  if (problem) return problem + " · OS 기록만 표시";
+  const oldest = check.truncated && day(check.oldest);
+  return "직접 조회 · " + kst(check.at ?? "").replace("T", " ") + " · 최근 최대 50건"
+    + (oldest ? " · " + oldest + " 및 이전은 일부 미확인" : "");
+}
+
+// A partial last day of a paginated feed is not evidence of a complete day.
+function coverage(group: Group, date: string, today: string) {
+  if (date > today || (group.platform !== "youtube" && !group.socialCheck)) return "none";
+  const check = group.check ?? group.socialCheck;
+  if (!check?.at || group.socialCheck?.reason) return "incomplete";
+  const checked = day(check.at);
+  const oldest = day(check.oldest);
+  if (checked < date || (checked === date && date !== today)) return "incomplete";
+  if (check.truncated && (!oldest || oldest >= date)) return "incomplete";
+  return "verified";
+}
+export function incompleteDay(group: Group, date: string, today: string) {
+  return coverage(group, date, today) === "incomplete";
 }
 
 function projectState(row?: OvRow): Piece["state"] {
@@ -87,13 +124,19 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
   const missing = (platform: Platform) => platform === "youtube" ? "채널 미확인" : platform === "other" ? "기타 콘텐츠" : "계정 미지정";
   function group(platform: Platform, account: string) {
     const plan = platform === "youtube" ? directory.get(compact(account)) : undefined;
-    const name = platform === "instagram" ? instagramHandle(account) || missing(platform) : plan?.name || account.trim() || missing(platform);
+    const name = platform === "instagram" || platform === "threads" ? instagramHandle(account) || missing(platform) : plan?.name || account.trim() || missing(platform);
     const classroom = platform === "youtube" && (ambiguous.has(compact(name)) || classroomName(name, feed.directory));
     const key = platform + ":" + compact(name);
     if (!groups.has(key)) groups.set(key, { name, key, platform, classroom, items: [], target: plan?.daily ?? 0, from: plan?.from });
     return groups.get(key)!;
   }
   for (const handle of feed.instagram ?? []) if (instagramHandle(handle)) group("instagram", handle);
+  for (const check of feed.socialChecks ?? []) {
+    const account = instagramHandle(check.account);
+    const dest = group(check.platform, account);
+    // An account with an unknown handle cannot verify unattributed OS posts.
+    dest.socialCheck = account ? { ...check, account } : { ...check, account, at: null, reason: check.reason ?? "unverified" };
+  }
   for (const plan of feed.directory) group("youtube", plan.name);
   for (const c of channels) group("youtube", names.get(c.youtube) || c.name);
   for (const check of checks) group("youtube", names.get(check.channelId) ?? check.name).check = check;
@@ -146,11 +189,12 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
     if (s.projectId && tests.has(s.projectId)) continue;
     if (s.projectId && s.state === "published") linked.add(s.projectId);
     const instagram = s.platform === "instagram" && s.url && instagramPostId(s.url);
+    const threads = s.platform === "threads" && s.url?.match(/\/post\/([\w-]+)(?:[/?#]|$)/)?.[1];
     const youtube = s.platform === "youtube" && s.url?.match(/[?&]v=([\w-]{11})(?:&|$)/)?.[1];
     // A social receipt alone cannot prove the YouTube video is public or identify its channel.
     const item = s.platform === "youtube" && s.state === "published" ? { ...s, state: "unverified" as const, stage: "유튜브 공개 확인 필요" } : s;
-    add(item, instagram ? "ig:" + instagram : youtube ? "yt:" + youtube : s.id,
-      undefined, "소셜 발행 기록");
+    add(item, instagram ? "ig:" + instagram : threads ? "threads:" + threads : youtube ? "yt:" + youtube : s.id,
+      undefined, s.provider ? PLATFORMS[s.platform] + " 직접 조회" : "소셜 발행 기록");
   }
   for (const p of projects) {
     if (tests.has(p.id)) continue;
@@ -195,6 +239,12 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
   for (const platform of ["instagram", "threads"] as const) {
     if (![...groups.values()].some(g => g.platform === platform)) group(platform, "");
   }
+  // Only the live feed supplies checks. Keep account rows even before a first post.
+  if (feed.socialChecks) for (const g of groups.values()) {
+    if (g.platform !== "instagram" && g.platform !== "threads") continue;
+    const account = instagramHandle(g.name);
+    g.socialCheck ??= { platform: g.platform, account, at: null, reason: feed.socialAccountsIncomplete || (!account && g.items.length) ? "unverified" : "disconnected" };
+  }
   const order = Object.keys(PLATFORMS);
   return [...groups.values()].sort((a, b) => order.indexOf(a.platform) - order.indexOf(b.platform));
 }
@@ -205,13 +255,12 @@ export function cell(group: Group, date: string, today: string) {
   const shorts = published.filter(i => i.format === "쇼츠").length;
   const long = published.filter(i => i.format === "본편").length;
   const target = group.from && date >= group.from ? group.target : 0;
-  const checked = day(group.check?.at ?? "");
-  const verified = !!group.check && (checked > date || (date === today && checked === date))
-    && (!group.check.truncated || (!!group.check.oldest && day(group.check.oldest) < date));
+  const result = coverage(group, date, today);
+  const verified = result === "verified", incomplete = result === "incomplete";
   const count = published.length;
   const planned = records.filter(i => i.state !== "published" && i.state !== "held").length;
   const met = target && long >= target && shorts >= target;
   const status: "met" | "missed" | "pending" | "published" | "planned" | "unknown" | "empty" = met ? "met" : target && verified && date < today ? "missed" : target && verified ? "pending"
-    : count ? "published" : planned ? "planned" : group.platform === "youtube" && !verified && date <= today ? "unknown" : "empty";
-  return { count, planned, shorts, long, target, status, verified, records } as const;
+    : count ? "published" : planned ? "planned" : incomplete ? "unknown" : "empty";
+  return { count, planned, shorts, long, target, status, verified, incomplete, records } as const;
 }

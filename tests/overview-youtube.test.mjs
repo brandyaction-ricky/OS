@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { createClient } from "@supabase/supabase-js";
 import * as daily from "../lib/youtube-channel-daily.ts";
 import { ytFormat } from "../lib/youtube-channel-analytics.ts";
 
@@ -18,12 +19,26 @@ function load(file, modules, env, fetch) {
   return exports;
 }
 const reply = (items, status = 200) => ({ ok: status < 400, status, json: async () => ({ items }) });
-function setup({ cards = [], doc = companyDoc, records = [], configured = true, fetch } = {}) {
+function setup({ cards = [], doc = companyDoc, records = [], configured = true, fetch,
+  connections = [], profiles = [{ id: "me", is_active: true }], requests = [] } = {}) {
+  const db = createClient("https://demo.invalid", "local", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: async (url, init) => {
+      const { pathname, searchParams } = new URL(url);
+      requests.push({ pathname, method: init.method, query: Object.fromEntries(searchParams) });
+      // Supply even out-of-scope rows so the post-query authorization is exercised.
+      const rows = pathname.endsWith("/os_youtube_connections") ? connections : profiles;
+      return rows === null ? Response.json({ message: "private error" }, { status: 403 }) : Response.json(rows);
+    } },
+  });
   const modules = { "@/lib/http": { ApiError }, "@/lib/html-entities": { decodeHtmlEntities: value => value },
+    "@/lib/supabase/server": { createServiceSupabase: () => db },
     "@/lib/youtube-channel-daily": daily, "@/lib/youtube-channel-analytics": { ytFormat },
     "./youtube-channel-styles": { readChannelStyles: async () => ({ styles: cards }) },
     "next/cache": { unstable_cache: (read, _, options) => { assert.ok(options.revalidate >= 900); return read; } } };
   const env = configured ? { YOUTUBE_API_KEY: "dummy" } : {};
+  modules["./channel-access"] = load("channel-access", modules, env);
+  modules["./overview-youtube-connections"] = load("overview-youtube-connections", modules, env);
   modules["./youtube-observation"] = load("youtube-observation", modules, env, fetch);
   const { overviewYoutube } = load("overview-youtube", modules, env);
   const supabase = { from(table) {
@@ -34,8 +49,93 @@ function setup({ cards = [], doc = companyDoc, records = [], configured = true, 
       } };
     return query;
   } };
-  return (role = "member", type = "user") => overviewYoutube({ supabase, ownerId: "me", role, type });
+  return (role = "member", type = "user") => overviewYoutube({ supabase, id: "me", ownerId: "me", role, type });
 }
+
+const link = (channel_id, channel_title, owner_id = "me", team_shared = false) => ({
+  channel_id, channel_title, owner_id, team_shared,
+});
+
+test("active personal and team connections supply public history without reading OAuth credentials or extra workflow data", async () => {
+  const requests = [], calls = [];
+  const feed = setup({ requests, doc: "", connections: [
+    link(company, "Owned"), link(other, "Shared", "colleague", true),
+    link(personal, "Unshared", "colleague"), link("UC" + "x".repeat(22), "Inactive", "former", true),
+    link("UC" + "m".repeat(22), "Missing", "missing", true), link("bad-id", "Invalid"),
+  ], profiles: [{ id: "me", is_active: true }, { id: "colleague", is_active: true }, { id: "former", is_active: false }],
+  cards: [{ id: "private", name: "Private card", youtube: other }],
+  records: [{ video: id, title: "Private receipt", channel: other, uploaded: at, privacy: "private", owner_id: "me" }],
+  fetch: async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith("/channels")) {
+      const channelId = searchParams.get("id");
+      calls.push(channelId);
+      return reply([{ id: channelId, contentDetails: { relatedPlaylists: { uploads: channelId } } }]);
+    }
+    if (pathname.endsWith("/playlistItems")) return reply(searchParams.get("playlistId") === other ? [{ contentDetails: { videoId: id } }] : []);
+    return reply([{ id, snippet: { channelId: other, publishedAt: at, title: "Public" },
+      status: { privacyStatus: "public", uploadStatus: "processed" }, contentDetails: { duration: "PT4M" } }]);
+  } });
+  const result = await feed();
+  assert.deepEqual(calls, [company, other]);
+  assert.deepEqual(Array.from(result.checks, c => c.name), ["Owned", "Shared"]);
+  assert.deepEqual(Array.from(result.videos, v => v.channelId), [other]);
+  assert.equal(result.channels.length, 0);
+  assert.equal(result.uploads.length, 0);
+  assert.equal(requests.length, 2);
+  assert.ok(requests.every(r => r.method === "GET"));
+  assert.equal(requests[0].query.select, "owner_id,team_shared,channel_id,channel_title");
+  assert.equal(requests[0].query.or, "(owner_id.eq.me,team_shared.eq.true)");
+  assert.equal(requests[1].query.select, "id,is_active");
+  assert.doesNotMatch(JSON.stringify(result), /colleague|former|Missing|Inactive|Unshared|Private/);
+});
+
+test("a matching connection does not widen the company registry filter, even for a personal upload", async () => {
+  const result = await setup({ configured: false, connections: [link(personal, "Owned"), link(company, "Renamed")],
+    records: [{ video: id, title: "Private", channel: personal, uploaded: at, privacy: "private", owner_id: "me" }],
+    cards: [{ id: "hidden", name: "Hidden", youtube: personal }],
+  })();
+  assert.deepEqual(Array.from(result.checks, c => [c.channelId, c.name, c.at]), [[personal, "Owned", null], [company, "일반", null]]);
+  assert.equal(result.channels.length, 0);
+  assert.equal(result.uploads.length, 0);
+  assert.match(result.publicWarning, /연결되지/);
+});
+
+test("match stable IDs first and only bind unambiguous legacy cards, even for an administrator", async () => {
+  const result = await setup({ doc: "", configured: false,
+    connections: [link(company, "First"), link(other, "Shared", "colleague", true), link(personal, "Hidden", "colleague")],
+    profiles: [{ id: "me", is_active: true }, { id: "colleague", is_active: true }],
+    cards: [{ id: "explicit", name: "Pinned", channel: "Shared", youtube: company },
+      { id: "old", name: "Earlier name", channel: "First" }, { id: "other", name: "Public", channel: "First" }],
+  })("admin");
+  assert.deepEqual(Array.from(result.checks, c => [c.channelId, c.name]), [[company, "Pinned"], [other, "Shared"]]);
+  assert.deepEqual(Array.from(result.channels, c => c.youtube), [company, undefined, undefined]);
+  const single = await setup({ doc: "", configured: false, connections: [link(company, "Title")],
+    cards: [{ id: "old", name: "Editorial", channel: " Title " }],
+  })("admin");
+  assert.equal(single.channels[0].youtube, company);
+  assert.equal(single.checks[0].name, "Editorial");
+  const repeated = await setup({ doc: "", configured: false, connections: [link(company, "Title"), link(other, "Title")],
+    cards: [{ id: "old", name: "Editorial", channel: "Title" }],
+  })("admin");
+  assert.equal(repeated.channels[0].youtube, undefined);
+  assert.deepEqual(Array.from(repeated.checks, c => c.channelId), [company, other]);
+  const conflicting = await setup({ doc: `| Title | ${other} | 회사 |`, configured: false, connections: [link(company, "Title")],
+    cards: [{ id: "old", name: "Editorial", channel: "Title" }],
+  })("admin");
+  assert.equal(conflicting.channels[0].youtube, undefined);
+  const unnamed = await setup({ doc: `| ${company} | 회사 |`, configured: false, connections: [link(company, "Title")] })("admin");
+  assert.equal(unnamed.checks[0].name, "Title");
+});
+
+test("a failure reading connections or active owners never discards the registry or leaks a private error", async () => {
+  for (const broken of [{ connections: null }, { connections: [link(other, "Stale")], profiles: null }]) {
+    const result = await setup({ ...broken, configured: false })();
+    assert.deepEqual(Array.from(result.checks, c => c.channelId), [company]);
+    assert.ok(result.warnings.some(w => w.includes("연결된 유튜브")));
+    assert.doesNotMatch(JSON.stringify(result), /private error|Stale/);
+  }
+});
 
 test("only checked public videos count, the latest 50 window and clips survive deduplication", async () => {
   const variants = ["public", "private", "unlisted", "live", "upcoming", "future", "other", "processing", "short", "another"];

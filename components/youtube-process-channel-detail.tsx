@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { ArrowLeft, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ExternalLink, Inbox, Search, X } from "lucide-react";
 import { addDays } from "@/lib/youtube-channel-analytics";
 import { channelDetail, type ChannelDetail } from "@/lib/youtube-process/channel-detail";
-import { day, eventDate, kst, PLATFORMS, sevenDays, type Group, type Piece } from "@/lib/youtube-process/publishing";
+import { day, eventDate, kst, PLATFORMS, sevenDays, socialProblem, socialStatus, type Group, type Piece } from "@/lib/youtube-process/publishing";
 import { Item, Mark, labels, md, weekday } from "./youtube-process-publishing-items";
 import "./youtube-process-channel-detail.css";
 
@@ -20,7 +20,9 @@ type ViewProps = {
 // regardless of how many days or accounts the user looks at before going back.
 function readRoute(): Route | null {
   const params = new URLSearchParams(location.hash.slice(1));
-  const channel = params.get("channel")?.replace(/^instagram:([a-z0-9._]{1,30})$/i, "instagram:@$1"), date = params.get("date") || "";
+  const channel = params.get("channel")?.replace(/^(instagram|threads):@?([a-z0-9._]{1,30})$/i,
+    (_, platform, handle) => (platform + ":@" + handle).toLowerCase());
+  const date = params.get("date") || "";
   const valid = /^20\d\d-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) && addDays(date, 0) === date;
   return channel ? { channel, date: valid ? date : day(Date.now()), ...(params.get("pane") === "tasks" ? { pane: "tasks" } : {}) } : null;
 }
@@ -93,12 +95,16 @@ export function ChannelView({ classroom, route, groups, change, close, now, demo
         <div><h1 aria-live="polite"><Mark platform={group.platform} />{group.name}</h1>
           <p>{group.platform === "youtube" ? group.check?.at ?
             "공개 목록 확인 · " + kst(group.check.at).replace("T", " ") + (group.check.truncated ? " · 최근 50편" : "")
-            : group.check ? "공개 목록 조회 실패" : "공개 목록 미연결" : PLATFORMS[group.platform] + " · OS에 기록된 게시물 기준"}</p>
+            : group.check ? "공개 목록 조회 실패" : "공개 목록 미연결"
+            : PLATFORMS[group.platform] + " · " + (group.socialCheck ? socialStatus(group.socialCheck) : "OS에 기록된 게시물 기준")}</p>
         </div>
         <div className="yp-channel-actions">
           {group.check && !demo && <a href={"https://www.youtube.com/channel/" + group.check.channelId} target="_blank" rel="noopener noreferrer">유튜브 <ExternalLink size={14}/></a>}
+          {group.socialCheck && socialProblem(group.socialCheck) && <Link href="/settings/account">계정 연결 확인</Link>}
           {group.platform === "instagram" && group.name.startsWith("@") && !demo &&
             <a href={"https://www.instagram.com/" + group.name.slice(1) + "/"} target="_blank" rel="noopener noreferrer">프로필 <ExternalLink size={14} /></a>}
+          {group.platform === "threads" && group.name.startsWith("@") && !demo &&
+            <a href={"https://www.threads.com/" + group.name} target="_blank" rel="noopener noreferrer">프로필 <ExternalLink size={14} /></a>}
           <label className="yp-channel-switch">채널 변경 <ChevronDown size={16} />
             <select aria-label="채널 변경" value={group.key} onChange={e => change({ ...route, channel: e.target.value })}>
               {Object.entries(PLATFORMS).map(([platform, label]) => {
@@ -119,7 +125,7 @@ export function ChannelView({ classroom, route, groups, change, close, now, demo
 function Summary({ group, facts, date, today }: { group: Group; facts: ChannelDetail; date: string; today: string }) {
   const { selected: current, missingLong, missingShorts } = facts;
   const future = date > today;
-  const unknown = group.platform === "youtube" && !current.verified && current.status !== "met" && !future;
+  const unknown = current.incomplete && current.status !== "met";
   const left = [missingLong && "본편 " + missingLong + "편", missingShorts && "쇼츠 " + missingShorts + "편"].filter(Boolean).join(" · ");
   const target = current.target && !future && !unknown;
   const formats = [...new Set(facts.published.map(i => i.format))];
@@ -128,7 +134,7 @@ function Summary({ group, facts, date, today }: { group: Group; facts: ChannelDe
     <div className="yp-channel-kicker">{date === today ? "오늘 · " : ""}{md(date)} ({weekday(date)})
       {!!target && <b data-status={current.status}>{current.status === "met" ? <CircleCheck size={14} /> : null}{labels[current.status]}</b>}
     </div>
-    <h2>{unknown && !amount ? "공개 미확인" : <>{future ? "예정" : "게시"} <strong>{amount}</strong>{group.platform === "youtube" ? "편" : "건"}</>}</h2>
+    <h2>{unknown && !amount ? group.socialCheck ? "게시 미확인" : "공개 미확인" : <>{future ? "예정" : unknown ? "확인된 게시" : "게시"} <strong>{amount}</strong>{group.platform === "youtube" ? "편" : "건"}</>}</h2>
     {target ? <>
       <div className="yp-channel-goals">{[["본편", current.long], ["쇼츠", current.shorts]].map(([label, n]) =>
         <div key={label}><span>{label} <b>{n} / {current.target}</b></span>
@@ -137,7 +143,9 @@ function Summary({ group, facts, date, today }: { group: Group; facts: ChannelDe
           </svg>
         </div>)}</div>
       <p>{left ? left + (date === today ? " 남음" : " 부족") : "본편과 쇼츠 목표를 모두 채웠어요."}</p>
-    </> : unknown ? <p>{group.check?.at ? "조회 범위 밖의 게시물은 집계에서 빠질 수 있어요." : group.check ? "새로고침으로 다시 확인해 주세요." : <>공개 여부를 확인하려면 <Link href="/content/links">채널 연결</Link>이 필요해요.</>}</p>
+    </> : unknown && group.socialCheck ? <p>{group.socialCheck.reason === "failed" ? "게시물을 불러오지 못했어요. 새로고침해 주세요."
+      : socialProblem(group.socialCheck) ? "계정 연결 상태와 사용자 이름을 확인해 주세요." : "이 날짜는 일부 게시물이 조회 범위에서 빠질 수 있어요."}</p>
+      : unknown ? <p>{group.check?.at ? "조회 범위 밖의 게시물은 집계에서 빠질 수 있어요." : group.check ? "새로고침으로 다시 확인해 주세요." : <>공개 여부를 확인하려면 <Link href="/settings/account">유튜브 연결</Link>이 필요해요.</>}</p>
       : <p>{future ? "발행 예정인 콘텐츠를 표시해요." : formats.length ? formats.map(f => f + " " + facts.published.filter(p => p.format === f).length).join(" · ") : "선택한 날짜에 게시 기록이 없어요."}</p>}
   </section>;
 }
@@ -156,7 +164,8 @@ function Week({ facts, date, today, select, incomplete }: { incomplete: boolean;
     </div>
     <div className="yp-channel-bars">
       {week.map(d => {
-        const label = [md(d.date), labels[d.status], d.count && "게시 " + d.count + "건", d.planned && "일정 " + d.planned + "건"].filter(Boolean).join(" · ");
+        const label = [md(d.date), labels[d.status], d.count && "게시 " + d.count + "건", d.planned && "일정 " + d.planned + "건",
+          d.incomplete && d.status !== "unknown" && "일부 미확인"].filter(Boolean).join(" · ");
         return <button key={d.date} type="button" aria-pressed={d.date === date} aria-label={label} title={label} onClick={() => select(d.date)}>
           <b>{d.status === "unknown" ? "?" : d.planned && !d.count ? <><CalendarClock size={13}/> {d.planned}</> : d.count || (d.date > today ? "–" : "0")}</b>
           <svg aria-hidden="true" className="yp-channel-column">
@@ -203,9 +212,9 @@ function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; d
   const periods = [["published", date === today ? "오늘" : md(date), records.length], ["weekly", "7일", facts.weekly.length], ["history", "불러온 기록", facts.history.length]] as const;
   const tasks = [["pending", "전체"], ["notices", "확인 필요"], ["working", "제작 중"], ["scheduled", "예약·예정"], ["held", "보류"]] as const;
   const activeTask = task === "dated" || (task === "held" && !facts.held.length) ? "pending" : task;
-  const unverified = group.platform === "youtube" && date <= today && !facts.selected.verified;
-  const weekIncomplete = group.platform === "youtube" && facts.week.some(d => d.date <= today && !d.verified);
-  const historyMissing = group.platform === "youtube" && !group.check?.at;
+  const unverified = facts.selected.incomplete;
+  const weekIncomplete = facts.week.some(d => d.incomplete);
+  const historyMissing = group.socialCheck ? !!socialProblem(group.socialCheck) || !!group.socialCheck.truncated : group.platform === "youtube" && !group.check?.at;
   const missing = (value: Period) => value === "published" ? unverified : value === "weekly" ? weekIncomplete : historyMissing;
   const next = facts.scheduled[0];
   const dueOnDate = facts.pending.filter(p => eventDate(p) === date);
@@ -239,7 +248,7 @@ function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; d
         </div>}
         <Results key={period + date + key + format} items={matches} now={now} demo={demo} empty={query || format ?
           <><b>일치하는 기록이 없어요</b><button type="button" onClick={() => selectPeriod(period)}><X size={13} /> 검색 조건 해제</button></>
-          : <><b>{missing(period) ? "공개 여부를 확인하지 못했어요" : date > today && period === "published" ? "예정된 콘텐츠가 없어요" : "게시 기록이 없어요"}</b>
+          : <><b>{missing(period) ? group.socialCheck ? "게시 여부를 확인하지 못했어요" : "공개 여부를 확인하지 못했어요" : date > today && period === "published" ? "예정된 콘텐츠가 없어요" : "게시 기록이 없어요"}</b>
             {period !== "history" && !!facts.history.length && <button type="button" onClick={() => selectPeriod("history")}>최근 게시물 보기 <ChevronRight size={14}/></button>}</>} />
       </section>
       <section className="yp-pulse-panel yp-channel-tasks" aria-label="채널 진행 작업">

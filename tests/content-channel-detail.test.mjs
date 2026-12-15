@@ -92,3 +92,30 @@ test("no inferred shortfall without a goal and complete verification through the
     assert.equal(result.missingShorts, null);
   }
 });
+
+test("the oldest partial social day is marked incomplete while its posts are still listed", () => {
+  const socialCheck = { platform: "threads", account: "@team", at, truncated: true, oldest: "2026-12-13T15:00:00Z" };
+  const row = group([piece("visible", "published", { platform: "threads", account: "@team", at: socialCheck.oldest })],
+    { platform: "threads", name: "@team", target: 0, check: undefined, socialCheck });
+  const detail = channelDetail(row, yesterday, days, now);
+  assert.equal(detail.selected.count, 1);
+  assert.equal(detail.selected.incomplete, true);
+  assert.equal(detail.selected.verified, false);
+  assert.equal(detail.week.at(-1).incomplete, false);
+  assert.equal(detail.week.at(-1).status, "empty");
+  assert.equal(detail.week.at(-3).status, "unknown");
+  assert.deepEqual(ids(detail.weekly), ["visible"]);
+  assert.equal(detail.missingLong, null);
+});
+
+test("stale, truncated without a valid boundary, and failed social checks never report a false empty day", () => {
+  const base = { platform: "instagram", account: "@studio", at };
+  for (const extras of [{ at: null }, { at: yesterday }, { truncated: true }, { truncated: true, oldest: "invalid" }, { reason: "expired" }]) {
+    const row = group([], { platform: "instagram", target: 0, check: undefined, socialCheck: { ...base, ...extras } });
+    const detail = channelDetail(row, today, days, now);
+    assert.equal(detail.selected.status, "unknown");
+    assert.equal(detail.selected.incomplete, true);
+    assert.equal(detail.week.some(d => d.incomplete), true);
+    assert.equal(cell(row, tomorrow, today).status, "empty");
+  }
+});

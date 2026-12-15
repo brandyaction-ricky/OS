@@ -18,6 +18,7 @@ export interface SocialItem {
   url?: string;
   projectId?: string;
   author?: string;
+  provider?: boolean;
 }
 
 type Platform = SocialItem["platform"];
@@ -26,6 +27,7 @@ type Post = {
   id: string; title: string; owner_id: string; status: string; updated_at: string; starts_at: string | null;
   source_url: string | null; parent_id: string | null; space: string | null; shared: string | null;
   channel: string | null; platform: string | null; format: string | null; platformFormat: string | null;
+  accountOwner: string | null; accountKey: string | null;
   accountPlatform: string | null; handle: string | null; publishedAt: string | null; permalink: string | null;
   generatedBy: string | null; operation: string | null; errorCode: string | null;
   origin: string | null; isTest: string | null; mock: string | null;
@@ -40,6 +42,7 @@ const fields = [
   "id,title,owner_id,status,updated_at,starts_at,source_url,parent_id",
   "space:metadata->>space,shared:metadata->>shared,channel:metadata->>channel,platform:metadata->>platform",
   "format:metadata->>format,platformFormat:metadata->>platformFormat,accountPlatform:metadata->account->>platform",
+  "accountOwner:metadata->account->>ownerId,accountKey:metadata->account->>accountKey",
   "handle:metadata->account->>handle,publishedAt:metadata->>publishedAt,permalink:metadata->>permalink",
   "generatedBy:metadata->>generatedBy,operation:metadata->publishOperation->>state,errorCode:metadata->publishError->>code",
   "origin:metadata->>origin,isTest:metadata->>isTest,mock:metadata->>mockPublished",
@@ -68,12 +71,17 @@ function formatFor(post: Post, platform: Platform) {
 }
 
 // Keep only a public post address. Never echo query strings, credentials or a source/reference URL for a draft.
-function postLink(platform: Platform, value: string | null) {
+export function postLink(platform: Platform, value: string | null) {
   if (!value || value.length > 2048) return;
   let url: URL;
   try { url = new URL(value); } catch { return; }
   if (url.protocol !== "https:" || url.username || url.password || url.port) return;
-  if (platform === "instagram" && instagramPostId(value)) return { url: url.origin + url.pathname };
+  if (platform === "instagram") {
+    // Permalinks can include the account name before /p/ or /reel/.
+    const named = /^\/([\w.]+)(\/(?:p|reel|tv)\/[\w-]+\/?)$/.exec(url.pathname);
+    const clean = url.origin + (named ? named[2] : url.pathname);
+    if (instagramPostId(clean)) return { url: clean, author: named?.[1] };
+  }
   if (platform === "threads" && /^(?:www\.)?threads\.(?:net|com)$/.test(url.hostname)) {
     const match = /^\/@([\w.]+)\/post\/[\w-]+\/?$/.exec(url.pathname);
     if (match) return { url: url.origin + url.pathname, author: match[1] };
@@ -128,7 +136,7 @@ function socialItem(post: Post, own: boolean, job?: Job, receipt?: Receipt): Soc
   const due = post.starts_at && Number.isFinite(Date.parse(post.starts_at)) ? post.starts_at : undefined;
   const base = {
     id: `social:${post.id}:${platform}`, platform, title: post.title || "제목 없는 게시물",
-    format: formatFor(post, platform), account: (receipt?.account_handle || post.handle || "").replace(/^@/, "").trim(),
+    format: formatFor(post, platform), account: (receipt?.account_handle || (receipt && post.accountPlatform && post.accountPlatform !== platform ? "" : post.handle) || "").replace(/^@/, "").trim(),
     at: post.updated_at, href: workHref(post, own, receipt),
     ...(due ? { due } : {}),
     ...(["claude", "claude-queue", "claude-api"].includes(post.generatedBy ?? "") ? { author: "Claude" } : {}),
@@ -152,8 +160,10 @@ function socialItem(post: Post, own: boolean, job?: Job, receipt?: Receipt): Soc
   return { ...base, ...progress(post, active), at: active?.updated_at ?? base.at };
 }
 
+export type AccountRef = { platform: "instagram" | "threads"; owner: string; key: string; handle: string };
+
 /** Read with the caller's RLS scope only. The publication view exposes the last event per (post, platform) to its owner. */
-export async function overviewSocial(actor: RequestActor): Promise<{ items: SocialItem[]; warnings: string[] }> {
+export async function overviewSocial(actor: RequestActor, accounts: AccountRef[] = []): Promise<{ items: SocialItem[]; warnings: string[] }> {
   const warnings: string[] = [];
   if (actor.type !== "user") return { items: [], warnings: ["소셜 게시물은 직원 로그인 후 확인할 수 있습니다."] };
   const [posts, receipts, jobs] = await Promise.allSettled([
@@ -190,22 +200,39 @@ export async function overviewSocial(actor: RequestActor): Promise<{ items: Soci
     if (post.isTest === "true" || post.mock === "true" || post.origin === "market" || post.origin === "test"
       || isCardTestTitle(post.title) || /^\[(?:DEV QA|개발검수|E2E|운영검수|독립평가)/i.test(post.title)
       || ["cancelled", "deleted"].includes(post.status)) continue;
+    // A publishing destination is unique only within its platform and owning OS account.
+    if (!post.handle && post.accountKey && post.accountOwner) {
+      const matched = accounts.filter(a => a.owner === post.accountOwner && a.platform === post.accountPlatform && a.key === post.accountKey);
+      if (matched.length === 1) post.handle = matched[0].handle;
+    }
     const events = own && history.get(post.id);
     if (events) {
       // A delete is a tombstone: never fall back to the stale "published" status stored on the post itself.
       for (const event of events) if (event.status !== "deleted") items.push(socialItem(post, own, undefined, event));
     } else items.push(socialItem(post, own, own ? latest.get(post.id) : undefined));
   }
-  // A link can also be recorded manually on a second draft. Share URLs and provider domain variants identify one post.
-  const seen = new Set<string>();
-  const unique = items.filter(item => {
-    if (!item.url) return true;
-    const key = item.platform === "instagram" ? "ig:" + instagramPostId(item.url)
-      : item.platform === "threads" ? "threads:" + new URL(item.url).pathname.split("/post/")[1].replace(/\/$/, "")
-      : item.url;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  return { items: unique, warnings };
+  return { items: mergePublications(items, []), warnings };
+}
+
+function postKey(item: SocialItem) {
+  if (!item.url) return item.id;
+  if (item.platform === "instagram") return "ig:" + instagramPostId(item.url);
+  if (item.platform === "threads") return "threads:" + new URL(item.url).pathname.split("/post/")[1].replace(/\/$/, "");
+  return item.url;
+}
+
+// The same publication can appear in an OS receipt and a provider feed with different domain names.
+// Keep the provider's handle, link and timestamp plus the authorized shortcut back to the OS work.
+export function mergePublications(records: SocialItem[], live: SocialItem[]) {
+  const unique = new Map<string, SocialItem>();
+  for (const item of records) {
+    const key = postKey(item);
+    if (!unique.has(key)) unique.set(key, item);
+  }
+  for (const item of live) {
+    const key = postKey(item);
+    const os = unique.get(key);
+    unique.set(key, os ? { ...os, ...item, href: os.href } : item);
+  }
+  return [...unique.values()];
 }

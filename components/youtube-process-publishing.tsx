@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowLeft, Layers, ArrowUpRight, ArrowUp, BookOpenText, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Clapperboard, ListVideo, RefreshCw, Search, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { addDays } from "@/lib/youtube-channel-analytics";
-import { attention, buildChannels, cell, day, EMPTY_FEED, eventDate, kst, late, PLATFORMS, sevenDays, type Feed, type Piece, type Platform } from "@/lib/youtube-process/publishing";
+import { attention, buildChannels, cell, day, EMPTY_FEED, eventDate, incompleteDay, kst, late, PLATFORMS, sevenDays, socialProblem, socialStatus, type Feed, type Piece, type Platform } from "@/lib/youtube-process/publishing";
 import { demoFeed } from "@/lib/youtube-process/publishing-demo";
 import type { YpProject } from "@/lib/youtube-process/project";
 import type { OvRow } from "@/lib/youtube-process/overview";
@@ -134,7 +134,12 @@ export function PublishingDashboard(props: Props) {
   const routines = visible.filter(g => g.target && g.from && selectedDay >= g.from && selectedDay <= today).map(g => cell(g, selectedDay, today));
   const missing = routines.filter(c => !c.verified && c.status !== "met").length;
   const activeCell = selected && cell(selected, selectedDay, today);
-  const noCoverage = selected?.platform === "youtube" && !selected.check?.at;
+  const incomplete = visible.some(g => incompleteDay(g, selectedDay, today));
+  const focus = selected ? [selected] : visible;
+  const dayMissing = selected ? !!activeCell?.incomplete : incomplete;
+  const weekMissing = focus.some(g => days.some(d => incompleteDay(g, d, today)));
+  const partial = (value: Mode) => value === "week" ? weekMissing : value === "all" || value === "published" ? dayMissing : false;
+  const social = visible.flatMap(g => g.socialCheck ? [g.socialCheck] : []);
   const scope = search && mode === "all" ? "검색 결과" : mode === "week" ? md(days[0]) + " – " + md(days[6]) : mode === "all" || mode === "published" ? selectedDay === today ? "오늘" : md(selectedDay) : "전체 기간";
   const sync = <div className="yp-pulse-time">
     <span>{demo ? "예시 데이터 · " : ""}<span className="yp-pulse-zone">한국 시간 </span>{md(today)} {kst(clock).slice(11)}</span>
@@ -163,13 +168,14 @@ export function PublishingDashboard(props: Props) {
         {metrics.map(({ mode: value, name, Icon }) => {
           const matching = items.filter(p => countFor(value, p));
           const n = matching.length;
-          const sub = value === "published" ? (n ? new Set(matching.map(i => i.channel)).size + "개 채널" : "확인된 기록 기준")
+          const sub = value === "published" && incomplete ? (n ? "일부 채널 미확인" : "게시 여부 미확인")
+            : value === "published" ? (n ? new Set(matching.map(i => i.channel)).size + "개 채널" : "확인된 기록 기준")
             : value === "work" ? "AI 작업 " + matching.filter(i => i.state === "ai").length + "건"
             : value === "planned" ? "예약 " + matching.filter(i => i.state === "scheduled").length + "건"
             : "막힘 " + matching.filter(i => i.state === "blocked").length + " · 기한 지남 " + matching.filter(i => late(i, clock)).length;
           return <button key={value} type="button" data-kind={value} aria-pressed={mode === value}
             onClick={() => { setKey(""); setMode(mode === value ? "all" : value); jump(); }}>
-            <span><Icon size={17} />{name}</span><strong>{!n && (faults.length || !data) ? "—" : n}</strong><small>{sub}</small>
+            <span><Icon size={17} />{name}</span><strong>{!n && (faults.length || !data || (value === "published" && incomplete)) ? "—" : n}</strong><small>{sub}</small>
           </button>;
         })}
       </div>
@@ -199,7 +205,8 @@ export function PublishingDashboard(props: Props) {
               const ongoing = g.items.filter(i => inWork(i)).length;
               const notices = g.items.filter(i => attention(i, clock)).length;
               const left = [current.long < current.target && "본편 " + (current.target - current.long), current.shorts < current.target && "쇼츠 " + (current.target - current.shorts)].filter(Boolean);
-              const caption = current.target && selectedDay <= today ? current.status === "met" ? "달성" : !current.verified ? "미확인" : current.status === "missed" ? "목표 미달" : left.length === 2 ? "진행 중" : left[0] + " 남음"
+              const caption = g.socialCheck && current.incomplete ? socialProblem(g.socialCheck) || "일부 미확인"
+                : current.target && selectedDay <= today ? current.status === "met" ? "달성" : !current.verified ? "미확인" : current.status === "missed" ? "목표 미달" : left.length === 2 ? "진행 중" : left[0] + " 남음"
                 : notices ? "확인 " + notices : ongoing ? "제작 " + ongoing : unlinked ? (g.check ? "조회 실패" : "미연결") : current.count ? current.count + "건 게시" : "—";
               return <div className="yp-pulse-row" data-picked={picked} key={g.key}>
                 <button className="yp-pulse-name" type="button" data-platform={g.platform} data-active={picked} aria-label={PLATFORMS[g.platform] + " " + g.name + " 채널 상세"}
@@ -210,7 +217,8 @@ export function PublishingDashboard(props: Props) {
                 </button>
                 {days.map(d => {
                   const c = cell(g, d, today);
-                  const info = [groupTitle(g), md(d), labels[c.status], c.count ? "게시 " + c.count + "건" : "", c.planned ? "일정 " + c.planned + "건" : ""].filter(Boolean).join(" · ");
+                  const info = [groupTitle(g), md(d), labels[c.status], c.count ? "게시 " + c.count + "건" : "", c.planned ? "일정 " + c.planned + "건" : "",
+                    c.incomplete && c.status !== "unknown" && "일부 미확인"].filter(Boolean).join(" · ");
                   return <button type="button" key={d} className="yp-pulse-cell" data-status={c.status} aria-label={info} title={info}
                     aria-pressed={picked && selectedDay === d} onClick={() => choose(g.key, d)}>
                     {c.count || (c.planned ? <Clock3 size={14} /> : c.status === "unknown" ? "?" : c.status === "missed" || c.status === "pending" ? "0" : "·")}
@@ -230,7 +238,12 @@ export function PublishingDashboard(props: Props) {
             <p>날짜는 한국 시간입니다. 유튜브는 공개 목록에서 확인된 영상만, 소셜은 게시 주소와 시간이 있는 기록만 셉니다. 게시 기록이 없는 날은 점으로, 공개 목록을 확인할 수 없는 날은 물음표로 표시합니다.</p>
             {visible.some(g => g.target) && <p>채널별로 본편과 쇼츠 편수를 각각 셉니다. 주제와 본편 연결은 별도 검수가 필요합니다. 발행일이 끝나기 전에는 미달로 판정하지 않습니다.</p>}
             {visible.filter(g => g.target).map(g => <div key={g.key}>{g.name} · {g.from}부터 매일 본편과 쇼츠 각 {g.target}편</div>)}
-            <p>유튜브는 채널별 최신 공개 영상 최대 50편을 15분 단위로 조회합니다. 형식 기록이 없으면 3분 이하를 쇼츠로 추정합니다. 다른 채널은 OS에 기록된 일정과 게시 내역을 표시합니다.</p>
+            <p>유튜브는 채널별 최신 공개 영상 최대 50편을 15분 단위로 조회합니다. 형식 기록이 없으면 3분 이하를 쇼츠로 추정합니다.</p>
+            {!!social.length && <>
+              <p>인스타그램과 Threads는 연결된 계정별로 최근 게시물 최대 50건을 조회합니다. 조회 결과는 최대 5분간 유지됩니다. 직접 조회할 수 없는 기간에는 OS에서 확인된 기록만 표시하므로 합계에서 게시물이 빠질 수 있어요.</p>
+              {social.map(c => <div key={c.platform + c.account}>{PLATFORMS[c.platform]} {c.account || "계정 미지정"} · {socialStatus(c)}</div>)}
+              <Link href="/settings/account">소셜 계정 연결 관리 <ArrowUpRight size={13} /></Link>
+            </>}
             {!classroom && <p>소셜의 게시 확인 예약은 직접 게시할 시간입니다. 제작·예약·확인 필요는 현재 작업 기준이며 한 작업이 여러 조건에 해당할 수 있습니다. OS에 전달되지 않은 외부 AI 작업은 보이지 않습니다. 시험 작업은 제외됩니다.</p>}
             {visible.filter(g => g.platform === "youtube").map(g => <div key={g.key}>{g.name} · {g.check?.at ? kst(g.check.at).replace("T", " ") + " 확인" : g.check ? "공개 목록 조회 실패" : "공개 목록 미연결"}</div>)}
             <Link href="/content/links">채널/링크 관리 열기 <ArrowUpRight size={13} /></Link>
@@ -238,24 +251,31 @@ export function PublishingDashboard(props: Props) {
         </section>
         <section className="yp-pulse-panel yp-pulse-feed" tabIndex={-1} ref={detail} aria-label="콘텐츠 상세">
           <button type="button" className="yp-pulse-up" onClick={() => { matrix.current?.focus({ preventScroll: true }); matrix.current?.scrollIntoView({ block: "start" }); }}><ArrowUp size={14} /> 발행표로 돌아가기</button>
-          <div className="yp-pulse-bar"><h2 aria-live="polite">{scope} · {selected ? groupTitle(selected) : modes[mode]} <small>{noCoverage && !pieces.length && (mode === "all" || mode === "week") && !search ? "–" : pieces.length}</small></h2>
+          <div className="yp-pulse-bar"><h2 aria-live="polite">{scope} · {selected ? groupTitle(selected) : modes[mode]} <small>{partial(mode) && !search ? (pieces.length ? "확인 " + pieces.length : "–") : pieces.length}</small></h2>
             {(selected || mode !== "all" || query) && <button type="button" onClick={() => { setKey(""); setMode("all"); setQuery(""); setLimit(20); }}><X size={14} /> 해제</button>}
           </div>
           {selected && <div className="yp-pulse-focus">
             <button type="button" className="yp-pulse-open" onClick={e => channel.open(selected.key, e.currentTarget)}>채널 상세 <ChevronRight size={14} /></button>
             {activeCell?.target && (activeCell.verified || activeCell.status === "met") ? <b>본편 {activeCell.long}/{activeCell.target} · 쇼츠 {activeCell.shorts}/{activeCell.target}</b> : null}
             {selected.platform === "youtube" && <span>{selected.check?.at ? "유튜브 " + kst(selected.check.at).slice(11) + " 확인" : "공개 목록 미확인"}</span>}
+            {selected.platform === "youtube" && !selected.check && !demo && <Link href="/settings/account">유튜브 연결 ↗</Link>}
+            {selected.socialCheck && <>
+              <span>{socialStatus(selected.socialCheck)}</span>
+              {socialProblem(selected.socialCheck) && <Link href="/settings/account">계정 연결 확인 ↗</Link>}
+            </>}
             {selected.check && <a href={"https://www.youtube.com/channel/" + selected.check.channelId} target="_blank" rel="noopener noreferrer" hidden={demo}>유튜브 ↗</a>}
           </div>}
           <div className="yp-pulse-filters" role="group" aria-label="콘텐츠 범위">
             {filters.map(f => <button key={f.id} type="button" aria-pressed={mode === f.id && !search}
-              onClick={() => { setMode(f.id); setLimit(20); setQuery(""); }}>{f.label} <b>{noCoverage && f.id !== "ongoing" && !channelItems.some(i => countFor(f.id, i)) ? "–" : channelItems.filter(i => countFor(f.id, i)).length}</b></button>)}
+              onClick={() => { setMode(f.id); setLimit(20); setQuery(""); }}>{f.label} <b>{channelItems.filter(i => countFor(f.id, i)).length || (partial(f.id) ? "–" : 0)}</b></button>)}
           </div>
           <label className="yp-pulse-search"><Search size={16} /><input type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(20); }} aria-label="콘텐츠 검색" placeholder="제목, 채널, 담당자 검색" /></label>
           <div className="yp-pulse-results" key={key + platform + selectedDay + mode + query}>
             {pieces.length ? <ul>{pieces.slice(0, limit).map(p => <Item key={p.id} item={p} now={clock} demo={demo} onChannel={trigger => channel.open(p.channel, trigger, eventDate(p) || selectedDay, p.state !== "published")} />)}</ul> : <div className="yp-pulse-empty"><BookOpenText size={24} />
-              <b>{search ? "검색 결과가 없어요" : "표시할 기록이 없어요"}</b>
-              {selected?.platform === "youtube" && !activeCell?.verified && selectedDay <= today && !search ? "공개 여부를 확인하지 못했어요." : mode === "all" && channelItems.some(i => countFor("ongoing", i)) ? "진행·확인에서 작업 중인 콘텐츠를 볼 수 있어요." : "다른 날짜나 채널을 선택해 보세요."}
+              <b>{search ? "검색 결과가 없어요" : partial(mode) ? "게시 여부 미확인" : "표시할 기록이 없어요"}</b>
+              {selected?.platform === "youtube" && partial(mode) && !search ? "공개 여부를 확인하지 못했어요."
+                : partial(mode) && !search ? "일부 계정이나 날짜의 게시 기록을 확인할 수 없어요."
+                : mode === "all" && channelItems.some(i => countFor("ongoing", i)) ? "진행·확인에서 작업 중인 콘텐츠를 볼 수 있어요." : "다른 날짜나 채널을 선택해 보세요."}
             </div>}
             {pieces.length > limit && <button className="yp-btn" type="button" onClick={() => setLimit(n => n + 20)}>더 보기 ({pieces.length - limit})</button>}
           </div>
