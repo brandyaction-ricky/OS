@@ -23,14 +23,21 @@ export type BasicPose = keyof typeof BASIC_POSES;
 const CHARACTER = new Set<BasicPart>(["S03", "S04", "S10", "S11", "S46"]);
 /** Letters a line (stars not counted), a bubble, a sign, a D05 line with its label; seconds a scene. */
 export const BASIC = { line: 21, hand: 20, bubble: 13, sign: 16, compare: 23, label: 4, min: 1.5, max: 15 } as const;
+// 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15): the same parts, a background by role on every scene, the guide's type sizes. A run made
+// before it (no look) stays v6. The limits are 페이퍼로지 7Bold at 112px (검은 화면 한 줄) in x160–1760, Pretendard Medium 46px for 상황.
+export type BasicLook = "r11";
+export const BASIC_BGS = { black: "검정 — 질문을 혼자 읽을 때", red: "메인 레드 — 장 전환(생각의 순서가 뒤집힐 때), 짧은 말만 · 강조 없음", white: "흰색 — 해 볼 방법(제안)", gray: "밝은 회색 — 정보 · 비교 · 과정" } as const;
+export type BasicBg = keyof typeof BASIC_BGS;
+export const BASIC_R11 = { core: 15, situation: 30, sign: 15, compare: 13, bubble: 18 } as const;
 
 export interface BasicScene { from: number; to: number; at: string; part: BasicPart; lines: string[]; pose?: BasicPose; bubble?: string; reveal?: number;
-  highlight?: number; labels?: [string, string] }
-export interface BasicStory { renderer: "basic"; duration: number; scenes: BasicScene[]; subtitles: [number, number, string][] }
+  highlight?: number; labels?: [string, string]; bg?: BasicBg }
+export interface BasicStory { renderer: "basic"; look?: BasicLook; duration: number; scenes: BasicScene[]; subtitles: [number, number, string][] }
 const round = (n: number) => Math.round(n * 1000) / 1000;
 const letters = (s: string) => s.replace(/\*/g, "").length;
 
-export function checkBasic(value: unknown, input: { words: Words; durationSeconds: number }) {
+export function checkBasic(value: unknown, input: { words: Words; durationSeconds: number; look?: BasicLook }) {
+  const r11 = input.look === "r11";
   const issues: string[] = [], fuzzy: string[] = [];
   const scenes = Array.isArray((value as { scenes?: unknown })?.scenes) ? (value as { scenes: Record<string, unknown>[] }).scenes : [];
   if (scenes.length < 2) return { issues: ["scenes가 비었거나 하나뿐이에요."], fuzzy, story: null };
@@ -57,12 +64,14 @@ export function checkBasic(value: unknown, input: { words: Words; durationSecond
     if (lines.length < want[0] || lines.length > want[1] || lines.some((l) => !l)) issues.push(`${where} ${part}는 lines ${want[0] === want[1] ? want[0] : `${want[0]}~${want[1]}`}줄이에요(지금 ${lines.length}줄).`);
     lines.forEach((l, k) => {
       if (l.split("*").length % 2 === 0) issues.push(`${where} ${k + 1}번째 줄의 강조 별표(*)가 짝이 안 맞아요: ${l}`);
-      const most = part === "S04" ? BASIC.hand : part === "S11" ? BASIC.sign : part === "D05" ? BASIC.compare - 1 - letters(String((sc.labels as unknown[] | undefined)?.[k] ?? "")) : BASIC.line;
+      const most = r11 ? (part === "S11" ? BASIC_R11.sign : part === "D05" ? BASIC_R11.compare : lines.length === 2 && k === 0 && part !== "S04" ? BASIC_R11.situation : BASIC_R11.core)
+        : part === "S04" ? BASIC.hand : part === "S11" ? BASIC.sign : part === "D05" ? BASIC.compare - 1 - letters(String((sc.labels as unknown[] | undefined)?.[k] ?? "")) : BASIC.line;
       if (letters(l) > most) issues.push(`${where} ${k + 1}번째 줄은 ${most}자까지예요(지금 ${letters(l)}자): ${l}`);
     });
     if (part === "S10" || part === "S11") {
       const bubble = String(sc.bubble ?? "").trim();
-      if (!bubble || bubble.length > BASIC.bubble) issues.push(`${where} 말풍선(bubble)은 1~${BASIC.bubble}자예요(지금 ${bubble.length}자).`);
+      const most = r11 ? BASIC_R11.bubble : BASIC.bubble;
+      if (!bubble || bubble.length > most) issues.push(`${where} 말풍선(bubble)은 1~${most}자예요(지금 ${bubble.length}자).`);
       scene.bubble = bubble;
     }
     if (part === "D05") {
@@ -75,6 +84,16 @@ export function checkBasic(value: unknown, input: { words: Words; durationSecond
       if (!(pose in BASIC_POSES)) issues.push(`${where} pose는 ${Object.keys(BASIC_POSES).join(" · ")} 중 하나예요(지금 ${pose}).`);
       scene.pose = pose;
     }
+    if (r11) {
+      const bg = String(sc.bg ?? "") as BasicBg;
+      if (!(bg in BASIC_BGS)) issues.push(`${where} bg(배경)는 ${Object.keys(BASIC_BGS).join(" · ")} 중 하나예요(지금 ${bg || "(비어 있음)"}).`);
+      else {
+        scene.bg = bg;
+        // the four poses are drawn for black (white outlines); light-background art is the designer's 원화 (stage 3)
+        if (CHARACTER.has(part) && bg !== "black") issues.push(`${where} 인물이 나오는 ${part}는 지금 검정 바탕만 써요(지금 그림은 검은 바탕용).`);
+        if (bg === "red" && [...lines, String(sc.bubble ?? "")].some((l) => l.includes("*"))) issues.push(`${where} 메인 레드 바탕에는 강조(*)를 쓰지 않아요 — 한 장면에 레드 한 가지.`);
+      }
+    }
     for (const key of ["reveal", "highlight"] as const) {
       const phrase = String(sc[key] ?? "").trim();
       if (!phrase) continue;
@@ -86,5 +105,5 @@ export function checkBasic(value: unknown, input: { words: Words; durationSecond
     if ((part === "D05" || part === "S11") && scene.reveal === undefined) issues.push(`${where} ${part}는 ${part === "D05" ? "둘째 줄" : "간판"}이 뜨는 말(reveal)이 필요해요.`);
     return scene;
   });
-  return { issues, fuzzy, story: issues.length ? null : { renderer: "basic" as const, duration: round(input.durationSeconds), scenes: out, subtitles: [] } satisfies BasicStory };
+  return { issues, fuzzy, story: issues.length ? null : { renderer: "basic" as const, ...(r11 ? { look: "r11" as const } : {}), duration: round(input.durationSeconds), scenes: out, subtitles: [] } satisfies BasicStory };
 }
