@@ -8,6 +8,7 @@ import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
 import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody } from "@/lib/youtube-script-check";
+import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
 import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
 import { NewsClipPrep } from "./youtube-news-clips";
 import { KnowledgeRichEditor, type KnowledgeRichEditorMethods } from "./knowledge-rich-editor";
@@ -148,7 +149,19 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const spoken = useCallback((md: string) => news ? newsSpoken(md) : md, [news]);
   const script = form?.script ?? "", runtime = form?.spec.runtimeMin ?? null;
   const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news).issues : [], [spokenOnly, script, runtime, spoken, news]);
-  const missing = form ? outlineMissing(form) || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") : "";
+  // 말투 기계 검사 (대표 2026-12-15): the rules come from one OS document; the OS runs the same check again on 다음: 제작 and on the voice.
+  const [styleRules, setStyleRules] = useState("");
+  useEffect(() => {
+    if (!spokenOnly || demo) return;
+    let live = true;
+    apiRequest<{ rules: string }>("/api/v1/content/youtube/script-style", { token }).then(result => { if (live) setStyleRules(result.rules); }, () => undefined);
+    return () => { live = false; };
+  }, [spokenOnly, token, demo]);
+  const keeps = form?.styleKeeps;
+  const styled = useMemo(() => spokenOnly && styleRules && scriptChars(script) ? checkScriptStyle(myinCleanScript(spoken(script)).spoken, parseStyleRules(styleRules), keeps) : [], [spokenOnly, styleRules, script, spoken, keeps]);
+  const missing = form ? outlineMissing(form) || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
+    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") : "";
+  const owner = page.profile?.role === "admin";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
   const viewing = viewV && viewV !== current ? form?.versions.find(item => item.v === viewV) ?? null : null;
@@ -351,6 +364,14 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             <p className="yp-hint" style={{ margin: "0 10px 10px" }}>{voiceSec && !viewing ? `만든 음성 ${minSec(voiceSec)}을 글자 수로 나눈 시각이에요.` : pulling ? "공백 빼고 한 글자 0.148초로 센 시각이에요." : "분당 390자로 센 시각이에요."} 최종 영상은 오프닝 · 쉼이 더해져 조금 늦어요.</p></details> : null}
           {checked.length && editable && !viewing ? <details className="yp-note yp-warn" role="status" style={{ display: "block" }}><summary style={{ cursor: "pointer" }}>원고 형식 검사에서 걸린 곳 {checked.length}건 — 고쳐야 제작·음성으로 넘어가요</summary>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13 }}>{checked.map(issue => <li key={issue}>{issue}</li>)}</ul></details> : null}
+          {styled.length && editable && !viewing ? <details className="yp-note yp-warn yp-stylecheck" role="status" open><summary>말투 기계 검사에서 걸린 줄 {styled.length}개 — 고쳐야 제작·영상 만들기로 넘어가요</summary>
+            <ul>{styled.map(hit => <li key={hit.line}>
+              <b>{hit.rules.join(" · ")}</b> <span className="yp-muted">({hit.found.join(", ")})</span><br />{hit.line}
+              {owner ? <> <button type="button" className="yp-btn yp-sm" disabled={noteBusy} title="인용 안의 말처럼 그대로 둘 줄이면 눌러요. 누른 사람과 시각이 남아요."
+                onClick={() => void notePatch({ styleKeep: { line: hit.line } })}>이 줄은 그대로 둠</button></> : null}</li>)}</ul>
+            <p className="yp-hint">규칙은 OS 문서 「원고 말투 기계 검사 규칙」에 있어요. 통과해도 좋은 원고라는 뜻은 아니에요. PD 체크표는 그대로 봐요.</p></details> : null}
+          {keeps?.length && !viewing ? <details className="yp-card yp-stylekeeps"><summary>말투 기계 검사에서 그대로 둔 줄 {keeps.length}개</summary>
+            <ul>{keeps.map(keep => <li key={keep.line}>{keep.line} <span className="yp-muted">· {keep.by} {new Date(keep.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></li>)}</ul></details> : null}
           {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty || noteBusy} saveDecision={notePatch} onRewrite={id => setAskIds([id])} /> : null}
           {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} lines={news ? "news" : undefined} script={form.script} editable={editable} busy={noteBusy} save={notePatch} projectId={project.id} format={ypFormat(plan)}
             lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}

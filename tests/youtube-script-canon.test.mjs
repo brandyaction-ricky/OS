@@ -5,12 +5,17 @@ import test from "node:test";
 import ts from "typescript";
 import * as scriptCheck from "../lib/youtube-script-check.ts";
 import * as myinScript from "../lib/myin-script.ts";
+import * as scriptStyle from "../lib/youtube-script-style.ts";
 
 // 손으로 고친 원고 (owner request 2026-10-26): the 구성안 → 제작 move and a v13 음성 start count 관문 1 on the 원고 as spoken.
 class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
 const source = await readFile(new URL("../lib/server/youtube-script-canon.ts", import.meta.url), "utf8");
 const compiled = { exports: {} };
-const modules = { "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/myin-script": myinScript };
+// 말투 기계 검사 규칙: the OS document the service client reads (none, or the one a test sets).
+let styleDoc = null;
+const serviceClient = { from: () => ({ select: () => ({ eq: () => ({ neq: () => ({ order: () => ({ limit: async () => ({ data: styleDoc ? [{ content_md: styleDoc }] : [], error: null }) }) }) }) }) }) };
+const modules = { "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/myin-script": myinScript, "@/lib/youtube-script-style": scriptStyle,
+  "@/lib/supabase/server": { createServiceSupabase: () => serviceClient } };
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { module: compiled, exports: compiled.exports, require: (name) => modules[name], process: { env: {} } });
 const { assertSpokenScript, SCRIPT_CANON } = compiled.exports;
@@ -37,4 +42,19 @@ test("a hand edit that breaks 관문 1 is refused with the paragraphs to fix", a
 
 test("without the four 원고 정본 the count is not made up", async () => {
   await assert.rejects(assertSpokenScript(supabase(canon.slice(1)), script(""), null), (error) => error.code === "SCRIPT_CANON_UNAVAILABLE");
+});
+
+test("말투 기계 검사: a line the rules document catches stops the gate until it is fixed or the owner keeps it", async () => {
+  styleDoc = "## 규칙\n- 정본 작업 낱말: 대목 | 판정";
+  try {
+    const caught = script("", "저는 이 대목을 제일 오래 봤어요.");
+    await assert.rejects(assertSpokenScript(supabase(canon), caught, null), (error) => {
+      assert.equal(error.status, 422);
+      assert.equal(error.code, "SCRIPT_STYLE_INVALID");
+      assert.match(error.message, /걸린 줄 1개: .*정본 작업 낱말 \(대목\)/);
+      return true;
+    });
+    const line = myinScript.myinCleanScript(caught).spoken.find((text) => text.includes("대목"));
+    await assertSpokenScript(supabase(canon), caught, null, false, [{ line }]);
+  } finally { styleDoc = null; }
 });
