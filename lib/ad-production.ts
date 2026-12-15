@@ -49,6 +49,11 @@ export const AD_COPY_RULES = [
   "고객용 표현을 쓰고 강점 30가지와 욕구 6가지를 구분해요.",
   "가격과 제공 시점은 확인된 값만 써요.",
 ];
+/** What a video ad's 대본 확정 waits for besides its script (수정 요청 2026-12-15): a product to advertise (D3) and a 포맷 (D4: 「기본」
+ * included, every format is made automatically). */
+export function adDraftMissing(product: string, format: string | undefined) {
+  return !product.trim() ? "광고할 상품을 채워 주세요 (상품 정보 · 세부 설정 변경)" : !format ? "포맷을 골라 주세요" : "";
+}
 /** Match claims with units to avoid borrowing a price or a duration for an unrelated claim. */
 export function adCopyIssues(copy: string, evidence: string) {
   const compact = (value: string) => value.normalize("NFKC").replace(/[\s,]/g, "");

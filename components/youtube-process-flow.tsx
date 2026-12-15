@@ -29,8 +29,8 @@ export function YoutubeFlow({ project, view, action: mainAction, mobileAction }:
   const flow = flowOf(project.yp.topic.type);
   const shown = flow.find(step => step.index === view) ?? flow[0];
   const card = project.yp.topic.type === "card";
-  return <>{ad && <nav aria-label="광고 경로"><Link href="/content/projects?platform=ad">광고 › 내 광고</Link> › 영상 › {productOpen?"상품":shown.name}</nav>}<div className={`yp-flow${card ? " yp-card-flow" : ""}`}>
-    <Link className="yp-fl-proj" href={ad ? "/content/projects?platform=ad" : card ? "/content/projects?platform=card" : "/content/projects"} title={ad ? "내 광고로" : card ? "내 카드뉴스로" : "내 영상으로"}><Folder size={15} className="yp-i" aria-hidden="true" /><span>{name}</span></Link>
+  return <>{ad && <nav aria-label="광고 경로"><Link href="/content/projects?platform=short">숏폼 · 릴스 › 숏폼 필터</Link> › 광고 영상 › {productOpen?"상품":shown.name}</nav>}<div className={`yp-flow${card ? " yp-card-flow" : ""}`}>
+    <Link className="yp-fl-proj" href={ad ? "/content/projects?platform=short" : card ? "/content/projects?platform=card" : "/content/projects"} title={ad ? "숏폼 필터로" : card ? "내 카드뉴스로" : "내 영상으로"}><Folder size={15} className="yp-i" aria-hidden="true" /><span>{name}</span></Link>
     <ol className="yp-fl-steps" aria-label="공정 흐름">
       {ad && <li><button type="button" className="yp-fs yp-done" aria-expanded={productOpen} onClick={()=>setProductOpen(!productOpen)}>✓ 상품</button></li>}
       {flow.map(({ index, name: step }, at) => {

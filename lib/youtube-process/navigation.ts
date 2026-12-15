@@ -1,4 +1,4 @@
-import { Activity, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Megaphone, Mic, Palette, PenLine, Radar, Scissors, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
+import { Activity, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Mic, Palette, PenLine, Radar, Scissors, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
 import type { NavPage, NavStage } from "../navigation";
 
 // Owner decision 2026-10-21: the side menu is 내 영상 · 스케줄 · 성과; the steps live inside a video (its progress line), so nobody
@@ -57,8 +57,8 @@ const platformStage = (id: string, label: string, page: string, platform: string
 };
 export const YOUTUBE_V1_PLATFORM_STAGES: NavStage[] = [
   { ...platformStage("yt-longform", "롱폼 유튜브", "내 롱폼 영상", "longform", Youtube), pages: [...platformStage("yt-longform", "롱폼 유튜브", "내 롱폼 영상", "longform", Youtube).pages, SCRIPT_CANON_PAGE, COLUMN_CANON_PAGE] },
-  { ...platformStage("yt-short", "숏폼 · 릴스", "내 숏폼 영상", "short", Smartphone), pages: [...platformStage("yt-short", "숏폼 · 릴스", "내 숏폼 영상", "short", Smartphone).pages, SHORT_CANON_PAGE] },
-  platformStage("yt-ad", "광고", "내 광고", "ad", Megaphone),
+  // 광고 영상 경로 통일 (수정 요청 2026-12-15): no 광고 group — a video ad is a 숏폼 made 「숏폼 쓰임: 광고」 and is listed in 숏폼 필터.
+  { ...platformStage("yt-short", "숏폼 · 릴스", "숏폼 필터", "short", Smartphone), pages: [...platformStage("yt-short", "숏폼 · 릴스", "숏폼 필터", "short", Smartphone).pages, SHORT_CANON_PAGE] },
   // 정본 다듬기 (정본 §9) sits beside the list: the same 시험 묶음 drawn under each 정본 version and scored.
   { ...platformStage("yt-card", "카드뉴스", "내 카드뉴스", "card", GalleryHorizontal),
     pages: [...platformStage("yt-card", "카드뉴스", "내 카드뉴스", "card", GalleryHorizontal).pages, CARD_CANON_PAGE] },
@@ -70,7 +70,8 @@ const THREADS_FLOW: Record<string, string> = {
 /** The v1 side menu built from the shared stages: 공통 + one group per platform + 스레드 + 콘텐츠 자동화. */
 export function youtubeV1Stages(stages: NavStage[]): NavStage[] {
   return stages.flatMap(stage => {
-    if (stage.id === "content") return [{ ...stage, label: "공통", icon: Lightbulb, href: YOUTUBE_V1_COMMON_PAGES[0].href, pages: YOUTUBE_V1_COMMON_PAGES }, ...YOUTUBE_V1_PLATFORM_STAGES.map(platform => platform.id === "yt-ad" ? { ...platform, pages: [...platform.pages, ...(stages.find(item => item.id === "ads")?.pages ?? [])] } : platform)];
+    // 이미지 광고 sits in the 카드뉴스 group after 내 카드뉴스: only its menu place moved (its screen and list stay its own).
+    if (stage.id === "content") return [{ ...stage, label: "공통", icon: Lightbulb, href: YOUTUBE_V1_COMMON_PAGES[0].href, pages: YOUTUBE_V1_COMMON_PAGES }, ...YOUTUBE_V1_PLATFORM_STAGES.map(platform => platform.id === "yt-card" ? { ...platform, pages: [platform.pages[0], ...(stages.find(item => item.id === "ads")?.pages ?? []), ...platform.pages.slice(1)] } : platform)];
     if (stage.id === "ads") return [];
     if (stage.id !== "automation") return [stage];
     let step = 0;

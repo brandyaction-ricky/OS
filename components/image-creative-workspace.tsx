@@ -602,7 +602,7 @@ export function ImageCreativeWorkspace({previewProducts, localDirectionPlanner=f
   );
   return <div className="ic-page">
     <header className="ic-workspace-header">
-      <div><Link className="ic-back-link" href="/content/projects?platform=ad">← 내 광고</Link><h1>이미지 광고</h1>
+      <div><Link className="ic-back-link" href="/content/projects?platform=card">← 내 카드뉴스</Link><h1>이미지 광고</h1>
         <p className="ic-page-description">상품과 메시지를 정하고, 원하는 디자인으로 광고를 완성하세요.</p></div>
       <div className="ic-row">
         {!flowPreview && (!experimentList || bundle) && <button type="button" className="secondary-button" disabled={busy} onClick={toggleTools}>{showTools?"단계별 제작으로 돌아가기":"작업 도구"}</button>}

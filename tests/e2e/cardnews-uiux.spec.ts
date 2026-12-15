@@ -417,7 +417,9 @@ test("card catalog and cover reads reject unauthenticated callers before validat
 test("project platform selector filters every kind, retains search and can leave an empty status", async ({ page }) => {
   await page.goto("/content/projects");
   const platform = page.getByLabel("콘텐츠 플랫폼");
-  for (const [value, label] of [["card", "카드뉴스"], ["ad", "광고"], ["short", "숏폼 · 릴스"], ["longform", "롱폼"]]) {
+  // 숏폼 필터 (수정 요청 2026-12-15): the 숏폼 list holds the 광고 영상 too; there is no 광고 choice of its own.
+  await expect(platform.locator("option[value=ad]")).toHaveCount(0);
+  for (const [value, ...labels] of [["card", "카드뉴스"], ["short", "숏폼 · 릴스", "광고"], ["longform", "롱폼"]]) {
     await platform.selectOption(value);
     await expect(page).toHaveURL(new RegExp(`platform=${value}`));
     if (value === "card") {
@@ -428,7 +430,7 @@ test("project platform selector filters every kind, retains search and can leave
     } else {
       await expect.poll(async () => {
         const tags = await page.locator(".yp-mv-list .yp-pf-tag").allTextContents();
-        return tags.length > 0 && tags.every(tag => tag === label);
+        return tags.length > 0 && tags.every(tag => labels.includes(tag));
       }).toBe(true);
     }
   }

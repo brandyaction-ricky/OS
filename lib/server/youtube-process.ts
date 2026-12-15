@@ -15,6 +15,9 @@ import { applyGateAction, confirmTab, dueReminders, GateError, nextRemindAt, qui
 import { isDesignatedApprover } from "./document-proposals";
 import { dueReviewers, kstDay, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import { readChannelStyles } from "./youtube-channel-styles";
+import { channelAdSetup } from "@/lib/ad-quick-start";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { randomUUID } from "node:crypto";
 
 const COLUMNS = "id,version,title,assignee_id,owner_id,updated_at,metadata";
 const ref = z.object({ url: z.string().url().max(300), videoId: z.string().max(20).optional(), title: z.string().max(200).optional() }).strict();
@@ -138,6 +141,14 @@ export async function saveProject(actor: RequestActor, project: YpProject, expec
   return asProject(data);
 }
 
+/** The channel's 기본 상품 for a new ad (D3); a read failure leaves it empty, and the 대본 확정 then asks for the product. */
+async function defaultAdSetup(actor: RequestActor, channel: string | null | undefined) {
+  try {
+    const [products, { styles }] = await Promise.all([readImageAdProducts(actor), readChannelStyles()]);
+    return channelAdSetup(products, channelOf(styles, channel ?? null)?.column, `ad-${randomUUID()}`);
+  } catch { return null; }
+}
+
 export async function createYoutubeProject(actor: RequestActor, input: z.infer<typeof projectCreateSchema>) {
   await assertAssignee(actor, input.assigneeId);
   await assertChannel(input.channel);
@@ -153,6 +164,9 @@ export async function createYoutubeProject(actor: RequestActor, input: z.infer<t
         throw new ApiError(409,"IMAGE_PRODUCT_CHANGED","상품 정본이 바뀌었어요. 최신 상품 정보를 다시 선택해 주세요.");
     }
     meta.yp.adSetup = input.adSetup;
+  } else if (topic.purpose === "ad" && topic.type === "short") {
+    const setup = await defaultAdSetup(actor, topic.channel);
+    if (setup) meta.yp.adSetup = setup;
   }
   if (input.isTest) meta.yp.isTest = true;
   return insertProject(actor, input.title ?? "", input.assigneeId ?? actor.ownerId, meta);
@@ -189,6 +203,11 @@ export async function updateYoutubeProject(actor: RequestActor, id: string, inpu
       ...(purpose ? { purpose } : {}), ...(channel ? { channel } : {}) },
     contentUpdatedAt: new Date().toISOString(),
   } : undefined;
+  // 「숏폼 쓰임: 광고」 picked on a 숏폼 with no product yet: the channel's 기본 상품 (D3). One chosen before is kept.
+  if (yp && yp.topic.purpose === "ad" && yp.topic.type === "short" && !yp.adSetup) {
+    const setup = await defaultAdSetup(actor, yp.topic.channel);
+    if (setup) yp.adSetup = setup;
+  }
   const meta = isTest === undefined && cardCategory === undefined ? yp : {
     ...(yp ?? project.yp), ...(isTest !== undefined ? { isTest } : {}), ...(cardCategory !== undefined ? { cardCategory } : {}),
   };

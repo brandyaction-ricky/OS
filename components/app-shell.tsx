@@ -58,7 +58,7 @@ function Initials({ name }: { name: string }) {
   return <span>{name.slice(0, 1).toUpperCase()}</span>;
 }
 
-const PLATFORM_GROUP = { "yt-longform": "longform", "yt-short": "short", "yt-ad": "ad", "yt-card": "card" } as const;
+const PLATFORM_GROUP = { "yt-longform": "longform", "yt-short": "short", "yt-card": "card" } as const;
 // Set once per page load by the menu warm-up below.
 let warmStarted = false;
 const SIDEBAR_STAGE_IDS = [YOUTUBE_V1_CEO_STAGE.id, ...NAV_STAGES.map(item => item.id), ...youtubeV1Stages(NAV_STAGES).map(item => item.id)];
@@ -84,12 +84,18 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   const confirmWaiting = useYoutubeConfirmWaiting(Boolean(youtubeV1Enabled && canConfirm), pathname);
   const workCounts = useContentOverviewCounts(Boolean(youtubeV1Enabled));
   // 공통 shows all content work; each platform its own. Other groups keep their page count.
-  const workOf = (id: string) => !workCounts ? null : id === "content" ? workCounts : workCounts.by[PLATFORM_GROUP[id as keyof typeof PLATFORM_GROUP]] ?? { decide: 0, ai: 0 };
+  // A video ad is listed in 숏폼 필터 (수정 요청 2026-12-15), so its work counts there too.
+  const workOf = (id: string) => {
+    if (!workCounts) return null;
+    if (id === "content") return workCounts;
+    const own = workCounts.by[PLATFORM_GROUP[id as keyof typeof PLATFORM_GROUP]] ?? { decide: 0, ai: 0 }, ad = id === "yt-short" ? workCounts.by.ad : undefined;
+    return ad ? { decide: own.decide + ad.decide, ai: own.ai + ad.ai } : own;
+  };
   // 유튜브 공정 v1: 대표 메뉴 on top, then the menu by what is made (owner 2026-10-29, A안); old screens stay reachable by address.
   const navStages = youtubeV1Enabled ? [...(canConfirm ? [YOUTUBE_V1_CEO_STAGE] : []), ...youtubeV1Stages(NAV_STAGES)] : NAV_STAGES;
   const [projectLocation, setProjectLocation] = useState<ProjectLocation | null>(null);
   const projectStep = youtubeV1Enabled && YOUTUBE_V1_STEP_PAGES.some(item => item.href === pathname);
-  const stepGroup = projectStep && projectLocation && projectLocation.id === params.get("project") ? `yt-${projectLocation.platform}` : null;
+  const stepGroup = projectStep && projectLocation && projectLocation.id === params.get("project") ? `yt-${projectLocation.platform === "ad" ? "short" : projectLocation.platform}` : null;
   const activeStageId = stepGroup ?? (youtubeV1Enabled ? youtubeV1StageId(navStages, pathname, params, stage.id, (page.navHref ?? page.href).split("?")[0]) : stage.id);
   // Without 유튜브 공정 v1 the content group keeps the name it always showed.
   const groupLabel = (item: { id: string; label: string }) => !youtubeV1Enabled && item.id === "content" ? "유튜브 공정" : item.label;

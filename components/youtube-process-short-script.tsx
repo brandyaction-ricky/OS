@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element -- private signed previews do not have stable optimizer URLs */
 import { AdOptional } from "./ad-optional";
 import { CanonRail } from "./canon-rail";
-import {adCopyIssues} from "@/lib/ad-production";
+import {adCopyIssues, adDraftMissing} from "@/lib/ad-production";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, Plus, Search, Sparkles, X } from "lucide-react";
@@ -180,9 +180,11 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
 
   const done = shortRefs.done;
   const check = form ? checkShortScript(form.text, { refs: refTexts(form, done), format: form.shortFormat }) : null;
-  const [evidence,setEvidence]=useState<string>();
-  const adIssues=form && project?.yp.topic.purpose==="ad" ? adCopyIssues(form.headCopy+"\n"+form.text,evidence??project.yp.adSetup?.evidence??"") : [];
-  const missing = !form ? "" : dirty ? "저장한 뒤에 확정해요" : adIssues[0] || shortScriptMissing(form, done);
+  const [adBrief,setAdBrief]=useState<{ evidence: string; product: string }>();
+  const adIssues=form && project?.yp.topic.purpose==="ad" ? adCopyIssues(form.headCopy+"\n"+form.text,adBrief?.evidence??project.yp.adSetup?.evidence??"") : [];
+  // A new ad needs its product (D3) and a 포맷 (D4) before the 대본 확정, like the server's gate.
+  const adMissing = form && ad ? adDraftMissing(adBrief?.product ?? project?.yp.adSetup?.product ?? "", form.shortFormat) : "";
+  const missing = !form ? "" : dirty ? "저장한 뒤에 확정해요" : adIssues[0] || adMissing || shortScriptMissing(form, done);
   const action = page.bundle ? gateAction(page, "draft", 1, control, missing) : null;
   const from = project?.yp.shortFrom;
   // From what is saved, so the two choice cards do not vanish (and the page jump) on the first key pressed.
@@ -193,12 +195,13 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
   const head = form?.headCopy ?? "";
   // 포맷 (대표 12-08; 광고에도 12-09): one picker — a 숏폼 shows it among the 대본 fields, an ad above the AI button (its fields are folded)
   const formats = form ? <YpSection n={0} title="포맷" gq="어떤 화면으로 만들까요? 고른 포맷 그대로 장면이 짜이고 그려져요.">
-          <div className="yp-chips" role="radiogroup" aria-label="숏폼 포맷">{(Object.entries(WEB_SHORT_FORMATS) as [WebShortFormat, (typeof WEB_SHORT_FORMATS)[WebShortFormat]][]).filter(([key]) => !ad || key !== "listloop").map(([key, f]) => {
-            const on = (form.shortFormat ?? "classic") === key;
+          <div className="yp-chips" role="radiogroup" aria-label={ad ? "광고 포맷" : "숏폼 포맷"}>{(Object.entries(WEB_SHORT_FORMATS) as [WebShortFormat, (typeof WEB_SHORT_FORMATS)[WebShortFormat]][]).filter(([key]) => !ad || key !== "listloop").map(([key, f]) => {
+            // A 숏폼 left unpicked is 「기본」; an ad picks one (D4).
+            const on = (ad ? form.shortFormat : form.shortFormat ?? "classic") === key;
             return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-chip${on ? " yp-on" : ""}`} disabled={!can || Boolean(form.confirmed)} title={f.desc}
               onClick={() => edit({ shortFormat: key }, true)}><b>{f.name}</b> {f.desc}</button>;
           })}</div>
-          {ad ? <p className="yp-hint">기본은 장면을 직접 편집해 세로 · 1:1 · 4:5로 만들어요. 다른 포맷을 고르면 확정한 대본으로 자동 제작하고(세로 · 1:1 · 4:5 한 번에), 끝에는 상품 · 한 줄 · 단추 카드가 붙어요. {(Object.keys(WEB_SHORT_FORMATS) as WebShortFormat[]).filter(key => endsOnOwnButton(key) && key !== "listloop").map(key => WEB_SHORT_FORMATS[key].name.replace(/ \(.*/, "")).join(" · ")} 포맷은 자체 버튼으로 끝나서 카드가 붙지 않아요.</p> : null}
+          {ad ? <p className="yp-hint">포맷을 하나 골라야 대본을 확정할 수 있어요. 어떤 포맷이든 확정한 대본으로 광고 영상을 자동 제작하고(세로 · 1:1 · 4:5 한 번에), 끝에는 상품 · 한 줄 · 단추 카드가 붙어요. {(Object.keys(WEB_SHORT_FORMATS) as WebShortFormat[]).filter(key => endsOnOwnButton(key) && key !== "listloop").map(key => WEB_SHORT_FORMATS[key].name.replace(/ \(.*/, "")).join(" · ")} 포맷은 자체 버튼으로 끝나서 카드가 붙지 않아요.</p> : null}
           {!ad && form.shortFormat && form.shortFormat !== "classic" && !endsOnOwnButton(form.shortFormat) ? <div className="yp-field"><div className="yp-fld-h"><b>끝 장면</b><span className="yp-gq">영상 스타일에 맞게 — 대본 마지막 줄이 이 선택을 따라가요</span></div>
             <div className="yp-chips" role="radiogroup" aria-label="끝 장면">{(Object.entries(WEB_SHORT_ENDINGS) as [WebShortEnding, readonly [string, string]][]).map(([key, [name, desc]]) => {
               const on = (form.shortEnding ?? "auto") === key;
@@ -214,7 +217,7 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
       <GateBanner page={page} gate="draft" />
       <CanonRail refs={saved?.ai?.trace} check={check && form?.text.trim() ? (check.problems.length ? `자동 검사 · 수정 ${check.problems.length}건` : "자동 검사 통과") : undefined} pending={!started} />
       <Subject page={page} />
-      {project.yp.topic.purpose === "ad" ? <><AdBrief page={page} editable={can} onEvidence={setEvidence}/>{adIssues.length>0 && <ul role="status" aria-label="광고 규칙 검사">{adIssues.map(issue=><li key={issue}>{issue}</li>)}</ul>}{formats}</> : null}
+      {project.yp.topic.purpose === "ad" ? <><AdBrief page={page} editable={can} onBrief={setAdBrief}/>{adIssues.length>0 && <ul role="status" aria-label="광고 규칙 검사">{adIssues.map(issue=><li key={issue}>{issue}</li>)}</ul>}{formats}</> : null}
       {from ? <div className="yp-note yp-gray"><div><b>롱폼에서 온 주제</b> · <Link className="yp-lnk" href={`/content/shorts?project=${from.projectId}`}>{from.title}</Link> · {from.scene}</div></div> : null}
 
       {can ? (job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => void askAi(job.status?.job?.executor === "gpt" ? "gpt" : "queue")} />

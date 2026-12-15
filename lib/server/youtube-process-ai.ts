@@ -94,6 +94,7 @@ function v1ShortInput(state: Pipeline, stages: ReturnType<typeof v1Stages>) {
     state, scriptText: ready ? scriptText : null, title: projectName(stages.project), thumbnailCopy: "", layout: "short" as const,
     // 웹 숏폼 (2026-11-19): drawn by the web short renderer in the 「롱폼 재활용 숏폼 정본」 editing style. Ads never reach this run — they
     // are made in the scene editor (2026-10-30) — so this is every 숏폼 · 릴스 made from its confirmed 대본 (대표 2026-11-19: 일반 숏폼부터).
+    // 광고 영상 경로 통일 (수정 요청 2026-12-15): a new ad confirms its 대본 with a format and is made here too; older ads stay in the scene editor.
     renderer: "web" as const,
     // 숏폼 포맷 (대표 2026-12-08): the format picked on the 대본 step draws the whole short (story.look); classic when none was picked.
     ...(confirmed?.shortFormat && confirmed.shortFormat !== "classic" ? { shortFormat: confirmed.shortFormat } : {}),

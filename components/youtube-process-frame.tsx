@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Clock, Info, PauseCircle } from "lucide-react";
 import { canReopen, editedSinceDecision, GATE_FIELDS, gateFields, gateName, reopenWhy } from "@/lib/youtube-process/confirm";
-import { mayTrash, projectHref, projectName, stepHref, stepName, YP_FLOW, YP_KIND_LABEL, YP_STAGE_INDEX, type YpGate, type YpProject } from "@/lib/youtube-process/project";
+import { mayTrash, projectHref, projectName, stepHref, stepName, YP_FLOW, kindLabel, YP_STAGE_INDEX, type YpGate, type YpProject } from "@/lib/youtube-process/project";
 import { setEditGuard } from "@/lib/api-client";
 import { useSession } from "./session-provider";
 import { useYoutubeCanConfirm, YP_CONFIRM_EVENT } from "./use-youtube-confirm";
@@ -265,7 +265,7 @@ export function Subject({ page }: { page: YpPage }) {
   const refs = [...project.yp.topic.refs, ...(page.bundle!.stages.shortScript?.data.refs ?? [])].filter((ref, at, all) => all.findIndex(row => row.url === ref.url) === at);
   return <>
     <section className="yp-subj"><div className="yp-subj-m"><div className="yp-subj-k">{project.yp.topic.type === "card" ? "카드 주제" : "영상 주제"}</div><div className="yp-subj-t">{projectName(project)}</div>
-      <div className="yp-subj-meta"><span className="yp-tag">{project.yp.topic.type ? YP_KIND_LABEL[project.yp.topic.type] : "유형 없음"}</span><span>담당 PD: {pd}</span></div></div>
+      <div className="yp-subj-meta"><span className="yp-tag">{kindLabel(project) || "유형 없음"}</span><span>담당 PD: {pd}</span></div></div>
       <button type="button" className="yp-btn" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "접기" : "더 보기"} {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button></section>
     {open ? <section className="yp-card yp-more"><div className="yp-card-b"><dl className="yp-kv">
       {project.yp.topic.type === "card" && project.yp.stage === "draft" && project.yp.gates.draft.state === "none" && page.client && <><dt>카드 정보</dt><dd><form key={project.id} className="yp-row-btns" onSubmit={async event => {

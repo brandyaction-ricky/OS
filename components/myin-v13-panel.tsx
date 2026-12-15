@@ -23,6 +23,7 @@ import { localBlocker, useLocalRender, type DraftPlace } from "./myin-local-rend
 import { localVoiceBlocker, VOICE_FALLBACK_MS } from "@/lib/myin-local";
 import { lastSettings, MyinMakeSettings, placeName, rememberSettings, SettingsLine, type MakeSettings, type RunSettings } from "./myin-make-settings";
 import { assToSrt } from "@/lib/subtitle-files";
+import { isVoicelessFormat, type WebShortFormat } from "@/lib/web-short-formats";
 import { myinRetryScope, myinStop } from "@/lib/myin-stop";
 import { MyinRunRecord } from "./myin-run-record";
 import { MyinSubtitleEdit } from "./myin-subtitle-edit";
@@ -48,7 +49,7 @@ interface MyinRun { id: string; status: string; stage: string;
   clips: { name: string; label: string }[] | null; clipsReview: { name: string; note: string; at: string } | null; finalStart?: { name: string; at: string } | null;
   /** 장면 그림 v0 (편집기 3차 요청 11-09): a longform's ③ as each scene's finished picture, on the editor screen. */ stills?: { at: string; files: number } | null;
   screenCheckAuto?: boolean;
-  final: { bytes: number; durationSeconds: number; lufs: number; peak: number; at: string; sizes?: boolean; quick?: boolean } | null; feedSizes?: boolean;
+  final: { bytes: number; durationSeconds: number; lufs: number; peak: number; at: string; sizes?: boolean; quick?: boolean } | null; feedSizes?: boolean; shortFormat?: WebShortFormat | null;
   /** 빠른 미리보기 (540p 10fps) being made now. */ quickFinal?: boolean; scriptChanged?: boolean; workingSince?: string | null; pc?: string | null;
   /** 고친 문장만 다시 (2026-11-16): with a changed script, how many paragraphs the earlier voice already has, and the text to make. */
   voiceReuse?: { keep: number; make: number; text: string } | null;
@@ -142,12 +143,13 @@ const when = (iso: string) => new Intl.DateTimeFormat("ko-KR", { month: "numeric
  * storyboard and its confirmation, the drafts (2026-10-27: before the paid CTA voice and the sound pass), then the finished video and handouts. Where the pilot is closed
  * (production today) it says so instead.
  */
-export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, voiceText, title = "", short = false, channel, folded = false, finals = 0, recycled = false, pulling = false, broll = false }: { sourceId: string; finalNote?: ReactNode; embedded?: boolean; onFinal?: () => void;
+export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, voiceText, title = "", short = false, channel, folded = false, finals = 0, recycled = false, pulling = false, broll = false, ad = false }: { sourceId: string; finalNote?: ReactNode; embedded?: boolean; onFinal?: () => void;
   /** 로건 11-13 「제작 탭 = 편집 화면 하나」: the editor screen in the page, where the video is now (with its one next action) and the five
    *  step cards folded under it; `finals` is how many finished versions 제작 lists. */ folded?: boolean; finals?: number;
   /** The project's 채널 카드 (다채널 1단계): its look is picked first; none means the 기본 채널, the first. */ channel?: string;
   /** 풀링형 (기획안 형식): no 구독 대사, so its voice is not counted in the start confirm. */ pulling?: boolean;
   /** The video name, for downloaded file names. */ title?: string;
+  /** A short made as an ad (purpose "ad"): its steps say 「광고 영상」 and name no YouTube subtitle file (수정 요청 2026-12-15). */ ad?: boolean;
   /** The spoken paragraphs, for the company-money estimate shown before the voice is made (owner request 2026-10-25). */ voiceText?: string;
   /** 숏폼 (2026-10-28): drawn 9:16 by the render PC — no music, 구독 대사 or handouts, and its ④ goes straight on to the full video. */ short?: boolean;
   /** 롱폼에서 나온 숏폼: the longform's voice is cut, nothing is voiced (0원). */ recycled?: boolean;
@@ -431,7 +433,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {outputs ? <ul className="yt-list">
           {outputs.summary ? <li><a href={outputs.summary} target="_blank" rel="noreferrer">한 장 정리 이미지 (PNG)</a></li> : null}
           {outputs.deck ? <li><a href={outputs.deck} target="_blank" rel="noreferrer">덱 전체 (PDF) — 설명란·고정 댓글용</a></li> : null}
-          {outputs.srt ? <li><a href={outputs.srt} target="_blank" rel="noreferrer">유튜브 자막 파일 (SRT)</a></li> : null}</ul> : null}
+          {outputs.srt ? <li><a href={outputs.srt} target="_blank" rel="noreferrer">{ad ? "자막 파일 (SRT)" : "유튜브 자막 파일 (SRT)"}</a></li> : null}</ul> : null}
         {swapPhotos}</>;
     } else if (run.stage === "prep_ready") { head = "4/4 사운드 확인 뒤 전체 영상"; body = <>{look(4, "4단계 열기")}{swapPhotos}</>; }
     else {
@@ -498,10 +500,10 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.stage === "words_ready" ? <>
         {run.review?.decision === "revise" ? <div className="yt-note yt-warn"><strong>{run.review.name === "렌더 전 관문" ? "렌더 전 관문 · 자동 수정 요청" : run.review.name === "원고 고친 곳" ? "원고를 고친 곳만 내 AI에게" : "로건, 유쓰 수정 요청"} · {when(run.review.at)}</strong><p>{run.review.note}</p>
           {run.review.name === "원고 고친 곳" ? <small>나머지 장면은 전 작업의 기획표를 그대로 써요. 새 받아쓰기에서 문구를 못 찾은 장면만 고쳐요.</small> : null}</div> : null}
-        <p>{short ? `${recycled ? "GPT" : "내 AI"}가 숏폼 화면 규칙과 장면 목록으로 기획표를 써요. 첫 화면에는 확정한 헤드 카피가 떠요.` : "내 AI가 영상 제작 매뉴얼·기획표 문서와 음악 창고 목록을 읽고, 위 받아쓰기의 철자 그대로 장면 기획표와 사진 후보를 만듭니다. OS가 문구 위치와 형식을 검사합니다."}</p>
+        <p>{short ? `${recycled ? "GPT" : "내 AI"}가 ${ad ? "광고 영상" : "숏폼"} 화면 규칙과 장면 목록으로 기획표를 써요. 첫 화면에는 확정한 헤드 카피가 떠요.` : "내 AI가 영상 제작 매뉴얼·기획표 문서와 음악 창고 목록을 읽고, 위 받아쓰기의 철자 그대로 장면 기획표와 사진 후보를 만듭니다. OS가 문구 위치와 형식을 검사합니다."}</p>
         {recycled && run.review?.decision !== "revise" ? <p className="yt-note">받아쓰기가 끝나면 OS가 회사 GPT로 기획표를 바로 써요(사진은 롱폼에서 쓴 사진). OS 검사를 통과하면 저절로 확인돼 미리보기로 넘어가요. 미리보기는 롱폼의 「쇼츠 · 칼럼 › 한눈에 확인」에서 봐요.</p> : null}
         {!recycled && autoMode && run.review?.decision !== "revise" ? <p className="yt-note">받아쓰기가 끝나면 OS가 시작한 분의 내 AI에 기획표를 바로 보내요. OS 검사를 통과하면 저절로 확인돼 장면 그림으로 넘어가요(제작 설정 · 기획표 확인 「자동」).</p> : null}
-        <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />
+        <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={recycled || run.renderer === "broll" || run.renderer === "basic" ? undefined : 10} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />
       </> : null}
       {board && run && run.stage !== "words_ready" ? <>
         <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={run.review?.decision === "confirmed" ? "approved" : "review"}>{run.review?.decision === "confirmed" ? "로건, 유쓰 확인 완료" : "로건, 유쓰 확인 대기"}</span>
@@ -536,7 +538,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {/* Every stage the server takes a 수정 요청 in, the preview clips included (로건 피드백 A-7: the button was gone at 시안 확인). */}
         {["storyboard_review", "storyboard_confirmed", "cta_pending", "prep_pending", "prep_ready", "clips_pending", "clips_review"].includes(run.stage) ? <div className="yt-note">
           <strong>{run.stage === "storyboard_review" ? "로건, 유쓰 확인" : "기획표 다시 고치기"}</strong>
-          {run.stage === "storyboard_review" ? <p>{short ? "확인 완료를 누르면 숏폼 미리보기가 바로 시작돼요." : "확인 완료를 누르면 3단계 미리보기가 바로 시작됩니다. 기획표의 사진 · 도식 · 글자 · 음악으로 미리보기 영상을 만들고, 구독 대사 음성(유료)과 사운드 편집은 미리보기 확인 뒤 4단계에서 합니다."}</p> : null}
+          {run.stage === "storyboard_review" ? <p>{short ? `확인 완료를 누르면 ${ad ? "광고 영상" : "숏폼"} 미리보기가 바로 시작돼요.` : "확인 완료를 누르면 3단계 미리보기가 바로 시작됩니다. 기획표의 사진 · 도식 · 글자 · 음악으로 미리보기 영상을 만들고, 구독 대사 음성(유료)과 사운드 편집은 미리보기 확인 뒤 4단계에서 합니다."}</p> : null}
           <label className="yt-memo"><span>메모 <small>수정 요청할 때는 꼭 적어 주세요</small></span><textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder={short ? "예) 3번 장면은 큰 글자로, 도식 칸 글자를 줄여서" : "예) 7번 비유는 빼고, 구독은 두 번째 섹션 끝으로"} /></label>
           {run.stage === "storyboard_review" ? <SettingsLine text={`미리보기는 ${placeName(run.settings, run)}에서 만들어요 · GPT 화면 검사 ${run.settings?.screenCheck ?? true ? "켬" : "끔"}`} onChange={openSettings} /> : null}
           <div className="yt-actions">
@@ -549,7 +551,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     </Step>
 
     <Step index={2} state={step3} title={short ? "미리보기 확인 (로건, 유쓰)" : "미리보기 확인 (도식 · 글자 · 음악 — 로건, 유쓰)"} idBase="myin-step">
-      {short ? <p>기획표 확인이 끝나면 자동으로 시작해요. 숏폼 전체를 세로 미리보기로 만들어요. 고칠 곳이 있으면 [수정 요청]을 눌러요.</p> : <p>기획표 확인이 끝나면 자동으로 시작합니다. 고른 곳(영상 만드는 컴퓨터 또는 내 컴퓨터)이 기획표의 사진을 받아 넣고(받지 못한 사진만 회색 「사진 자리」), 자동 선곡으로 장면마다 곡을 깔고, 문구 위치와 장면마다 다섯 순간(빈 화면 · 그리기 오류)을 점검한 뒤 장면마다 다 나온 모습을 그림으로 만들어 편집 화면에 깝니다(엔진이 아직 장면 그림을 못 그리는 컴퓨터는 720p 미리보기 영상). 고칠 곳이 있으면 [수정 요청]을 눌러요. 기획표가 메모와 함께 내 AI에게 다시 가요.</p>}
+      {short ? <p>기획표 확인이 끝나면 자동으로 시작해요. {ad ? "광고 영상 전체를 세로 미리보기로 만들어요." : "숏폼 전체를 세로 미리보기로 만들어요."} 고칠 곳이 있으면 [수정 요청]을 눌러요.</p> : <p>기획표 확인이 끝나면 자동으로 시작합니다. 고른 곳(영상 만드는 컴퓨터 또는 내 컴퓨터)이 기획표의 사진을 받아 넣고(받지 못한 사진만 회색 「사진 자리」), 자동 선곡으로 장면마다 곡을 깔고, 문구 위치와 장면마다 다섯 순간(빈 화면 · 그리기 오류)을 점검한 뒤 장면마다 다 나온 모습을 그림으로 만들어 편집 화면에 깝니다(엔진이 아직 장면 그림을 못 그리는 컴퓨터는 720p 미리보기 영상). 고칠 곳이 있으면 [수정 요청]을 눌러요. 기획표가 메모와 함께 내 AI에게 다시 가요.</p>}
       {run && !materials && ["prep_pending", "clips_pending"].includes(run.stage) ? <div className="yt-run"><div className="yt-run-head"><RunState run={run} /></div>
         {draftWaiting ? placeButtons(run) : null}</div> : null}
       {run?.prepared && !materials ? <div className="yt-run">
@@ -592,7 +594,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {short ? null : <SettingsLine text={`자료 준비 · 전체 영상은 ${placeName(run.settings, run)}에서 만들어요`} onChange={openSettings} />}
         {/* 시안 확인 = 사진 허락: the photos and the 구독 대사 voice (paid) start at once, so ask once and offer 수정 요청 beside it. */}
         <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy) || Boolean(run.clipsStale?.length)} onClick={() => void (async () => {
-          if (!await cost.confirm({ text: short ? "이 미리보기로 확정하고 숏폼 전체 영상을 만들어요. 시작할까요?" : "이 미리보기로 확정하고 4단계 자료 준비를 시작해요. 미리보기의 사진을 확정하고 구독 대사 음성을 만들어요. 시작할까요?", ok: "시작하기" })) return;
+          if (!await cost.confirm({ text: short ? `이 미리보기로 확정하고 ${ad ? "광고 영상" : "숏폼"} 전체 영상을 만들어요. 시작할까요?` : "이 미리보기로 확정하고 4단계 자료 준비를 시작해요. 미리보기의 사진을 확정하고 구독 대사 음성을 만들어요. 시작할까요?", ok: "시작하기" })) return;
           if (board && !await askVoice(board.cta.map((c) => c.line).join("\n"), "이미 만든 문장은 다시 들지 않아요", Boolean(run.voiceOnPc))) return;
           await act("clips", () => post("/myin", "PATCH", { action: "clips_ok", runId: run.id, note }));
         })()}>{busy === "clips" ? "저장 중…" : short ? "미리보기 확인 완료 · 전체 영상 만들기" : "미리보기 확인 완료 · 자료 준비 시작"}</button>
@@ -607,7 +609,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
 
     <Step index={3} state={step4} title={short ? "사진 확정" : "자료 준비 (사진 · 구독 대사 · 사운드)"} idBase="myin-step">
       {run?.final || folded ? null : swapPhotos}
-      <p>{short ? "미리보기를 확인하면 사진을 확정하고 바로 전체 영상을 만들어요. 숏폼은 음악 없이 목소리만 들어가요." : run?.stills ? "편집 화면에서 「완성」을 누르면 자동으로 시작해 전체 영상까지 이어서 만들어요. 사운드는 편집 화면에서 고쳐요. 점검에서 걸린 곳이 있으면 여기서 멈춰요." : "미리보기 확인을 누르면 자동으로 시작합니다. 미리보기의 사진을 확정하고 구독 대사 음성을 만든 뒤 고른 곳(영상 만드는 컴퓨터 또는 내 컴퓨터)이 다시 점검합니다. 끝나면 아래에서 음악 · 앰비언스 · 효과음을 확인하고 고친 뒤 [전체 영상 만들기]를 누릅니다. 전체 영상도 같은 곳에서 만들어요."}</p>
+      <p>{short ? `미리보기를 확인하면 사진을 확정하고 바로 전체 영상을 만들어요. ${!ad ? "숏폼은 음악 없이 목소리만 들어가요." : run?.shortFormat && isVoicelessFormat(run.shortFormat) ? "이 포맷은 목소리 없이 화면 글자로 흘러가요 (소리 없이 반복)." : "광고 영상은 음악 없이 목소리만 들어가요."}` : run?.stills ? "편집 화면에서 「완성」을 누르면 자동으로 시작해 전체 영상까지 이어서 만들어요. 사운드는 편집 화면에서 고쳐요. 점검에서 걸린 곳이 있으면 여기서 멈춰요." : "미리보기 확인을 누르면 자동으로 시작합니다. 미리보기의 사진을 확정하고 구독 대사 음성을 만든 뒤 고른 곳(영상 만드는 컴퓨터 또는 내 컴퓨터)이 다시 점검합니다. 끝나면 아래에서 음악 · 앰비언스 · 효과음을 확인하고 고친 뒤 [전체 영상 만들기]를 누릅니다. 전체 영상도 같은 곳에서 만들어요."}</p>
       {run && finishWaiting && run.stage !== "final_pending" ? placeButtons(run) : null}
       {materials && assetsUsed.length ? <ul className="yt-list">{assetsUsed.map((a) => { const swap = run?.photoCredits?.[a.file], url = swap ? swap.url : a.url;
         return <li key={a.file}>{KIND[a.kind] ?? a.kind} · {a.file} · {swap ? `${swap.source}${swap.license ? ` · ${swap.license}` : ""} (바꾼 사진)` : a.source}{url ? <> <a href={url} target="_blank" rel="noreferrer">출처</a></> : null}</li>; })}</ul> : null}
@@ -646,7 +648,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
 
     <Step index={4} state={step5} title={short ? "완성 영상" : "완성 영상과 자료 확인"} idBase="myin-step" open>
       {run?.final && !folded ? swapPhotos : null}
-      <p>{short ? "세로 1080×1920 숏폼과 유튜브 자막 파일을 영상 만드는 컴퓨터가 만들어 올려요." : `1080p 전체 영상, 음향 마스터링, 한 장 정리 이미지와 덱 PDF, 유튜브 자막 파일을 ${run ? maker(run) : "영상 만드는 컴퓨터"}가 만들어 올립니다. 소리가 아쉬우면 [4단계로 돌아가 사운드 고치기]를 눌러요. 기획표와 미리보기는 그대로 두고 전체 영상만 다시 만듭니다.`}</p>
+      <p>{short ? ad ? `세로 1080×1920${run?.feedSizes ? "과 피드용 1:1 · 4:5" : ""} 광고 영상을 영상 만드는 컴퓨터가 만들어 올려요.` : "세로 1080×1920 숏폼과 유튜브 자막 파일을 영상 만드는 컴퓨터가 만들어 올려요." : `1080p 전체 영상, 음향 마스터링, 한 장 정리 이미지와 덱 PDF, 유튜브 자막 파일을 ${run ? maker(run) : "영상 만드는 컴퓨터"}가 만들어 올립니다. 소리가 아쉬우면 [4단계로 돌아가 사운드 고치기]를 눌러요. 기획표와 미리보기는 그대로 두고 전체 영상만 다시 만듭니다.`}</p>
       {run?.stage === "final_pending" ? <div className="yt-run"><div className="yt-run-head">
         <RunState run={run} /></div>
         {finishWaiting && !run.workingSince ? placeButtons(run) : null}
@@ -658,7 +660,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.final && outputs ? <ul className="yt-list">
         {outputs.summary ? <li><a href={outputs.summary} target="_blank" rel="noreferrer">한 장 정리 이미지 (PNG)</a></li> : null}
         {outputs.deck ? <li><a href={outputs.deck} target="_blank" rel="noreferrer">덱 전체 (PDF) — 설명란·고정 댓글용</a></li> : null}
-        {outputs.srt ? <li><a href={outputs.srt} target="_blank" rel="noreferrer">유튜브 자막 파일 (SRT)</a></li> : null}
+        {outputs.srt ? <li><a href={outputs.srt} target="_blank" rel="noreferrer">{ad ? "자막 파일 (SRT)" : "유튜브 자막 파일 (SRT)"}</a></li> : null}
         {outputs.sizes?.["1:1"] ? <li><a href={outputs.sizes["1:1"]} target="_blank" rel="noreferrer">피드용 정사각형 1:1 (MP4)</a></li> : null}
         {outputs.sizes?.["4:5"] ? <li><a href={outputs.sizes["4:5"]} target="_blank" rel="noreferrer">피드용 4:5 세로 (MP4)</a></li> : null}
       </ul> : null}

@@ -64,7 +64,9 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
   // A 숏폼 goes to the automatic panel only with a confirmed 대본 text; one made in the older scene editor keeps it (2026-10-28 review).
   // An ad is made in the scene editor (owner decision 2026-10-30, 광고 A안): its 광고 브리프 and the 9:16 · 1:1 · 4:5 sizes live there.
   // An ad in a format (대표 2026-12-09) is made like a 숏폼 in that format — automatically, 9:16, ending in the action card.
-  const auto = anim || Boolean(short && shortScript?.text.trim() && (project?.yp.topic.purpose !== "ad" || (shortScript.shortFormat && shortScript.shortFormat !== "classic")));
+  // 광고 영상 경로 통일 (수정 요청 2026-12-15, D4): a new ad's 대본 확정 needs a 포맷, and every format, 「기본」 too, is made automatically
+  // (this replaces 광고 A안 above for new ads). An ad confirmed with no 포맷 was made in the scene editor and still opens there.
+  const auto = anim || Boolean(short && shortScript?.text.trim() && (project?.yp.topic.purpose !== "ad" || shortScript.shortFormat));
 
   const save = async (patch: Record<string, unknown>, label: string) => {
     if (!page.client || !project || !make) return false;
@@ -132,7 +134,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
   const statusIndex = data ? Math.max(0, steps.findIndex(([key]) => key === (anim && data.status === "shoot" ? "prep" : data.status))) : 0;
   let n = 0;
 
-  return <YpFrame page={page} view={3} action={action} header={header} title="제작" sub={project?.yp.stage === "review" ? gateSub(project, "review", "최종 검토 중이에요. 새 버전이나 썸네일을 바꿀 때만 여기서 해요.", "제작이 끝났어요.") : short ? auto ? "확정한 대본으로 세로 숏폼을 자동으로 만들어요." : "무엇을 만들지 정하고, 장면마다 이미지를 넣어 영상을 만들어요." : anim ? "원고로 영상을 자동으로 만들어요. 다 되면 최종 썸네일 A · B를 올려요." : "편집이 끝나면 최종본과 최종 썸네일 A · B를 올려요."}
+  return <YpFrame page={page} view={3} action={action} header={header} title="제작" sub={project?.yp.stage === "review" ? gateSub(project, "review", "최종 검토 중이에요. 새 버전이나 썸네일을 바꿀 때만 여기서 해요.", "제작이 끝났어요.") : short ? auto ? project?.yp.topic.purpose === "ad" ? "확정한 대본으로 광고 영상을 자동으로 만들어요." : "확정한 대본으로 세로 숏폼을 자동으로 만들어요." : "무엇을 만들지 정하고, 장면마다 이미지를 넣어 영상을 만들어요." : anim ? "원고로 영상을 자동으로 만들어요. 다 되면 최종 썸네일 A · B를 올려요." : "편집이 끝나면 최종본과 최종 썸네일 A · B를 올려요."}
     todo={data && project?.yp.stage === "make" ? short ? [{ label: "최종본", done: finals.length > 0 }] : [{ label: "최종본", done: finals.length > 0 }, { label: "최종 썸네일 A", done: Boolean(data.thumbs.A) }, { label: "최종 썸네일 B", done: Boolean(data.thumbs.B) }] : undefined}>
     {bundle && data && project ? ["topic", "draft", "outline"].includes(project.yp.stage) ? <LockedStep page={page} name="제작" /> : <>
       {project.yp.stage === "review" ? <GateBanner page={page} gate="review" /> : null}
@@ -175,7 +177,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
         {finals.length ? <ul className="yp-hist" style={{ marginBottom: 10 }}>{[...finals].reverse().map(final => <li key={final.v}><time>v{final.v}{final.v === finals.length ? " 최신" : ""}</time>{confirmedAt && final.at > confirmedAt ? <span className="yp-tag yp-warn">컨펌 뒤 올림</span> : null}
           <span>{final.source === "myin" ? final.quick ? "빠른 미리보기 540p" : "자동 제작" : final.name} · {md(final.at)} · {sizeLabel(final.bytes)}{final.durationSeconds ? ` · ${Math.floor(final.durationSeconds / 60)}분 ${Math.round(final.durationSeconds % 60)}초` : ""}</span></li>)}</ul> : null}
         {auto && page.demo ? <div className="yp-note yp-gray"><div>데모에서는 자동 제작을 하지 않아요.</div></div> : null}
-        {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={projectName(project)} embedded onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"}
+        {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={projectName(project)} embedded ad={project.yp.topic.purpose === "ad"} onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"}
           folded={!short} finals={finals.some(final => final.source === "myin") ? finals.length : 0}
           voiceText={shortScript ? scriptLines(shortScript.text).map(line => line.text).join(" ") : myinCleanScript(ypPullStyle(bundle.stages.plan.data) === "news" ? newsVoiceMarkdown(bundle.stages.outline.data.script) : myinScriptMarkdown(null, narrationFromMarkdown(bundle.stages.outline.data.script))).spoken.join("\n")}
           finalNote={<p className="yt-note">최종본 v{finals.length || 1} 완성. {short ? "소리를 확인하고 [다음: 최종 검토]를 눌러요." : "소리를 확인하고 최종 썸네일 A · B를 올려요."}</p>} /> : null}

@@ -64,7 +64,9 @@ async function fixture(page: Page, failSecond = false) {
   return { png, inputs, calls, records, uploads, errors, maxInFlight: () => maxInFlight };
 }
 
-test("the ad studio makes video sources only; a run retries only unfinished scenes, reopens and downloads ZIP", async ({ page }, testInfo) => {
+// 광고 영상 경로 통일 (수정 요청 2026-12-15): 광고 소재 만들기 lived on the 내 광고 page, which is gone (its address opens 숏폼 필터).
+// The studio and its endpoints are kept, unshown, so its screen tests wait here until it has an entrance again; the endpoint check still runs.
+test.skip("the ad studio makes video sources only; a run retries only unfinished scenes, reopens and downloads ZIP", async ({ page }, testInfo) => {
   const f = await fixture(page, true);
   await page.goto("/content/projects?platform=ad");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
@@ -96,7 +98,7 @@ test("the ad studio makes video sources only; a run retries only unfinished scen
   expect(f.errors).toEqual([]);
 });
 
-test("video script preserves narration and scene directions, creates one image per scene and stays usable on mobile", async ({ page }, testInfo) => {
+test.skip("video script preserves narration and scene directions, creates one image per scene and stays usable on mobile", async ({ page }, testInfo) => {
   const f = await fixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/content/projects?platform=ad");
@@ -121,7 +123,7 @@ test("video script preserves narration and scene directions, creates one image p
   expect(f.errors).toEqual([]);
 });
 
-test("oversized scene lists and invalid reference types do not create requests; legacy planning remains accessible", async ({ page }) => {
+test.skip("oversized scene lists and invalid reference types do not create requests; legacy planning remains accessible", async ({ page }) => {
   const f = await fixture(page);
   await page.goto("/content/projects?platform=ad");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
@@ -136,7 +138,7 @@ test("oversized scene lists and invalid reference types do not create requests; 
   expect(f.errors).toEqual([]);
 });
 
-test("topic fills an editable canon script, creates scene images and retains provenance after reload", async ({ page }, testInfo) => {
+test.skip("topic fills an editable canon script, creates scene images and retains provenance after reload", async ({ page }, testInfo) => {
   const f = await fixture(page);
   await page.goto("/content/projects?platform=ad");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
@@ -157,7 +159,7 @@ test("topic fills an editable canon script, creates scene images and retains pro
   expect(f.calls).toHaveLength(2); expect(f.errors).toEqual([]);
 });
 
-test("changing topic invalidates the AI script; video topic creates scene images on mobile", async ({ page }, testInfo) => {
+test.skip("changing topic invalidates the AI script; video topic creates scene images on mobile", async ({ page }, testInfo) => {
   const f = await fixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/content/projects?platform=ad");
@@ -183,7 +185,7 @@ test("changing topic invalidates the AI script; video topic creates scene images
   expect(f.errors).toEqual([]);
 });
 
-test("draft failure preserves the topic and supports explicit retry", async ({ page }) => {
+test.skip("draft failure preserves the topic and supports explicit retry", async ({ page }) => {
   const f = await fixture(page); let calls = 0;
   await page.route("**/api/v1/content/ad-sources/draft", route => {
     calls++;

@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { gateFields, gateName } from "@/lib/youtube-process/confirm";
-import { projectName, stepHref, YP_KIND_LABEL, type YpGate, type YpProject } from "@/lib/youtube-process/project";
+import { projectName, stepHref, kindLabel, type YpGate, type YpProject } from "@/lib/youtube-process/project";
 import { finalPair, SLOTS, ypFormat, ypKeyStyle, ypPullStyle, type YpShortScript } from "@/lib/youtube-process/stages";
 import { checkShortScript } from "@/lib/youtube-process/short-script";
 import { useSession } from "./session-provider";
@@ -150,7 +150,7 @@ export function YoutubeConfirmScreen() {
         <div className="yp-cv-b">
           <h2>{projectName(project)}</h2>
           {gate !== "topic" && client ? <StepDetail project={project} gate={gate} client={client} /> : null}
-          <dl className="yp-kv"><dt>유형</dt><dd>{project.yp.topic.type ? YP_KIND_LABEL[project.yp.topic.type] : "—"}</dd><dt>담당 PD</dt><dd>{pd(project.assigneeId)}</dd>
+          <dl className="yp-kv"><dt>유형</dt><dd>{kindLabel(project) || "—"}</dd><dt>담당 PD</dt><dd>{pd(project.assigneeId)}</dd>
             <dt>정밀 타겟</dt><dd>{project.yp.topic.target || "—"}</dd>
             {project.yp.topic.refs.length ? <><dt>참고 영상</dt><dd>{project.yp.topic.refs.map(ref => <div key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a></div>)}</dd></> : null}
             <dt>전달 사항</dt><dd>{project.yp.topic.note || "없음"}</dd></dl>

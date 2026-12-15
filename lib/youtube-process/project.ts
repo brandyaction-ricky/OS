@@ -44,6 +44,8 @@ export interface YpProject { id: string; version: number; title: string; assigne
 export const YP_FLOW = ["주제", "기획안", "구성안", "제작", "최종 검토", "업로드", "쇼츠 · 칼럼"] as const;
 export const YP_STAGE_INDEX: Record<YpStage, number> = { topic: 0, draft: 1, outline: 2, make: 3, review: 4, upload: 5, shorts: 6, done: 7 };
 export const YP_KIND_LABEL: Record<YpKind, string> = { live: "롱폼 실사 촬영", anim: "롱폼 애니메이션", short: "숏폼 (릴스 · 광고)", card: "카드뉴스" };
+/** An ad is a short with purpose "ad": its screens say 「광고 영상」, not the short-form label (수정 요청 2026-12-15). */
+export const kindLabel = (project: YpProject) => project.yp.topic.purpose === "ad" ? "광고 영상" : project.yp.topic.type ? YP_KIND_LABEL[project.yp.topic.type] : "";
 export const YP_KIND_SHORT: Record<YpKind, string> = { live: "실사", anim: "애니메이션", short: "숏폼", card: "카드뉴스" };
 /** A person as records name them: older records kept the e-mail, which is never shown whole (로건 QA 10/30). */
 export const personName = (name?: string | null) => (name ?? "").split("@")[0];

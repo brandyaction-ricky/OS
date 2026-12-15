@@ -1,5 +1,5 @@
 import { adCanonContext } from "./ad-canon-context";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { canUseYoutubeStaffScript } from "@/lib/youtube-automation-gate";
 import { imageRecord, imageMeta, imageInputKey, imageJobPhase, imageJobInstructions, imageJobRequestSchema, importFormatRecommendations, renderTarget, imageError, importImageResults, prepareImageAsset, commitImageAsset } from "./image-creatives";
 import { pastAdsForAi } from "@/lib/youtube-process/ad-results";
@@ -497,10 +497,10 @@ export async function staffJobStatus(actor: RequestActor, sourceId: string, task
   const [{ data: jobs, error }, { data: keys, error: keyError }] = await Promise.all([
     service().from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", STAFF_AI_JOB_KIND).eq("parent_id", sourceId)
       .eq("metadata->>task", task).eq("owner_id", actor.id).is("archived_at", null).order("created_at", { ascending: false }).limit(limit),
-    service().from("os_agent_keys").select("last_used_at").eq("owner_user_id", actor.id).eq("active", true),
+    service().from("os_agent_keys").select("id").eq("owner_user_id", actor.id).eq("active", true),
   ]);
   if (error || keyError) throw dbError();
-  const lastUsedAt = (keys ?? []).map(key => key.last_used_at as string | null).filter((value): value is string => Boolean(value)).sort().at(-1) ?? null;
+  const lastUsedAt = await queueSeenAt(actor.id);
   return { job: jobs?.[0] ? publicStaffJob(jobs[0] as OsRecord) : null, myAi: { keys: keys?.length ?? 0, lastUsedAt },
     ...(limit > 1 ? { jobs: (jobs ?? []).map((job) => publicStaffJob(job as OsRecord)) } : {}) };
 }
@@ -589,9 +589,52 @@ export async function adoptStaffJob(actor: RequestActor, jobId: string, projectI
 // ── The staff AI side (agent key) ──
 
 export async function listStaffJobs(agent: RequestActor, imageTextOnly = false) {
-  const jobs = (await openJobs(agent.ownerId, undefined, imageTextOnly ? "image-creative" : undefined, imageTextOnly)).filter(job => !meta(job).executor && (job.status === "backlog" || !leaseLive(meta(job).lease)));
+  await markQueueSeen(agent.ownerId);
+  const open = (await openJobs(agent.ownerId, undefined, imageTextOnly ? "image-creative" : undefined, imageTextOnly)).filter(job => !meta(job).executor && (job.status === "backlog" || !leaseLive(meta(job).lease)));
+  const jobs: OsRecord[] = [];
+  for (const job of open) if (!(job.status === "backlog" && await dropStale(job))) jobs.push(job);
   return { jobs: jobs.map(job => ({ jobId: job.id, task: meta(job).task, ...(imageTextOnly ? {imagePhase:meta(job).imagePhase} : {}), title: job.title, requestedAt: meta(job).requestedAt })),
     next: jobs.length ? "process_youtube_ai_job로 action=claim, job_id를 보내 가져가세요." : "지금 처리할 작업이 없어요." };
+}
+
+/**
+ * 「마지막으로 확인」 (수정 요청 2026-12-15): the last time this person's AI looked at its job list or took a job — not any use of its key,
+ * which another chat reading the OS also moves. One small setting row per person.
+ */
+const queueSeenId = (ownerId: string) => {
+  const key = createHash("sha256").update(`staff-ai-queue-seen:${ownerId}`).digest("hex");
+  return `${key.slice(0, 8)}-${key.slice(8, 12)}-5${key.slice(13, 16)}-a${key.slice(17, 20)}-${key.slice(20, 32)}`;
+};
+const queueSeenWritten = new Map<string, number>();
+async function markQueueSeen(ownerId: string) {
+  // ponytail: one write a minute per person per server instance (the screen counts minutes); a column on the key if this ever grows.
+  const now = Date.now();
+  if (now - (queueSeenWritten.get(ownerId) ?? 0) < 60_000) return;
+  queueSeenWritten.set(ownerId, now);
+  // A missed mark only leaves 「마지막으로 확인」 older; it never stops the list or the claim.
+  try {
+    const { error } = await service().from("os_records").upsert({ id: queueSeenId(ownerId), record_type: "company_setting", title: "내 AI 작업 목록 확인", status: "active",
+      priority: "normal", owner_id: ownerId, created_by: ownerId, updated_by: ownerId, metadata: { kind: "staff_ai_queue_seen", seenAt: new Date(now).toISOString() } }, { onConflict: "id" });
+    if (error) throw error;
+  } catch (error) { console.error(JSON.stringify({ event: "staff_ai_queue_seen_failed", message: error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error) })); }
+}
+async function queueSeenAt(ownerId: string) {
+  try {
+    const { data } = await service().from("os_records").select("metadata").eq("id", queueSeenId(ownerId)).eq("record_type", "company_setting").maybeSingle();
+    const at = (data?.metadata as { seenAt?: unknown } | undefined)?.seenAt;
+    return typeof at === "string" ? at : null;
+  } catch { return null; }
+}
+
+/** 한 달 넘은 대기 작업 (수정 요청 2026-12-15): a job no AI took in a month leaves the queue instead of waiting first in line forever. */
+const STALE_JOB_DAYS = 30;
+const staleJob = (requestedAt: string | undefined, createdAt: string, now = Date.now()) =>
+  now - Date.parse(requestedAt || createdAt) > STALE_JOB_DAYS * 86_400_000;
+async function dropStale(job: OsRecord) {
+  const m = meta(job);
+  if (!staleJob(m.requestedAt, job.created_at)) return false;
+  await saveJob(job, { status: "cancelled", metadata: { ...m, failReason: "한 달 넘게 가져간 AI가 없어 대기열에서 정리했어요. 필요하면 화면에서 다시 보내 주세요." } }).catch(() => null);
+  return true;
 }
 
 async function ownJob(agent: RequestActor, jobId: string) {
@@ -814,6 +857,7 @@ export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = 
 }
 
 async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
+  if (!byGpt) await markQueueSeen(agent.ownerId);
   const job = await ownJob(agent, jobId);
   const m = meta(job);
   if (Boolean(m.executor) !== byGpt) throw new ApiError(409, "STAFF_AI_JOB_TAKEN", m.executor ? "GPT가 만드는 작업이에요." : "직원 AI에게 보낸 작업이에요.");
