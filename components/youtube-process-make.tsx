@@ -8,8 +8,9 @@ import { CalendarDays, Check, ChevronRight, Download, Film, FileText, Sparkles, 
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { myinCleanScript, myinScriptMarkdown } from "@/lib/myin-script";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
+import { newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { personName, projectName, topicKeywords, stepHref } from "@/lib/youtube-process/project";
-import { finalPair, MAKE_STEPS, pickFrame, SLOTS, thumbsMissing, ypFormat, type YpMake, type YpPlan, type YpSlot } from "@/lib/youtube-process/stages";
+import { finalPair, MAKE_STEPS, pickFrame, SLOTS, thumbsMissing, ypFormat, ypPullStyle, type YpMake, type YpPlan, type YpSlot } from "@/lib/youtube-process/stages";
 import { MyinV13Panel } from "./myin-v13-panel";
 import { FormulaNote, JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { GateBanner, gateSub, md, stepAction, Subject, useYpBundle, YpFrame, YpSection, LockedStep, type YpPage } from "./youtube-process-frame";
@@ -176,7 +177,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
         {auto && page.demo ? <div className="yp-note yp-gray"><div>데모에서는 자동 제작을 하지 않아요.</div></div> : null}
         {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={projectName(project)} embedded onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"}
           folded={!short} finals={finals.some(final => final.source === "myin") ? finals.length : 0}
-          voiceText={shortScript ? scriptLines(shortScript.text).map(line => line.text).join(" ") : myinCleanScript(myinScriptMarkdown(null, narrationFromMarkdown(bundle.stages.outline.data.script))).spoken.join("\n")}
+          voiceText={shortScript ? scriptLines(shortScript.text).map(line => line.text).join(" ") : myinCleanScript(ypPullStyle(bundle.stages.plan.data) === "news" ? newsVoiceMarkdown(bundle.stages.outline.data.script) : myinScriptMarkdown(null, narrationFromMarkdown(bundle.stages.outline.data.script))).spoken.join("\n")}
           finalNote={<p className="yt-note">최종본 v{finals.length || 1} 완성. {short ? "소리를 확인하고 [다음: 최종 검토]를 눌러요." : "소리를 확인하고 최종 썸네일 A · B를 올려요."}</p>} /> : null}
         {/* 로건 11-13 「제작 탭 = 편집 화면 하나」: a 롱폼's editor screen sits inside the panel (folded), above where the video is now. */}
         {progress !== null ? <div className="yp-drop"><Upload size={22} aria-hidden="true" /><b>최종본 v{finals.length + 1} 올리는 중</b><div className="yp-dprog"><i style={{ width: `${progress}%` }} /></div><span style={{ fontSize: 12 }}>{progress}%, 다 올라갈 때까지 화면을 닫지 마세요</span></div>

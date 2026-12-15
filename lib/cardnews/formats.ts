@@ -135,7 +135,62 @@ export interface CharacterScene {
 export function characterAsset(name: string) {
   return Object.hasOwn(MYIN_CAST, name) ? `/myin-card-cast/${name}.png` : undefined;
 }
-export interface CardSlide { myinVisual?: "report" | "observation"; textLocked?: boolean; imageLocked?: boolean; artDirection?: string; scene?: CharacterScene; layout?: "spotlight"; type: CardSlideType; fields: Record<string, string>; photo?: CardPhoto }
+/** One picture-free block of a 디자인 카드 (요청 3종): what sits under the title, drawn from text so the PD edits words, not pictures. */
+export type DeckItem = { title: string; note?: string };
+export type DeckVisual =
+  | { kind: "flow"; from: string; to: string }
+  | { kind: "trio" | "steps"; items: DeckItem[] }
+  | { kind: "table"; left: { label: string; lines: string[] }; right: { label: string; lines: string[] } }
+  | { kind: "bubbles"; lines: string[] }
+  | { kind: "memo"; rows: { label: string; text: string }[] };
+/** The blocks, with how the PD writes each in one box (「|」 parts a line). */
+export const DECK_KINDS = {
+  flow: { label: "질문 두 칸", hint: "첫 줄 큰 질문, 둘째 줄 좁힌 질문" },
+  trio: { label: "셋 나란히", hint: "한 줄에 하나 · 이름 | 한 줄 설명 (3줄)" },
+  steps: { label: "순서", hint: "한 줄에 한 단계 · 이름 | 할 일 (2~4줄)" },
+  table: { label: "두 기준 표", hint: "두 줄 · 이름 | 항목, 항목, 항목" },
+  bubbles: { label: "말풍선", hint: "한 줄에 말풍선 하나 (2~4줄)" },
+  memo: { label: "기록 메모", hint: "한 줄에 하나 · 이름표 | 적을 말 (1~3줄)" },
+} as const;
+export type DeckKind = keyof typeof DECK_KINDS;
+const parts = (line: string) => { const [a, ...b] = line.split("|"); return [a.trim(), b.join("|").trim()] as const; };
+export function deckFromText(kind: DeckKind, text: string): DeckVisual {
+  const rows = text.split("\n").map(line => line.trim()).filter(Boolean);
+  const side = (line = "") => { const [label, rest] = parts(line); return { label, lines: rest.split(/[,，]/).map(item => item.trim()).filter(Boolean) }; };
+  switch (kind) {
+    case "flow": return { kind, from: rows[0] ?? "", to: rows[1] ?? "" };
+    case "trio": case "steps": return { kind, items: rows.map(line => { const [title, note] = parts(line); return note ? { title, note } : { title }; }) };
+    case "table": return { kind, left: side(rows[0]), right: side(rows[1]) };
+    case "bubbles": return { kind, lines: rows };
+    case "memo": return { kind, rows: rows.map(line => { const [label, text] = parts(line); return { label, text }; }) };
+  }
+}
+export function deckText(deck: DeckVisual): string {
+  switch (deck.kind) {
+    case "flow": return `${deck.from}\n${deck.to}`;
+    case "trio": case "steps": return deck.items.map(item => item.note ? `${item.title} | ${item.note}` : item.title).join("\n");
+    case "table": return [deck.left, deck.right].map(side => `${side.label} | ${side.lines.join(", ")}`).join("\n");
+    case "bubbles": return deck.lines.join("\n");
+    case "memo": return deck.rows.map(row => `${row.label} | ${row.text}`).join("\n");
+  }
+}
+/** Each block's words, with the number of rows it takes and the letters each may hold (the PDF's boxes). */
+function deckProblems(deck: DeckVisual, at: string): string[] {
+  const count = (n: number, min: number, max: number) => n < min || n > max ? [`${at} ${josa(DECK_KINDS[deck.kind].label, "은", "는")} ${min === max ? `${min}줄` : `${min}~${max}줄`}이에요 (지금 ${n}줄)`] : [];
+  const long = (text: string, max: number) => cardLetters(text) > max ? [`${at} ${DECK_KINDS[deck.kind].label} 「${text.slice(0, 10)}」 글자가 ${cardLetters(text) - max}자 넘쳐요 (${max}자까지)`] : [];
+  switch (deck.kind) {
+    case "flow": return [...(deck.from && deck.to ? [] : [`${at} 질문 두 칸을 두 줄로 써 주세요`]), ...long(deck.from, 16), ...long(deck.to, 16)];
+    case "trio": return [...count(deck.items.length, 3, 3), ...deck.items.flatMap(item => [...long(item.title, 7), ...long(item.note ?? "", 14)])];
+    case "steps": return [...count(deck.items.length, 2, 4), ...deck.items.flatMap(item => [...long(item.title, 7), ...long(item.note ?? "", 16)])];
+    case "table": return [...(deck.left.label && deck.right.label ? [] : [`${at} 두 기준 표는 두 줄로 써 주세요`]), ...[deck.left, deck.right].flatMap(side => [...count(side.lines.length, 1, 4), ...long(side.label, 8), ...side.lines.flatMap(line => long(line, 12))])];
+    case "bubbles": return [...count(deck.lines.length, 2, 4), ...deck.lines.flatMap(line => long(line, 14))];
+    case "memo": return [...count(deck.rows.length, 1, 3), ...deck.rows.flatMap(row => [...long(row.label, 4), ...long(row.text, 22)])];
+  }
+}
+/** 디자인 카드 letter limits: its titles run two lines of the PDF's 76px type, longer than the 정리형 card's. */
+const DECK_LIMITS: Record<string, number> = { "cover.head": 30, "cover.sub": 40, "item.title": 26, "item.body": 60, "summary.line": 30, "end.line": 30, "end.action": 50 };
+export const cardFieldMax = (design: string | undefined, type: CardSlideType, field: CardField) => (design?.startsWith("deck-") && DECK_LIMITS[`${type}.${field.key}`]) || field.max;
+export interface CardSlide { deck?: DeckVisual; chip?: string; myinVisual?: "report" | "observation"; textLocked?: boolean; imageLocked?: boolean; artDirection?: string; scene?: CharacterScene; layout?: "spotlight"; type: CardSlideType; fields: Record<string, string>; photo?: CardPhoto }
 import type { CanonTrace } from "../youtube-process/canon-trace";
 export interface CardDraft {
   formatVersion?: 1; workTitle?: string; outline?: boolean; production?: import("./production").ProductionInput;
@@ -219,8 +274,9 @@ export const CAPTION_MAX = 2200;
  * What stops 카드 확정 (blocking: a missing or over-long field, a slide count outside the format) and what is only pointed out
  * (warnings: banned words, numbers to source, a repeated line, the hashtag count). The same on the server and in the screen.
  */
-export function cardProblems(draft: Pick<CardDraft, "format" | "slides" | "caption" | "hashtags">) {
+export function cardProblems(draft: Pick<CardDraft, "format" | "slides" | "caption" | "hashtags"> & { production?: { design?: string } }) {
   const blocking: string[] = [], warnings: string[] = [];
+  const deck = Boolean(draft.production?.design?.startsWith("deck-"));
   const format = formatForDraft(draft);
   if (!format) return { blocking: ["포맷을 골라 주세요"], warnings };
   if (draft.slides.length > cardMaxSlides(draft.format)) blocking.push(`카드는 ${cardMaxSlides(draft.format)}장까지예요`);
@@ -243,7 +299,9 @@ export function cardProblems(draft: Pick<CardDraft, "format" | "slides" | "capti
   draft.slides.forEach((slide, index) => {
     const spec = slideSpec(draft.format, slide.type);
     if (!spec) { blocking.push(`${index + 1}장은 이 포맷에 없는 카드예요`); return; }
-    if (slide.photo && !spec.photo && !slide.scene?.action) blocking.push(`${index + 1}장 ${spec.label}에는 사진을 넣지 않아요 — 도식이 그 자리예요`);
+    if (deck && slide.deck) blocking.push(...deckProblems(slide.deck, `${index + 1}장`));
+    if (deck && slide.chip && cardLetters(slide.chip) > 30) blocking.push(`${index + 1}장 강조 띠가 ${cardLetters(slide.chip) - 30}자 넘쳐요 (30자까지)`);
+    if (slide.photo && !spec.photo && !slide.scene?.action && !deck) blocking.push(`${index + 1}장 ${spec.label}에는 사진을 넣지 않아요 — 도식이 그 자리예요`);
     // An AI draft arrives without pictures, so a missing one is pointed out here and only 카드 확정 waits for it (cardsMissing).
     if (draft.format === "webtoon" && spec.photo && !slide.photo) warnings.push(`${index + 1}장 그림이 아직 없어요 — 「AI로 그리기」로 그려요`);
     for (const field of spec.fields) {
@@ -251,7 +309,8 @@ export function cardProblems(draft: Pick<CardDraft, "format" | "slides" | "capti
       const term = !CARD_DRAW_FIELDS.includes(field.key) && plainCardText(value).match(editorialTerms)?.[0];
       if (term) blocking.push(`${index + 1}장 ${field.label} · 제작 용어 ‘${term}’를 독자에게 보여 줄 말로 바꿔 주세요`);
       if (!value && !field.optional) blocking.push(`${index + 1}장 ${josa(field.label, "을", "를")} 써 주세요`);
-      if (cardLetters(value) > field.max) blocking.push(`${index + 1}장 ${josa(field.label, "이", "가")} ${cardLetters(value) - field.max}자 넘쳐요 (${field.max}자까지)`);
+      const max = cardFieldMax(draft.production?.design, slide.type, field);
+      if (cardLetters(value) > max) blocking.push(`${index + 1}장 ${josa(field.label, "이", "가")} ${cardLetters(value) - max}자 넘쳐요 (${max}자까지)`);
       if (value.length >= 8) { if (seen.has(value)) warnings.push(`${seen.get(value)! + 1}장과 ${index + 1}장에 같은 문장이 있어요`); else seen.set(value, index); }
     }
     const marks = Object.values(slide.fields).reduce((sum, value) => sum + (value.split(CARD_MARK).length - 1) / 2, 0);

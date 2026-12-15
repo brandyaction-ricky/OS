@@ -6,7 +6,7 @@ import Image from "next/image";
 import { ArrowRight, Check, ImagePlus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CARD_FORMAT_IDS, CARD_FORMATS, type CardFormatId, type CardPhoto } from "@/lib/cardnews/formats";
-import { FORMAT_INPUT, PRODUCTION_TYPES, formatRange, type ProductionInput } from "@/lib/cardnews/production";
+import { DECK_DESIGNS, FORMAT_INPUT, PRODUCTION_TYPES, formatRange, type ProductionInput } from "@/lib/cardnews/production";
 import { useLeaveGuard } from "./youtube-process-frame";
 
 const EXAMPLE_PAGES = [["cover", "표지"], ["body", "본문"], ["end", "마지막 장"]] as const;
@@ -147,7 +147,7 @@ export function CardProductionStart({ initial, thumbnail, save, upload, resolveP
               onChange={e => change({ styleNotes: { ...data.styleNotes, [type]: e.target.value } })} />
             <small className="yp-production-meta">제작 방식별로 저장해요. AI 초안과 장별 재작성에 선택한 방식의 지침을 전달해요.</small>
           </label>
-          {data.format === "list" && <label className="yp-field"><span>디자인 기준</span><select className="yp-in" value={data.design ?? "legacy"} disabled={busy} onChange={e => change({ design: e.target.value as ProductionInput["design"] })}><option value="legacy">기존 디자인 유지</option>{MYIN_DESIGNS.map(d => <option key={d.id} value={d.id}>마이인 · {d.name}</option>)}</select><small>새로 만드는 초안에 적용됩니다. 기존 초안은 유지해요.</small></label>}
+          {data.format === "list" && <label className="yp-field"><span>디자인 기준</span><select className="yp-in" value={data.design ?? "legacy"} disabled={busy} onChange={e => change({ design: e.target.value as ProductionInput["design"] })}><option value="legacy">기존 디자인 유지</option>{DECK_DESIGNS.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}{MYIN_DESIGNS.map(d => <option key={d.id} value={d.id}>마이인 · {d.name}</option>)}</select><small>새로 만드는 초안에 적용됩니다. 기존 초안은 유지해요.</small></label>}
           <Link href="/content/cardnews/myin" target="_blank" rel="noreferrer">마이인 8장 제작 예시 보기 ↗</Link>
         </div>
       </details>

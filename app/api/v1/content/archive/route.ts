@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { archiveGradesSchema, archiveReachSchema, fillArchiveReach, saveGradeBounds, addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveChatterSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
+import { archiveGradesSchema, archiveReachSchema, fillArchiveReach, fillInstagramReach, saveGradeBounds, addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveChatterSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
   sweepArchiveChatter, upcomingMeetings } from "@/lib/server/content-archive";
 
 // 아카이브 (수정 요청 2026-11-13, 2단계): the Telegram reference cards, and their 상태 · 주제.
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;   // 인스타 수치 채우기 walks accounts for up to 4 minutes
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
@@ -48,7 +49,8 @@ export async function POST(request: Request) {
     }
     // 잡담 사진 정리 (2026-12-09, admin): preview lists, apply moves the listed cards to 보관.
     // 유튜브 수치 채우기 (admin, 2026-12-10)
-    if (body && "reach" in body) { archiveReachSchema.parse(body); return NextResponse.json(await fillArchiveReach(actor), { headers }); }
+    if (body && "reach" in body) { const { reach } = archiveReachSchema.parse(body);
+      return NextResponse.json(reach === "instagram" ? await fillInstagramReach(actor) : await fillArchiveReach(actor), { headers }); }
     if (body && "chatter" in body) return NextResponse.json(await sweepArchiveChatter(actor, archiveChatterSchema.parse(body)), { headers });
     if (body && "projectId" in body) return NextResponse.json(await addArchiveToPlan(actor, archivePlanSchema.parse(body)), { headers });
     if (body && "meetingId" in body) return NextResponse.json(await addArchiveToMeeting(actor, archiveMeetingSchema.parse(body)), { headers });

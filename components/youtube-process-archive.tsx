@@ -5,14 +5,14 @@ import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
 import { instagramEmbed, threadsPicture } from "@/lib/instagram-embed";
 import { parseYoutubeRef, stepHref } from "@/lib/youtube-process/project";
-import { cardGrade, DEFAULT_GRADE_BOUNDS, GRADE_FILTERS, GRADES, gradePasses, versusUsual, type CardGrade, type Grade, type GradeBounds, type GradeFilter } from "@/lib/archive-grade";
+import { cardGrade, DEFAULT_GRADE_BOUNDS, GRADE_FILTERS, GRADES, gradePasses, stillCounting, versusUsual, type CardGrade, type Grade, type GradeBounds, type GradeFilter } from "@/lib/archive-grade";
 import { useSession } from "./session-provider";
 
 /** One reference card: the document's header block (텔레그램 수집, 1단계) read back by the server. */
 interface ArchiveCard {
   id: string; version: number; title: string; createdAt: string; link: string; platform: string; format: string; topic: string; room: string; who: string;
   at: string; channel: string; thumbnail: string; image: string; views: string; likes: string; mentions: number; state: string; note: string;
-  followers?: string; avgViews?: string; avgLikes?: string;
+  followers?: string; avgViews?: string; avgLikes?: string; checkedAt?: string; comments?: string; reachNote?: string;
 }
 interface ArchiveList { cards: ArchiveCard[]; topics: string[]; states: string[]; truncated: boolean; grades?: GradeBounds }
 
@@ -209,6 +209,16 @@ export function YoutubeArchiveScreen() {
     } catch (reason) { setReach(""); setError(reason instanceof Error ? reason.message : "수치를 채우지 못했어요."); }
     finally { setBusy(""); }
   };
+  const fillInstagram = async () => {
+    setBusy("reach"); setError(""); setReach("인스타 카드의 수치를 읽는 중이에요… 최대 4분 걸려요.");
+    try {
+      const done = demo ? { cards: 0, filled: 0, noted: 0, stopped: "" } : await apiRequest<{ cards: number; filled: number; noted: number; stopped: string }>("/api/v1/content/archive", { method: "POST", token: accessToken, body: JSON.stringify({ reach: "instagram" }) });
+      setReach(`인스타 카드 ${done.cards}장 중 ${done.filled}장에 수치를 채웠어요. ${done.noted}장은 못 가져온 이유를 적었어요.`
+        + (done.stopped === "limit" ? " 인스타 호출 한도에 걸려 멈췄어요. 남은 카드는 내일 자동으로 이어서 채워요." : done.stopped === "time" ? " 시간이 다 돼 멈췄어요. 한 번 더 누르면 이어서 채워요." : ""));
+      await load();
+    } catch (reason) { setReach(""); setError(reason instanceof Error ? reason.message : "수치를 채우지 못했어요."); }
+    finally { setBusy(""); }
+  };
   const options = (key: keyof typeof pick) => [...new Set(cards.map((card) => card[key]).filter(Boolean))].sort();
   const since = period === "all" ? 0 : Date.now() - Number(period) * 86_400_000;
   const words = query.trim().toLowerCase();
@@ -229,9 +239,11 @@ export function YoutubeArchiveScreen() {
   const sortHead = (key: Sort, label: string) => <th aria-sort={sort === key ? "descending" : undefined}>
     <button type="button" className="yp-arc-sort" onClick={() => setSort(sort === key ? "new" : key)}>{label}{sort === key ? " ↓" : ""}</button></th>;
   const reaction = (card: ArchiveCard) => { const grade = gradeOf(card);
-    return grade.value === null && !grade.perf && !grade.contrib ? <span className="yp-tag yp-arc-none">수치 없음</span>
+    return grade.value === null && !grade.perf && !grade.contrib ? <span className="yp-tag yp-arc-none" title={card.reachNote || undefined}>수치 없음{card.reachNote ? ` · ${card.reachNote}` : ""}</span>
       : <>{grade.value !== null ? <span className="yp-tag">{grade.basis} {count(grade.value)}</span> : null}<Badge label="성과도" grade={grade.perf} /><Badge label="기여도" grade={grade.contrib} />
-        {grade.perf || grade.contrib ? <small className="yp-arc-basis">{grade.basis} 기준</small> : null}</>; };
+        {grade.perf || grade.contrib ? <small className="yp-arc-basis">{grade.basis} 기준</small> : null}
+        {Number(card.comments) > 0 ? <small className="yp-arc-basis">댓글 {count(Number(card.comments))}</small> : null}
+        {stillCounting(card) ? <small className="yp-arc-basis" title="들어온 지 7일이 안 돼 수치가 아직 바뀌어요. 7일 차 값이 확정값이에요.">집계 중</small> : null}</>; };
   const select = (key: keyof typeof pick, label: string) => <label className="yp-arc-f"><span>{label}</span>
     <select className="yp-in" value={pick[key]} onChange={(event) => setPick((now) => ({ ...now, [key]: event.target.value }))}>
       <option value={ALL}>{ALL}</option>{options(key).map((value) => <option key={value}>{value}</option>)}</select></label>;
@@ -331,7 +343,7 @@ export function YoutubeArchiveScreen() {
     {list?.truncated ? <p className="yp-hint">최근 2,000장까지 보여요.</p> : null}
     {list ? <details className="yp-arc-bounds">
       <summary>성과 등급은 어떻게 매기나요?</summary>
-      <p className="yp-hint">성과도는 조회수를 팔로워(구독자) 수로, 기여도는 조회수를 그 계정 평균 조회수로 나눠요. 인스타 게시물은 조회수가 공개되지 않아 좋아요로 계산해요.
+      <p className="yp-hint">성과도는 조회수를 팔로워(구독자) 수로, 기여도는 조회수를 그 계정 평균 조회수로 나눠요. 인스타 게시물(조회수를 받지 못한 릴스 포함)은 좋아요로 계산해요. 인스타 카드는 들어온 날·1일 뒤·7일 뒤에 수치를 다시 읽고, 7일 차 값이 확정값이에요(그 전엔 「집계 중」).
         수치가 없는 카드는 「수치 없음」이에요.</p>
       <table><thead><tr><th>기준</th>{GRADES.slice(1).map((grade) => <th key={grade}>{grade} 부터</th>)}</tr></thead>
         <tbody>{BOUND_ROWS.map(([key, label]) => <tr key={key}><td>{label}</td>{(bounds ?? edges)[key].map((value, i) => <td key={i}>{bounds
@@ -343,6 +355,7 @@ export function YoutubeArchiveScreen() {
           <button type="button" className="yp-btn yp-sm" onClick={() => setBounds(null)}>취소</button></>
           : <button type="button" className="yp-btn yp-sm" onClick={() => setBounds(edges)}>기준 바꾸기</button>}
         <button type="button" className="yp-btn yp-sm" disabled={busy === "reach"} onClick={() => void fillReach()}>유튜브 수치 채우기</button>
+        <button type="button" className="yp-btn yp-sm" disabled={busy === "reach"} onClick={() => void fillInstagram()}>인스타 수치 채우기</button>
         {reach ? <span className="yp-hint" role="status">{reach}</span> : null}</span> : null}
     </details> : null}
     <dialog ref={pageDialog} className="yp-modal yp-arc-page" aria-label="새 페이지" onClose={() => setPageError("")}>

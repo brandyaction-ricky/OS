@@ -46,14 +46,23 @@ test("hashtag parsing retains Korean characters, strips only separators and avoi
   assert.equal(formats.parseCardHashtags(Array.from({ length: 35 }, (_, n) => `#태그${n}`).join(" ")).length, 30);
 });
 
+/** The card drawing (and the 디자인 카드 drawing it hands those designs to), run the way next/og runs it. */
+async function drawingModule(require) {
+  const load = async file => {
+    const view = { exports: {} };
+    runInNewContext(ts.transpileModule(await readFile(new URL(`../lib/cardnews/${file}`, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, {
+      module: view, exports: view.exports, require: name => name === "./formats.ts" ? formats : name === "./deck-slide.tsx" ? deck : require(name),
+    });
+    return view.exports;
+  };
+  const deck = await load("deck-slide.tsx");
+  return { exports: await load("card-slide.tsx") };
+}
+
 test("the shared preview drawing renders explicit Korean newlines into a real 1080x1350 PNG", async () => {
   const require = createRequire(import.meta.url);
   const { ImageResponse } = require("next/og");
-  const view = { exports: {} };
-  const drawing = await readFile(new URL("../lib/cardnews/card-slide.tsx", import.meta.url), "utf8");
-  runInNewContext(ts.transpileModule(drawing, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, {
-    module: view, exports: view.exports, require: name => name === "./formats.ts" ? formats : require(name),
-  });
+  const view = await drawingModule(require);
   const fonts = await Promise.all([400, 500, 600].map(async weight => ({ name: "Pretendard", weight, style: "normal", data: await readFile(new URL(`../lib/cardnews/fonts/Pretendard-${weight}.woff`, import.meta.url)) })));
   const render = async head => {
     const d = draft(); d.slides[0].fields = { head, sub: "서브 첫 줄\n둘째 줄" };
@@ -231,4 +240,43 @@ test("a 웹툰 효과음 that is only a percentage reads as a battery level", ()
   assert.equal(formats.toonBattery("휴우"), null);
   assert.equal(formats.toonBattery("2%?"), null);
   assert.equal(formats.toonBattery(undefined), null);
+});
+
+test("디자인 카드 3종: each block is typed in one box, checked against its boxes, and every design draws every block", async () => {
+  const blocks = {
+    flow: "평생 무슨 일을 하고 싶지?\n오늘 무엇에 마음이 갔지?",
+    trio: "궁금했던 것 | 자꾸 찾아보게 된 이야기\n뿌듯했던 것 | 끝내고 나서 만족했던 일\n불편했던 것 | 넘기기 어려웠던 순간",
+    steps: "하나 고르기 | 궁금한 일을 하나 정하기.\n작게 해보기 | 짧게 경험해 보기.\n기록하기 | 흥미와 피로를 살펴보기.",
+    table: "남의 기준 | 인정받는가, 좋아 보이는가, 다들 선택하는가\n내 기준 | 관심이 가는가, 몰입한 순간이 있는가, 내가 중요하게 여기는가",
+    bubbles: "안정적이니까...\n부모님이 좋아하시니까\n다들 준비하니까...",
+    memo: "장면 | 친구의 고민을 정리해줬다.\n이유 | 복잡한 이야기가 명확해져서 뿌듯했다.",
+  };
+  for (const [kind, text] of Object.entries(blocks)) assert.equal(formats.deckText(formats.deckFromText(kind, text)), text, kind);
+  assert.deepEqual(formats.deckFromText("table", blocks.table).left.lines, ["인정받는가", "좋아 보이는가", "다들 선택하는가"]);
+  const draft = design => ({ id: "d", format: "list", caption: "캡션", hashtags: [], at: "", by: "", production: { design }, slides: [
+    { type: "cover", fields: { head: "내가 뭘 원하는지\n아직도 모르겠다면?", sub: "큰 꿈을 정하기 전에, 작은 반응부터 살펴보세요." } },
+    ...Object.entries(blocks).slice(0, 5).map(([kind, text]) => ({ type: "item", chip: "떠오르는 일 하나와 그 이유를 적어보세요.", deck: formats.deckFromText(kind, text), fields: { title: "답부터 정하려 하면\n더 막막할 수 있어요.", body: "지금 답할 수 있는 질문으로\n범위를 좁혀 보세요." } })),
+    { type: "summary", deck: formats.deckFromText("memo", blocks.memo), fields: { line: "장면 옆에 이유를 한 줄" } },
+    { type: "end", chip: "저장하고, 내 마음의 단서 모으기", photo: { path: "p.png", w: 10, h: 10 }, fields: { line: "오늘의 질문은\n이 정도면 충분해요.", action: "최근에 다시 해보고 싶었던\n작은 일은 무엇인가요?" } },
+  ] });
+  // The PDF's own words fit the 디자인 카드 limits (longer than 정리형's) and its picture may sit on any card.
+  assert.deepEqual(formats.cardProblems(draft("deck-image")).blocking, []);
+  assert.ok(formats.cardProblems({ ...draft("legacy"), production: undefined }).blocking.some(line => line.includes("소제목")), "정리형 keeps its own limits");
+  const tooMany = draft("deck-character"); tooMany.slides[2].deck = formats.deckFromText("trio", "하나\n둘");
+  assert.ok(formats.cardProblems(tooMany).blocking.includes("3장 셋 나란히는 3줄이에요 (지금 2줄)"));
+  const require = createRequire(import.meta.url);
+  const { ImageResponse } = require("next/og");
+  const view = await drawingModule(require);
+  const fonts = await Promise.all([[400, "Pretendard-400.woff"], [600, "Pretendard-600.woff"], [700, "Pretendard-700.woff"], [400, "Cafe24Ssurround.woff", "Cafe24 Ssurround"]].map(async ([weight, file, name = "Pretendard"]) =>
+    ({ name, weight, style: "normal", data: await readFile(new URL(`../lib/cardnews/fonts/${file}`, import.meta.url)) })));
+  const png = `data:image/png;base64,${Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5e5c2a20000000049454e44ae426082", "hex").toString("base64")}`;
+  for (const design of ["deck-character", "deck-image", "deck-image-2"]) {
+    const d = draft(design), drawn = [];
+    for (let index = 0; index < d.slides.length; index++) {
+      const out = Buffer.from(await new ImageResponse(createElement(view.exports.CardSlideView, { draft: d, index, photos: { "p.png": png } }), { ...formats.CARD_SIZE, fonts }).arrayBuffer());
+      assert.equal(out.subarray(1, 4).toString(), "PNG", `${design} ${index + 1}`);
+      drawn.push(out);
+    }
+    assert.equal(new Set(drawn.map(out => out.toString("base64"))).size, drawn.length, `${design}: every block draws differently`);
+  }
 });

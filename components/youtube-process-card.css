@@ -1,5 +1,7 @@
 @layer os.vendor, os.base, os.legacy, os.kit, os.screen;
 @layer os.screen {
+/* 디자인 카드 3종 titles (card preview draws in the browser too). Cafe24 Ssurround: free for commercial use and embedding, not for sale. */
+@font-face { font-family: "Cafe24 Ssurround"; src: url("/fonts/cafe24-ssurround/Cafe24Ssurround.woff2") format("woff2"); font-display: swap; }
 /* 카드뉴스 (설계서 2026-10-30): previews, format picker, draft rows and the three-column editor. */
 .linear-shell .ui-v2.yp .yp-card-pv { position: relative; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); flex: none; background: var(--media-text); }
 .linear-shell .ui-v2.yp .yp-card-formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }

@@ -47,7 +47,8 @@ const step = (ratio: number | null, edges: number[]): Grade | null => ratio === 
 const ratio = (top: number | null, bottom: number | null) => top !== null && bottom ? top / bottom : null;
 
 export function cardGrade(card: GradeInput, edges: GradeBounds = DEFAULT_GRADE_BOUNDS): CardGrade {
-  const post = card.platform === "Instagram" && (card.format === "게시물" || card.format === "이미지");
+  // a reel whose views the API did not give (view_count missing) grades by likes too
+  const post = card.platform === "Instagram" && (card.format === "게시물" || card.format === "이미지" || (!countOf(card.views) && countOf(card.likes) !== null));
   const value = countOf(post ? card.likes : card.views);
   const perfRatio = ratio(value, countOf(card.followers)), contribRatio = ratio(value, countOf(post ? card.avgLikes : card.avgViews));
   return { basis: post ? "좋아요" : "조회", value, perfRatio, contribRatio,
@@ -70,3 +71,14 @@ export function versusUsual(contribRatio: number | null) {
   const percent = Math.round((contribRatio - 1) * 100);
   return percent >= 0 ? `평소보다 높음 (+${percent.toLocaleString("ko-KR")}%)` : `평소보다 낮음 (−${Math.abs(percent).toLocaleString("ko-KR")}%)`;
 }
+
+/** Whole days from the day a card came in to `day` (both read as dates): the 1일 · 7일 재확인 and 「집계 중」 count by these. */
+export const daysSince = (at: string, day: string) => {
+  const from = Date.parse(at.slice(0, 10)), to = Date.parse(day.slice(0, 10));
+  return Number.isFinite(from) && Number.isFinite(to) ? Math.round((to - from) / 86_400_000) : null;
+};
+/** An Instagram card read before its 7th day is still 「집계 중」; from day 7 its numbers stand. */
+export const stillCounting = (card: { platform: string; at: string; checkedAt?: string }) => {
+  const days = card.platform === "Instagram" && card.checkedAt ? daysSince(card.at, card.checkedAt) : null;
+  return days !== null && days < 7;
+};
