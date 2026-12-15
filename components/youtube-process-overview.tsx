@@ -10,6 +10,7 @@ import { nextAction } from "@/lib/youtube-process/next";
 import type { YpProject } from "@/lib/youtube-process/project";
 import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
+import { PublishingDashboard } from "./youtube-process-publishing";
 import { OpenAiCreditCard } from "./openai-credit-panel";
 import { ConfirmActions } from "./youtube-process-confirm";
 import { errorMessage, youtubeProcessClient, type YpMember } from "./youtube-process-data";
@@ -49,6 +50,7 @@ export function YoutubeOverviewScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const view = params.get("view") === "board" ? "board" : params.get("view") === "map" ? "map" : "list";
+  const dashboard = !["board", "list", "map"].includes(params.get("view") ?? "");
   const ch = MAP_CHANNELS.find(channel => channel === params.get("ch")) ?? null;
   const { accessToken, demo, profile } = useSession();
   const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
@@ -69,12 +71,13 @@ export function YoutubeOverviewScreen() {
     if (!client) return;
     try {
       const [next, people] = await Promise.all([client.overview(), client.members().catch(() => [] as YpMember[])]);
-      setData(next); setMembers(people); setClock(Date.now()); setError("");
+      setData(next); setMembers(people); setError("");
     } catch (reason) { setError(errorMessage(reason)); }
+    finally { setClock(Date.now()); }
     // Threads posts are personal records of 콘텐츠 자동화; a person without that menu simply has none here.
-    if (!demo && accessToken) apiRequest<{ items: { id: string; title: string; status: string; updated_at: string }[] }>("/api/v1/content/automation/items?channel=threads&limit=200", { token: accessToken })
+    if (!dashboard && !demo && accessToken) apiRequest<{ items: { id: string; title: string; status: string; updated_at: string }[] }>("/api/v1/content/automation/items?channel=threads&limit=200", { token: accessToken })
       .then(result => setThreads(result.items.map(item => ({ id: item.id, title: item.title, status: item.status, updatedAt: item.updated_at }))), () => setThreads([]));
-  }, [client, demo, accessToken]);
+  }, [client, demo, accessToken, dashboard]);
   // A minute is enough for "N분째"; a focus brings it up to date at once. Nothing here signs media URLs.
   useEffect(() => {
     void load();
@@ -86,10 +89,10 @@ export function YoutubeOverviewScreen() {
   }, [load]);
   // 지켜보기 (시안 P3): every 20 seconds while it is on and the tab is visible.
   useEffect(() => {
-    if (!watch) return;
+    if (!watch || dashboard) return;
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 20_000);
     return () => window.clearInterval(timer);
-  }, [watch, load]);
+  }, [watch, load, dashboard]);
 
   const me = demo ? "demo-ricky" : profile?.id ?? "";
   const { rows, done } = useMemo(() => data ? overviewRows(data.projects, data.jobs, { id: me, canConfirm: data.canConfirm }, clock, threads, includeTests) : { rows: [] as OvRow[], done: 0 }, [data, me, clock, threads, includeTests]);
@@ -117,7 +120,7 @@ export function YoutubeOverviewScreen() {
     try { await client.adoptJob(jobId, action); await load(); } catch (reason) { setError(errorMessage(reason)); } finally { setAdopting(""); }
   };
   const setChannel = (next: string | null) => { const query = new URLSearchParams(params.toString()); if (next) query.set("ch", next); else query.delete("ch"); setSelected(null); router.replace(`/content/overview?${query}`, { scroll: false }); };
-  const setView = (next: "list" | "board" | "map") => { const query = new URLSearchParams(params.toString()); if (next === "list") query.delete("view"); else query.set("view", next); if (next !== "map") query.delete("ch"); router.replace(`/content/overview${query.size ? `?${query}` : ""}`, { scroll: false }); };
+  const setView = (next: "list" | "board" | "map") => { const query = new URLSearchParams(params.toString()); query.set("view", next); if (next !== "map") query.delete("ch"); router.replace(`/content/overview${query.size ? `?${query}` : ""}`, { scroll: false }); };
 
   const rowButton = (row: OvRow, card = false) => <button key={row.id} type="button" className={`${card ? "yp-ov-card" : "yp-ov-row"}${selected === row.id ? " yp-on" : ""}`} data-s={row.state} onClick={() => setSelected(row.id)}>
     <span className="yp-ov-ch">{TOPIC_PLATFORMS[row.channel].label}</span>
@@ -127,7 +130,17 @@ export function YoutubeOverviewScreen() {
   </button>;
 
   if (!client) return <p className="yp-hint" role="status">로그인을 확인하는 중이에요…</p>;
+  const navigation = <header className="yp-pulse-head">
+    <h1>한눈에 보기</h1>
+    <div className="yp-seg2" role="group" aria-label="콘텐츠 보기">
+      <button type="button" className={dashboard ? "yp-on" : ""} aria-pressed={dashboard} onClick={() => router.replace("/content/overview", { scroll: false })}>채널 현황</button>
+      <button type="button" className={!dashboard ? "yp-on" : ""} aria-pressed={!dashboard} onClick={() => setView("list")}>작업·컨펌</button>
+    </div>
+  </header>;
+  if (dashboard) return <PublishingDashboard key={me} navigation={navigation} data={data} rows={rows} members={members} clock={clock} error={error}
+    reload={load} token={accessToken} demo={demo} client={client} />;
   return <div className="yp-ov">
+    {navigation}
     <div className="yp-pf-tabs yp-ov-tabs" role="group" aria-label="지금 상태">
       {OV_STATES.map(group => { const Icon = CARD_ICON[group.state];
         return <button key={group.state} type="button" className={`yp-pf yp-ov-s-${group.state}${only === group.state ? " yp-on" : ""}`} aria-pressed={only === group.state} disabled={!data}

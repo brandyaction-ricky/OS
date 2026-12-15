@@ -1,0 +1,44 @@
+import { addDays } from "../youtube-channel-analytics.ts";
+import { day, type Feed } from "./publishing.ts";
+
+const CHANNELS = ["브랜디액션", "베이직한 생각", "베이직한 마케팅 이야기", "새 채널",
+  "생활언어교실", "생활경제교실", "기초언어교실", "기초경제교실"];
+
+// Only used by the credential-free local OS. These samples have no external links or asset requests.
+export function demoFeed(now: number): Feed {
+  const today = day(now);
+  const iso = (ago: number, min: number) => new Date(Date.parse(addDays(today, -ago) + "T00:00:00+09:00") + min * 60000).toISOString();
+  const stamp = (ago: number, min: number) => new Date(Math.min(now, Date.parse(iso(ago, min)))).toISOString();
+  const connected = [0, 1, 2, 4, 5, 6, 7];
+  const checks = connected.map(i => ({ name: CHANNELS[i], channelId: "demo-" + i, at: i === 7 ? null : new Date(now).toISOString() }));
+  const videos: Feed["youtube"]["videos"] = [];
+  const titles = [
+    ["내가 잘하는 일을 찾는 세 가지 질문", "커리어의 다음 선택, 무엇을 기준으로 할까?"],
+    ["거절하지 못하는 사람의 마음", "모두에게 좋은 사람으로 산다는 것"],
+    ["첫 고객을 부르는 한 문장", "광고 전에 확인할 세 가지"],
+    [],
+    ["‘6시까지’는 by일까, until일까?", "‘미만’과 ‘이하’의 차이", "hear와 listen, 어떻게 다를까요?"],
+    ["금리가 바뀌면 우리 집 이자는?", "마트 가격표 속 단위의 비밀"],
+    ["기차표의 ‘환승 8분’은 무슨 뜻일까요?", "병원에서 들은 비급여의 뜻"],
+  ];
+  for (const i of connected.filter(i => i !== 7)) for (let d = 0; d < 14; d++) {
+    const count = i < 3 ? Number((i + d) % 3 === 0) : i === 4 ? 4 : i === 5 && d === 0 ? 1 : i === 6 && d === 1 ? 0 : 2;
+    for (let n = 0; n < count; n++) {
+      const short = n % 2 === 1;
+      const title = titles[i][(d + Math.floor(n / 2)) % titles[i].length];
+      videos.push({ id: "example" + String(videos.length).padStart(4, "0"), channelId: "demo-" + i, channelName: CHANNELS[i],
+        title: short ? title.split(/[?,]/)[0] + " · 30초 복습" : title, short, publishedAt: stamp(d, 535 - n * 7 - i * 4) });
+    }
+  }
+  const social: Feed["social"] = [];
+  for (let i = 0; i < 14; i++) {
+    const thread = i % 2 === 1;
+    social.push({ id: "sample" + i, account: thread ? "@sample.studio" : "@sample.life", title: thread ? "브랜드를 기억하게 만드는 작은 차이" : "선택이 어려울 때 돌아보는 질문 세 가지",
+      platform: thread ? "threads" : "instagram", state: "published", at: stamp(Math.floor(i / 2), 491 - i * 9),
+      format: thread ? "글" : "카드뉴스", stage: "게시 완료", href: "" });
+  }
+  social.push({ id: "sample-task", platform: "threads", account: "@sample.studio", title: "좋아하는 일을 오래 하는 방법", format: "글", state: "ai", stage: "초안 작성 중", author: "Claude", at: stamp(0, 490), href: "/automation/threads" },
+    { id: "sample-reservation", platform: "instagram", account: "@sample.life", title: "오늘의 일에서 찾는 나의 강점", format: "릴스", state: "scheduled", due: iso(-1, 690), at: stamp(0, 470), stage: "게시 예약", href: "/automation/calendar" });
+  const directory = CHANNELS.map((name, i) => i < 4 ? { name } : { name, from: addDays(today, -1), daily: i === 4 ? 2 : 1 });
+  return { directory, youtube: { channels: [], checks, videos, uploads: [] }, social, plans: [], entries: [], warnings: [] };
+}

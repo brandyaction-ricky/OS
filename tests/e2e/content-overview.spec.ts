@@ -5,9 +5,53 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("brandy-os-menu-guide-final", "seen"));
 });
 
+test("채널별 발행표에서 본편·쇼츠, 미달과 미확인을 구분하고 작업·이력을 찾는다", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
+  await page.goto("/content/overview");
+  const info = page.getByRole("region", { name: "콘텐츠 상세" });
+  const matrix = page.getByRole("region", { name: "채널별 발행표" });
+  await expect(matrix).toContainText("2 / 4 달성");
+  await expect(matrix.getByRole("button", { name: /기초언어교실 · 12\/14 · 목표 미달/ })).toBeVisible();
+  await matrix.getByRole("button", { name: /생활경제교실 · 12\/15/ }).click();
+  await expect(info).toContainText("본편 1/1 · 쇼츠 0/1");
+  await expect(info).toContainText("금리가 바뀌면");
+  await info.getByRole("button", { name: /7일 게시/ }).click();
+  await expect(info).toContainText("마트 가격표");
+  await matrix.getByRole("button", { name: /기초경제교실 · 12\/15 · 미확인/ }).click();
+  await expect(info).toContainText("공개 여부를 확인하지 못했어요");
+  await page.getByRole("group", { name: "플랫폼 필터" }).getByRole("button", { name: /Threads/ }).click();
+  await expect(matrix).not.toContainText("생활경제교실");
+  await info.getByRole("button", { name: /진행·확인/ }).click();
+  await expect(info).toContainText("초안 작성 중 · Claude");
+  await info.getByLabel("콘텐츠 검색").fill("없는 제목");
+  await expect(info).toContainText("검색 결과가 없어요");
+  await info.getByRole("button", { name: "해제" }).click();
+  await expect(info).toContainText("브랜드를 기억하게");
+  await matrix.getByRole("button", { name: "이전 7일" }).click();
+  await expect(matrix).toContainText("12/2 – 12/8");
+  await matrix.getByRole("button", { name: "오늘", exact: true }).click();
+  await expect(matrix).toContainText("12/9 – 12/15");
+});
+
+test("휴대폰에서 날짜를 고르면 상세로 이동하고 제작 중인 작업을 확인한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
+  await page.goto("/content/overview");
+  await page.getByRole("button", { name: /생활언어교실 · 12\/15/ }).click();
+  const info = page.getByRole("region", { name: "콘텐츠 상세" });
+  await expect(info).toBeFocused();
+  await expect(info).toContainText("본편 2/2 · 쇼츠 2/2");
+  await expect(info.locator(".yp-pulse-piece")).toHaveCount(4);
+  await page.getByRole("button", { name: /^제작 중/ }).click();
+  await expect(info).toContainText("AI 작업");
+  await expect(info.locator('[data-state="published"]')).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 // 한눈에 보기 (리키 관제실 시안 v0.1 P1, owner decision 2026-10-31).
 test("한눈에 보기 groups open work, confirms from the panel and switches to the board", async ({ page }) => {
   await page.goto("/content/overview");
+  await page.getByRole("button", { name: "작업·컨펌" }).click();
   const pane = page.getByRole("complementary", { name: "확인 필요" });
   await expect(pane.getByRole("heading", { name: "확인 필요 2" })).toBeVisible();
   await expect(page.getByRole("region", { name: "AI 일하는 중" })).toContainText("분째");
@@ -54,6 +98,7 @@ test("marking a project as a test hides it in decisions and schedules until each
   const overview = page.getByRole("link", { name: /^한눈에 보기/ }).first();
   if (!await overview.isVisible()) await page.getByRole("button", { name: /^공통/ }).first().click();
   await overview.click();
+  await page.getByRole("button", { name: "작업·컨펌" }).click();
   const decisions = page.locator(".yp-ov-list");
   await expect(decisions).toBeVisible();
   await expect(decisions).not.toContainText(title);
@@ -69,6 +114,7 @@ test("marking a project as a test hides it in decisions and schedules until each
 
 test("지도 shows a branch per channel, zooms into one and watches for changes", async ({ page }) => {
   await page.goto("/content/overview");
+  await page.getByRole("button", { name: "작업·컨펌" }).click();
   await page.getByRole("button", { name: "지도" }).click();
   await expect(page).toHaveURL(/view=map/);
   for (const name of ["롱폼", "숏폼 · 릴스", "광고", "카드뉴스", "스레드"]) await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
@@ -83,11 +129,13 @@ test("지도 shows a branch per channel, zooms into one and watches for changes"
   await page.getByRole("button", { name: "지켜보기" }).click();
   await expect(page.getByRole("status").filter({ hasText: "지켜보는 중" })).toContainText("마지막 갱신");
   await page.getByRole("button", { name: "목록" }).click();
-  await expect(page).not.toHaveURL(/view=|ch=/);
+  await expect(page).toHaveURL(/view=list/);
+  await expect(page).not.toHaveURL(/ch=/);
 });
 
 test("새 일 시작하기 opens the right first step for each platform", async ({ page }) => {
   await page.goto("/content/overview");
+  await page.getByRole("button", { name: "작업·컨펌" }).click();
   await page.getByLabel("새로 만들 것").fill("월요일이 무거운 이유");
   await page.getByLabel("어디에").selectOption("short");
   await page.getByRole("button", { name: "시작하기" }).click();

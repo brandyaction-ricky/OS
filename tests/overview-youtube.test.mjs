@@ -29,6 +29,7 @@ function setup({ cards = [], doc = companyDoc, records = [], configured = true, 
   const supabase = { from(table) {
     const query = { select() { return query; }, in() { return query; }, eq() { return query; }, is() { return query; }, neq() { return query; },
       not() { return query; }, order() { return query; }, limit() {
+        if (table === "os_documents" && doc === null) return { data: null, error: new Error("read failed") };
         return { data: table === "os_documents" ? (doc ? [{ content_md: doc }] : []) : records };
       } };
     return query;
@@ -73,7 +74,7 @@ test("registry permissions, private spaces and unverified uploads remain separat
     { ...upload, video: "C1234567890", channel: personal }, { ...upload, video: "D1234567890", test: "true" }],
     cards: [{ id: "a", name: "일반", youtube: company, voice: "not returned" }, { id: "b", name: "제품", youtube: other }, { id: "c", name: "비공유", youtube: personal }] });
   const result = await feed();
-  assert.deepEqual(Array.from(result.checks, check => check.channelId), [company, other]);
+  assert.deepEqual(Array.from(result.checks, check => check.channelId), [company]);
   assert.equal(result.checks[0].at, null);
   assert.equal(result.uploads.length, 1);
   assert.equal(result.uploads[0].privacy, "private");
@@ -88,7 +89,7 @@ test("registry permissions, private spaces and unverified uploads remain separat
   assert.equal((await setup({ doc: "", configured: false })("admin")).checks.length, 0);
 });
 
-test("quota failure and missing channel are not counted as confirmed empty channels", async () => {
+test("quota failure and missing channel or playlist are not counted as confirmed empty channels", async () => {
   const feed = setup({ cards: [{ id: "a", name: "기타", youtube: other }], fetch: async url => {
     if (url.includes(company)) return reply([], 403);
     if (url.includes(other)) return reply([]);
@@ -97,7 +98,7 @@ test("quota failure and missing channel are not counted as confirmed empty chann
   } });
   const result = await feed("admin");
   assert.equal(result.checks[0].at, null);
-  assert.ok(result.checks[1].at);
+  assert.equal(result.checks[1].at, null);
   assert.equal(result.checks[2].at, null);
   assert.equal(result.videos.length, 0);
   assert.ok(result.warnings.length);
@@ -109,10 +110,44 @@ test("channel requests are bounded and a timeout does not hide other uploads", a
   let calls = 0;
   const feed = setup({ cards, records: [{ video: id, title: "업로드", channel: company, uploaded: at, privacy: "unlisted" }],
     fetch: async () => { calls++; throw new Error("timeout"); } });
-  const [one, two] = await Promise.all([feed(), feed()]);
+  const [one, two] = await Promise.all([feed("admin"), feed("admin")]);
   assert.equal(calls, 12);
-  assert.equal(one.checks.length, 18);
+  assert.equal(one.checks.length, cards.length + 2);
   assert.ok(one.checks.every(check => check.at === null));
   assert.equal(two.uploads[0].privacy, "unlisted");
   assert.equal(two.videos.length, 0);
+});
+
+test("an absent, inaccessible or ambiguous registry cannot grant access through cards or receipts", async () => {
+  const cards = [{ id: "card", name: "secret channel", youtube: personal }, { id: "unlinked", name: "secret unlinked" }];
+  const records = [{ video: id, channel: personal, title: "private upload", uploaded: at, owner_id: "me", privacy: "private" }];
+  for (const doc of [null, "", `| unknown | ${personal} | |`, `| private | ${personal} | 개인 |\n| conflict | ${personal} | 회사 |`]) {
+    let calls = 0;
+    const feed = setup({ doc, cards, records, fetch: async () => { calls++; return reply([]); } });
+    const reader = await feed();
+    assert.equal(calls, 0);
+    for (const key of ["channels", "uploads", "checks", "videos"]) assert.equal(reader[key].length, 0);
+    if (!doc) assert.ok(reader.warnings.length);
+    const admin = await feed("admin");
+    assert.equal(admin.channels.length, 2);
+    assert.equal(admin.uploads.length, 1);
+    assert.equal(admin.checks[0].channelId, personal);
+  }
+});
+
+test("an explicit company row permits shared cards and public work, never a colleague's private upload", async () => {
+  const base = { channel: company, uploaded: at, owner_id: "someone", privacy: "public" };
+  const feed = setup({ configured: false, cards: [
+    { id: "shared", name: "회사", youtube: company }, { id: "private", name: "개인", youtube: personal }, { id: "unknown", name: "미등록", youtube: other },
+  ], records: [
+    { ...base, video: id }, { ...base, video: "B1234567890", privacy: "private" },
+    { ...base, video: "C1234567890", privacy: "unlisted" }, { ...base, video: "D1234567890", channel: other },
+    { ...base, video: "E1234567890", channel: personal }, { ...base, video: "F1234567890", space: "personal" },
+  ] });
+  const reader = await feed();
+  assert.deepEqual(Array.from(reader.channels, card => card.id), ["shared"]);
+  assert.deepEqual(Array.from(reader.uploads, upload => upload.id), [id]);
+  const admin = await feed("admin");
+  assert.equal(admin.channels.length, 3);
+  assert.equal(admin.uploads.length, 5);
 });

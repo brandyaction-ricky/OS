@@ -30,47 +30,67 @@ function publicVideos(channelId: string) {
 }
 
 async function registry(actor: RequestActor) {
-  const { data, error } = await actor.supabase.from("os_documents").select("content_md").eq("title", CHANNEL_REGISTRY_TITLE)
-    .is("archived_at", null).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
-  if (error || !data?.length) return null;
-  return parseChannelRegistry(data[0].content_md ?? "");
+  const admin = actor.role === "admin";
+  let query = actor.supabase.from("os_documents").select("content_md").eq("title", CHANNEL_REGISTRY_TITLE)
+    .is("archived_at", null).neq("status", "archived");
+  // A personal draft with the same title must never expand the team feed.
+  if (!admin) query = query.in("status", ["canonical", "team", "reviewed"]);
+  const { data, error } = await query.order("updated_at", { ascending: false }).limit(admin ? 1 : 2);
+  if (error || data?.length !== 1) return null;
+  const markdown = String(data[0].content_md ?? "");
+  const rows = parseChannelRegistry(markdown);
+  if (admin) return rows;
+  // The daily collector treats a missing scope as company. Access here requires an explicit, unambiguous 회사 row.
+  const approved = new Set<string>(), excluded = new Set<string>();
+  for (const line of markdown.split("\n")) {
+    const [entry] = parseChannelRegistry(line);
+    if (!entry) continue;
+    const cells = line.split("|").slice(1, -1).map(cell => cell.trim().replace(/`/g, ""));
+    if (cells.length === 3 && cells[1] === entry.channelId && cells[2] === "회사" && !entry.personal) approved.add(entry.channelId);
+    else excluded.add(entry.channelId);
+  }
+  return rows.filter(row => approved.has(row.channelId) && !excluded.has(row.channelId));
 }
 
-async function uploadRecords(actor: RequestActor) {
-  const { data, error } = await actor.supabase.from("os_records")
+async function uploadRecords(actor: RequestActor, allowed: string[]) {
+  if (actor.role !== "admin" && !allowed.length) return [];
+  let query = actor.supabase.from("os_records")
     .select("parent_id,title,owner_id,video:metadata->>youtubeVideoId,channel:metadata->>channelId,project:metadata->>projectId,clip:metadata->>clipId,format:metadata->>format,privacy:metadata->>privacyStatus,uploaded:metadata->>uploadedAt,published:metadata->>publishedAt,space:metadata->>space,scope:metadata->>scope,test:metadata->>isTest,mock:metadata->>mock")
     .eq("record_type", "content_publish").in("status", ["ready", "published"]).eq("metadata->>platform", "youtube").not("metadata->>youtubeVideoId", "is", null)
-    .is("archived_at", null).order("created_at", { ascending: false }).limit(MAX_UPLOADS);
+    .is("archived_at", null);
+  if (actor.role !== "admin") query = query.in("metadata->>channelId", allowed);
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(MAX_UPLOADS);
   return error ? null : data;
 }
 
 /** Read-only. The caller has passed youtubeActor. No channel IDs or URLs come from request parameters. */
 export async function overviewYoutube(actor: RequestActor) {
   if (actor.type !== "user") throw new ApiError(403, "USER_REQUIRED", "로그인한 구성원만 확인할 수 있습니다.");
-  const [registered, cards, records] = await Promise.all([
-    registry(actor).catch(() => null), readChannelStyles().catch(() => null), uploadRecords(actor).catch(() => null),
-  ]);
+  const admin = actor.role === "admin";
+  const [registered, cards] = await Promise.all([registry(actor).catch(() => null), readChannelStyles().catch(() => null)]);
+  const targets = new Map((registered ?? []).map(row => [row.channelId, row.title]));
+  const records = await uploadRecords(actor, [...targets.keys()]).catch(() => null);
   const warnings: string[] = [];
   if (!registered) warnings.push("유튜브 채널 등록부를 확인하지 못했어요.");
   if (!cards) warnings.push("유튜브 채널 카드를 확인하지 못했어요.");
   if (!records) warnings.push("OS의 유튜브 업로드 기록을 불러오지 못했어요.");
   if (records?.length === MAX_UPLOADS) warnings.push("최근 유튜브 업로드 기록 500건을 확인했어요.");
 
-  const admin = actor.role === "admin";
-  const hidden = new Set((registered ?? []).filter(row => row.personal && !admin).map(row => row.channelId));
-  const targets = new Map<string, string>();
-  for (const row of registered ?? []) if (!hidden.has(row.channelId)) targets.set(row.channelId, row.title);
-  const channels = (cards?.styles ?? []).map(({ id, name, youtube }) => {
-    if (!youtube || !CHANNEL_ID.test(youtube)) return { id, name };
-    if (hidden.has(youtube)) return { id, name: "개인 채널" };
-    if (!targets.has(youtube)) targets.set(youtube, name);
-    return { id, name, youtube };
-  });
+  // Cards and upload records describe content. Neither is an authority to grant access to a channel.
+  const channels = (cards?.styles ?? [])
+    .filter(card => admin || (card.youtube && targets.has(card.youtube)))
+    .map(({ id, name, youtube }) => {
+      if (!youtube || !CHANNEL_ID.test(youtube)) return { id, name };
+      if (!targets.has(youtube)) targets.set(youtube, name);
+      return { id, name, youtube };
+    });
 
   const byId = new Map<string, Upload>();
   for (const row of records ?? []) {
-    if (!VIDEO_ID.test(row.video) || !CHANNEL_ID.test(row.channel) || hidden.has(row.channel) || row.test === "true" || row.mock === "true") continue;
-    if ((row.space === "personal" && row.owner_id !== actor.ownerId) || (row.scope === "personal" && !admin)) continue;
+    if (!VIDEO_ID.test(row.video) || !CHANNEL_ID.test(row.channel) || row.test === "true" || row.mock === "true") continue;
+    const mine = row.owner_id === actor.ownerId;
+    if (!admin && (!targets.has(row.channel) || row.scope === "personal" || (row.privacy !== "public" && !mine))) continue;
+    if (row.space === "personal" && !mine) continue;
     const at = row.published || row.uploaded;
     if (!Number.isFinite(Date.parse(at)) || byId.has(row.video)) continue;
     byId.set(row.video, { id: row.video, projectId: row.project || row.parent_id || "", channelId: row.channel,

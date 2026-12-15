@@ -131,7 +131,7 @@ function socialItem(post: Post, own: boolean, job?: Job, receipt?: Receipt): Soc
     format: formatFor(post, platform), account: (receipt?.account_handle || post.handle || "").replace(/^@/, "").trim(),
     at: post.updated_at, href: workHref(post, own, receipt),
     ...(due ? { due } : {}),
-    ...(["claude", "claude-queue"].includes(post.generatedBy ?? "") ? { author: "Claude" } : {}),
+    ...(["claude", "claude-queue", "claude-api"].includes(post.generatedBy ?? "") ? { author: "Claude" } : {}),
   };
   if (receipt?.status === "failed") return { ...base, state: "blocked", stage: "게시 실패", at: receipt.at };
   if (receipt || post.status === "published") {

@@ -73,6 +73,7 @@ const FILE_LAYER = {
   "components/youtube-process.css": "os.screen",
   "components/content-performance.css": "os.screen",
   "components/youtube-process-card.css": "os.screen",
+  "components/youtube-process-publishing.css": "os.screen",
   "components/youtube-production-steps.css": "os.screen",
   "components/image-creative-workspace.css": "os.screen",
   "components/image-creative-flow-preview.css": "os.screen",

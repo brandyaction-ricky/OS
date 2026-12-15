@@ -67,7 +67,7 @@ export async function channelVideos(channel: Pick<TrackedChannel, "channelId">, 
     throw new ApiError(404, "CHANNEL_NOT_FOUND", "YouTube 채널을 확인하지 못했습니다.");
   if (!playlistId) return [];
   // A channel with no public video has no uploads playlist: YouTube answers 404 playlistNotFound every hour.
-  const uploads = await youtube("playlistItems", { part: "contentDetails", playlistId, maxResults: "50" }, { missingIsEmpty: true, signal: options?.signal });
+  const uploads = await youtube("playlistItems", { part: "contentDetails", playlistId, maxResults: "50" }, { missingIsEmpty: !options?.publicOnly, signal: options?.signal });
   const ids = uploads.map((item) => item.contentDetails?.videoId).filter(Boolean).join(",");
   const part = options?.publicOnly ? "snippet,contentDetails,liveStreamingDetails,status" : "snippet,statistics,contentDetails,liveStreamingDetails";
   const items = ids ? await youtube("videos", { part, id: ids }, options) : [];
