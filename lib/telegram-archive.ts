@@ -107,6 +107,8 @@ export interface ArchiveCard {
   views: number | null; likes: number | null; image: string; first: ArchiveMention;
   /** a YouTube video's channel: subscribers and its average views (총 조회수 ÷ 영상 수), for the 성과 등급 */
   followers?: number | null; avgViews?: number | null;
+  /** an Instagram post (2026-12-13): its comments, the account's average likes, and why no numbers came when none did */
+  comments?: number | null; avgLikes?: number | null; reachNote?: string;
   /** set when the AI read a photo as 잡담: the card starts 「보관」 */
   chatter?: boolean;
 }
@@ -120,7 +122,8 @@ export function archiveDocument(card: ArchiveCard, source: (typeof ARCHIVE_SOURC
   const header = ["---", `source: ${source}`, ...line("링크", card.link), ...line("플랫폼", card.platform), ...line("형식", card.format), ...line("주제", card.topic),
     ...line("방", card.first.room), ...line("올린 사람", card.first.who), ...line("올린 시각", card.first.at), ...line("채널", card.channel), ...line("썸네일", card.thumbnail),
     ...line("이미지", card.image), ...line("수집 시점 조회수", card.views), ...line("수집 시점 좋아요", card.likes),
-    ...line("팔로워 수", card.followers ?? null), ...line("계정 평균 조회수", card.avgViews ?? null), ...line("반응 확인일", card.views !== null ? card.first.at.slice(0, 10) : null),
+    ...line("수집 시점 댓글", card.comments ?? null), ...line("팔로워 수", card.followers ?? null), ...line("계정 평균 조회수", card.avgViews ?? null),
+    ...line("계정 평균 좋아요", card.avgLikes ?? null), ...line("반응 확인일", card.views !== null || card.likes !== null ? card.first.at.slice(0, 10) : null), ...line("수치 메모", card.reachNote || null),
     ...(card.chatter ? ["자동 정리: 잡담으로 보이는 사진이라 보관 (상태를 바꾸면 다시 보여요)", `상태: ${ARCHIVE_HIDDEN_STATE}`] : ["상태: 새로 들어옴"]), "---"];
   const body = [`# ${title}`, "", card.first.comment ? card.first.comment.split("\n").map((row) => `> ${row}`).join("\n") : "", "",
     card.link ? `[원본 열기](${card.link})` : "", "", "## 올린 기록", mentionLine(source === "telegram" ? card.first : { ...card.first, comment: "" })];
@@ -138,15 +141,16 @@ export function withMention(content: string, mention: ArchiveMention) {
 // ── 2단계 아카이브 화면 (수정 요청 2026-11-13): a reference document read back as a card, and the two things people change on it ──
 const KEYS: Record<string, keyof ArchiveFields> = { 링크: "link", url: "link", link: "link", 플랫폼: "platform", platform: "platform", 형식: "format", format: "format",
   주제: "topic", 주제폴더: "topic", topic: "topic", 방: "room", room: "room", 올린사람: "who", 올린이: "who", author: "who", 올린시각: "at", at: "at", 시각: "at",
-  채널: "channel", channel: "channel", 썸네일: "thumbnail", thumbnail: "thumbnail", 이미지: "image", image: "image", 수집시점조회수: "views", views: "views",
+  // 매일 리서치 cards name the account in 「작성자: "@name"」 (219 of 225 Instagram cards, 12-15): read as the 채널 Business Discovery needs.
+  채널: "channel", channel: "channel", 작성자: "channel", 썸네일: "thumbnail", thumbnail: "thumbnail", 이미지: "image", image: "image", 수집시점조회수: "views", views: "views",
   수집시점좋아요: "likes", likes: "likes", 추가언급: "mentions", 상태: "state", state: "state",
   // 성과 등급 (2026-12-10): the account's size and its own average, beside the card's numbers
   조회수: "views", 좋아요수: "likes", 팔로워수: "followers", 구독자수: "followers", followers: "followers", 계정평균조회수: "avgViews", 계정평균좋아요: "avgLikes",
-  반응확인일: "checkedAt",
+  반응확인일: "checkedAt", 댓글수: "comments", 수집시점댓글: "comments", 수치메모: "reachNote",
   // the temporary collection (before the room hook, 2026-11-13): 분류 for 형식 and the day it was posted
   분류: "format", date: "at" };
 export interface ArchiveFields { link: string; platform: string; format: string; topic: string; room: string; who: string; at: string; channel: string;
-  thumbnail: string; image: string; views: string; likes: string; mentions: string; state: string; followers: string; avgViews: string; avgLikes: string; checkedAt: string }
+  thumbnail: string; image: string; views: string; likes: string; mentions: string; state: string; followers: string; avgViews: string; avgLikes: string; checkedAt: string; comments: string; reachNote: string }
 
 /** The header block (key: value lines between ---), the quoted note and the 추가 언급 count; keys read with or without spaces. */
 export function readArchive(content: string) {
@@ -156,7 +160,7 @@ export function readArchive(content: string) {
     const at = row.indexOf(":");
     if (at < 1) continue;
     const key = KEYS[row.slice(0, at).replace(/\s+/g, "").toLowerCase()] ?? KEYS[row.slice(0, at).replace(/\s+/g, "")];
-    if (key && !fields[key]) fields[key] = row.slice(at + 1).trim();
+    if (key && !fields[key]) fields[key] = row.slice(at + 1).trim().replace(/^"(.*)"$/, "$1");
   }
   // The temporary collection wrote its note under 「## 코멘트」, a lower-case 플랫폼 and 「-」 for no link: read as the room hook writes them.
   const note = content.split("\n").filter((row) => row.startsWith(">")).map((row) => row.replace(/^>\s?/, "")).join("\n").trim()
@@ -184,12 +188,18 @@ function withHeader(content: string, key: string, value: string) {
 }
 
 /** 성과 등급 (2026-12-10): the numbers read for a card, as header lines with the day they were read. Empty ones stay as they were. */
-export function withArchiveNumbers(content: string, numbers: { views?: number | null; likes?: number | null; followers?: number | null; avgViews?: number | null }, day: string) {
-  const keys = { views: "수집 시점 조회수", likes: "수집 시점 좋아요", followers: "팔로워 수", avgViews: "계정 평균 조회수" } as const;
+export function withArchiveNumbers(content: string, numbers: { views?: number | null; likes?: number | null; followers?: number | null; avgViews?: number | null;
+  comments?: number | null; avgLikes?: number | null }, day: string) {
+  const keys = { views: "수집 시점 조회수", likes: "수집 시점 좋아요", comments: "수집 시점 댓글", followers: "팔로워 수", avgViews: "계정 평균 조회수", avgLikes: "계정 평균 좋아요" } as const;
   let next = content;
   for (const [field, key] of Object.entries(keys)) { const value = numbers[field as keyof typeof keys]; if (value) next = withHeader(next, key, String(value)); }
-  return next === content ? content : withHeader(next, "반응 확인일", day);
+  // the day moves on even when the numbers did not (a recheck that changed nothing still counts as read)
+  return Object.values(numbers).some(Boolean) ? withHeader(next, "반응 확인일", day) : content;
 }
+
+/** Why a card has no numbers (개인 계정 · 비공개 · 삭제 · 못 찾음), or the account name found for it. */
+export const withArchiveHeader = (content: string, key: "수치 메모" | "채널", value: string) => withHeader(content, key, value);
+
 
 export function withArchiveChange(content: string, change: { state?: string; topic?: string }, who: string, at: string) {
   let next = content;

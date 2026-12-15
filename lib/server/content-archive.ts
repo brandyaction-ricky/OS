@@ -5,13 +5,14 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
-import { gradeBounds, type GradeBounds } from "@/lib/archive-grade";
+import { daysSince, gradeBounds, type GradeBounds } from "@/lib/archive-grade";
 import { ARCHIVE_FOLDER, ARCHIVE_HIDDEN_STATE, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, chatterCandidate, formatOf, linkKey, normalizeLink, platformOf, readArchive,
-  safeComment, withArchiveChange, withArchiveNumbers } from "@/lib/telegram-archive";
+  safeComment, withArchiveChange, withArchiveNumbers, withArchiveHeader, handleOf } from "@/lib/telegram-archive";
 import { parseYoutubeRef, projectName, sameRef, YP_KIND_LABEL } from "@/lib/youtube-process/project";
 import { teamV1Enabled } from "@/lib/team/gate";
 import type { RequestActor } from "./auth";
 import { aiTopic, linkFacts, photoForAi, youtubeReach } from "./telegram-archive";
+import { instagramAccount, instagramAuthor, instagramCode, instagramReady, InstagramLimit } from "./instagram-reach";
 import { getYoutubeProject, listYoutubeProjects, youtubeV1Allowed } from "./youtube-process";
 import { readStages, saveYoutubeStage } from "./youtube-process-stages";
 
@@ -64,7 +65,7 @@ export async function saveGradeBounds(actor: RequestActor, input: z.infer<typeof
   return { grades: input.grades };
 }
 
-export const archiveReachSchema = z.object({ reach: z.literal("youtube") }).strict();
+export const archiveReachSchema = z.object({ reach: z.enum(["youtube", "instagram"]) }).strict();
 /** 「유튜브 수치 채우기」 (admin): every YouTube video card gets its views · likes and its channel's subscribers · average views, read now. */
 export async function fillArchiveReach(actor: RequestActor) {
   if (actor.type !== "user" || actor.role !== "admin") throw new ApiError(403, "ARCHIVE_REACH_ADMIN", "관리자만 수치를 채울 수 있어요.");
@@ -85,6 +86,72 @@ export async function fillArchiveReach(actor: RequestActor) {
     if (done) filled += 1;
   }
   return { videos: cards.length, filled };
+}
+
+/** 「인스타 수치 채우기」 (admin): the same run as the daily one, now. */
+export async function fillInstagramReach(actor: RequestActor) {
+  if (actor.type !== "user" || actor.role !== "admin") throw new ApiError(403, "ARCHIVE_REACH_ADMIN", "관리자만 수치를 채울 수 있어요.");
+  if (!instagramReady()) throw new ApiError(503, "INSTAGRAM_NOT_CONNECTED", "인스타 연결 전이에요. 회사 인스타 비즈니스 계정 키를 넣으면 채울 수 있어요.");
+  return syncInstagramArchive(Date.now() + 240_000);
+}
+
+const IG_PAGES = 10;   // ponytail: 500 recent posts per account; an older post stays 「못 찾음」 unless this grows
+/** 인스타 카드 반응 수치 (2026-12-13), the daily run and the admin button: cards with no numbers and no reason yet (new ones the room,
+ *  새로 만들기 or MCP made, the ~320 kept before), and the 1일 · 7일 재확인. One business_discovery walk per account covers all its cards.
+ *  A hit call limit or the time running out stops it; what is left goes on in the next run. */
+export async function syncInstagramArchive(deadline: number) {
+  const service = createServiceSupabase(), today = new Date().toISOString().slice(0, 10);
+  const { data, error } = await service.from("os_documents").select("id,content_md,current_version")
+    .like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").limit(LIMIT);
+  if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
+  const due = (data ?? []).flatMap((doc) => {
+    const card = readArchive(String(doc.content_md ?? ""));
+    if (card.platform !== "Instagram" || !card.link) return [];
+    const age = daysSince(card.at, today) ?? 0, seen = card.checkedAt ? daysSince(card.at, card.checkedAt) : null;
+    // a card with a reason (개인 계정 · 못 찾음 …) is not asked again; the admin can clear the line to retry it
+    const wanted = !card.reachNote && (seen === null || (age >= 1 && seen < 1) || (age >= 7 && seen < 7));
+    return wanted ? [{ doc, card }] : [];
+  });
+  const save = async (doc: { id: unknown; current_version: unknown }, content: string) => {
+    const { data: done } = await service.from("os_documents").update({ content_md: content }).eq("id", doc.id).eq("current_version", doc.current_version).select("current_version").maybeSingle();
+    return done ? Number(done.current_version) : 0;
+  };
+  let filled = 0, noted = 0, stopped: "" | "limit" | "time" = "";
+  // The account each card belongs to: its 채널, its address, else Meta's oEmbed (written back so it is asked once).
+  const byAccount = new Map<string, typeof due>();
+  try {
+    for (const item of due) {
+      if (Date.now() > deadline) { stopped = "time"; break; }
+      let name = (item.card.channel.startsWith("@") ? item.card.channel : handleOf(item.card.link)).replace(/^@/, "");
+      if (!name) {
+        name = await instagramAuthor(item.card.link);
+        const content = String(item.doc.content_md ?? "");
+        const next = withArchiveHeader(content, name ? "채널" : "수치 메모", name ? `@${name}` : "계정 이름을 못 찾음(삭제·비공개 게시물일 수 있음)");
+        const version = await save(item.doc, next);
+        if (version) { item.doc = { ...item.doc, content_md: next, current_version: version }; if (!name) noted += 1; }
+        if (!name) continue;
+      }
+      byAccount.set(name, [...(byAccount.get(name) ?? []), item]);
+    }
+    for (const [name, items] of stopped ? [] : byAccount) {
+      if (Date.now() > deadline) { stopped = "time"; break; }
+      const codes = new Set(items.map(({ card }) => instagramCode(card.link)).filter(Boolean));
+      const account = await instagramAccount(name, codes, codes.size ? IG_PAGES : 1);
+      for (const { doc, card } of items) {
+        const content = String(doc.content_md ?? ""), post = account.ok ? account.posts.get(instagramCode(card.link)) : undefined;
+        const missing = account.ok && !post && card.format !== "채널" && !card.checkedAt ? `최근 게시물 ${IG_PAGES * 50}개 안에서 못 찾음` : "";
+        // A recheck that no longer finds the post keeps its numbers and takes the account's new ones (the day moves on, so it is not asked again).
+        let next = account.ok ? withArchiveNumbers(content, { ...post, followers: account.followers, avgViews: account.avgViews, avgLikes: account.avgLikes }, today)
+          : withArchiveHeader(content, "수치 메모", account.reason);
+        if (missing) next = withArchiveHeader(next, "수치 메모", missing);
+        if (next !== content && await save(doc, next)) { if (post || card.format === "채널") filled += 1; else noted += 1; }
+      }
+    }
+  } catch (reason) {
+    if (!(reason instanceof InstagramLimit)) throw reason;
+    stopped = "limit";
+  }
+  return { cards: due.length, filled, noted, stopped };
 }
 
 export const archiveChangeSchema = z.object({ id: z.string().uuid(), version: z.number().int().min(1),
@@ -243,7 +310,7 @@ export async function createArchivePage(actor: RequestActor, input: z.infer<type
   const facts = link ? await linkFacts(link) : { title: "", channel: "", thumbnail: "", views: null, likes: null };
   const receipt = `archive:${randomUUID()}`;
   const { title, content } = archiveDocument({ link, platform: link ? platformOf(link) : "직접 작성", format: link ? formatOf(link) : "메모", topic: input.topic,
-    channel: facts.channel, thumbnail: facts.thumbnail, views: facts.views, likes: facts.likes, image: "", title: input.title,
+    ...facts, image: "", title: input.title,
     first: { at: new Date().toISOString(), room: ARCHIVE_PAGE_ROOM, who: actor.name || "구성원", comment: body, receipt } }, "archive");
   const { data, error } = await service.from("os_documents").insert({ title, content_md: content, folder: `${ARCHIVE_FOLDER}/${input.topic}`, status: "team", source: "archive",
     source_ref: receipt, owner_id: actor.ownerId, created_by: actor.ownerId, brand: "", team: "", tags: ["reference", "archive", ...(key ? [key] : [])] }).select("id").single();
