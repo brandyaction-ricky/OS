@@ -96,6 +96,12 @@ function projectState(row?: OvRow): Piece["state"] {
   return row.now.includes("보류됨") ? "held" : "work";
 }
 
+// A missing or inaccessible card may belong to the other space.
+export function unresolvedChannel(project: YpProject, channels: Feed["youtube"]["channels"]) {
+  const { channel, type, purpose } = project.yp.topic;
+  return !!channel && type !== "card" && purpose !== "ad" && !channels.some(c => c.id === channel);
+}
+
 export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], people: Map<string, string>, now: number, demo = false) {
   const { videos, uploads, channels, checks } = feed.youtube;
   const groups = new Map<string, Group>();
@@ -111,6 +117,9 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
   for (const c of checks) {
     const card = names.get(c.channelId);
     if (!card || !classroomName(card, feed.directory) || classroomName(c.name, feed.directory)) names.set(c.channelId, c.name);
+  }
+  for (const plan of feed.directory) {
+    if (plan.classroom && plan.publicChannelId) names.set(plan.publicChannelId, plan.name);
   }
   const ambiguous = new Set<string>();
   const labels = [...names.values()].map(compact);
@@ -174,6 +183,7 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
   for (const u of uploads) {
     if (!videoId.test(u.id) || tests.has(u.projectId) || seen.has("yt:" + u.id)) continue;
     const project = byId.get(u.projectId);
+    if (project && !names.has(u.channelId) && unresolvedChannel(project, channels)) continue;
     const plan = plans.get(u.projectId);
     const due = !u.clip && plan?.video === u.id ? plan.sent : undefined;
     // An upload preference is not evidence that the video is currently public.
@@ -197,7 +207,7 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
       undefined, s.provider ? PLATFORMS[s.platform] + " 직접 조회" : "소셜 발행 기록");
   }
   for (const p of projects) {
-    if (tests.has(p.id)) continue;
+    if (tests.has(p.id) || unresolvedChannel(p, channels)) continue;
     const row = pending.get(p.id);
     const plan = plans.get(p.id);
     const card = p.yp.cardPublication;

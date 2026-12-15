@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ArrowLeft, Layers, ArrowUpRight, ArrowUp, BookOpenText, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Clapperboard, ListVideo, RefreshCw, Search, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { addDays } from "@/lib/youtube-channel-analytics";
-import { attention, buildChannels, cell, day, EMPTY_FEED, eventDate, incompleteDay, kst, late, PLATFORMS, sevenDays, socialProblem, socialStatus, type Feed, type Piece, type Platform } from "@/lib/youtube-process/publishing";
+import { attention, buildChannels, cell, day, eventDate, incompleteDay, kst, late, PLATFORMS, sevenDays, socialProblem, socialStatus, unresolvedChannel, type Feed, type Piece, type Platform } from "@/lib/youtube-process/publishing";
 import { demoFeed } from "@/lib/youtube-process/publishing-demo";
 import type { YpProject } from "@/lib/youtube-process/project";
 import type { OvRow } from "@/lib/youtube-process/overview";
@@ -80,7 +80,7 @@ export function PublishingDashboard(props: Props) {
   const selectedDay = date || today;
   const channel = useChannelView(selectedDay);
   const days = sevenDays(addDays(today, offset));
-  const allGroups = useMemo(() => buildChannels(feed ?? EMPTY_FEED, data?.projects ?? [], rows, new Map(members.map(m => [m.id, m.name])), clock, demo), [feed, data, rows, members, clock, demo]);
+  const allGroups = useMemo(() => feed ? buildChannels(feed, data?.projects ?? [], rows, new Map(members.map(m => [m.id, m.name])), clock, demo) : [], [feed, data, rows, members, clock, demo]);
   // Resolve old detail bookmarks in their own space, even if the original URL
   // predates spaces. Counts, search, selectors and day previews share one scope.
   const routeGroup = channel.route && allGroups.find(g => g.key === channel.route?.channel);
@@ -130,6 +130,7 @@ export function PublishingDashboard(props: Props) {
   const publicWarning = feed?.youtube.publicWarning;
   const checkScope = routeGroup ? [routeGroup] : visible;
   const faults = [...(feed?.warnings ?? []), ...((inClassroom ? feed?.classroomWarnings : feed?.mainWarnings) ?? []),
+    ...(feed && data?.projects.some(p => unresolvedChannel(p, feed.youtube.channels)) ? ["채널을 확인하지 못한 영상 작업은 집계에서 제외했어요."] : []),
     ...(publicWarning && checkScope.some(g => g.check?.at === null) ? [publicWarning] : []), ...(error ? ["제작 목록을 새로 읽지 못했어요."] : []), ...(failed ? ["게시 내역 새로고침 실패"] : [])];
   const routines = visible.filter(g => g.target && g.from && selectedDay >= g.from && selectedDay <= today).map(g => cell(g, selectedDay, today));
   const missing = routines.filter(c => !c.verified && c.status !== "met").length;

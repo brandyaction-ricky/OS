@@ -16,7 +16,9 @@ export function scopedProjects<T extends { yp: { topic: { channel?: string; type
   registry: { channelId: string; title: string }[], directory: ChannelPlan[], classroom: boolean,
 ) {
   const registered = new Map(registry.map(c => [c.channelId, c.title]));
+  const mapped = new Set(directory.flatMap(c => c.classroom && c.publicChannelId ? [c.publicChannelId] : []));
   const ids = new Set(cards.filter(c => classroomName(c.name, directory) ||
+    (c.youtube && mapped.has(c.youtube)) ||
     classroomName(registered.get(c.youtube ?? "") ?? "", directory)).map(c => c.id));
   return projects.filter(({ yp: { topic } }) => {
     const isVideo = topic.type !== "card" && topic.purpose !== "ad";

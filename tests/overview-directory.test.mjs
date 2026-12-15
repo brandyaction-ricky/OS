@@ -14,6 +14,21 @@ const youtube = ["| 채널 | 설명 | 주 포맷 |", "|---|---|---|", "| 메인 
 const directory = parsePublishingMap(youtube, "");
 const feed = (extras, projects = []) => buildChannels({ ...EMPTY_FEED, directory, ...extras }, projects, [], new Map(), Date.now());
 
+test("a missing card never moves classroom work or its unknown upload into the main space", () => {
+  const video = { id: "work", title: "video", yp: { stage: "topic", topic: { channel: "lesson", type: "live" } } };
+  const upload = { id: "a1234567890", channelId: "unknown", projectId: video.id, title: "upload" };
+  for (const uploads of [[], [upload]]) {
+    const groups = feed({ youtube: { ...EMPTY_FEED.youtube, uploads } }, [video]);
+    assert.equal(groups.flatMap(g => g.items).length, 0);
+  }
+  const map = [{ name: "생활경제교실", classroom: true, publicChannelId: "public" }];
+  const channels = [{ id: "lesson", youtube: "public", name: "old name" }];
+  const groups = feed({ directory: map, youtube: { ...EMPTY_FEED.youtube, channels } }, [video]);
+  assert.deepEqual(groups.filter(g => g.items.length).map(g => g.classroom), [true]);
+  assert.deepEqual(scopedProjects([video], channels, [], map, false), []);
+  assert.deepEqual(scopedProjects([video], channels, [], map, true), [video]);
+});
+
 test("only the two active handles seed account rows, with or without posts", () => {
   const accounts = parseInstagramAccounts(instagram);
   assert.deepEqual(accounts, ["@studio", "@studio_j"]);
