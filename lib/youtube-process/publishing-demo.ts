@@ -39,6 +39,14 @@ export function demoFeed(now: number): Feed {
   }
   social.push({ id: "sample-task", platform: "threads", account: "@sample.studio", title: "좋아하는 일을 오래 하는 방법", format: "글", state: "ai", stage: "초안 작성 중", author: "Claude", at: stamp(0, 490), href: "/automation/threads" },
     { id: "sample-reservation", platform: "instagram", account: "@sample.life", title: "오늘의 일에서 찾는 나의 강점", format: "릴스", state: "scheduled", due: iso(-1, 690), at: stamp(0, 470), stage: "게시 예약", href: "/automation/calendar" });
+  social.push(
+    { id: "sample-clip", platform: "youtube", account: CHANNELS[5], title: "금리와 대출 이자 · 30초 복습", format: "쇼츠", state: "ai",
+      at: stamp(0, 530), stage: "3/5 · 자막과 음성 제작 중", author: "GPT", href: "" },
+    { id: "sample-story", platform: "youtube", account: CHANNELS[5], title: "월급날마다 빠져나가는 돈의 정체", format: "본편", state: "review",
+      at: stamp(0, 507), stage: "2/7 · 대본 검토 대기", author: "Claude", href: "" },
+    { id: "sample-booked", platform: "youtube", account: CHANNELS[5], title: "저축할 때 단리와 복리의 차이", format: "본편", state: "scheduled",
+      at: stamp(0, 510), due: iso(-1, 510), stage: "공개 예약", href: "" },
+  );
   const directory = CHANNELS.map((name, i) => i < 4 ? { name } : { name, from: addDays(today, -1), daily: i === 4 ? 2 : 1 });
   return { directory, youtube: { channels: [], checks, videos, uploads: [] }, social, plans: [], entries: [], warnings: [] };
 }
