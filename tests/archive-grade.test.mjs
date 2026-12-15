@@ -60,3 +60,9 @@ test("the card's numbers: header lines, or a 「반응:」 line; filled numbers 
   assert.equal(withArchiveNumbers(card, { views: null }, "2026-12-10"), card, "nothing read, nothing written");
   assert.equal(withArchiveNumbers(filled, { views: 2_800_000 }, "2026-12-11").match(/수집 시점 조회수/g).length, 1, "a line changes in place");
 });
+
+test("a daily-research Instagram card's 「작성자: \"@name\"」 is its account, so Business Discovery needs no oEmbed", () => {
+  const card = `---\n링크: https://www.instagram.com/p/DcxoPxTEdmg/\n플랫폼: Instagram\n작성자: "@mareomni"\n검색어: "find your purpose"\n---\n# 제목`;
+  assert.equal(readArchive(card).channel, "@mareomni");
+  assert.equal(readArchive(`---\n링크: https://www.instagram.com/p/x12345/\n채널: @first\n작성자: "@second"\n---`).channel, "@first", "an explicit 채널 line still wins");
+});

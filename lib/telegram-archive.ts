@@ -141,7 +141,8 @@ export function withMention(content: string, mention: ArchiveMention) {
 // ── 2단계 아카이브 화면 (수정 요청 2026-11-13): a reference document read back as a card, and the two things people change on it ──
 const KEYS: Record<string, keyof ArchiveFields> = { 링크: "link", url: "link", link: "link", 플랫폼: "platform", platform: "platform", 형식: "format", format: "format",
   주제: "topic", 주제폴더: "topic", topic: "topic", 방: "room", room: "room", 올린사람: "who", 올린이: "who", author: "who", 올린시각: "at", at: "at", 시각: "at",
-  채널: "channel", channel: "channel", 썸네일: "thumbnail", thumbnail: "thumbnail", 이미지: "image", image: "image", 수집시점조회수: "views", views: "views",
+  // 매일 리서치 cards name the account in 「작성자: "@name"」 (219 of 225 Instagram cards, 12-15): read as the 채널 Business Discovery needs.
+  채널: "channel", channel: "channel", 작성자: "channel", 썸네일: "thumbnail", thumbnail: "thumbnail", 이미지: "image", image: "image", 수집시점조회수: "views", views: "views",
   수집시점좋아요: "likes", likes: "likes", 추가언급: "mentions", 상태: "state", state: "state",
   // 성과 등급 (2026-12-10): the account's size and its own average, beside the card's numbers
   조회수: "views", 좋아요수: "likes", 팔로워수: "followers", 구독자수: "followers", followers: "followers", 계정평균조회수: "avgViews", 계정평균좋아요: "avgLikes",
@@ -159,7 +160,7 @@ export function readArchive(content: string) {
     const at = row.indexOf(":");
     if (at < 1) continue;
     const key = KEYS[row.slice(0, at).replace(/\s+/g, "").toLowerCase()] ?? KEYS[row.slice(0, at).replace(/\s+/g, "")];
-    if (key && !fields[key]) fields[key] = row.slice(at + 1).trim();
+    if (key && !fields[key]) fields[key] = row.slice(at + 1).trim().replace(/^"(.*)"$/, "$1");
   }
   // The temporary collection wrote its note under 「## 코멘트」, a lower-case 플랫폼 and 「-」 for no link: read as the room hook writes them.
   const note = content.split("\n").filter((row) => row.startsWith(">")).map((row) => row.replace(/^>\s?/, "")).join("\n").trim()
