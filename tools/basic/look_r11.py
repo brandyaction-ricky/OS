@@ -1,6 +1,7 @@
 """베마이 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15; OS 문서 「베이직한 마케팅 이야기 — 화면 스타일 정본」).
 
-The same nine screens as v6 (drawing.py, left as is for videos already made), drawn to the guide: a background by role
+The guide's scene numbers (S02 · S03 · S04 · S08 text, D01–D36 diagrams in diagram_r11.py, C01–C03 the v6 character screens until the
+designer's 원화 arrive; v6 itself is drawing.py, left as is for videos already made), drawn to the guide: a background by role
 (black · main red · white · light gray), 페이퍼로지 7Bold core line, Pretendard Medium situation line, a KoPubWorld 돋움 subtitle bar
 that never hides, fades and dissolves instead of cuts. Values not in the guide are marked 「가이드 밖」 for the owner to confirm."""
 from functools import lru_cache
@@ -92,8 +93,7 @@ def ease(t):
 
 
 def person(scene):
-    part = scene["part"]
-    return part in ("S03", "S04", "S10", "S11", "S46")
+    return scene["part"] in ("C01", "C02", "C03")
 
 
 def bubble(layer, scene, bg, cx, cy):
@@ -109,38 +109,31 @@ def bubble(layer, scene, bg, cx, cy):
 
 def body(scene, fr):
     """Everything but the background and the subtitle, as one RGBA layer, at frame fr."""
-    bg, part, lines = scene.get("bg", "black"), scene["part"], scene["lines"]
+    bg, part, lines = scene.get("bg", "black"), scene["part"], scene.get("lines", [])
     layer = Image.new("RGBA", (1920, 1080))
     ink, accent, situation = INK[bg], ACCENT[bg], SITUATION[bg]
+    if part.startswith("D"):
+        # 도식: each item fades in on its own frame (the OS times them), the focus turns red on the highlight
+        mark = scene.get("highlight_frame")
+        import diagram_r11
+        diagram_r11.draw(layer, scene, [ease((fr - f) / FADE) for f in scene["appear_frames"]], 0.0 if mark is None else ease((fr - mark) / MARK))
+        return layer
     reveal = scene.get("reveal_frame")
     shown = 1.0 if reveal is None else ease((fr - reveal) / FADE)
     low = LOWER if person(scene) else 0
     if person(scene):
         h = 244
         cx = 960
-        if part in ("S10", "S11"):
+        if part in ("C02", "C03"):
             w = text(scene["bubble"], "situation", 46, "#000000", "#000000", 900).width
             cx = round(960 + (w + 120) / 2)
         cy = TWO[0] - 23 - 40 - h // 2 + low
         img = still(scene.get("pose", "talk"), h)
         layer.alpha_composite(img, (cx - img.width // 2, cy - img.height // 2))
-        if part in ("S10", "S11"):
+        if part in ("C02", "C03"):
             bubble(layer, scene, bg, cx, cy)
     plain = lambda s: s.replace("*", "")
-    if part == "D05":
-        mark = scene.get("highlight_frame", reveal)
-        lit = 0.0 if mark is None else ease((fr - mark) / MARK)
-        for j, line in enumerate(lines):
-            label = text(scene.get("labels", ["A", "B"])[j], "situation", 46, situation, situation)
-            words = line if (j == 0 or "*" in line) else "*" + line + "*"
-            body_line = text(words if j else plain(line), "core", CORE["two"], ink, mix(ink, accent, lit) if j else ink, WIDTH - label.width - 30)
-            total = label.width + 30 + body_line.width
-            x0 = 960 - total / 2
-            alpha = 1.0 if j == 0 else shown
-            put(layer, label, x0 + label.width / 2, TWO[j] + low, alpha)
-            put(layer, body_line, x0 + label.width + 30 + body_line.width / 2, TWO[j] + low, alpha)
-        return layer
-    if part == "S11":
+    if part == "C03":
         if reveal is not None and fr >= reveal:
             card = Image.new("RGBA", (1090, 156))
             ImageDraw.Draw(card).rounded_rectangle((0, 0, 1089, 155), radius=20, fill="#FFFFFF", outline="#D5D5D5", width=2)
@@ -184,4 +177,6 @@ def moving(scene):
     for key, n in (("reveal_frame", FADE), ("highlight_frame", MARK)):
         if scene.get(key) is not None:
             out |= set(range(scene[key], scene[key] + n))
+    for f in scene.get("appear_frames", []):
+        out |= set(range(f, f + FADE))
     return {f for f in out if f < scene["end"]}
