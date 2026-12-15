@@ -270,7 +270,7 @@ export function StaffDesign({ status, busy, onSend, typical, gpt, handoff }: { s
   return <>
     {!open ? send : null}
     {job?.status === "backlog" ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status="waiting">대기</span>
-      <small>{job.executor === "gpt" ? "회사 GPT가 곧 시작해요." : `${lastSeen === null ? "내 AI가 아직 OS를 확인한 적이 없어요." : `내 AI가 ${ago(lastSeen)} 전에 마지막으로 확인했어요. 다음 확인 때 가져가요.`}${handoff ? ` ${handoff}분 넘게 안 가져가면 회사 GPT가 대신 써요.` : ""}`}</small></div></div> : null}
+      <small>{job.executor === "gpt" ? "회사 GPT가 곧 시작해요." : `${lastSeen === null ? "내 AI가 아직 작업 목록을 확인한 적이 없어요." : `내 AI가 ${ago(lastSeen)} 전에 마지막으로 확인했어요. 다음 확인 때 가져가요.`}${handoff ? ` ${handoff}분 넘게 안 가져가면 회사 GPT가 대신 써요.` : ""}`}</small></div></div> : null}
     {job?.status === "active" && !job.issues.length ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status="scheduled">처리 중</span>
       {typical ? <WaitBar minutes={Math.floor((sinceIso(job.claimedAt) ?? 0) / 60)} typical={typical} /> : <small>{job.executor === "gpt" ? "회사 GPT" : "내 AI"}가 처리 중 · {ago(sinceIso(job.claimedAt) ?? 0)}째</small>}</div></div> : null}
     {job?.status === "active" && job.issues.length ? <div className="yt-note yt-warn"><strong>확인 필요 · 검사에서 걸린 곳</strong>

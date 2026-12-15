@@ -313,7 +313,7 @@ export function AdLibrary({
           {ready && projects ? "조건에 맞는 광고가 없어요." : "광고를 불러오고 있어요…"}
         </p>
       )}
-      <Link className="yp-lnk" href="/content/projects?view=discover&platform=ad">
+      <Link className="yp-lnk" href="/content/projects?view=discover&platform=short">
         지난 광고와 주제 살펴보기
       </Link>
     </section>

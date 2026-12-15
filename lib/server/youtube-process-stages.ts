@@ -1,4 +1,4 @@
-import { adCopyIssues, adDisposition } from "@/lib/ad-production";
+import { adCopyIssues, adDisposition, adDraftMissing } from "@/lib/ad-production";
 import { finishedCardPublication } from "@/lib/cardnews/cards";
 import { createHash, randomUUID } from "node:crypto";
 import { getSharp } from "next/dist/server/image-optimizer";
@@ -532,6 +532,8 @@ async function gateMissing(actor: RequestActor, project: YpProject, gate: YpGate
     const { brief } = await (await import("./youtube-process-short")).shortJobInputs(createServiceSupabase(), project);
     const issue = adCopyIssues([stages.shortScript.data.headCopy, stages.shortScript.data.text].join("\n"), brief.evidence)[0];
     if (issue) return issue;
+    const missing = adDraftMissing(brief.product, stages.shortScript.data.shortFormat);
+    if (missing) return missing;
   }
   if (gate === "draft") return project.yp.topic.type === "short" ? shortScriptMissing(stages.shortScript.data, await (await shortRefsModule()).doneShortRefs(createServiceSupabase(), project.id, 60)) : draftMissing(stages.plan.data, project.yp.topic.type);
   if (gate === "review") {

@@ -22,7 +22,7 @@ const script=`퇴근하고 소파에 누워 휴대폰만 봐요
 지친 건 일이 많아서가 아니었어요
 어떤 결정을 반복했는지 떠올려 봐요`;
 
-async function fixture(page:Page) {
+async function fixture(page:Page,old=false) {
   const owner=crypto.randomUUID(), id=crypto.randomUUID(), now=new Date().toISOString(), source={id:crypto.randomUUID(),title:"시험 상품 정본",version:3};
   const expires=Math.floor(Date.now()/1000)+3600, token=Buffer.from('{"alg":"HS256","typ":"JWT"}').toString("base64url")+"."+Buffer.from(JSON.stringify({sub:owner,role:"authenticated",exp:expires})).toString("base64url")+".fixture";
   await page.addInitScript(({owner,token,expires})=>{
@@ -33,6 +33,9 @@ async function fixture(page:Page) {
   const meta=newProjectMeta({type:"short",purpose:"ad",target:product.audience,note:"",refs:[]},now);
   let project:YpProject={id,title:"시험용 업무 노트 영상 광고",version:1,ownerId:owner,assigneeId:owner,updatedAt:now,yp:{...meta.yp,adSetup:{product:product.product,brand:product.brand,audience:product.audience,offer:product.offer,goal:product.objective,evidence:product.offer,landingUrl:"",campaign:"fixture",path:"paid",aspects:["9x16"],productSource:{productId:product.id,source}}}};
   const stages=Object.fromEntries((Object.keys(STAGE_RECORD) as YpStageKind[]).map(kind=>[kind,{id:crypto.randomUUID(),version:1,data:stageData(kind,null,"short")} ])) as YpBundle["stages"];
+  // An older ad: its 대본 was confirmed without a 포맷, so it is made in the scene editor.
+  if(old){project={...project,yp:{...project.yp,stage:"make",gates:{...project.yp.gates,topic:{...project.yp.gates.topic,state:"ok",decidedAt:now},draft:{...project.yp.gates.draft,state:"ok",decidedAt:now}}}};
+    stages.shortScript.data={...stages.shortScript.data,headCopy:"작은 결정이 쌓일 때",text:script,confirmed:{at:now,text:script,headCopy:"작은 결정이 쌓일 때"}};}
   let short:YpShortView={id:crypto.randomUUID(),version:1,brief:{purpose:"ad",duration:30,product:product.product,audience:product.audience,goal:product.objective,landingUrl:"",evidence:product.offer,appeal:""},scenes:[],images:{},appeals:[],ai:null,aiScenes:null,render:null,square:null,portrait:null};
   const jobs=new Map<string,object>(), images=new Map<string,VideoImageResult>(), requests:string[]=[], notes:string[]=[], errors:string[]=[], renders:object[]=[], finals:object[]=[];
   const png=await getSharp(undefined)({create:{width:64,height:96,channels:3,background:"#685588"}}).png().toBuffer();
@@ -64,7 +67,7 @@ async function fixture(page:Page) {
       expect(body.expectedVersion).toBe(project.version);
       const gate=url.pathname.split("/").at(-1) as "topic"|"draft";
       project={...project,version:project.version+1,yp:{...project.yp,stage:gate==="topic"?"draft":"make",gates:{...project.yp.gates,[gate]:{state:"ok",decidedAt:now}}}};
-      if(gate==="draft"){stages.shortScript.data.confirmed={at:now,text:script,headCopy:stages.shortScript.data.headCopy};stages.shortScript.version++;}
+      if(gate==="draft"){const format=stages.shortScript.data.shortFormat;stages.shortScript.data.confirmed={at:now,text:script,headCopy:stages.shortScript.data.headCopy,...(format?{shortFormat:format}:{})};stages.shortScript.version++;}
       return route.fulfill({json:{project,created:[]}});
     }
     if(url.pathname===`${base}/${id}/short`){
@@ -107,26 +110,36 @@ async function fixture(page:Page) {
     if(url.pathname.endsWith("/menu-access"))return route.fulfill({json:{policies:[],ready:true}});
     return route.fulfill({json:{projects:[],items:[],topics:[],members:[],formulas:[],records:[],channels:[],connections:[],jobs:[],canConfirm:true}});
   });
-  return {id,requests,notes,errors,renders,images,short:()=>short,reject:()=>{rejectCanon=true;}};
+  return {id,requests,notes,errors,renders,images,short:()=>short,confirmed:()=>stages.shortScript.data.confirmed,reject:()=>{rejectCanon=true;}};
 }
 const ai=async(page:Page,name:string)=>{await page.getByRole("button",{name,exact:false}).click();await expect(page.getByRole("dialog").getByLabel("GPT 모델")).not.toBeVisible();await page.getByRole("dialog").getByRole("button",{name:"GPT로 만들기",exact:true}).click();};
 
-test("choose product and direction, generate script and scenes, apply AI images, then request video without typing",async({page},info)=>{
-  const f=await fixture(page);await page.goto("/content/projects?platform=ad");
-  await page.getByRole("button",{name:"정본으로 광고 만들기",exact:true}).click();await page.getByRole("combobox",{name:"상품 선택",exact:true}).selectOption("fictional");
-  await expect(page.getByText("제공 내용 전체 보기",{exact:true})).toBeVisible();
-  for(const theme of ["dark","light"]){await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.screenshot({path:info.outputPath(`new-ad-${theme}.png`),fullPage:true});}
-  await page.getByRole("button",{name:"이 설정으로 영상 광고 시작",exact:true}).click();
+// 광고 영상 경로 통일 (수정 요청 2026-12-15): an ad opens on its plan screen (it starts from 「숏폼 쓰임: 광고」); a new ad picks a 포맷 — 「기본」
+// too — before its 대본 확정, and every 포맷 is then made automatically.
+test("a new ad takes a direction and a script, must pick a format, then goes to automatic making",async({page},info)=>{
+  const f=await fixture(page);await page.goto(`/content/plan?project=${f.id}&view=topic`);
   await expect(page.getByLabel("정밀 타겟",{exact:true})).not.toBeVisible();
+  for(const theme of ["dark","light"]){await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.screenshot({path:info.outputPath(`new-ad-${theme}.png`),fullPage:true});}
   await ai(page,"정본으로 광고 방향 추천받기");await expect(page.getByText("시험 추천 방향 2",{exact:true})).toBeVisible();
   await page.getByRole("button",{name:"이 주제로",exact:true}).nth(1).click();
   const topicConfirm=page.locator(".yp-foot").getByRole("button",{name:/주제 확정하고 다음으로/});await expect(topicConfirm).toBeEnabled();await topicConfirm.click();
-  // 광고에도 포맷 (대표 12-09): the picker sits above the AI button, without the looping one-sheet; 기본 keeps the scene editor
-  const formats=page.getByRole("radiogroup",{name:"숏폼 포맷"});await expect(formats.getByRole("radio")).toHaveCount(12);
+  // 광고에도 포맷 (대표 12-09): the picker sits above the AI button, without the looping one-sheet; nothing is picked for a new ad
+  const formats=page.getByRole("radiogroup",{name:"광고 포맷"});await expect(formats.getByRole("radio")).toHaveCount(12);
   await expect(formats.getByRole("radio",{name:/한 장 목록/})).toHaveCount(0);await expect(formats.getByRole("radio",{name:/툰 컷/})).toBeVisible();await expect(formats.getByRole("radio",{name:/세 칸 표/})).toBeVisible();await expect(formats.getByRole("radio",{name:/세 원 겹침/})).toBeVisible();await expect(formats.getByRole("radio",{name:/사진 위 체크리스트/})).toBeVisible();
+  await expect(formats.getByRole("radio",{checked:true})).toHaveCount(0);
   await formats.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath("ad-formats.png")});
   await ai(page,"AI로 광고 대본 채우기");await expect(page.getByRole("region",{name:"광고 대본 미리보기"})).toContainText("작은 결정이 쌓일 때");
-  await page.locator(".yp-foot").getByRole("button",{name:/대본 확정하고 다음으로/}).click();
+  const scriptConfirm=page.locator(".yp-foot").getByRole("button",{name:/대본 확정하고 다음으로/});
+  await expect(scriptConfirm).toBeDisabled();
+  await formats.getByRole("radio",{name:/^기본/}).click();await expect(formats.getByRole("radio",{name:/^기본/})).toHaveAttribute("aria-checked","true");
+  await expect(scriptConfirm).toBeEnabled();await scriptConfirm.click();
+  await expect(page.getByText("확정한 대본으로 광고 영상을 자동으로 만들어요.",{exact:true})).toBeVisible();
+  expect(f.confirmed()?.shortFormat).toBe("classic");
+  expect(f.requests).toEqual(["short-formula","short-script"]);expect(f.errors).toEqual([]);
+});
+
+test("an older ad confirmed without a format stays in the scene editor: scenes, images and the vertical MP4",async({page},info)=>{
+  const f=await fixture(page,true);await page.goto(`/content/make?project=${f.id}`);
   await ai(page,"AI로 장면·이미지 요청 채우기");await expect(page.locator(".ad-scene-copy").getByText("시험 장면 1",{exact:true})).toBeVisible();
   const editing=page.getByRole("region",{name:"광고 편집과 가독성 점검"});
   await expect(editing.getByRole("button",{name:"기본 편집",exact:true})).toHaveAttribute("aria-pressed","true");
@@ -158,7 +171,7 @@ test("choose product and direction, generate script and scenes, apply AI images,
   }
   await page.getByRole("button",{name:"세로 9:16 만들기",exact:true}).click();await page.getByRole("dialog").getByRole("button",{name:"확인하고 만들기",exact:true}).click();
   await expect.poll(()=>f.renders.length).toBe(1);await expect(page.getByRole("button",{name:"MP4 내려받기",exact:true})).toBeVisible();
-  expect(f.requests).toEqual(["short-formula","short-script","short"]);expect(f.short().scenes.every(scene=>scene.assetId)).toBe(true);expect(f.errors).toEqual([]);
+  expect(f.requests).toEqual(["short"]);expect(f.short().scenes.every(scene=>scene.assetId)).toBe(true);expect(f.errors).toEqual([]);
 });
 
 test("changed canon stays actionable and does not create a paid AI job",async({page})=>{

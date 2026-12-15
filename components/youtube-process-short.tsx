@@ -96,12 +96,12 @@ function CampaignLink({id,landing}:{id:string;landing:string}) {
     <a className="yp-lnk" href={`/content/images?campaign=${encodeURIComponent(id)}`}>이 캠페인으로 이미지 광고 만들기 →</a></div>;
 }
 
-export function AdBrief({ page, editable,onEvidence }: { page: YpPage; editable: boolean;onEvidence?:(value:string)=>void }) {
+export function AdBrief({ page, editable, onBrief }: { page: YpPage; editable: boolean; onBrief?: (brief: { evidence: string; product: string }) => void }) {
   const client = page.client, id = page.bundle!.project.id, fail = page.fail;
   const [brief, setBrief] = useState<YpShortBrief | null>(null);
   const [dirty, setDirty] = useState(false);
   const version = useRef(0), rev = useRef(0), timer = useRef<number | null>(null), queue = useRef<Promise<unknown>>(Promise.resolve());
-  useEffect(() => { if (client) client.short(id).then(view => { version.current = view.version; setBrief(view.brief); onEvidence?.(view.brief.evidence); }, fail); }, [client, id, fail,onEvidence]);
+  useEffect(() => { if (client) client.short(id).then(view => { version.current = view.version; setBrief(view.brief); onBrief?.({ evidence: view.brief.evidence, product: view.brief.product }); }, fail); }, [client, id, fail, onBrief]);
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
   useLeaveGuard(dirty);
   if (!brief) return null;
@@ -114,8 +114,8 @@ export function AdBrief({ page, editable,onEvidence }: { page: YpPage; editable:
     });
   };
   const edit = (key: "product" | "audience" | "goal" | "landingUrl" | "evidence" | "hypothesis" | "successCriterion" | "budget" | "appeal", value: string) => {
-    if (key==="evidence") onEvidence?.(value);
-    rev.current += 1; const next = { ...brief, [key]: value }; setBrief(next); setDirty(true);
+    rev.current += 1; const next = { ...brief, [key]: value };
+    onBrief?.({ evidence: next.evidence, product: next.product }); setBrief(next); setDirty(true);
     if (timer.current) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => save(next), 1500);
   };
@@ -440,7 +440,7 @@ export function ShortExportScreen({ header, page }: { header: ReactNode; page: Y
   const isAd = project?.yp.topic.purpose==="ad";
   const action = isAd && project && ["upload","done"].includes(project.yp.stage) ? {kind:"status" as const,status:project.yp.adRelease?"집행 기록 완료":"집행 기록 대기"} : page.bundle ? stepAction(page, 5, project?.yp.stage === "done" ? { kind: "status", status: "끝난 영상" }
     : { kind: "button", label: "다 올렸으면 끝내기", reason: last ? "" : "최종본이 없어요", busy: moving, onClick: () => void finish() }) : null;
-  return <YpFrame page={page} view={5} action={action} header={header} title="내보내기" sub="유튜브 쇼츠는 여기서 바로 올리고, 릴스 · 광고는 MP4를 내려받아 올려요. 다 올렸으면 끝내요.">
+  return <YpFrame page={page} view={5} action={action} header={header} title="내보내기" sub={isAd ? "MP4를 내려받아 광고 관리자에 올리고, 집행을 기록해요." : "유튜브 쇼츠는 여기서 바로 올리고, 릴스 · 광고는 MP4를 내려받아 올려요. 다 올렸으면 끝내요."}>
     {page.bundle && project ? !["upload", "done"].includes(project.yp.stage) ? <LockedStep page={page} name="내보내기" /> : <>
       <GateBanner page={page} gate="review" />
       <Subject page={page} />

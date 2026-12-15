@@ -124,7 +124,7 @@ export function YoutubeArchiveScreen() {
   };
 
   // 3단계 (수정 요청 2026-11-13): a card goes on into the screens that use it; each way turns it 주제 후보.
-  const send = async (card: ArchiveCard, way: "kept" | "short" | "ad" | "threads") => {
+  const send = async (card: ArchiveCard, way: "kept" | "short" | "threads") => {
     setBusy(card.id); setError(""); setSent(null);
     try {
       if (way === "kept") {
@@ -141,7 +141,7 @@ export function YoutubeArchiveScreen() {
         setSent({ id: card.id, text: "내 스레드 글감(레퍼런스 수집)에 넣었어요. 나에게만 보여요.", href: "/automation/references" });
       }
       if (card.state !== "주제 후보") await change(card, { state: "주제 후보" });
-      if (way === "short" || way === "ad") window.location.assign(`/content/projects?view=discover&platform=${way}&link=${encodeURIComponent(card.link)}`);
+      if (way === "short") window.location.assign(`/content/projects?view=discover&platform=${way}&link=${encodeURIComponent(card.link)}`);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "보내지 못했어요."); }
     finally { setBusy(""); }
   };
@@ -262,7 +262,7 @@ export function YoutubeArchiveScreen() {
     return <span className="yp-arc-links">
       {video ? <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} onClick={() => void send(card, "kept")}>담아 둔 영상에 담기</button> : null}
       {short ? <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} onClick={() => void send(card, "short")}>숏폼으로 시작</button> : null}
-      {short ? <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} onClick={() => void send(card, "ad")}>광고로 시작</button> : null}
+      {/* 광고 영상 경로 통일 (수정 요청 2026-12-15): an ad starts from the 숏폼's 「숏폼 쓰임: 광고」 chip, not from here. */}
       {/^https:\/\//.test(card.link) ? <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} onClick={() => void send(card, "threads")}>스레드 글감으로</button> : null}
       {video ? pickButton(card, "video", "썸네일 참고로") : null}
       {pickButton(card, "meeting", "회의 안건으로")}

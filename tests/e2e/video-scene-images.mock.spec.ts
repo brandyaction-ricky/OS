@@ -69,17 +69,15 @@ async function fixture(page: Page, failFirst = false) {
   return {projectId,records,created,uploads,errors,calls:()=>calls,short:()=>short};
 }
 
-test("one product choice starts an ad with preserved canon facts and no destination or campaign typing",async({page})=>{
+// 광고 영상 경로 통일 (수정 요청 2026-12-15): 내 광고 is gone — its address opens 숏폼 필터, where ads sit with the shorts, and no
+// button there starts an ad (an ad starts from the plan screen's 「숏폼 쓰임: 광고」).
+test("the old 내 광고 address opens 숏폼 필터 with the ads in it and no ad start button",async({page})=>{
   const f=await fixture(page);await page.goto("/content/projects?platform=ad");
-  await page.getByRole("button",{name:"정본으로 광고 만들기",exact:true}).click();
-  await page.getByRole("combobox",{name:"상품 선택",exact:true}).selectOption("fixture");
-  await expect(page.getByLabel("이번에 강조할 내용")).toBeVisible();
-  await expect(page.getByLabel("캠페인 이름 · 비워 두면 자동")).not.toBeVisible();
-  await page.getByRole("button",{name:"이 설정으로 영상 광고 시작",exact:true}).click();
-  await expect.poll(()=>f.created.length).toBe(1);
-  const input=f.created[0] as {title:string;adSetup:{evidence:string;landingUrl:string;campaign:string;productSource:{source:{version:number}}}};
-  expect(input.title).toBe("시험 상품 영상 광고");expect(input.adSetup.evidence).toBe("검증된 설명");expect(input.adSetup.landingUrl).toBe("");
-  expect(input.adSetup.campaign).toMatch(/^ad-/);expect(input.adSetup.productSource.source.version).toBe(2);
+  await expect(page).toHaveURL(/platform=short/);
+  await expect(page.getByText("시험 영상").first()).toBeVisible();
+  await expect(page.getByRole("button",{name:"정본으로 광고 만들기"})).toHaveCount(0);
+  await expect(page.getByRole("region",{name:"광고 소재 만들기"})).toHaveCount(0);
+  expect(f.created).toHaveLength(0);expect(f.errors).toEqual([]);
 });
 
 test("generate, recover after reload, retry and explicitly apply to only the chosen scene",async({page},info)=>{

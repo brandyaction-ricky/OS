@@ -22,7 +22,8 @@ export function ShortformProductionFields({metadata,onChange,onAppeals}:Props){
       <option value="reuse">A · 롱폼 활용</option><option value="direct">B · 숏폼 직접 제작</option>
     </select></label>
     <label>영상 용도<select value={brief.purpose} onChange={event=>set({purpose:event.target.value as ShortformBrief["purpose"]})}>
-      <option value="organic">일반 콘텐츠</option><option value="ad">광고 영상</option>
+      {/* 광고 영상 경로 통일 (수정 요청 2026-12-15): a new ad starts from the 숏폼 주제's 「숏폼 쓰임: 광고」 chip; one made here before keeps its 용도. */}
+      <option value="organic">일반 콘텐츠</option>{brief.purpose==="ad"?<option value="ad">광고 영상</option>:null}
     </select></label>
     <label>완성 영상 길이<select value={brief.duration} onChange={event=>set({duration:Number(event.target.value) as ShortformBrief["duration"]})}>
       <option value={15}>15초</option><option value={30}>30초</option><option value={60}>60초</option>

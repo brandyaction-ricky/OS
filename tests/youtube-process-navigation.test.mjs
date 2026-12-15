@@ -54,14 +54,17 @@ test("each v1 screen has a three-step guide whose next page exists", () => {
   }
 });
 
-test("the platform sidebar keeps video and image ads together under 광고", async () => {
+test("the platform sidebar has no 광고 group: video ads list in 숏폼 필터, 이미지 광고 sits in 카드뉴스", async () => {
   const { NAV_STAGES } = await import("../lib/navigation.ts");
   const { youtubeV1Stages, youtubeV1StageId, youtubeV1EntrySelected } = await import("../lib/youtube-process/navigation.ts");
   const stages = youtubeV1Stages(NAV_STAGES);
   const ids = stages.map(stage => stage.id);
-  assert.deepEqual(ids.slice(0, 7), ["content", "yt-longform", "yt-short", "yt-ad", "yt-card", "threads", "automation"]);
-  assert.deepEqual(stages.map(stage => stage.label).slice(0, 7), ["공통", "롱폼 유튜브", "숏폼 · 릴스", "광고", "카드뉴스", "스레드", "콘텐츠 자동화"]);
-  assert.deepEqual(stages.filter(stage => stage.pages.some(page => page.href === "/content/images")).map(stage => stage.id), ["yt-ad"]);
+  assert.deepEqual(ids.slice(0, 6), ["content", "yt-longform", "yt-short", "yt-card", "threads", "automation"]);
+  assert.ok(!ids.includes("yt-ad") && !ids.includes("ads"));
+  assert.deepEqual(stages.map(stage => stage.label).slice(0, 6), ["공통", "롱폼 유튜브", "숏폼 · 릴스", "카드뉴스", "스레드", "콘텐츠 자동화"]);
+  assert.deepEqual(stages.filter(stage => stage.pages.some(page => page.href === "/content/images")).map(stage => stage.id), ["yt-card"]);
+  assert.deepEqual(stages.find(stage => stage.id === "yt-card").pages.map(page => page.label), ["내 카드뉴스", "이미지 광고", "정본 다듬기"]);
+  assert.deepEqual(stages.find(stage => stage.id === "yt-short").pages.map(page => page.label), ["숏폼 필터", "정본 다듬기"]);
   // 한눈에 보기 (리키 관제실 시안, owner decision 2026-10-31) leads 공통.
   assert.deepEqual(stages[0].pages.map(page => page.label), ["한눈에 보기", "제작 정본 현황", "주제 찾기", "아카이브", "스케줄", "콘텐츠 성과", "채널/링크 관리", "채널 스타일 보드"]);
   const threads = stages.find(stage => stage.id === "threads");
@@ -76,7 +79,7 @@ test("the platform sidebar keeps video and image ads together under 광고", asy
   assert.deepEqual(stages.find(stage => stage.id === "yt-longform").pages.map(page => page.href), ["/content/projects?platform=longform", "/content/script-canon", "/content/column-canon"], "원고 · 칼럼 정본 다듬기 sit under the 롱폼 list");
   for (const stage of stages.slice(0, 4)) for (const page of stage.pages) assert.ok(!page.href.includes("?") || page.href.startsWith("/content/projects?"), page.href);
   const p = query => new URLSearchParams(query);
-  assert.equal(youtubeV1StageId(stages, "/content/images", p("view=tests"), "ads"), "yt-ad");
+  assert.equal(youtubeV1StageId(stages, "/content/images", p("view=tests"), "ads"), "yt-card");
   assert.equal(youtubeV1StageId(stages, "/content/projects", p("platform=short"), "content"), "yt-short");
   assert.equal(youtubeV1StageId(stages, "/content/projects", p("view=discover&platform=short"), "content"), "content");
   assert.equal(youtubeV1StageId(stages, "/automation/threads", p(""), "automation"), "threads");
@@ -90,7 +93,7 @@ test("the platform sidebar keeps video and image ads together under 광고", asy
   assert.equal(youtubeV1StageId(stages, "/content/threads-canon", p(""), "content"), "threads");
   assert.equal(youtubeV1StageId(stages, "/content/projects", p(""), "content"), "content", "내 영상 without a platform stays under 공통");
   assert.equal(youtubeV1StageId(stages, "/content/automation", p(""), "automation", "/automation/topics"), "threads", "an old alias address opens the group of the page it shows");
-  assert.ok(youtubeV1EntrySelected("/content/projects?platform=ad", "/content/projects", p("platform=ad")));
-  assert.ok(!youtubeV1EntrySelected("/content/projects?platform=ad", "/content/projects", p("platform=short")));
+  assert.ok(youtubeV1EntrySelected("/content/projects?platform=short", "/content/projects", p("platform=short")));
+  assert.ok(!youtubeV1EntrySelected("/content/projects?platform=short", "/content/projects", p("platform=card")));
   assert.ok(youtubeV1EntrySelected("/content/projects?view=discover", "/content/projects", p("view=discover&platform=threads")));
 });
