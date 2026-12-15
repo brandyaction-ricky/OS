@@ -6,6 +6,7 @@ import { channelsThisRun, keepsHourlyMetric, outlierBaseline, youtubeAgeCheckpoi
 type YoutubeItem = {
   id?: string;
   snippet?: { channelId?: string; channelTitle?: string; title?: string; publishedAt?: string; categoryId?: string; liveBroadcastContent?: string; thumbnails?: { high?: { url?: string }; medium?: { url?: string } } };
+  status?: { privacyStatus?: string; uploadStatus?: string };
   statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
   contentDetails?: { duration?: string; relatedPlaylists?: { uploads?: string }; videoId?: string };
   liveStreamingDetails?: unknown;
@@ -28,13 +29,14 @@ export function normalizeObservedVideo(item: YoutubeItem): BaselineVideo & { cha
   };
 }
 
-export async function youtube(resource: string, parameters: Record<string, string>, { missingIsEmpty = false } = {}) {
+export async function youtube(resource: string, parameters: Record<string, string>, { missingIsEmpty = false, signal }: { missingIsEmpty?: boolean; signal?: AbortSignal } = {}) {
   const key = process.env.YOUTUBE_API_KEY?.trim();
   if (!key) throw new ApiError(503, "YOUTUBE_NOT_CONFIGURED", "YouTube Data API 연결이 필요합니다.");
-  const response = await fetch(`https://www.googleapis.com/youtube/v3/${resource}?${new URLSearchParams({ ...parameters, key })}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  const response = await fetch(`https://www.googleapis.com/youtube/v3/${resource}?${new URLSearchParams({ ...parameters, key })}`, { cache: "no-store", signal: signal ?? AbortSignal.timeout(15_000) });
   const body = await response.json().catch(() => ({})) as { items?: YoutubeItem[]; error?: { message?: string } };
   if (response.status === 404 && missingIsEmpty) return [];
   if (!response.ok) throw new ApiError(502, "YOUTUBE_OBSERVATION_FAILED", "관찰 채널 데이터를 가져오지 못했습니다.", body.error?.message);
+  if (signal && !Array.isArray(body.items)) throw new ApiError(502, "YOUTUBE_RESPONSE_INVALID", "YouTube 응답을 확인하지 못했습니다.");
   return body.items ?? [];
 }
 
@@ -53,15 +55,29 @@ async function trackedChannels(): Promise<TrackedChannel[]> {
   return [...new Map(values.map((item) => [item.channelId, item])).values()];
 }
 
-export async function channelVideos(channel: Pick<TrackedChannel, "channelId">) {
-  const details = (await youtube("channels", { part: "contentDetails", id: channel.channelId }))[0];
+type ObservedVideo = ReturnType<typeof normalizeObservedVideo>;
+type PublicFeed = { publicOnly: true; signal: AbortSignal };
+export function channelVideos(channel: Pick<TrackedChannel, "channelId">): Promise<ObservedVideo[]>;
+export function channelVideos(channel: Pick<TrackedChannel, "channelId">, options: PublicFeed): Promise<{ videos: ObservedVideo[]; truncated: boolean }>;
+export async function channelVideos(channel: Pick<TrackedChannel, "channelId">, options?: PublicFeed) {
+  const details = (await youtube("channels", { part: "contentDetails", id: channel.channelId }, options))[0];
   const playlistId = details?.contentDetails?.relatedPlaylists?.uploads;
+  // A missing channel cannot prove a day with no uploads. Keep the observer's historical behaviour.
+  if (options?.publicOnly && (!playlistId || details?.id !== channel.channelId))
+    throw new ApiError(404, "CHANNEL_NOT_FOUND", "YouTube 채널을 확인하지 못했습니다.");
   if (!playlistId) return [];
   // A channel with no public video has no uploads playlist: YouTube answers 404 playlistNotFound every hour.
-  const uploads = await youtube("playlistItems", { part: "contentDetails", playlistId, maxResults: "50" }, { missingIsEmpty: true });
+  const uploads = await youtube("playlistItems", { part: "contentDetails", playlistId, maxResults: "50" }, { missingIsEmpty: true, signal: options?.signal });
   const ids = uploads.map((item) => item.contentDetails?.videoId).filter(Boolean).join(",");
-  if (!ids) return [];
-  return (await youtube("videos", { part: "snippet,statistics,contentDetails,liveStreamingDetails", id: ids })).map(normalizeObservedVideo).filter((video) => video.id);
+  const part = options?.publicOnly ? "snippet,contentDetails,liveStreamingDetails,status" : "snippet,statistics,contentDetails,liveStreamingDetails";
+  const items = ids ? await youtube("videos", { part, id: ids }, options) : [];
+  if (options?.publicOnly) {
+    const videos = items.filter(item => item.status?.privacyStatus === "public" && item.status.uploadStatus === "processed"
+      && item.snippet?.channelId === channel.channelId).map(normalizeObservedVideo)
+      .filter(video => /^[A-Za-z0-9_-]{11}$/.test(video.id) && !video.live && Date.parse(video.publishedAt) <= Date.now());
+    return { videos, truncated: uploads.length >= 50 };
+  }
+  return items.map(normalizeObservedVideo).filter((video) => video.id);
 }
 
 export async function observeYoutubeChannels(now = new Date()) {

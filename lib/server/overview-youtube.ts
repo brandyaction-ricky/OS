@@ -1,0 +1,102 @@
+import { unstable_cache } from "next/cache";
+import { ApiError } from "@/lib/http";
+import { ytFormat } from "@/lib/youtube-channel-analytics";
+import { CHANNEL_REGISTRY_TITLE, parseChannelRegistry } from "@/lib/youtube-channel-daily";
+import type { RequestActor } from "./auth";
+import { readChannelStyles } from "./youtube-channel-styles";
+import { channelVideos } from "./youtube-observation";
+
+const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+const MAX_CHANNELS = 12, MAX_UPLOADS = 500, CACHE_SECONDS = 15 * 60;
+type Check = { channelId: string; name: string; at: string | null; oldest?: string; truncated?: boolean };
+type Upload = { id: string; projectId: string; channelId: string; title: string; at: string; privacy: string; short: boolean; clip: boolean };
+
+// Only public API results are shared. Never cache a person's registry, channel cards, project IDs or uploads.
+// Include the 15-minute interval in the key so the first visit each morning never sees yesterday’s stale data.
+const readPublic = unstable_cache(async ({ channelId }: { channelId: string; interval: number }) => {
+  const { videos, truncated } = await channelVideos({ channelId }, { publicOnly: true, signal: AbortSignal.timeout(6_000) });
+  const items = videos.map(({ id, title, publishedAt, durationSeconds }) => ({ id, title, publishedAt, short: ytFormat(durationSeconds) === "shorts" }));
+  return { items, truncated, at: new Date().toISOString() };
+}, ["overview-public-videos-v1"], { revalidate: CACHE_SECONDS });
+
+const inFlight = new Map<string, ReturnType<typeof readPublic>>();
+function publicVideos(channelId: string) {
+  const pending = inFlight.get(channelId);
+  if (pending) return pending;
+  const fresh = readPublic({ channelId, interval: Math.floor(Date.now() / (CACHE_SECONDS * 1000)) }).finally(() => inFlight.delete(channelId));
+  inFlight.set(channelId, fresh);
+  return fresh;
+}
+
+async function registry(actor: RequestActor) {
+  const { data, error } = await actor.supabase.from("os_documents").select("content_md").eq("title", CHANNEL_REGISTRY_TITLE)
+    .is("archived_at", null).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
+  if (error || !data?.length) return null;
+  return parseChannelRegistry(data[0].content_md ?? "");
+}
+
+async function uploadRecords(actor: RequestActor) {
+  const { data, error } = await actor.supabase.from("os_records")
+    .select("parent_id,title,owner_id,video:metadata->>youtubeVideoId,channel:metadata->>channelId,project:metadata->>projectId,clip:metadata->>clipId,format:metadata->>format,privacy:metadata->>privacyStatus,uploaded:metadata->>uploadedAt,published:metadata->>publishedAt,space:metadata->>space,scope:metadata->>scope,test:metadata->>isTest,mock:metadata->>mock")
+    .eq("record_type", "content_publish").in("status", ["ready", "published"]).eq("metadata->>platform", "youtube").not("metadata->>youtubeVideoId", "is", null)
+    .is("archived_at", null).order("created_at", { ascending: false }).limit(MAX_UPLOADS);
+  return error ? null : data;
+}
+
+/** Read-only. The caller has passed youtubeActor. No channel IDs or URLs come from request parameters. */
+export async function overviewYoutube(actor: RequestActor) {
+  if (actor.type !== "user") throw new ApiError(403, "USER_REQUIRED", "로그인한 구성원만 확인할 수 있습니다.");
+  const [registered, cards, records] = await Promise.all([
+    registry(actor).catch(() => null), readChannelStyles().catch(() => null), uploadRecords(actor).catch(() => null),
+  ]);
+  const warnings: string[] = [];
+  if (!registered) warnings.push("유튜브 채널 등록부를 확인하지 못했어요.");
+  if (!cards) warnings.push("유튜브 채널 카드를 확인하지 못했어요.");
+  if (!records) warnings.push("OS의 유튜브 업로드 기록을 불러오지 못했어요.");
+  if (records?.length === MAX_UPLOADS) warnings.push("최근 유튜브 업로드 기록 500건을 확인했어요.");
+
+  const admin = actor.role === "admin";
+  const hidden = new Set((registered ?? []).filter(row => row.personal && !admin).map(row => row.channelId));
+  const targets = new Map<string, string>();
+  for (const row of registered ?? []) if (!hidden.has(row.channelId)) targets.set(row.channelId, row.title);
+  const channels = (cards?.styles ?? []).map(({ id, name, youtube }) => {
+    if (!youtube || !CHANNEL_ID.test(youtube)) return { id, name };
+    if (hidden.has(youtube)) return { id, name: "개인 채널" };
+    if (!targets.has(youtube)) targets.set(youtube, name);
+    return { id, name, youtube };
+  });
+
+  const byId = new Map<string, Upload>();
+  for (const row of records ?? []) {
+    if (!VIDEO_ID.test(row.video) || !CHANNEL_ID.test(row.channel) || hidden.has(row.channel) || row.test === "true" || row.mock === "true") continue;
+    if ((row.space === "personal" && row.owner_id !== actor.ownerId) || (row.scope === "personal" && !admin)) continue;
+    const at = row.published || row.uploaded;
+    if (!Number.isFinite(Date.parse(at)) || byId.has(row.video)) continue;
+    byId.set(row.video, { id: row.video, projectId: row.project || row.parent_id || "", channelId: row.channel,
+      title: String(row.title ?? "").slice(0, 300), at, privacy: row.privacy ?? "", short: row.format === "shorts" || Boolean(row.clip), clip: Boolean(row.clip) });
+  }
+  const uploads = [...byId.values()];
+  // A public check is separate from a successful upload. Sources without a recent result stay unverified.
+  if (targets.size > MAX_CHANNELS) warnings.push(`유튜브 공개 확인은 등록부 순서로 최대 ${MAX_CHANNELS}개 채널까지 제공해요.`);
+  const configured = Boolean(process.env.YOUTUBE_API_KEY?.trim());
+  const results = await Promise.all([...targets].map(async ([channelId, name], index) => {
+    const check: Check = { channelId, name, at: null };
+    const page = configured && index < MAX_CHANNELS ? await publicVideos(channelId).catch(() => null) : null;
+    if (!page) return { check, videos: [] };
+    check.at = page.at;
+    const videos = page.items.map(item => {
+      const upload = byId.get(item.id);
+      return { ...item, channelId, channelName: name, short: upload?.channelId === channelId ? upload.short : item.short };
+    });
+    if (page.truncated) {
+      check.truncated = true;
+      check.oldest = videos.map(item => item.publishedAt).sort()[0];
+    }
+    return { check, videos };
+  }));
+  if (results.some(row => row.check.at === null))
+    warnings.push(configured ? "일부 유튜브 채널의 공개 여부를 확인하지 못했어요." : "유튜브가 연결되지 않아 공개 여부를 확인할 수 없어요.");
+  const videos = [...new Map(results.flatMap(row => row.videos).map(item => [item.id, item])).values()];
+  return { channels, videos, uploads, checks: results.map(row => row.check), warnings };
+}
