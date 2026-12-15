@@ -466,7 +466,7 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     // 최신정보형 클립 준비 (대표 2026-12-14): every [클립 n] has its address and part before 제작.
     if (ypPullStyle(stages.plan.data) === "news") { const clips = newsClipsMissing(stages.outline.data.script, stages.outline.data.clips); need(!clips, clips); }
     // A 원고형 (자동 영상) 원고 is what the voice reads; whoever wrote it last, it passes 관문 1 before 제작 starts from it.
-    if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin);
+    if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news");
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).
     await writeStage(actor.supabase, actor.id, actor.team, project, "outline", stages.outline, withScriptVersion(stages.outline.data, stages.outline.data.script, actor.name, now, "make"));
   } else if (input.to === "review") {

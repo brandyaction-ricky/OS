@@ -22,7 +22,8 @@ export function NewsClipPrep({ script, clips, editable, save }: { script: string
   const inserts = useMemo(() => newsInserts(script).filter(item => item.kind === "clip"), [script]);
   const numbers = useMemo(() => [...new Set([...inserts.map(item => item.n), ...(clips ?? []).map(clip => clip.n)])].sort((a, b) => a - b), [inserts, clips]);
   const [rows, setRows] = useState<Row[]>([]);
-  useEffect(() => { setRows(numbers.map(n => rowOf(n, clips?.find(clip => clip.n === n)))); }, [numbers, clips]);
+  // Rows are the screen's own: a save coming back (or another cell's save) never rewrites what is being typed; only new clip numbers add rows.
+  useEffect(() => { setRows(current => numbers.map(n => current.find(row => row.n === n) ?? rowOf(n, clips?.find(clip => clip.n === n)))); }, [numbers]); // eslint-disable-line react-hooks/exhaustive-deps
   const commit = (next: Row[]) => {
     const kept = next.flatMap(row => { const start = clipSeconds(row.start), end = clipSeconds(row.end);
       return row.url.trim() || row.label.trim() ? [{ n: row.n, url: row.url.trim(), start: start ?? 0, end: end ?? 0, label: row.label.trim() }] : []; });
@@ -31,7 +32,7 @@ export function NewsClipPrep({ script, clips, editable, save }: { script: string
   const set = (n: number, patch: Partial<Row>) => setRows(current => current.map(row => row.n === n ? { ...row, ...patch } : row));
   if (!numbers.length) return <p className="yp-hint">원고에 **[클립 1]**처럼 클립 줄을 쓰면 여기에 클립마다 칸이 생겨요.</p>;
   return <>
-    <p className="yp-hint">클립마다 영상 주소(X · 유튜브 등)와 쓸 구간(원본 기준)을 적어요. 파일은 내려받아 두지 않아요. 영상을 만들 때 영상 만드는 컴퓨터가 그 구간만 받아 쓰고, 다 만들면 지워요.</p>
+    <p className="yp-hint">클립마다 영상 주소(X · 유튜브 등)와 쓸 구간(원본 기준, 15:51.2처럼 소수 첫째 자리까지)을 적어요. 파일은 내려받아 두지 않아요. 영상을 만들 때 영상 만드는 컴퓨터가 그 구간만 받아 쓰고, 다 만들면 지워요.</p>
     <table className="yp-shots"><thead><tr><th>클립</th><th>영상 주소</th><th>시작</th><th>끝</th><th>화면 출처 표기</th></tr></thead>
       <tbody>{rows.map(row => { const head = inserts.find(item => item.n === row.n)?.head ?? "원고에 없는 클립"; const why = problem(row);
         return <tr key={row.n}>
@@ -39,8 +40,8 @@ export function NewsClipPrep({ script, clips, editable, save }: { script: string
           <td><input className="yp-in" aria-label={`클립 ${row.n} 영상 주소`} placeholder="https://x.com/… 또는 https://youtu.be/…" value={row.url} readOnly={!editable}
             onChange={event => set(row.n, { url: event.target.value })} onBlur={() => commit(rows)} />
             {why ? <div className="yp-errline">{why}</div> : <div className="yp-muted">{head}</div>}</td>
-          <td><input className="yp-in yp-w-auto" aria-label={`클립 ${row.n} 시작`} placeholder="0:18" size={6} value={row.start} readOnly={!editable} onChange={event => set(row.n, { start: event.target.value })} onBlur={() => commit(rows)} /></td>
-          <td><input className="yp-in yp-w-auto" aria-label={`클립 ${row.n} 끝`} placeholder="0:24" size={6} value={row.end} readOnly={!editable} onChange={event => set(row.n, { end: event.target.value })} onBlur={() => commit(rows)} /></td>
+          <td><input className="yp-in yp-w-auto" aria-label={`클립 ${row.n} 시작`} placeholder="0:18.0" size={8} value={row.start} readOnly={!editable} onChange={event => set(row.n, { start: event.target.value })} onBlur={() => commit(rows)} /></td>
+          <td><input className="yp-in yp-w-auto" aria-label={`클립 ${row.n} 끝`} placeholder="0:24.5" size={8} value={row.end} readOnly={!editable} onChange={event => set(row.n, { end: event.target.value })} onBlur={() => commit(rows)} /></td>
           <td><input className="yp-in" aria-label={`클립 ${row.n} 화면 출처 표기`} placeholder="NBC News · 2026.1.27" value={row.label} readOnly={!editable} onChange={event => set(row.n, { label: event.target.value })} onBlur={() => commit(rows)} /></td>
         </tr>; })}</tbody></table>
   </>;
