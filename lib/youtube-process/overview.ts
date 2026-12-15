@@ -19,7 +19,7 @@ export interface OvReport { conclusion: string; did: string[]; evidence: string[
 /** An open staff-AI job on a video, or a result that arrived with a report and nobody took yet, as the overview API sends it (never the lease). */
 export interface OvJob {
   sourceId: string; task: string; status: "backlog" | "active" | "blocked" | "done" | "cancelled"; requestedAt: string; claimedAt: string | null; failReason: string | null;
-  leaseLive?: boolean; requestedStage?: string; taskKey?: string; closedAt?: string; executor?: string;
+  leaseLive?: boolean; requestedStage?: string; taskKey?: string; closedAt?: string; executor?: string; engine?: "gpt" | "claude";
   id?: string; ownerId?: string; doneAt?: string | null; report?: OvReport | null;
 }
 /** A Threads post from the content automation list (personal records). */

@@ -63,7 +63,7 @@ export type YpAssetKind = "plan_thumb" | "thumb" | "final" | "srt" | "column" | 
 export interface YpClient {
   list(includeCardSummary?: boolean): Promise<YpProject[]>;
   /** 한눈에 보기: the videos, the open staff-AI jobs on them, and whether I confirm. */
-  overview(): Promise<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean }>;
+  overview(space?: "main" | "classroom"): Promise<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean }>;
   /** 채택 on 한눈에 보기: an AI result is taken and leaves the list. */
   adoptJob(jobId: string, action?: "retry" | "close"): Promise<void>;
   get(id: string): Promise<YpProject>;
@@ -175,7 +175,7 @@ function apiClient(token: string): YpClient {
   return {
     demo: false,
     list: async include => (await apiRequest<{ projects: YpProject[] }>(include ? base + "?cardLibrary=1" : base, { token })).projects,
-    overview: () => apiRequest("/api/v1/content/youtube/overview", { token }),
+    overview: space => apiRequest("/api/v1/content/youtube/overview" + (space ? "?space=" + space : ""), { token }),
     adoptJob: async (jobId, action) => { await apiRequest("/api/v1/content/youtube/overview", { token, method: "POST", body: json({ jobId, action }) }); },
     get: async id => (await apiRequest<YpBundle>(`${base}/${id}`, { token })).project,
     bundle: id => apiRequest<YpBundle>(`${base}/${id}`, { token }),
@@ -516,8 +516,8 @@ function demoClient(): YpClient {
     demo: true,
     list: async include => structuredClone(demoProjects().map(project => withCardSummary(project, include))),
     // One AI job running on the first video in 제작, one stopped on a 기획안 and one result that arrived on a 구성안, so the screen shows every group.
-    overview: async () => {
-      const projects = structuredClone(demoProjects()), at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    overview: async space => {
+      const projects = space === "classroom" ? [] : structuredClone(demoProjects()), at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
       const making = projects.find(row => row.yp.stage === "make"), planning = projects.find(row => row.yp.stage === "draft" && row.yp.gates.draft.state === "none");
       const outlining = projects.find(row => row.yp.stage === "outline");
       const jobs: OvJob[] = [
