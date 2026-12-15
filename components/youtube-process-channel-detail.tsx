@@ -94,7 +94,7 @@ export function ChannelView({ classroom, route, groups, change, close, now, demo
       <header className="yp-channel-head">
         <div><h1 aria-live="polite"><Mark platform={group.platform} />{group.name}</h1>
           <p>{group.platform === "youtube" ? group.check?.at ?
-            "공개 목록 확인 · " + kst(group.check.at).replace("T", " ") + (group.check.truncated ? " · 최근 50편" : "")
+            (group.check.empty ? "공개 영상 0편 · " : "공개 목록 확인 · ") + kst(group.check.at).replace("T", " ") + (group.check.truncated ? " · 최근 50편" : "")
             : group.check ? "공개 목록 조회 실패" : "공개 목록 미연결"
             : PLATFORMS[group.platform] + " · " + (group.socialCheck ? socialStatus(group.socialCheck) : "OS에 기록된 게시물 기준")}</p>
         </div>
@@ -248,7 +248,7 @@ function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; d
         </div>}
         <Results key={period + date + key + format} items={matches} now={now} demo={demo} empty={query || format ?
           <><b>일치하는 기록이 없어요</b><button type="button" onClick={() => selectPeriod(period)}><X size={13} /> 검색 조건 해제</button></>
-          : <><b>{missing(period) ? group.socialCheck ? "게시 여부를 확인하지 못했어요" : "공개 여부를 확인하지 못했어요" : date > today && period === "published" ? "예정된 콘텐츠가 없어요" : "게시 기록이 없어요"}</b>
+          : <><b>{missing(period) ? group.socialCheck ? "게시 여부를 확인하지 못했어요" : "공개 여부를 확인하지 못했어요" : date > today && period === "published" ? "예정된 콘텐츠가 없어요" : group.check?.empty ? "현재 공개된 영상이 없어요" : "게시 기록이 없어요"}</b>
             {period !== "history" && !!facts.history.length && <button type="button" onClick={() => selectPeriod("history")}>최근 게시물 보기 <ChevronRight size={14}/></button>}</>} />
       </section>
       <section className="yp-pulse-panel yp-channel-tasks" aria-label="채널 진행 작업">

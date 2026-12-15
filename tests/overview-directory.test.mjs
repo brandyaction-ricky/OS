@@ -72,3 +72,20 @@ test("without a daily policy, registry aliases, uploads and jobs stay in the sam
   assert.equal(alias.filter(g=>g.check && !g.classroom).length,0);
   assert.equal(feed({social:[{platform:"threads", account:"생활경제교실",state:"work",id:"t"}]}).find(g=>g.platform==="threads").classroom,false);
 });
+
+test("only explicit official public links in the directory source field can bind a channel", () => {
+  const id = "UC" + "a".repeat(22);
+  const link = "공개 채널 [@example](https://www.youtube.com/channel/" + id + ")";
+  const source = (field, extra = "") => [
+    "| 채널 | 설명 | 주 포맷 | 목소리 | 채널 정본 |", "|---|---|---|---|---|",
+    "| 영상 (부제) | " + link + " | 본편 | 해설 | " + field + " |", extra,
+  ].join("\n");
+  const record = parsePublishingMap(source(link + " · 안내"), "");
+  assert.deepEqual(record, [{ name: "영상", publicChannelId: id }]);
+  for (const field of [link.replace("공개 채널 ", ""), link.replace("www.youtube.com", "www.youtube.com.example.org"),
+    link.replace("https:", "http:"), link.replace(id, id + "?test=1"), link + " " + link, ""]) {
+    assert.deepEqual(parsePublishingMap(source(field), ""), [{ name: "영상" }]);
+  }
+  const repeated = parsePublishingMap(source(link, "| 다른 이름 | 설명 | 본편 | 해설 | " + link + " |"), "");
+  assert.ok(repeated.every(c => !c.publicChannelId));
+});

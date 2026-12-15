@@ -7,7 +7,7 @@ type YoutubeItem = {
   id?: string;
   snippet?: { channelId?: string; channelTitle?: string; title?: string; publishedAt?: string; categoryId?: string; liveBroadcastContent?: string; thumbnails?: { high?: { url?: string }; medium?: { url?: string } } };
   status?: { privacyStatus?: string; uploadStatus?: string };
-  statistics?: { viewCount?: string; likeCount?: string; commentCount?: string };
+  statistics?: { videoCount?: string; viewCount?: string; likeCount?: string; commentCount?: string };
   contentDetails?: { duration?: string; relatedPlaylists?: { uploads?: string }; videoId?: string };
   liveStreamingDetails?: unknown;
 };
@@ -56,11 +56,18 @@ async function trackedChannels(): Promise<TrackedChannel[]> {
 }
 
 type ObservedVideo = ReturnType<typeof normalizeObservedVideo>;
+type PublicVideos = { videos: ObservedVideo[]; truncated: boolean; empty?: boolean };
 type PublicFeed = { publicOnly: true; signal: AbortSignal };
 export function channelVideos(channel: Pick<TrackedChannel, "channelId">): Promise<ObservedVideo[]>;
-export function channelVideos(channel: Pick<TrackedChannel, "channelId">, options: PublicFeed): Promise<{ videos: ObservedVideo[]; truncated: boolean }>;
-export async function channelVideos(channel: Pick<TrackedChannel, "channelId">, options?: PublicFeed) {
-  const details = (await youtube("channels", { part: "contentDetails", id: channel.channelId }, options))[0];
+export function channelVideos(channel: Pick<TrackedChannel, "channelId">, options: PublicFeed): Promise<PublicVideos>;
+export async function channelVideos(channel: Pick<TrackedChannel, "channelId">, options?: PublicFeed): Promise<ObservedVideo[] | PublicVideos> {
+  const details = (await youtube("channels", {
+    part: options?.publicOnly ? "contentDetails,statistics" : "contentDetails", id: channel.channelId,
+  }, options))[0];
+  // A channel before its first public upload may not have an uploads playlist.
+  // Only an explicit count for the same ID can confirm this. A 404 is still unknown.
+  if (options?.publicOnly && details?.id === channel.channelId && details.statistics?.videoCount === "0")
+    return { videos: [], truncated: false, empty: true };
   const playlistId = details?.contentDetails?.relatedPlaylists?.uploads;
   // A missing channel cannot prove a day with no uploads. Keep the observer's historical behaviour.
   if (options?.publicOnly && (!playlistId || details?.id !== channel.channelId))

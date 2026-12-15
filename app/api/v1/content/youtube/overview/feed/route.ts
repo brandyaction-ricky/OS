@@ -41,10 +41,11 @@ async function plans(actor: RequestActor) {
 export async function GET(request: Request) {
   try {
     const actor = await youtubeActor(request);
-    const [yt, social, calendar, manual, directory] = await Promise.allSettled([
-      overviewYoutube(actor), overviewPublications(actor), plans(actor), scheduleEntries(), overviewDirectory(actor),
+    const directory = overviewDirectory(actor).catch(() => ({ map: [], instagram: [] }));
+    const [yt, social, calendar, manual] = await Promise.allSettled([
+      directory.then(({ map }) => overviewYoutube(actor, map)), overviewPublications(actor), plans(actor), scheduleEntries(),
     ]);
-    const { map, instagram } = directory.status === "fulfilled" ? directory.value : { map: [], instagram: [] };
+    const { map, instagram } = await directory;
     const feed: Feed = {
       directory: map, instagram,
       youtube: yt.status === "fulfilled" ? yt.value : { channels: [], videos: [], checks: [], uploads: [] },

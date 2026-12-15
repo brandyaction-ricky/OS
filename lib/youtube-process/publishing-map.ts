@@ -1,5 +1,5 @@
-// Only the channel labels and validated format targets leave the request. No document text or staff fields.
-export type ChannelPlan = { name: string; classroom?: boolean; daily?: number; from?: string };
+// Keep labels, explicit public channel IDs and validated format targets. Never pass through raw document text or staff fields.
+export type ChannelPlan = { name: string; publicChannelId?: string; classroom?: boolean; daily?: number; from?: string };
 
 export const compact = (name: string) => name.normalize("NFC").replace(/\s/g, "").toLowerCase();
 
@@ -53,19 +53,30 @@ export function parsePublishingMap(map: string, policy: string): ChannelPlan[] {
   const lines = map.split(/\r?\n/);
   const header = lines.findIndex(line => cells(line)[0] === "채널" && cells(line)[2] === "주 포맷");
   if (header < 0 || !/^\s*\|[\s:-]+\|/.test(lines[header + 1] ?? "")) return [];
+  const source = cells(lines[header]).indexOf("채널 정본");
   const list: ChannelPlan[] = [];
   const series: ChannelPlan[] = [];
   for (const line of lines.slice(header + 2)) {
     if (!line.trim().startsWith("|") || list.length >= 50) break;
-    const [label, , format] = cells(line);
+    const row = cells(line);
+    const [label, , format] = row;
     const name = label?.replace(/\s+\([^()]*\)$/, "").trim();
     if (!name || name.length > 60 || !format || list.some(c => c.name === name)) continue;
     const plan: ChannelPlan = { name };
+    // Read only the explicit directory field. Never fetch a user-provided URL.
+    const links = row[source]?.matchAll(/(?:^|\s)공개 채널 \[@[^\s[\]]{1,60}\]\(https:\/\/www\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})\)/gu);
+    const ids = Array.from(links ?? [], match => match[1]);
+    if (ids.length === 1) plan.publicChannelId = ids[0];
     list.push(plan);
     if (format === "교실 포맷") {
       plan.classroom = true;
       series.push(plan);
     }
+  }
+
+  const bound = list.map(c => c.publicChannelId);
+  for (const c of list) {
+    if (c.publicChannelId && bound.indexOf(c.publicChannelId) !== bound.lastIndexOf(c.publicChannelId)) delete c.publicChannelId;
   }
 
   // Interpret just the approved daily pair rule. If its wording or totals change, keep the list and omit scoring.

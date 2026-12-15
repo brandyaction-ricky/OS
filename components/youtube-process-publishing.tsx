@@ -207,7 +207,7 @@ export function PublishingDashboard(props: Props) {
               const left = [current.long < current.target && "본편 " + (current.target - current.long), current.shorts < current.target && "쇼츠 " + (current.target - current.shorts)].filter(Boolean);
               const caption = g.socialCheck && current.incomplete ? socialProblem(g.socialCheck) || "일부 미확인"
                 : current.target && selectedDay <= today ? current.status === "met" ? "달성" : !current.verified ? "미확인" : current.status === "missed" ? "목표 미달" : left.length === 2 ? "진행 중" : left[0] + " 남음"
-                : notices ? "확인 " + notices : ongoing ? "제작 " + ongoing : unlinked ? (g.check ? "조회 실패" : "미연결") : current.count ? current.count + "건 게시" : "—";
+                : notices ? "확인 " + notices : ongoing ? "제작 " + ongoing : unlinked ? (g.check ? "조회 실패" : "미연결") : current.count ? current.count + "건 게시" : g.check?.empty ? "공개 0편" : "—";
               return <div className="yp-pulse-row" data-picked={picked} key={g.key}>
                 <button className="yp-pulse-name" type="button" data-platform={g.platform} data-active={picked} aria-label={PLATFORMS[g.platform] + " " + g.name + " 채널 상세"}
                   onClick={e => channel.open(g.key, e.currentTarget)}>

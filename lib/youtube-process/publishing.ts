@@ -8,7 +8,7 @@ import { projectHref, projectName, type YpProject } from "./project.ts";
 import type { OvRow } from "./overview.ts";
 
 export interface Plan { id: string; date?: string; intended?: string; sent?: string; video?: string }
-interface Check { channelId: string; name: string; at: string | null; truncated?: boolean; oldest?: string }
+interface Check { channelId: string; name: string; at: string | null; truncated?: boolean; oldest?: string; empty?: boolean }
 export interface SocialCheck {
   platform: "instagram" | "threads";
   account: string;

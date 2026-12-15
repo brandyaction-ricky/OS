@@ -9,16 +9,16 @@ import { CHANNEL_ID, matchYoutubeCards, overviewYoutubeConnections } from "./ove
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const MAX_CHANNELS = 12, MAX_UPLOADS = 500, CACHE_SECONDS = 15 * 60;
-type Check = { channelId: string; name: string; at: string | null; oldest?: string; truncated?: boolean };
+type Check = { channelId: string; name: string; at: string | null; oldest?: string; truncated?: boolean; empty?: boolean };
 type Upload = { id: string; projectId: string; channelId: string; title: string; at: string; privacy: string; short: boolean; clip: boolean };
 
 // Only public API results are shared. Never cache a person's registry, channel cards, project IDs or uploads.
 // Include the 15-minute interval in the key so the first visit each morning never sees yesterday’s stale data.
 const readPublic = unstable_cache(async ({ channelId }: { channelId: string; interval: number }) => {
-  const { videos, truncated } = await channelVideos({ channelId }, { publicOnly: true, signal: AbortSignal.timeout(6_000) });
+  const { videos, truncated, empty } = await channelVideos({ channelId }, { publicOnly: true, signal: AbortSignal.timeout(6_000) });
   const items = videos.map(({ id, title, publishedAt, durationSeconds }) => ({ id, title, publishedAt, short: ytFormat(durationSeconds) === "shorts" }));
-  return { items, truncated, at: new Date().toISOString() };
-}, ["overview-public-videos-v1"], { revalidate: CACHE_SECONDS });
+  return { items, truncated, empty, at: new Date().toISOString() };
+}, ["overview-public-videos-v2"], { revalidate: CACHE_SECONDS });
 
 const inFlight = new Map<string, ReturnType<typeof readPublic>>();
 function publicVideos(channelId: string) {
@@ -64,7 +64,7 @@ async function uploadRecords(actor: RequestActor, allowed: string[]) {
 }
 
 /** Read-only. The caller has passed youtubeActor. No channel IDs or URLs come from request parameters. */
-export async function overviewYoutube(actor: RequestActor) {
+export async function overviewYoutube(actor: RequestActor, directory: { name: string; publicChannelId?: string }[] = []) {
   if (actor.type !== "user") throw new ApiError(403, "USER_REQUIRED", "로그인한 구성원만 확인할 수 있습니다.");
   const admin = actor.role === "admin";
   const [registered, cards, connected] = await Promise.all([
@@ -89,6 +89,13 @@ export async function overviewYoutube(actor: RequestActor) {
   }
   const targets = new Map((connected ?? []).map(c => [c.channelId, c.title]));
   for (const [id, name] of labels) if (!targets.has(id) || name !== id) targets.set(id, name);
+  // The admin's map can name a public feed even when the channel was never
+  // connected for uploading. It has no bearing on card or receipt access.
+  if (admin) {
+    for (const { name, publicChannelId } of directory) {
+      if (publicChannelId && CHANNEL_ID.test(publicChannelId) && name.trim()) targets.set(publicChannelId, name.trim());
+    }
+  }
 
   const byId = new Map<string, Upload>();
   for (const row of records ?? []) {
@@ -110,6 +117,7 @@ export async function overviewYoutube(actor: RequestActor) {
     const page = configured && index < MAX_CHANNELS ? await publicVideos(channelId).catch(() => null) : null;
     if (!page) return { check, videos: [] };
     check.at = page.at;
+    if (page.empty) check.empty = true;
     const videos = page.items.map(item => {
       const upload = byId.get(item.id);
       return { ...item, channelId, channelName: name, short: upload?.channelId === channelId ? upload.short : item.short };

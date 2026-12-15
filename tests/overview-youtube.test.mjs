@@ -19,7 +19,7 @@ function load(file, modules, env, fetch) {
   return exports;
 }
 const reply = (items, status = 200) => ({ ok: status < 400, status, json: async () => ({ items }) });
-function setup({ cards = [], doc = companyDoc, records = [], configured = true, fetch,
+function setup({ cards = [], doc = companyDoc, records = [], configured = true, fetch, directory,
   connections = [], profiles = [{ id: "me", is_active: true }], requests = [] } = {}) {
   const db = createClient("https://demo.invalid", "local", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -49,11 +49,61 @@ function setup({ cards = [], doc = companyDoc, records = [], configured = true, 
       } };
     return query;
   } };
-  return (role = "member", type = "user") => overviewYoutube({ supabase, id: "me", ownerId: "me", role, type });
+  return (role = "member", type = "user") => overviewYoutube({ supabase, id: "me", ownerId: "me", role, type }, directory);
 }
 
 const link = (channel_id, channel_title, owner_id = "me", team_shared = false) => ({
   channel_id, channel_title, owner_id, team_shared,
+});
+
+const publicFixtures = calls => async url => {
+  const { pathname, searchParams } = new URL(url);
+  if (pathname.endsWith("/channels")) {
+    const channelId = searchParams.get("id");
+    calls.push(channelId);
+    return reply([{ id: channelId, contentDetails: { relatedPlaylists: { uploads: channelId } } }]);
+  }
+  if (pathname.endsWith("/playlistItems")) return reply(searchParams.get("playlistId") === other ? [{ contentDetails: { videoId: id } }] : []);
+  return reply([{ id, snippet: { channelId: other, publishedAt: at, title: "Public" },
+    status: { privacyStatus: "public", uploadStatus: "processed" }, contentDetails: { duration: "PT4M" } }]);
+};
+
+test("admin directory links add public-only histories, overriding the label once per ID without joining same-name channels", async () => {
+  const calls = [];
+  const feed = setup({
+    doc: `| Original | ${company} | 회사 |`,
+    cards: [{ id: "card", name: "Workflow", youtube: company }],
+    connections: [link(company, "Connected")],
+    directory: [
+      { name: "Display", publicChannelId: company }, { name: "Display", publicChannelId: other },
+      { name: "Display", publicChannelId: other }, { name: "Invalid", publicChannelId: other + "?query" },
+      { name: "No link" }, { name: " ", publicChannelId: personal },
+    ],
+    records: [{ video: "B1234567890", title: "Private", channel: other, uploaded: at, privacy: "private", owner_id: "other", space: "personal" }],
+    fetch: publicFixtures(calls),
+  });
+  const admin = await feed("admin");
+  assert.deepEqual(calls, [company, other]);
+  assert.deepEqual(Array.from(admin.checks, c => [c.channelId, c.name]), [[company, "Display"], [other, "Display"]]);
+  assert.deepEqual(Array.from(admin.videos, v => [v.channelId, v.channelName]), [[other, "Display"]]);
+  assert.deepEqual(Array.from(admin.channels, c => [c.id, c.name, c.youtube]), [["card", "Workflow", company]]);
+  assert.equal(admin.uploads.length, 0);
+  calls.length = 0;
+  const reader = await feed();
+  assert.deepEqual(calls, [company]);
+  assert.deepEqual(Array.from(reader.checks, c => c.name), ["Original"]);
+  assert.doesNotMatch(JSON.stringify(reader), /Display|Private/);
+  await assert.rejects(feed("admin", "agent"), { code: "USER_REQUIRED" });
+});
+
+test("directory links without a key stay unverified and never create a workflow connection", async () => {
+  const feed = setup({ configured: false, doc: "", directory: [{ name: "Public", publicChannelId: other }] });
+  assert.equal((await feed()).checks.length, 0);
+  const admin = await feed("admin");
+  assert.deepEqual(Array.from(admin.checks, c => [c.channelId, c.at]), [[other, null]]);
+  assert.equal(admin.channels.length, 0);
+  assert.equal(admin.videos.length, 0);
+  assert.match(admin.publicWarning, /연결되지/);
 });
 
 test("active personal and team connections supply public history without reading OAuth credentials or extra workflow data", async () => {
@@ -65,17 +115,7 @@ test("active personal and team connections supply public history without reading
   ], profiles: [{ id: "me", is_active: true }, { id: "colleague", is_active: true }, { id: "former", is_active: false }],
   cards: [{ id: "private", name: "Private card", youtube: other }],
   records: [{ video: id, title: "Private receipt", channel: other, uploaded: at, privacy: "private", owner_id: "me" }],
-  fetch: async url => {
-    const { pathname, searchParams } = new URL(url);
-    if (pathname.endsWith("/channels")) {
-      const channelId = searchParams.get("id");
-      calls.push(channelId);
-      return reply([{ id: channelId, contentDetails: { relatedPlaylists: { uploads: channelId } } }]);
-    }
-    if (pathname.endsWith("/playlistItems")) return reply(searchParams.get("playlistId") === other ? [{ contentDetails: { videoId: id } }] : []);
-    return reply([{ id, snippet: { channelId: other, publishedAt: at, title: "Public" },
-      status: { privacyStatus: "public", uploadStatus: "processed" }, contentDetails: { duration: "PT4M" } }]);
-  } });
+  fetch: publicFixtures(calls) });
   const result = await feed();
   assert.deepEqual(calls, [company, other]);
   assert.deepEqual(Array.from(result.checks, c => c.name), ["Owned", "Shared"]);
@@ -250,4 +290,24 @@ test("an explicit company row permits shared cards and public work, never a coll
   const admin = await feed("admin");
   assert.equal(admin.channels.length, 3);
   assert.equal(admin.uploads.length, 5);
+});
+
+test("an explicit zero public count for the same channel can confirm an empty channel without an uploads playlist", async () => {
+  const calls = [];
+  const directory = [{ name: "Public", publicChannelId: other }];
+  const feed = setup({ directory, doc: "", fetch: async url => {
+    const request = new URL(url);
+    calls.push(request.pathname);
+    assert.equal(request.searchParams.get("part"), "contentDetails,statistics");
+    return reply([{ id: other, statistics: { videoCount: "0" } }]);
+  } });
+  const empty = await feed("admin");
+  assert.ok(empty.checks[0].at && empty.checks[0].empty);
+  assert.equal(empty.videos.length, 0);
+  assert.equal(calls.length, 1);
+  for (const row of [{ id: other }, { id: company, statistics: { videoCount: "0" } }, { id: other, statistics: { videoCount: "1" } }]) {
+    const missing = await setup({ directory, doc: "", fetch: async () => reply([row]) })("admin");
+    assert.equal(missing.checks[0].at, null);
+    assert.equal(missing.checks[0].empty, undefined);
+  }
 });
