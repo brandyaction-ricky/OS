@@ -122,9 +122,17 @@ export async function createCardProject(actor: RequestActor, input: z.infer<type
 // ── Saving the cards record ──
 import { productionSchema, productionStyle } from "@/lib/cardnews/production";
 const fieldText = z.string().max(400);
+const deckWords = z.string().max(80), deckSide = z.object({ label: deckWords, lines: z.array(deckWords).max(6) }).strict();
+const deckSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("flow"), from: deckWords, to: deckWords }).strict(),
+  z.object({ kind: z.enum(["trio", "steps"]), items: z.array(z.object({ title: deckWords, note: deckWords.optional() }).strict()).max(6) }).strict(),
+  z.object({ kind: z.literal("table"), left: deckSide, right: deckSide }).strict(),
+  z.object({ kind: z.literal("bubbles"), lines: z.array(deckWords).max(6) }).strict(),
+  z.object({ kind: z.literal("memo"), rows: z.array(z.object({ label: deckWords, text: deckWords }).strict()).max(6) }).strict(),
+]);
 const draftSchema = z.object({
   formatVersion: z.literal(1).optional(), workTitle: z.string().max(200).optional(), outline: z.boolean().optional(), id: z.string().min(1).max(40), format: z.enum(CARD_FORMAT_IDS as [CardDraft["format"], ...CardDraft["format"][]]),
-  slides: z.array(z.object({ type: z.enum(CARD_SLIDE_TYPES), myinVisual: z.enum(["report", "observation"]).optional(), textLocked: z.boolean().optional(), imageLocked: z.boolean().optional(), artDirection: z.string().max(400).optional(), scene: characterSceneSchema.optional(), layout: z.literal("spotlight").optional(), fields: z.record(fieldText),
+  slides: z.array(z.object({ type: z.enum(CARD_SLIDE_TYPES), deck: deckSchema.optional(), chip: z.string().max(80).optional(), myinVisual: z.enum(["report", "observation"]).optional(), textLocked: z.boolean().optional(), imageLocked: z.boolean().optional(), artDirection: z.string().max(400).optional(), scene: characterSceneSchema.optional(), layout: z.literal("spotlight").optional(), fields: z.record(fieldText),
     photo: z.object({ path: z.string().max(200), w: z.number().int().min(1).max(20_000), h: z.number().int().min(1).max(20_000) }).strict().optional() }).strict()).min(1).max(TOON_MAX_SLIDES),
   caption: z.string().max(CAPTION_MAX + 400), hashtags: z.array(z.string().trim().min(1).max(60)).max(30),
 }).strict();
@@ -236,10 +244,13 @@ export async function rewriteCardSlide(actor: RequestActor, id: string, draftId:
 }
 
 // ── PNG · ZIP ──
-let fonts: Promise<{ name: string; data: Buffer; weight: 400 | 500 | 600; style: "normal" }[]> | null = null;
-// The same Pretendard the browser preview uses (public/fonts/pretendard), cut to the three weights the 디자인 정본 uses: Satori reads no woff2.
-const loadFonts = () => fonts ??= Promise.all(([400, 500, 600] as const).map(async weight =>
-  ({ name: "Pretendard", data: await readFile(join(process.cwd(), "lib/cardnews/fonts", `Pretendard-${weight}.woff`)), weight, style: "normal" as const })));
+let fonts: Promise<{ name: string; data: Buffer; weight: 400 | 500 | 600 | 700; style: "normal" }[]> | null = null;
+// The same Pretendard the browser preview uses (public/fonts/pretendard), cut to the weights the cards use (700 and Cafe24 Ssurround: the
+// 디자인 카드 3종): Satori reads no woff2.
+const loadFonts = () => fonts ??= Promise.all([
+  ...([400, 500, 600, 700] as const).map(weight => ({ name: "Pretendard", file: `Pretendard-${weight}.woff`, weight })),
+  { name: "Cafe24 Ssurround", file: "Cafe24Ssurround.woff", weight: 400 as const },
+].map(async font => ({ name: font.name, data: await readFile(join(process.cwd(), "lib/cardnews/fonts", font.file)), weight: font.weight, style: "normal" as const })));
 
 export async function cardPng(draft: CardDraft, index: number) {
   // The card's photo goes into the drawing as a data URL: next/og would otherwise fetch it from a signed address.
