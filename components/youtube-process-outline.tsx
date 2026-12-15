@@ -258,7 +258,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
     if (pick && pickNote.trim() && await notePatch({ note: { quote: pick.quote, before: pick.before, after: pick.after, text: pickNote.trim() } })) { setPick(null); setPickNote(""); window.getSelection()?.removeAllRanges(); }
   };
   const applyNote = (note: YpScriptNote) => {
-    if (project?.yp.stage !== "outline" && anim && !window.confirm("원고를 고치면 음성을 처음부터 다시 만들어요(음성 비용이 다시 들어요). 그 뒤 받아쓰기 · 자막, 장면 기획표, 미리보기 확인, 완성 영상도 다시 거쳐요. 이미 만든 최종본은 그대로 남아요. 반영할까요?")) return;
+    if (project?.yp.stage !== "outline" && anim && !window.confirm("원고를 고치면 바뀐 문단만 음성을 다시 만들어요(그 문단 음성 비용만 들어요). 장면 기획표는 이어받고 바뀐 장면만 다시 맞춰요. 그 뒤 미리보기 확인과 완성 영상은 다시 거쳐요. 이미 만든 최종본은 그대로 남아요. 반영할까요?")) return;
     void notePatch({ applyNote: note.id }, true);
   };
   // 모아 보기 → the passage in the editor, marked with the CSS highlight (the editor's own text is not touched).
@@ -276,7 +276,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
     onSave={editable ? () => saveNow() : undefined} saveDisabled={!dirty}>
     {page.bundle && form && project ? ["topic", "draft"].includes(project.yp.stage) ? <LockedStep page={page} name="구성안" /> : <>
       {project.yp.stage === "outline" ? <GateBanner page={page} gate="draft" /> : null}
-      {project.yp.stage !== "outline" && editable && anim ? <div className="yp-note yp-warn" role="status"><Info size={16} className="yp-i" aria-hidden="true" /><div>원고를 한 글자라도 고치면 음성을 처음부터 다시 만들어요(음성 비용이 다시 들어요). 그 뒤 받아쓰기 · 자막, 장면 기획표, 미리보기 확인, 완성 영상도 다시 거쳐요. 이미 만든 최종본은 그대로 남아요.</div></div> : null}
+      {project.yp.stage !== "outline" && editable && anim ? <div className="yp-note yp-warn" role="status"><Info size={16} className="yp-i" aria-hidden="true" /><div>원고를 고치면 바뀐 문단만 음성을 다시 만들어요(그 문단 음성 비용만 들어요). 장면 기획표는 이어받고 바뀐 장면만 다시 맞춰요. 그 뒤 미리보기 확인과 완성 영상은 다시 거쳐요. 이미 만든 최종본은 그대로 남아요.</div></div> : null}
       <Subject page={page} />
       {form && <CanonRail refs={hasAiSource ? manuscriptVersion?.trace ?? legacySource?.trace : undefined} legacy={hasAiSource ? legacySource?.canonBundle : undefined} check={(viewing?.md ?? script).trim() ? (judgement ? (judgement.pass ? "두 번째 검수 통과" : "두 번째 검수 · 수정 필요") : "두 번째 검수 전") : undefined} pending={!form.script.trim()} />}
       <div className="yp-wrap2"><div>
