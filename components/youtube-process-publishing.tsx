@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, ArrowUp, BookOpenText, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Clapperboard, ListVideo, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, Layers, ArrowUpRight, ArrowUp, BookOpenText, CalendarClock, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Clapperboard, ListVideo, RefreshCw, Search, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { addDays } from "@/lib/youtube-channel-analytics";
 import { attention, buildChannels, cell, day, EMPTY_FEED, eventDate, kst, late, PLATFORMS, sevenDays, type Feed, type Piece, type Platform } from "@/lib/youtube-process/publishing";
@@ -18,7 +18,7 @@ const modes = { all: "발행·일정", ongoing: "진행·확인", week: "주간 
 type Mode = keyof typeof modes;
 
 interface Props {
-  navigation: ReactNode; data: { projects: YpProject[] } | null; rows: OvRow[]; members: YpMember[]; clock: number;
+  classroom: boolean; navigation: ReactNode; data: { projects: YpProject[] } | null; rows: OvRow[]; members: YpMember[]; clock: number;
   error: string; reload: () => Promise<void>; token: string | null; demo: boolean; client: YpClient;
 }
 
@@ -65,7 +65,7 @@ const inWork = (p: Piece) => p.state === "ai" || p.state === "work";
 const pending = (p: Piece, now: number) => !!p.due && !late(p, now) && !["published", "held"].includes(p.state);
 
 export function PublishingDashboard(props: Props) {
-  const { data, navigation, rows, members, clock, error, demo, reload } = props;
+  const { data, classroom, navigation, rows, members, clock, error, demo, reload } = props;
   const { feed, loading, failed, read } = useFeed(props);
   const today = day(clock);
   const [offset, setOffset] = useState(0);
@@ -80,7 +80,12 @@ export function PublishingDashboard(props: Props) {
   const selectedDay = date || today;
   const channel = useChannelView(selectedDay);
   const days = sevenDays(addDays(today, offset));
-  const groups = useMemo(() => buildChannels(feed ?? EMPTY_FEED, data?.projects ?? [], rows, new Map(members.map(m => [m.id, m.name])), clock, demo), [feed, data, rows, members, clock, demo]);
+  const allGroups = useMemo(() => buildChannels(feed ?? EMPTY_FEED, data?.projects ?? [], rows, new Map(members.map(m => [m.id, m.name])), clock, demo), [feed, data, rows, members, clock, demo]);
+  // Resolve old detail bookmarks in their own space, even if the original URL
+  // predates spaces. Counts, search, selectors and day previews share one scope.
+  const routeGroup = channel.route && allGroups.find(g => g.key === channel.route?.channel);
+  const inClassroom = routeGroup?.classroom ?? classroom;
+  const groups = allGroups.filter(g => g.classroom === inClassroom);
   const visible = groups.filter(g => platform === "all" || g.platform === platform);
   const selected = visible.find(g => g.key === key);
   const items = visible.flatMap(g => g.items);
@@ -122,30 +127,38 @@ export function PublishingDashboard(props: Props) {
     setOffset(next); setQuery(""); setDate(next ? addDays(today, next) : ""); setMode("all"); setLimit(20);
     if (!next) setKey("");
   };
-  const faults = [...(feed?.warnings ?? []), ...(error ? ["제작 목록을 새로 읽지 못했어요."] : []), ...(failed ? ["게시 내역 새로고침 실패"] : [])];
+  const publicWarning = feed?.youtube.publicWarning;
+  const checkScope = routeGroup ? [routeGroup] : visible;
+  const faults = [...(feed?.warnings ?? []), ...((inClassroom ? feed?.classroomWarnings : feed?.mainWarnings) ?? []),
+    ...(publicWarning && checkScope.some(g => g.check?.at === null) ? [publicWarning] : []), ...(error ? ["제작 목록을 새로 읽지 못했어요."] : []), ...(failed ? ["게시 내역 새로고침 실패"] : [])];
   const routines = visible.filter(g => g.target && g.from && selectedDay >= g.from && selectedDay <= today).map(g => cell(g, selectedDay, today));
   const missing = routines.filter(c => !c.verified && c.status !== "met").length;
   const activeCell = selected && cell(selected, selectedDay, today);
   const noCoverage = selected?.platform === "youtube" && !selected.check?.at;
   const scope = search && mode === "all" ? "검색 결과" : mode === "week" ? md(days[0]) + " – " + md(days[6]) : mode === "all" || mode === "published" ? selectedDay === today ? "오늘" : md(selectedDay) : "전체 기간";
   const sync = <div className="yp-pulse-time">
-    <span>{demo ? "예시 데이터 · " : ""}한국 시간 {md(today)} {kst(clock).slice(11)}</span>
-    <button type="button" className="yp-btn yp-sm" aria-label="현황 새로고침" disabled={loading} onClick={() => { void read(); void reload(); }}><RefreshCw size={14} />{loading ? "조회 중" : "새로고침"}</button>
+    <span>{demo ? "예시 데이터 · " : ""}<span className="yp-pulse-zone">한국 시간 </span>{md(today)} {kst(clock).slice(11)}</span>
+    <button type="button" className="yp-btn yp-sm" aria-label="현황 새로고침" disabled={loading} onClick={() => { void read(); void reload(); }}><RefreshCw size={14} /><span>{loading ? "조회 중" : "새로고침"}</span></button>
+    {!channel.route && !classroom && allGroups.some(g => g.classroom) && <Link className="yp-pulse-space" href="/content/overview?space=classroom"><Layers size={15} /> 서브 채널 <ChevronRight size={13} /></Link>}
   </div>;
   const warning = faults.length > 0 && <div className="yp-pulse-warn" role="alert">일부 기록 미확인 · {faults.join(" · ")}{failed && feed ? " 이전 내역을 표시합니다." : ""}</div>;
   return <>
-    {channel.route && <ChannelView route={channel.route} groups={groups} change={channel.change} close={channel.close}
+    {channel.route && <ChannelView route={channel.route} groups={groups} classroom={inClassroom} change={channel.change} close={() => channel.close(inClassroom)}
       now={clock} demo={demo} ready={ready && (!!data || !!error)} sync={sync} warning={warning} />}
     <div className="yp-pulse" hidden={!!channel.route}>
     <div className="yp-pulse-top">{navigation}{sync}</div>
-    <div className="yp-pulse-platforms" role="group" aria-label="플랫폼 필터">
+    {classroom ? <div className="yp-pulse-platforms">
+      <Link className="yp-pulse-space" href="/content/overview"><ArrowLeft size={15} /> 한눈에 보기로</Link>
+      <span className="yp-pulse-label"><Mark platform="youtube" />언어·경제교실</span>
+    </div> : <div className="yp-pulse-platforms" role="group" aria-label="플랫폼 필터">
       <button type="button" aria-pressed={platform === "all"} onClick={() => { setPlatform("all"); setKey(""); setLimit(20); setQuery(""); }}>전체</button>
       {(Object.keys(PLATFORMS) as Platform[]).filter(p => groups.some(g => g.platform === p)).map(p =>
         <button key={p} type="button" aria-pressed={platform === p} onClick={() => { setPlatform(p); setKey(""); setLimit(20); setQuery(""); }}><Mark platform={p} />{PLATFORMS[p]}</button>)}
       <Link href="/content/schedule"><CalendarClock size={15} /> 일정 열기</Link>
-    </div>
+    </div>}
     {warning}
-    {!ready ? <p role="status">채널과 게시 기록을 확인하고 있어요…</p> : <>
+    {!ready ? <p role="status">채널과 게시 기록을 확인하고 있어요…</p> : classroom && !groups.length ?
+      <div className="yp-pulse-panel yp-pulse-empty" role="status">확인할 수 있는 서브 채널이 없어요. 채널 연결과 열람 권한을 확인해 주세요.</div> : <>
       <div className="yp-pulse-metrics">
         {metrics.map(({ mode: value, name, Icon }) => {
           const matching = items.filter(p => countFor(value, p));
@@ -162,7 +175,7 @@ export function PublishingDashboard(props: Props) {
       </div>
       <div className="yp-pulse-grid">
         <section className="yp-pulse-panel" ref={matrix} tabIndex={-1} aria-label="채널별 발행표">
-          <div className="yp-pulse-bar"><h2>채널별 발행</h2>
+          <div className="yp-pulse-bar"><h2>{classroom ? "교실별 발행" : "채널별 발행"}</h2>
             <div><button type="button" aria-label="이전 7일" onClick={() => move(-7)}><ChevronLeft size={16} /></button>
               <b>{md(days[0])} – {md(days[6])}</b>
               <button type="button" aria-label="다음 7일" onClick={() => move(7)}><ChevronRight size={16} /></button>
@@ -189,7 +202,7 @@ export function PublishingDashboard(props: Props) {
               const caption = current.target && selectedDay <= today ? current.status === "met" ? "달성" : !current.verified ? "미확인" : current.status === "missed" ? "목표 미달" : left.length === 2 ? "진행 중" : left[0] + " 남음"
                 : notices ? "확인 " + notices : ongoing ? "제작 " + ongoing : unlinked ? (g.check ? "조회 실패" : "미연결") : current.count ? current.count + "건 게시" : "—";
               return <div className="yp-pulse-row" data-picked={picked} key={g.key}>
-                <button className="yp-pulse-name" type="button" data-active={picked} aria-label={PLATFORMS[g.platform] + " " + g.name + " 채널 상세"}
+                <button className="yp-pulse-name" type="button" data-platform={g.platform} data-active={picked} aria-label={PLATFORMS[g.platform] + " " + g.name + " 채널 상세"}
                   onClick={e => channel.open(g.key, e.currentTarget)}>
                   <Mark platform={g.platform} /><span>{groupTitle(g)}{g.name === "계정 미지정" ? <small>계정 미지정</small> : null}
                     {caption !== "—" && <small className="yp-pulse-mini" data-status={current.status}>{caption}</small>}</span>
@@ -209,15 +222,16 @@ export function PublishingDashboard(props: Props) {
             })}
           </div>
           <div className="yp-pulse-legend">
-            <span><i data-status="published" />게시 수</span><span><i data-status="met" />달성</span><span><i data-status="pending" />진행 중</span>
-            <span><i data-status="missed" />미달</span><span><Clock3 size={12} />예정</span><span>? 미확인</span>
+            <span><i data-status="published" />게시 수</span>
+            {visible.some(g => g.target) && <><span><i data-status="met" />달성</span><span><i data-status="pending" />진행 중</span><span><i data-status="missed" />미달</span></>}
+            <span><Clock3 size={12} />예정</span><span>? 미확인</span>
           </div>
           <details className="yp-pulse-sources"><summary>집계 기준과 연결 상태</summary>
             <p>날짜는 한국 시간입니다. 유튜브는 공개 목록에서 확인된 영상만, 소셜은 게시 주소와 시간이 있는 기록만 셉니다. 게시 기록이 없는 날은 점으로, 공개 목록을 확인할 수 없는 날은 물음표로 표시합니다.</p>
             {visible.some(g => g.target) && <p>채널별로 본편과 쇼츠 편수를 각각 셉니다. 주제와 본편 연결은 별도 검수가 필요합니다. 발행일이 끝나기 전에는 미달로 판정하지 않습니다.</p>}
             {visible.filter(g => g.target).map(g => <div key={g.key}>{g.name} · {g.from}부터 매일 본편과 쇼츠 각 {g.target}편</div>)}
             <p>유튜브는 채널별 최신 공개 영상 최대 50편을 15분 단위로 조회합니다. 형식 기록이 없으면 3분 이하를 쇼츠로 추정합니다. 다른 채널은 OS에 기록된 일정과 게시 내역을 표시합니다.</p>
-            <p>소셜의 게시 확인 예약은 직접 게시할 시간입니다. 제작·예약·확인 필요는 현재 작업 기준이며 한 작업이 여러 조건에 해당할 수 있습니다. OS에 전달되지 않은 외부 AI 작업은 보이지 않습니다. 시험 작업은 제외됩니다.</p>
+            {!classroom && <p>소셜의 게시 확인 예약은 직접 게시할 시간입니다. 제작·예약·확인 필요는 현재 작업 기준이며 한 작업이 여러 조건에 해당할 수 있습니다. OS에 전달되지 않은 외부 AI 작업은 보이지 않습니다. 시험 작업은 제외됩니다.</p>}
             {visible.filter(g => g.platform === "youtube").map(g => <div key={g.key}>{g.name} · {g.check?.at ? kst(g.check.at).replace("T", " ") + " 확인" : g.check ? "공개 목록 조회 실패" : "공개 목록 미연결"}</div>)}
             <Link href="/content/links">채널/링크 관리 열기 <ArrowUpRight size={13} /></Link>
           </details>

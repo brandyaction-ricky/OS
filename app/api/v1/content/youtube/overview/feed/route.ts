@@ -5,26 +5,11 @@ import { youtubeActor } from "@/lib/server/youtube-process";
 import { scheduleEntries } from "@/lib/server/content-schedule-entries";
 import { overviewSocial } from "@/lib/server/overview-social";
 import { overviewYoutube } from "@/lib/server/overview-youtube";
-import { parsePublishingMap } from "@/lib/youtube-process/publishing-map";
+import { overviewDirectory } from "@/lib/server/overview-directory";
 import type { Feed, Plan } from "@/lib/youtube-process/publishing";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-
-async function channelMap(actor: RequestActor) {
-  // Personal channels are listed in the map. Other members see only the explicitly shared registry and their projects.
-  if (actor.role !== "admin") return { map: [], warnings: [] };
-  const title = "유튜브 채널 지도", policy = "네 교실 유튜브 운영 기준 대조표와 영상 검토표";
-  const { data, error } = await actor.supabase.from("os_documents").select("title,content_md")
-    .in("title", [title, policy]).eq("status", "canonical").is("archived_at", null).limit(3);
-  if (error) throw error;
-  const unique = (key: string) => {
-    const rows = (data ?? []).filter(row => row.title === key);
-    return rows.length === 1 ? String(rows[0].content_md ?? "") : "";
-  };
-  const map = parsePublishingMap(unique(title), unique(policy));
-  return { map, warnings: map.some(c => c.daily) ? [] : [map.length ? "루틴 기준 미확인" : "유튜브 채널 지도 미확인"] };
-}
 
 // Pull only dates and the upload receipt. Editing a future date doesn't book a YouTube release.
 async function plans(actor: RequestActor) {
@@ -57,19 +42,24 @@ export async function GET(request: Request) {
   try {
     const actor = await youtubeActor(request);
     const [yt, social, calendar, manual, directory] = await Promise.allSettled([
-      overviewYoutube(actor), overviewSocial(actor), plans(actor), scheduleEntries(), channelMap(actor),
+      overviewYoutube(actor), overviewSocial(actor), plans(actor), scheduleEntries(), overviewDirectory(actor),
     ]);
+    const { map, instagram } = directory.status === "fulfilled" ? directory.value : { map: [], instagram: [] };
     const feed: Feed = {
-      directory: directory.status === "fulfilled" ? directory.value.map : [],
+      directory: map, instagram,
       youtube: yt.status === "fulfilled" ? yt.value : { channels: [], videos: [], checks: [], uploads: [] },
       social: social.status === "fulfilled" ? social.value.items : [],
       plans: calendar.status === "fulfilled" ? calendar.value.plans : [],
       entries: manual.status === "fulfilled" ? manual.value.map(({ id, date, kind, title, assigneeId }) => ({ id, date, kind, title, assigneeId })) : [],
       warnings: [
-        ...(directory.status === "fulfilled" ? directory.value.warnings : ["채널 지도 조회 실패"]),
-        ...(yt.status === "fulfilled" ? yt.value.warnings : ["유튜브 조회 실패"]),
-        ...(social.status === "fulfilled" ? social.value.warnings : ["소셜 게시 기록 조회 실패"]),
+        ...(actor.role === "admin" && !map.length ? ["유튜브 채널 지도 미확인"] : []),
+        ...(yt.status === "fulfilled" ? yt.value.warnings.filter(w => w !== yt.value.publicWarning) : ["유튜브 조회 실패"]),
         ...(calendar.status === "rejected" ? ["예약 조회 실패"] : calendar.value.capped ? ["최근 일정 기록 1,000건만 표시"] : []),
+      ],
+      classroomWarnings: map.some(c => c.classroom) && !map.some(c => c.daily) ? ["루틴 기준 미확인"] : [],
+      mainWarnings: [
+        ...(actor.role === "admin" && !instagram.length ? ["인스타그램 계정 지도 미확인"] : []),
+        ...(social.status === "fulfilled" ? social.value.warnings : ["소셜 게시 기록 조회 실패"]),
         ...(manual.status === "rejected" ? ["직접 추가한 일정 조회 실패"] : []),
       ],
     };

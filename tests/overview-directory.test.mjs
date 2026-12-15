@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createClient } from "@supabase/supabase-js";
+import { overviewDirectory } from "../lib/server/overview-directory.ts";
+import { parseInstagramAccounts, parsePublishingMap, scopedProjects } from "../lib/youtube-process/publishing-map.ts";
+import { buildChannels, EMPTY_FEED } from "../lib/youtube-process/publishing.ts";
+
+const instagram = [
+  "## 대시보드 계정", "", "| 계정 | 인스타그램 핸들 | 운영 상태 |", "|---|---|---|",
+  "| A | @studio | 운영 중 |", "| B | @studio_j | 운영 중 |", "| C | @STUDIO | 운영 중 |", "| D | @later | 개설 예정 |",
+  "| E | @bad/link | 운영 중 |", "| F | — | 운영 중 |", "", "## 제목", "| 보충 | @someone | 운영 중 |",
+].join("\r\n");
+const youtube = ["| 채널 | 설명 | 주 포맷 |", "|---|---|---|", "| 메인 | 설명 | 영상 |", "| 생활경제교실 | 설명 | 교실 포맷 |"].join("\n");
+const directory = parsePublishingMap(youtube, "");
+const feed = (extras, projects = []) => buildChannels({ ...EMPTY_FEED, directory, ...extras }, projects, [], new Map(), Date.now());
+
+test("only the two active handles seed account rows, with or without posts", () => {
+  const accounts = parseInstagramAccounts(instagram);
+  assert.deepEqual(accounts, ["@studio", "@studio_j"]);
+  assert.deepEqual(parseInstagramAccounts(instagram.replace("대시보드 계정", "예시")), []);
+  const social = ["@STUDIO", "studio", "", "studio"].map((account,i) => ({
+    account, id: String(i), platform: i === 3 ? "threads" : "instagram", state: "work",
+  }));
+  const list = feed({ instagram: accounts, social });
+  assert.deepEqual(list.filter(g => g.platform === "instagram").map(g => [g.name, g.items.length]),
+    [["@studio", 2], ["@studio_j", 0], ["계정 미지정", 1]]);
+  assert.equal(list.find(g => g.platform === "threads").items.length, 1);
+});
+
+test("admin's own document scope, exact folders and unique titles are required for private maps", async () => {
+  const root = "02_Wiki/콘텐츠/채널운영";
+  const ig = { title: "인스타그램 계정 지도", folder: root + "/인스타그램", content_md: instagram };
+  const docs = [ig, { ...ig, folder: root }, { title: "유튜브 채널 지도", folder: root, content_md: youtube }];
+  let calls = 0;
+  const supabase = createClient("https://demo.invalid", "local", { auth: { persistSession: false },
+    global: { fetch: async (url, init) => {
+      calls++;
+      assert.equal(init.method, "GET");
+      const q = new URL(url).searchParams;
+      assert.equal(q.get("archived_at"), "is.null");
+      assert.equal(q.get("status"), "neq.archived");
+      assert.equal(q.get("select"), "title,folder,content_md");
+      return Response.json(docs);
+    } },
+  });
+  const admin = { type: "user", role: "admin", supabase };
+  for (const user of [{ ...admin, role: "member" }, { ...admin, type: "agent" }]) {
+    assert.deepEqual(await overviewDirectory(user), { map: [], instagram: [] });
+  }
+  assert.equal(calls, 0);
+  assert.deepEqual(await overviewDirectory(admin), { map: directory, instagram: ["@studio", "@studio_j"] });
+  docs.push(ig);
+  assert.deepEqual((await overviewDirectory(admin)).instagram, []);
+});
+
+test("without a daily policy, registry aliases, uploads and jobs stay in the same space", () => {
+  const cards = [{id:"default", name:"메인"}, {id:"class", name:"생활 경제 교실", youtube:"id"}];
+  const registry = [{channelId:"id", title:"이전 이름"}];
+  const project = (id, channel, type = "live") => ({id, title:id, yp:{stage:"topic", topic:{channel, type}}});
+  const projects = [project("legacy"), project("video","class"), project("card","class","card")];
+  for(const map of [directory, []]){
+    const list = feed({directory:map, youtube:{...EMPTY_FEED.youtube, channels:cards, checks:[{channelId:"id",name:"이전 이름",at:null}],
+      uploads:[{ id:"a1234567890", channelId:"id", projectId:"old", at:"2026-12-01", title:"예약" }] }},projects);
+    const classrooms = list.filter(g => g.classroom);
+    assert.equal(classrooms.length, 1);
+    assert.equal(classrooms[0].target, 0);
+    assert.equal(classrooms[0].items.length, 2);
+    assert.deepEqual(scopedProjects(projects,cards,registry,map,false).map(p=>p.id), ["legacy","card"]);
+    assert.deepEqual(scopedProjects(projects,cards,registry,map,true).map(p=>p.id), ["video"]);
+  }
+  const alias = feed({youtube:{...EMPTY_FEED.youtube, checks:["a","b"].map(channelId=>({channelId,name:"생활경제교실",at:null}))}});
+  assert.equal(alias.filter(g=>g.check && !g.classroom).length,0);
+  assert.equal(feed({social:[{platform:"threads", account:"생활경제교실",state:"work",id:"t"}]}).find(g=>g.platform==="threads").classroom,false);
+});

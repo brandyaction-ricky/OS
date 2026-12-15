@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test("채널별 발행표에서 본편·쇼츠, 미달과 미확인을 구분하고 작업·이력을 찾는다", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
-  await page.goto("/content/overview");
+  await page.goto("/content/overview?space=classroom");
   const info = page.getByRole("region", { name: "콘텐츠 상세" });
   const matrix = page.getByRole("region", { name: "채널별 발행표" });
   await expect(matrix).toContainText("2 / 4 달성");
@@ -19,6 +19,7 @@ test("채널별 발행표에서 본편·쇼츠, 미달과 미확인을 구분하
   await expect(info).toContainText("마트 가격표");
   await matrix.getByRole("button", { name: /기초경제교실 · 12\/15 · 미확인/ }).click();
   await expect(info).toContainText("공개 여부를 확인하지 못했어요");
+  await page.getByRole("link", { name: "한눈에 보기로" }).click();
   await page.getByRole("group", { name: "플랫폼 필터" }).getByRole("button", { name: /Threads/ }).click();
   await expect(matrix).not.toContainText("생활경제교실");
   await info.getByRole("button", { name: /진행·확인/ }).click();
@@ -36,7 +37,7 @@ test("채널별 발행표에서 본편·쇼츠, 미달과 미확인을 구분하
 test("휴대폰에서 날짜를 고르면 상세로 이동하고 제작 중인 작업을 확인한다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
-  await page.goto("/content/overview");
+  await page.goto("/content/overview?space=classroom");
   await page.getByRole("button", { name: /생활언어교실 · 12\/15/ }).click();
   const info = page.getByRole("region", { name: "콘텐츠 상세" });
   await expect(info).toBeFocused();
@@ -50,7 +51,7 @@ test("휴대폰에서 날짜를 고르면 상세로 이동하고 제작 중인 �
 
 test("채널 상세에서 발행 목표와 진행 작업을 함께 보고 날짜, 형식, 작업 상태를 좁힌다", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
-  await page.goto("/content/overview");
+  await page.goto("/content/overview?space=classroom");
   const open = page.getByRole("button", { name: "유튜브 생활경제교실 채널 상세" });
   await open.click();
   await expect(page).toHaveURL(/#channel=.*date=2026-12-15/);
@@ -82,22 +83,21 @@ test("채널 상세에서 발행 목표와 진행 작업을 함께 보고 날짜
   await expect(detail).toContainText("7일간 게시 미확인");
   await expect(records).not.toContainText("게시 기록이 없어요");
   await expect(detail).not.toContainText("목표 미달");
-  await detail.getByLabel("채널 변경").selectOption({ label:"@sample.studio" });
-  await expect(detail).toContainText("초안 작성 중");
+  await expect(detail.getByLabel("채널 변경").locator("option")).toHaveCount(4);
+  await expect(detail.getByLabel("채널 변경")).not.toContainText("@sample.studio");
   await expect(detail).not.toContainText("쇼츠 1편 남음");
   await page.goBack();
   await expect(open).toBeFocused();
   await expect(page).not.toHaveURL(/#channel=/);
   await page.goForward();
-  await expect(page.getByRole("heading", { name: /@sample.studio/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /기초경제교실/ })).toBeVisible();
 });
 
 test("모바일에서 빠른 확인과 상세를 구분하고 전체 현황의 필터, 선택일, 스크롤, 초점을 복원한다", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
-  await page.goto("/content/overview");
-  const youtube = page.getByRole("group", { name: "플랫폼 필터" }).getByRole("button", { name: /유튜브/ });
-  await youtube.click();
+  await page.goto("/content/overview?space=classroom");
+
   const chosen = page.getByRole("button", { name: /생활경제교실 · 12\/14/ });
   await chosen.click();
   const quick = page.getByRole("region", { name: "콘텐츠 상세" });
@@ -110,9 +110,9 @@ test("모바일에서 빠른 확인과 상세를 구분하고 전체 현황의 �
   await expect(page.getByRole("region",{name:"선택일 발행 요약"})).toContainText("루틴 달성");
   await page.getByRole("button", { name: /^진행 작업/ }).click();
   await expect(page.getByRole("region", { name: "채널 진행 작업" })).toContainText("대본 검토 대기");
-  await page.getByRole("button", { name: "전체 현황으로" }).click();
+  await page.getByRole("button", { name: "서브 채널로" }).click();
   await expect(open).toBeFocused();
-  await expect(youtube).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/space=classroom/);
   await expect(chosen).toHaveAttribute("aria-pressed", "true");
   await expect.poll(async () => Math.abs(before - await open.evaluate(el => el.getBoundingClientRect().top))).toBeLessThan(3);
   await quick.getByRole("button",{name:"발행표로 돌아가기"}).click();
@@ -130,8 +130,9 @@ test("공유 주소로 상세를 열고 새로고침해도 같은 채널이 유�
   await expect(view.getByRole("region", {name:"채널 발행 기록"})).toContainText("단리와 복리");
   await page.reload();
   await expect(view).toContainText("12/16 (수)");
-  await view.getByRole("button", { name: "전체 현황으로" }).click();
+  await view.getByRole("button", { name: "서브 채널로" }).click();
   await expect(page.locator(".yp-pulse-grid")).toBeVisible();
+  await expect(page).toHaveURL(/space=classroom/);
   await page.goto("/content/overview#channel=youtube:missing&date=bad");
   await expect(view).toContainText("이 채널을 표시할 수 없어요");
   await expect(view).not.toContainText("생활경제교실");
@@ -143,7 +144,7 @@ test("모바일 어두운 테마에서 이전 영상과 진행 작업이 있는 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
   await page.addInitScript(() => localStorage.setItem("brandy-os-theme", "dark"));
-  await page.goto("/content/overview");
+  await page.goto("/content/overview?space=classroom");
   const quick = page.getByRole("region", { name: "콘텐츠 상세" });
   const detail = page.getByRole("region", {name:"채널 상세", exact:true});
   await quick.getByRole("button", { name: /7일 게시/ }).click();
@@ -260,4 +261,57 @@ test("the old step addresses open the v1 screens that replaced them", async ({ p
   await expect(page).toHaveURL(/\/content\/projects$/);
   await page.goto("/content/topics");
   await expect(page).toHaveURL(/\/content\/projects\?view=discover/);
+});
+
+test("메인 합계·검색·상세와 서브 채널 네 곳이 분리되고 작업 화면과 새로고침에도 유지된다", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
+  await page.goto("/content/overview");
+  const table = page.getByRole("region", { name: "채널별 발행표" });
+  const total = page.locator('.yp-pulse-metrics [data-kind="published"] strong');
+  await expect(total).toHaveText("3");
+  await expect(table).not.toContainText("교실");
+  await expect(table.locator(".yp-pulse-routine")).toHaveCount(0);
+  await page.getByLabel("콘텐츠 검색").fill("마트 가격표");
+  await expect(page.getByText("검색 결과가 없어요")).toBeVisible();
+  await table.locator(".yp-pulse-name").first().click();
+  await expect(page.getByLabel("채널 변경")).not.toContainText("교실");
+  await page.getByRole("button", { name: "전체 현황으로" }).click();
+  await page.getByRole("link", { name: "서브 채널", exact: true }).click();
+  await expect(table.locator(".yp-pulse-name")).toHaveCount(4);
+  await expect(total).toHaveText("7");
+  await expect(page.getByLabel("콘텐츠 검색")).toHaveValue("");
+  await expect(table).toContainText("2 / 4 달성");
+  await page.getByRole("button", { name: "작업·컨펌" }).click();
+  await expect(page).toHaveURL(/space=classroom.*view=list/);
+  await expect(page.locator(".yp-ov-list")).toBeVisible();
+  await expect(page.locator(".yp-ov-row")).toHaveCount(0);
+  await page.getByRole("button", { name: "채널 현황" }).click();
+  await expect(table).toContainText("2 / 4 달성");
+  await page.reload();
+  await expect(total).toHaveText("7");
+  await page.getByRole("link", { name: "한눈에 보기로" }).click();
+  await expect(total).toHaveText("3");
+});
+
+test("모바일에서 인스타그램 계정마다 게시와 예약이 분리되고 상세에서 돌아와도 필터가 남는다", async ({ page }) => {
+  await page.setViewportSize({width:360, height:800});
+  await page.clock.setFixedTime(new Date("2026-12-15T01:00:00Z"));
+  await page.goto("/content/overview");
+  const filter = page.getByRole("group", { name: "플랫폼 필터" }).getByRole("button", { name: "인스타그램" });
+  await filter.click();
+  const open = page.getByRole("button", { name: "인스타그램 @sample.life 채널 상세" });
+  await open.click();
+  const detail = page.getByRole("region", { name: "채널 상세", exact: true });
+  await expect(detail).toContainText("선택이 어려울 때");
+  await expect(detail).not.toContainText("오늘의 일에서");
+  await detail.getByLabel("채널 변경").selectOption({ label: "@sample.team" });
+  await detail.getByRole("button", { name: /^진행 작업/ }).click();
+  await expect(detail).toContainText("오늘의 일에서");
+  await expect(detail).not.toContainText("선택이 어려울 때");
+  await detail.getByLabel("채널 변경").selectOption({ label: "@sample.studio" });
+  await expect(detail).toContainText("초안 작성 중");
+  await page.goBack();
+  await expect(open).toBeFocused();
+  await expect(filter).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
 });

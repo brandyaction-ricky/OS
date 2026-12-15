@@ -1,4 +1,4 @@
-import type { ChannelPlan } from "./publishing-map.ts";
+import { classroomName, compact, instagramHandle, type ChannelPlan } from "./publishing-map.ts";
 import type { SocialItem } from "../server/overview-social.ts";
 import type { ScheduleEntry } from "./schedule-entries.ts";
 import { isCardTestProject } from "../cardnews/sources.ts";
@@ -11,7 +11,11 @@ export interface Plan { id: string; date?: string; intended?: string; sent?: str
 interface Check { channelId: string; name: string; at: string | null; truncated?: boolean; oldest?: string }
 export interface Feed {
   directory: ChannelPlan[];
+  instagram?: string[];
+  mainWarnings?: string[];
+  classroomWarnings?: string[];
   youtube: {
+    publicWarning?: string;
     channels: { id: string; name: string; youtube?: string }[];
     videos: { id: string; channelId: string; channelName: string; title: string; publishedAt: string; short: boolean }[];
     uploads: { id: string; projectId: string; channelId: string; title: string; at: string; privacy: string; short: boolean; clip: boolean }[];
@@ -26,10 +30,9 @@ export interface Feed {
 export const PLATFORMS = { youtube: "유튜브", instagram: "인스타그램", threads: "Threads", x: "X", other: "기타" };
 export type Platform = keyof typeof PLATFORMS;
 export type Piece = SocialItem & { image?: string; source?: string; channel: string };
-export type Group = { key: string; platform: Platform; name: string; check?: Check; items: Piece[]; target: number; from?: string };
+export type Group = { classroom: boolean; key: string; platform: Platform; name: string; check?: Check; items: Piece[]; target: number; from?: string };
 export const EMPTY_FEED: Feed = { directory: [], youtube: { channels: [], checks: [], videos: [], uploads: [] }, social: [], entries: [], plans: [], warnings: [] };
 
-const compact = (name: string) => name.trim().replace(/\s/g, "").toLowerCase();
 const videoId = /^[\w-]{11}$/;
 export function kst(value: string | number | undefined) {
   if (value == null || value === "") return "";
@@ -65,20 +68,32 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
   const byId = new Map(projects.map(p => [p.id, p]));
   const pending = new Map(rows.map(r => [r.id, r]));
   const plans = new Map(feed.plans.map(p => [p.id, p]));
+  // A card and the public registry can use different names for the same channel.
+  // Prefer the mapped classroom label for every source, including work in progress.
   const names = new Map(channels.filter(c => c.youtube).map(c => [c.youtube, c.name]));
   for (const c of checks) {
-    // Two registered channel IDs must never share a daily quota because their display names match.
-    const ambiguous = checks.some(other => c.channelId !== other.channelId && compact(other.name) === compact(c.name));
-    names.set(c.channelId, ambiguous ? c.name + " · " + c.channelId.slice(-6) : c.name);
+    const card = names.get(c.channelId);
+    if (!card || !classroomName(card, feed.directory) || classroomName(c.name, feed.directory)) names.set(c.channelId, c.name);
+  }
+  const ambiguous = new Set<string>();
+  const labels = [...names.values()].map(compact);
+  for (const [id, name] of names) {
+    if (!id || labels.indexOf(compact(name)) === labels.lastIndexOf(compact(name))) continue;
+    // Keep identically named channels separate. Never pool their daily quotas.
+    const distinct = name + " · " + id.slice(-6);
+    if (classroomName(name, feed.directory)) ambiguous.add(compact(distinct));
+    names.set(id, distinct);
   }
   const missing = (platform: Platform) => platform === "youtube" ? "채널 미확인" : platform === "other" ? "기타 콘텐츠" : "계정 미지정";
   function group(platform: Platform, account: string) {
     const plan = platform === "youtube" ? directory.get(compact(account)) : undefined;
-    const name = plan?.name || account.trim() || missing(platform);
+    const name = platform === "instagram" ? instagramHandle(account) || missing(platform) : plan?.name || account.trim() || missing(platform);
+    const classroom = platform === "youtube" && (ambiguous.has(compact(name)) || classroomName(name, feed.directory));
     const key = platform + ":" + compact(name);
-    if (!groups.has(key)) groups.set(key, { name, key, platform, items: [], target: plan?.daily ?? 0, from: plan?.from });
+    if (!groups.has(key)) groups.set(key, { name, key, platform, classroom, items: [], target: plan?.daily ?? 0, from: plan?.from });
     return groups.get(key)!;
   }
+  for (const handle of feed.instagram ?? []) if (instagramHandle(handle)) group("instagram", handle);
   for (const plan of feed.directory) group("youtube", plan.name);
   for (const c of channels) group("youtube", names.get(c.youtube) || c.name);
   for (const check of checks) group("youtube", names.get(check.channelId) ?? check.name).check = check;

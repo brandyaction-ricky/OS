@@ -1,7 +1,52 @@
 // Only the channel labels and validated format targets leave the request. No document text or staff fields.
-export type ChannelPlan = { name: string; daily?: number; from?: string };
+export type ChannelPlan = { name: string; classroom?: boolean; daily?: number; from?: string };
+
+export const compact = (name: string) => name.normalize("NFC").replace(/\s/g, "").toLowerCase();
+
+// The map owns membership, independently of the target policy. For roles without
+// the personal map, use only the names of channels already visible to that role.
+export function classroomName(name: string, directory: ChannelPlan[]) {
+  const key = compact(name);
+  const plan = directory.find(c => compact(c.name) === key);
+  return plan ? !!plan.classroom : !directory.some(c => c.classroom) && /(?:언어|경제)교실$/.test(key);
+}
+
+export function scopedProjects<T extends { yp: { topic: { channel?: string; type: string | null; purpose?: string | null } } }>(
+  projects: T[], cards: { id: string; name: string; youtube?: string }[],
+  registry: { channelId: string; title: string }[], directory: ChannelPlan[], classroom: boolean,
+) {
+  const registered = new Map(registry.map(c => [c.channelId, c.title]));
+  const ids = new Set(cards.filter(c => classroomName(c.name, directory) ||
+    classroomName(registered.get(c.youtube ?? "") ?? "", directory)).map(c => c.id));
+  return projects.filter(({ yp: { topic } }) => {
+    const isVideo = topic.type !== "card" && topic.purpose !== "ad";
+    return (isVideo && ids.has(topic.channel || cards[0]?.id)) === classroom;
+  });
+}
 
 const cells = (line: string) => line.trim().split("|").slice(1, -1).map(value => value.trim());
+
+export function instagramHandle(value: string) {
+  const handle = value.trim().replace(/^@/, "").toLowerCase();
+  return /^(?!\.)(?!.*\.\.)[a-z0-9_.]{1,30}$/.test(handle) && !handle.endsWith(".") ? "@" + handle : "";
+}
+
+// Only the active rows in this table count. Never infer account ownership
+// from editorial assignments, staff names or proposed accounts elsewhere.
+export function parseInstagramAccounts(markdown: string) {
+  const section = markdown.split(/^## /m).find(s => s.startsWith("대시보드 계정\n") || s.startsWith("대시보드 계정\r\n"));
+  const lines = section?.split(/\r?\n/).map(line => line.trim()).filter(Boolean) ?? [];
+  if (cells(lines[1] ?? "").join("|") !== "계정|인스타그램 핸들|운영 상태" || !/^\|[\s:|-]+\|$/.test(lines[2] ?? "")) return [];
+  const accounts = new Set<string>();
+  for (const line of lines.slice(3)) {
+    if (!line.startsWith("|") || accounts.size >= 50) break;
+    const row = cells(line);
+    if (row.length !== 3 || row[2] !== "운영 중" || !row[1].startsWith("@")) continue;
+    const handle = instagramHandle(row[1]);
+    if (handle) accounts.add(handle);
+  }
+  return [...accounts];
+}
 
 /** Read the channel table only. Other tables in the same document contain responsibilities and examples. */
 export function parsePublishingMap(map: string, policy: string): ChannelPlan[] {
@@ -17,7 +62,10 @@ export function parsePublishingMap(map: string, policy: string): ChannelPlan[] {
     if (!name || name.length > 60 || !format || list.some(c => c.name === name)) continue;
     const plan: ChannelPlan = { name };
     list.push(plan);
-    if (format === "교실 포맷") series.push(plan);
+    if (format === "교실 포맷") {
+      plan.classroom = true;
+      series.push(plan);
+    }
   }
 
   // Interpret just the approved daily pair rule. If its wording or totals change, keep the list and omit scoring.

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ExternalLink, Inbox, Search, X } from "lucide-react";
 import { addDays } from "@/lib/youtube-channel-analytics";
@@ -11,7 +12,7 @@ import "./youtube-process-channel-detail.css";
 
 type Route = { channel: string; date: string; pane?: "tasks" };
 type ViewProps = {
-  route: Route; change: (route: Route) => void; close: () => void; groups: Group[];
+  classroom: boolean; route: Route; change: (route: Route) => void; close: () => void; groups: Group[];
   now: number; demo: boolean; ready: boolean; warning: ReactNode; sync: ReactNode;
 };
 
@@ -19,13 +20,14 @@ type ViewProps = {
 // regardless of how many days or accounts the user looks at before going back.
 function readRoute(): Route | null {
   const params = new URLSearchParams(location.hash.slice(1));
-  const channel = params.get("channel"), date = params.get("date") || "";
+  const channel = params.get("channel")?.replace(/^instagram:([a-z0-9._]{1,30})$/i, "instagram:@$1"), date = params.get("date") || "";
   const valid = /^20\d\d-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date)) && addDays(date, 0) === date;
   return channel ? { channel, date: valid ? date : day(Date.now()), ...(params.get("pane") === "tasks" ? { pane: "tasks" } : {}) } : null;
 }
 const hash = (route: Route) => "#" + new URLSearchParams(route).toString();
 
 export function useChannelView(selectedDay: string) {
+  const router = useRouter();
   const [route, setRoute] = useState<Route | null>(null);
   const origin = useRef<{ trigger: HTMLElement; top: number; parents: [HTMLElement, number][] } | null>(null);
   useEffect(() => {
@@ -59,15 +61,19 @@ export function useChannelView(selectedDay: string) {
     window.history.replaceState({ ypFromOverview: !!window.history.state?.ypFromOverview }, "", hash(next));
     setRoute(next);
   };
-  const close = () => {
+  const close = (classroom: boolean) => {
     if (origin.current && window.history.state?.ypFromOverview) return window.history.back();
+    if (classroom !== (new URLSearchParams(location.search).get("space") === "classroom")) {
+      router.replace(classroom ? "/content/overview?space=classroom" : "/content/overview");
+      return;
+    }
     window.history.replaceState({}, "", location.pathname + location.search);
     setRoute(null);
   };
   return { route, open, change, close };
 }
 
-export function ChannelView({ route, groups, change, close, now, demo, ready, warning, sync }: ViewProps) {
+export function ChannelView({ classroom, route, groups, change, close, now, demo, ready, warning, sync }: ViewProps) {
   const group = groups.find(g => g.key === route.channel);
   const view = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -76,7 +82,7 @@ export function ChannelView({ route, groups, change, close, now, demo, ready, wa
   }, []);
   return <section className="yp-pulse yp-channel" tabIndex={-1} ref={view} aria-label="채널 상세">
     <div className="yp-pulse-top">
-      <button className="yp-channel-back" type="button" onClick={close}><ArrowLeft size={17} /> 전체 현황으로</button>
+      <button className="yp-channel-back" type="button" onClick={close}><ArrowLeft size={17} /> {classroom ? "서브 채널로" : "전체 현황으로"}</button>
       {sync}
     </div>
     {warning}
@@ -91,6 +97,8 @@ export function ChannelView({ route, groups, change, close, now, demo, ready, wa
         </div>
         <div className="yp-channel-actions">
           {group.check && !demo && <a href={"https://www.youtube.com/channel/" + group.check.channelId} target="_blank" rel="noopener noreferrer">유튜브 <ExternalLink size={14}/></a>}
+          {group.platform === "instagram" && group.name.startsWith("@") && !demo &&
+            <a href={"https://www.instagram.com/" + group.name.slice(1) + "/"} target="_blank" rel="noopener noreferrer">프로필 <ExternalLink size={14} /></a>}
           <label className="yp-channel-switch">채널 변경 <ChevronDown size={16} />
             <select aria-label="채널 변경" value={group.key} onChange={e => change({ ...route, channel: e.target.value })}>
               {Object.entries(PLATFORMS).map(([platform, label]) => {

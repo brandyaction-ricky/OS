@@ -47,10 +47,17 @@ function Report({ report }: { report: OvReport }) {
 
 /** 한눈에 보기: every open piece of content work in one list (or board), what needs my decision on the right, and new work at the bottom. */
 export function YoutubeOverviewScreen() {
+  const params = useSearchParams();
+  const classroom = params.get("space") === "classroom";
+  const dashboard = !["board", "list", "map"].includes(params.get("view") ?? "");
+  // Reset filters and any cached work immediately when changing spaces.
+  return <OverviewSpace key={String(classroom) + dashboard} classroom={classroom} dashboard={dashboard} />;
+}
+
+function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   const view = params.get("view") === "board" ? "board" : params.get("view") === "map" ? "map" : "list";
-  const dashboard = !["board", "list", "map"].includes(params.get("view") ?? "");
   const ch = MAP_CHANNELS.find(channel => channel === params.get("ch")) ?? null;
   const { accessToken, demo, profile } = useSession();
   const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
@@ -70,14 +77,14 @@ export function YoutubeOverviewScreen() {
   const load = useCallback(async () => {
     if (!client) return;
     try {
-      const [next, people] = await Promise.all([client.overview(), client.members().catch(() => [] as YpMember[])]);
+      const [next, people] = await Promise.all([client.overview(dashboard ? undefined : classroom ? "classroom" : "main"), client.members().catch(() => [] as YpMember[])]);
       setData(next); setMembers(people); setError("");
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setClock(Date.now()); }
     // Threads posts are personal records of 콘텐츠 자동화; a person without that menu simply has none here.
-    if (!dashboard && !demo && accessToken) apiRequest<{ items: { id: string; title: string; status: string; updated_at: string }[] }>("/api/v1/content/automation/items?channel=threads&limit=200", { token: accessToken })
+    if (!dashboard && !classroom && !demo && accessToken) apiRequest<{ items: { id: string; title: string; status: string; updated_at: string }[] }>("/api/v1/content/automation/items?channel=threads&limit=200", { token: accessToken })
       .then(result => setThreads(result.items.map(item => ({ id: item.id, title: item.title, status: item.status, updatedAt: item.updated_at }))), () => setThreads([]));
-  }, [client, demo, accessToken, dashboard]);
+  }, [client, demo, accessToken, dashboard, classroom]);
   // A minute is enough for "N분째"; a focus brings it up to date at once. Nothing here signs media URLs.
   useEffect(() => {
     void load();
@@ -131,13 +138,16 @@ export function YoutubeOverviewScreen() {
 
   if (!client) return <p className="yp-hint" role="status">로그인을 확인하는 중이에요…</p>;
   const navigation = <header className="yp-pulse-head">
-    <h1>한눈에 보기</h1>
+    <h1>{classroom ? "서브 채널" : "한눈에 보기"}</h1>
     <div className="yp-seg2" role="group" aria-label="콘텐츠 보기">
-      <button type="button" className={dashboard ? "yp-on" : ""} aria-pressed={dashboard} onClick={() => router.replace("/content/overview", { scroll: false })}>채널 현황</button>
+      <button type="button" className={dashboard ? "yp-on" : ""} aria-pressed={dashboard} onClick={() => router.replace(classroom ? "/content/overview?space=classroom" : "/content/overview", { scroll: false })}>채널 현황</button>
       <button type="button" className={!dashboard ? "yp-on" : ""} aria-pressed={!dashboard} onClick={() => setView("list")}>작업·컨펌</button>
     </div>
+    {!dashboard && <Link className="yp-pulse-space" href={classroom ? "/content/overview" : "/content/overview?space=classroom"}>
+      {classroom ? "한눈에 보기로" : "서브 채널"} <ChevronRight size={14} />
+    </Link>}
   </header>;
-  if (dashboard) return <PublishingDashboard key={me} navigation={navigation} data={data} rows={rows} members={members} clock={clock} error={error}
+  if (dashboard) return <PublishingDashboard key={me} classroom={classroom} navigation={navigation} data={data} rows={rows} members={members} clock={clock} error={error}
     reload={load} token={accessToken} demo={demo} client={client} />;
   return <div className="yp-ov">
     {navigation}

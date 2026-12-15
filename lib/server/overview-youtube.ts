@@ -29,7 +29,7 @@ function publicVideos(channelId: string) {
   return fresh;
 }
 
-async function registry(actor: RequestActor) {
+export async function overviewRegistry(actor: RequestActor) {
   const admin = actor.role === "admin";
   let query = actor.supabase.from("os_documents").select("content_md").eq("title", CHANNEL_REGISTRY_TITLE)
     .is("archived_at", null).neq("status", "archived");
@@ -67,7 +67,7 @@ async function uploadRecords(actor: RequestActor, allowed: string[]) {
 export async function overviewYoutube(actor: RequestActor) {
   if (actor.type !== "user") throw new ApiError(403, "USER_REQUIRED", "로그인한 구성원만 확인할 수 있습니다.");
   const admin = actor.role === "admin";
-  const [registered, cards] = await Promise.all([registry(actor).catch(() => null), readChannelStyles().catch(() => null)]);
+  const [registered, cards] = await Promise.all([overviewRegistry(actor).catch(() => null), readChannelStyles().catch(() => null)]);
   const targets = new Map((registered ?? []).map(row => [row.channelId, row.title]));
   const records = await uploadRecords(actor, [...targets.keys()]).catch(() => null);
   const warnings: string[] = [];
@@ -115,8 +115,9 @@ export async function overviewYoutube(actor: RequestActor) {
     }
     return { check, videos };
   }));
-  if (results.some(row => row.check.at === null))
-    warnings.push(configured ? "일부 유튜브 채널의 공개 여부를 확인하지 못했어요." : "유튜브가 연결되지 않아 공개 여부를 확인할 수 없어요.");
+  const publicWarning = results.some(row => row.check.at === null)
+    ? configured ? "일부 유튜브 채널의 공개 여부를 확인하지 못했어요." : "유튜브가 연결되지 않아 공개 여부를 확인할 수 없어요." : "";
+  if (publicWarning) warnings.push(publicWarning);
   const videos = [...new Map(results.flatMap(row => row.videos).map(item => [item.id, item])).values()];
-  return { channels, videos, uploads, checks: results.map(row => row.check), warnings };
+  return { channels, videos, uploads, checks: results.map(row => row.check), warnings, publicWarning };
 }

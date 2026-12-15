@@ -6,7 +6,7 @@
 .linear-shell .ui-v2.yp .yp-pulse :is(button,a):hover{background:var(--surface-hover)}
 .linear-shell .ui-v2.yp :is(.yp-pulse-head,.yp-pulse-top,.yp-pulse-time,.yp-pulse-platforms,.yp-pulse-bar,.yp-pulse-bar>div,.yp-pulse-routine,.yp-pulse-legend,.yp-pulse-meta,.yp-pulse-detail,.yp-pulse-focus){display:flex;align-items:center;gap:10px}
 .linear-shell .ui-v2.yp :is(.yp-pulse-top,.yp-pulse-bar){justify-content:space-between;flex-wrap:wrap}
-.linear-shell .ui-v2.yp .yp-pulse-head{gap:18px}
+.linear-shell .ui-v2.yp .yp-pulse-head{gap:18px;flex-wrap:wrap}
 .linear-shell .ui-v2.yp .yp-pulse-head .yp-seg2{display:flex}
 .linear-shell .ui-v2.yp .yp-pulse-head .yp-seg2 button{padding:5px 12px;min-height:30px;font-weight:600}
 .linear-shell .ui-v2.yp .yp-pulse-time{font-size:12px;color:var(--muted)}
@@ -16,6 +16,10 @@
 .linear-shell .ui-v2.yp .yp-pulse-platforms :is(button,a){padding:7px 9px 10px;display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-weight:600;border-bottom:2px solid transparent}
 .linear-shell .ui-v2.yp .yp-pulse-platforms button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--text)}
 .linear-shell .ui-v2.yp .yp-pulse-platforms a{margin-left:auto;font-size:12px}
+.linear-shell .ui-v2.yp :is(.yp-pulse-platforms,.yp-pulse-head,.yp-pulse-time) a.yp-pulse-space{display:inline-flex;align-items:center;gap:5px;margin-left:0;padding:7px 9px;border:1px solid var(--line);border-radius:8px;font-size:12px;color:var(--text-2);background:var(--card);font-weight:600}
+.linear-shell .ui-v2.yp .yp-pulse-platforms a.yp-pulse-space{margin-bottom:5px}
+.linear-shell .ui-v2.yp .yp-pulse-platforms a.yp-pulse-space:hover{background:var(--surface-hover)}
+.linear-shell .ui-v2.yp .yp-pulse-label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:13px;margin-left:auto}
 .linear-shell .ui-v2.yp .yp-pulse-icon{flex:none;display:inline-flex;align-items:center;color:var(--text-2)}
 .linear-shell .ui-v2.yp .yp-pulse-icon[data-platform=youtube]{color:var(--platform-youtube)}
 .linear-shell .ui-v2.yp .yp-pulse-icon[data-platform=instagram]{color:var(--platform-instagram)}
@@ -56,6 +60,7 @@
 .linear-shell .ui-v2.yp .yp-pulse-days button[aria-pressed=true]{color:var(--bg);background:var(--text)}
 .linear-shell .ui-v2.yp .yp-pulse-days>span{text-align:right}
 .linear-shell .ui-v2.yp .yp-pulse-name{display:flex;gap:5px;align-items:center;text-align:left;line-height:1.3;min-width:0;padding:4px}
+.linear-shell .ui-v2.yp .yp-pulse-name>span{overflow-wrap:anywhere;min-width:0}
 .linear-shell .ui-v2.yp .yp-pulse-name small{display:block;color:var(--muted);font-size:11px;font-weight:400}
 .linear-shell .ui-v2.yp .yp-pulse-name[data-active=true]{background:var(--purple-soft);color:var(--purple)}
 .linear-shell .ui-v2.yp .yp-pulse-cell{display:grid;place-content:center;position:relative;color:var(--muted);background:var(--panel-3)}
@@ -156,6 +161,10 @@
 .linear-shell .ui-v2.yp .yp-pulse-platforms{gap:0 6px}
 .linear-shell .ui-v2.yp .yp-pulse-platforms :is(button,a){font-size:12px;padding:6px 1px;gap:3px}
 .linear-shell .ui-v2.yp .yp-pulse-platforms a{display:none}
+.linear-shell .ui-v2.yp .yp-pulse-platforms a.yp-pulse-space{padding:6px;gap:3px;min-height:34px}
+.linear-shell .ui-v2.yp .yp-pulse-time button{margin-left:auto}
+.linear-shell .ui-v2.yp .yp-pulse-time .yp-pulse-zone,.linear-shell .ui-v2.yp .yp-pulse-time button span{display:none}
+.linear-shell .ui-v2.yp .yp-pulse-time a.yp-pulse-space{min-height:40px}
 .linear-shell .ui-v2.yp .yp-pulse-platforms svg{width:14px}
 .linear-shell .ui-v2.yp .yp-pulse-panel{padding:10px}
 .linear-shell .ui-v2.yp .yp-pulse-row{grid-template-columns:minmax(86px,1fr) repeat(7,minmax(24px,.22fr));min-height:39px;gap:3px}
@@ -169,6 +178,11 @@
 .linear-shell .ui-v2.yp .yp-pulse :is(.yp-pulse-bar,.yp-pulse-filters) button{min-height:36px}
 .linear-shell .ui-v2.yp .yp-pulse-caption-help{line-height:1.45}
 .linear-shell .ui-v2.yp .yp-pulse-name svg{width:13px}
+.linear-shell .ui-v2.yp .yp-pulse-name[data-platform=instagram]{padding-right:0;letter-spacing:-.02em}
+@media(max-width:520px){
+.linear-shell .ui-v2.yp .yp-pulse-name[data-platform=instagram]{gap:1px;letter-spacing:-.035em}
+.linear-shell .ui-v2.yp .yp-pulse-name[data-platform=instagram]>span{font-size:11px}
+}
 .linear-shell .ui-v2.yp .yp-pulse-routine{gap:6px;padding:8px}
 .linear-shell .ui-v2.yp .yp-pulse-routine i{width:10px}
 .linear-shell .ui-v2.yp .yp-pulse-bar>div{gap:3px}
