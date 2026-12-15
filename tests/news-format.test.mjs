@@ -110,7 +110,7 @@ test("clip times keep tenths and the 제작 / 음성 gates check a news 원고 b
   assert.equal(clipSeconds(clipTime(951.2)), 951.2);
   const { readFile } = await import("node:fs/promises");
   const canon = await readFile(new URL("../lib/server/youtube-script-canon.ts", import.meta.url), "utf8");
-  assert.match(canon, /myinCleanScript\(news \? newsSpoken\(markdown\) : markdown\)\.spoken;\n  const \{ issues \} = checkScriptBody\(spoken, targetMinutes, null, await scriptCanonText\(supabase\), false, news\)/);
+  assert.match(canon, /myinCleanScript\(news \? newsSpoken\(markdown\) : markdown\)\.spoken;\n[^]*?  const \{ issues \} = checkScriptBody\(spoken, targetMinutes, null, await scriptCanonText\(supabase\), false, news\)/);
   assert.match(await readFile(new URL("../lib/server/youtube-process-stages.ts", import.meta.url), "utf8"), /assertSpokenScript\([^)]*runtimeMin, ypPullStyle\(stages\.plan\.data\) === "news", stages\.outline\.data\.styleKeeps\)/);
   assert.match(await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /assertSpokenScript\(actor\.supabase, input\.markdown, null, Boolean\(input\.news\), input\.styleKeeps\)/);
 });

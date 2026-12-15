@@ -20,6 +20,10 @@ import { PdCheck } from "./youtube-process-pd-check";
 import { CanonFeedback } from "./canon-feedback";
 import { ScriptNotes } from "./youtube-script-notes";
 import { ScriptListen } from "./youtube-script-listen";
+import { ScriptSteps } from "./youtube-script-steps";
+import { stepNotesMissing } from "@/lib/youtube-script-steps";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { useChannelCards } from "./youtube-channel-styles";
 
 /** Each note's passage as a DOM range in the editor: its quote matched with marks and spaces left out, the words before it deciding
  *  between repeats (none when the 원고 no longer has it). */
@@ -151,16 +155,21 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news).issues : [], [spokenOnly, script, runtime, spoken, news]);
   // 말투 기계 검사 (대표 2026-12-15): the rules come from one OS document; the OS runs the same check again on 다음: 제작 and on the voice.
   const [styleRules, setStyleRules] = useState("");
+  const [stepsDoc, setStepsDoc] = useState("");
   useEffect(() => {
     if (!spokenOnly || demo) return;
     let live = true;
-    apiRequest<{ rules: string }>("/api/v1/content/youtube/script-style", { token }).then(result => { if (live) setStyleRules(result.rules); }, () => undefined);
+    apiRequest<{ rules: string; steps?: string }>("/api/v1/content/youtube/script-style", { token }).then(result => { if (live) { setStyleRules(result.rules); setStepsDoc(result.steps ?? ""); } }, () => undefined);
     return () => { live = false; };
   }, [spokenOnly, token, demo]);
   const keeps = form?.styleKeeps;
   const styled = useMemo(() => spokenOnly && styleRules && scriptChars(script) ? checkScriptStyle(myinCleanScript(spoken(script)).spoken, parseStyleRules(styleRules), keeps) : [], [spokenOnly, styleRules, script, spoken, keeps]);
-  const missing = form ? outlineMissing(form) || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
-    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") : "";
+  // 0줄은 통과가 아니다 (대표 2026-12-15): how many 낭독 lines the checks read.
+  const readLines = useMemo(() => spokenOnly ? myinCleanScript(spoken(script)).spoken.filter(line => line.trim()).length : 0, [spokenOnly, script, spoken]);
+  const notRead = spokenOnly && scriptChars(script) > 0 && !readLines;
+  const channelName = channelOf(useChannelCards(), project?.yp.topic.channel)?.name ?? "";
+  const missing = form ? outlineMissing(form) || (notRead ? "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요" : "") || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
+    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? stepNotesMissing(form.stepNotes) : "") : "";
   const owner = page.profile?.role === "admin";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
@@ -291,6 +300,14 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
       {project.yp.stage === "outline" ? <GateBanner page={page} gate="draft" /> : null}
       {project.yp.stage !== "outline" && editable && anim ? <div className="yp-note yp-warn" role="status"><Info size={16} className="yp-i" aria-hidden="true" /><div>원고를 고치면 바뀐 문단만 음성을 다시 만들어요(그 문단 음성 비용만 들어요). 장면 기획표는 이어받고 바뀐 장면만 다시 맞춰요. 그 뒤 미리보기 확인과 완성 영상은 다시 거쳐요. 이미 만든 최종본은 그대로 남아요.</div></div> : null}
       <Subject page={page} />
+      {spokenOnly && stepsDoc ? <ScriptSteps doc={stepsDoc} channel={channelName} notes={form.stepNotes} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy}
+        save={notes => void notePatch({ stepNotes: notes })}
+        check={!scriptChars(script) ? "원고를 넣으면 OS가 바로 검사해요." : notRead ? "낭독 줄을 하나도 읽지 못했어요. 0줄은 통과가 아니에요." : `낭독 줄 ${readLines}줄을 읽었어요 · 걸린 줄 ${styled.length}개${styled.length ? " (아래 목록)" : ""}`}
+        done={n => {
+          const stage = project.yp.stage, hasScript = scriptChars(form.script) > 0;
+          if (stage !== "outline") return n <= 11 || ["review", "upload", "shorts", "done"].includes(stage);
+          return n <= 5 || ({ 6: hasScript, 7: Boolean(form.stepNotes?.read?.trim()), 8: hasScript, 9: hasScript && readLines > 0 && !styled.length, 10: Boolean(form.stepNotes?.review?.trim()) } as Record<number, boolean>)[n] === true;
+        }} /> : null}
       {form && <CanonRail refs={hasAiSource ? manuscriptVersion?.trace ?? legacySource?.trace : undefined} legacy={hasAiSource ? legacySource?.canonBundle : undefined} check={(viewing?.md ?? script).trim() ? (judgement ? (judgement.pass ? "두 번째 검수 통과" : "두 번째 검수 · 수정 필요") : "두 번째 검수 전") : undefined} pending={!form.script.trim()} />}
       <div className="yp-wrap2"><div>
         <YpSection n={1} title="영상 스펙" gq={anim ? "최종본 기준" : "촬영 · 최종본 기준"} need className="yp-compact">

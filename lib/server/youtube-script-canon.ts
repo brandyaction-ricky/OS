@@ -3,6 +3,8 @@ import { myinCleanScript } from "@/lib/myin-script";
 import { checkScriptBody } from "@/lib/youtube-script-check";
 import { newsSpoken } from "@/lib/youtube-process/news-format";
 import { createServiceSupabase } from "@/lib/supabase/server";
+import { KNOWLEDGE_ATTACHMENT_BUCKET } from "@/lib/knowledge-attachments";
+import { mdSection } from "@/lib/youtube-script-steps";
 import { checkScriptStyle, parseStyleRules, STYLE_RULES_TITLE, styleHitText, type StyleKeep } from "@/lib/youtube-script-style";
 import type { RequestActor } from "./auth";
 
@@ -39,6 +41,8 @@ export const scriptCanonText = async (supabase: RequestActor["supabase"]) => Obj
 /** 최신정보형 (news): only its 낭독 lines are checked, with its own sentence rule in place of 80~300자 — as the 구성안 screen checks it. */
 export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null, news = false, keeps: Pick<StyleKeep, "line">[] = []) {
   const spoken = myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken;
+  // 0줄은 통과가 아니다 (대표 2026-12-15): a 원고 the check read no 낭독 line of is refused, not waved through.
+  if (markdown.trim() && !spoken.some(line => line.trim())) throw new ApiError(422, "SCRIPT_NOT_READ", "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요.");
   const { issues } = checkScriptBody(spoken, targetMinutes, null, await scriptCanonText(supabase), false, news);
   if (issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사(관문 1)에서 걸린 곳 ${issues.length}건: ${issues.join(" / ")}`);
   const hits = checkScriptStyle(spoken, parseStyleRules(await styleRulesText()), keeps);
@@ -50,4 +54,26 @@ export async function styleRulesText() {
   const { data, error } = await createServiceSupabase().from("os_documents").select("content_md").eq("title", STYLE_RULES_TITLE).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
   if (error) throw new ApiError(503, "SCRIPT_STYLE_RULES_UNAVAILABLE", "말투 기계 검사 규칙 문서를 열지 못했어요. 잠시 뒤 다시 해 주세요.");
   return String(data?.[0]?.content_md ?? "");
+}
+
+const docText = async (title: string, prefix = false) => {
+  const query = createServiceSupabase().from("os_documents").select("content_md").neq("status", "archived");
+  const { data, error } = await (prefix ? query.like("title", `${title}%`) : query.eq("title", title)).order("updated_at", { ascending: false }).limit(1);
+  if (error) throw new ApiError(503, "SCRIPT_CANON_UNAVAILABLE", `「${title}」 문서를 열지 못했어요. 잠시 뒤 다시 해 주세요.`);
+  return String(data?.[0]?.content_md ?? "");
+};
+
+/** 원고 쓰는 순서 (대표 2026-12-15): the one-page map whose step table the 구성안 screen shows as its step bar. */
+export const scriptStepsText = () => docText("원고 쓰는 순서", true);
+
+/** 관점형 정본 for the GPT 검수: its body (0절 요약 · 1절 대표 확정) and, from the 전체 판 attached at its foot, 9-4 and 12절. */
+export async function viewCanonText() {
+  const body = await docText("관점형 정본 ", true);
+  if (!body) return "";
+  const link = [...body.matchAll(/knowledge-attachment:\?path=([^&)\s]+)/g)].at(-1)?.[1];
+  if (!link) return body;
+  const { data } = await createServiceSupabase().storage.from(KNOWLEDGE_ATTACHMENT_BUCKET).download(decodeURIComponent(link));
+  const full = data ? await data.text() : "";
+  const parts = [mdSection(full, "### 9-4."), mdSection(full, "## 12.")].filter(Boolean);
+  return parts.length ? `${body}\n\n=== 전체 판에서 ===\n\n${parts.join("\n\n")}` : body;
 }
