@@ -24,6 +24,11 @@ test("only the 「## 규칙」 section is read when the document has one", () =>
   assert.deepEqual(rules.map(rule => rule.name), ["정본 작업 낱말"]);
 });
 
+test("a pattern written as code (as the OS editor keeps it) reads the same as a bare one", () => {
+  const [rule] = parseStyleRules("## 규칙\n- 숫자 읽기: `/(스물|열)[가-힣]{0,2} ?(퍼센트|년)/`");
+  assert.deepEqual(checkScriptStyle(["신입이 스물일곱 퍼센트였어요.", "신입이 이십칠 퍼센트였어요."], [rule]).map(hit => hit.found), [["스물일곱 퍼센트"]]);
+});
+
 test("each caught 낭독 line is listed once with every rule it breaks; kept lines are not caught", () => {
   const rules = parseStyleRules(RULES);
   const spoken = [

@@ -1,7 +1,7 @@
 // 원고 말투 기계 검사 (대표 요청 2026-12-15): the words the 원고 canon forbids, found in the 낭독 lines before 「다음: 제작」 and the voice.
 // The list lives in one OS document (STYLE_RULES_TITLE), not here, so it grows with the canon. Each rule is one line under its 「## 규칙」:
 //   - 규칙 이름: 찾는 꼴 | 찾는 꼴 | …
-// A 찾는 꼴 is plain words (inside 「」 when a space at its end counts) or a pattern between slashes (/그림(?!자)/). A name with
+// A 찾는 꼴 is plain words (inside 「」 when a space at its end counts) or a pattern between slashes (`/그림(?!자)/`). A name with
 // 「N번 이상」 counts the whole script: its lines are caught only when it appears N times or more. Passing does not make a good 원고.
 export const STYLE_RULES_TITLE = "원고 말투 기계 검사 규칙";
 
@@ -24,7 +24,8 @@ export function parseStyleRules(md: string): StyleRule[] {
     const m = /^\s*[-*]\s+([^:：|]{1,60})[:：]\s*(.+)$/.exec(raw);
     if (!m) continue;
     const patterns: RegExp[] = [];
-    for (const token of m[2].split(/\s+\|\s+/).map((t) => t.trim())) {
+    // A pattern inside `…` is kept as written: the OS rich editor escapes [ ] | * _ outside code, which would break a regex.
+    for (const token of m[2].split(/\s+\|\s+/).map((t) => t.trim().replace(/^`(.+)`$/, "$1"))) {
       const slash = /^\/(.+)\/$/.exec(token), word = /^「(.+)」$/.exec(token)?.[1] ?? token;
       try { if (slash || word) patterns.push(new RegExp(slash ? slash[1] : escape(word), "gu")); } catch { /* skipped; the rule's other patterns still count */ }
     }
