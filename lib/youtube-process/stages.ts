@@ -3,6 +3,7 @@
 import type { NewsClip } from "./news-format.ts";
 import type { CanonTrace } from "./canon-trace";
 import type { YpPdCheck } from "./pd-check";
+import type { StyleKeep } from "../youtube-script-style.ts";
 import type { YpReviewer } from "./reviewers";
 import type { YpKind, YpRef } from "./project";
 import type { ThumbSavedEdit } from "./thumb-edit.ts";
@@ -106,6 +107,8 @@ export interface YpOutline {
   clips?: NewsClip[];
   /** PD 체크표: the PD's eleven-line check of the 원고 (one, the newest; its key says which 원고 it was). */
   pdCheck?: YpPdCheck;
+  /** 말투 기계 검사: 낭독 lines the owner kept as they are, with who and when. */
+  styleKeeps?: StyleKeep[];
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
   ai?: { trace?: CanonTrace[]; jobId: string; model: string; at: string; by: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[]; head?: string };
 }

@@ -2,6 +2,8 @@ import { ApiError } from "@/lib/http";
 import { myinCleanScript } from "@/lib/myin-script";
 import { checkScriptBody } from "@/lib/youtube-script-check";
 import { newsSpoken } from "@/lib/youtube-process/news-format";
+import { createServiceSupabase } from "@/lib/supabase/server";
+import { checkScriptStyle, parseStyleRules, STYLE_RULES_TITLE, styleHitText, type StyleKeep } from "@/lib/youtube-script-style";
 import type { RequestActor } from "./auth";
 
 export const SCRIPT_CANON = ["원고 공정 정본", "원고 구조 정본", "원고 말투 정본", "원고 검수 정본"];
@@ -35,7 +37,17 @@ export const scriptCanonText = async (supabase: RequestActor["supabase"]) => Obj
  * runs 관문 1 again). The AI's own submission is counted in full when it arrives; this covers the 구성안 editor.
  */
 /** 최신정보형 (news): only its 낭독 lines are checked, with its own sentence rule in place of 80~300자 — as the 구성안 screen checks it. */
-export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null, news = false) {
-  const { issues } = checkScriptBody(myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken, targetMinutes, null, await scriptCanonText(supabase), false, news);
+export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null, news = false, keeps: Pick<StyleKeep, "line">[] = []) {
+  const spoken = myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken;
+  const { issues } = checkScriptBody(spoken, targetMinutes, null, await scriptCanonText(supabase), false, news);
   if (issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사(관문 1)에서 걸린 곳 ${issues.length}건: ${issues.join(" / ")}`);
+  const hits = checkScriptStyle(spoken, parseStyleRules(await styleRulesText()), keeps);
+  if (hits.length) throw new ApiError(422, "SCRIPT_STYLE_INVALID", `말투 기계 검사에서 걸린 줄 ${hits.length}개: ${hits.map(styleHitText).join(" / ")}`);
+}
+
+/** 원고 말투 기계 검사 규칙 (대표 2026-12-15): one OS document anyone on the team reads; none yet means no style rule. */
+export async function styleRulesText() {
+  const { data, error } = await createServiceSupabase().from("os_documents").select("content_md").eq("title", STYLE_RULES_TITLE).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
+  if (error) throw new ApiError(503, "SCRIPT_STYLE_RULES_UNAVAILABLE", "말투 기계 검사 규칙 문서를 열지 못했어요. 잠시 뒤 다시 해 주세요.");
+  return String(data?.[0]?.content_md ?? "");
 }

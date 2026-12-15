@@ -1882,4 +1882,13 @@
 .linear-shell .ui-v2.yp .yp-xs-gap{margin-top:16px}
 .linear-shell .ui-v2.yp .yp-xs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
 .linear-shell .ui-v2.yp .yp-xs-grid>.yp-field{margin:0}
+/* 말투 기계 검사 (구성안 2026-12-15): caught 낭독 lines and the lines the owner kept as they are */
+.linear-shell .ui-v2.yp .yp-stylecheck{display:block}
+.linear-shell .ui-v2.yp .yp-stylecheck summary,.linear-shell .ui-v2.yp .yp-stylekeeps summary{cursor:pointer}
+.linear-shell .ui-v2.yp .yp-stylecheck ul{margin:6px 0 0;padding-left:18px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-stylecheck li{margin-bottom:4px}
+.linear-shell .ui-v2.yp .yp-stylecheck .yp-hint{margin:6px 0 0}
+.linear-shell .ui-v2.yp .yp-stylekeeps{margin-top:8px}
+.linear-shell .ui-v2.yp .yp-stylekeeps summary{padding:8px 10px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-stylekeeps ul{margin:0 10px 10px;padding-left:18px;font-size:13px}
 }
