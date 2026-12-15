@@ -6,7 +6,8 @@ import type { ImageFlowPreview } from "@/lib/image-creative/flow-preview";
 import { AdDelivery } from "./ad-delivery";
 import {demoImageKey as key, loadDemoImages as loadDemo, demoImageRow as projectRow} from "./image-creative-demo";
 import "./ad-production.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { AdSourceStudio } from "./ad-source-studio";
 import { useSession } from "./session-provider";
 import { apiRequest } from "@/lib/api-client";
 import { CREATIVE_SIZES, IMAGE_FORMATS, IMAGE_FORMAT_IDS, WAREHOUSE_FORMAT_IDS, isImageFormat, isWarehouseFormat, recommendImageFormats, type ImageFormatId } from "@/lib/image-creative/formats";
@@ -56,6 +57,8 @@ export function ImageCreativeWorkspace({previewProducts, localDirectionPlanner=f
   const { demo, accessToken } = useSession();
   const linkedProject = useRef("");
   const [showTools, setShowTools] = useState(false);
+  // 광고 소재 만들기 (대표 2026-12-15 「살려줘, 이미지 광고 쪽에서 들어가게」): the studio that lived on 내 광고 opens here now.
+  const [sources, setSources] = useState(false);
   const [experimentList,setExperimentList] = useState(false);
   const [listReady,setListReady] = useState(false);
   const [trashOpen,setTrashOpen] = useState(false);
@@ -247,6 +250,7 @@ export function ImageCreativeWorkspace({previewProducts, localDirectionPlanner=f
     const params = new URLSearchParams(window.location.search);
     setExperimentList(params.get("view") === "tests");
     if (params.get("view") === "tools") setShowTools(true);
+    setSources(params.get("view") === "sources");
     if(params.get("view")==="trash" && (demo || accessToken)) showTrash();
     const id = params.get("project");
     if (!id || linkedProject.current === id || (!demo && !accessToken)) return;
@@ -319,6 +323,13 @@ export function ImageCreativeWorkspace({previewProducts, localDirectionPlanner=f
     if (!showTools) url.searchParams.set("view", "tools");
     else if (url.searchParams.get("view") === "tools") url.searchParams.delete("view");
     window.history.replaceState(window.history.state, "", url);
+  }
+  function toggleSources() {
+    const url = new URL(window.location.href);
+    if (!sources) url.searchParams.set("view", "sources");
+    else { url.searchParams.delete("view"); url.searchParams.delete("source"); }
+    window.history.pushState(window.history.state, "", url);
+    setSources(!sources);
   }
   function updateDemo(state: ImageCreativeState, renders = bundle?.renders) {
     if (!bundle) return;
@@ -606,6 +617,7 @@ export function ImageCreativeWorkspace({previewProducts, localDirectionPlanner=f
         <p className="ic-page-description">상품과 메시지를 정하고, 원하는 디자인으로 광고를 완성하세요.</p></div>
       <div className="ic-row">
         {!flowPreview && (!experimentList || bundle) && <button type="button" className="secondary-button" disabled={busy} onClick={toggleTools}>{showTools?"단계별 제작으로 돌아가기":"작업 도구"}</button>}
+        {!flowPreview && <button type="button" className="secondary-button" aria-pressed={sources} onClick={toggleSources}>{sources ? "이미지 광고로 돌아가기" : "광고 소재 만들기"}</button>}
         <button type="button" className="secondary-button" disabled={busy} onClick={showTrash}>휴지통</button>
       </div>
     </header>
@@ -621,14 +633,15 @@ export function ImageCreativeWorkspace({previewProducts, localDirectionPlanner=f
     {trashTarget && <ImageProjectTrashConfirm project={trashTarget} busy={busy} cancel={()=>setTrashTarget(undefined)} confirm={()=>changeTrash(trashTarget,"trash")}/>}
     {trashOpen && <ImageProjectTrash projects={trashProjects} busy={busy} restore={project=>changeTrash(project,"restore")} close={()=>setTrashOpen(false)}/>}
     <div className="ic-workspace-content" hidden={trashOpen}>
-    {!showTools && <>
+    {sources && <Suspense fallback={null}><AdSourceStudio /></Suspense>}
+    {!showTools && !sources && <>
       <GuidedImageCreative projects={projects} listReady={listReady} experimentList={experimentList}
         reloadList={()=>void run(readList)} openProject={open} flowPreview={demo ? flowPreview : undefined} previewProducts={demo ? previewProducts : undefined} localDirectionPlanner={localDirectionPlanner} key={wizardEpoch} bundle={bundle} brief={brief} setBrief={setBrief} demo={demo} busy={busy}
         createProject={createProject} patch={guidedPatch} receive={applyBundle} run={run} refresh={refresh} trashProject={setTrashTarget}
         assetPaths={assetPaths} setAssetPaths={setAssetPaths} upload={upload} leave={leaveProject}
         openTools={toggleTools} />
     </>}
-    {showTools && <>
+    {showTools && !sources && <>
     <section className="panel panel-pad-lg ic-panel ic-project-selector" aria-labelledby="ic-project-title">
       <div className="ic-section-heading"><div><h2 id="ic-project-title">작업 선택</h2><p className="ic-muted">이어서 할 작업을 열거나, 새 작업에 광고를 모아보세요.</p></div><span className="ic-status-badge">작업 도구</span></div>
       <div className="ic-project-table">
