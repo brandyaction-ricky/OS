@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { numberedScript, parseReview2, review2Prompt, REVIEW2_SCHEMA } from "../lib/youtube-script-review2.ts";
+import { numberedScript, parseReview2, review2Prompt, review2Schema, REVIEW2_SCHEMA, REVIEW2_VIEW_GATES } from "../lib/youtube-script-review2.ts";
 import { scriptKey } from "../lib/youtube-process/stages.ts";
 import { tokenEstimate, modelName } from "../lib/cost.ts";
 
@@ -57,4 +57,16 @@ test("the [다시 검수] popup prices GPT-6 Astra", () => {
   // developers.openai.com/api/docs/models/gpt-6.1-sol (checked 2026-10-29): $2 / $10 — the 절약 choice.
   assert.equal(tokenEstimate("gpt-6.1-sol", 1_000_000, 1_000_000), 12 * 1400);
   assert.equal(modelName("gpt-6.1-sol"), "GPT-6.1 Sol");
+});
+
+test("관점형 family is judged on 관점형 정본's own three gates (입말 · 9-4 · 12절)", () => {
+  const { prefix } = review2Prompt({ review: "검수 정본 본문", tone: "말투 정본 본문" }, { title: "제목", thumbCopy: "", script: "첫 문단이에요." },
+    { text: "채널 줄", title: "베마이 집필 정본", content: "채널 정본 본문" }, "관점형 정본 본문");
+  assert.ok(prefix.includes("=== [관점형 정본] ===\n관점형 정본 본문") && prefix.includes("관문 8 AI식 문어 꼴"));
+  assert.ok(!prefix.includes("검수 정본 본문") && prefix.includes("채널 정본 본문"), "the 키풀링 검수 정본 is not sent; the channel canon still is");
+  assert.deepEqual(review2Schema(REVIEW2_VIEW_GATES).properties.gates.items.properties.gate.enum, [7, 8, 9]);
+  const ok = parseReview2(JSON.stringify({ gates: [gate(7, true), gate(8, false, [item(1)]), gate(9, true)], doubts: [] }), 2, REVIEW2_VIEW_GATES);
+  assert.deepEqual(ok.gates.map(row => row.gate), [7, 8, 9]);
+  assert.equal(ok.pass, false);
+  assert.equal(parseReview2(JSON.stringify({ gates: [gate(2, true), gate(3, true), gate(4, true), gate(5, true), gate(6, true)], doubts: [] }), 2, REVIEW2_VIEW_GATES), null);
 });

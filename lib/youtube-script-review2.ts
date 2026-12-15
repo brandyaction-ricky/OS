@@ -5,7 +5,10 @@ import { myinCleanScript } from "./myin-script.ts";
 import type { YpReview2 } from "./youtube-process/stages.ts";
 
 export const REVIEW2_GATES = [2, 3, 4, 5, 6] as const;
-export const REVIEW2_GATE_NAME: Record<(typeof REVIEW2_GATES)[number], string> = { 2: "약속", 3: "전진", 4: "장면과 도구", 5: "사실과 재료", 6: "청각 이해" };
+/** 관점형 family (관점형·최신정보형·베마이·B-roll 에세이형, 대표 2026-12-15): judged by 관점형 정본 1절 입말 · 9-4 · 12절 instead. */
+export const REVIEW2_VIEW_GATES = [7, 8, 9] as const;
+export const REVIEW2_GATE_NAME: Record<number, string> = { 2: "약속", 3: "전진", 4: "장면과 도구", 5: "사실과 재료", 6: "청각 이해",
+  7: "입말 (1절)", 8: "AI식 문어 꼴 (9-4)", 9: "점검표 (12절)" };
 
 /** The spoken 원고 with its paragraphs numbered from 1 (the numbers the judgement points at) and its section headings kept. */
 export function numberedScript(md: string) {
@@ -29,19 +32,27 @@ const RULES = `당신은 [원고 공정 정본] §12-3이 말하는 「별도 �
 - 결함이 없으면 억지로 채우지 않습니다. 대신 doubts에 "맞아 보이는데 틀렸을 만한 것 / 빠진 것 / 확인 안 된 가정"을 하나씩 적습니다(검수 정본 §0-6). doubts는 많아야 5개, 가장 중요한 것부터 적습니다.
 - 모든 문장은 한국어로, 직원이 바로 읽고 고칠 수 있는 쉬운 말로 씁니다.`;
 
-// 관점형 원고 (대표 2026-12-15 「원고 쓰는 순서」 10단계): the 검수 정본 was written for 키풀링형, so a 관점형 원고 is judged by 관점형 정본 first.
-const PERSPECTIVE_RULES = `이 원고는 관점형입니다(관점형 정본 v0.4로 씀). 아래 [관점형 정본 v0.4]가 [원고 검수 정본] · [원고 말투 정본]보다 앞섭니다.
-- 관문 3·4의 짜임(키풀링형 구조, CTA, 장면 수 같은 형식)은 관점형 정본과 다르면 판정하지 않습니다.
-- 관문 6(청각 이해)은 관점형 정본 0절 「쓰기 전후 절차」·1절 「입말」 쌍과 9-4 AI식 꼴을 기준으로 봅니다. 글말·보고 말투(낱말·까닭·가운데 같은 정본 낱말), 출처를 옮겨 적은 말투, 미리 막는 말·해명, 앞 문단과 이어지지 않는 문단 첫 문장을 찾아 지적합니다.`;
+const VIEW_RULES = `당신은 이 원고를 쓰지 않은 별도 판정자입니다. 받은 것은 아래 [관점형 정본]과 원고뿐입니다.
+
+[관점형 정본]으로 이 원고를 세 관문에서 판정해 관문마다 통과/반려를 냅니다.
+- 관문 7 입말: 정본 1절의 입말 기준(대표가 고친 문장 쌍)에 비춰, 글말·설명체·딱딱한 문장이 남은 곳.
+- 관문 8 AI식 문어 꼴: 정본 9-4의 꼴 목록에 든 꼴, 또는 같은 종류의 꼴이 남은 곳.
+- 관문 9 점검표: 정본 12절 점검표(판별기·12-1 대표 귀 항목·12-2 꼴 점검)에서 걸리는 곳.
+
+지킬 것
+- 지적마다 문단 번호(원고 앞의 [n])와 그 문단의 원문 문장을 그대로 붙입니다(quote). 교정안(fix)은 그 문장 하나를 정본 입말로 바꾼 한 문장까지입니다. 문단을 다시 써 주지 않습니다.
+- 사유(reason)에는 정본의 어느 절·어느 꼴에 걸리는지 적습니다. 등급: 대표가 듣자마자 걸릴 곳은 상, 고치면 나아지는 곳은 중, 취향 차이는 하. 하는 목록만 넘기고 통과를 막지 않습니다.
+- 정본이 쓰라고 한 거친 입말(근데·그래서로 여는 문장, 정말·진짜·너무, "~거든요", "~한 거죠")은 걸지 않습니다.
+- 결함이 없으면 억지로 채우지 않습니다. 대신 doubts에 "맞아 보이는데 틀렸을 만한 것 / 빠진 것"을 하나씩 적습니다. doubts는 많아야 5개입니다.
+- 모든 문장은 한국어로, 직원이 바로 읽고 고칠 수 있는 쉬운 말로 씁니다.`;
 
 /** The stable part first (rules and canons: OpenAI caches a repeated prefix), then this video's 제목 and 원고. */
 /** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ. */
-export function review2Prompt(canons: { review: string; tone: string; perspective?: string }, video: { title: string; thumbCopy: string; script: string },
-  channel?: { text: string; title: string; content: string }) {
+export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
+  channel?: { text: string; title: string; content: string }, view?: string) {
   const numbered = numberedScript(video.script);
   return {
-    prefix: `${RULES}\n\n=== [원고 검수 정본] ===\n${canons.review}\n\n=== [원고 말투 정본] ===\n${canons.tone}`
-      + (canons.perspective ? `\n\n${PERSPECTIVE_RULES}\n\n=== [관점형 정본 v0.4] ===\n${canons.perspective}` : "")
+    prefix: (view ? `${VIEW_RULES}\n\n=== [관점형 정본] ===\n${view}` : `${RULES}\n\n=== [원고 검수 정본] ===\n${canons.review}\n\n=== [원고 말투 정본] ===\n${canons.tone}`)
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
     prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
     paragraphs: numbered.paragraphs,
@@ -50,10 +61,11 @@ export function review2Prompt(canons: { review: string; tone: string; perspectiv
 
 const item = { type: "object", additionalProperties: false, required: ["paragraph", "quote", "grade", "reason", "fix"], properties: {
   paragraph: { type: "integer" }, quote: { type: "string" }, grade: { type: "string", enum: ["상", "중", "하"] }, reason: { type: "string" }, fix: { type: "string" } } };
-export const REVIEW2_SCHEMA = { type: "object", additionalProperties: false, required: ["gates", "doubts"], properties: {
+export const review2Schema = (gates: readonly number[] = REVIEW2_GATES) => ({ type: "object", additionalProperties: false, required: ["gates", "doubts"], properties: {
   gates: { type: "array", items: { type: "object", additionalProperties: false, required: ["gate", "pass", "items"], properties: {
-    gate: { type: "integer", enum: [...REVIEW2_GATES] }, pass: { type: "boolean" }, items: { type: "array", items: item } } } },
-  doubts: { type: "array", items: { type: "string" } } } };
+    gate: { type: "integer", enum: [...gates] }, pass: { type: "boolean" }, items: { type: "array", items: item } } } },
+  doubts: { type: "array", items: { type: "string" } } } });
+export const REVIEW2_SCHEMA = review2Schema();
 
 const resultSchema = z.object({
   gates: z.array(z.object({ gate: z.number().int(), pass: z.boolean(),
@@ -64,12 +76,12 @@ const resultSchema = z.object({
 const cut = (text: string) => text.slice(0, 600);
 
 /** GPT's JSON as the stored judgement: every gate 2~6 exactly once, items pointing at real paragraphs; null when it is not that. */
-export function parseReview2(text: string, paragraphs: number): Pick<YpReview2, "pass" | "gates" | "doubts"> | null {
+export function parseReview2(text: string, paragraphs: number, want: readonly number[] = REVIEW2_GATES): Pick<YpReview2, "pass" | "gates" | "doubts"> | null {
   let parsed: z.infer<typeof resultSchema>;
   try { parsed = resultSchema.parse(JSON.parse(text)); } catch { return null; }
-  const gates = REVIEW2_GATES.map((gate) => parsed.gates.find((row) => row.gate === gate));
-  if (gates.some((row) => !row) || parsed.gates.length !== REVIEW2_GATES.length) return null;
-  const kept = gates.map((row, i) => ({ ...row!, gate: REVIEW2_GATES[i], items: row!.items.filter((it) => it.paragraph >= 1 && it.paragraph <= paragraphs).slice(0, 20)
+  const gates = want.map((gate) => parsed.gates.find((row) => row.gate === gate));
+  if (gates.some((row) => !row) || parsed.gates.length !== want.length) return null;
+  const kept = gates.map((row, i) => ({ ...row!, gate: want[i], items: row!.items.filter((it) => it.paragraph >= 1 && it.paragraph <= paragraphs).slice(0, 20)
     .map((it) => ({ ...it, quote: cut(it.quote), reason: cut(it.reason), fix: cut(it.fix) })) }));
   return { pass: kept.every((row) => row.pass), gates: kept, doubts: parsed.doubts.slice(0, 5).map(cut) };
 }

@@ -1,4 +1,4 @@
-import { adCopyIssues, adDisposition } from "@/lib/ad-production";
+import { adCopyIssues, adDisposition, adDraftMissing } from "@/lib/ad-production";
 import { finishedCardPublication } from "@/lib/cardnews/cards";
 import { createHash, randomUUID } from "node:crypto";
 import { getSharp } from "next/dist/server/image-optimizer";
@@ -10,7 +10,7 @@ import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject } from "@/lib/youtube-process/project";
 import { oneArrow, pickFrame,
-  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, reportMissing, ypPerspective, ypPullStyle, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
+  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
 } from "@/lib/youtube-process/stages";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
@@ -21,6 +21,7 @@ import { GateError } from "@/lib/youtube-process/confirm";
 import { markReviewed, MAX_REVIEWERS, reviewerInput, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
+import { stepNotesMissing } from "@/lib/youtube-script-steps";
 import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
 import { projectCard } from "./channel-canon";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -129,8 +130,8 @@ export const stagePatchSchemas = {
     noteState: z.object({ id: text(40), state: z.enum(["open", "dismissed"]) }).strict(), applyNote: text(40),
     // 말투 기계 검사: the owner keeps one caught 낭독 line as it is (a quote, a name); the record stays.
     styleKeep: z.object({ line: z.string().trim().min(1).max(1000) }).strict(),
-    // 원고 쓰는 순서 11단계: the 보고 두 줄 under the 원고 (읽은 절 · 점검), who and when stamped by the OS.
-    report: z.object({ read: z.string().trim().max(500), check: z.string().trim().max(500) }).strict(),
+    // 원고 쓰는 12단계: what 7단계 (읽은 절) and 10단계 (따로 검사) leave.
+    stepNotes: z.object({ read: text(1000), review: text(1000) }).partial().strict(),
     // PD 체크표: the eleven lines (✓ · ✗ · 해당 없음, a ✗ with its reason), the length note and the tests this video carries.
     pdCheck: z.object({ rows: z.record(z.string().regex(/^(?:[1-9]|1[01])$/), z.object({ mark: z.enum(["ok", "bad", "na"]), why: z.enum(["script", "canon"]).optional(), memo: text(300).optional() }).strict()
       .refine(row => row.mark !== "bad" || row.why, "✗에는 사유(원고 문제 · 정본 문제)를 골라 주세요.")), length: text(300), tests: z.array(z.enum(PD_TESTS)).max(PD_TESTS.length), lines: z.literal("news").optional() }).strict() }).partial().strict(),
@@ -194,7 +195,7 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
     const line = patch.styleKeep.line;
     if (!(outline.styleKeeps ?? []).some(keep => keep.line === line)) outline = { ...outline, styleKeeps: [...(outline.styleKeeps ?? []), { line, by: actor.name, at: now }] };
   }
-  if (patch.report) outline = { ...outline, report: { ...patch.report, by: actor.name, at: now } };
+  if (patch.stepNotes) outline = { ...outline, stepNotes: { ...outline.stepNotes, ...patch.stepNotes } };
   if (patch.pdCheck) {
     // The 정본 묶음 of the AI draft this 원고 grew from, so a PD's 정본 문제 lands beside the AI 검수 of the same 묶음.
     const ai = [...outline.versions].reverse().find(item => item.why === "ai");
@@ -474,10 +475,9 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     const missing = outlineMissing(stages.outline.data);
     need(!missing, missing);
     // 최신정보형 클립 준비 (대표 2026-12-14): every [클립 n] has its address and part before 제작.
-    // 원고 쓰는 순서 (대표 2026-12-15): a 관점형 원고 goes on with its 보고 두 줄.
-    if (project.yp.topic.type === "anim" && ypPerspective(stages.plan.data)) { const report = reportMissing(stages.outline.data); need(!report, report); }
     if (ypPullStyle(stages.plan.data) === "news") { const clips = newsClipsMissing(stages.outline.data.script, stages.outline.data.clips); need(!clips, clips); }
     // A 원고형 (자동 영상) 원고 is what the voice reads; whoever wrote it last, it passes 관문 1 before 제작 starts from it.
+    if (project.yp.topic.type === "anim") { const notes = stepNotesMissing(stages.outline.data.stepNotes); need(!notes, notes); }
     if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news", stages.outline.data.styleKeeps);
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).
     await writeStage(actor.supabase, actor.id, actor.team, project, "outline", stages.outline, withScriptVersion(stages.outline.data, stages.outline.data.script, actor.name, now, "make"));
@@ -532,6 +532,8 @@ async function gateMissing(actor: RequestActor, project: YpProject, gate: YpGate
     const { brief } = await (await import("./youtube-process-short")).shortJobInputs(createServiceSupabase(), project);
     const issue = adCopyIssues([stages.shortScript.data.headCopy, stages.shortScript.data.text].join("\n"), brief.evidence)[0];
     if (issue) return issue;
+    const missing = adDraftMissing(brief.product, stages.shortScript.data.shortFormat);
+    if (missing) return missing;
   }
   if (gate === "draft") return project.yp.topic.type === "short" ? shortScriptMissing(stages.shortScript.data, await (await shortRefsModule()).doneShortRefs(createServiceSupabase(), project.id, 60)) : draftMissing(stages.plan.data, project.yp.topic.type);
   if (gate === "review") {

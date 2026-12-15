@@ -17,7 +17,8 @@ import { errorMessage, youtubeProcessClient, type YpMember } from "./youtube-pro
 
 const hhmm = (iso?: string | null) => { if (!iso) return ""; const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const hhmmss = (at: number) => new Date(at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-const NEW_WORK: TopicPlatform[] = ["longform", "short", "ad", "card", "threads"];
+// No 광고 here (수정 요청 2026-12-15): a video ad is a 숏폼 whose 주제 picks 「숏폼 쓰임: 광고」.
+const NEW_WORK: TopicPlatform[] = ["longform", "short", "card", "threads"];
 /** Where 새 일 시작하기 starts each kind of content: a new longform's 주제, or 주제 찾기 for the platform with the words typed in. */
 const startHref = (platform: TopicPlatform, text: string) => platform === "longform"
   ? `/content/plan?project=new&view=topic${text ? `&title=${encodeURIComponent(text)}` : ""}`

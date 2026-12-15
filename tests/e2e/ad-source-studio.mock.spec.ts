@@ -64,9 +64,10 @@ async function fixture(page: Page, failSecond = false) {
   return { png, inputs, calls, records, uploads, errors, maxInFlight: () => maxInFlight };
 }
 
+// 광고 소재 만들기 opens from the 이미지 광고 screen (대표 2026-12-15); the 내 광고 page it lived on is gone (its address opens 숏폼 필터).
 test("the ad studio makes video sources only; a run retries only unfinished scenes, reopens and downloads ZIP", async ({ page }, testInfo) => {
   const f = await fixture(page, true);
-  await page.goto("/content/projects?platform=ad");
+  await page.goto("/content/images?view=sources");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
   await expect(studio.getByRole("heading", { name: "어떤 소재가 필요한가요?" })).toBeVisible();
   // 이미지 광고는 「이미지 광고」 화면 하나에서 만든다: 여기에는 이미지 소재를 고르는 버튼이 없다.
@@ -99,7 +100,7 @@ test("the ad studio makes video sources only; a run retries only unfinished scen
 test("video script preserves narration and scene directions, creates one image per scene and stays usable on mobile", async ({ page }, testInfo) => {
   const f = await fixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/content/projects?platform=ad");
+  await page.goto("/content/images?view=sources");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
   await studio.getByRole("button", { name: "스크립트 직접 입력", exact: true }).click();
   await studio.getByLabel("영상 스크립트").fill("바쁜 아침을 시작합니다.\n책상 위에 제품을 놓습니다.");
@@ -121,9 +122,9 @@ test("video script preserves narration and scene directions, creates one image p
   expect(f.errors).toEqual([]);
 });
 
-test("oversized scene lists and invalid reference types do not create requests; legacy planning remains accessible", async ({ page }) => {
+test("oversized scene lists and invalid reference types do not create requests", async ({ page }) => {
   const f = await fixture(page);
-  await page.goto("/content/projects?platform=ad");
+  await page.goto("/content/images?view=sources");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
   await studio.getByRole("button", { name: "스크립트 직접 입력", exact: true }).click();
   await studio.getByLabel("참고 이미지 선택", { exact: true }).setInputFiles({ name: "not-image.txt", mimeType: "text/plain", buffer: Buffer.from("fixture") });
@@ -131,14 +132,12 @@ test("oversized scene lists and invalid reference types do not create requests; 
   await studio.getByLabel("영상 스크립트").fill(Array(13).fill("장면 대사").join("\n"));
   await expect(studio.getByRole("button", { name: "장면 이미지 13개 만들기" })).toBeDisabled();
   expect(f.inputs).toHaveLength(0);
-  await page.getByRole("button", { name: "정본으로 광고 만들기" }).click();
-  await expect(page.locator(".ad-setup")).toBeVisible();
   expect(f.errors).toEqual([]);
 });
 
 test("topic fills an editable canon script, creates scene images and retains provenance after reload", async ({ page }, testInfo) => {
   const f = await fixture(page);
-  await page.goto("/content/projects?platform=ad");
+  await page.goto("/content/images?view=sources");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
   await expect(studio.getByLabel("광고할 상품")).toHaveValue("fixture-product");
   await expect(studio.getByRole("button", { name: "AI로 스크립트 만들기", exact: true })).toBeDisabled();
@@ -160,7 +159,7 @@ test("topic fills an editable canon script, creates scene images and retains pro
 test("changing topic invalidates the AI script; video topic creates scene images on mobile", async ({ page }, testInfo) => {
   const f = await fixture(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/content/projects?platform=ad");
+  await page.goto("/content/images?view=sources");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
   await studio.getByRole("button", { name: "스크립트 직접 입력", exact: true }).click();
   await studio.getByLabel("영상 스크립트").fill("이전에 직접 쓴 대사");
@@ -189,7 +188,7 @@ test("draft failure preserves the topic and supports explicit retry", async ({ p
     calls++;
     return calls === 1 ? route.fulfill({ status: 503, json: { error: { code: "OPENAI_NOT_CONFIGURED", message: "AI 연결을 확인해 주세요." } } }) : route.fallback();
   });
-  await page.goto("/content/projects?platform=ad");
+  await page.goto("/content/images?view=sources");
   const studio = page.getByRole("region", { name: "광고 소재 만들기" });
   await studio.getByLabel("광고 주제").fill("재시도할 주제");
   await studio.getByRole("button", { name: "AI로 스크립트 만들기", exact: true }).click();
@@ -205,4 +204,15 @@ test("ad source endpoints require authentication before reading files or generat
   const id = "22222222-2222-4222-8222-222222222222";
   for (const path of ["", `/${id}`]) expect((await request.get(`/api/v1/content/ad-sources${path}`)).status()).toBe(401);
   for (const path of ["", `/${id}/generate`, `/${id}/references`]) expect((await request.post(`/api/v1/content/ad-sources${path}`, { data: {} })).status()).toBe(401);
+});
+
+test("the 이미지 광고 screen opens 광고 소재 만들기 and goes back", async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto("/content/images");
+  await page.getByRole("button", { name: "광고 소재 만들기", exact: true }).click();
+  await expect(page).toHaveURL(/view=sources/);
+  await expect(page.getByRole("region", { name: "광고 소재 만들기" })).toBeVisible();
+  await page.getByRole("button", { name: "이미지 광고로 돌아가기", exact: true }).click();
+  await expect(page.getByRole("region", { name: "광고 소재 만들기" })).toHaveCount(0);
+  expect(f.errors).toEqual([]);
 });

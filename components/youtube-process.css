@@ -1891,17 +1891,35 @@
 .linear-shell .ui-v2.yp .yp-stylekeeps{margin-top:8px}
 .linear-shell .ui-v2.yp .yp-stylekeeps summary{padding:8px 10px;font-size:13px}
 .linear-shell .ui-v2.yp .yp-stylekeeps ul{margin:0 10px 10px;padding-left:18px;font-size:13px}
-.linear-shell .ui-v2.yp .yp-steps{margin:0 0 8px;padding:8px 10px}
-.linear-shell .ui-v2.yp .yp-steps summary{cursor:pointer;font-size:13px;font-weight:600}
-.linear-shell .ui-v2.yp .yp-steprow{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:8px 0 0;padding:0}
-.linear-shell .ui-v2.yp .yp-stepchip{font-size:12px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);cursor:pointer}
-.linear-shell .ui-v2.yp .yp-stepchip.yp-past{color:inherit}
-.linear-shell .ui-v2.yp .yp-stepchip.yp-leak{border-color:var(--danger)}
-.linear-shell .ui-v2.yp .yp-stepchip.yp-here{background:var(--text);color:var(--card);border-color:var(--text)}
-.linear-shell .ui-v2.yp .yp-stepchip[aria-pressed="true"]{outline:2px solid var(--text);outline-offset:1px}
-.linear-shell .ui-v2.yp .yp-stepbody{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0 0;font-size:13px}
-.linear-shell .ui-v2.yp .yp-stepbody dt{color:var(--muted)}
-.linear-shell .ui-v2.yp .yp-stepbody dd{margin:0}
-.linear-shell .ui-v2.yp .yp-stepreport{display:grid;gap:6px;margin-top:10px;font-size:13px}
-.linear-shell .ui-v2.yp .yp-stepreport label{display:grid;grid-template-columns:4.5em 1fr;align-items:center;gap:6px}
+.linear-shell .ui-v2.yp .yp-steps{margin:8px 0 14px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.linear-shell .ui-v2.yp .yp-steps-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:12px;font-size:14px}
+.linear-shell .ui-v2.yp .yp-steps-head span{color:var(--text-2);font-size:13px}
+.linear-shell .ui-v2.yp .yp-steps-head span b{color:var(--text)}
+.linear-shell .ui-v2.yp .yp-steps-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.linear-shell .ui-v2.yp .yp-steps-glabel{margin:0 0 6px 4px;color:var(--muted);font-size:12px;font-weight:600}
+.linear-shell .ui-v2.yp .yp-steps ol{display:grid;gap:2px;margin:0;padding:0;list-style:none}
+.linear-shell .ui-v2.yp .yp-step{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:5px 8px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--text);font-size:13px;text-align:left;cursor:pointer}
+.linear-shell .ui-v2.yp .yp-step:hover{background:var(--panel-2)}
+.linear-shell .ui-v2.yp .yp-step-n{display:inline-flex;flex:none;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--panel-2);color:var(--text-2);font-size:11px}
+.linear-shell .ui-v2.yp .yp-step-t{flex:1;min-width:0}
+.linear-shell .ui-v2.yp .yp-step-tag{flex:none;padding:1px 6px;border:1px solid var(--line);border-radius:999px;color:var(--text-2);font-size:11px}
+.linear-shell .ui-v2.yp .yp-step.yp-step-done{color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-step.yp-step-done .yp-step-n{background:var(--mint);color:var(--bg)}
+.linear-shell .ui-v2.yp .yp-step.yp-step-now{font-weight:600}
+.linear-shell .ui-v2.yp .yp-step.yp-step-now .yp-step-n{background:var(--accent);color:var(--on-accent)}
+.linear-shell .ui-v2.yp .yp-step.yp-step-open{border-color:var(--accent);background:var(--accent-soft)}
+.linear-shell .ui-v2.yp .yp-steps-card{margin-top:12px;padding:14px 16px;border-radius:8px;background:var(--panel-2);font-size:13px;line-height:1.6}
+.linear-shell .ui-v2.yp .yp-steps-ctitle{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px}
+.linear-shell .ui-v2.yp .yp-step-badge{padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-2);font-size:11px;font-weight:600}
+.linear-shell .ui-v2.yp .yp-step-badge.yp-step-badge-done{background:var(--card);color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-step-badge.yp-step-badge-warn{background:var(--card);color:var(--warning)}
+.linear-shell .ui-v2.yp .yp-steps-lead{margin:8px 0 10px;font-size:14px}
+.linear-shell .ui-v2.yp .yp-steps-card dl{display:grid;grid-template-columns:72px minmax(0,1fr);gap:6px 12px;margin:0}
+.linear-shell .ui-v2.yp .yp-steps-card dt{color:var(--muted)}
+.linear-shell .ui-v2.yp .yp-steps-card dd{margin:0}
+.linear-shell .ui-v2.yp .yp-steps-card dd ul{margin:0;padding-left:16px}
+.linear-shell .ui-v2.yp .yp-steps-field{display:grid;gap:6px;margin-top:12px}
+.linear-shell .ui-v2.yp .yp-steps-flabel{font-weight:600}
+.linear-shell .ui-v2.yp .yp-steps-check{margin:12px 0 0;font-weight:600}
+.linear-shell .ui-v2.yp .yp-steps-foot{margin:10px 0 0;color:var(--muted);font-size:12px}
 }

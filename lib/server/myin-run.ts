@@ -749,7 +749,8 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const channel = channelOf(cards, (input.state.source.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel);
   const channelVoice = channel?.voice?.trim() || undefined;
   // 포맷 광고 (대표 2026-12-09 「포맷 광고도 1:1 · 4:5」): an ad made in a format comes in the two feed sizes from its first video
-  const formatAd = input.renderer === "web" && Boolean(input.shortFormat) && (input.state.source.metadata?.yp as { topic?: { purpose?: string } } | undefined)?.topic?.purpose === "ad";
+  // 광고 영상 경로 통일 (수정 요청 2026-12-15): 「기본」 is a format too now, so every ad made here does (its shortFormat is unset for 「기본」).
+  const formatAd = input.renderer === "web" && (input.state.source.metadata?.yp as { topic?: { purpose?: string } } | undefined)?.topic?.purpose === "ad";
   const voiceReference = runVoice({ voiceReference: channelVoice });
   if (!process.env.FISH_API_KEY?.trim() || !voiceReference) throw new ApiError(503, "VOICE_WORKER_NOT_CONFIGURED", "Fish Audio 연결을 확인해 주세요.");
   const fingerprint = digestVoiceValue(voiceReference);

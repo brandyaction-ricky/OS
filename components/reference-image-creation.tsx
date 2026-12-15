@@ -327,7 +327,7 @@ export function ReferenceImageCreation({plan,brief,setBrief,bundle,catalog,sampl
     {/* eslint-disable-next-line @next/next/no-img-element -- same original image at a larger size */}
     {enlargedReference && <img src={enlargedReference.imageUrl} alt={`${enlargedReference.name} 원본 크게 보기`}/>}
   </dialog>;
-  return <><nav aria-label="광고 경로"><Link href="/content/projects?platform=ad">광고 › 내 광고</Link> › 이미지 › {labels[step]}</nav><ImageReferenceSteps current={step} labels={labels} onBack={batch?undefined:n=>{if(n===1)backToAppeals();else setStep(n);}}/>
+  return <><nav aria-label="광고 경로"><Link href="/content/projects?platform=card">카드뉴스</Link> › <Link href="/content/images">이미지 광고</Link> › {labels[step]}</nav><ImageReferenceSteps current={step} labels={labels} onBack={batch?undefined:n=>{if(n===1)backToAppeals();else setStep(n);}}/>
     <details className="ic-details"><summary>이 광고에 쓰는 정본과 규칙</summary><p>상품 {brief.productSource ? "정본 v"+brief.productSource.source.version : "직접 입력"} · 타겟 {brief.productSource?.audienceSource ? "정본 v"+brief.productSource.audienceSource.version : "직접 입력"} · 광고 포맷 창고 · 운영 정본의 광고 규칙</p><p>광고 전용 정본 · 문서 없음</p><ul>{AD_COPY_RULES.map(rule=><li key={rule}>{rule}</li>)}</ul></details>
     {step>0 && brief.campaignId && <CampaignBriefPicker brief={brief} setBrief={setBrief} locked />}
     {step>0 && <ProductCanonNotice brief={brief} catalog={catalog} disabled={busy} onRecheck={bundle && sameImageBrief(brief,bundle.state.brief) ? recheckProduct : undefined}
