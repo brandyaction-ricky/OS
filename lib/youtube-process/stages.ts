@@ -4,6 +4,7 @@ import type { NewsClip } from "./news-format.ts";
 import type { CanonTrace } from "./canon-trace";
 import type { YpPdCheck } from "./pd-check";
 import type { StyleKeep } from "../youtube-script-style.ts";
+import type { ScriptStepNotes } from "../youtube-script-steps.ts";
 import type { YpReviewer } from "./reviewers";
 import type { YpKind, YpRef } from "./project";
 import type { ThumbSavedEdit } from "./thumb-edit.ts";
@@ -63,6 +64,9 @@ export const PULL_STYLE_NAME: Record<YpPullStyle, string> = { view: "관점형",
  *  「베이직한 마케팅 이야기 — 관점형 원고 집필 정본」이 앞서고, 관점형처럼 쇼릴 · 잠깐 멈춤이 없다. */
 export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpPullStyle | null =>
   ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" || plan?.pullStyle === "basic" || plan?.pullStyle === "news" ? plan.pullStyle : "view";
+/** 관점형 정본 v0.4를 따르는 원고 (대표 2026-12-15): 관점형·최신정보형·베마이형 풀링과 B-roll 에세이형. GPT 검수는 그 정본으로 본다. */
+export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) =>
+  ypFormat(plan) === "broll" || ["view", "news", "basic"].includes(ypPullStyle(plan) ?? "");
 /** 키형의 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 = 단계로 풀고 반전 자리에 진단 한 번(기본, 정본 §1),
  *  소개형 = 진단 받는 순서를 견본 인물 한 명과 따라감(정본 §2). null = 키형이 아님. PD가 고르지 않았으면 방법형. */
 export type YpKeyStyle = "method" | "intro";
@@ -109,6 +113,8 @@ export interface YpOutline {
   pdCheck?: YpPdCheck;
   /** 말투 기계 검사: 낭독 lines the owner kept as they are, with who and when. */
   styleKeeps?: StyleKeep[];
+  /** 원고 쓰는 12단계: 7단계 읽은 절 and 10단계 따로 검사, written before 다음: 제작. */
+  stepNotes?: ScriptStepNotes;
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
   ai?: { trace?: CanonTrace[]; jobId: string; model: string; at: string; by: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[]; head?: string };
 }
@@ -242,7 +248,7 @@ export interface YpReview2 {
   history?: Pick<YpReview2, "source" | "key" | "at" | "pass" | "gates">[];
   paragraphKeys?: string[];
   reviewedParagraphs?: number[];
-  key: string; pass?: boolean; gates: { gate: 2 | 3 | 4 | 5 | 6; pass: boolean; items: YpReview2Item[] }[]; doubts: string[]; error?: string;
+  key: string; pass?: boolean; gates: { gate: number; pass: boolean; items: YpReview2Item[] }[]; doubts: string[]; error?: string;
 }
 /** 화면 자동 검사 (owner 2026-10-29, ④): GPT looks at the render PC's 점검 시트 (one frame per scene) for text past its box,
  * overlaps, cut faces, blanks, broken letters, a logo or a crowded scene. Its own record, so the run's record never conflicts. */

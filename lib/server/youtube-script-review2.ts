@@ -1,14 +1,14 @@
 import { after } from "next/server";
 import { ApiError } from "@/lib/http";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
-import { scriptKey, type YpReview2 } from "@/lib/youtube-process/stages";
+import { scriptKey, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
-import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, REVIEW2_SCHEMA } from "@/lib/youtube-script-review2";
+import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
 import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
 import { readStages, writeStage } from "./youtube-process-stages";
-import { scriptCanonDocs } from "./youtube-script-canon";
+import { scriptCanonDocs, viewCanonText } from "./youtube-script-canon";
 import { channelContext } from "./channel-canon";
 
 // 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when a staff AI's 원고 lands, and again from [다시 검수]. It only
@@ -31,11 +31,15 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   const trace = isGenerated ? version.trace ?? (version.at === outline.ai?.at ? outline.ai.trace : undefined) : undefined;
   const source: YpReview2["source"] = { version: version?.v ?? 0, origin: isGenerated ? "ai" : "human", by: version?.by ?? "", bundle: trace?.find(ref => ref.title === "원고 공정 정본")?.bundle, trace };
   const sameSource = current.data.source?.origin === source.origin && current.data.source?.version === source.version;
-  if (current.data.state === "done" && current.data.key === key && sameSource) return current;
+  // 관점형 family (대표 2026-12-15) is judged on 관점형 정본's own gates; a judgement on the other gates is not reused or merged.
+  const view = ypViewFamily(stages.plan.data);
+  const want: readonly number[] = view ? REVIEW2_VIEW_GATES : REVIEW2_GATES;
+  const sameGates = current.data.gates.every(gate => want.includes(gate.gate));
+  if (current.data.state === "done" && current.data.key === key && sameSource && sameGates) return current;
   if (current.data.state === "running" && current.data.key === key && sameSource && Date.now() - Date.parse(current.data.at) < RUNNING_MS) return current;
   const lines = numberedScript(script).text.split("\n\n").filter(line => /^\[\d+\]/.test(line));
   const paragraphKeys = lines.map(line => scriptKey(line.replace(/^\[\d+\] /, "")));
-  const delta = isGenerated && !sameSource ? null : reviewDelta(current.data, paragraphKeys);
+  const delta = (isGenerated && !sameSource) || !sameGates ? null : reviewDelta(current.data, paragraphKeys);
   const history = [...(current.data.history ?? [])];
   if (current.data.state === "done") {
     const { source: oldSource, key: oldKey, at, pass, gates } = current.data;
@@ -51,10 +55,11 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
     const { data: canon } = channel?.canon ? await who.supabase.from("os_documents").select("content_md").eq("id", channel.canon.id).maybeSingle() : { data: null };
     const { prefix, prompt, paragraphs } = review2Prompt({ review: canons["원고 검수 정본"], tone: canons["원고 말투 정본"] },
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
-      channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined);
+      channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined,
+      view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "관점형 정본 문서를 찾지 못했어요."))) : undefined);
     const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요.` : prompt;
-    const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: REVIEW2_SCHEMA, maxTokens: 32_000, effort, timeoutMs });
-    const result = parseReview2(text, paragraphs);
+    const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: review2Schema(want), maxTokens: 32_000, effort, timeoutMs });
+    const result = parseReview2(text, paragraphs, want);
     data = result ? { ...base, state: "done", ...(delta ? mergeDelta(current.data, result, delta) : result) } : { ...base, state: "failed", error: "GPT 답을 읽지 못했어요. 다시 검수해 주세요." };
   } catch (error) {
     data = { ...base, state: "failed", error: error instanceof ApiError ? error.message : "GPT 검수를 끝내지 못했어요. 다시 검수해 주세요." };

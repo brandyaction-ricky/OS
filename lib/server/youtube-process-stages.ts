@@ -21,6 +21,7 @@ import { GateError } from "@/lib/youtube-process/confirm";
 import { markReviewed, MAX_REVIEWERS, reviewerInput, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
+import { stepNotesMissing } from "@/lib/youtube-script-steps";
 import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
 import { projectCard } from "./channel-canon";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -129,6 +130,8 @@ export const stagePatchSchemas = {
     noteState: z.object({ id: text(40), state: z.enum(["open", "dismissed"]) }).strict(), applyNote: text(40),
     // 말투 기계 검사: the owner keeps one caught 낭독 line as it is (a quote, a name); the record stays.
     styleKeep: z.object({ line: z.string().trim().min(1).max(1000) }).strict(),
+    // 원고 쓰는 12단계: what 7단계 (읽은 절) and 10단계 (따로 검사) leave.
+    stepNotes: z.object({ read: text(1000), review: text(1000) }).partial().strict(),
     // PD 체크표: the eleven lines (✓ · ✗ · 해당 없음, a ✗ with its reason), the length note and the tests this video carries.
     pdCheck: z.object({ rows: z.record(z.string().regex(/^(?:[1-9]|1[01])$/), z.object({ mark: z.enum(["ok", "bad", "na"]), why: z.enum(["script", "canon"]).optional(), memo: text(300).optional() }).strict()
       .refine(row => row.mark !== "bad" || row.why, "✗에는 사유(원고 문제 · 정본 문제)를 골라 주세요.")), length: text(300), tests: z.array(z.enum(PD_TESTS)).max(PD_TESTS.length), lines: z.literal("news").optional() }).strict() }).partial().strict(),
@@ -192,6 +195,7 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
     const line = patch.styleKeep.line;
     if (!(outline.styleKeeps ?? []).some(keep => keep.line === line)) outline = { ...outline, styleKeeps: [...(outline.styleKeeps ?? []), { line, by: actor.name, at: now }] };
   }
+  if (patch.stepNotes) outline = { ...outline, stepNotes: { ...outline.stepNotes, ...patch.stepNotes } };
   if (patch.pdCheck) {
     // The 정본 묶음 of the AI draft this 원고 grew from, so a PD's 정본 문제 lands beside the AI 검수 of the same 묶음.
     const ai = [...outline.versions].reverse().find(item => item.why === "ai");
@@ -473,6 +477,7 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     // 최신정보형 클립 준비 (대표 2026-12-14): every [클립 n] has its address and part before 제작.
     if (ypPullStyle(stages.plan.data) === "news") { const clips = newsClipsMissing(stages.outline.data.script, stages.outline.data.clips); need(!clips, clips); }
     // A 원고형 (자동 영상) 원고 is what the voice reads; whoever wrote it last, it passes 관문 1 before 제작 starts from it.
+    if (project.yp.topic.type === "anim") { const notes = stepNotesMissing(stages.outline.data.stepNotes); need(!notes, notes); }
     if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news", stages.outline.data.styleKeeps);
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).
     await writeStage(actor.supabase, actor.id, actor.team, project, "outline", stages.outline, withScriptVersion(stages.outline.data, stages.outline.data.script, actor.name, now, "make"));
