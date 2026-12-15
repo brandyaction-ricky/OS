@@ -60,6 +60,16 @@ test("GPT gets the card's documents, answers once more with the OS's format prob
   assert.equal(ok.calls.failed.length, 0);
 });
 
+test("a storyboard gets room to finish a long video: 48k, medium effort, inside the route's 800 s; other jobs keep 32k", async () => {
+  // 12-15: a 92-paragraph storyboard at high effort ran past 32k twice and came back unfinished.
+  const board = load({ task: "storyboard", answers: ["{}"], complete: () => ({ done: true }) });
+  await board.jobs.runGptJob("job", owner, "precise");
+  assert.deepEqual([board.calls.prompts[0].maxTokens, board.calls.prompts[0].effort, board.calls.prompts[0].timeoutMs], [48_000, "medium", 720_000]);
+  const card = load({ task: "card", answers: ["{}"], complete: () => ({ done: true }) });
+  await card.jobs.runGptJob("job", owner, "precise");
+  assert.deepEqual([card.calls.prompts[0].maxTokens, card.calls.prompts[0].effort], [32_000, "high"]);
+});
+
 test("card jobs record progress and a cancelled lease prevents saving a late answer", async () => {
   const options = { task: "card", answers: ["{}"], complete: () => ({ done: true }) };
   const first = load(options);
