@@ -75,3 +75,13 @@ test("invalid, missing and non-request links are rejected before a history recor
     (error) => error.code === "DEVELOPMENT_REQUEST_NOT_FOUND" && error.status === 404,
   );
 });
+
+test("explicit receipt links must identify a live production deployment on the same project, request and commit", async () => {
+  const deploymentRecordId = "aaaa1111-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  const row = { id: deploymentRecordId, parent_id:projectId, record_type:"deployment", stage:"production", status:"ready", metadata:{commitSha:"abcdef123456"} };
+  const log = { recordType:"development_log", parentId:projectId, metadata:{deploymentRecordId,commitSha:"ABCDEF1"} };
+  await assertDevelopmentRequestLink(service(row), log);
+  for (const changed of [{stage:"dev"}, {status:"rolled_back"}, {parent_id:"another"}, {metadata:{commitSha:"ffffff1"}}, {metadata:{...row.metadata, requestId}}]) {
+    await assert.rejects(assertDevelopmentRequestLink(service({...row,...changed}), log), {code:"DEPLOYMENT_LINK_MISMATCH"});
+  }
+});

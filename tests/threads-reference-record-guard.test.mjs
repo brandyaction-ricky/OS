@@ -64,6 +64,7 @@ async function harness(path, metadata = referenceMetadata, recordOwner = owner, 
     "@/lib/server/skill-source": { assertSkillSource: noOp }, "@/lib/content-pipeline": { protectedPipelineChange: () => false },
     "@/lib/youtube-process/project": { protectedYoutubeChange: () => false },
     "@/lib/appeal-decision-guard": { changesAppealDecision: () => false, isAppealCandidatePackage: () => false },
+    "@/lib/release-notices": { releaseReminder: () => ({}) },
     "@/lib/development-requests": { isDevelopmentRequest: () => false }, "@/lib/development-links": { assertDevelopmentRequestLink: noOp },
     "@/lib/server/hr-legacy-menus": { assertLegacyLeaveWritable: noOp }, "@/lib/team/dates": { recordDateRange: () => null },
   });

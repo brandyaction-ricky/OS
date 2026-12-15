@@ -7,17 +7,19 @@ import { apiRequest, archiveRecord, createRecord, listAllRecordsOfType, resolveY
 import { contentOrigin } from "@/lib/content-origin";
 import type { OsRecord } from "@/lib/record-types";
 import {
-  ageLabel, BREAKOUT, compactCount, DISCOVER_CATEGORIES, durationLabel, isBreakout, matchesDiscoverScope, keptVideoRecord, ratioLabel,
-  type DiscoverChannel, type DiscoverVideo, type NicheCluster, type NicheDecision, type NicheVideo,
+  ageLabel, BREAKOUT, compactCount, discoverCategoriesOf, durationLabel, isBreakout, matchesDiscoverScope, keptVideoRecord, ratioLabel,
+  type DiscoverCategory, type DiscoverChannel, type DiscoverVideo, type NicheCluster, type NicheDecision, type NicheVideo,
 } from "@/lib/youtube-process/discover";
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { CostTag } from "./cost-notice";
 import { useSession } from "./session-provider";
+import { XPostSearch } from "./youtube-process-x-search";
 import { errorMessage } from "./youtube-process-data";
+import { useChannelCards } from "./youtube-channel-styles";
 
 // 주제 찾기 (owner decision 2026-10-21: the original 기획실 concept): ① 채널 모으기 → ② 터진 영상 (a channel's own normal ×2)
 // → ③ 틈새 (the same title formula at different channels: 3 = 확인된 주제, 2 = 지켜보는 것) → [기획으로 넘기기] makes a new video.
-type Tab = "channels" | "breakouts" | "niche";
+type Tab = "channels" | "breakouts" | "niche" | "x";
 type Source = "found" | "tracked" | "kept";
 type Query = { category: string } | { q: string };
 type Found = { videos: DiscoverVideo[]; channels: DiscoverChannel[]; at: string; cached: boolean };
@@ -36,7 +38,7 @@ const asVideo = (record: OsRecord): DiscoverVideo => {
     median: num(record.metadata?.median) ?? num(baseline.medianViews), ratio: num(record.metadata?.ratio) ?? num(baseline.ratio),
     viewSubscriberRatio: num(record.metadata?.viewSubscriberRatio) ?? (subscribers ? Math.round(viewCount / subscribers * 100) / 100 : null) };
 };
-const categoryName = (letter?: string) => { const found = DISCOVER_CATEGORIES.find(([key]) => key === letter); return found ? `${found[0]}. ${found[1]}` : ""; };
+const categoryName = (categories: readonly DiscoverCategory[], letter?: string) => { const found = categories.find(([key]) => key === letter); return found ? `${found[0]}. ${found[1]}` : ""; };
 
 export const DEMO_VIDEOS: DiscoverVideo[] = ([
   ["단점이 오히려 강점이 되는 사람들의 공통점", "예시 채널 A", 412_000, 38_000, 61_000], ["내 강점 찾는 법, 이 질문 하나면 됩니다", "예시 채널 B", 128_000, 9_100, 22_000],
@@ -57,6 +59,7 @@ const TAB_HINT: Record<Tab, string> = {
   channels: "매일 볼 채널을 골라 넣어요.",
   breakouts: `평소의 ${BREAKOUT.ratio}배 넘게 나온 영상이에요.`,
   niche: "3곳 이상에서 통한 제목 공식이에요.",
+  x: "X의 최신 글에서 최신정보형 주제를 찾아요.",
 };
 
 /** bare: inside 주제 찾기 (TopicHub), which shows the page title and the platform switch above. */
@@ -78,14 +81,24 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const team = profile?.team || "콘텐츠";
+  // 채널별 주제 찾기 (대표 2026-12-14): the channel whose 분류 · 매일 보는 채널 · 담아 둔 영상 the screen shows; "" = the 기본 채널.
+  const cards = useChannelCards();
+  const [channelId, setChannelId] = useState("");
+  const card = cards.find(row => row.id === channelId) ?? cards[0];
+  const home = !card || card.id === cards[0]?.id;
+  const ypChannel = home ? undefined : card.id;
+  const categories = useMemo(() => discoverCategoriesOf(card, home), [card, home]);
+  const pickChannel = (id: string) => { setChannelId(id); setQuery(""); setSource("found"); setPick({ category: "all" }); };
 
   const [run, setRun] = useState({ number: 0, key: "" });
-  const key = new URLSearchParams({ days, ...pick }).toString();
+  const params = (next: Query) => new URLSearchParams({ days, ...next, ...(ypChannel ? { channel: ypChannel } : {}) }).toString();
+  const key = params(pick);
+  const noCategories = "category" in pick && !categories.length;
   const startSearch = () => {
     const next = query.trim() ? { q: query.trim() } : "q" in pick ? { category: "all" } : pick;
     setSource("found");
     setPick(next);
-    setRun(previous => ({ number: previous.number + 1, key: new URLSearchParams({ days, ...next }).toString() }));
+    setRun(previous => ({ number: previous.number + 1, key: params(next) }));
   };
   const lastRun = useRef(0);
   useEffect(() => {
@@ -97,14 +110,14 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
       setFound({ videos: DEMO_VIDEOS, channels: DEMO_CHANNELS, at: "", cached: false });
       setBusy(false); return;
     }
-    if (!accessToken) { setBusy(false); return; }
+    if (!accessToken || noCategories) { setBusy(false); return; }
     setBusy(true);
     apiRequest<Found>(`/api/v1/content/youtube/discover?${key}&${explicit ? "refresh=1" : "cachedOnly=1"}`, { token: accessToken })
       .then(result => { if (active) setFound(result); })
       .catch(reason => { if (active) setError(errorMessage(reason)); })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
-  }, [accessToken, demo, key, run]);
+  }, [accessToken, demo, key, run, noCategories]);
   const loadRecords = useCallback(async () => {
     if (demo || !accessToken) return;
     try { setRecords((await listAllRecordsOfType(accessToken, "content_topic")).filter(row => contentOrigin(row) !== "test" && row.metadata?.workflow !== "youtube_v1")); }
@@ -113,12 +126,16 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   useEffect(() => { void loadRecords(); }, [loadRecords]);
 
   const kind = (row: OsRecord) => meta<string>(row, "studioKind", ""); const from = (row: OsRecord) => meta<string>(row, "discoverySource", "");
-  const channels = records.filter(row => kind(row) === "channel");
-  const kept = records.filter(row => kind(row) === "outlier" && from(row) === "keyword");
-  const tracked = records.filter(row => kind(row) === "outlier" && ["tracked_channel", "rising_channel"].includes(from(row)));
+  // A record kept before channels (no ypChannel) is the 기본 채널's.
+  const mine = (row: OsRecord) => (meta<string>(row, "ypChannel", "") || undefined) === ypChannel;
+  const everyChannel = records.filter(row => kind(row) === "channel");
+  const channels = everyChannel.filter(mine);
+  const kept = records.filter(row => kind(row) === "outlier" && from(row) === "keyword" && mine(row));
+  const watched = new Set(channels.map(row => meta<string>(row, "channelId", "")));
+  const tracked = records.filter(row => kind(row) === "outlier" && ["tracked_channel", "rising_channel"].includes(from(row)) && watched.has(meta<string>(row, "channelId", "")));
   const keptIds = new Set(kept.map(row => meta<string>(row, "youtubeId", "")));
-  const trackedChannelIds = new Set(channels.map(row => meta<string>(row, "channelId", "")));
-  const foundVideos = (found?.videos ?? []).filter(video => matchesDiscoverScope(video.title, "category" in pick ? pick.category : "all"));
+  const trackedChannelIds = new Set(everyChannel.map(row => meta<string>(row, "channelId", "")));
+  const foundVideos = (found?.videos ?? []).filter(video => matchesDiscoverScope(video.title, "category" in pick ? pick.category : "all", categories));
   const hiddenCount = (found?.videos.length ?? 0) - foundVideos.length;
   const foundChannelIds = new Set(foundVideos.map(video => video.channelId));
   const foundBreakouts = foundVideos.filter(isBreakout);
@@ -130,7 +147,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
     if (!accessToken || keptIds.has(video.id)) return;
     setSaving(video.id); setError(""); setKeepFailed(current => { const next = { ...current }; delete next[video.id]; return next; });
     try {
-      await createRecord(accessToken, keptVideoRecord(video, video.query ?? ("q" in pick ? pick.q : pick.category), team));
+      await createRecord(accessToken, keptVideoRecord(video, video.query ?? ("q" in pick ? pick.q : pick.category), team, ypChannel));
       await loadRecords();
     } catch (reason) { setKeepFailed(current => ({ ...current, [video.id]: errorMessage(reason) })); } finally { setSaving(""); }
   };
@@ -138,29 +155,33 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
     if (!accessToken || trackedChannelIds.has(channel.id)) return;
     setSaving(channel.id); setError("");
     const letter = "category" in pick && pick.category !== "all" ? pick.category : found?.videos.find(video => video.channelId === channel.id)?.query;
-    const category = categoryName(letter) || "검색으로 찾음";
+    const category = categoryName(categories, letter) || "검색으로 찾음";
     try {
       await createRecord(accessToken, { recordType: "content_topic", title: channel.title, description: "", status: "active", priority: "normal", stage: "관찰 채널", brand: "브랜디액션", team, sourceUrl: channel.url,
-        tags: ["관찰채널", category], metadata: { studioKind: "channel", category, region: "KR", channelId: channel.id, subscribers: channel.subscribers, median: channel.median, verifiedAt: new Date().toISOString() } });
+        tags: ["관찰채널", category], metadata: { studioKind: "channel", category, region: "KR", channelId: channel.id, subscribers: channel.subscribers, median: channel.median, verifiedAt: new Date().toISOString(), ...(ypChannel ? { ypChannel } : {}) } });
       await loadRecords();
     } catch (reason) { setError(errorMessage(reason)); } finally { setSaving(""); }
   };
-  const label = "q" in pick ? `“${pick.q}”` : pick.category === "all" ? "전체 분류" : DISCOVER_CATEGORIES.find(([letter]) => letter === pick.category)?.[1] ?? "";
-  const searchable = tab !== "niche";
+  const label = "q" in pick ? `“${pick.q}”` : pick.category === "all" ? "전체 분류" : categories.find(([letter]) => letter === pick.category)?.[1] ?? "";
+  const searchable = tab === "channels" || tab === "breakouts";
   const emptyCache = !demo && found?.cached && !found.at;
 
   return <>
     {bare ? null : <div className="yp-mv-head"><h1 className="page-title" data-ui="page-title">주제 찾기</h1><span style={{ flex: 1 }} /><Link className="yp-btn" href="/content/projects">← 내 영상</Link></div>}
-    <div className="yp-seg2 yp-disc-tabs" role="tablist" aria-label="주제 찾기 단계">{([["channels", `① 채널 모으기 ${channels.length}`], ["breakouts", `② 터진 영상 ${busy ? "" : foundBreakouts.length + tracked.length}`], ["niche", `③ 틈새 ${openNiches}`]] as const).map(([key, text]) =>
+    <div className="yp-seg2 yp-disc-tabs" role="tablist" aria-label="주제 찾기 단계">{([["channels", `① 채널 모으기 ${channels.length}`], ["breakouts", `② 터진 영상 ${busy ? "" : foundBreakouts.length + tracked.length}`], ["niche", `③ 틈새 ${openNiches}`], ["x", "X 글"]] as const).map(([key, text]) =>
       <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{text}</button>)}</div>
     <p className="yp-hint" style={{ margin: "8px 0 12px" }}>{TAB_HINT[tab]}</p>
+    {cards.length > 1 && tab !== "x" ? <div className="yp-disc-bar"><label className="yp-check">채널
+      <select className="yp-in yp-w-auto" aria-label="주제 찾기 채널" value={card?.id ?? ""} onChange={event => pickChannel(event.target.value)}>{cards.map((row, index) => <option key={row.id} value={row.id}>{row.name}{index === 0 ? " (기본)" : ""}</option>)}</select></label>
+      {tab === "niche" && !home ? <span className="yp-hint">틈새는 지금 기본 채널의 재료로만 묶어요.</span> : null}</div> : null}
     {searchable ? <>
       <form className="yp-disc-search" onSubmit={event => { event.preventDefault(); startSearch(); }}>
         <Search size={16} className="yp-i" aria-hidden="true" /><input className="yp-in" type="search" value={query} onChange={event => setQuery(event.target.value)} onFocus={event => event.currentTarget.select()} placeholder="키워드로 찾기 · 예) 직장인 강점 찾기" aria-label="키워드로 찾기" />
         <button type="submit" className="yp-btn yp-pri" disabled={busy || query.trim().length === 1}>찾기</button><CostTag kind="youtube" /></form>
-      <div className="yp-chips" role="group" aria-label="분류">
+      {noCategories ? <p className="yp-hint">이 채널은 아직 분류가 없어요. 키워드로 찾거나 링크관리 › 채널에서 이 채널의 「주제 찾기 분류」를 넣어 주세요.</p> : null}
+      <div className="yp-chips" role="group" aria-label="분류" hidden={!categories.length}>
         <button type="button" className={`yp-chip${"category" in pick && pick.category === "all" ? " yp-on" : ""}`} onClick={() => { setQuery(""); setSource("found"); setPick({ category: "all" }); }}>전체</button>
-        {DISCOVER_CATEGORIES.map(([letter, name]) => <button key={letter} type="button" className={`yp-chip${"category" in pick && pick.category === letter ? " yp-on" : ""}`} onClick={() => { setQuery(""); setSource("found"); setPick({ category: letter }); }}>{letter} {name}</button>)}
+        {categories.map(([letter, name]) => <button key={letter} type="button" className={`yp-chip${"category" in pick && pick.category === letter ? " yp-on" : ""}`} onClick={() => { setQuery(""); setSource("found"); setPick({ category: letter }); }}>{letter} {name}</button>)}
       </div>
       <div className="yp-disc-bar">
         <span className="yp-hint" style={{ margin: 0 }}>{demo ? "예시 영상" : found?.at ? `최근 검색 · ${new Date(found.at).toLocaleString("ko-KR")}` : "찾기를 누르면 유튜브에서 검색해요."}{hiddenCount > 0 ? ` · 분류 밖 영상 ${hiddenCount}개 제외` : ""}</span>
@@ -184,7 +205,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
             style={{ backgroundImage: `url(${video.thumbnail || `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`})` }} aria-label={`${video.title} 유튜브에서 보기`}><span>{ratioLabel(video.ratio ?? 0)}</span></a>)}</div> : null}
         </article>)}</div>
         : <p className="yp-pempty">{emptyCache ? "저장된 검색 결과가 없어요. 찾기를 눌러 첫 검색을 시작하세요." : "찾은 채널이 없어요. 기간을 늘리거나 다른 분류를 골라 보세요."}</p>}
-      <ChannelManager channels={channels} onChanged={loadRecords} demo={demo} token={accessToken} team={team} />
+      <ChannelManager channels={channels} onChanged={loadRecords} demo={demo} token={accessToken} team={team} categories={categories} ypChannel={ypChannel} />
     </> : null}
 
     {tab === "breakouts" ? <>
@@ -216,6 +237,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
           : emptyCache ? "저장된 검색 결과가 없어요. 찾기를 눌러 첫 검색을 시작하세요." : onlyBreakouts && foundVideos.length ? `분류에 맞는 영상 ${foundVideos.length}개 중 평소의 ${BREAKOUT.ratio}배를 넘은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요.` : "찾은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요."}</p>}
     </> : null}
 
+    {tab === "x" ? <XPostSearch /> : null}
     <div hidden={tab !== "niche"}><NicheBoard token={accessToken} demo={demo} profile={profile} onCount={setOpenNiches} /></div>
   </>;
 }
@@ -290,9 +312,11 @@ function NicheBoard({ token, demo, profile, onCount }: { token: string | null; d
 }
 
 /** 내 채널 목록: the channels the hourly check watches; add one by its exact address (never guessed from a name) or take one off. */
-function ChannelManager({ channels, onChanged, demo, token, team }: { channels: OsRecord[]; onChanged: () => Promise<void>; demo: boolean; token: string | null; team: string }) {
+function ChannelManager({ channels, onChanged, demo, token, team, categories, ypChannel }: { channels: OsRecord[]; onChanged: () => Promise<void>; demo: boolean; token: string | null; team: string;
+  categories: readonly DiscoverCategory[]; ypChannel?: string }) {
   const [input, setInput] = useState("");
-  const [category, setCategory] = useState(categoryName("A"));
+  const [picked, setCategory] = useState("");
+  const category = picked || categoryName(categories, categories[0]?.[0]) || "주소로 넣음";
   const [found, setFound] = useState<YoutubeChannelIdentity | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -307,7 +331,7 @@ function ChannelManager({ channels, onChanged, demo, token, team }: { channels: 
     try {
       await createRecord(token, { recordType: "content_topic", title: found.title, description: "", status: "active", priority: "normal", stage: "관찰 채널", brand: "브랜디액션", team, sourceUrl: found.url,
         tags: ["관찰채널", category], metadata: { studioKind: "channel", category, region: "KR", channelId: found.id, handle: found.handle, thumbnail: found.thumbnail, subscribers: found.subscribers,
-          videoCount: found.videos, totalViews: found.views, verifiedAt: new Date().toISOString() } });
+          videoCount: found.videos, totalViews: found.views, verifiedAt: new Date().toISOString(), ...(ypChannel ? { ypChannel } : {}) } });
       setInput(""); setFound(null); await onChanged();
     } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
   };
@@ -325,7 +349,7 @@ function ChannelManager({ channels, onChanged, demo, token, team }: { channels: 
       <div className="yp-savebar"><input className="yp-in" style={{ flex: 1, minWidth: 200 }} value={input} onChange={event => { setInput(event.target.value); setFound(null); }} placeholder="채널 주소 또는 @핸들로 넣기" aria-label="채널 주소" />
         <button type="button" className="yp-btn" disabled={demo || busy || input.trim().length < 2} onClick={() => void verify()}>채널 확인</button><CostTag kind="youtube" /></div>
       {found ? <div className="yp-savebar" style={{ marginTop: 8 }}><span style={{ flex: 1, minWidth: 0 }}><b>{found.title}</b> <span className="yp-muted">{found.handle} · 구독자 {compactCount(found.subscribers)}</span></span>
-        <select className="yp-in yp-w-auto" aria-label="분류" value={category} onChange={event => setCategory(event.target.value)}>{DISCOVER_CATEGORIES.map(([letter]) => <option key={letter} value={categoryName(letter)}>{categoryName(letter)}</option>)}</select>
+        <select className="yp-in yp-w-auto" aria-label="분류" value={category} onChange={event => setCategory(event.target.value)}>{categories.map(([letter]) => <option key={letter} value={categoryName(categories, letter)}>{categoryName(categories, letter)}</option>)}</select>
         <button type="button" className="yp-btn yp-pri" disabled={busy} onClick={() => void add()}><Plus size={14} /> 넣기</button></div> : null}
       {error ? <div className="yp-errline" role="alert">{error}</div> : null}
     </div></section>;

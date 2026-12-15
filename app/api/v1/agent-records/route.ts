@@ -2,6 +2,7 @@ import { protectedImageCreativeChange } from "@/lib/image-creative/storage";
 import { isCommentDraftPatch } from "@/lib/content-comments";
 import { assertReviewedMeetingTask } from "@/lib/server/meeting-review";
 import { after, NextResponse } from "next/server";
+import { releaseReminder } from "@/lib/release-notices";
 import { isReleaseLog } from "@/lib/development-comment-telegram";
 import { shareReleaseLog } from "@/lib/server/development-comment-telegram";
 import { z, ZodError } from "zod";
@@ -147,7 +148,7 @@ export async function POST(request: Request) {
     await audit(actor, organization, "record.create", data, Object.keys(databaseFields(input)), String(raw.reason ?? "MCP 운영 기록 생성"));
     // 운영 · 완료 개발 로그는 응답 뒤에 봇이 업무 소통방에 알린다(마이인 → 액션팀, 에듀 → 마케팅). 실패해도 로그는 그대로.
     if (isReleaseLog(data)) after(() => shareReleaseLog(data, new URL(request.url).origin).catch((cause) => console.warn("[telegram] release log", cause)));
-    return NextResponse.json({ record: data }, { status: 201 });
+    return NextResponse.json({ record: data, ...releaseReminder(data) }, { status: 201 });
   } catch (error) {
     if (error instanceof ZodError) return apiErrorResponse(new ApiError(400, "INVALID_RECORD", "운영 기록 입력을 확인해 주세요.", error.flatten()));
     return apiErrorResponse(error);

@@ -141,7 +141,7 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(read("lib/youtube-process/stages.ts"), /titles: "draft\.tt", format: "draft\.format"/);
   assert.match(read("components/youtube-process-draft.tsx"), /project\.yp\.topic\.type === "anim" \? <div className=\{`yp-field[\s\S]*?aria-label="영상 형식"/);
   const ai = read("lib/server/youtube-process-ai.ts");
-  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : keyStyle === "intro" \? "키형 · 소개형" : keyStyle \? "키형 · 방법형" : "원고형"/);
+  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle === "basic" \? "베마이 관점형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : keyStyle === "intro" \? "키형 · 소개형" : keyStyle \? "키형 · 방법형" : "원고형"/);
   assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypPace\(stages\.plan\.data\) \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
   assert.match(job, /broll \? \[FORMAT_CANON_PREFIX\.broll, "B-roll 에세이형"\] : \[FORMAT_CANON_PREFIX\.pulling, "풀링형"\]/, "found by title, so its doc id is not in the code");
@@ -184,14 +184,14 @@ test("풀링형 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형
   assert.equal(ypPullStyle({ format: "keypulling", pullStyle: "lecture" }), null, "키풀링형 has no 갈래");
   assert.equal(ypPullStyle(null), null);
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  assert.match(read("lib/server/youtube-process-stages.ts"), /pullStyle: z\.enum\(\["view", "lecture"\]\)/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /pullStyle: z\.enum\(\["view", "lecture", "basic", "news"\]\)/);
   assert.match(read("lib/youtube-process/stages.ts"), /format: "draft\.format", pullStyle: "draft\.format"/, "the 영상 형식 review tick covers the 갈래");
-  assert.match(read("components/youtube-process-draft.tsx"), /aria-label="풀링형 갈래"[\s\S]*?\["view", "관점형"\], \["lecture", "강의형"\][\s\S]*?edit\(\{ pullStyle: value \}, true\)/);
+  assert.match(read("components/youtube-process-draft.tsx"), /\["view", "관점형"\], \.\.\.\(homeChannel \? \[\["news", "최신정보형"\]\] : \[\]\)[\s\S]*?aria-label="풀링형 갈래"[\s\S]*?edit\(\{ pullStyle: value \}, true\)/);
   const job = read("lib/server/youtube-script-job.ts");
   // the 강의형 material ban leaked into 관점형 (관점형 allows short real 1인칭 and real channel comments, 정본 §2-2)
   for (const gone of [/대표 라이브 발언 · 대표 실제 경험 · 고객 후기 금지/, /가상 인물 장면과 원리로 완결/]) assert.doesNotMatch(job, gone);
   assert.match(job, /const part = broll \? "§1\(대본\)" : lecture \? "§8\(강의형 — §8이 같다고 한 절 포함\)" : "§0~§7\(관점형\)";/);
-  assert.match(job, /const checklist = broll \? "§4" : lecture \? "§8-3" : "§7";/);
+  assert.match(job, /const checklist = broll \? "§4" : lecture \? "§8-3" : basic \? "§7과 \[베마이 집필 정본\] §6 「낭독 전 대조」" : "§7";/);
   const ai = read("lib/server/youtube-process-ai.ts");
   assert.doesNotMatch(ai, /대본 뼈대 · 잠깐 멈춤 · 원리 한 줄/, "잠깐 멈춤 is 강의형's, not every 풀링형");
   assert.match(ai, /\[풀링형 정본\] §8\(강의형\)[\s\S]*?\[풀링형 정본\] §0~§7\(관점형\)/);

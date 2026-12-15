@@ -1,5 +1,6 @@
 // 유튜브 공정 v1 stage records (지시서 6-1 · 6-2): 기획안 · 구성안 · 제작 · 업로드 (+ SEO 칼럼, 2026-10-25), one child record each under the project.
 // Rules here are shared by the API, the screens and the demo store.
+import type { NewsClip } from "./news-format.ts";
 import type { CanonTrace } from "./canon-trace";
 import type { YpPdCheck } from "./pd-check";
 import type { YpReviewer } from "./reviewers";
@@ -53,9 +54,14 @@ export type YpPace = boolean | "broll";
 export const ypPace = (plan: Pick<YpPlan, "format"> | null | undefined): YpPace => ypFormat(plan) === "broll" ? "broll" : ypNarrated(plan);
 /** 풀링형의 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형 = 옆에서 이야기하듯(기본, 정본 §0~§7), 강의형 = 번호 마디 6~9개(정본 v1.0 §8, 6편 시험 2026-12-05).
  *  null = 풀링형이 아님. PD가 고르지 않았으면 관점형. */
-export type YpPullStyle = "view" | "lecture";
+export type YpPullStyle = "view" | "lecture" | "basic" | "news";
+/** news = 최신정보형 (대표 2026-12-14, 「최신정보형 정본」): 권위자·공식 인물의 말을 원어 클립 · 번역 자막으로 보여 주고 대표 관점으로 푼다. 브랜디액션
+ *  채널에만 쓰고, 이 날부터 강의형 대신 고른다(강의형으로 이미 만든 영상은 그대로). */
+export const PULL_STYLE_NAME: Record<YpPullStyle, string> = { view: "관점형", lecture: "강의형", basic: "베마이 관점형", news: "최신정보형" };
+/** basic = 베마이 관점형 (대표 2026-12-14 「베이직한 마케팅 이야기는 별도 정본이 있어」): 베이직한 마케팅 이야기 채널 전용. 풀링형 관점형을 바탕으로
+ *  「베이직한 마케팅 이야기 — 관점형 원고 집필 정본」이 앞서고, 관점형처럼 쇼릴 · 잠깐 멈춤이 없다. */
 export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpPullStyle | null =>
-  ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" ? "lecture" : "view";
+  ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" || plan?.pullStyle === "basic" || plan?.pullStyle === "news" ? plan.pullStyle : "view";
 /** 키형의 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 = 단계로 풀고 반전 자리에 진단 한 번(기본, 정본 §1),
  *  소개형 = 진단 받는 순서를 견본 인물 한 명과 따라감(정본 §2). null = 키형이 아님. PD가 고르지 않았으면 방법형. */
 export type YpKeyStyle = "method" | "intro";
@@ -96,6 +102,8 @@ export interface YpOutline {
   spec: { runtimeMin: number | null; res: string; fps: string; ratio: string };
   script: string; versions: YpScriptVersion[];
   notes?: YpScriptNote[];
+  /** 최신정보형 클립 준비: per [클립 n], the address and part the render PC takes (news-format.ts). */
+  clips?: NewsClip[];
   /** PD 체크표: the PD's eleven-line check of the 원고 (one, the newest; its key says which 원고 it was). */
   pdCheck?: YpPdCheck;
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
@@ -172,7 +180,8 @@ export interface YpColumnItem {
   /** Where it went on the MYIN 아티클 (2026-10-25): sent as a draft, made public from OS; `sig` is what was sent, to show a later edit. */
   myin?: YpColumnMyin;
 }
-export interface YpColumnMyin { id: string; slug: string; status: "draft" | "published"; url: string; at: string; by: string; publishedAt: string | null; sig: string }
+/** The 칼럼 as sent (the field keeps its first name): `site` = where it went, 마이인 when missing (columns sent before 2026-12-14). */
+export interface YpColumnMyin { site?: "myin" | "edu"; id: string; slug: string; status: "draft" | "published"; url: string; at: string; by: string; publishedAt: string | null; sig: string }
 /** A short fingerprint of a column's HTML and places, compared with the one last sent to MYIN (the same on both sides). */
 export function columnSignature(item: Pick<YpColumnItem, "html" | "fills">) {
   const text = `${item.html}\u0000${JSON.stringify(Object.entries(item.fills).sort(([a], [b]) => a.localeCompare(b)))}`;
@@ -605,13 +614,21 @@ function section(text: string, key: string) {
 export const DESC_TEMPLATE = "\n-----\n#\n-----\n⬇️ \n-----\n[타임라인]\n00:00 \n-----\n[설명문 본문]\n\n-----\n[인용 및 출처]\n- \n-----\n[히든 태그]\n";
 /** A description counts as written once it has something beyond that layout (usability QA 2026-10-25: the bare layout passed). */
 export const descWritten = (text: string) => text.split("\n").some(line => { const t = line.trim(); return Boolean(t) && !/^(#|-+|⬇️|00:00|\[[^\]]+\])$/.test(t); });
+/**
+ * 채널별 설명란 · 고정 댓글 (대표 2026-12-14): a project's channel gives the 틀 both start from. `myin` = the 기본 채널, which keeps the
+ * 마이인 진단 CTA, UTM and 진단 링크 checks; another channel's 틀 is its own and nothing in it is checked against 마이인.
+ */
+export interface ChannelText { myin: boolean; desc: string; pinned: string }
+export const descTemplate = (channel?: ChannelText | null) => channel?.desc.trim() ? channel.desc : !channel || channel.myin ? DESC_TEMPLATE : DESC_TEMPLATE.replace("⬇️ \n-----\n", "");
+export const pinnedStart = (utm: YpUpload["utm"], channel?: ChannelText | null) => channel?.pinned.trim() || (!channel || channel.myin ? pinnedDraft(utm) : "");
 const SOURCE_MARK = /미제공|불확실|확인 필요/;
-export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">) {
+export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">, channel?: ChannelText | null) {
+  const myin = !channel || channel.myin;
   // 정본 §1: the description opens with a 1–2 line introduction (what shows before 더보기), then the hashtags and the sections.
   const first = text.split("\n").map(line => line.trim()).find(Boolean) ?? "";
   const intro = Boolean(first) && !/^(#|-{3,}|⬇️|\[)/.test(first);
-  const keys = [text.search(/^\s*#\S/m), ...["⬇️", "[타임라인]", "[설명문 본문]", "[인용 및 출처]", "[히든 태그]"].map(key => text.indexOf(key))];
-  const order = intro && keys.every(at => at >= 0) && keys.every((at, i) => !i || at > keys[i - 1]) && text.lastIndexOf("-----") < keys[5];
+  const keys = [text.search(/^\s*#\S/m), ...[...(myin ? ["⬇️"] : []), "[타임라인]", "[설명문 본문]", "[인용 및 출처]", "[히든 태그]"].map(key => text.indexOf(key))];
+  const order = intro && keys.every(at => at >= 0) && keys.every((at, i) => !i || at > keys[i - 1]) && text.lastIndexOf("-----") < keys[keys.length - 1];
   const timeline = section(text, "[타임라인]") ?? [];
   const timelineOk = timeline.length >= 5 && timeline.length <= 8 && /^00:00\b/.test(timeline[0]) && timeline.every(line => line.replace(/^\S+\s*/, "").length <= 24);
   const tags = hiddenTagsOf(text);
@@ -620,8 +637,8 @@ export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">) 
   const links = text.match(/https?:\/\/\S+/g) ?? [];
   const short = shortLink(upload.utm);
   const base = utmBase(upload.utm);
-  const known = linkRows(upload.utm).map(row => row.url);
-  const fake = links.filter(link => !link.startsWith(base) && !(short && link.startsWith(short)) && !known.some(url => link.startsWith(url)));
+  const known = [...linkRows(upload.utm).map(row => row.url), ...(myin ? [] : `${channel!.desc}\n${channel!.pinned}`.match(/https?:\/\/\S+/g) ?? [])];
+  const fake = links.filter(link => !(myin && link.startsWith(base)) && !(myin && short && link.startsWith(short)) && !known.some(url => link.startsWith(url)));
   // 로건 피드백 10/26-11: the link under the ⬇️ 진단 CTA must be the UTM address or its short link — a youtu.be there passed before.
   const lines = text.split("\n");
   const ctaAt = lines.findIndex(line => line.trim().startsWith("⬇️"));
@@ -633,8 +650,9 @@ export function descChecks(text: string, upload: Pick<YpUpload, "srt" | "utm">) 
     { ok: timelineOk, text: timelineOk ? "타임라인: 00:00 시작 · 5~8줄 · 줄마다 20자 안팎" : "타임라인: 00:00 시작 · 5~8줄 · 줄마다 20자 안팎인지 봐 주세요" },
     { ok: Boolean(upload.srt), text: upload.srt ? "타임라인 시간이 자막 기준이에요" : "자막이 없어 타임라인 시간이 자리표시예요" },
     { ok: body.length >= 1 && body.length <= 3, text: body.length >= 1 && body.length <= 3 ? "요약이 3줄 이내예요" : `요약이 ${body.length}줄이에요 (1~3줄)` },
-    { ok: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)), text: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)) ? "진단 CTA가 짧고 '무료'가 없어요" : "진단 CTA가 길거나 '무료'가 붙었어요 (진단은 유료)" },
+    ...(myin ? [{ ok: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)), text: cta.length <= 40 && !(/무료/.test(cta) && /진단/.test(cta)) ? "진단 CTA가 짧고 '무료'가 없어요" : "진단 CTA가 길거나 '무료'가 붙었어요 (진단은 유료)" }] : []),
     !links.length ? { ok: true, text: "링크는 자리표시예요 (지어낸 링크 없음)" }
+      : !myin ? { ok: !fake.length, text: fake.length ? `채널 틀 · 1번에 없는 링크가 있어요: ${fake[0]}` : "링크가 채널 틀 · 1번에 있는 주소예요" }
       : !diagnosisOk ? { ok: false, text: "진단 CTA 아래 링크가 UTM 주소(또는 그 단축 링크)가 아니에요" }
       : { ok: !fake.length, text: fake.length ? `확인 안 된 링크가 있어요: ${fake[0]}` : "진단 링크가 UTM 주소예요" },
     // 정본 §1-2 (v1.4, 2026-10-31): only what is known; 「미제공」「불확실」 never reach the viewer — unchecked sources leave the description.

@@ -4,6 +4,7 @@
 // The look is the MYIN 카드뉴스 디자인 정본 (2026-11-02): white body cards, a blue cover and ending, Pretendard 400 · 500 · 600 at its
 // sizes for 1080 × 1350, 96px text margins, photos and diagrams within 80% of the width, and the explanation right under what it explains.
 import type { CSSProperties, ReactNode } from "react";
+import { DeckSlide } from "./deck-slide.tsx";
 import { GUIDE_CAST, slideSpec, characterAsset, CARD_MARK, CARD_SIZE, cardPage, plainCardText, toonAim, toonBattery, type CardDraft, type CardPhoto, type CardSlide } from "./formats.ts";
 
 /** 디자인 정본 §2. Blue cards carry white text and gold only for the marked phrase; gold never sits on a light card. */
@@ -305,6 +306,7 @@ export function CardSlideView(props: CardViewProps) {
 }
 function renderV1({ draft, index, photos, characterSrc, theme = CARD_THEME }: CardViewProps) {
   const slide = draft.slides[index];
+  if (draft.production?.design?.startsWith("deck-")) return <DeckSlide draft={draft} index={index} photos={photos} />;
   if (draft.format === "list" && draft.production?.design?.startsWith("myin-")) return renderMyin(draft, index, photos, characterSrc);
   if (slide?.scene?.action && draft.format !== "webtoon" && draft.format !== "steps") {
     const plan = slide.scene;

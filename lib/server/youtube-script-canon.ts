@@ -1,11 +1,14 @@
 import { ApiError } from "@/lib/http";
 import { myinCleanScript } from "@/lib/myin-script";
 import { checkScriptBody } from "@/lib/youtube-script-check";
+import { newsSpoken } from "@/lib/youtube-process/news-format";
 import type { RequestActor } from "./auth";
 
 export const SCRIPT_CANON = ["원고 공정 정본", "원고 구조 정본", "원고 말투 정본", "원고 검수 정본"];
 /** The format canon of each 롱폼 형식 is found by its title prefix, so a new version (the title carries it) needs no change here. */
 export const FORMAT_CANON_PREFIX = { pulling: "풀링형 롱폼", broll: "B-roll 에세이형 롱폼", key: "키형 롱폼" } as const;
+/** 베마이 관점형 (대표 2026-12-14): 베이직한 마케팅 이야기의 집필 정본, found by title like the 형식 정본. */
+export const BASIC_CANON_PREFIX = "베이직한 마케팅 이야기 — 관점형 원고 집필 정본";
 /** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. Found by title like the 형식 정본. */
 export const SPEAKER_DOC_PREFIX = "화자 설정집";
 export const canonIds = () => (process.env.YOUTUBE_SCRIPT_CANON_IDS ?? "").split(",").map((value) => value.trim()).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
@@ -31,7 +34,8 @@ export const scriptCanonText = async (supabase: RequestActor["supabase"]) => Obj
  * 관문 1 body rules on the 원고 as it will be spoken, whoever wrote it last (원고 검수 정본 §7: a paragraph a person edited
  * runs 관문 1 again). The AI's own submission is counted in full when it arrives; this covers the 구성안 editor.
  */
-export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null) {
-  const { issues } = checkScriptBody(myinCleanScript(markdown).spoken, targetMinutes, null, await scriptCanonText(supabase));
+/** 최신정보형 (news): only its 낭독 lines are checked, with its own sentence rule in place of 80~300자 — as the 구성안 screen checks it. */
+export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null, news = false) {
+  const { issues } = checkScriptBody(myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken, targetMinutes, null, await scriptCanonText(supabase), false, news);
   if (issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사(관문 1)에서 걸린 곳 ${issues.length}건: ${issues.join(" / ")}`);
 }

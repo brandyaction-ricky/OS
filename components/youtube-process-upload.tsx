@@ -8,7 +8,7 @@ import { ENDSCREEN_CARD_DEFAULT, type EndscreenCard } from "@/lib/youtube-proces
 import { channelMismatch } from "@/lib/youtube-process/channel-style";
 import { useUploadChannel } from "./youtube-channel-styles";
 import { projectName, stepHref } from "@/lib/youtube-process/project";
-import { campaignFor, DESC_TEMPLATE, descChecks, descWritten, diagnosisLink, finalPair, reviewOkAt, uploadFinal, linksMissing, pinnedDraft, publishAtProblem, shortLinkProblem, SLOTS, UTM_DESTS, UTM_OPTIONS, utmBase, utmCode, utmUrl, withLinks, youtubeDesc, type YpUpload } from "@/lib/youtube-process/stages";
+import { campaignFor, descChecks, descTemplate, pinnedStart, descWritten, diagnosisLink, finalPair, reviewOkAt, uploadFinal, linksMissing, publishAtProblem, shortLinkProblem, SLOTS, UTM_DESTS, UTM_OPTIONS, utmBase, utmCode, utmUrl, withLinks, youtubeDesc, type YpUpload } from "@/lib/youtube-process/stages";
 import { errorMessage } from "./youtube-process-data";
 import { JobLine, SendDialog, useStaffJob, type SendTab } from "./youtube-process-ai";
 import { draftTag, isGptModel } from "@/lib/youtube-process/gpt-draft";
@@ -64,7 +64,9 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
   const project = page.bundle?.project;
   const finals = page.bundle?.finals ?? [];
   // 다채널 2단계: the YouTube channel the video goes up on — picked here, else its channel card's (useUploadChannel).
-  const { rows: channels, chosen, pick, account } = useUploadChannel(project?.yp.topic.channel);
+  const { rows: channels, chosen, pick, account, text: channelText, card: channelCard } = useUploadChannel(project?.yp.topic.channel);
+  const myin = !channelText || channelText.myin;
+  const columnPlace = { myin: "마이인", edu: "브랜디에듀", none: "" }[channelCard?.column ?? "myin"];
   // The previews show the channel the video will go up on.
   const uploadChannel = chosen?.accountName;
   // The final that goes up: not one the OS made after the 최종 검토 컨펌 (it waits as a candidate, 유쓰 요청 공통 조건 4).
@@ -152,7 +154,7 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
     catch (reason) { page.fail(reason); }
   };
 
-  const reason = !form ? "" : early ? "최종 검토 컨펌 OK 뒤에 올릴 수 있어요" : !last ? "최종본이 없어요" : !descWritten(form.desc) ? "설명란을 채워 주세요" : !channels.length && !page.demo ? "유튜브 채널을 연결해 주세요"
+  const reason = !form ? "" : early ? "최종 검토 컨펌 OK 뒤에 올릴 수 있어요" : !last ? "최종본이 없어요" : !descWritten(form.desc) ? "설명란을 채워 주세요" : !channels.length && !page.demo ? "유튜브 채널을 연결해 주세요" : !chosen && !page.demo ? "올릴 유튜브 채널을 골라 주세요"
     : publishAtProblem(form.publishAt) ? "예약 시각을 10분 뒤 이후로 정해 주세요" : !form.ai ? "AI 사용 공개를 골라 주세요" : "";
   const others = form?.utm.others ?? [];
   const setOthers = (list: { note: string; url: string }[], now = false) => edit({ utm: { ...form!.utm, others: list } }, now);
@@ -162,25 +164,25 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
   const confirmed = page.bundle?.stages.plan.data.confirmed;
   const plan = { confirmed };
   const make = page.bundle?.stages.make.data;
-  const checks = form ? descChecks(form.desc, { ...form, srt: form.srt ?? (myinSrt ? { path: "myin", name: "final.srt" } : null) }) : [];
+  const checks = form ? descChecks(form.desc, { ...form, srt: form.srt ?? (myinSrt ? { path: "myin", name: "final.srt" } : null) }, channelText) : [];
   const aiDraftWaiting = Boolean(form?.descBy && form.desc !== form.descBy.draft);
 
   return <YpFrame page={page} view={5} action={action} header={header} title="업로드" sub={done ? "유튜브에 올렸어요. 이어서 쇼츠 · 칼럼을 만들어요." : "설명란을 채우고 유튜브에 올려요."} savedAt={savedAt}
-    todo={form && !done ? [{ label: "최종본", done: Boolean(last) }, { label: "설명란", done: descWritten(form.desc) }, { label: "유튜브 채널", done: page.demo || channels.length > 0 }, { label: "AI 사용 공개", done: Boolean(form.ai) }] : undefined}
+    todo={form && !done ? [{ label: "최종본", done: Boolean(last) }, { label: "설명란", done: descWritten(form.desc) }, { label: "유튜브 채널", done: page.demo || Boolean(chosen) }, { label: "AI 사용 공개", done: Boolean(form.ai) }] : undefined}
     onSave={editable ? () => void save() : undefined} saveDisabled={!dirty}>
     {page.bundle && form && project && make ? !["make", "review", "upload", "done", "shorts"].includes(project.yp.stage) ? <LockedStep page={page} name="업로드" /> : <div onBlur={() => { if (dirty) void save(); }}>
       {done ? <div className="yp-note yp-ok" role="status"><Check size={16} className="yp-i" aria-hidden="true" /><div><b>유튜브에 올렸어요.</b> {form.run?.thumbnail === "ok" ? "썸네일 A도 넣었어요." : "썸네일은 스튜디오에서 넣어 주세요."}
         {form.run?.publishAt ? ` ${whenKo(form.run.publishAt)}에 공개돼요.` : ""}<br />
         {form.run?.privacy === "private" && !form.run.publishAt && form.privacy !== "private" ? <><b className="yp-warn-t">유튜브가 비공개로 올렸어요.</b> 스튜디오에서 공개 범위를 바꿔 주세요.<br /></> : null}
         {form.ai && form.run?.ai !== undefined && form.run.ai !== (form.ai === "yes") ? <><b className="yp-warn-t">유튜브의 AI 사용 표시가 고른 값과 달라요.</b> 스튜디오에서 「{form.ai === "yes" ? "예" : "아니요"}」로 바꿔 주세요.<br /></> : null}
-        {form.run?.follow ? <>숏폼 5편과 칼럼은 저절로 만들어요. 칼럼은 마이인에 공개되고 숏폼은 미리보기에서 기다려요(끝나면 알림).<br /></> : null}
+        {form.run?.follow ? <>숏폼 5편과 칼럼은 저절로 만들어요. {columnPlace ? `칼럼은 ${columnPlace}에 공개되고` : "칼럼은 사이트에 올리지 않고"} 숏폼은 미리보기에서 기다려요(끝나면 알림).<br /></> : null}
         <Processing page={page} account={account} />
         {form.run?.videoUrl ? <a className="yp-lnk" href={form.run.videoUrl} target="_blank" rel="noreferrer">유튜브에서 보기 <ExternalLink size={12} /></a> : null}
-        {project.yp.topic.type !== "short" && !page.demo ? <> · <button type="button" className="yp-lnk" disabled={ledgerBusy} onClick={() => void ledger()}>{ledgerBusy ? "남기는 중…" : "링크 대장에 남기기"}</button>{ledgerNote ? ` ${ledgerNote}` : ""}</> : null}</div></div> : <GateBanner page={page} gate="review" />}
+        {myin && project.yp.topic.type !== "short" && !page.demo ? <> · <button type="button" className="yp-lnk" disabled={ledgerBusy} onClick={() => void ledger()}>{ledgerBusy ? "남기는 중…" : "링크 대장에 남기기"}</button>{ledgerNote ? ` ${ledgerNote}` : ""}</> : null}</div></div> : <GateBanner page={page} gate="review" />}
       <Subject page={page} />
       <div className="yp-wrap2"><div>
-        <YpSection n={1} title="UTM 설정" need>
-          <div className="yp-g2">
+        <YpSection n={1} title={myin ? "UTM 설정" : "링크"} need={myin}>
+          {myin ? <><div className="yp-g2">
             {/* 보낼 곳 (owner decision 2026-10-26): a MYIN mall page or any https address; changing it or the campaign drops the old 단축 링크. */}
             <div><label className="yp-lbl" style={{ marginTop: 0 }}>보낼 곳</label>
               <select className="yp-in" disabled={!editable} value={dest} aria-label="보낼 곳" onChange={event => {
@@ -197,7 +199,8 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
           <div className="yp-savebar"><input className="yp-in" value={form.utm.short} readOnly={!editable} placeholder="[단축 링크 만들기]를 누르거나 붙여 넣어요" onChange={event => edit({ utm: { ...form.utm, short: event.target.value } })} aria-label="단축 링크" />
             {editable ? <button type="button" className="yp-btn" disabled={shortBusy || page.demo} title={page.demo ? "데모에서는 만들지 않아요" : undefined} onClick={() => void makeShort()}>{shortBusy ? "만드는 중…" : "단축 링크 만들기"}</button> : null}</div>
           {shortError ? <div className="yp-errline" role="alert">{shortError}</div> : null}
-          {shortLinkProblem(form.utm.short) ? <div className="yp-errline" role="alert">{shortLinkProblem(form.utm.short)}</div> : null}
+          {shortLinkProblem(form.utm.short) ? <div className="yp-errline" role="alert">{shortLinkProblem(form.utm.short)}</div> : null}</>
+            : <p className="yp-hint">이 채널의 설명란 · 고정 댓글 틀에 넣은 링크를 그대로 써요. 틀은 <Link className="yp-lnk" href="/content/links">채널/링크 관리 › 채널</Link>에서 바꿔요.</p>}
           {/* 로건 요청 10/30: each link with the line said above it in the description; they go in under the 진단 링크 automatically. */}
           <label className="yp-lbl">이어서 볼 영상 <span className="yp-gq">설명란 · 고정 댓글에 들어가요</span></label>
           <div className="yp-links"><input className="yp-in" value={form.utm.nextNote ?? ""} readOnly={!editable} maxLength={100} placeholder="이어서 보면 좋을 영상" onChange={event => edit({ utm: { ...form.utm, nextNote: event.target.value } })} aria-label="이어서 볼 영상 멘트" />
@@ -217,11 +220,11 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
           <input ref={srtInput} type="file" hidden accept=".srt,application/x-subrip" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadSrt(file); }} />
         </YpSection>
         <YpSection n={3} title="설명란 · 고정 댓글" need>
-          {early && !form.desc.trim() ? <div className="yp-ways"><button type="button" className="yp-way" onClick={() => edit({ desc: DESC_TEMPLATE })}><b>미리 쓰기</b><span>최종 검토 컨펌 OK 때 GPT 초안이 와도 쓴 글은 그대로 두고 옆에 보여 줘요</span></button></div>
+          {early && !form.desc.trim() ? <div className="yp-ways"><button type="button" className="yp-way" onClick={() => edit({ desc: descTemplate(channelText) })}><b>미리 쓰기</b><span>최종 검토 컨펌 OK 때 GPT 초안이 와도 쓴 글은 그대로 두고 옆에 보여 줘요</span></button></div>
             : !form.desc.trim() && !aiDraftWaiting ? (job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => setSend(job.status?.job?.executor === "gpt" ? "gpt" : "queue")} /> : editable ? <div className="yp-ways">
             <button type="button" className="yp-way yp-rec" onClick={() => setSend("gpt")}><b><Sparkles size={14} aria-hidden="true" /> GPT로 바로 만들기</b><span>3~6분 · 설명란 · 고정 댓글 · 다른 채널 문안까지</span></button>
             <button type="button" className="yp-way" onClick={() => setSend("queue")}><b>내 AI에게 맡기기 <CostTag kind="ai" /></b><span>내 AI 구독으로 만들어요</span></button>
-            <button type="button" className="yp-way" onClick={() => edit({ desc: DESC_TEMPLATE })}><b>직접 쓰기</b><span>정해진 구역 순서가 들어간 칸에 바로 써요</span></button></div> : null) : <>
+            <button type="button" className="yp-way" onClick={() => edit({ desc: descTemplate(channelText) })}><b>직접 쓰기</b><span>정해진 구역 순서가 들어간 칸에 바로 써요</span></button></div> : null) : <>
             <div className="yp-row-btns" style={{ margin: "0 0 6px" }}><button type="button" className="yp-btn yp-sm" onClick={() => void copy("desc", youtubeDesc(form.desc, form.utm, utmCode(project.id)))}><Copy size={14} /> {copied === "desc" ? "복사됨" : "설명란 복사"}</button>
               {editable && !early ? <button type="button" className="yp-btn yp-sm" onClick={() => setSend("gpt")}><RefreshCw size={14} /> 다시 만들기</button> : null}
               {form.descBy ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> {draftTag(form.descBy.name, form.descBy.model)}</span> : null}</div>
@@ -231,15 +234,15 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
               <details><summary>초안 보기</summary><pre style={{ whiteSpace: "pre-wrap", fontSize: 12 }}>{form.descBy!.draft}</pre></details></div></div> : null}
             <textarea className="yp-in yp-desc" rows={16} readOnly={!editable} value={form.desc} onChange={event => edit({ desc: event.target.value })} aria-label="설명란" />
             <ul className="yp-chk2">{checks.map(check => <li key={check.text}><span className={check.ok ? "yp-o" : "yp-x"}>{check.ok ? "✓" : "⚠"}</span><span>{check.text}</span></li>)}</ul>
-            {missing.length ? <p className="yp-hint"><span className="yp-warn-t">1번의 링크 {missing.length}개가 설명란에 없어요.</span> 올릴 때 진단 링크 아래에 자동으로 들어가요.
+            {missing.length ? <p className="yp-hint"><span className="yp-warn-t">1번의 링크 {missing.length}개가 설명란에 없어요.</span> {myin ? "올릴 때 진단 링크 아래에" : "올릴 때 히든 태그 앞에"} 자동으로 들어가요.
               {editable ? <> <button type="button" className="yp-lnk" onClick={() => edit({ desc: withLinks(form.desc, form.utm) }, true)}>지금 넣기</button></> : null}</p> : null}
             <p className="yp-hint">점검은 참고용이에요. 업로드를 막지 않아요.</p>
             <label className="yp-lbl">유튜브에 올라갈 설명란 <span className="yp-gq">[히든 태그]는 태그 칸에만 들어가고, 구역 이름 [설명문 본문]은 빠져요{myinSrt ? " · 끝에 사진·음악 출처가 붙어요" : ""}</span></label>
             <pre className="yp-utm yp-pubdesc" aria-label="유튜브에 올라갈 설명란">{youtubeDesc(form.desc, form.utm, utmCode(project.id))}</pre>
             <label className="yp-lbl">태그 <span className="yp-gq">히든 태그에서 자동으로</span></label>
             <div className="yp-chips">{form.hiddenTags.length ? form.hiddenTags.map(tag => <span key={tag} className="yp-tag">{tag}</span>) : <span className="yp-hint">없음</span>}</div>
-            <label className="yp-lbl">고정 댓글<span style={{ flex: 1 }} /><button type="button" className="yp-btn yp-sm" onClick={() => void copy("pin", form.pinned || pinnedDraft(form.utm))}><Copy size={14} /> {copied === "pin" ? "복사됨" : "복사"}</button></label>
-            <textarea className="yp-in yp-box yp-pin" rows={4} readOnly={!editable} value={form.pinned || pinnedDraft(form.utm)} onChange={event => edit({ pinned: event.target.value })} aria-label="고정 댓글" />
+            <label className="yp-lbl">고정 댓글<span style={{ flex: 1 }} /><button type="button" className="yp-btn yp-sm" onClick={() => void copy("pin", form.pinned || pinnedStart(form.utm, channelText))}><Copy size={14} /> {copied === "pin" ? "복사됨" : "복사"}</button></label>
+            <textarea className="yp-in yp-box yp-pin" rows={4} readOnly={!editable} value={form.pinned || pinnedStart(form.utm, channelText)} onChange={event => edit({ pinned: event.target.value })} aria-label="고정 댓글" />
             <p className="yp-hint">올린 뒤 이 글을 댓글로 달고 고정해요.</p></>}
         </YpSection>
         {form.extras ? <YpSection title="다른 채널 문안 · 업로드 체크리스트">
@@ -254,7 +257,7 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
                 setForm({ ...form, extras: { ...form.extras!, checked } }); void save(form, { checked });
               }} /><span>{item}</span></label></li>)}</ul></> : null}
         </YpSection> : null}
-        <YpSection n={4} title="최종 화면" need={false}><Endscreen page={page} utm={form.utm} code={utmCode(project.id)} videoId={form.run?.videoId} copy={copy} copied={copied} /></YpSection>
+        <YpSection n={4} title="최종 화면" need={false}><Endscreen page={page} utm={form.utm} code={utmCode(project.id)} videoId={form.run?.videoId} copy={copy} copied={copied} myin={myin} /></YpSection>
         <YpSection n={5} title="공개 범위" need>
           {/* 로건 요청 10/30: YouTube's own choices; 예약 goes up private and YouTube makes it public at that time. */}
           <div className="yp-radio-row">{([["private", "비공개"], ["unlisted", "일부 공개"], ["public", "공개"], ["schedule", "예약"]] as const).map(([value, text]) => {
@@ -270,8 +273,9 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
             <label key={value} className={`yp-radio${form.ai === value ? " yp-on" : ""}`}><input type="radio" name="yp-ai" checked={form.ai === value} disabled={!editable} onChange={() => edit({ ai: value }, true)} />{text}</label>)}</div>
           {!form.ai ? <p className="yp-hint">아직 고르지 않았어요. 골라야 유튜브에 올릴 수 있어요.</p> : null}
           {channelMismatch(runStyle, uploadChannel) ? <p className="yp-note yp-warn" role="status">이 영상은 「{runStyle!.name}」 모양({runStyle!.channel} 채널용)으로 만들었는데, 올릴 채널은 「{uploadChannel}」이에요. 맞는지 확인해 주세요.</p> : null}
-          {channels.length > 1 ? <label className="yp-lbl">올릴 채널<select className="yp-in" value={chosen?.channelId ?? ""} onChange={event => pick(event.target.value)}>{channels.map(row => <option key={row.channelId} value={row.channelId}>{row.accountName}{row.teamShared ? " · 팀 공유" : " · 나만"}</option>)}</select></label> : null}
-          <div style={{ marginTop: 12 }}>{channels.length ? <span className="yp-chan"><Youtube size={15} aria-hidden="true" /> 유튜브 채널 연결됨 · {chosen?.accountName}</span>
+          {channels.length > 0 && !chosen ? <p className="yp-note yp-warn" role="alert">이 영상의 채널 「{channelCard?.name ?? "고른 채널"}」에 맞는 유튜브 연결이 없어요. 그 채널을 관리하는 구글 계정으로 <Link className="yp-lnk" href="/settings/account">내 계정 › 채널 연결</Link>에서 연결하고 팀 공유를 켜 주세요. 다른 채널에 올릴 거면 아래에서 직접 골라요.</p> : null}
+          {channels.length > 1 || (channels.length > 0 && !chosen) ? <label className="yp-lbl">올릴 채널<select className="yp-in" value={chosen?.channelId ?? ""} onChange={event => pick(event.target.value)}>{chosen ? null : <option value="">고르세요</option>}{channels.map(row => <option key={row.channelId} value={row.channelId}>{row.accountName}{row.teamShared ? " · 팀 공유" : " · 나만"}</option>)}</select></label> : null}
+          <div style={{ marginTop: 12 }}>{chosen ? <span className="yp-chan"><Youtube size={15} aria-hidden="true" /> 유튜브 채널 연결됨 · {chosen.accountName}</span> : channels.length ? null
             : page.demo ? <span className="yp-hint">데모에서는 채널 연결이 없어요</span> : <span className="yp-hint">유튜브 채널이 연결되지 않았어요. <Link className="yp-lnk" href="/settings/account">내 계정 › 채널 연결</Link>에서 연결해요.</span>}</div>
         </YpSection>
         {/* 업로드 뒤 저절로 (요청 11-25 D2): on unless the PD turns it off here, since each upload spends GPT on the 숏폼 구간 and the 칼럼. */}
@@ -405,7 +409,7 @@ const youtubeId = (link: string) => link.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/
  * 최종 화면 (로건 요청 10/30): YouTube takes end screens only in Studio, so this shows what goes there — the 이어서 볼 영상
  * on the left, the company 진단 카드 (링크관리) on the right — with each value to copy and a way into Studio.
  */
-function Endscreen({ page, utm, code, videoId, copy, copied }: { page: YpPage; utm: YpUpload["utm"]; code: string; videoId?: string; copy: (key: string, value: string) => void; copied: string }) {
+function Endscreen({ page, utm, code, videoId, copy, copied, myin }: { page: YpPage; utm: YpUpload["utm"]; code: string; videoId?: string; copy: (key: string, value: string) => void; copied: string; myin: boolean }) {
   const [card, setCard] = useState<EndscreenCard | null>(null);
   useEffect(() => {
     if (page.demo || !page.accessToken) { setCard(ENDSCREEN_CARD_DEFAULT); return; }
@@ -413,16 +417,17 @@ function Endscreen({ page, utm, code, videoId, copy, copied }: { page: YpPage; u
   }, [page.demo, page.accessToken]);
   if (!card) return null;
   const next = youtubeId(utm.next), link = card.link || diagnosisLink(utm, code);
-  const rows: [string, string, string][] = [["video", "동영상 요소", utm.next], ["link", "링크 요소", link], ["name", "맞춤 메시지", card.name], ["cta", "클릭 유도문", card.cta]];
+  // The 진단 카드 is 마이인's (기본 채널 only); another channel's end screen is the 이어서 볼 영상 alone.
+  const rows: [string, string, string][] = myin ? [["video", "동영상 요소", utm.next], ["link", "링크 요소", link], ["name", "맞춤 메시지", card.name], ["cta", "클릭 유도문", card.cta]] : [["video", "동영상 요소", utm.next]];
   return <>
     <div className="yp-endscreen" aria-label="최종 화면 미리보기">
       <div className="yp-es-video" style={next ? { backgroundImage: `url(https://i.ytimg.com/vi/${next}/mqdefault.jpg)` } : undefined}>{next ? null : <span>이어서 볼 영상</span>}</div>
-      <div className="yp-es-link">{card.image ? <span className="yp-es-img" style={{ backgroundImage: `url(${card.image})` }} /> : <span className="yp-es-img" />}<b>{card.name || "진단명"}</b><small>{card.cta || "자세히 알아보기"}</small></div>
+      {myin ? <div className="yp-es-link">{card.image ? <span className="yp-es-img" style={{ backgroundImage: `url(${card.image})` }} /> : <span className="yp-es-img" />}<b>{card.name || "진단명"}</b><small>{card.cta || "자세히 알아보기"}</small></div> : null}
     </div>
     <ul className="yp-es-rows">{rows.map(([key, label, value]) => <li key={key}><span className="yp-muted">{label}</span><span className="yp-es-v">{value || <span className="yp-warn-t">비어 있어요</span>}</span>
       {value ? <button type="button" className="yp-btn yp-sm" onClick={() => void copy(`es-${key}`, value)}><Copy size={12} /> {copied === `es-${key}` ? "복사됨" : "복사"}</button> : null}</li>)}
-      {card.image ? <li><span className="yp-muted">링크 이미지</span><span className="yp-es-v"><a className="yp-lnk" href={card.image} download="진단-썸네일">진단 썸네일 내려받기</a></span></li> : null}</ul>
-    {!card.name || !card.image ? <p className="yp-hint">진단 카드가 비어 있어요. <Link className="yp-lnk" href="/content/links">채널/링크 관리 › 최종 화면 진단 카드</Link>에서 한 번만 채우면 모든 영상에 보여요.</p> : null}
+      {myin && card.image ? <li><span className="yp-muted">링크 이미지</span><span className="yp-es-v"><a className="yp-lnk" href={card.image} download="진단-썸네일">진단 썸네일 내려받기</a></span></li> : null}</ul>
+    {myin && (!card.name || !card.image) ? <p className="yp-hint">진단 카드가 비어 있어요. <Link className="yp-lnk" href="/content/links">채널/링크 관리 › 최종 화면 진단 카드</Link>에서 한 번만 채우면 모든 영상에 보여요.</p> : null}
     <p className="yp-hint" style={{ margin: 0 }}>유튜브는 최종 화면을 API로 받지 않아서 올린 뒤 스튜디오에서 마지막 20초에 넣어요. 스튜디오의 「동영상에서 가져오기」로 지난 영상의 최종 화면을 가져온 뒤 동영상 요소만 바꾸면 빨라요.
       {videoId ? <> <a className="yp-lnk" href={`https://studio.youtube.com/video/${videoId}/edit`} target="_blank" rel="noreferrer">스튜디오에서 열기 <ExternalLink size={12} /></a></> : null}</p>
   </>;

@@ -127,6 +127,7 @@ function loadFollow({ stages, myin = [], made = [], fail = new Set() }) {
     "@/lib/seo-column": { columnEmptyPlaces: (html, fills, auto) => (html.match(/data-slot="([^"]+)"/g) ?? []).map((m) => m.slice(11, -1)).filter((slot) => !fills[slot] && !(slot === "hero" && auto.hero) && !(slot === "video" && auto.video)) },
     "./youtube-process-stages": {
       readStages: async () => stages,
+      columnSite: async () => "myin",
       columnToMyin: async (_actor, id, input) => { calls.myin.push({ id, ...input }); return { stage: { version: input.expectedVersion + 1 } }; },
     },
     "./youtube-process": { getYoutubeProject: async (_actor, id) => ({ id }), notify: async (to, reason, id, key) => { calls.notices.push({ to, reason, id, key }); } },

@@ -53,6 +53,9 @@ export async function startYoutubeUpload(actor: RequestActor, id: string, input:
   if (input.finalAt && input.finalAt !== final.at) throw new ApiError(409, "FINAL_CHANGED", "올릴 영상이 바뀌었어요. 화면을 새로 불러온 뒤 다시 눌러 주세요.");
   if (!descWritten(upload.desc)) throw new ApiError(409, "DESCRIPTION_REQUIRED", "설명란을 채워 주세요.");
   if (!upload.ai) throw new ApiError(409, "AI_DISCLOSURE_REQUIRED", "5. 공개 범위에서 AI 사용 공개를 「예」나 「아니요」로 골라 주세요.");
+  // 업로드 안전장치 (대표 2026-12-14): a video filed under a channel names the YouTube channel it goes to; it never falls back to
+  // the uploader's own first connection (a 베이직한 생각 video would have gone up on 브랜디액션).
+  if (project.yp.topic.channel && !input.connectionChannelId) throw new ApiError(409, "UPLOAD_CHANNEL_REQUIRED", "이 영상 채널의 유튜브 연결이 없어요. 내 계정 › 채널 연결에서 그 채널을 연결하거나, 올릴 채널을 직접 골라 주세요.");
   const ownerId = input.connectionOwnerId ?? actor.id;
   const connectedChannel = (await authorizeYoutubeConnection(actor, ownerId, input.connectionChannelId)).channel_id;
   const connection = await youtubeConnectionStatus(ownerId, connectedChannel);
@@ -208,7 +211,8 @@ async function clipReady(actor: RequestActor, id: string, clipId: string) {
   return { project, stages, clip: await confirmedClip(actor, project, clipId), longformUrl: longform.videoUrl };
 }
 export async function startClipUpload(actor: RequestActor, id: string, input: z.infer<typeof clipUploadSessionSchema>, origin: string) {
-  const { stages, clip, longformUrl } = await clipReady(actor, id, input.clipId);
+  const { project, stages, clip, longformUrl } = await clipReady(actor, id, input.clipId);
+  if (project.yp.topic.channel && !input.connectionChannelId) throw new ApiError(409, "UPLOAD_CHANNEL_REQUIRED", "이 영상 채널의 유튜브 연결이 없어요. 내 계정 › 채널 연결에서 그 채널을 연결하거나, 올릴 채널을 직접 골라 주세요.");
   if ((clip.metadata.youtube as { videoId?: string } | undefined)?.videoId) throw new ApiError(409, "UPLOAD_DONE", "이미 유튜브에 올린 쇼츠예요.");
   const text = String(clip.metadata.desc ?? "");
   if (!clip.title.trim() || !text.trim()) throw new ApiError(409, "DESCRIPTION_REQUIRED", "쇼츠 제목과 설명을 채워 주세요.");

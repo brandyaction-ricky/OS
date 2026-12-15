@@ -42,11 +42,14 @@ export async function keepFoundBreakouts(service: Service, actor: Pick<RequestAc
 
 /** What the AI groups: videos staff kept as 틈새 재료, 매일 보는 채널's outliers and every 터진 영상 주제 찾기 found — once each, the biggest multiples first. */
 export async function nichePool(service: Service): Promise<NicheVideo[]> {
-  const [{ data: kept, error }, { data: found, error: foundError }] = await Promise.all([
+  const [{ data: kept, error }, { data: found, error: foundError }, { data: others, error: otherError }] = await Promise.all([
     service.from("os_records").select("*").eq("record_type", "content_topic").eq("metadata->>studioKind", "outlier").is("archived_at", null).order("created_at", { ascending: false }).limit(400),
     service.from("os_records").select("metadata").eq("id", FOUND_ID).maybeSingle(),
+    // 채널별 주제 찾기 (2026-12-14): 틈새 is the 기본 채널's — another channel's kept videos and 매일 보는 채널 stay out.
+    service.from("os_records").select("metadata").eq("record_type", "content_topic").eq("metadata->>studioKind", "channel").not("metadata->>ypChannel", "is", null).is("archived_at", null),
   ]);
-  if (error || foundError) throw new ApiError(503, "NICHE_POOL_UNAVAILABLE", "틈새 재료를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
+  const otherChannels = new Set((others ?? []).map(row => String(row.metadata?.channelId ?? "")));
+  if (error || foundError || otherError) throw new ApiError(503, "NICHE_POOL_UNAVAILABLE", "틈새 재료를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
   const pool = new Map<string, NicheVideo>();
   for (const record of (kept ?? []) as OsRecord[]) {
     const m = record.metadata ?? {}; const id = String(m.youtubeId ?? "");
@@ -54,6 +57,7 @@ export async function nichePool(service: Service): Promise<NicheVideo[]> {
     const ratio = num(m.ratio) ?? num(baseline.ratio); const median = num(m.median) ?? num(baseline.medianViews);
     // Kept by hand counts as is; an automatic one only when it beat its channel's normal.
     if (!id || contentOrigin(record) === "test" || (m.discoverySource !== "keyword" && (ratio ?? 0) < 2) || pool.has(id)) continue;
+    if (m.ypChannel || (m.discoverySource !== "keyword" && otherChannels.has(String(m.channelId ?? "")))) continue;
     pool.set(id, { id, title: record.title, channelId: String(m.channelId ?? ""), channelTitle: String(m.channelTitle ?? ""), viewCount: Number(m.views ?? record.metric_current ?? 0),
       median, ratio, thumbnail: String(m.thumbnail ?? "") || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`, url: record.source_url ?? `https://www.youtube.com/watch?v=${id}` });
   }

@@ -1,14 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
+import { newsJobInserts, newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { after } from "next/server";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
-import { myinBreathText, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown } from "@/lib/myin-script";
+import { myinBreathText, myinCardMarkdown, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown, myinSubtitleMarkdown } from "@/lib/myin-script";
 import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, settingsPlace, voiceFilter } from "@/lib/myin-local";
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { planVoiceFix } from "@/lib/myin-voice-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
-import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory } from "@/lib/broll-storyboard";
+import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
+import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
@@ -101,7 +103,9 @@ const runSchema = z.object({
   layout: z.literal("short").optional(),
   // 웹 숏폼 (2026-11-19): a 숏폼 drawn by the web short renderer (tools/web-short) from a scene-template storyboard, not the vertical engine.
   // B-roll 에세이형 (대표 2026-11-29): a longform drawn by tools/broll from the owner's own clips, only on the PC that keeps them (`broll` claims).
-  renderer: z.enum(["web", "broll"]).optional(),
+  renderer: z.enum(["web", "broll", "basic"]).optional(),
+  // 최신정보형 (요청 2026-12-14): Logan's picture with the clips · quotes · 쪽지 spliced in by a render PC (yt-dlp takes the clip parts).
+  news: z.literal(true).optional(),
   // 숏폼 포맷 (대표 2026-12-08 「OS에서 포맷별로 선택 · 포맷 그대로」): the web short's format picked on the 대본 step (absent = classic).
   shortFormat: z.enum(WEB_SHORT_FORMAT_KEYS).optional(),
   // 피드용 1:1 · 4:5 (대표 2026-11-19): asked for once, every later final of this web short comes in the two feed sizes too.
@@ -281,15 +285,19 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll"; shortFormat?: WebShortFormat; voiceStyle?: "bright" | "m2" | "l2"; headCopy?: string; screenScript?: string;
+  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll" | "basic"; shortFormat?: WebShortFormat; voiceStyle?: "bright" | "m2" | "l2"; headCopy?: string; screenScript?: string;
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
-  const manuscript = typeof script?.metadata.manuscript === "string" ? script.metadata.manuscript : null;
+  const saved = typeof script?.metadata.manuscript === "string" ? script.metadata.manuscript : null;
+  // 최신정보형: the 원고 as its voice reads it (낭독 lines and their 「↳ 자막」 only).
+  const news = (input as { news?: unknown[] }).news;
+  const manuscript = saved && news ? newsVoiceMarkdown(saved) : saved;
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, ...(news ? { news: true as const } : {}),
+    subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
 }
 
 async function save(service: Service, record: OsRecord, status: string, stage: string, run: MyinRun) {
@@ -351,7 +359,7 @@ export async function myinRunWords(service: Service, sourceId: string) {
 export async function myinRunWithWords(service: Service, sourceId: string) {
   const myin = await myinRunWords(service, sourceId);
   const input = await currentInput(service, sourceId);
-  return { ...myin, markdown: input.markdown, title: input.title, headCopy: input.headCopy, screenScript: input.screenScript };
+  return { ...myin, markdown: input.card, title: input.title, headCopy: input.headCopy, screenScript: input.screenScript };
 }
 
 /** A storyboard the OS checked goes to Logan: kept as a file, summarised for the ③ panel. */
@@ -455,7 +463,7 @@ function storyboardFields(storyboard: Record<string, unknown>) {
   const summary = scenes.find((sc) => sc.type === "summary");
   // 웹 숏폼: its 도식 · 카드 (변신 도식 B, 카드 D) are the templates that draw on a white card over the photo.
   // B-roll 에세이형: clips and black cards, no scene type and nothing drawn.
-  const drawn = storyboard.renderer === "broll" ? () => false
+  const drawn = storyboard.renderer === "broll" || storyboard.renderer === "basic" ? () => false
     : storyboard.renderer === "web" ? (type: string) => WEB_SHORT_CARD_TYPES.has(type) : (type: string) => metaphorTypes.has(type) || type.startsWith("lib_");
   return { scenes: scenes.length, metaphors: scenes.flatMap((sc, i) => drawn(sc.type) ? [{ scene: i + 1, type: sc.type, at: String(sc.at ?? "") }] : []),
     cta: ((storyboard.cta ?? []) as { after: string; line: string }[]).map(({ after, line }) => ({ after, line })),
@@ -527,6 +535,7 @@ export async function setMyinSettings(actor: RequestActor, runId: string, choice
 export async function setMyinDraftPlace(actor: RequestActor, runId: string, place: "pc" | "local") {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
+  if (place === "local" && (run.renderer || run.news)) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
   const open = run.clipsReview ? ["cta_pending", "prep_pending", "prep_ready", "final_pending"] : ["prep_pending", "clips_pending"];
   if (!open.includes(record.stage ?? ""))
     throw new ApiError(409, "MYIN_PLACE_NOT_OPEN", run.clipsReview ? "전체 영상을 만들기 전에만 만들 곳을 바꿀 수 있어요." : "미리보기를 기다리는 동안에만 만들 곳을 바꿀 수 있어요.");
@@ -731,7 +740,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   if (styleId && !picked) throw new ApiError(400, "CHANNEL_STYLE_NOT_FOUND", "고른 채널 모양을 찾지 못했어요. 새로 불러와 주세요.");
   // A 원고 edited after 제작 started reaches the voice here. ponytail: length is left to the 구성안 → 제작 check (no runtime here).
   // A 숏폼's 대본 passed its own check (숏폼 대본 정본 §10) at 대본 확정 and cannot change after it.
-  if (!input.layout) await assertSpokenScript(actor.supabase, input.markdown, null);
+  if (!input.layout) await assertSpokenScript(actor.supabase, input.markdown, null, Boolean(input.news));
   const channel = channelOf(cards, (input.state.source.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel);
   const channelVoice = channel?.voice?.trim() || undefined;
   // 포맷 광고 (대표 2026-12-09 「포맷 광고도 1:1 · 4:5」): an ad made in a format comes in the two feed sizes from its first video
@@ -749,7 +758,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : [])]);
   const id = voiceRunId(runKey);
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
-    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
+    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
@@ -917,14 +926,16 @@ async function voiceFiles(service: Service, run: MyinRun) {
     paragraphs.push({ index: p.index, text: input.spoken[p.index], url: data.signedUrl });
   }
   // The voice his stage_voice asks Fish for: the patched one makes every sentence itself, also for an older run that brings files.
-  return { scriptMarkdown: input.markdown, paragraphs, fishVoice: fishVoice(run) };
+  // 「↳ 자막:」: the subtitles' own spelling of those lines (a worker before 12-14 ignores it and shows the 낭독 spelling).
+  return { scriptMarkdown: input.markdown, ...(input.subtitles ? { subtitleMarkdown: input.subtitles } : {}), paragraphs, fishVoice: fishVoice(run) };
 }
 export const fishVoice = (run?: { voiceReference?: string }) => ({ referenceId: runVoice(run), model: MYIN_VOICE_MODEL });
 
 /** A 숏폼 run goes only to a render PC whose worker has the vertical engine (it says `short`); an older worker keeps taking longforms. */
 const fits = (short: boolean) => (run: MyinRun) => short || !run.layout;
 /** Drawing (③ · ④): a B-roll run goes only to the PC that keeps the clip warehouse (its worker says `broll`); the voice goes anywhere. */
-const draws = (short: boolean, broll: boolean) => (run: MyinRun) => fits(short)(run) && (broll || run.renderer !== "broll");
+/** 베마이 관점형 (2026-12-14): drawn by tools/basic only on a render PC that keeps its fonts, character and opening (its worker says `basic`). */
+const draws = (short: boolean, broll: boolean, basic = false) => (run: MyinRun) => fits(short)(run) && (broll || run.renderer !== "broll") && (basic || run.renderer !== "basic");
 /** Voiced in the B-roll model (BROLL_FISH_VOICE_ID): only a render PC that has it (its words claim says `broll`), never a member's computer. */
 const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || Boolean(run.voiceStyle);
 
@@ -940,12 +951,14 @@ export async function pullingProject(sourceId: string, service: Service = create
   const plan = STAGE_RECORD.plan;
   const { data } = await service.from("os_records").select("metadata").eq("parent_id", sourceId).eq("record_type", plan.recordType)
     .eq(`metadata->>${plan.key}`, plan.value).is("archived_at", null).order("created_at", { ascending: false }).limit(1);
-  return ypPullStyle((data?.[0]?.metadata as { yp?: Pick<YpPlan, "format" | "pullStyle"> } | undefined)?.yp);
+  const style = ypPullStyle((data?.[0]?.metadata as { yp?: Pick<YpPlan, "format" | "pullStyle"> } | undefined)?.yp);
+  // 베마이 관점형 and 최신정보형 (2026-12-14) are a 관점형 for the 기획표: no 쇼릴, no 말로 하는 구독, no 잠깐 멈춤.
+  return style === "basic" || style === "news" ? "view" : style;
 }
 
 /** A B-roll run is voiced on the PC that keeps the clip warehouse too, so its folder (the voice) is where its drawing happens. */
-export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false) {
-  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => fits(short)(run) && (broll || !brollModel(run)) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
+export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false, basic = false) {
+  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => fits(short)(run) && (broll || !brollModel(run)) && (basic || run.renderer !== "basic") && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   // 음성 시작 알림 (2026-11-17): a voice that waited for the render PC (another video's voice, a final render) tells who started it.
@@ -1307,10 +1320,11 @@ async function renderStory<T extends { scenes: Record<string, unknown>[] }>(stor
   myinTextPairs(story, new Map(((await readDiagramCatalog())?.items ?? []).flatMap((item) => item.example ? [[item.type, item.example] as const] : [])));
   return myinDriftPairs(story);
 }
-/** What a render job gets, by renderer: a B-roll story carries stage 1's subtitles (with edits); the others get renderStory. */
+/** What a render job gets, by renderer: a B-roll or 베마이 story carries stage 1's subtitles (with edits); the others get renderStory. */
 async function drawStory<T extends { scenes: Record<string, unknown>[] }>(service: Service, run: MyinRun, story: T) {
-  if (run.renderer !== "broll") return renderStory(story);
+  if (run.renderer !== "broll" && run.renderer !== "basic") return renderStory(story);
   const subtitles = brollSubtitles((await subtitleState(service, run)).edited.ass);
+  if (run.renderer === "basic") return { ...story, subtitles };
   return { ...story, subtitles: brollMarkSubtitles(subtitles, (story as { hl?: BrollStory["hl"] }).hl) };
 }
 export async function storyboardJson(service: Service, run: MyinRun) {
@@ -1709,6 +1723,7 @@ export async function completeMyinVoiceBackfill(input: { runId: string; parts: n
 /** Only a run whose stage 1 left its voice for staff Macs can be sent to one. */
 const assertLocalReady = (run: MyinRun) => {
   if (run.layout) throw new ApiError(409, "MYIN_LOCAL_SHORT", "숏폼은 세로 엔진이 있는 영상 만드는 컴퓨터로만 만들어요.");
+  if (run.renderer || run.news) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
   if (!run.words?.voice) throw new ApiError(409, "MYIN_LOCAL_VOICE_MISSING", "이 영상은 내 컴퓨터로 만들 음성 파일이 없어요. 영상 만드는 컴퓨터로 만들어 주세요.");
 };
 
@@ -1731,9 +1746,9 @@ const previewStale = (run: MyinRun) => { const made = run.clips ?? run.stills; r
 const drawnWith = (run: MyinRun) => run.layout ? Promise.resolve(undefined) : renderPcEngine();
 
 /** Render PC (or, with `owner`, that member's own Mac for a ③ draft): storyboard, approved files, CTA voice and where the sheets and report go. */
-export async function claimMyinPrep(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false) {
+export async function claimMyinPrep(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false, basic = false) {
   // A member's computer takes ④ only once every 구독 대사 line is a file it can use (it cannot make one).
-  const claimed = await claim(service, "prep_pending", WORDS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll)(run)
+  const claimed = await claim(service, "prep_pending", WORDS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll, basic)(run)
     && (!owner || !run.clipsReview || (run.cta ?? []).every((c) => c.path)), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
@@ -1895,14 +1910,14 @@ export async function requestMyinRedraw(actor: RequestActor, runId: string) {
  * Render PC (or, with `owner`, that member's own computer — the one that made ③): a video whose sheets wait to be drawn again. Only the
  * scenes resolved differently are drawn when the sheets have their cells (ours); sheets his preview() drew are drawn whole once.
  */
-export async function claimMyinRedraw(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false) {
+export async function claimMyinRedraw(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false, basic = false) {
   const { data } = await service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND).in("stage", REDRAW_STAGES)
     .not("metadata->prepared->redraw", "is", null).is("archived_at", null).order("updated_at").limit(10);
   for (const candidate of (data ?? []) as OsRecord[]) {
     let run: MyinRun; try { run = parse(candidate); } catch { continue; }
     const wait = run.prepared?.redraw;
     if (!wait || wait.state === "failed" || (wait.state === "drawing" && Date.parse(wait.expiresAt ?? "") > Date.now())) continue;
-    if (!redrawOpen(candidate, run) || !placeFilter(owner)(run) || !draws(short, broll)(run) || (!owner && pinnedElsewhere(run, pc))) continue;
+    if (!redrawOpen(candidate, run) || !placeFilter(owner)(run) || !draws(short, broll, basic)(run) || (!owner && pinnedElsewhere(run, pc))) continue;
     if (wait.attempts >= 3) {
       await save(service, candidate, candidate.status, candidate.stage ?? "", { ...run, prepared: { ...run.prepared!, redraw: { ...wait, state: "failed" } } }).catch(() => null);
       continue;
@@ -2080,8 +2095,8 @@ const uploadUrl = async (service: Service, bucket: string, path: string) => {
 const clipItems = (run: MyinRun) => run.layout ? [{ name: "clip_short", label: "숏폼 전체", scene: 1 }]
   : [{ name: "clip_opening", label: "오프닝 + 쇼릴", scene: 1 }, ...(run.storyboard?.metaphors ?? []).map((m) => ({ name: `clip_scene_${m.scene}`, label: `${m.scene}번 장면 · ${m.type}`, scene: m.scene }))];
 
-export async function claimMyinClips(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, stills = false, broll = false) {
-  const claimed = await claim(service, "clips_pending", CLIPS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll)(run), materialsKey, drawnWith,
+export async function claimMyinClips(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, stills = false, broll = false, basic = false) {
+  const claimed = await claim(service, "clips_pending", CLIPS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll, basic)(run), materialsKey, drawnWith,
     owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
@@ -2259,6 +2274,46 @@ export async function setMyinWebTheme(actor: RequestActor, runId: string, patch:
   return presentMyinRun(await save(service, record, record.status, record.stage ?? "", next));
 }
 
+/**
+ * 장면 클립 바꾸기 (대표 2026-12-14 「한 부분만 바꿀 때 아예 장면 기획표로 돌아가서 바꾸면 시간 걸리는데 하나만 수정할 수 있게」): a finished B-roll
+ * video's scene gets another warehouse clip. The seconds, words, sound and every other scene stay, so nothing is planned, previewed or
+ * prepared again: the storyboard is saved as a new version and the full video is made again at once (a new version; the earlier one stays).
+ */
+const brollSwapOpen = (record: OsRecord, run: MyinRun) => run.renderer === "broll" && record.stage === "final_ready" && Boolean(run.final && run.storyboard && run.words && run.clipsReview && run.prepared);
+async function runWords(service: Service, run: MyinRun) {
+  const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words?.path ?? "");
+  if (!data) throw new ApiError(409, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
+  return (JSON.parse(await data.text()) as { words: [number, number, string][] }).words;
+}
+/** Whether 장면 클립 바꾸기 is open for a run: asked by 최종 검토, which shows any kind of video. */
+export async function myinBrollSwapOpen(actor: RequestActor, runId: string) {
+  const { record, run } = await visibleRun(actor, runId);
+  return { open: brollSwapOpen(record, run) };
+}
+export async function myinBrollSwapView(actor: RequestActor, runId: string, pick: { t?: number; n?: number; q?: string }) {
+  const service = createServiceSupabase();
+  const { record, run } = await visibleRun(actor, runId);
+  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "B-roll 에세이형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
+  return brollSwapView(await storyboardJson(service, run) as unknown as BrollStory, await runWords(service, run), run.sourceId, pick);
+}
+export async function swapMyinBrollClips(actor: RequestActor, runId: string, swaps: BrollSwap[]) {
+  const service = createServiceSupabase();
+  const { record, run } = await visibleRun(actor, runId);
+  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "B-roll 에세이형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
+  await assertCurrent(service, run);
+  const story = await checkBrollSwap(await storyboardJson(service, run) as unknown as BrollStory, await runWords(service, run), run.sourceId, swaps) as unknown as Record<string, unknown>;
+  const at = new Date().toISOString();
+  // the ③ sheets keep showing the storyboard they were drawn from, as after a 장면 수정안 (saveMyinSceneEdit)
+  const prepared = run.prepared && !run.prepared.storyboardPath && (run.prepared.used?.storyboard ?? run.storyboard!.at) === run.storyboard!.at
+    ? { ...run.prepared, storyboardPath: run.storyboard!.path } : run.prepared;
+  const next: MyinRun = { ...run, attempts: 0, ...(prepared ? { prepared } : {}), storyboard: { ...run.storyboard!, ...storyboardFields(story), path: (await putStoryboard(service, record, run, story)).path, at },
+    finalStart: { by: actor.id, name: actor.name, at } };
+  delete next.lastError; delete next.lease; retireFinal(next);
+  const saved = await save(service, record, "backlog", "final_pending", next);
+  await markBrollUsed(story, record.id).catch(() => undefined);   // the new clips' 촬영본s rest for the next videos, like a planned clip's
+  return presentMyinRun(saved);
+}
+
 /** ⑤ → ④: the finished video's sound needs another pass; the storyboard and drafts stay, only the full video is made again. */
 export async function reopenMyinMaterials(actor: RequestActor, runId: string) {
   const service = createServiceSupabase();
@@ -2307,8 +2362,17 @@ const finalFiles = (record: OsRecord, run: MyinRun, lease: string) => ({ video: 
   ...(run.renderer === "web" && run.feedSizes ? { sizes: { "1:1": outPath(record, run, `final_1x1-${tag(lease)}.mp4`), "4:5": outPath(record, run, `final_4x5-${tag(lease)}.mp4`) } } : {}) });
 
 /** Render PC: where the finished video, the handouts, the YouTube subtitles and the check report go. */
-export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false) {
-  const claimed = await claim(service, "final_pending", FINAL_LEASE_MS, (run) => placeFilter(owner)(run) && draws(short, broll)(run), materialsKey, drawnWith, owner ? undefined : { name: pc });
+/** 최신정보형: what to splice in, read at the claim so clip addresses fixed after the voice still reach the render. */
+async function newsFor(service: Service, run: MyinRun) {
+  if (!run.news) return {};
+  const input = await readYoutubeAutomationInput(service, run.sourceId) as { news?: ReturnType<typeof newsJobInserts> };
+  const missing = input.news?.filter(item => item.kind === "clip" && !("url" in item && item.url)).map(item => item.n) ?? [];
+  if (missing.length) throw new ApiError(409, "NEWS_CLIP_MISSING", `클립 ${missing.join(" · ")}번의 영상 주소가 없어요.`);
+  return { news: input.news ?? [] };
+}
+
+export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false) {
+  const claimed = await claim(service, "final_pending", FINAL_LEASE_MS, (run) => placeFilter(owner)(run) && draws(short, broll, basic)(run), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   try {
@@ -2318,7 +2382,7 @@ export async function claimMyinFinal(service: Service = createServiceSupabase(),
       storyboard: await drawStory(service, run, await storyboardJson(service, run)), videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, files.video), srtUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.srt),
       ...(files.summary && files.deck ? { summaryUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.summary), deckUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.deck) } : {}),
       ...(files.sizes ? { sizeUploadUrls: { "1:1": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["1:1"]), "4:5": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["4:5"]) } } : {}),
-      ...(owner ? { seed: await localSeed(service, run) } : {}), ...await subtitlesFor(service, run), ...styleFor(run) };
+      ...(owner ? { seed: await localSeed(service, run) } : {}), ...await subtitlesFor(service, run), ...styleFor(run), ...await newsFor(service, run) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_FINAL_CLAIM_FAILED");
     throw error;

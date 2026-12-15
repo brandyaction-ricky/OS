@@ -46,7 +46,7 @@ test("both ways a log is saved (MCP create_development_log, the web form) announ
     assert.ok(source.indexOf("shareReleaseLog(data") > source.indexOf('"RECORD_CREATE_FAILED"'), `${route}: only after the log is saved`);
   }
   const server = read("lib/server/development-comment-telegram.ts");
-  assert.match(server, /export async function shareReleaseLog[\s\S]*if \(!token \|\| !log\.parent_id\) return 0;/, "no bot token → nothing sent, no error");
+  assert.match(server, /export async function shareReleaseLog[\s\S]*if \(!token \|\| !log\.parent_id\) return finish\("failed"\);/, "no bot token → nothing sent, no error");
   assert.match(server, /releaseLogRooms\(project \?\? \{\}, requester\?\.affiliation/, "the requester's affiliation picks the room");
   assert.match(server, /from\("os_profiles"\)\.select\("affiliation"\)\.eq\("id", request\.created_by\)/);
   assert.match(server, /log\.metadata\?\.plainSummary \|\| request\?\.metadata\?\.plainSummary \|\| ""/);

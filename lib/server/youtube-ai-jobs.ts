@@ -32,7 +32,7 @@ import { myinPartsCardSection } from "@/lib/myin-parts";
 import { kitForCard } from "@/lib/youtube-process/channel-style";
 import { assertKitInputs, kitInputKey, kitJobCard, saveStaffKit } from "./youtube-kit-job";
 import { assertV1ColumnInputs, assertV1PlanInputs, assertV1RetitleInputs, assertV1ShortsInputs, displayName, isYoutubeV1, saveV1Column, saveV1Plan, saveV1Retitle, saveV1Shorts, v1ColumnCard, v1ColumnInputKey, v1PlanCard, v1PlanInputKey, v1RetitleCard, v1RetitleInputKey, v1ShortsCard, v1ShortsInputKey, v1ShortsSource, v1Stages, v1Title } from "./youtube-process-ai";
-import { SLOTS } from "@/lib/youtube-process/stages";
+import { SLOTS, ypPullStyle } from "@/lib/youtube-process/stages";
 import { packagingPick } from "@/lib/youtube-process/discover";
 import { projectFromRecord, projectName, topicKeywords, type YpProject } from "@/lib/youtube-process/project";
 import { overviewRows, type OvJob } from "@/lib/youtube-process/overview";
@@ -55,6 +55,7 @@ import { assertScriptNotesInputs, saveScriptNotes, scriptNotesCard, scriptNotesI
 import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey, saveSceneNotes } from "./myin-scene-notes";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
+import { basicStoryboardCard, checkBasicResult } from "./basic-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
 import { assertCardJobOpen, cardCanon, cardDesignSource, cardRequiredProcedures, cardFormatsSchema, cardInputKey, cardJobCard, cardJobSource, checkCardResult, saveCardDrafts, MYIN_CANON_TITLES, VOICE_CANON_TITLE, WEBTOON_CAST_TITLE } from "./youtube-process-card-job";
@@ -64,7 +65,7 @@ const jobTitle = (state: Awaited<ReturnType<typeof readPipeline>>) => isYoutubeV
 
 /** 첫 화면 · 끝 화면 (영상 시스템 피드백 8번): whether thumbnail A's picture is there, and the videos the end card may point to. */
 async function frontBack(projectId: string): Promise<FrontBack> {
-  const [thumb, next] = await Promise.all([thumbOpeningPicture(service(), projectId).catch(() => null), nextVideoCandidates(service()).catch(() => NEXT_FALLBACK)]);
+  const [thumb, next] = await Promise.all([thumbOpeningPicture(service(), projectId).catch(() => null), nextVideoCandidates(service(), projectId).catch(() => NEXT_FALLBACK)]);
   return { thumb: Boolean(thumb), next };
 }
 
@@ -374,6 +375,9 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   } else {
     const state = await readPipeline(actor, input.sourceId);
     assertScriptInputs(state);
+    // 최신정보형 (대표 2026-12-14): its 원고 — clips, 원문, 자료 표 — is written by the writing session to the 최신정보형 정본 and pasted in.
+    if (input.task === "script" && isYoutubeV1(state.source) && ypPullStyle(v1Stages(state).plan.data) === "news")
+      throw new ApiError(409, "NEWS_SCRIPT_BY_SESSION", "최신정보형 원고는 작업 세션이 「최신정보형 정본」대로 써서 원고 칸에 붙여 넣어요.");
     source = state.source; title = jobTitle(state); inputKey = scriptInputKey(state);
   }
   // targetMinutes also carries how many 쇼츠 대본 or 칼럼 the PD asked for.
@@ -383,8 +387,6 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   const slot = input.task === "retitle" ? input.slot : undefined;
   const role = input.task === "script" ? input.role : undefined;
   const jobOwner = input.task === "image-creative" ? actor.ownerId : actor.id;
-  // 다채널 3단계: a channel without its 목적 정본 is told now, not when its AI takes the job.
-  if (input.task !== "image-creative") await channelContext(input.task === "niche" ? null : input.sourceId);
   for (const job of imageJobs ?? await openJobs(jobOwner, input.sourceId, input.task)) {
     // 장면 의견: jobs wait in turn instead of replacing each other — a note already waiting in one is not sent twice.
     if (input.task === "scene-notes") {
@@ -473,7 +475,7 @@ export async function handOffStaleStoryboards(now = Date.now()) {
     const m = meta(job);
     if (m.executor || !job.owner_id || !job.parent_id || !m.myinRunId) continue;
     const { data: run } = await service().from("os_records").select("stage,renderer:metadata->>renderer").eq("id", m.myinRunId).is("archived_at", null).maybeSingle();
-    if (run?.stage !== "words_ready" || run.renderer === "broll") continue;
+    if (run?.stage !== "words_ready" || run.renderer === "broll" || run.renderer === "basic") continue;
     // The version check keeps a job an AI took in the meantime with that AI.
     const closed = await saveJob(job, { status: "cancelled", metadata: { ...m, failReason: `${STORYBOARD_HANDOFF_MINUTES}분 동안 가져간 AI가 없어 회사 GPT가 대신 써요.` } }).catch(() => null);
     if (!closed) continue;
@@ -800,8 +802,8 @@ async function myinCardDocIds(docs = MYIN_CARD_DOCS) {
 }
 
 export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = false) {
-  // 다채널 3단계: every card of a project on another channel starts with that channel and its 목적 정본 (GPT gets the 정본 pasted in by
-  // its doc_id, like any document a card names). Read before the job is taken, so a missing 정본 leaves it waiting.
+  // 다채널 3단계: every card of a project on another channel starts with that channel and its 채널 정본 (GPT gets the 정본 pasted in by
+  // its doc_id, like any document a card names). Read before the job is taken, so a read failure leaves it waiting.
   const job = await ownJob(agent, jobId);
   const channel = meta(job).task === "image-creative" ? null : await channelContext(job.parent_id);
   const claimed = await claimJob(agent, jobId, byGpt);
@@ -833,6 +835,9 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     // 채널 스타일 보드: the channel bundle the video pinned at its voice (none → each card as before).
     const kit = myin.run.kit && !myin.run.kit.scope.startsWith("web_") ? kitForCard(myin.run.kit) : null;   // a web short format's bundle keeps design values, not parts
     const kitSection = kit ? `${myinPartsCardSection(null, diagramCatalogTypes(await readDiagramCatalog()), kit).trim()}\n\n` : "";
+    if (myin.run.renderer === "basic") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
+      instructions: basicStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
+        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes }) };
     if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: kitSection + brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()), look: myin.run.settings?.look }) };
@@ -1174,7 +1179,9 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     // 롱폼에서 나온 숏폼: photos GPT asked for by search words are found now (OS search), then checked like any other.
     const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
-    const checked = await keepIssues(job, m, async () => myin.run.renderer === "broll"
+    const checked = await keepIssues(job, m, async () => myin.run.renderer === "basic"
+      ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds })
+      : myin.run.renderer === "broll"
       ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look })
       : myin.run.renderer === "web"
       ? recycledWebShort(checkWebShortResult(queried ? queried.result : input.result, { words: myin.words, script: webShortScript(myin.markdown), headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, ad: Boolean(ad), format: myin.run.shortFormat, ...(ad ? { adCard: { name: ad.product, line: ad.appeal } } : {}) }),

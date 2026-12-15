@@ -60,7 +60,7 @@ test("the AI hands each picture in while it holds the job, and a confirm carries
   assert.match(read("app/api/v1/content/youtube-automation/ai-jobs/worker/route.ts"), /input\.action === "upload" \|\| input\.action === "add" \? await thumbJobStep\(actor, input\)/);
   const thumbs = read("lib/server/youtube-thumbs.ts");
   assert.match(thumbs, /THUMB_NOT_UPLOADED/);
-  assert.match(thumbs, /new ImageResponse\(createElement\(ThumbFrame, \{ style, image, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
+  assert.match(thumbs, /new ImageResponse\(createElement\(ThumbFrame, \{ style: withChannelAccent\(style, card\?\.thumbAccent\), image, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
   const stages = read("lib/server/youtube-process-stages.ts");
   assert.match(stages, /if \(project\.yp\.topic\.type === "anim"\) await pickedThumbsToMake\(service, actor, project, stages\.make, plan, now\);/);
   assert.match(stages, /draftMissing\(stages\.plan\.data, project\.yp\.topic\.type\)/);
@@ -132,7 +132,7 @@ test("the AI's subject box puts the subject as tall as the room above the title,
   assert.ok(Math.abs(zoomed.photoBox.left + (576 + 840) / 2 * zk - 640) <= 1, "사진 크기 grows around the subject");
   const server = read("lib/server/youtube-thumbs.ts");
   assert.match(server, /subject: z\.object\(\{ box: z\.tuple\(\[px, px, px, px\]\), size: z\.tuple\(\[px, px\]\) \}\)\.strict\(\)/);
-  assert.match(server, /createElement\(ThumbFrame, \{ style, image, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
+  assert.match(server, /createElement\(ThumbFrame, \{ style: withChannelAccent\(style, card\?\.thumbAccent\), image, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
   assert.match(read("components/youtube-thumb-picker.tsx"), /subject=\{current\.subject\}/);
 });
 

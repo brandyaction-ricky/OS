@@ -11,7 +11,7 @@ import { assertExpectedVersion, readPipeline, saveMetadata, scriptReviewWorkflow
 import { assertV1ScriptInputs, isYoutubeV1, saveV1Script, v1ScriptCardInputs, v1ScriptInputKey } from "./youtube-process-ai";
 import { canonVersion } from "@/lib/canon-grind/grind";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
-import { FORMAT_CANON_PREFIX, SPEAKER_DOC_PREFIX, scriptCanonRows, scriptCanonText } from "./youtube-script-canon";
+import { BASIC_CANON_PREFIX, FORMAT_CANON_PREFIX, SPEAKER_DOC_PREFIX, scriptCanonRows, scriptCanonText } from "./youtube-script-canon";
 import { projectName, YP_STAGE_INDEX, type YpStage } from "@/lib/youtube-process/project";
 import { ypFormat, type YpFormat } from "@/lib/youtube-process/stages";
 
@@ -65,6 +65,12 @@ async function formatCanonRef(supabase: Client["supabase"], broll: boolean, key 
   return doc ? `- ${doc.title} (doc_id: ${doc.id}) — 이 영상이 ${name}이라 함께 엽니다.` : `- ${name} 정본: 제목이 「${prefix}」으로 시작하는 문서를 search_knowledge로 찾아 엽니다.`;
 }
 
+/** 베마이 관점형 (대표 2026-12-14): the channel's own 집필 정본 comes before the 풀링형 정본's 관점형 part. */
+async function basicCanonRef(supabase: Client["supabase"]) {
+  const { data } = await supabase.from("os_documents").select("id,title,current_version").ilike("title", `${BASIC_CANON_PREFIX}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  return data ? `- ${data.title} (doc_id: ${data.id}, 문서 v${data.current_version}) — 이 영상이 베마이 관점형이라 함께 엽니다. 풀링형 정본과 다르면 이 문서가 앞섭니다.` : `- 베마이 집필 정본: 제목이 「${BASIC_CANON_PREFIX}」으로 시작하는 문서를 search_knowledge로 찾아 엽니다.`;
+}
+
 /** 화자 설정집 for every 형식 (대표 2026-12-07): only to keep the speaker consistent — whether a 1인칭 일화 belongs is the 형식 정본's call. */
 async function speakerRef(supabase: Client["supabase"]) {
   const { data } = await supabase.from("os_documents").select("id,title,current_version").ilike("title", `${SPEAKER_DOC_PREFIX}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1).maybeSingle();
@@ -78,18 +84,19 @@ const sameTopic = (a: string, b: string) => a.replace(/\s*\(복사본\)\s*/g, ""
  * 직전 편 원고 (대표 2026-12-07): the newest earlier 롱폼 of the same 형식 whose 원고 went on to 제작 — context only, so the AI does not
  * repeat what was said or contradict it. Never required: when nothing is found (or a read fails) the card simply has no such part.
  */
-export async function previousEpisode(supabase: Client["supabase"], current: { id: string; created_at: string; title: string }, format: YpFormat) {
+export async function previousEpisode(supabase: Client["supabase"], current: { id: string; created_at: string; title: string }, format: YpFormat, basic = false) {
   const projects = await supabase.from("os_records").select("id,title,created_at,type:metadata->yp->topic->>type,test:metadata->yp->>isTest")
     .eq("record_type", "content_topic").eq("metadata->>workflow", "youtube_v1").in("metadata->yp->>stage", MADE).is("archived_at", null)
     .neq("id", current.id).lt("created_at", current.created_at).order("created_at", { ascending: false }).limit(30);
   const rows = (projects.data ?? []).filter(row => row.type !== "short" && row.test !== "true" && !sameTopic(projectName({ title: String(row.title ?? "") }), projectName(current)));
   if (projects.error || !rows.length) return null;
-  const plans = await supabase.from("os_records").select("parent_id,format:metadata->yp->>format").eq("record_type", "content_package").eq("metadata->>packageKind", "yp_plan")
+  const plans = await supabase.from("os_records").select("parent_id,format:metadata->yp->>format,pullStyle:metadata->yp->>pullStyle").eq("record_type", "content_package").eq("metadata->>packageKind", "yp_plan")
     .in("parent_id", rows.map(row => row.id)).is("archived_at", null).order("created_at", { ascending: false });
   if (plans.error) return null;
-  const formatOf = new Map<string, string | null>();
-  for (const plan of plans.data ?? []) if (!formatOf.has(String(plan.parent_id))) formatOf.set(String(plan.parent_id), plan.format as string | null);
-  for (const row of rows.filter(row => formatOf.has(String(row.id)) && ypFormat({ format: formatOf.get(String(row.id)) as YpFormat }) === format).slice(0, 3)) {
+  const formatOf = new Map<string, { format: string | null; basic: boolean }>();
+  for (const plan of plans.data ?? []) if (!formatOf.has(String(plan.parent_id))) formatOf.set(String(plan.parent_id), { format: plan.format as string | null, basic: plan.pullStyle === "basic" });
+  const same = (id: string) => { const of = formatOf.get(id); return Boolean(of) && ypFormat({ format: of!.format as YpFormat }) === format && of!.basic === basic; };
+  for (const row of rows.filter(row => same(String(row.id))).slice(0, 3)) {
     const outline = await supabase.from("os_records").select("script:metadata->yp->>script").eq("record_type", "content_script").eq("metadata->>scriptKind", "yp_outline")
       .eq("parent_id", row.id).is("archived_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle();
     const script = String(outline.data?.script ?? "").trim();
@@ -131,17 +138,17 @@ export async function scriptJobCard(supabase: Client["supabase"], state: Pipelin
   const pulling = Boolean(v1?.pulling) || broll;
   // 관점형 · 강의형 (풀링형 정본 v0.9, 대표 2026-11-29): the card only says which part of the canon to follow — the rules stay in the canon,
   // so a canon edit never leaves this card behind (the old 「대표 실제 경험 금지 · 가상 인물로 완결」 line was 강의형's, and leaked into 관점형).
-  const lecture = v1?.pullStyle === "lecture";
+  const lecture = v1?.pullStyle === "lecture", basic = v1?.pullStyle === "basic";
   const part = broll ? "§1(대본)" : lecture ? "§8(강의형 — §8이 같다고 한 절 포함)" : "§0~§7(관점형)";
-  const checklist = broll ? "§4" : lecture ? "§8-3" : "§7";
+  const checklist = broll ? "§4" : lecture ? "§8-3" : basic ? "§7과 [베마이 집필 정본] §6 「낭독 전 대조」" : "§7";
   // 키형 (키형 정본 v0.2, 대표 2026-12-05): the 원고형 공정 and gates as they are; the 갈래's part of the 키형 정본 leads the 짜임.
   const keyStyle = v1?.keyStyle ?? null;
   const keyName = keyStyle === "intro" ? "키형 소개형" : "키형 방법형", keyPart = keyStyle === "intro" ? "§0 · §2(소개형)" : "§0 · §1(방법형)";
-  const kind = broll ? "B-roll 에세이형" : `풀링형 ${lecture ? "강의형" : "관점형"}`, canon = broll ? "B-roll 에세이형 정본" : "풀링형 정본";
+  const kind = broll ? "B-roll 에세이형" : basic ? "베마이 관점형(베이직한 마케팅 이야기 전용 — 풀링형 관점형 바탕)" : `풀링형 ${lecture ? "강의형" : "관점형"}`, canon = broll ? "B-roll 에세이형 정본" : "풀링형 정본";
   // 원고 공정 정본 v2.9 (대표 2026-11-24): 축 1개 + 대안 1개를 작성 AI가 직접 고르고, 관문 2~6은 독립 검수 한 번. 풀링형은
   // 풀링형 정본대로 쓰고 관문은 1(OS가 셈)과 6(말투)만 본다 — 3편 OS 제작이 키풀링 공정을 그대로 돌려 22분 · 후기 출처 바꿔 말하기가 났다.
   const [speaker, previous] = await Promise.all([speakerRef(supabase).catch(() => ""),
-    v1 ? previousEpisode(supabase, { id: source.id, created_at: source.created_at, title: source.title }, v1.format).catch(() => null) : null]);
+    v1 ? previousEpisode(supabase, { id: source.id, created_at: source.created_at, title: source.title }, v1.format, basic).catch(() => null) : null]);
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
 ## 할 일 — ② 원고
@@ -158,7 +165,7 @@ ${pulling ? `이 영상은 ${kind}입니다(기획안에서 PD가 고름). [${ca
 
 ## 먼저 끝까지 열 문서
 ${(card.trace ?? await scriptCanonTrace(supabase)).map(ref => `- ${ref.title} (doc_id: ${ref.id}, 문서 v${ref.version})`).join("\n")}
-${pulling ? `\n${await formatCanonRef(supabase, broll)}\n${broll ? "B-roll 에세이형" : "풀링형"}은 이 가운데 원고 공정 정본 · 원고 말투 정본 · ${canon}을 끝까지 읽고, 원고 검수 정본은 관문 1 · 6만 읽습니다. 원고 구조 정본과 현재기준은 열지 않습니다(${canon}이 짜임을 정합니다).` : ""}${keyStyle ? `\n${await formatCanonRef(supabase, false, true)}\n키형 정본은 ${keyPart}을 끝까지 읽습니다.` : ""}${speaker ? `\n${speaker}` : ""}
+${pulling ? `\n${await formatCanonRef(supabase, broll)}${basic ? `\n${await basicCanonRef(supabase)}` : ""}\n${broll ? "B-roll 에세이형" : "풀링형"}은 이 가운데 원고 공정 정본 · 원고 말투 정본 · ${canon}을 끝까지 읽고, 원고 검수 정본은 관문 1 · 6만 읽습니다. 원고 구조 정본과 현재기준은 열지 않습니다(${canon}이 짜임을 정합니다).${basic ? " 베마이 집필 정본은 끝까지 읽고, 그 문서가 가리키는 관점형 정본 · 화자 문서도 엽니다. 대본 뼈대 · 분량 · 말투가 풀링형 정본과 다르면 베마이 집필 정본을 따릅니다." : ""}` : ""}${keyStyle ? `\n${await formatCanonRef(supabase, false, true)}\n키형 정본은 ${keyPart}을 끝까지 읽습니다.` : ""}${speaker ? `\n${speaker}` : ""}
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다(정본 §12-2).
 ${pulling ? "" : `
 ## 재료 — 쓸 것만 찾습니다 (원고 공정 정본 §2-1)

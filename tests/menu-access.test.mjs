@@ -29,6 +29,14 @@ test("company document detail follows an allowed list without opening other menu
   assert.equal(access.canOpenMenu(member,"/finance/sales",["/knowledge"]),false);
 });
 
+test("인센티브 계산기 opens only with full finance access", () => {
+  assert.equal(access.canOpenMenu(member, "/finance/incentive"), false);
+  assert.equal(access.canOpenMenu(member, "/finance/incentive", ["/finance/incentive"]), false);
+  assert.equal(access.canOpenMenu({ ...member, financeAccess: true }, "/finance/incentive"), true);
+  assert.equal(access.canOpenMenu({ role: "admin", isActive: true, financeAccess: false }, "/finance/incentive"), true);
+  assert.equal(navigation.searchNavigation("인센티브", false).length, 0, "staff without finance access do not find it");
+});
+
 test("menu selection preserves role/data boundaries and always-available destinations", () => {
   assert.equal(access.canOpenMenu(member, "/home", []), true);
   assert.equal(access.canOpenMenu(member, "/settings/account", []), true);
@@ -121,9 +129,9 @@ test("admin cannot restrict administrators, inactive accounts, or elevate financ
   }
 });
 
-test("existing finance eligibility permits saving all ten finance menu choices", async () => {
+test("existing finance eligibility permits saving all eleven finance menu choices", async () => {
   const financeMenus = navigation.NAV_STAGES.find(stage => stage.id === "finance").pages.map(page => page.href);
-  assert.equal(financeMenus.length, 10);
+  assert.equal(financeMenus.length, 11);
   const route = api({ finance: true });
   const response = await route.PATCH(patch({ allowedMenus: financeMenus }));
   assert.equal(response.status, 200);

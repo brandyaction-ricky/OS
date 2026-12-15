@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse } from "@/lib/http";
 import type { OsRecord, RecordType } from "@/lib/record-types";
 import { authenticateRequest } from "@/lib/server/auth";
+import { readReleaseNotices } from "@/lib/server/release-notices";
 import { assertOrganization } from "@/lib/server/organization";
 
 export const runtime = "nodejs";
@@ -44,6 +45,7 @@ export async function GET(request: Request) {
     const records = (related ?? []) as OsRecord[];
     return NextResponse.json({
       project,
+      releaseNotices: await readReleaseNotices(service, input.projectId),
       tasks: byType(records, "task"),
       aiJobs: byType(records, "ai_job"),
       decisions: byType(records, "decision"),

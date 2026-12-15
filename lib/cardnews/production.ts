@@ -15,11 +15,17 @@ export const FORMAT_INPUT = {
   structure: { type: "explanation", label: "핵심 개념과 구성 요소", hint: "중심 개념과 이를 이루는 요소" },
   webtoon: { type: "comic", label: "등장인물과 장면", hint: "누가 어디에서 무엇을 하는지" },
 } as const satisfies Record<CardFormatId, { type: keyof typeof PRODUCTION_TYPES; label: string; hint: string }>;
+/** 인스타그램 카드뉴스 디자인 포맷 요청 (2026-12-15): three looks of the 정리형 card, drawn by deck-slide.tsx. */
+export const DECK_DESIGNS = [
+  { id: "deck-character", name: "캐릭터 정보성" },
+  { id: "deck-image", name: "일반 이미지 정보성" },
+  { id: "deck-image-2", name: "일반 이미지 정보성 2" },
+] as const;
 export const photoSchema = z.object({ path: z.string().min(1).max(200), w: z.number().int().min(1).max(20000), h: z.number().int().min(1).max(20000) }).strict();
 export const productionSchema = z.object({
   title: z.string().max(200), format: z.enum(CARD_FORMAT_IDS as [CardFormatId, ...CardFormatId[]]),
   memo: z.string().max(16000), direction: z.string().max(1800), detail: z.string().max(2000),
-  design: z.enum(["legacy", "myin-character", "myin-report", "myin-question"]).optional(),
+  design: z.enum(["legacy", "myin-character", "myin-report", "myin-question", "deck-character", "deck-image", "deck-image-2"]).optional(),
   styleNotes: z.object({
     information: z.string().max(800).optional(),
     explanation: z.string().max(800).optional(),

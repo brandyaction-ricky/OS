@@ -58,11 +58,25 @@ export const BROLL_CARD_MAX = 40;
 export const BROLL_MUSIC = { most: 6, apart: 60 };   // track changes: a cap and the least seconds between two (the renderer fades each one)
 const round = (n: number) => Math.round(n * 100) / 100;
 
-function wordIndex(words: Words) {
+export function wordIndex(words: Words) {
   const offsets: number[] = [];
   let length = 0;
   for (const [, , word] of words) { offsets.push(length); length += myinNorm(word).length; }
   return { length, at: (char: number) => { let lo = 0, hi = offsets.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (offsets[mid] <= char) lo = mid; else hi = mid - 1; } return lo; } };
+}
+
+/** Seconds piece `id` plays from `offset`, running on into the next pieces until `need` is met: while each is in the warehouse, tagged,
+ *  kept, not `taken` and starts where the last one ended (BROLL_RUN pieces at most). `pieces` are the ones it ran into. */
+export function brollFill(id: string, offset: number, need: number, clips: Map<string, BrollClipInfo>, taken: (id: string) => boolean = () => false) {
+  const clip = clips.get(id), pieces: string[] = [];
+  if (!clip) return { length: 0, pieces };
+  let length = clip.end - clip.start - offset, last = clip, piece = id;
+  for (let k = 0; k < BROLL_RUN && length < need - 0.05; k++) {
+    const nextId = nextPiece(piece), next = clips.get(nextId);
+    if (!next || next.excluded || next.tagged === false || taken(nextId) || next.file !== last.file || Math.abs(next.start - last.end) > 0.05) break;
+    pieces.push(nextId); length += next.end - next.start; last = next; piece = nextId;
+  }
+  return { length, pieces };
 }
 
 /** The B-roll storyboard as the renderer takes it, or the problems for the staff AI (subtitles are added from stage 1's at the claim). */
@@ -139,13 +153,8 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
     origins.set(origin, times);
     if (times === BROLL_ORIGIN_MAX + 1) issues.push(`${where} 촬영본 ${origin}을 ${times}번째 써요 — 한 영상에서 같은 촬영본은 ${BROLL_ORIGIN_MAX}장면까지.`);
     if (input.resting?.has(origin)) issues.push(`${where} ${id}의 촬영본은 최근 ${BROLL_REST_VIDEOS}편 안에 썼어요 — 다른 촬영본을 broll_search로 찾아요.`);
-    // Run on into the next pieces while each is in the warehouse, tagged, kept, unused and starts where the last one ended.
-    let length = clip.end - clip.start - offset, last = clip, piece = id;
-    for (let k = 0; k < BROLL_RUN && length < to - from - 0.05; k++) {
-      const nextId = nextPiece(piece), next = input.clips.get(nextId);
-      if (!next || next.excluded || next.tagged === false || seen.has(nextId) || next.file !== last.file || Math.abs(next.start - last.end) > 0.05) break;
-      seen.set(nextId, n + 1); length += next.end - next.start; last = next; piece = nextId;
-    }
+    const { length, pieces } = brollFill(id, offset, to - from, input.clips, (piece) => seen.has(piece));
+    for (const piece of pieces) seen.set(piece, n + 1);
     if (length < to - from - 0.05) issues.push(`${where} ${id}는 이어지는 조각까지 ${round(length)}초라 ${round(to - from)}초 장면을 못 채워요 — in을 줄이거나 장면을 나눠요.`);
     return withSound({ from: round(from), to: round(to), at, id, clip: clip.file, in: round(clip.start + offset), place: clip.place, ...(diagram ? { diagram } : {}) });
   });
@@ -215,6 +224,44 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
   }
   if (issues.length) return { issues: issues.slice(0, 40), story: null, fuzzy };
   return { issues, fuzzy, story: { renderer: "broll", ...(look ? { look } : {}), duration: round(input.durationSeconds), scenes: out, hand, music, ...(look ? { hl } : {}), subtitles: [] } as BrollStory };
+}
+
+export interface BrollSwap { n: number; clip: string; in?: number }
+/**
+ * 장면 클립 바꾸기 (대표 2026-12-14 「하나만 수정할 수 있게」): a finished video's storyboard with the clips of some scenes changed and nothing
+ * else — same scenes, same seconds. The saved storyboard is read back as the staff AI wrote it and checked whole, before and after: a
+ * change is refused only for what it newly breaks (a clip the warehouse keeps off screen or already on this video, a resting 촬영본, a
+ * piece too short, a place three times in a row), so a rule that tightened since the video was planned does not hold a swap back.
+ */
+export function swapBrollClips(story: BrollStory, swaps: BrollSwap[], input: { words: Words; clips: Map<string, BrollClipInfo>; resting?: Set<string> }) {
+  const changed = new Map<number, BrollSwap>(), issues: string[] = [];
+  for (const swap of swaps) {
+    const scene = story.scenes[swap.n - 1];
+    if (!scene || !("clip" in scene)) issues.push(`[장면 ${swap.n}] 클립 장면이 아니에요 — 검은 화면 · 인용 카드는 클립을 바꿀 수 없어요.`);
+    else if (changed.has(swap.n)) issues.push(`[장면 ${swap.n}] 같은 장면을 두 번 바꾸려고 해요.`);
+    else changed.set(swap.n, swap);
+  }
+  if (issues.length) return { issues, story: null };
+  const board = (to: Map<number, BrollSwap>) => ({
+    scenes: story.scenes.map((sc, i) => {
+      const base = { at: sc.at, ...(sc.sound ? { sound: sc.sound } : {}) };
+      if ("black" in sc) return { ...base, black: sc.black };
+      if ("quote" in sc) return { ...base, quote: sc.quote };
+      const swap = to.get(i + 1);
+      return { ...base, clip: swap?.clip ?? sc.id, in: swap ? swap.in ?? 0 : Math.max(0, round(sc.in - (input.clips.get(sc.id)?.start ?? sc.in))),
+        ...(sc.diagram ? { diagram: { kind: sc.diagram.kind, items: sc.diagram.items.map(({ at, text }) => ({ at, text })) } } : {}) };
+    }),
+    hand: story.hand.map(({ at, text }) => ({ at, text })), music: story.music.map(({ at, track }) => ({ at, track })),
+    ...(story.hl ? { hl: story.hl.map(({ at, word }) => ({ at, word })) } : {}) });
+  const check = (to: Map<number, BrollSwap>) => checkBroll(board(to), { words: input.words, durationSeconds: story.duration, clips: input.clips, resting: input.resting, look: story.look }).issues;
+  const before = new Set(check(new Map()));
+  const fresh = check(changed).filter((issue) => !before.has(issue));
+  if (fresh.length) return { issues: fresh, story: null };
+  const scenes = story.scenes.map((sc, i) => {
+    const swap = changed.get(i + 1), clip = swap && input.clips.get(swap.clip);
+    return swap && clip ? { ...sc, id: swap.clip, clip: clip.file, in: round(clip.start + Math.max(0, swap.in ?? 0)), place: clip.place } : sc;
+  }) as BrollStory["scenes"];
+  return { issues, story: { ...story, scenes } };
 }
 
 /** Stage 1's subtitles (with the run's edits) as the B-roll renderer draws them: [start, end, text], ASS tags dropped. */

@@ -4,8 +4,10 @@ import { ChevronLeft, ChevronRight, ImagePlus, Pin, Sparkles } from "lucide-reac
 import { apiRequest } from "@/lib/api-client";
 import { SLOTS, type YpSlot, type YpThumbPick } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { collageKickerAt, collageLabelExtras, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
+import { collageKickerAt, collageLabelExtras, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, withChannelAccent, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
 import type { useYpBundle } from "./youtube-process-frame";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { useChannelCards } from "./youtube-channel-styles";
 
 // 롱폼 애니메이션 썸네일 고르기 (요청 2026-11-09): a YouTube home feed with the PD's candidate among the market videos the AI read.
 // Picture ‹ › and copy ‹ › turn apart; 고정 keeps the copy while the pictures turn. 고르기 makes the PNG with the same frame.
@@ -14,8 +16,8 @@ type Feed = { id: string; title: string; channel: string; views: number; thumbna
 type View = { style: string | null; feed: Feed[]; candidates: Candidate[]; kickerFont?: string | null };
 export type ThumbPicked = { path: string; name: string; copy: ThumbCopy; pick: YpThumbPick };
 
-/** 틀: 규격형 (새 후보의 기본, 정본 「유튜브 썸네일 글자 규격」 2026-12-08) · 콜라주형 (D안) · 기본형 (흰 바탕 + 아래 제목) · 인물형 (사진 가득 + 파랑 · 검정 박스). */
-const FRAMES = [["spec", "규격형", "정본 글자 규격 · 2줄(어두운 사진) · 1줄(밝은 사진)"], ["collage", "콜라주형", "고민하는 뒷모습 + 속마음 · 두 줄"], ["", "기본형", "흰 바탕 피사체"], ["person", "인물형", "상황 사진"]] as const;
+/** 틀: 규격형 (새 후보의 기본, 정본 「유튜브 썸네일 글자 규격」 2026-12-08) · 콜라주형 (D안) · 기본형 (흰 바탕 + 아래 제목) · 인물형 (사진 가득 + 파랑 · 검정 박스) · 베마이형 (2026-12-14). */
+const FRAMES = [["spec", "규격형", "정본 글자 규격 · 2줄(어두운 사진) · 1줄(밝은 사진)"], ["collage", "콜라주형", "고민하는 뒷모습 + 속마음 · 두 줄"], ["", "기본형", "흰 바탕 피사체"], ["person", "인물형", "상황 사진"], ["basic", "베마이형", "어두운 사진 · 흰 띠 위 줄 + 빨강 강조 아래 줄"]] as const;
 /** 규격형 소문구 글꼴 (부크크 명조 Bold): not in the repo, so the screen adds it from the OS's signed link (the PNG has the same file). */
 export function SpecKickerFont({ url }: { url?: string | null }) {
   return url ? <style>{`@font-face { font-family: ${THUMB_SPEC.kicker.font}; src: url("${url}") format("truetype"); font-weight: ${THUMB_SPEC.kicker.weight}; font-style: normal; font-display: swap; }`}</style> : null;
@@ -56,7 +58,10 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   const [tool, setTool] = useState<ThumbTool>(() => { try { return localStorage.getItem("yp-thumb-tool") === "chatgpt" ? "chatgpt" : "flow"; } catch { return "flow"; } });
   const [count, setCount] = useState(6);
   // makeFrame: what the next candidates are made for (remembered per viewer); frame: the one the shown candidate is set in.
-  const [makeFrame, setMakeFrame] = useState<FrameKey>(() => { try { const saved = localStorage.getItem("yp-thumb-frame"); return saved === "" || saved === "person" || saved === "collage" ? saved : "spec"; } catch { return "spec"; } });
+  // 채널별 썸네일 기본 틀 (대표 2026-12-14): the project's channel card sets what new candidates are made for; picking here changes this video only.
+  const channel = channelOf(useChannelCards(), page.bundle?.project.yp.topic.channel);
+  const [makeFrame, setMakeFrame] = useState<FrameKey>("spec");
+  useEffect(() => { if (channel) setMakeFrame(channel.thumbFrame ?? "spec"); }, [channel]);
   const [frame, setFrame] = useState<FrameKey>("");
   const [flip, setFlip] = useState(false);
   const [refNote, setRefNote] = useState("");
@@ -78,7 +83,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
     const timer = window.setInterval(() => void load(), 15_000);
     return () => window.clearInterval(timer);
   }, [busyJob, load]);
-  const style = data?.style ? THUMB_STYLES[data.style] : null;
+  const style = data?.style ? withChannelAccent(THUMB_STYLES[data.style], channel?.thumbAccent) : null;
   const list = useMemo(() => data?.candidates ?? [], [data]);
   const current = list[Math.min(img, Math.max(0, list.length - 1))];
   // 기획안 문구가 1번: the PD's own copies first, then this picture's three.
@@ -135,7 +140,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
       <label>그림 도구<select className="yp-in yp-sel1" value={tool} onChange={event => { const next = event.target.value as ThumbTool; setTool(next); try { localStorage.setItem("yp-thumb-tool", next); } catch { /* per-viewer default only */ } }}>
         <option value="flow">Flow</option><option value="chatgpt">ChatGPT</option></select></label>
       <label>몇 개<input className="yp-in" type="number" min={1} max={12} value={count} onChange={event => setCount(Math.min(12, Math.max(1, Number(event.target.value) || 1)))} /></label>
-      <label>그림 종류<select className="yp-in yp-sel1" value={makeFrame} onChange={event => { const next = FRAMES.find(([key]) => key === event.target.value)?.[0] ?? "spec"; setMakeFrame(next); try { localStorage.setItem("yp-thumb-frame", next); } catch { /* per-viewer default only */ } }}>
+      <label>그림 종류<select className="yp-in yp-sel1" value={makeFrame} onChange={event => { const next = FRAMES.find(([key]) => key === event.target.value)?.[0] ?? "spec"; setMakeFrame(next); }}>
         {FRAMES.map(([key, label, hint]) => <option key={label} value={key}>{label} · {hint}</option>)}</select></label>
       {makeFrame === "collage" && page.profile?.role === "admin" ? <label className="yp-btn yp-sm" title="콜라주형 후보를 만들 때마다 AI가 함께 첨부하는 디자인 참고 그림"><ImagePlus size={13} /> 참고 그림 바꾸기
         <input type="file" hidden accept="image/png,image/jpeg" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadRef(file); }} /></label> : null}
@@ -156,7 +161,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
         : mode === "feed" ? <div className="yp-tp-feed">
         {feed[0] ? <FeedCard item={feed[0]} /> : null}{ours}{feed.slice(1, 5).map(item => <FeedCard key={item.id} item={item} />)}
       </div> : <div className={mode === "phone" ? "yp-tp-phonewrap" : "yp-tp-large"}>{ours}</div>}
-      <div className="yp-tp-copy">「{copy.text.replace(/\n/g, " / ")}」{copy.accent ? <span className="yp-muted"> · {frame === "collage" ? "노랑" : "파랑"} 「{copy.accent}」</span> : null}
+      <div className="yp-tp-copy">「{copy.text.replace(/\n/g, " / ")}」{copy.accent ? <span className="yp-muted"> · {frame === "collage" ? "노랑" : frame === "basic" ? "빨강" : "파랑"} 「{copy.accent}」</span> : null}
         {checks.map(check => <span key={check.id} className={`yp-tag ${check.ok ? "yp-good" : "yp-bad"}`}>{check.text}</span>)}</div>
       {can ? <div className="yp-tp-pick"><span>이 조합을</span>{SLOTS.map(slot => <button key={slot} type="button" className={`yp-btn yp-sm${picked[slot] === current?.id ? " yp-on" : ""}`} disabled={Boolean(busy) || !current || checks.some(c => !c.ok)} onClick={() => void pick(slot)}>{busy === slot ? "만드는 중…" : `${slot}에 넣기`}</button>)}</div> : null}
       {current ? <div className="yp-tp-why"><b>장면</b> {current.scene}{current.why ? <><br /><b>왜 눌릴지</b> {current.why}</> : null}

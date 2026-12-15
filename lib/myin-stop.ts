@@ -14,6 +14,8 @@ export const MYIN_STOPS: Record<string, Stop> = {
   MYIN_RUN_STALE: { why: "원고가 바뀌었어요. v13 음성을 다시 시작해 주세요.", again: false },
   MYIN_MANUAL_FINAL: { why: "직접 올린 영상이 최종본이 되어 자동 제작은 여기서 끝냈어요.", again: false,
     next: "최종 썸네일 A · B를 올리고 [다음: 최종 검토]로 넘어가면 돼요. 자동 제작을 다시 쓰려면 새로 시작해 주세요." },
+  NEWS_CLIP_MISSING: { why: "최신정보형 클립 중 영상 주소가 빈 것이 있어요.", again: false, next: "구성안의 클립 준비에서 클립마다 영상 주소와 구간을 넣은 뒤 다시 해 주세요." },
+  WORKER_NEWS_FAILED: { why: "클립 · 글 화면을 영상에 넣다가 멈췄어요.", again: true },
   MYIN_PARAGRAPHS_MISMATCH: { why: "영상 만드는 컴퓨터가 읽은 문단이 OS 원고와 달라요.", again: false },
   MYIN_VOICE_KEY_MISSING: { why: "영상 만드는 컴퓨터에 목소리 설정이 없어요.", again: false },
   MYIN_VOICE_MISMATCH: { why: "내 컴퓨터가 받은 음성이 영상 만드는 컴퓨터의 것과 달라요. 영상 만드는 컴퓨터로 보내 주세요.", again: false },
@@ -31,6 +33,8 @@ export const MYIN_STOPS: Record<string, Stop> = {
 
 /** Why it stopped and what to do; an unknown code is 확인 필요, never a promise that pressing again fixes it. */
 export function myinStop(code: string | null) {
+  const clip = code?.match(/^NEWS_CLIP_FAILED_(\d+)$/);
+  if (clip) return { why: `클립 ${clip[1]}번을 그 영상 주소에서 받지 못했어요.`, next: "구성안의 클립 준비에서 영상 주소와 구간을 확인하거나, 그 대목을 글 화면으로 바꾼 뒤 다시 해 주세요." };
   const stop = code ? MYIN_STOPS[code] : undefined;
   if (!stop) return { why: "멈춘 이유가 분명하지 않아요(확인 필요).", next: "한 번 다시 해 보고, 또 멈추면 OS 담당자에게 알려 주세요." };
   return { why: stop.why, next: stop.next ?? (stop.again ? "다시 하면 이어서 해요. 같은 이유로 또 멈추면 OS 담당자에게 알려 주세요." : "다시 하기 전에 OS 담당자에게 알려 주세요.") };

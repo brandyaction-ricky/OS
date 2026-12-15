@@ -33,7 +33,8 @@ export function frontBackIssues(scenes: Scene[], ctx: { thumb: boolean; nextIds:
   if (rewatch !== 1) issues.push(`「돌려 볼 장면」(체크표 · 비교표 · 질문 목록)에 "rewatch": true를 정확히 1개 표시합니다(지금 ${rewatch}개).`);
   const end = scenes.findLast((scene) => scene.type === "endscreen");
   const next = end?.next as { id?: unknown; title?: unknown } | undefined;
-  if (!end || typeof next?.id !== "string" || !ctx.nextIds.includes(next.id) || typeof next.title !== "string" || !next.title.trim())
+  // A channel with no upload yet (채널 셋, 2026-12-14) has no next video to show: its end screen goes without the card.
+  if (ctx.nextIds.length && (!end || typeof next?.id !== "string" || !ctx.nextIds.includes(next.id) || typeof next.title !== "string" || !next.title.trim()))
     issues.push(`마지막 endscreen은 다음 영상 카드입니다: "next": {"id", "title"} — 아래 「이어서 볼 영상 후보」에 있는 영상만 씁니다.`);
   return issues;
 }

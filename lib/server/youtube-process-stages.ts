@@ -10,7 +10,7 @@ import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject } from "@/lib/youtube-process/project";
 import { oneArrow, pickFrame,
-  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
+  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
 } from "@/lib/youtube-process/stages";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
@@ -21,7 +21,10 @@ import { GateError } from "@/lib/youtube-process/confirm";
 import { markReviewed, MAX_REVIEWERS, reviewerInput, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
-import { callMyin, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type MyinArticle } from "./myin-articles";
+import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
+import { projectCard } from "./channel-canon";
+import { readChannelStyles } from "./youtube-channel-styles";
+import { channelOf } from "@/lib/youtube-process/channel-style";
 // The 숏폼 대본 modules import this one (and, through the YouTube search, the 틈새 board's ypUuid at load time), so they are loaded on use.
 const shortScriptModule = () => import("./youtube-process-short-script");
 const shortRefsModule = () => import("./youtube-process-short-refs");
@@ -29,6 +32,7 @@ const gptJobsModule = () => import("./youtube-gpt-jobs");
 const cardsModule = () => import("./youtube-process-cards");
 import { shortScriptMissing } from "@/lib/youtube-process/short-script";
 import { PD_TESTS } from "@/lib/youtube-process/pd-check";
+import { newsClipsMissing } from "@/lib/youtube-process/news-format";
 import { withLegacyCardEvidence, actOnGate, confirmActionSchema, confirmYoutubeGate, conflict, gateActionSchema, getYoutubeProject, notify, readFailed, saveProject } from "./youtube-process";
 
 // 유튜브 공정 v1 stage records (지시서 6-1): each step keeps its own child record, so a 대표 decision on the project and a PD
@@ -54,6 +58,11 @@ export async function readStages(supabase: Supabase, project: YpProject): Promis
     return { id: record?.id ?? null, version: record?.version ?? 0, data: stageData(kind, record?.metadata?.yp, project.yp.topic.type) };
   };
   const stages = { plan: pick("plan"), outline: pick("outline"), make: pick("make"), upload: pick("upload"), column: pick("column"), shortTopics: pick("shortTopics"), shortScript: pick("shortScript"), review2: pick("review2"), screenCheck: pick("screenCheck"), topicResearch: pick("topicResearch"), cards: pick("cards"), records };
+  // 채널별 롱폼 형식 (2026-12-14): a longform 기획안 not yet confirmed and with no 영상 형식 picked starts in its channel's format.
+  if (project.yp.topic.type === "anim" && !stages.plan.data.format && !stages.plan.data.confirmed) {
+    const format = channelOf((await readChannelStyles()).styles, project.yp.topic.channel)?.longform;
+    if (format) stages.plan.data = { ...stages.plan.data, ...(format === "basic" ? { format: "pulling", pullStyle: "basic" } : { format }) };
+  }
   // 4-5: the first 원고 starts from the 기획안 영상 흐름.
   if (!stages.outline.id && stages.plan.data.opening) stages.outline.data = { ...stages.outline.data, script: scriptFromPlan(stages.plan.data) };
   return stages;
@@ -108,16 +117,19 @@ const thumbSchema = z.object({ id: text(40), mode: z.enum(["img", "text"]), path
   pick: z.object({ candidate: z.string().uuid(), accent: text(20).optional(), diff: z.enum(["카피", "그림", "배치"]).optional(), frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(), extras: thumbEditSchema.shape.extras, kickerAt: thumbEditSchema.shape.kickerAt }).strict().optional() }).strict();
 export const stagePatchSchemas = {
   plan: z.object({ titles: z.array(z.object({ id: text(40), text: text(200) }).strict()).min(1).max(12), thumbs: z.array(thumbSchema).min(1).max(8),
-    opening: text(2000), body: text(6000), closing: text(2000), note: text(2000), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture"]), keyStyle: z.enum(["method", "intro"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), aiDraft: z.null() }).partial().strict(),
+    opening: text(2000), body: text(6000), closing: text(2000), note: text(2000), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture", "basic", "news"]), keyStyle: z.enum(["method", "intro"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), aiDraft: z.null() }).partial().strict(),
   outline: z.object({ spec: z.object({ runtimeMin: z.number().int().min(1).max(120).nullable(), res: text(60), fps: text(60), ratio: text(60) }).strict(),
     script: text(120_000), saveVersion: z.literal(true), restore: z.number().int().positive(),
+    // 최신정보형 클립 준비: the whole list each save (address, part in seconds, 화면 출처 표기).
+    clips: z.array(z.object({ n: z.number().int().min(1).max(50), url: z.string().trim().max(500).refine(value => !value || /^https?:\/\//.test(value), "영상 주소는 http로 시작해야 해요"),
+      start: z.number().min(0).max(36_000), end: z.number().min(0).max(36_000), label: text(80) }).strict()).max(30),
     // 구간 의견: write one, set one aside (or back), or put the AI's text for one into the 원고.
     note: z.object({ quote: z.string().trim().min(1).max(600), before: text(80), after: text(80), text: z.string().trim().min(1).max(1000),
       decision: z.object({ key: z.string().regex(/^[a-f0-9]{8}$/), issue: z.string().regex(/^[a-f0-9]{8}$/), action: z.enum(["adopt", "revise", "ignore"]) }).strict().optional() }).strict(),
     noteState: z.object({ id: text(40), state: z.enum(["open", "dismissed"]) }).strict(), applyNote: text(40),
     // PD 체크표: the eleven lines (✓ · ✗ · 해당 없음, a ✗ with its reason), the length note and the tests this video carries.
     pdCheck: z.object({ rows: z.record(z.string().regex(/^(?:[1-9]|1[01])$/), z.object({ mark: z.enum(["ok", "bad", "na"]), why: z.enum(["script", "canon"]).optional(), memo: text(300).optional() }).strict()
-      .refine(row => row.mark !== "bad" || row.why, "✗에는 사유(원고 문제 · 정본 문제)를 골라 주세요.")), length: text(300), tests: z.array(z.enum(PD_TESTS)).max(PD_TESTS.length) }).strict() }).partial().strict(),
+      .refine(row => row.mark !== "bad" || row.why, "✗에는 사유(원고 문제 · 정본 문제)를 골라 주세요.")), length: text(300), tests: z.array(z.enum(PD_TESTS)).max(PD_TESTS.length), lines: z.literal("news").optional() }).strict() }).partial().strict(),
   make: z.object({ editDue: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/), editDueWhy: text(200), status: z.enum(["prep", "shoot", "edit", "done"]),
     thumb: z.object({ slot: z.enum(SLOTS), path: text(300), name: text(240), edit: thumbSavedEditSchema.optional() }).strict(), addFinal: z.object({ path: text(300), name: text(240), bytes: z.number().int().positive() }).strict(),
     aTitle: text(100), aReason: text(200),
@@ -163,7 +175,7 @@ function nextPlan(current: YpPlan, patch: Patch<"plan">, projectId: string): YpP
   return { ...current, ...fields, ...(aiDraft === null ? { aiDraft: undefined } : {}) };
 }
 function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: RequestActor, now: string): YpOutline {
-  let outline: YpOutline = { ...current, ...(patch.spec ? { spec: patch.spec } : {}), ...(patch.script !== undefined ? { script: oneArrow(patch.script) } : {}) };
+  let outline: YpOutline = { ...current, ...(patch.spec ? { spec: patch.spec } : {}), ...(patch.script !== undefined ? { script: oneArrow(patch.script) } : {}), ...(patch.clips ? { clips: patch.clips } : {}) };
   if (patch.restore) {
     const version = outline.versions.find(item => item.v === patch.restore);
     if (!version) throw new ApiError(404, "SCRIPT_VERSION_NOT_FOUND", "그 버전을 찾지 못했어요.");
@@ -368,6 +380,9 @@ export async function columnToMyin(actor: RequestActor, id: string, input: z.inf
   const item = current.data.items.find(row => row.id === input.item);
   if (!item) throw new ApiError(404, "COLUMN_ITEM_MISSING", "칼럼을 찾지 못했어요.");
   const source = myinSourceId(project.id, item.id);
+  // 채널별 칼럼 (대표 2026-12-14): the project's channel says where its 칼럼 goes; a column already sent stays on the site it went to.
+  const site = item.myin ? item.myin.site ?? "myin" : await columnSite(project.id);
+  if (!site) throw new ApiError(409, "COLUMN_NO_SITE", "이 채널은 SEO 칼럼을 올리지 않아요. 채널/링크 관리 › 채널에서 바꿀 수 있어요.");
   let article: MyinArticle;
   if (input.action === "send") {
     const check = checkColumnHtml(item.html);
@@ -409,17 +424,24 @@ export async function columnToMyin(actor: RequestActor, id: string, input: z.inf
     const body = { slug: page.meta.slug, title: page.meta.title.slice(0, 160), excerpt: page.meta.description.slice(0, 500), category: "칼럼", html: page.html, jsonLd: page.jsonLd, images,
       ...(images.some(image => image.key === "img-hero") ? { coverKey: "img-hero" } : {}) };
     if (Buffer.byteLength(JSON.stringify(body)) > MYIN_BODY_MAX) throw new ApiError(413, "MYIN_TOO_LARGE", "이미지가 너무 커요. 합계 3MB 안으로 줄여 주세요.");
-    article = await callMyin(`/api/integrations/brandy-os/articles/${source}`, "PUT", body);
+    article = await callArticles(site, `/api/integrations/brandy-os/articles/${source}`, "PUT", body);
   } else {
-    if (!item.myin) throw new ApiError(409, "MYIN_NOT_SENT", "먼저 마이인에 임시 글로 올려 주세요.");
-    article = await callMyin(`/api/integrations/brandy-os/articles/${source}/publish`, "POST", { published: input.action === "publish" });
+    if (!item.myin) throw new ApiError(409, "MYIN_NOT_SENT", `먼저 ${ARTICLE_SITE_NAME[site]}에 임시 글로 올려 주세요.`);
+    article = await callArticles(site, `/api/integrations/brandy-os/articles/${source}/publish`, "POST", { published: input.action === "publish" });
   }
-  const myin: YpColumnMyin = { id: article.id, slug: article.slug, status: article.status, url: article.url, at: new Date().toISOString(), by: actor.name,
+  const myin: YpColumnMyin = { site, id: article.id, slug: article.slug, status: article.status, url: article.url, at: new Date().toISOString(), by: actor.name,
     publishedAt: article.publishedAt ?? (article.status === "published" ? item.myin?.publishedAt ?? null : null), sig: input.action === "send" ? columnSignature(item) : item.myin?.sig ?? "" };
   const data: YpColumn = { items: current.data.items.map(row => row.id === item.id ? { ...row, myin } : row) };
   const saved = await writeStage(actor.supabase, actor.id, actor.team, project, "column", current, data);
   const next = await touchProject(actor, project);
   return { stage: { ...saved, data }, project: next };
+}
+
+/** Where a project's 칼럼 goes: its channel card's place (the 기본 채널 and older cards: 마이인), or null when the channel posts none. */
+export async function columnSite(projectId: string): Promise<ArticleSite | null> {
+  const { card } = await projectCard(projectId);
+  const column = card?.column ?? "myin";
+  return column === "none" ? null : column;
 }
 
 /** The SEO 칼럼 is written from the final 원고: a longform after its 최종 검수 OK (업로드 · 쇼츠 · 칼럼 · 끝). */
@@ -441,8 +463,10 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     need(project.yp.stage === "outline", "구성안 단계에서만 제작으로 넘어갈 수 있어요.");
     const missing = outlineMissing(stages.outline.data);
     need(!missing, missing);
+    // 최신정보형 클립 준비 (대표 2026-12-14): every [클립 n] has its address and part before 제작.
+    if (ypPullStyle(stages.plan.data) === "news") { const clips = newsClipsMissing(stages.outline.data.script, stages.outline.data.clips); need(!clips, clips); }
     // A 원고형 (자동 영상) 원고 is what the voice reads; whoever wrote it last, it passes 관문 1 before 제작 starts from it.
-    if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin);
+    if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news");
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).
     await writeStage(actor.supabase, actor.id, actor.team, project, "outline", stages.outline, withScriptVersion(stages.outline.data, stages.outline.data.script, actor.name, now, "make"));
   } else if (input.to === "review") {

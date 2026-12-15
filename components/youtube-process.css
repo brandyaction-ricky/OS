@@ -1202,6 +1202,9 @@
 .linear-shell .ui-v2.yp :is(.yp-tag,.yp-need,.yp-opt,.yp-revtag,.yp-ai2,.yp-rec:not(.yp-way),.yp-chip){border-radius:999px}
 .linear-shell .ui-v2.yp .yp-mv-th{display:flex;align-items:center;gap:8px;min-width:0}
 .linear-shell .ui-v2.yp .yp-mv-th .yp-tag{flex:none}
+/* 채널 옮기기: the channel tag is a picker for the video's maker · PD · an admin */
+.linear-shell .ui-v2.yp .yp-mv-th select.yp-tag-pick{appearance:auto;width:auto;height:auto;border:0;font-family:inherit;cursor:pointer;max-width:190px;padding-right:2px}
+.linear-shell .ui-v2.yp .yp-mv-th select.yp-tag-pick:hover{color:var(--text)}
 .linear-shell .ui-v2.yp .yp-mv-pd{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-2);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .linear-shell .ui-v2.yp .yp-mv-av{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--accent-soft);color:var(--accent-2);font-size:11px;font-weight:700}
 .linear-shell .ui-v2.yp .yp-mv>.yp-btn{grid-column:4;justify-self:end;width:100%}
@@ -1871,4 +1874,12 @@
 .linear-shell .ui-v2.yp .yp-arc-bounds table{border-collapse:collapse;margin:8px 0;display:block;max-width:100%;overflow-x:auto}
 .linear-shell .ui-v2.yp .yp-arc-bounds th,.linear-shell .ui-v2.yp .yp-arc-bounds td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line-soft);white-space:nowrap}
 .linear-shell .ui-v2.yp .yp-arc-bounds .yp-in{width:80px}
+/* 주제 찾기 › X 글 (2026-12-14) */
+.linear-shell .ui-v2.yp .yp-xs-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.linear-shell .ui-v2.yp .yp-xs-grow{flex:1}
+.linear-shell .ui-v2.yp .yp-xs-pair{display:inline-flex;gap:2px}
+.linear-shell .ui-v2.yp .yp-xs-hint{margin:8px 0 0}
+.linear-shell .ui-v2.yp .yp-xs-gap{margin-top:16px}
+.linear-shell .ui-v2.yp .yp-xs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
+.linear-shell .ui-v2.yp .yp-xs-grid>.yp-field{margin:0}
 }

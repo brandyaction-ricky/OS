@@ -187,7 +187,7 @@ print([bool(stock.CHROMA.search(t)) for t in hit + miss])`;
 
 test("B-roll storyboard saves: the ③ summary of a broll storyboard never reads a scene type (B-roll scenes have none)", () => {
   const src = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
-  assert.match(src, /const drawn = storyboard\.renderer === "broll" \? \(\) => false/);
+  assert.match(src, /const drawn = storyboard\.renderer === "broll" \|\| storyboard\.renderer === "basic" \? \(\) => false/);
 });
 
 test("B-roll storyboard: black \"\" is a black screen with only the bottom subtitle; a card line still stops at 40 letters", async () => {
@@ -478,4 +478,67 @@ print(json.dumps({"ass": render.build_ass(story, theme, 1920, 1080), "plain": re
   assert.deepEqual(subs.map((l) => l.split(",").slice(1, 3).join("-")), ["0:00:04.00-0:00:06.00", "0:00:08.00-0:00:09.00", "0:00:15.00-0:00:17.00"], "subtitles hidden under the quote card");
   assert.doesNotMatch(plain, /번째|Gmarket|Myeongjo|45C9F6|\\an8/, "기본 draws as before");
   assert.match(plain, /,Card,,0,0,0,,\{\\fad\(300,300\)\}2\.\\N다 좋다는 말에는 쓸 게 없다/);
+});
+
+test("B-roll 장면 클립 바꾸기 (대표 2026-12-14): only the named scenes' clips change; a swap is refused for what it newly breaks, never for what was already there", async () => {
+  const { checkBroll, swapBrollClips } = await import("../lib/broll-storyboard.ts");
+  const words = "그때는 몰랐어요 축하하는 마음도 속 쓰린 마음도 둘 다 진짜였어요 그래서 오늘은 그 이야기를 해요".split(" ").map((w, i) => [i, i + 1, w]);
+  const clip = (file, start, end, place, more = {}) => ({ file, start, end, place, excluded: false, reason: "", tagged: true, ...more });
+  const clips = new Map([["aaaaaaaaaaaa-001", clip("a.mov", 10, 16, "물가")], ["bbbbbbbbbbbb-001", clip("b.mov", 0, 8, "카페")],
+    ["cccccccccccc-001", clip("c.mov", 2, 3, "길")], ["eeeeeeeeeeee-001", clip("e.mov", 30, 40, "길")]]);
+  const { story } = checkBroll({ scenes: [{ at: "그때는", black: "1. 그때는 몰랐던 것" }, { at: "축하하는", clip: "aaaaaaaaaaaa-001", in: 0.5 }, { at: "둘 다", clip: "bbbbbbbbbbbb-001" }],
+    hand: [{ at: "진짜였어요", text: "둘 다 진짜였어요" }] }, { words, durationSeconds: 15, clips });
+
+  const ok = swapBrollClips(story, [{ n: 3, clip: "eeeeeeeeeeee-001", in: 1 }], { words, clips });
+  assert.deepEqual(ok.issues, []);
+  assert.deepEqual(ok.story.scenes[2], { from: 7, to: 15, at: "둘 다", id: "eeeeeeeeeeee-001", clip: "e.mov", in: 31, place: "길" });
+  assert.deepEqual([ok.story.scenes[0], ok.story.scenes[1], ok.story.hand, ok.story.duration], [story.scenes[0], story.scenes[1], story.hand, story.duration], "nothing else moves");
+
+  const issues = (swaps, more = {}) => swapBrollClips(story, swaps, { words, clips, ...more }).issues.join("\n");
+  assert.match(issues([{ n: 1, clip: "eeeeeeeeeeee-001" }]), /\[장면 1\] 클립 장면이 아니에요/);
+  assert.match(issues([{ n: 3, clip: "aaaaaaaaaaaa-001" }]), /\[장면 3\] aaaaaaaaaaaa-001는 2번 장면에서 이미 썼어요/);
+  assert.match(issues([{ n: 3, clip: "cccccccccccc-001" }]), /cccccccccccc-001는 이어지는 조각까지 1초라 8초 장면을 못 채워요/);
+  assert.match(issues([{ n: 3, clip: "zzzzzzzzzzzz-001" }]), /\[장면 3\] 창고에 없는 클립/);
+  assert.match(issues([{ n: 3, clip: "eeeeeeeeeeee-001" }], { resting: new Set(["eeeeeeeeeeee"]) }), /최근 5편 안에 썼어요/);
+
+  // a clip kept off screen after the video was planned (the one being replaced, or another scene's) never blocks the swap
+  const later = new Map(clips).set("aaaaaaaaaaaa-001", clip("a.mov", 10, 16, "물가", { excluded: true, reason: "얼굴 정면" }));
+  assert.deepEqual(swapBrollClips(story, [{ n: 3, clip: "eeeeeeeeeeee-001" }], { words, clips: later }).issues, []);
+  assert.deepEqual(swapBrollClips(story, [{ n: 2, clip: "eeeeeeeeeeee-001" }], { words, clips: later }).story.scenes[1].clip, "e.mov");
+});
+
+test("B-roll 장면 클립 바꾸기: the video is made a scene at a time and glued, so the one made again makes only what changed (render.py --cache)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const render = read("tools/broll/render.py"), worker = read("tools/youtube-media-worker.mjs");
+  // the worker keeps them for the full video only: a preview and the ③ sheets are another size
+  assert.match(worker, /\.\.\.\(mode\.length \? \[\] : \["--cache", path\.join\(videoDir, "broll_cache"\)\]\), \.\.\.mode\]/);
+  // a scene is known by every ffmpeg argument that draws it and its clip file's size and date
+  assert.match(render, /return args, Cache\.key\(args, st\.st_size, int\(st\.st_mtime\)\)/);
+  // 대표 2026-12-14 「딱 해당부분만 작업하게」: a scene's stretch is known by its own piece and the one it fades in from, its place, its frames,
+  // the subtitle file and the encode; a stretch found is not made again, and the stretches are glued with no encode (video copied, only sound mixed)
+  assert.match(render, /key = Cache\.key\("part", pieces\[i - 1\]\[1\] if i else None, pieces\[i\]\[1\], xf, lead, sc\["from"\], frames, subs, enc\)\n\s+if cache\.take\(key, p\): continue/);
+  assert.match(render, /cut = \[round\(sc\["from"\] \* fps\) for sc in scenes\] \+ \[round\(scenes\[-1\]\["to"\] \* fps\)\]/, "whole frames: the stretches add up to the voice");
+  assert.match(render, /file '\{p\}'\\nduration \{\(cut\[i \+ 1\] - cut\[i\]\) \/ fps:\.6f\}/, "each stretch's length is said, or the next starts a frame early");
+  assert.match(render, /ff\(\*video, \*audio, "-t", f"\{float\(story\['duration'\]\):\.3f\}", "-c:v", "copy", "-c:a", "aac"/);
+  assert.doesNotMatch(render, /joined\.mp4|def xjoin/, "no pass over the whole video is left");
+  assert.match(render, /cache\.prune\(\)/, "what the video no longer uses is removed");
+  // the Cache itself, run: a miss, a keep, a hit as a link from another folder, a half-written file never taken, a prune of what was not used
+  const check = `
+import importlib.util, os, sys, tempfile
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("render", os.path.abspath(sys.argv[1])); render = importlib.util.module_from_spec(spec); spec.loader.exec_module(render)
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp).resolve(); os.chdir(tmp); cache = render.Cache("cache"); out = tmp / "work" / "c.mp4"; out.parent.mkdir()   # a folder given from where the render runs
+    a, b = render.Cache.key("join", ["k1", "k2"], 0.4, False), render.Cache.key("join", ["k1", "k3"], 0.4, False)
+    assert a != b and a == render.Cache.key("join", ["k1", "k2"], 0.4, False)
+    assert not cache.take(a, out); out.write_bytes(b"group"); cache.keep(a, out); out.unlink()
+    again = render.Cache("cache"); (tmp / "cache" / "old.mp4").write_bytes(b"old"); (tmp / "cache" / f"{b}.mp4").write_bytes(b"")
+    assert again.take(a, out) and out.is_symlink() and out.read_bytes() == b"group"
+    assert not again.has(b) and not again.take(b, out), "an empty file is not kept work"
+    again.prune(); left = sorted(f.name for f in (tmp / "cache").iterdir())
+    assert left == sorted([f"{a}.mp4", f"{b}.mp4"]), left
+    off = render.Cache(None); assert not off.has(a) and not off.take(a, out); off.keep(a, out); off.prune()
+print("ok")`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", check, "tools/broll/render.py"], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
 });
