@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { evidenceNote, readCandidates, topicCards } from "../lib/archive-topics.ts";
 
@@ -33,4 +34,18 @@ test("the AI's answer keeps only the cards it was given", () => {
   assert.equal(out[0].format, "card");
   assert.deepEqual(readCandidates({ candidates: [{ title: "형식 없음", evidence: ["a"], verdict: "몰라" }] }, given, () => "x")[0].verdict, "보완");
   assert.match(evidenceNote(out[0]), /doc_id: a/);
+});
+
+test("롱폼으로 시작 opens a new 롱폼 at 주제 with the candidate filled in (대표 2026-12-16 A안)", () => {
+  const note = evidenceNote({ title: "주제", why: "질문형 훅", angle: "강점 관점", evidence: [{ id: "a", title: "릴스", link: "", room: "인스타 저장함", perf: "", contrib: "" }] });
+  assert.match(note, /우리 각도: 강점 관점/);
+  assert.doesNotMatch(evidenceNote({ title: "주제", why: "", evidence: [] }), /우리 각도/);
+  const card = readFileSync(new URL("../components/archive-topics.tsx", import.meta.url), "utf8");
+  assert.match(card, /"롱폼으로 시작"/);
+  assert.doesNotMatch(card, /틈새 재료로 담기/);
+  assert.match(card, /\/content\/plan\?\$\{plan\}/);
+  assert.match(card, /project: "new", view: "topic", title: candidate\.title.*target: candidate\.reader.*note, channel: chosen/);
+  const plan = readFileSync(new URL("../components/youtube-process-plan.tsx", import.meta.url), "utf8");
+  assert.match(plan, /params\.get\("target"\)/);
+  assert.match(plan, /params\.get\("channel"\)/);
 });

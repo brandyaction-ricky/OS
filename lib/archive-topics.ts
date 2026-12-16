@@ -56,7 +56,7 @@ export function readCandidates(raw: unknown, given: Map<string, TopicEvidence>, 
   }).slice(0, TOPIC_MAX);
 }
 
-/** The 재료 표 line a 숏폼 · 카드뉴스 carries in its 전달 사항, so the script's 출처 doc_id goes back to the cards. */
-export const evidenceNote = (candidate: Pick<TopicCandidate, "title" | "why" | "evidence">) => [`아카이브 주제 후보: ${candidate.title}`,
-  candidate.why ? `왜 반응했나: ${candidate.why}` : "", "근거 카드 (재료 표 출처 doc_id):",
+/** The 재료 표 line a 롱폼 · 숏폼 · 카드뉴스 carries in its 전달 사항, so the script's 출처 doc_id goes back to the cards. */
+export const evidenceNote = (candidate: Pick<TopicCandidate, "title" | "why" | "evidence"> & { angle?: string }) => [`아카이브 주제 후보: ${candidate.title}`,
+  candidate.why ? `왜 반응했나: ${candidate.why}` : "", candidate.angle ? `우리 각도: ${candidate.angle}` : "", "근거 카드 (재료 표 출처 doc_id):",
   ...candidate.evidence.map((card) => `- ${card.title} · ${card.link || "링크 없음"} · doc_id: ${card.id}`)].filter(Boolean).join("\n").slice(0, 2000);
