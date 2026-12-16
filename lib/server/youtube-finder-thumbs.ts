@@ -31,8 +31,8 @@ async function describe(images: string[]) {
 }
 const embed = (texts: string[]) => createEmbeddings(texts, 15_000, DIMENSIONS);
 
-/** Hourly: describe the newest thumbnails that have none yet. */
-export async function describeThumbs(limit = 200) {
+/** Hourly: describe the newest thumbnails that have none yet, starting no new round after `stopAt` (the run shares a 300 s limit). */
+export async function describeThumbs(limit = 200, stopAt = Date.now() + 120_000) {
   const service = createServiceSupabase();
   const { data, error } = await service.from(VIDEOS).select("id,info->>thumb").is("thumb_vec", null).order("first_seen_at", { ascending: false }).limit(limit);
   if (error) throw new ApiError(500, "FINDER_FAILED", "썸네일 목록을 읽지 못했어요.");
@@ -40,6 +40,7 @@ export async function describeThumbs(limit = 200) {
   let done = 0;
   // ponytail: 4 calls at a time; one failing batch is skipped and tried again next hour.
   for (const group of chunks(chunks(rows, BATCH), 4)) {
+    if (Date.now() > stopAt) break;
     await Promise.all(group.map(async batch => {
       const descs = await describe(batch.map(row => row.thumb!));
       const keep = batch.map((row, index) => ({ id: row.id, desc: descs[index] })).filter(row => row.desc);
