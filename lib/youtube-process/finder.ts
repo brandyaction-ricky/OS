@@ -5,14 +5,20 @@ import { DEFAULT_GRADE_BOUNDS, GRADES, step, type Grade } from "../archive-grade
 
 /** [epoch seconds, views] */
 export type Point = [number, number];
+/** One person's 수집 of a video: who, when, and the folder and memo they gave it. */
+export interface Keep { by: string; at: string; folder: string; memo: string; mine: boolean }
 export interface FinderVideo {
   id: string; title: string; channelId: string; channelTitle: string; publishedAt: string | null; seconds: number; thumb: string;
   views: number; likes: number | null; comments: number | null; subscribers: number | null; channelAvg: number | null;
   points: Point[]; collectedBy: string[]; hidden: boolean;
+  /** 수집한 영상 only */
+  keeps?: Keep[];
 }
 export interface FinderRow extends FinderVideo {
   contrib: number | null; perf: number | null; exposure: number | null; commentRate: number | null; short: boolean;
   grade: { contrib: Grade | null; perf: Grade | null; exposure: Grade | null };
+  /** 노출 확률 about a day earlier, and whether an old video's grade has gone up to Good or better since (다시 뜨는 영상). */
+  exposureWas: number | null; rising: boolean;
 }
 
 /** ≥2배 Great · ≥1배 Good · ≥0.5배 Normal · ≥0.2배 Bad · 그 아래 Worst */
@@ -47,7 +53,13 @@ const ratio = (top: number | null, bottom: number | null) => top !== null && bot
 
 export function finderRow(video: FinderVideo): FinderRow {
   const contrib = ratio(video.views, video.channelAvg), perf = ratio(video.views, video.subscribers), exposure = exposureRatio(video.points, video.publishedAt);
-  return { ...video, contrib, perf, exposure, short: isShortVideo(video),
+  const last = video.points.at(-1), published = video.publishedAt ? Date.parse(video.publishedAt) / 1000 : NaN;
+  const exposureWas = last ? exposureRatio(video.points.filter(([t]) => last[0] - t >= 20 * HOUR), video.publishedAt) : null;
+  const order = (value: number | null) => { const grade = step(value, EXPOSURE_EDGES); return grade ? GRADES.indexOf(grade) : -1; };
+  // 다시 뜨는 영상: posted over 30 days ago, now Good or better, and a grade higher than a day earlier.
+  const rising = Boolean(last) && exposure !== null && exposureWas !== null && exposure >= EXPOSURE_EDGES[2] && order(exposure) !== order(exposureWas)
+    && exposure > exposureWas && last![0] - published > 30 * DAY;
+  return { ...video, contrib, perf, exposure, exposureWas, rising, short: isShortVideo(video),
     commentRate: video.comments !== null && video.views ? Math.round(video.comments / video.views * 10000) / 100 : null,
     grade: { contrib: step(contrib, DEFAULT_GRADE_BOUNDS.contrib), perf: step(perf, DEFAULT_GRADE_BOUNDS.perfViews), exposure: step(exposure, EXPOSURE_EDGES) } };
 }

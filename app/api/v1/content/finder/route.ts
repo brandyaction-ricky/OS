@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse } from "@/lib/http";
 import { youtubeActor } from "@/lib/server/youtube-process";
-import { finderCollected, finderHidden, finderHistory, finderPostSchema, markFinder, measureFinder, openFinderHistory, searchFinder } from "@/lib/server/youtube-finder";
+import { finderCollected, finderHidden, finderHistory, finderPostSchema, keepFinder, markFinder, measureFinder, openFinderHistory, searchFinder } from "@/lib/server/youtube-finder";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,13 +27,14 @@ export async function GET(request: Request) {
   } catch (error) { return apiErrorResponse(error); }
 }
 
-/** search (검색 · 더 보기) · measure (노출 확률 분석) · mark (영상 수집 · 영상 제거 · 채널 제거, on/off). */
+/** search (검색 · 더 보기) · measure (노출 확률 분석) · mark (영상 수집 · 영상 제거 · 채널 제거, on/off) · keep (수집한 영상의 폴더 · 메모). */
 export async function POST(request: Request) {
   try {
     const actor = await youtubeActor(request);
     const input = finderPostSchema.parse(await request.json());
     if (input.action === "search") return NextResponse.json(await searchFinder(actor, input), { headers });
     if (input.action === "measure") return NextResponse.json(await measureFinder(actor, input.ids), { headers });
+    if (input.action === "keep") return NextResponse.json(await keepFinder(actor, input), { headers });
     return NextResponse.json(await markFinder(actor, input), { headers });
   } catch (error) {
     if (error instanceof ZodError) return apiErrorResponse(new ApiError(400, "FINDER_INPUT_INVALID", "검색어를 써 주세요."));

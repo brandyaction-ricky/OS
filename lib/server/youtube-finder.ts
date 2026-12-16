@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { decodeHtmlEntities } from "@/lib/html-entities";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { finderRow, thinPoints, type FinderVideo, type Point } from "@/lib/youtube-process/finder";
+import { finderRow, thinPoints, type FinderVideo, type Keep, type Point } from "@/lib/youtube-process/finder";
 import type { RequestActor } from "./auth";
 import { chunks, seconds, youtube } from "./youtube-discover";
 
@@ -20,6 +20,8 @@ export const finderPostSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("measure"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300) }),
   z.object({ action: z.literal("mark"), kind: z.enum(["collect", "hide_video", "hide_channel"]), on: z.boolean(),
     targets: z.array(z.object({ id: z.string().min(1).max(64), label: z.string().max(300).default("") })).min(1).max(300) }),
+  // 수집한 영상: put my 수집 of these videos in a folder and/or write its memo (collects the video for me if I had not).
+  z.object({ action: z.literal("keep"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300), folder: z.string().trim().max(40).optional(), memo: z.string().trim().max(300).optional() }),
 ]);
 
 type Raw = { id?: string; snippet?: { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url?: string }> };
@@ -126,9 +128,9 @@ export async function measureDueVideos() {
 async function readRows(actor: RequestActor, ids: string[]) {
   const service = createServiceSupabase();
   const videos = await stored(ids);
-  const marks: { user_id: string; kind: string; target: string; by_name: string }[] = [];
+  const marks: { user_id: string; kind: string; target: string; by_name: string; folder: string; memo: string; created_at: string }[] = [];
   for (const part of chunks(ids, 200)) {
-    const { data, error } = await service.from(MARKS).select("user_id,kind,target,by_name").in("target", part).or(`kind.eq.collect,and(kind.eq.hide_video,user_id.eq.${actor.ownerId})`);
+    const { data, error } = await service.from(MARKS).select("user_id,kind,target,by_name,folder,memo,created_at").in("target", part).or(`kind.eq.collect,and(kind.eq.hide_video,user_id.eq.${actor.ownerId})`);
     if (error) throw failed();
     marks.push(...data);
   }
@@ -136,9 +138,9 @@ async function readRows(actor: RequestActor, ids: string[]) {
   const { data: hiddenChannels, error } = await service.from(MARKS).select("target").eq("user_id", actor.ownerId).eq("kind", "hide_channel");
   if (error) throw failed();
   const channelsOff = new Set((hiddenChannels ?? []).map(row => row.target as string));
-  const collectors = new Map<string, string[]>(), videosOff = new Set<string>();
+  const keeps = new Map<string, Keep[]>(), videosOff = new Set<string>();
   for (const mark of marks) {
-    if (mark.kind === "collect") collectors.set(mark.target, [...(collectors.get(mark.target) ?? []), mark.by_name || "직원"]);
+    if (mark.kind === "collect") keeps.set(mark.target, [...(keeps.get(mark.target) ?? []), { by: mark.by_name || "직원", at: mark.created_at, folder: mark.folder, memo: mark.memo, mine: mark.user_id === actor.ownerId }]);
     else videosOff.add(mark.target);
   }
   return ids.flatMap(id => {
@@ -146,7 +148,7 @@ async function readRows(actor: RequestActor, ids: string[]) {
     if (!row) return [];
     const video: FinderVideo = { id, title: row.info.title, channelId: row.channel_id, channelTitle: row.info.channelTitle, publishedAt: row.info.publishedAt, seconds: row.info.seconds,
       thumb: row.info.thumb, views: Number(row.views), likes: row.info.likes, comments: row.info.comments, subscribers: row.info.subscribers, channelAvg: row.info.channelAvg,
-      points: row.points, collectedBy: collectors.get(id) ?? [], hidden: videosOff.has(id) || channelsOff.has(row.channel_id) };
+      points: row.points, collectedBy: (keeps.get(id) ?? []).map(keep => keep.by), keeps: keeps.get(id) ?? [], hidden: videosOff.has(id) || channelsOff.has(row.channel_id) };
     return [finderRow(video)];
   });
 }
@@ -220,6 +222,19 @@ export async function markFinder(actor: RequestActor, input: { kind: "collect" |
     const on = part.filter(id => kept.has(id)), off = part.filter(id => !kept.has(id));
     const flagged = await Promise.all([on.length ? service.from(VIDEOS).update({ collected: true }).in("id", on) : null, off.length ? service.from(VIDEOS).update({ collected: false }).in("id", off) : null]);
     if (flagged.some(done => done?.error)) throw failed();
+  }
+  return { ok: true };
+}
+
+/** 수집한 영상의 폴더 · 메모: mine, on each of these videos (a video I had not collected becomes mine too). */
+export async function keepFinder(actor: RequestActor, input: { ids: string[]; folder?: string; memo?: string }) {
+  const service = createServiceSupabase();
+  for (const part of chunks(input.ids, 100)) {
+    const { error } = await service.from(MARKS).upsert(part.map(id => ({ user_id: actor.ownerId, kind: "collect", target: id, by_name: actor.name.slice(0, 80),
+      ...(input.folder === undefined ? {} : { folder: input.folder }), ...(input.memo === undefined ? {} : { memo: input.memo }) })));
+    if (error) throw failed();
+    const flagged = await service.from(VIDEOS).update({ collected: true }).in("id", part);
+    if (flagged.error) throw failed();
   }
   return { ok: true };
 }

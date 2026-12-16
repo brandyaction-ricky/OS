@@ -69,6 +69,20 @@ test("filters, 추천 찾기 presets and sorting", () => {
   assert.deepEqual(sortRows([pending, great], "views", false).map(row => row.id[0]), ["b", "a"]);
 });
 
+test("다시 뜨는 영상: an old video whose 노출 확률 went up a grade to Good or better since a day earlier", () => {
+  // 1,000 a day on average over 100 days; counts each day for three days.
+  const counts = (gains) => { let views = 100_000 - gains.reduce((a, b) => a + b, 0); return [[NOW - 3 * DAY, views], ...gains.map((gain, index) => [NOW - (2 - index) * DAY, views += gain])]; };
+  const rose = finderRow(video({ points: counts([200, 300, 2500]) }));
+  assert.equal(rose.exposureWas, 0.3);
+  assert.equal(rose.exposure, 2.5);
+  assert.equal(rose.rising, true);
+  assert.equal(finderRow(video({ points: counts([2500, 2500, 2500]) })).rising, false, "already Great a day earlier");
+  assert.equal(finderRow(video({ points: counts([200, 300, 700]) })).rising, false, "went up but is still under Good");
+  assert.equal(finderRow(video({ points: counts([2500, 2500, 300]) })).rising, false, "went down");
+  assert.equal(finderRow(video({ publishedAt: published(10), views: 10_000, points: counts([200, 300, 2500]).map(([t, v]) => [t, v - 90_000]) })).rising, false, "a new video is not 다시 뜨는");
+  assert.equal(finderRow(video({ points: [[NOW, 100_000]] })).rising, false, "측정 중");
+});
+
 test("the finder tables are server-only and the screen is on the menu", () => {
   const sql = readFileSync(new URL("../supabase/migrations/20261216150000_youtube_finder.sql", import.meta.url), "utf8");
   for (const table of ["os_yt_finder_videos", "os_yt_finder_marks"]) {
@@ -76,6 +90,8 @@ test("the finder tables are server-only and the screen is on the menu", () => {
     assert.match(sql, new RegExp(`revoke all on table public.${table} from public, anon, authenticated`));
   }
   assert.doesNotMatch(sql, /drop table|alter table public\.os_records|delete from/i);
+  assert.match(sql, /folder text not null default ''/);
+  assert.match(sql, /memo text not null default ''/);
   assert.match(readFileSync(new URL("../lib/youtube-process/navigation.ts", import.meta.url), "utf8"), /"\/content\/finder": "finder"/);
   assert.match(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"), /content\/finder\/measure/);
 });
