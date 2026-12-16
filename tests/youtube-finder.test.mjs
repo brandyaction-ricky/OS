@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { CHANNEL_PRESETS, channelRow, commonTitleWords, EMPTY_FILTER, exposureRatio, filterCount, finderRow, firstHit, isStopped, matchesFilter, PRESETS, sortChannels, sortRows, thinPoints } from "../lib/youtube-process/finder.ts";
+import { CHANNEL_PRESETS, channelRow, commonTitleWords, EMPTY_FILTER, exposureRatio, filterCount, finderRow, firstHit, isStopped, kindSplit, matchesFilter, recentGain, PRESETS, similarQuery, sortChannels, sortRows, thinPoints } from "../lib/youtube-process/finder.ts";
 
 // 영상 찾기 (대표 2026-12-16): 노출 확률 = 최근 하루 조회수 증가 ÷ 올린 뒤 하루 평균 증가.
 const DAY = 86_400, NOW = Date.UTC(2026, 11, 16) / 1000;
@@ -167,4 +167,30 @@ test("좋아요 range narrows like 조회수 and 구독자", () => {
   assert.equal(matchesFilter(row, { ...EMPTY_FILTER, minLikes: 10_000 }), false);
   assert.equal(matchesFilter(finderRow(video({ likes: null })), { ...EMPTY_FILTER, maxLikes: 10_000 }), false);
   assert.equal(filterCount({ ...EMPTY_FILTER, minLikes: 1_000, maxLikes: 9_000 }), 2);
+});
+
+test("작은 채널에서 터진 영상 = up to 10,000 subscribers, 성과도 Great, last 90 days", () => {
+  const now = Date.parse("2026-12-16T00:00:00Z"), preset = PRESETS.find(item => item.id === "small");
+  const row = (subscribers, views, days) => finderRow({ id: "x", title: "t", channelId: "c", channelTitle: "c", publishedAt: new Date(now - days * 86_400_000).toISOString(), seconds: 600, thumb: "",
+    views, likes: null, comments: 0, subscribers, channelAvg: 1_000, collectedBy: [], hidden: false, points: [] });
+  const filter = { ...EMPTY_FILTER, ...preset.filter };
+  assert.equal(matchesFilter(row(8_000, 200_000, 30), filter, now), true);
+  assert.equal(matchesFilter(row(30_000, 900_000, 30), filter, now), false, "a big channel is not small");
+  assert.equal(matchesFilter(row(8_000, 200_000, 200), filter, now), false, "older than 90 days");
+  assert.equal(matchesFilter(row(8_000, 9_000, 30), filter, now), false, "not more than its subscribers by far");
+});
+
+test("비슷한 영상 searches the title without hashtags; 롱폼 · 쇼츠 splits averages and the shorts share", () => {
+  assert.equal(similarQuery("팀장이 말 안 하는 기준 | 직장인 #shorts #강점"), "팀장이 말 안 하는 기준 직장인");
+  assert.deepEqual(kindSplit([{ short: false, views: 100 }, { short: false, views: 300 }, { short: true, views: 1_000 }, { short: true, views: 3_000 }]),
+    { long: { count: 2, avg: 200 }, short: { count: 2, avg: 2_000 }, shortShare: 50 });
+  assert.deepEqual(kindSplit([]), { long: { count: 0, avg: null }, short: { count: 0, avg: null }, shortShare: 0 });
+});
+
+test("최근 48시간 = newest count minus the newest one 48+ hours older, scaled to 48 hours; stale or too short gives null", () => {
+  const now = 1_800_000_000, hour = 3600;
+  assert.equal(Math.round(recentGain([[now - 60 * hour, 1_000], [now - 50 * hour, 1_500], [now - hour, 3_900]], 48, now)), 2_351);
+  assert.equal(recentGain([[now - 47 * hour, 100], [now - hour, 600]], 48, now), null, "under 48 hours apart");
+  assert.equal(recentGain([[now - 60 * hour, 100], [now - 10 * hour, 900]], 48, now), null, "last count older than 6 hours");
+  assert.equal(recentGain([], 48, now), null);
 });

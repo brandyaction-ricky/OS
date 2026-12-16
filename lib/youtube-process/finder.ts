@@ -108,6 +108,8 @@ export const PRESETS: { id: string; label: string; hint: string; filter: Partial
   { id: "intro", label: "도입부 참고할 영상", hint: "5만 회 이상, 댓글이 많이 달린 순", filter: { minViews: 50_000, kind: "long" }, sort: "commentRate" },
   { id: "thumb", label: "썸네일이 센 영상", hint: "8분 이하로 짧은데 기여도·성과도 Good 이상 — 썸네일·제목이 끌었어요", filter: { kind: "long", lengths: ["mid"], contrib: GOOD_UP, perf: GOOD_UP }, sort: "contrib" },
   { id: "shorts", label: "잘 된 쇼츠", hint: "쇼츠 중 채널 평균보다 많이 본 영상", filter: { kind: "short", contrib: GOOD_UP }, sort: "contrib" },
+  // nexlev 「작은 채널에서 터진 영상」 (대표 2026-12-16): a small channel's hit is the topic, not the channel's reach.
+  { id: "small", label: "작은 채널에서 터진 영상", hint: "구독자 1만 이하 채널인데 구독자보다 훨씬 많이 본 최근 90일 영상 (성과도 Great) — 채널 힘이 아니라 주제가 끌었어요", filter: { maxSubs: 10_000, perf: ["Great"], days: 90 }, sort: "perf" },
 ];
 
 export function matchesFilter(row: FinderRow, filter: FinderFilter, now = Date.now()) {
@@ -202,4 +204,22 @@ export function commonTitleWords(titles: string[], limit = 8): [string, number][
   const counts = new Map<string, number>();
   for (const title of titles) for (const word of new Set(title.split(/[^\p{L}\p{N}]+/u).filter(part => part.length >= 2 && !/^\d+$/.test(part)))) counts.set(word, (counts.get(word) ?? 0) + 1);
   return [...counts].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko")).slice(0, limit);
+}
+
+/** 비슷한 영상: the title as a search, without hashtags and separators (YouTube's relevance does the rest). */
+export const similarQuery = (title: string) => title.replace(/#\S+/g, " ").replace(/[|·•]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+
+/** 롱폼 · 쇼츠 (nexlev): how many of each, their average views, and the share of shorts. */
+export function kindSplit(rows: { short: boolean; views: number }[]) {
+  const part = (short: boolean) => { const list = rows.filter(row => row.short === short); return { count: list.length, avg: list.length ? Math.round(list.reduce((sum, row) => sum + row.views, 0) / list.length) : null }; };
+  return { long: part(false), short: part(true), shortShare: rows.length ? Math.round(rows.filter(row => row.short).length / rows.length * 100) : 0 };
+}
+
+/** 최근 48시간 (nexlev 채널 추적): views gained over the last `hours` — the newest count (taken in the last 6 hours) minus the newest count at
+ * least `hours` older, scaled to exactly `hours`; null without such a pair. */
+export function recentGain(points: Point[], hours = 48, now = Date.now() / 1000) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0]), last = sorted.at(-1);
+  if (!last || last[0] < now - 6 * 3600) return null;
+  const base = sorted.filter(point => point[0] <= last[0] - hours * 3600).at(-1);
+  return base ? Math.max(0, last[1] - base[1]) * hours * 3600 / (last[0] - base[0]) : null;
 }

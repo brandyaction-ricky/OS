@@ -1,9 +1,9 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Flame, MessageSquare, Search } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { ageLabel, compactCount } from "@/lib/youtube-process/discover";
-import { CHANNEL_PRESETS, channelRow, commonTitleWords, firstHit, HIT_TIMES, HOT_CATEGORIES, isStopped, sortChannels, STOPPED_DAYS, type ChannelRow, type ChannelSortKey, type FinderRow } from "@/lib/youtube-process/finder";
+import { CHANNEL_PRESETS, channelRow, commonTitleWords, firstHit, HIT_TIMES, HOT_CATEGORIES, isStopped, kindSplit, sortChannels, STOPPED_DAYS, type ChannelRow, type ChannelSortKey, type FinderRow } from "@/lib/youtube-process/finder";
 import type { Grade } from "@/lib/archive-grade";
 import { CostTag } from "./cost-notice";
 
@@ -18,6 +18,8 @@ export type Watched = { id: string; title: string; by: string; at: string };
 export type Ours = { id: string; title: string; stopped: number | null };
 export type Found = ChannelRow & { watched: boolean };
 export type Analysis = { channel: ChannelRow; rows: FinderRow[]; at: string };
+/** 최근 48시간 (nexlev 채널 추적): each channel's view gain from the hourly counts; a channel missing here has no two counts 48 hours apart yet. */
+export type Gain = Record<string, { gain: number; videos: number }>;
 export type HotData = { date: string; dates: string[]; lists: Record<string, string[]>; rows: FinderRow[]; at: string };
 
 export function GradeChip({ grade, value, pending }: { grade: Grade | null; value?: string; pending?: boolean }) {
@@ -41,15 +43,16 @@ export const demoChannels = (): Found[] => {
 const overlapTag = (row: ChannelRow) => row.overlap ? <span className="yp-tag yp-fd-overlap">{row.overlap} 주제와 겹쳐요</span> : null;
 
 /** 채널 찾기: channels for a keyword, with the numbers that tell a small fast one from a big slow one. */
-export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, onHide }: { token: string | null | undefined; demo: boolean; narrow: boolean; watched: Set<string>;
+export function ChannelSearch({ token, demo, narrow, watched, seed, onWatch, onOpen, onHide }: { token: string | null | undefined; demo: boolean; narrow: boolean; watched: Set<string>;
+  /** 비슷한 채널: words from 채널 분석, searched once each time they change. */
+  seed?: { q: string; at: number } | null;
   onWatch: (channel: { id: string; title: string }, on: boolean) => void; onOpen: (id: string) => void; onHide: (channel: { id: string; title: string }) => void }) {
   const [q, setQ] = useState(""), [country, setCountry] = useState("KR"), [mode, setMode] = useState<"keyword" | "hot">("keyword");
   const [result, setResult] = useState<{ channels: Found[]; next: string | null; at: string; cached: boolean } | null>(null);
   const [preset, setPreset] = useState(""), [sort, setSort] = useState<{ key: ChannelSortKey; desc: boolean } | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
-  const search = (more = false) => {
+  const search = (more = false, text = q.trim()) => {
     if (demo) { setResult({ channels: demoChannels(), next: null, at: new Date().toISOString(), cached: false }); return; }
-    const text = q.trim();
     if (!text) return;
     setBusy(more ? "more" : "search"); setError("");
     apiRequest<NonNullable<typeof result>>(API, { method: "POST", token, body: JSON.stringify({ action: "channels", q: text, country, ...(more && result?.next ? { pageToken: result.next } : {}) }) })
@@ -64,6 +67,8 @@ export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, o
     apiRequest<NonNullable<typeof result>>(`${API}?view=hot_channels&country=${code}`, { token }).then(setResult)
       .catch(reason => setError(message(reason, "핫 채널을 불러오지 못했어요. 잠시 후 다시 해 주세요."))).finally(() => setBusy(""));
   };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per 비슷한 채널 press, not on every search change
+  useEffect(() => { if (seed) { setMode("keyword"); setQ(seed.q); setPreset(""); setSort(null); search(false, seed.q); } }, [seed?.at]);
   const switchMode = (next: "keyword" | "hot") => { if (next === mode) return; setMode(next); setResult(null); setPreset(""); setSort(null); setError(""); if (next === "hot") loadHot(country); };
   const now = Date.now(), chosen = CHANNEL_PRESETS.find(item => item.id === preset);
   const shown = useMemo(() => { const rows = (result?.channels ?? []).filter(row => !chosen || chosen.test(row, now)); return sort ? sortChannels(rows, sort.key, sort.desc) : rows; }, [result, chosen, sort, now]);
@@ -121,8 +126,9 @@ export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, o
 }
 
 /** 채널 분석 위쪽: the added channels to pick from, then the picked channel's numbers, its 퍼스트 히트 and each upload's views in order. */
-export function AnalysisHead({ watched, ours, current, data, loading, stoppedOnly, onPick, onRemove, onFind, onDetail, onStopped }: { watched: Watched[] | null; ours: Ours[]; current: string | null;
-  data: Analysis | null; loading: boolean; stoppedOnly: boolean; onPick: (id: string) => void; onRemove: (channel: Watched) => void; onFind: () => void; onDetail: (id: string) => void; onStopped: () => void }) {
+export function AnalysisHead({ watched, ours, gain, current, data, loading, stoppedOnly, onPick, onRemove, onFind, onSimilar, onDetail, onStopped }: { watched: Watched[] | null; ours: Ours[]; gain: Gain; current: string | null;
+  data: Analysis | null; loading: boolean; stoppedOnly: boolean; onPick: (id: string) => void; onRemove: (channel: Watched) => void; onFind: () => void; onSimilar: (q: string) => void;
+  onDetail: (id: string) => void; onStopped: () => void }) {
   const ordered = useMemo(() => (data?.rows ?? []).filter(row => row.publishedAt).sort((a, b) => a.publishedAt!.localeCompare(b.publishedAt!)), [data]);
   const hit = useMemo(() => firstHit(ordered), [ordered]);
   if (!watched) return <p className="yp-hint" role="status">불러오는 중이에요…</p>;
@@ -132,24 +138,38 @@ export function AnalysisHead({ watched, ours, current, data, loading, stoppedOnl
   const measured = ordered.filter(row => row.exposure !== null).length, stopped = ordered.filter(row => isStopped(row)).length;
   const hits = ordered.filter(row => row.contrib !== null && row.contrib >= HIT_TIMES).length, hitRow = hit ? ordered.find(row => row.id === hit.id) : null;
   const top = Math.max(1, ...ordered.map(row => row.views)), width = 640, height = 120, bar = width / Math.max(1, ordered.length);
+  const split = kindSplit(ordered), recent = current ? gain[current] : undefined;
+  const gainTag = (id: string) => gain[id] ? <small className="yp-fd-kn" title="최근 48시간 조회수">+{compactCount(gain[id].gain)}</small> : null;
+  // 비슷한 채널 (nexlev): the words this channel's titles keep using, searched in 채널 찾기.
+  const similar = () => {
+    const titles = ordered.map(row => row.title), words = commonTitleWords(titles, 2).map(([word]) => word);
+    const sample = titles.find(title => words.every(word => title.includes(word))); // in the order a title says them: 「자기 분석」, not 「분석 자기」
+    if (sample) words.sort((a, b) => sample.indexOf(a) - sample.indexOf(b));
+    onSimilar(words.join(" ") || (channel?.title ?? ""));
+  };
   return <>
     {ours.length ? <div className="yp-fd-presets yp-fd-folders"><b>우리 채널</b>
       {ours.map(item => <button key={item.id} type="button" className={`yp-chip${current === item.id ? " yp-on" : ""}`} aria-pressed={current === item.id} onClick={() => onPick(item.id)}>
-        {item.title}{item.stopped ? <small className="yp-fd-stopn">멈춤 {item.stopped}</small> : null}</button>)}</div> : null}
+        {item.title}{gainTag(item.id)}{item.stopped ? <small className="yp-fd-stopn">멈춤 {item.stopped}</small> : null}</button>)}</div> : null}
     <div className="yp-fd-presets yp-fd-folders"><b>추가한 채널 <small className="yp-muted">{added.length}</small></b>
-      {added.map(item => <button key={item.id} type="button" className={`yp-chip${current === item.id ? " yp-on" : ""}`} aria-pressed={current === item.id} onClick={() => onPick(item.id)}>{item.title}</button>)}
+      {added.map(item => <button key={item.id} type="button" className={`yp-chip${current === item.id ? " yp-on" : ""}`} aria-pressed={current === item.id} onClick={() => onPick(item.id)}>{item.title}{gainTag(item.id)}</button>)}
       <span className="yp-sp" /><button type="button" className="yp-btn yp-fd-filter" onClick={onFind}>채널 더 추가</button></div>
+    {Object.keys(gain).length ? <p className="yp-hint yp-fd-phint">채널 옆 +숫자는 최근 48시간에 늘어난 조회수예요. OS가 3시간마다 잰 값이에요.</p> : null}
     {!current ? <p className="yp-pempty">위에서 채널을 골라 주세요.</p>
     : loading || !channel ? <p className="yp-hint" role="status">{loading ? "채널의 영상을 가져오는 중이에요. 영상이 많으면 10초쯤 걸려요…" : ""}</p>
     : <>
       <div className="yp-fd-chhead"><div className="yp-grow"><h2 className="yp-fd-chname">{channel.title}</h2>
           <span className="yp-muted">{channel.about ? `${channel.about.slice(0, 80)} · ` : ""}개설 {created(channel.createdAt)}{picked ? ` · ${picked.by || "팀"}이 ${picked.at.slice(5, 10).replace("-", ".")} 추가` : ""}</span></div>
         <a className="yp-btn yp-sm" href={channelUrl(channel.id)} target="_blank" rel="noreferrer">유튜브에서 열기</a>
+        <button type="button" className="yp-btn yp-sm" onClick={similar}>비슷한 채널 찾기 <CostTag kind="youtube" /></button>
         {picked ? <button type="button" className="yp-btn yp-sm" onClick={() => onRemove(picked)}>분석에서 빼기</button> : null}</div>
-      <div className="yp-fd-metrics">
+      <div className="yp-fd-metrics yp-fd-chmetrics">
         <div><small>구독자</small><b>{channel.subscribers === null ? "숨김" : compactCount(channel.subscribers)}</b><GradeChip grade={channel.grade.growth} value={monthly(channel.monthly)} /></div>
         <div><small>영상 · 평균 조회수</small><b>{channel.videos.toLocaleString("ko-KR")}편 · {channel.avgViews === null ? "—" : compactCount(channel.avgViews)}</b><GradeChip grade={channel.grade.perf} value={`성과도 ${times(channel.perf)}`} /></div>
         <div><small>터진 영상</small><b>{hits}편</b><small>채널 평균의 {HIT_TIMES}배 이상 나온 영상</small></div>
+        <div><small>최근 48시간 조회수</small><b>{recent ? `+${compactCount(recent.gain)}` : "—"}</b><small>{recent ? `영상 ${recent.videos}편을 3시간마다 잰 값` : "조회수를 이틀쯤 재면 나와요"}</small></div>
+        <div><small>롱폼 · 쇼츠 평균 조회수</small><b>{split.long.avg === null ? "—" : compactCount(split.long.avg)} · {split.short.avg === null ? "—" : compactCount(split.short.avg)}</b>
+          <small>쇼츠 {split.shortShare}% · 롱폼 {split.long.count}편 · 쇼츠 {split.short.count}편</small></div>
         {own ? <div><small>멈춤 · 제목 바꿀 후보</small><b>{measured ? `${stopped}편` : "—"}</b>
           <small>{measured ? `올린 지 ${STOPPED_DAYS[0]}일~${STOPPED_DAYS[1] / 30}개월 롱폼 중 노출 확률 Worst` : "조회수를 하루쯤 더 재면 나와요"}</small>
           {stopped ? <button type="button" className="yp-btn yp-sm" aria-pressed={stoppedOnly} onClick={onStopped}>{stoppedOnly ? "모두 보기" : "멈춘 영상만 보기"}</button> : null}</div> : null}

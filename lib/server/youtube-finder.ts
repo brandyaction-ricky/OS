@@ -34,6 +34,9 @@ export const finderPostSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("titles"), titles: z.array(z.string().trim().min(1).max(200)).min(1).max(10), topic: z.string().trim().min(1).max(120).optional() }),
   z.object({ action: z.literal("structure"), structure: structureSchema }),
   z.object({ action: z.literal("structure_off"), id: z.string().uuid() }),
+  // 비슷한 썸네일: one of a kept video, words (말로 찾기) or our own picture (a data: URL the screen shrank to 480px).
+  z.object({ action: z.literal("similar_thumbs"), id: z.string().regex(/^[\w-]{11}$/).optional(), text: z.string().trim().min(2).max(120).optional(),
+    image: z.string().max(1_500_000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).optional() }),
 ]);
 
 type Raw = { id?: string; snippet?: { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url?: string }> };

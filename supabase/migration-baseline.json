@@ -1268,6 +1268,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "Additive: two new tables with RLS on and no grant to signed-in users (the API uses the service role). Rollback: supabase/rollback/20261216150000_youtube_finder.down.sql."
+    },
+    {
+      "file": "20261216220000_youtube_finder_thumbs.sql",
+      "sha256": "bf9e2d468440ed1e9ebb4155aa2eda93fe3306f023789cca5a4f554f11b2efa6",
+      "purpose": "영상 찾기 (2026-12-16): os_yt_finder_videos gets a thumbnail description and its embedding for 비슷한 썸네일 찾기, plus one server-only function returning the nearest thumbnails.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": "2026-12-16",
+      "appliedEnvironments": [],
+      "notes": "Additive: two nullable columns, one partial index, one function executable by the service role only. Rollback: supabase/rollback/20261216220000_youtube_finder_thumbs.down.sql."
     }
   ],
   "legacyMigrations": [
