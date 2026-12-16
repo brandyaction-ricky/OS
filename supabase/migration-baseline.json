@@ -1258,6 +1258,16 @@
       "productionApprovedAt": "2026-12-14",
       "appliedEnvironments": ["development", "production"],
       "notes": "Additive: one new table with RLS on and no policy for signed-in users (the API checks finance access and uses the service role). Rollback: supabase/rollback/20261214120000_incentive_settings.down.sql."
+    },
+    {
+      "file": "20261216150000_youtube_finder.sql",
+      "sha256": "26c2a8c22c3229888086521a54ab8bb1bc7620fc61a8683311a0ef95cdbd2f82",
+      "purpose": "영상 찾기 (2026-12-16): os_yt_finder_videos keeps each found YouTube video's view count over time for 노출 확률; os_yt_finder_marks keeps who collected or removed what. Both are read and written only by the server.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Additive: two new tables with RLS on and no grant to signed-in users (the API uses the service role). Rollback: supabase/rollback/20261216150000_youtube_finder.down.sql."
     }
   ],
   "legacyMigrations": [

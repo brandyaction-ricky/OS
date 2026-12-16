@@ -1,4 +1,4 @@
-import { Activity, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Mic, Palette, PenLine, Radar, Scissors, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
+import { Activity, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Mic, Palette, PenLine, Radar, Scissors, Search, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
 import type { NavPage, NavStage } from "../navigation";
 
 // Owner decision 2026-10-21: the side menu is 내 영상 · 스케줄 · 성과; the steps live inside a video (its progress line), so nobody
@@ -42,11 +42,14 @@ export const ARCHIVE_PAGE: NavPage = { label: "아카이브", href: "/content/ar
 export const STYLE_BOARD_PAGE: NavPage = { label: "채널 스타일 보드", href: "/content/style-board", icon: Palette, aliases: ["스타일 보드", "부품 창고", "채널 묶음", "부품 묶음", "r5 부품", "채널 스타일"], ready: true };
 /** 클립 창고 (B-roll 에세이형, 대표 2026-11-29): the owner's clips the B-roll 기획표 picks from; in 공통 since 대표 2026-12-16 「공통 메뉴에 넣어줘」. */
 export const CLIP_PAGE: NavPage = { label: "클립 창고", href: "/content/broll", icon: GalleryHorizontal, aliases: ["B-roll", "B-roll 창고", "실사 클립", "클립"], ready: true };
+/** 영상 찾기 (대표 2026-12-16, 뷰트랩식): keyword search with 기여도 · 성과도 · 노출 확률, 필터, 검색 내역, 수집 · 제거. */
+export const FINDER_PAGE: NavPage = { label: "영상 찾기", href: "/content/finder", icon: Search, aliases: ["뷰트랩", "노출 확률", "기여도", "성과도", "수집한 영상", "검색 내역", "레퍼런스 찾기", "참고 영상 찾기", "채널 찾기", "채널 분석", "핫 비디오", "인기 영상", "퍼스트 히트"], ready: true };
 export const PRODUCTION_CANON_PAGE: NavPage = { label: "제작 정본 현황", href: "/content/canon", icon: SlidersHorizontal, ready: true };
 export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
   OVERVIEW_PAGE,
   PRODUCTION_CANON_PAGE,
   { label: "주제 찾기", href: "/content/projects?view=discover", icon: Radar, aliases: ["주제", "레퍼런스", "참고 영상", "새 주제", "주제·기획", "콘텐츠 레이더"], ready: true },
+  FINDER_PAGE,
   ARCHIVE_PAGE,
   ...YOUTUBE_V1_PAGES.slice(1),
   STYLE_BOARD_PAGE,
@@ -124,6 +127,7 @@ export const YOUTUBE_V1_SCREENS = {
   "/content/script-canon": "script-canon",
   "/content/voice-dictionary": "voice-dictionary",
   "/content/broll": "broll",
+  "/content/finder": "finder",
   "/content/style-board": "style-board",
 } as const;
 export type YoutubeV1Screen = (typeof YOUTUBE_V1_SCREENS)[keyof typeof YOUTUBE_V1_SCREENS];

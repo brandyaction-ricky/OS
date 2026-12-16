@@ -30,14 +30,14 @@ export const discoverSchema = z.object({
 type Snippet = { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: { medium?: { url?: string }; high?: { url?: string } } };
 type Video = { id?: string; snippet?: Snippet; statistics?: { viewCount?: string; likeCount?: string }; contentDetails?: { duration?: string }; liveStreamingDetails?: unknown };
 type Channel = { id?: string; snippet?: { title?: string; customUrl?: string }; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
-const seconds = (value = "") => { const match = value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/); return match ? Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0) : 0; };
-async function youtube<T>(path: string, params: Record<string, string>, key: string) {
+export const seconds = (value = "") => { const match = value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/); return match ? Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0) : 0; };
+export async function youtube<T>(path: string, params: Record<string, string>, key: string) {
   const response = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key })}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   const body = await response.json() as T & { error?: { message?: string } };
   if (!response.ok) throw new ApiError(502, "YOUTUBE_SEARCH_FAILED", "유튜브에서 영상을 불러오지 못했어요. 잠시 후 다시 찾아 주세요.", body.error?.message);
   return body;
 }
-const chunks = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, index * size + size));
+export const chunks = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, index * size + size));
 const VIDEO_PARTS = "snippet,statistics,contentDetails,liveStreamingDetails";
 const asVideo = (video: Video, channel: { subscribers: number | null; median: number | null } | undefined, query?: string): DiscoverVideo => {
   const id = video.id ?? ""; const viewCount = Number(video.statistics?.viewCount ?? 0);
