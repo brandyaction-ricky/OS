@@ -293,9 +293,11 @@ export function refBasis(patterns: Patterns, market?: PackagingMarket): { stage:
   const refs = gated(market); const stage = patterns.refStage as RefStage | undefined;
   if (!refs || !stage) return undefined;
   const basis = basisOf(judged(refs, patterns.verdicts ?? []), stage).slice(0, 20);
+  // 대표 2026-12-16: the formula is labelled with the deepest stage a backing video came from (2 from 1단계 + 3 from 2단계 → 2단계).
+  const shown = (stage === 4 ? 4 : Math.max(1, ...basis.map(ref => ref.stage))) as RefStage;
   // The card's row numbers mean nothing once the search is gone: thumbnail numbers are kept as the 공식 근거 list numbers them.
   const renumber = (list: Patterns["copyPatterns"]["main"]) => list.map(pattern => ({ ...pattern, thumbs: pattern.thumbs.map(n => basis.findIndex(ref => ref.id === refs[n - 1]?.id) + 1).filter(Boolean) }));
-  return { stage, copyPatterns: { main: renumber(patterns.copyPatterns.main), sub: renumber(patterns.copyPatterns.sub) }, refs: basis.map(ref => ({ id: ref.id, title: ref.title, channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url,
+  return { stage: shown, copyPatterns: { main: renumber(patterns.copyPatterns.main), sub: renumber(patterns.copyPatterns.sub) }, refs: basis.map(ref => ({ id: ref.id, title: ref.title, channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url,
     stage: ref.stage, reason: ref.reason ?? "", ...(ref.pull ? { pull: ref.pull } : {}), ...(ref.ctr != null ? { ctr: ref.ctr } : {}), ...(ref.retention != null ? { retention: ref.retention } : {}) })) };
 }
 /** Examples must be real: each one is (part of) a title the search returned or the PD added, and each thumbnail number one the card showed.

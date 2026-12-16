@@ -238,9 +238,14 @@ test("a gated 기획안 names its stage, stands on five same-worry outliers, kee
   await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 2, verdicts }, author, gated), (error) => /2단계\(넓힌 고민\)를 action=search로 찾지 않았어요/.test(error.message));
   await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 1, verdicts: verdicts.map(v => v.n === used[1] ? { ...v, same: false } : v).concat({ n: gated.refs.length, same: true, reason: "r" }) }, author, gated),
     (error) => /근거 영상\(same=true\) 제목에 없어요/.test(error.message) && /근거 영상\(same=true\)이 아니에요/.test(error.message));
+  // The label is the deepest stage a backing video came from, not the stage the AI named.
+  await ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 2, verdicts }, author, { ...gated, tried: [1, 2] });
+  assert.equal(written.data.ai.patterns.stage, 1);
+  const wider = { ...gated, tried: [1, 2], refs: gated.refs.map(ref => others.includes(gated.refs.indexOf(ref) + 1) ? { ...ref, stage: 2 } : ref) };
+  await ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 3, verdicts }, author, { ...wider, tried: [1, 2, 3] });
+  assert.equal(written.data.ai.patterns.stage, 2);
   await ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 1, verdicts: verdicts.map((v, index) => index ? v : { ...v, pull: "copy" }) }, author, gated);
   const kept = written.data.ai.patterns;
-  assert.equal(kept.stage, 1);
   assert.equal(kept.refs.length, 5);
   // Thumbnail numbers are the ones the screen's 공식 근거 list shows, not the card's row numbers.
   assert.deepEqual(plain(kept.copyPatterns.main[0].thumbs), [used[0], used[1]].map(n => kept.refs.findIndex(ref => ref.id === gated.refs[n - 1].id) + 1));
