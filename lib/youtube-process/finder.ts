@@ -10,6 +10,8 @@ export interface Keep { by: string; at: string; folder: string; memo: string; mi
 export interface FinderVideo {
   id: string; title: string; channelId: string; channelTitle: string; publishedAt: string | null; seconds: number; thumb: string;
   views: number; likes: number | null; comments: number | null; subscribers: number | null; channelAvg: number | null;
+  /** taller than wide (from the embed size); missing on rows kept before 12-16 */
+  vertical?: boolean;
   points: Point[]; collectedBy: string[]; hidden: boolean;
   /** 수집한 영상 only */
   keeps?: Keep[];
@@ -48,7 +50,9 @@ export function thinPoints(points: Point[], now = Date.now() / 1000): Point[] {
   return [...byDay.values(), ...recent].slice(-400);
 }
 
-export const isShortVideo = (video: { seconds: number; title: string }) => video.seconds > 0 && (video.seconds <= 60 || (video.seconds <= 180 && /#shorts/i.test(video.title)));
+// 쇼츠 = up to 3 minutes and vertical; rows without the embed size fall back to 1 minute or a #shorts title.
+export const isShortVideo = (video: { seconds: number; title: string; vertical?: boolean }) => video.seconds > 0 && video.seconds <= 180
+  && (video.vertical === true || video.seconds <= 60 || /#shorts/i.test(video.title));
 const ratio = (top: number | null, bottom: number | null) => top !== null && bottom ? Math.round(top / bottom * 100) / 100 : null;
 
 export function finderRow(video: FinderVideo): FinderRow {
@@ -76,16 +80,16 @@ export interface FinderFilter {
   days: number | null;
   /** 오래된 영상만: posted more than N days ago */
   olderThan: number | null;
-  minViews: number | null; maxViews: number | null; minSubs: number | null; maxSubs: number | null;
+  minViews: number | null; maxViews: number | null; minSubs: number | null; maxSubs: number | null; minLikes: number | null; maxLikes: number | null;
   lengths: string[];
   contrib: Grade[]; perf: Grade[]; exposure: Grade[];
   /** 댓글 비율 % 이상 */
   minComments: number | null;
 }
-export const EMPTY_FILTER: FinderFilter = { kind: "all", days: null, olderThan: null, minViews: null, maxViews: null, minSubs: null, maxSubs: null, lengths: [], contrib: [], perf: [], exposure: [], minComments: null };
+export const EMPTY_FILTER: FinderFilter = { kind: "all", days: null, olderThan: null, minViews: null, maxViews: null, minSubs: null, maxSubs: null, minLikes: null, maxLikes: null, lengths: [], contrib: [], perf: [], exposure: [], minComments: null };
 const GOOD_UP: Grade[] = ["Good", "Great"];
 
-export type SortKey = "views" | "subscribers" | "contrib" | "perf" | "exposure" | "commentRate" | "publishedAt";
+export type SortKey = "views" | "subscribers" | "likes" | "contrib" | "perf" | "exposure" | "commentRate" | "publishedAt";
 /** 추천 찾기: the ways the owner looks for references, one button each, in words staff know without the course. */
 /**
  * 멈춤 (교육 5-2 「조회수 성장이 멈춘 제목은 노출 확률이 높게 나오는 제목으로 변경」): 올린 지 2주~6개월 된 롱폼 중 노출 확률 Worst —
@@ -112,7 +116,7 @@ export function matchesFilter(row: FinderRow, filter: FinderFilter, now = Date.n
   return (filter.kind === "all" || (filter.kind === "short") === row.short)
     && (filter.days === null || (age !== null && age <= filter.days))
     && (filter.olderThan === null || (age !== null && age >= filter.olderThan))
-    && within(row.views, filter.minViews, filter.maxViews) && within(row.subscribers, filter.minSubs, filter.maxSubs)
+    && within(row.views, filter.minViews, filter.maxViews) && within(row.subscribers, filter.minSubs, filter.maxSubs) && within(row.likes, filter.minLikes, filter.maxLikes)
     && (!filter.lengths.length || LENGTHS.some(length => filter.lengths.includes(length.id) && length.test(row.seconds)))
     && (!filter.contrib.length || (row.grade.contrib !== null && filter.contrib.includes(row.grade.contrib)))
     && (!filter.perf.length || (row.grade.perf !== null && filter.perf.includes(row.grade.perf)))

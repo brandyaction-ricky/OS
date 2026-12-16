@@ -151,3 +151,20 @@ test("우리와 주제가 겹치는 채널 is the channels the server marked wit
   assert.equal(overlap.test({ ...channelRow(base), overlap: "베이직한 생각" }, NOW * 1000), true);
   assert.equal(overlap.test(channelRow(base), NOW * 1000), false);
 });
+
+test("쇼츠 = up to 3 minutes and vertical; rows without the embed size keep the 1-minute / #shorts rule", () => {
+  assert.equal(finderRow(video({ seconds: 150, vertical: true })).short, true);
+  assert.equal(finderRow(video({ seconds: 150, vertical: false })).short, false);
+  assert.equal(finderRow(video({ seconds: 200, vertical: true })).short, false);
+  assert.equal(finderRow(video({ seconds: 50 })).short, true);
+  assert.equal(finderRow(video({ seconds: 150, title: "출근길 #Shorts" })).short, true);
+  assert.equal(finderRow(video({ seconds: 150 })).short, false);
+});
+
+test("좋아요 range narrows like 조회수 and 구독자", () => {
+  const row = finderRow(video({ likes: 5_000 }));
+  assert.equal(matchesFilter(row, { ...EMPTY_FILTER, minLikes: 1_000 }), true);
+  assert.equal(matchesFilter(row, { ...EMPTY_FILTER, minLikes: 10_000 }), false);
+  assert.equal(matchesFilter(finderRow(video({ likes: null })), { ...EMPTY_FILTER, maxLikes: 10_000 }), false);
+  assert.equal(filterCount({ ...EMPTY_FILTER, minLikes: 1_000, maxLikes: 9_000 }), 2);
+});
