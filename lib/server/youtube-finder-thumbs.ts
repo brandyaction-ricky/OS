@@ -9,7 +9,8 @@ import { chunks } from "./youtube-discover";
 
 // 비슷한 썸네일 찾기 (대표 2026-12-16 A안, nexlev에서 가져온 것): Claude Haiku writes a short description of each kept thumbnail
 // (구도 · 인물 · 글자 · 색 · 강조), the description is embedded (512 numbers), and a search returns the nearest ones the OS has seen.
-// Cost: about 0.15원 a thumbnail (10 to a call); a search by words only embeds them.
+// Cost: well under 1원 a thumbnail (10 to a call); a search by words only embeds them. Each picture gets 1,000 output tokens: Korean
+// sentences in JSON ran past 300 on the first real call (2026-12-16).
 const DIMENSIONS = 512, BATCH = 10;
 const SCHEMA = { type: "object", additionalProperties: false, required: ["items"], properties: { items: { type: "array", items: { type: "object", additionalProperties: false,
   required: ["n", "desc"], properties: { n: { type: "integer" }, desc: { type: "string" } } } } } };
@@ -24,7 +25,7 @@ const prompt = (count: number) => `유튜브 썸네일 ${count}장을 순서대�
 
 /** Descriptions for up to 10 pictures (https URLs or data: URLs), in order; a missing one is "". */
 async function describe(images: string[]) {
-  const text = await generateContentText({ prompt: prompt(images.length), model: CLAUDE_FAST_MODEL, jsonSchema: SCHEMA, maxTokens: 300 * images.length, timeoutMs: 60_000, images });
+  const text = await generateContentText({ prompt: prompt(images.length), model: CLAUDE_FAST_MODEL, jsonSchema: SCHEMA, maxTokens: 400 + 1_000 * images.length, timeoutMs: 90_000, images });
   let items: { n: number; desc: string }[] = [];
   try { items = (JSON.parse(text) as { items: typeof items }).items; } catch { throw new ApiError(502, "FINDER_THUMBS_FAILED", "썸네일을 읽지 못했어요. 잠시 후 다시 해 주세요."); }
   return images.map((_, index) => (items.find(item => item.n === index + 1)?.desc ?? "").trim().slice(0, 600));

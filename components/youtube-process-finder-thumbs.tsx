@@ -21,7 +21,7 @@ const demoFound = (pool: FinderRow[], skip?: string): Found => ({ desc: "얼굴 
 /** One search, asked first when it may describe a picture (Claude Haiku, about 1원); words only cost an embedding. */
 function useThumbSearch(token: Token, demo: boolean, pool: FinderRow[]) {
   const models = useCostModels(), { confirm, element } = useCostConfirm();
-  const amount = tokenEstimate(models.haiku, 1_500, 400);
+  const amount = tokenEstimate(models.haiku, 1_500, 1_300);
   const [found, setFound] = useState<Found | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const run = async (ask: Ask, described = false) => {
     if (!ask.text && !described && !await confirm({ model: models.haiku, amount, upTo: true, detail: "썸네일 1장 묘사", ok: "찾기",
