@@ -23,6 +23,7 @@ import { spokenScript } from "@/lib/youtube-process/short-script";
 import type { PackagingRef } from "@/lib/youtube-process/discover";
 import { basisOf, gateProblems, judged, lackProblems, REF_GATE, type GateRef, type RefStage, type RefVerdict } from "@/lib/youtube-process/ref-gate";
 import { scheduleScriptReview } from "./youtube-script-review2";
+import { structuresForAi } from "./youtube-finder-titles";
 
 // The automation that already runs (staff AI ② 원고 · ⑦ 발행키트, ③ 마이인 v13) reading a 유튜브 공정 v1 project instead of the
 // old pipeline approvals: the confirmed 기획안 stands in for gate 1, the 구성안 원고 for the approved script.
@@ -377,6 +378,7 @@ export async function v1PlanCard(supabase: RequestActor["supabase"], state: Pipe
   const { project, plan } = v1Stages(state);
   const docs = await packagingRefs(supabase, ["appeal_candidates", "topic_plan"]);
   const inputs = { topic: projectName(project), audience: project.yp.topic.target, market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs]), note: project.yp.topic.note,
+    ...await structuresForAi(),
     ...(plan.data.titles.some(title => title.text.trim()) ? { pdDraft: { titles: plan.data.titles.map(title => title.text).filter(Boolean), opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing } } : {}),
     ...(project.yp.gates.draft.state === "changes" ? { ceoRequest: { memo: project.yp.gates.draft.memo, fields: project.yp.gates.draft.fields } } : {}) };
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.

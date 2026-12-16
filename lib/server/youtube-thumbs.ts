@@ -17,6 +17,7 @@ import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { getYoutubeProject } from "./youtube-process";
 import { marketInput, planFormulas, SHARED_REFS_RULE, refsWithThumbs, v1Stages, type PackagingMarket } from "./youtube-process-ai";
+import { structuresForAi } from "./youtube-finder-titles";
 import { REF_GATE } from "@/lib/youtube-process/ref-gate";
 
 // 롱폼 애니메이션 썸네일 자동 제작 1단계 (request 2026-11-09): the PD's own AI makes candidates — one picture without text and three
@@ -122,7 +123,7 @@ async function thumbInputs(state: Pipeline, tool: ThumbTool, count: number, mark
     planCopies: plan.data.thumbs.slice(0, 3).map((t, i) => ({ slot: SLOTS[i], copy: t.copy ?? "", screen: t.screen ?? "" })).filter(t => t.copy || t.screen),
     opening: plan.data.opening.slice(0, 800), market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs]),
     ...(market?.shared ? { planFormulas: planFormulas(plan.data.ai?.patterns) } : {}),
-    already: lab.candidates.slice(-20).map(c => ({ n: c.n, scene: c.scene })), tool, count,
+    already: lab.candidates.slice(-20).map(c => ({ n: c.n, scene: c.scene })), tool, count, ...await structuresForAi(),
   };
 }
 

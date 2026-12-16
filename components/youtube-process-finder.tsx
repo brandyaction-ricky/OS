@@ -4,9 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Bookmark, ChevronDown, ChevronUp, EyeOff, Folder, History, LayoutGrid, List, Search, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { ageLabel, compactCount, durationLabel } from "@/lib/youtube-process/discover";
-import { EMPTY_FILTER, EXPOSURE_EDGES, filterCount, finderRow, GRADES, LENGTHS, matchesFilter, PRESETS, sortRows, type FinderFilter, type FinderRow, type Keep, type SortKey } from "@/lib/youtube-process/finder";
+import { commonTitleWords, EMPTY_FILTER, EXPOSURE_EDGES, filterCount, finderRow, GRADES, isStopped, LENGTHS, matchesFilter, PRESETS, sortRows, type FinderFilter, type FinderRow, type Keep, type SortKey } from "@/lib/youtube-process/finder";
 import { CostTag } from "./cost-notice";
-import { AnalysisHead, API, ChannelSearch, Comments, COUNTRY, demoChannels, GradeChip, HotHead, hotOrder, HotTitles, message, times, type Analysis, type HotData, type Watched } from "./youtube-process-finder-channels";
+import { AnalysisHead, API, ChannelSearch, Comments, COUNTRY, demoChannels, GradeChip, HotHead, hotOrder, HotTitles, message, times, type Analysis, type HotData, type Ours, type Watched } from "./youtube-process-finder-channels";
+import { StructureStore, TitleSplit } from "./youtube-process-finder-titles";
 import { useSession } from "./session-provider";
 
 type Result = { rows: FinderRow[]; next: string | null; at: string; cached: boolean; historyId: string; q?: string; country?: string };
@@ -53,7 +54,7 @@ const withMine = (row: FinderRow, change: Partial<Keep> | null): FinderRow => {
 const demoAnalysis = (): Analysis => {
   const now = Math.floor(Date.now() / 1000), day = 86_400, channel = demoChannels()[0];
   const views = [900, 1400, 1100, 1800, 1300, 2100, 1600, 1900, 2400, 61_000, 9800, 14_000, 7200, 44_000, 12_000, 38_000, 31_000, 96_000];
-  return { channel, at: new Date().toISOString(), rows: views.map((count, index) => { const age = (views.length - index) * 10 + 4, gain = Math.round(count / age * (index % 3 === 0 ? 2.2 : 0.7));
+  return { channel, at: new Date().toISOString(), rows: views.map((count, index) => { const age = (views.length - index) * 10 + 4, gain = Math.round(count / age * [2.2, 0.1, 0.7][index % 3]);
     return finderRow({ id: `democh${String(index).padStart(5, "0")}`, title: index === 9 ? "회사 체질이 아닌 사람의 특징 5" : index === 17 ? "퇴사 전에 꼭 해 봐야 할 자기 분석" : `자기 분석 이야기 ${index + 1}편`, channelId: channel.id, channelTitle: channel.title,
       publishedAt: new Date((now - age * day) * 1000).toISOString(), seconds: 600 + index * 31, thumb: "", views: count, likes: null, comments: Math.round(count / 300), subscribers: channel.subscribers, channelAvg: 4200,
       collectedBy: [], hidden: false, points: index === 17 ? [[now, count]] : [[now - day, count - gain], [now, count]] }); }) };
@@ -192,6 +193,7 @@ export function YoutubeFinderScreen() {
   const [sort, setSort] = useState<{ key: SortKey | null; desc: boolean }>({ key: "views", desc: true });
   // 채널 분석 · 핫 비디오
   const [watched, setWatched] = useState<Watched[] | null>(null), [channelId, setChannelId] = useState<string | null>(null), [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [ours, setOurs] = useState<Ours[]>([]), [stoppedOnly, setStoppedOnly] = useState(false), [storeVersion, setStoreVersion] = useState(0);
   const [hot, setHot] = useState<HotData | null>(null), [hotCountry, setHotCountry] = useState("KR"), [hotCategory, setHotCategory] = useState("info");
   const [cards, setCards] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set()), [detail, setDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState(""), [note, setNote] = useState("");
@@ -215,10 +217,12 @@ export function YoutubeFinderScreen() {
   const loadCollected = useCallback(() => demo ? setCollected(current => current ?? demoCollected()) : void apiRequest<{ rows: FinderRow[] }>(`${API}?view=collected`, { token }).then(data => setCollected(data.rows)).catch(reason => setError(message(reason, "수집한 영상을 열지 못했어요."))), [demo, token]);
   const loadHidden = useCallback(() => demo ? setHidden(current => current ?? []) : void apiRequest<{ hidden: Hidden[] }>(`${API}?view=hidden`, { token }).then(data => setHidden(data.hidden)).catch(reason => setError(message(reason, "제거한 것을 열지 못했어요."))), [demo, token]);
   useEffect(() => { loadCollected(); }, [loadCollected]);
-  const loadWatched = useCallback(() => demo ? setWatched(current => current ?? [{ id: demoChannels()[0].id, title: demoChannels()[0].title, by: "직원", at: new Date().toISOString() }])
-    : void apiRequest<{ channels: Watched[] }>(`${API}?view=watched`, { token }).then(data => setWatched(data.channels)).catch(reason => setError(message(reason, "추가한 채널을 열지 못했어요."))), [demo, token]);
+  const loadWatched = useCallback(() => {
+    if (demo) { setWatched(current => current ?? [{ id: demoChannels()[0].id, title: demoChannels()[0].title, by: "직원", at: new Date().toISOString() }]); setOurs([{ id: "UCdemo-our-channel-000000", title: "우리 채널(체험)", stopped: 6 }]); return; }
+    void apiRequest<{ channels: Watched[]; ours?: Ours[] }>(`${API}?view=watched`, { token }).then(data => { setWatched(data.channels); setOurs(data.ours ?? []); }).catch(reason => setError(message(reason, "추가한 채널을 열지 못했어요.")));
+  }, [demo, token]);
   useEffect(() => { loadWatched(); }, [loadWatched]);
-  const openChannel = (id: string) => { setTab("analysis"); setChannelId(id); setAnalysis(null); setPicked(new Set()); setSort({ key: "publishedAt", desc: true });
+  const openChannel = (id: string) => { setTab("analysis"); setChannelId(id); setAnalysis(null); setPicked(new Set()); setSort({ key: "publishedAt", desc: true }); setStoppedOnly(false);
     if (demo) { setAnalysis(demoAnalysis()); return; }
     void run("channel", async () => setAnalysis(await apiRequest<Analysis>(`${API}?channel=${id}`, { token }))); };
   const openHot = (code = hotCountry, date?: string) => { setHotCountry(code);
@@ -230,14 +234,13 @@ export function YoutubeFinderScreen() {
     if (!on && channelId === channel.id) { setChannelId(null); setAnalysis(null); }
     setNote(on ? `「${channel.title}」을 채널 분석에 추가했어요.` : `「${channel.title}」을 채널 분석에서 뺐어요.`);
   });
-  const goTab = (key: Tab) => { setTab(key); setPicked(new Set()); setNote(""); setUndo(null); setRisingOnly(false); setError("");
+  const goTab = (key: Tab) => { setTab(key); setPicked(new Set()); setNote(""); setUndo(null); setRisingOnly(false); setStoppedOnly(false); setError("");
     setSort(key === "hot" ? { key: null, desc: true } : key === "analysis" ? { key: "publishedAt", desc: true } : { key: "views", desc: true });
     if (key === "hot" && !hot) openHot();
     if (key === "analysis" && !channelId && watched?.length === 1) openChannel(watched[0].id); };
   useEffect(() => { if (tab === "hidden") loadHidden(); }, [tab, loadHidden]);
 
-  const search = (more = false) => {
-    const text = q.trim();
+  const search = (more = false, text = q.trim()) => {
     if (demo) { setResult({ rows: demoRows(), next: null, at: new Date().toISOString(), cached: false, historyId: "" }); return; }
     if (!text) return;
     void run(more ? "more" : "search", async () => {
@@ -251,8 +254,11 @@ export function YoutubeFinderScreen() {
 
   const hotRows = useMemo(() => { if (!hot) return []; const byId = new Map(hot.rows.map(row => [row.id, row])); return hotOrder(hot.lists, hotCategory).flatMap(id => byId.get(id) ?? []); }, [hot, hotCategory]);
   const source = useMemo(() => tab === "collected" ? collected ?? [] : tab === "analysis" ? analysis?.rows ?? [] : tab === "hot" ? hotRows : result?.rows ?? [], [tab, collected, result, analysis, hotRows]);
-  const visible = useMemo(() => source.filter(row => tab !== "collected" ? !row.hidden
-    : (folder === null || (row.keeps ?? []).some(keep => keep.folder === folder)) && (!who || (row.keeps ?? []).some(keep => keep.by === who)) && (!risingOnly || row.rising)), [source, tab, folder, who, risingOnly]);
+  const visible = useMemo(() => source.filter(row => tab !== "collected" ? !row.hidden && (tab !== "analysis" || !stoppedOnly || isStopped(row))
+    : (folder === null || (row.keeps ?? []).some(keep => keep.folder === folder)) && (!who || (row.keeps ?? []).some(keep => keep.by === who)) && (!risingOnly || row.rising)), [source, tab, folder, who, risingOnly, stoppedOnly]);
+  // 추천 키워드 (뷰트랩 FAQ): the words the found titles keep using, minus what was searched — one press searches it.
+  const suggestions = useMemo(() => !result ? [] : commonTitleWords(result.rows.map(row => row.title), 12)
+    .filter(([word]) => !q.split(/\s+/).some(part => part && (part.includes(word) || word.includes(part)))).slice(0, 8), [result, q]);
   const folders = useMemo(() => { const counts = new Map<string, number>(); for (const row of collected ?? []) for (const name of new Set((row.keeps ?? []).map(keep => keep.folder))) counts.set(name, (counts.get(name) ?? 0) + 1); return counts; }, [collected]);
   const folderNames = [...folders.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b, "ko"));
   const people = useMemo(() => [...new Set((collected ?? []).flatMap(row => (row.keeps ?? []).map(keep => keep.by)))].sort((a, b) => a.localeCompare(b, "ko")), [collected]);
@@ -344,7 +350,12 @@ export function YoutubeFinderScreen() {
               : history.map(item => <button key={item.id} type="button" role="menuitem" className="yp-fd-hrow" onClick={() => openHistory(item.id)}>
                 <b>{item.q}</b><span className="yp-muted">{item.country} · {item.count}편 · {ageLabel(item.at)}{item.mine ? "" : ` · ${item.by || "팀"}`}</span></button>)}</div> : null}</div>
       </div></div> : null}
-    {tab === "analysis" ? <AnalysisHead watched={watched} current={channelId} data={analysis} loading={busy === "channel"} onPick={openChannel} onRemove={channel => watch(channel, false)} onFind={() => goTab("channels")} onDetail={setDetail} /> : null}
+    {tab === "search" && suggestions.length ? <div className="yp-fd-presets yp-fd-suggest"><b>추천 키워드 <small className="yp-muted">· 찾은 제목에 자주 나온 말</small></b>
+      {suggestions.map(([word, count]) => <button key={word} type="button" className="yp-chip" disabled={Boolean(busy)} onClick={() => { setQ(word); search(false, word); }}>{word} <small>{count}</small></button>)}
+      <span className="yp-sp" /><CostTag kind="youtube" /></div> : null}
+    {tab === "analysis" ? <AnalysisHead watched={watched} ours={ours} current={channelId} data={analysis} loading={busy === "channel"} stoppedOnly={stoppedOnly} onPick={openChannel} onRemove={channel => watch(channel, false)}
+      onFind={() => goTab("channels")} onDetail={setDetail} onStopped={() => { setStoppedOnly(!stoppedOnly); setPicked(new Set()); }} /> : null}
+    {tab === "collected" ? <StructureStore token={token} demo={demo} version={storeVersion} /> : null}
     {tab === "hot" ? <HotHead data={hot} country={hotCountry} category={hotCategory} busy={busy === "hot"} onCountry={code => openHot(code)} onDate={date => openHot(hotCountry, date)} onCategory={id => { setHotCategory(id); setPicked(new Set()); }} /> : null}
     {tab === "collected" && collected?.length ? <>
       <div className="yp-fd-presets yp-fd-folders"><b><Folder size={13} aria-hidden="true" /> 폴더</b>
@@ -423,7 +434,8 @@ export function YoutubeFinderScreen() {
       <button type="button" className="yp-btn yp-sm yp-fd-clear" onClick={() => setPicked(new Set())}>선택 해제</button></div> : null}
     {drawer ? <FilterDrawer filter={filter} rows={visible} onChange={changeFilter} onClose={() => setDrawer(false)} /> : null}
     {moving ? <FolderDialog count={chosen.length} folders={folderNames} busy={Boolean(busy)} onClose={() => setMoving(false)} onSave={name => keep(chosen, { folder: name })} /> : null}
-    {detailRow ? <Detail row={detailRow} onClose={() => setDetail(null)} actions={rowActions(detailRow)} after={<Comments key={detailRow.id} id={detailRow.id} token={token} demo={demo} />}
+    {detailRow ? <Detail row={detailRow} onClose={() => setDetail(null)} actions={rowActions(detailRow)}
+      after={<><TitleSplit key={`t${detailRow.id}`} row={detailRow} token={token} demo={demo} onSaved={() => setStoreVersion(version => version + 1)} /><Comments key={detailRow.id} id={detailRow.id} token={token} demo={demo} /></>}
       extra={mineIds.has(detailRow.id) ? <KeepBox key={detailRow.id} row={(collected ?? []).find(row => row.id === detailRow.id) ?? detailRow} busy={Boolean(busy)} onSave={change => keep([detailRow], change)} /> : null} /> : null}
   </>;
 }

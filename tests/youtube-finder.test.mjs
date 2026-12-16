@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { CHANNEL_PRESETS, channelRow, commonTitleWords, EMPTY_FILTER, exposureRatio, filterCount, finderRow, firstHit, matchesFilter, PRESETS, sortChannels, sortRows, thinPoints } from "../lib/youtube-process/finder.ts";
+import { CHANNEL_PRESETS, channelRow, commonTitleWords, EMPTY_FILTER, exposureRatio, filterCount, finderRow, firstHit, isStopped, matchesFilter, PRESETS, sortChannels, sortRows, thinPoints } from "../lib/youtube-process/finder.ts";
 
 // 영상 찾기 (대표 2026-12-16): 노출 확률 = 최근 하루 조회수 증가 ÷ 올린 뒤 하루 평균 증가.
 const DAY = 86_400, NOW = Date.UTC(2026, 11, 16) / 1000;
@@ -133,4 +133,21 @@ test("the finder tables are server-only and the screen is on the menu", () => {
   assert.match(sql, /'watch_channel'/);
   assert.match(readFileSync(new URL("../lib/youtube-process/navigation.ts", import.meta.url), "utf8"), /"\/content\/finder": "finder"/);
   assert.match(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"), /content\/finder\/measure/);
+});
+
+test("멈춤 = a long video 2 weeks to 6 months old whose last day is under a fifth of its usual day", () => {
+  const now = NOW * 1000, at = (days, gain, over = {}) => finderRow(video({ publishedAt: published(days), views: days * 1000, points: [[NOW - DAY, days * 1000 - gain], [NOW, days * 1000]], ...over }));
+  assert.equal(isStopped(at(60, 100), now), true);          // 0.1배 Worst
+  assert.equal(isStopped(at(60, 900), now), false);         // 0.9배 Normal
+  assert.equal(isStopped(at(7, 10), now), false);           // too new to judge
+  assert.equal(isStopped(at(400, 10), now), false);         // older than 6 months
+  assert.equal(isStopped(at(60, 100, { seconds: 40 }), now), false); // shorts left out
+  assert.equal(isStopped(finderRow(video({ publishedAt: published(60) })), now), false); // 측정 중
+});
+
+test("우리와 주제가 겹치는 채널 is the channels the server marked with one of ours", () => {
+  const overlap = CHANNEL_PRESETS.find(item => item.id === "overlap");
+  const base = { id: "c", title: "채널", about: "", thumb: "", subscribers: 1000, videos: 10, views: 10_000, createdAt: null };
+  assert.equal(overlap.test({ ...channelRow(base), overlap: "베이직한 생각" }, NOW * 1000), true);
+  assert.equal(overlap.test(channelRow(base), NOW * 1000), false);
 });

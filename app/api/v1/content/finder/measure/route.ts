@@ -2,13 +2,13 @@ import { NextResponse } from "next/server";
 import { ApiError, apiErrorResponse } from "@/lib/http";
 import { safeSecretMatch } from "@/lib/server/auth";
 import { measureDueVideos } from "@/lib/server/youtube-finder";
-import { storeHot } from "@/lib/server/youtube-finder-channels";
+import { refreshOurChannels, storeHot } from "@/lib/server/youtube-finder-channels";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-/** Hourly: count again the 영상 찾기 videos that are due (노출 확률's counts), and store the day's 핫 비디오 once (KST day, each country). */
+/** Hourly: count again the 영상 찾기 videos that are due (노출 확률's counts), store the day's 핫 비디오 once (KST day, each country) and read our channels' uploads again (멈춤). */
 export async function GET(request: Request) {
   try {
     const expected = process.env.CRON_SECRET ?? "";
@@ -17,7 +17,8 @@ export async function GET(request: Request) {
     const result = await measureDueVideos();
     // One country failing (quota, an empty chart) must not stop the others or the counts above.
     const hot = (await Promise.all((["KR", "US", "JP"] as const).map(country => storeHot(null, country).then(() => country, () => null)))).filter(Boolean);
-    console.info(JSON.stringify({ event: "youtube_finder_measured", ...result, hot }));
-    return NextResponse.json({ ok: true, ...result, hot });
+    const ours = await refreshOurChannels().catch(() => []);
+    console.info(JSON.stringify({ event: "youtube_finder_measured", ...result, hot, ours: ours.length }));
+    return NextResponse.json({ ok: true, ...result, hot, ours: ours.length });
   } catch (error) { return apiErrorResponse(error); }
 }

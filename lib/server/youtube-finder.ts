@@ -15,6 +15,12 @@ const CACHE_HOURS = 12, WATCH_DAYS = 3, CHANNEL_AVG_DAYS = 7, MAX_NEW_CHANNELS =
 export const VIDEOS = "os_yt_finder_videos", MARKS = "os_yt_finder_marks";
 export const COUNTRIES = { KR: "ko", US: "en", JP: "ja" } as const;
 
+// 구조 보관함 (제목 구조 쪼개기에서 저장): one title's frame, its slots and what each slot does.
+export const structureSchema = z.object({ frame: z.string().trim().min(3).max(160),
+  slots: z.array(z.object({ key: z.string().regex(/^[A-D]$/), text: z.string().trim().min(1).max(80), meaning: z.string().trim().min(1).max(60) })).min(1).max(4),
+  why: z.string().trim().max(160).default(""), example: z.string().trim().min(1).max(200), videoId: z.string().regex(/^[\w-]{11}$/).optional(),
+  channelTitle: z.string().trim().max(100).default(""), views: z.number().int().min(0).optional() });
+
 export const finderPostSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional() }),
   z.object({ action: z.literal("measure"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300) }),
@@ -24,6 +30,10 @@ export const finderPostSchema = z.discriminatedUnion("action", [
   // 채널 찾기: channels for a keyword
   z.object({ action: z.literal("channels"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional() }),
   z.object({ action: z.literal("keep"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300), folder: z.string().trim().max(40).optional(), memo: z.string().trim().max(300).optional() }),
+  // 제목 구조 쪼개기 (회사 AI 한 번, topic이 있으면 「우리 주제로 바꿔 보기」 제목 3개도) · 구조 보관함에 저장 · 보관함에서 빼기
+  z.object({ action: z.literal("titles"), titles: z.array(z.string().trim().min(1).max(200)).min(1).max(10), topic: z.string().trim().min(1).max(120).optional() }),
+  z.object({ action: z.literal("structure"), structure: structureSchema }),
+  z.object({ action: z.literal("structure_off"), id: z.string().uuid() }),
 ]);
 
 type Raw = { id?: string; snippet?: { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url?: string }> };
@@ -31,7 +41,11 @@ type Raw = { id?: string; snippet?: { title?: string; channelId?: string; channe
 type Channel = { id?: string; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
 type Info = { title: string; channelTitle: string; publishedAt: string | null; seconds: number; thumb: string; likes: number | null; comments: number | null;
   subscribers: number | null; channelAvg: number | null; channelAvgAt?: string };
-type Stored = { id: string; channel_id: string; info: Info; views: number; points: Point[]; watch_until: string };
+export type Stored = { id: string; channel_id: string; info: Info; views: number; points: Point[]; watch_until: string };
+/** A kept row as a finder video, before anyone's 수집 or 제거 is put on it. */
+export const videoOf = (row: Stored): FinderVideo => ({ id: row.id, title: row.info.title, channelId: row.channel_id, channelTitle: row.info.channelTitle, publishedAt: row.info.publishedAt,
+  seconds: row.info.seconds, thumb: row.info.thumb, views: Number(row.views), likes: row.info.likes, comments: row.info.comments, subscribers: row.info.subscribers, channelAvg: row.info.channelAvg,
+  points: row.points, collectedBy: [], keeps: [], hidden: false });
 
 export const apiKey = () => {
   const key = process.env.YOUTUBE_API_KEY;
@@ -148,10 +162,7 @@ export async function readRows(actor: RequestActor, ids: string[]) {
   return ids.flatMap(id => {
     const row = videos.get(id);
     if (!row) return [];
-    const video: FinderVideo = { id, title: row.info.title, channelId: row.channel_id, channelTitle: row.info.channelTitle, publishedAt: row.info.publishedAt, seconds: row.info.seconds,
-      thumb: row.info.thumb, views: Number(row.views), likes: row.info.likes, comments: row.info.comments, subscribers: row.info.subscribers, channelAvg: row.info.channelAvg,
-      points: row.points, collectedBy: (keeps.get(id) ?? []).map(keep => keep.by), keeps: keeps.get(id) ?? [], hidden: videosOff.has(id) || channelsOff.has(row.channel_id) };
-    return [finderRow(video)];
+    return [finderRow({ ...videoOf(row), collectedBy: (keeps.get(id) ?? []).map(keep => keep.by), keeps: keeps.get(id) ?? [], hidden: videosOff.has(id) || channelsOff.has(row.channel_id) })];
   });
 }
 
