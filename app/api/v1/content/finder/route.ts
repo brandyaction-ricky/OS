@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse } from "@/lib/http";
 import { youtubeActor } from "@/lib/server/youtube-process";
-import { analyzeChannel, hotVideos, searchChannels, videoComments, watchedChannels } from "@/lib/server/youtube-finder-channels";
+import { analyzeChannel, hotChannels, hotVideos, ourChannels, searchChannels, videoComments, watchedChannels } from "@/lib/server/youtube-finder-channels";
+import { listStructures, removeStructure, saveStructure, splitTitles } from "@/lib/server/youtube-finder-titles";
 import { finderCollected, finderHidden, finderHistory, finderPostSchema, keepFinder, markFinder, measureFinder, openFinderHistory, searchFinder } from "@/lib/server/youtube-finder";
 
 export const runtime = "nodejs";
@@ -11,7 +12,8 @@ export const maxDuration = 120;
 const headers = { "cache-control": "private, no-store" };
 
 /**
- * 영상 찾기: ?view=history (검색 내역) · collected (수집한 영상) · hidden (제거한 것) · watched (채널 분석에 추가한 채널) · hot (핫 비디오, &country &date) ·
+ * 영상 찾기: ?view=history (검색 내역) · collected (수집한 영상) · hidden (제거한 것) · watched (채널 분석: 우리 채널과 추가한 채널) · hot (핫 비디오, &country &date) ·
+ * hot_channels (핫 채널, &country) · structures (구조 보관함) ·
  * ?history=<id> reopens a saved search · ?channel=<id> 채널 분석 · ?comments=<video id> 댓글 모으기.
  */
 export async function GET(request: Request) {
@@ -33,11 +35,12 @@ export async function GET(request: Request) {
       return NextResponse.json(await videoComments(comments), { headers });
     }
     const view = query.get("view");
-    if (view === "watched") return NextResponse.json(await watchedChannels(), { headers });
-    if (view === "hot") {
+    if (view === "watched") return NextResponse.json({ ...await watchedChannels(), ours: await ourChannels() }, { headers });
+    if (view === "structures") return NextResponse.json({ structures: await listStructures() }, { headers });
+    if (view === "hot" || view === "hot_channels") {
       const country = query.get("country") ?? "KR", date = query.get("date") ?? undefined;
       if (!(country === "KR" || country === "US" || country === "JP") || (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))) throw new ApiError(400, "FINDER_INPUT_INVALID", "나라와 날짜를 다시 골라 주세요.");
-      return NextResponse.json(await hotVideos(actor, country, date), { headers });
+      return NextResponse.json(view === "hot" ? await hotVideos(actor, country, date) : await hotChannels(actor, country), { headers });
     }
     if (view === "history") return NextResponse.json(await finderHistory(actor), { headers });
     if (view === "collected") return NextResponse.json(await finderCollected(actor), { headers });
@@ -46,7 +49,8 @@ export async function GET(request: Request) {
   } catch (error) { return apiErrorResponse(error); }
 }
 
-/** search (검색 · 더 보기) · measure (노출 확률 분석) · mark (영상 수집 · 영상 제거 · 채널 제거 · 채널 분석에 추가, on/off) · channels (채널 찾기) · keep (수집한 영상의 폴더 · 메모). */
+/** search (검색 · 더 보기) · measure (노출 확률 분석) · mark (영상 수집 · 영상 제거 · 채널 제거 · 채널 분석에 추가, on/off) · channels (채널 찾기) · keep (수집한 영상의 폴더 · 메모) ·
+ * titles (제목 구조 쪼개기 · 우리 주제로 바꿔 보기) · structure / structure_off (구조 보관함에 저장 · 빼기). */
 export async function POST(request: Request) {
   try {
     const actor = await youtubeActor(request);
@@ -55,6 +59,9 @@ export async function POST(request: Request) {
     if (input.action === "measure") return NextResponse.json(await measureFinder(actor, input.ids), { headers });
     if (input.action === "channels") return NextResponse.json(await searchChannels(actor, input), { headers });
     if (input.action === "keep") return NextResponse.json(await keepFinder(actor, input), { headers });
+    if (input.action === "titles") return NextResponse.json(await splitTitles(input), { headers });
+    if (input.action === "structure") return NextResponse.json(await saveStructure(actor, input.structure), { headers });
+    if (input.action === "structure_off") return NextResponse.json(await removeStructure(actor, input.id), { headers });
     return NextResponse.json(await markFinder(actor, input), { headers });
   } catch (error) {
     if (error instanceof ZodError) return apiErrorResponse(new ApiError(400, "FINDER_INPUT_INVALID", "검색어를 써 주세요."));

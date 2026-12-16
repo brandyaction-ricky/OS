@@ -2,15 +2,17 @@ import { createHash } from "node:crypto";
 import { ApiError } from "@/lib/http";
 import { decodeHtmlEntities } from "@/lib/html-entities";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { channelRow, HOT_CATEGORIES, type FinderChannel } from "@/lib/youtube-process/finder";
+import { discoverCategoriesOf, matchesDiscoverScope } from "@/lib/youtube-process/discover";
+import { channelRow, finderRow, HOT_CATEGORIES, isStopped, type FinderChannel } from "@/lib/youtube-process/finder";
 import type { RequestActor } from "./auth";
-import { apiKey, COUNTRIES, failed, MARKS, readRows, refreshVideos } from "./youtube-finder";
+import { readChannelStyles } from "./youtube-channel-styles";
+import { apiKey, COUNTRIES, failed, MARKS, readRows, refreshVideos, VIDEOS, videoOf, type Stored } from "./youtube-finder";
 import { chunks, youtube } from "./youtube-discover";
 
 // 채널 찾기 · 채널 분석 · 핫 비디오 (대표 2026-12-16). Quota: a channel search is 100 units + 1 for the channels' numbers; opening a
 // channel is 1 + up to 4 (its last 200 uploads) + their counts 4; a day's 핫 비디오 for one country is 6 lists (1 each) + counts.
 // Everything is kept 12 hours (핫 비디오: the day), so opening it again spends nothing.
-const CHANNELS_KIND = "youtube_finder_channels", CHANNEL_KIND = "youtube_finder_channel", HOT_KIND = "youtube_finder_hot";
+const CHANNELS_KIND = "youtube_finder_channels", CHANNEL_KIND = "youtube_finder_channel", HOT_KIND = "youtube_finder_hot", HOT_CHANNELS_KIND = "youtube_finder_hot_channels";
 const CACHE_HOURS = 12, MAX_UPLOADS = 200;
 type Country = keyof typeof COUNTRIES;
 type RawChannel = { id?: string; snippet?: { title?: string; description?: string; publishedAt?: string; thumbnails?: Record<string, { url?: string }> };
@@ -62,9 +64,35 @@ export async function searchChannels(actor: RequestActor, input: { q: string; co
     kept = { channels: ids.flatMap(id => byId.get(id) ?? []), next: found.nextPageToken ?? null, at: new Date().toISOString() };
     await keep(actor, CHANNELS_KIND, `채널 찾기 · ${input.q}`, { cacheKey, q: input.q, country: input.country, ...kept });
   }
-  const [off, watched] = await Promise.all([hiddenChannels(actor), watchedChannels()]);
-  const added = new Set(watched.channels.map(channel => channel.id));
-  return { channels: kept.channels.filter(channel => !off.has(channel.id)).map(channel => ({ ...channelRow(channel), watched: added.has(channel.id) })), next: kept.next, at: kept.at, cached: wasCached };
+  return { channels: await present(actor, kept.channels), next: kept.next, at: kept.at, cached: wasCached };
+}
+
+/** Our channels: the channel cards that name their YouTube channel, each with its 분류 (주제 찾기's words). */
+async function ourCards() {
+  const { styles } = await readChannelStyles();
+  return styles.flatMap((style, index) => /^UC[\w-]{22}$/.test(style.youtube ?? "") ? [{ id: style.youtube!, name: style.name, categories: discoverCategoriesOf(style, index === 0) }] : []);
+}
+/** A channel list as the screen shows it: this person's removed channels left out, 채널 분석 already, and which of ours it shares a topic with. */
+async function present(actor: RequestActor, channels: FinderChannel[]) {
+  const [off, watched, ours] = await Promise.all([hiddenChannels(actor), watchedChannels(), ourCards()]);
+  const added = new Set([...watched.channels.map(channel => channel.id), ...ours.map(card => card.id)]);
+  return channels.filter(channel => !off.has(channel.id)).map(channel => ({ ...channelRow(channel), watched: added.has(channel.id),
+    overlap: ours.some(card => card.id === channel.id) ? undefined : ours.find(card => matchesDiscoverScope(`${channel.title} ${channel.about}`, "all", card.categories))?.name }));
+}
+
+/** 채널 분석 맨 위 우리 채널, each with 멈춤 (isStopped) counted from the counts already kept — null until its uploads were first read. */
+export async function ourChannels() {
+  const ours = await ourCards();
+  if (!ours.length) return [];
+  const { data, error } = await createServiceSupabase().from(VIDEOS).select("id,channel_id,info,views,points,watch_until").in("channel_id", ours.map(card => card.id)).limit(2000);
+  if (error) throw failed();
+  const rows = (data as Stored[]).map(row => finderRow(videoOf(row)));
+  return ours.map(card => { const mine = rows.filter(row => row.channelId === card.id); return { id: card.id, title: card.name, stopped: mine.length ? mine.filter(row => isStopped(row)).length : null }; });
+}
+/** Hourly: our channels' uploads are read again when 12 hours old, which keeps them counted every 3 hours (멈춤 needs a fresh day). */
+export async function refreshOurChannels() {
+  const ours = await ourCards();
+  return (await Promise.all(ours.map(card => keptChannel(null, card.id).then(() => card.name, () => null)))).filter(Boolean);
 }
 
 /** 채널 분석: the channels the team added, newest first. */
@@ -76,8 +104,8 @@ export async function watchedChannels() {
     .map(row => ({ id: row.target as string, title: (row.label as string) || "채널", by: row.by_name as string, at: row.created_at as string })) };
 }
 
-/** 채널 분석: one channel's numbers and its last 200 uploads as finder rows (counts are added each time it is read fresh). */
-export async function analyzeChannel(actor: RequestActor, id: string) {
+/** One channel's numbers and its last 200 upload ids; read from YouTube (and the uploads counted again) when 12 hours old. */
+async function keptChannel(actor: RequestActor | null, id: string) {
   type Kept = { channel: FinderChannel; ids: string[]; at: string };
   let kept = await cached<Kept>(CHANNEL_KIND, id, hoursAgo(CACHE_HOURS));
   if (!kept) {
@@ -96,6 +124,11 @@ export async function analyzeChannel(actor: RequestActor, id: string) {
     kept = { channel: toChannel(raw), ids, at: new Date().toISOString() };
     await keep(actor, CHANNEL_KIND, `채널 분석 · ${kept.channel.title}`, { cacheKey: id, ...kept });
   }
+  return kept;
+}
+/** 채널 분석: one channel's numbers and its last 200 uploads as finder rows. */
+export async function analyzeChannel(actor: RequestActor, id: string) {
+  const kept = await keptChannel(actor, id);
   return { channel: channelRow(kept.channel), rows: await readRows(actor, kept.ids), at: kept.at };
 }
 
@@ -134,6 +167,27 @@ export async function hotVideos(actor: RequestActor, country: Country, date?: st
   if (!hot) throw new ApiError(404, "FINDER_HOT_NOT_FOUND", "그날 저장한 목록이 없어요.");
   const ids = [...new Set(Object.values(hot.lists).flat())];
   return { date: hot.date, dates: [...new Set([today, ...stored.keys()])].sort().slice(-7), lists: hot.lists, rows: await readRows(actor, ids), at: hot.at };
+}
+
+/** 핫 채널 (교육: 「핫 채널 … 채널 개설일을 최신순으로 정렬」): the channels behind today's 정보성 핫 비디오 with their 성장 속도 — 1 unit per 50 channels, kept for the day. */
+export async function hotChannels(actor: RequestActor, country: Country) {
+  const hot = await storeHot(actor, country), cacheKey = `${hot.date}:${country}`;
+  type Kept = { channels: FinderChannel[]; at: string };
+  let kept = await cached<Kept>(HOT_CHANNELS_KIND, cacheKey, hoursAgo(48));
+  const wasCached = Boolean(kept);
+  if (!kept) {
+    const videoIds = [...new Set(HOT_CATEGORIES.flatMap(([category]) => hot.lists[category] ?? []))], channelIds = new Set<string>();
+    for (const part of chunks(videoIds, 200)) {
+      const { data, error } = await createServiceSupabase().from(VIDEOS).select("channel_id").in("id", part);
+      if (error) throw failed();
+      for (const row of data ?? []) channelIds.add(row.channel_id as string);
+    }
+    const key = apiKey();
+    const raws = (await Promise.all(chunks([...channelIds], 50).map(part => youtube<{ items?: RawChannel[] }>("channels", { part: "snippet,statistics", id: part.join(",") }, key)))).flatMap(body => body.items ?? []);
+    kept = { channels: raws.filter(raw => raw.id).map(toChannel), at: new Date().toISOString() };
+    await keep(actor, HOT_CHANNELS_KIND, `핫 채널 · ${hot.date} · ${country}`, { cacheKey, country, ...kept });
+  }
+  return { channels: await present(actor, kept.channels), next: null, at: kept.at, cached: wasCached };
 }
 
 /** 댓글 모으기: a video's top comments by YouTube's own order (1 unit), most liked first. Nothing is stored. */

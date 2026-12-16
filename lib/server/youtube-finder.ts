@@ -15,8 +15,14 @@ const CACHE_HOURS = 12, WATCH_DAYS = 3, CHANNEL_AVG_DAYS = 7, MAX_NEW_CHANNELS =
 export const VIDEOS = "os_yt_finder_videos", MARKS = "os_yt_finder_marks";
 export const COUNTRIES = { KR: "ko", US: "en", JP: "ja" } as const;
 
+// 구조 보관함 (제목 구조 쪼개기에서 저장): one title's frame, its slots and what each slot does.
+export const structureSchema = z.object({ frame: z.string().trim().min(3).max(160),
+  slots: z.array(z.object({ key: z.string().regex(/^[A-D]$/), text: z.string().trim().min(1).max(80), meaning: z.string().trim().min(1).max(60) })).min(1).max(4),
+  why: z.string().trim().max(160).default(""), example: z.string().trim().min(1).max(200), videoId: z.string().regex(/^[\w-]{11}$/).optional(),
+  channelTitle: z.string().trim().max(100).default(""), views: z.number().int().min(0).optional() });
+
 export const finderPostSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("search"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional() }),
+  z.object({ action: z.literal("search"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional(), short: z.boolean().default(false) }),
   z.object({ action: z.literal("measure"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300) }),
   z.object({ action: z.literal("mark"), kind: z.enum(["collect", "hide_video", "hide_channel", "watch_channel"]), on: z.boolean(),
     targets: z.array(z.object({ id: z.string().min(1).max(64), label: z.string().max(300).default("") })).min(1).max(300) }),
@@ -24,14 +30,22 @@ export const finderPostSchema = z.discriminatedUnion("action", [
   // 채널 찾기: channels for a keyword
   z.object({ action: z.literal("channels"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional() }),
   z.object({ action: z.literal("keep"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300), folder: z.string().trim().max(40).optional(), memo: z.string().trim().max(300).optional() }),
+  // 제목 구조 쪼개기 (회사 AI 한 번, topic이 있으면 「우리 주제로 바꿔 보기」 제목 3개도) · 구조 보관함에 저장 · 보관함에서 빼기
+  z.object({ action: z.literal("titles"), titles: z.array(z.string().trim().min(1).max(200)).min(1).max(10), topic: z.string().trim().min(1).max(120).optional() }),
+  z.object({ action: z.literal("structure"), structure: structureSchema }),
+  z.object({ action: z.literal("structure_off"), id: z.string().uuid() }),
 ]);
 
 type Raw = { id?: string; snippet?: { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url?: string }> };
-  statistics?: { viewCount?: string; likeCount?: string; commentCount?: string }; contentDetails?: { duration?: string } };
+  statistics?: { viewCount?: string; likeCount?: string; commentCount?: string }; contentDetails?: { duration?: string }; player?: { embedWidth?: string; embedHeight?: string } };
 type Channel = { id?: string; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
 type Info = { title: string; channelTitle: string; publishedAt: string | null; seconds: number; thumb: string; likes: number | null; comments: number | null;
-  subscribers: number | null; channelAvg: number | null; channelAvgAt?: string };
-type Stored = { id: string; channel_id: string; info: Info; views: number; points: Point[]; watch_until: string };
+  subscribers: number | null; channelAvg: number | null; channelAvgAt?: string; vertical?: boolean };
+export type Stored = { id: string; channel_id: string; info: Info; views: number; points: Point[]; watch_until: string };
+/** A kept row as a finder video, before anyone's 수집 or 제거 is put on it. */
+export const videoOf = (row: Stored): FinderVideo => ({ id: row.id, title: row.info.title, channelId: row.channel_id, channelTitle: row.info.channelTitle, publishedAt: row.info.publishedAt,
+  seconds: row.info.seconds, thumb: row.info.thumb, views: Number(row.views), likes: row.info.likes, comments: row.info.comments, subscribers: row.info.subscribers, channelAvg: row.info.channelAvg,
+  vertical: row.info.vertical, points: row.points, collectedBy: [], keeps: [], hidden: false });
 
 export const apiKey = () => {
   const key = process.env.YOUTUBE_API_KEY;
@@ -66,7 +80,8 @@ async function channelAverage(uploads: string | undefined, key: string) {
 
 /** Fetch the videos' details and counts and keep them, each count added to its points. */
 export async function refreshVideos(ids: string[], key: string) {
-  const raws = (await Promise.all(chunks(ids, 50).map(part => youtube<{ items?: Raw[] }>("videos", { part: "snippet,statistics,contentDetails", id: part.join(",") }, key)))).flatMap(body => body.items ?? [])
+  const raws = (await Promise.all(chunks(ids, 50).map(part => // player with maxWidth gives the embed size, so a vertical (쇼츠) video shows taller than wide; same 1 unit.
+    youtube<{ items?: Raw[] }>("videos", { part: "snippet,statistics,contentDetails,player", maxWidth: "180", id: part.join(",") }, key)))).flatMap(body => body.items ?? [])
     .filter(video => video.id && video.snippet?.channelId && video.statistics && (video.snippet.liveBroadcastContent ?? "none") === "none");
   const old = await stored(raws.map(video => video.id!));
   const channelIds = [...new Set(raws.map(video => video.snippet!.channelId!))];
@@ -89,7 +104,8 @@ export async function refreshVideos(ids: string[], key: string) {
     const info: Info = { title: decodeHtmlEntities(snippet.title ?? "제목 없음"), channelTitle: decodeHtmlEntities(snippet.channelTitle ?? ""), publishedAt: snippet.publishedAt ?? null,
       seconds: seconds(video.contentDetails?.duration), thumb: snippet.thumbnails?.medium?.url ?? snippet.thumbnails?.high?.url ?? "",
       likes: count(video.statistics?.likeCount), comments: count(video.statistics?.commentCount), subscribers: subscribers.get(channelId) ?? null,
-      channelAvg: average?.avg ?? null, ...(average ? { channelAvgAt: average.at } : {}) };
+      channelAvg: average?.avg ?? null, ...(average ? { channelAvgAt: average.at } : {}),
+      ...(video.player?.embedWidth && video.player.embedHeight ? { vertical: Number(video.player.embedHeight) > Number(video.player.embedWidth) } : {}) };
     return { id: video.id!, channel_id: channelId, info, views, points: thinPoints([...(before?.points ?? []), [now, views]]), measured_at: at,
       watch_until: before && before.watch_until > watch ? before.watch_until : watch };
   });
@@ -148,32 +164,29 @@ export async function readRows(actor: RequestActor, ids: string[]) {
   return ids.flatMap(id => {
     const row = videos.get(id);
     if (!row) return [];
-    const video: FinderVideo = { id, title: row.info.title, channelId: row.channel_id, channelTitle: row.info.channelTitle, publishedAt: row.info.publishedAt, seconds: row.info.seconds,
-      thumb: row.info.thumb, views: Number(row.views), likes: row.info.likes, comments: row.info.comments, subscribers: row.info.subscribers, channelAvg: row.info.channelAvg,
-      points: row.points, collectedBy: (keeps.get(id) ?? []).map(keep => keep.by), keeps: keeps.get(id) ?? [], hidden: videosOff.has(id) || channelsOff.has(row.channel_id) };
-    return [finderRow(video)];
+    return [finderRow({ ...videoOf(row), collectedBy: (keeps.get(id) ?? []).map(keep => keep.by), keeps: keeps.get(id) ?? [], hidden: videosOff.has(id) || channelsOff.has(row.channel_id) })];
   });
 }
 
-export async function searchFinder(actor: RequestActor, input: { q: string; country: keyof typeof COUNTRIES; pageToken?: string }) {
-  const cacheKey = createHash("sha256").update(JSON.stringify(["finder1", input.q.toLowerCase(), input.country, input.pageToken ?? ""])).digest("hex");
+export async function searchFinder(actor: RequestActor, input: { q: string; country: keyof typeof COUNTRIES; pageToken?: string; short?: boolean }) {
+  const cacheKey = createHash("sha256").update(JSON.stringify(["finder1", input.q.toLowerCase(), input.country, input.pageToken ?? "", ...(input.short ? ["short"] : [])])).digest("hex");
   const service = createServiceSupabase();
   const { data: hits, error } = await service.from("os_records").select("id,metadata").eq("record_type", "content_package").eq("metadata->>packageKind", SEARCH_KIND)
     .eq("metadata->>cacheKey", cacheKey).is("archived_at", null).gte("created_at", new Date(Date.now() - CACHE_HOURS * 3_600_000).toISOString()).order("created_at", { ascending: false }).limit(1);
   if (error) throw failed();
   const hit = hits?.[0] as { id: string; metadata: { ids: string[]; next: string | null; at: string } } | undefined;
-  if (hit) return { rows: await readRows(actor, hit.metadata.ids), next: hit.metadata.next, at: hit.metadata.at, cached: true, historyId: hit.id };
+  if (hit) return { rows: await readRows(actor, hit.metadata.ids), next: hit.metadata.next, at: hit.metadata.at, cached: true, historyId: hit.id, short: Boolean(input.short) };
   const key = apiKey();
   const found = await youtube<{ nextPageToken?: string; items?: { id?: { videoId?: string } }[] }>("search", { part: "snippet", type: "video", q: input.q, maxResults: "50",
-    regionCode: input.country, relevanceLanguage: COUNTRIES[input.country], safeSearch: "none", ...(input.pageToken ? { pageToken: input.pageToken } : {}) }, key);
+    regionCode: input.country, relevanceLanguage: COUNTRIES[input.country], safeSearch: "none", ...(input.short ? { videoDuration: "short" } : {}), ...(input.pageToken ? { pageToken: input.pageToken } : {}) }, key);
   const ids = [...new Set((found.items ?? []).map(item => item.id?.videoId).filter((id): id is string => Boolean(id)))];
   if (ids.length) await refreshVideos(ids, key);
   const at = new Date().toISOString(), next = found.nextPageToken ?? null;
   const { data: saved, error: saveError } = await service.from("os_records").insert({ record_type: "content_package", title: `영상 찾기 · ${input.q}`, description: "", status: "done", priority: "normal",
     owner_id: actor.ownerId, created_by: actor.ownerId, updated_by: actor.ownerId, team: actor.team, tags: ["영상찾기"],
-    metadata: { packageKind: SEARCH_KIND, cacheKey, q: input.q, country: input.country, page: input.pageToken ? "more" : "first", ids, next, at, byName: actor.name } }).select("id").single();
+    metadata: { packageKind: SEARCH_KIND, cacheKey, q: input.q, country: input.country, page: input.pageToken ? "more" : "first", ids, next, at, byName: actor.name, ...(input.short ? { short: true } : {}) } }).select("id").single();
   if (saveError) throw failed();
-  return { rows: await readRows(actor, ids), next, at, cached: false, historyId: saved.id as string };
+  return { rows: await readRows(actor, ids), next, at, cached: false, historyId: saved.id as string, short: Boolean(input.short) };
 }
 
 /** 검색 내역: the team's searches of the last 30 days (first pages), newest first. */
@@ -181,8 +194,8 @@ export async function finderHistory(actor: RequestActor) {
   const { data, error } = await createServiceSupabase().from("os_records").select("id,created_by,metadata").eq("record_type", "content_package").eq("metadata->>packageKind", SEARCH_KIND)
     .eq("metadata->>page", "first").is("archived_at", null).gte("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(80);
   if (error) throw failed();
-  return { history: (data as { id: string; created_by: string; metadata: { q: string; country: string; ids: string[]; at: string; byName?: string } }[])
-    .map(row => ({ id: row.id, q: row.metadata.q, country: row.metadata.country, count: row.metadata.ids.length, at: row.metadata.at, by: row.metadata.byName ?? "", mine: row.created_by === actor.ownerId })) };
+  return { history: (data as { id: string; created_by: string; metadata: { q: string; country: string; ids: string[]; at: string; byName?: string; short?: boolean } }[])
+    .map(row => ({ id: row.id, q: row.metadata.q, country: row.metadata.country, count: row.metadata.ids.length, at: row.metadata.at, by: row.metadata.byName ?? "", mine: row.created_by === actor.ownerId, short: Boolean(row.metadata.short) })) };
 }
 
 /** Reopen a saved search with today's numbers: no YouTube search spent. */
@@ -190,8 +203,8 @@ export async function openFinderHistory(actor: RequestActor, id: string) {
   const { data, error } = await createServiceSupabase().from("os_records").select("id,metadata").eq("id", id).eq("metadata->>packageKind", SEARCH_KIND).maybeSingle();
   if (error) throw failed();
   if (!data) throw new ApiError(404, "FINDER_HISTORY_NOT_FOUND", "검색 내역을 찾지 못했어요.");
-  const meta = data.metadata as { q: string; country: string; ids: string[]; next: string | null; at: string };
-  return { rows: await readRows(actor, meta.ids), next: meta.next, at: meta.at, cached: true, historyId: data.id as string, q: meta.q, country: meta.country };
+  const meta = data.metadata as { q: string; country: string; ids: string[]; next: string | null; at: string; short?: boolean };
+  return { rows: await readRows(actor, meta.ids), next: meta.next, at: meta.at, cached: true, historyId: data.id as string, q: meta.q, country: meta.country, short: Boolean(meta.short) };
 }
 
 /** 수집한 영상: everything the team collected, newest first. */

@@ -10,6 +10,8 @@ export interface Keep { by: string; at: string; folder: string; memo: string; mi
 export interface FinderVideo {
   id: string; title: string; channelId: string; channelTitle: string; publishedAt: string | null; seconds: number; thumb: string;
   views: number; likes: number | null; comments: number | null; subscribers: number | null; channelAvg: number | null;
+  /** taller than wide (from the embed size); missing on rows kept before 12-16 */
+  vertical?: boolean;
   points: Point[]; collectedBy: string[]; hidden: boolean;
   /** 수집한 영상 only */
   keeps?: Keep[];
@@ -48,7 +50,9 @@ export function thinPoints(points: Point[], now = Date.now() / 1000): Point[] {
   return [...byDay.values(), ...recent].slice(-400);
 }
 
-export const isShortVideo = (video: { seconds: number; title: string }) => video.seconds > 0 && (video.seconds <= 60 || (video.seconds <= 180 && /#shorts/i.test(video.title)));
+// 쇼츠 = up to 3 minutes and vertical; rows without the embed size fall back to 1 minute or a #shorts title.
+export const isShortVideo = (video: { seconds: number; title: string; vertical?: boolean }) => video.seconds > 0 && video.seconds <= 180
+  && (video.vertical === true || video.seconds <= 60 || /#shorts/i.test(video.title));
 const ratio = (top: number | null, bottom: number | null) => top !== null && bottom ? Math.round(top / bottom * 100) / 100 : null;
 
 export function finderRow(video: FinderVideo): FinderRow {
@@ -76,17 +80,27 @@ export interface FinderFilter {
   days: number | null;
   /** 오래된 영상만: posted more than N days ago */
   olderThan: number | null;
-  minViews: number | null; maxViews: number | null; minSubs: number | null; maxSubs: number | null;
+  minViews: number | null; maxViews: number | null; minSubs: number | null; maxSubs: number | null; minLikes: number | null; maxLikes: number | null;
   lengths: string[];
   contrib: Grade[]; perf: Grade[]; exposure: Grade[];
   /** 댓글 비율 % 이상 */
   minComments: number | null;
 }
-export const EMPTY_FILTER: FinderFilter = { kind: "all", days: null, olderThan: null, minViews: null, maxViews: null, minSubs: null, maxSubs: null, lengths: [], contrib: [], perf: [], exposure: [], minComments: null };
+export const EMPTY_FILTER: FinderFilter = { kind: "all", days: null, olderThan: null, minViews: null, maxViews: null, minSubs: null, maxSubs: null, minLikes: null, maxLikes: null, lengths: [], contrib: [], perf: [], exposure: [], minComments: null };
 const GOOD_UP: Grade[] = ["Good", "Great"];
 
-export type SortKey = "views" | "subscribers" | "contrib" | "perf" | "exposure" | "commentRate" | "publishedAt";
+export type SortKey = "views" | "subscribers" | "likes" | "contrib" | "perf" | "exposure" | "commentRate" | "publishedAt";
 /** 추천 찾기: the ways the owner looks for references, one button each, in words staff know without the course. */
+/**
+ * 멈춤 (교육 5-2 「조회수 성장이 멈춘 제목은 노출 확률이 높게 나오는 제목으로 변경」): 올린 지 2주~6개월 된 롱폼 중 노출 확률 Worst —
+ * 우리 채널에서 제목을 바꿔 볼 후보. ponytail: the 2-week and 6-month edges are a default, not the owner's number yet.
+ */
+export const STOPPED_DAYS = [14, 180] as const;
+export function isStopped(row: FinderRow, now = Date.now()) {
+  const age = row.publishedAt ? (now - Date.parse(row.publishedAt)) / (DAY * 1000) : -1;
+  return !row.short && row.grade.exposure === "Worst" && age >= STOPPED_DAYS[0] && age <= STOPPED_DAYS[1];
+}
+
 export const PRESETS: { id: string; label: string; hint: string; filter: Partial<FinderFilter>; sort: SortKey }[] = [
   { id: "perf", label: "성과 좋은 영상", hint: "채널 평균보다 · 구독자보다 많이 본 영상 (기여도·성과도 Good 이상)", filter: { contrib: GOOD_UP, perf: GOOD_UP }, sort: "perf" },
   { id: "pushed", label: "지금 밀어 주는 영상", hint: "유튜브가 요즘 더 보여 주는 영상 (노출 확률 Good 이상)", filter: { exposure: GOOD_UP }, sort: "exposure" },
@@ -102,7 +116,7 @@ export function matchesFilter(row: FinderRow, filter: FinderFilter, now = Date.n
   return (filter.kind === "all" || (filter.kind === "short") === row.short)
     && (filter.days === null || (age !== null && age <= filter.days))
     && (filter.olderThan === null || (age !== null && age >= filter.olderThan))
-    && within(row.views, filter.minViews, filter.maxViews) && within(row.subscribers, filter.minSubs, filter.maxSubs)
+    && within(row.views, filter.minViews, filter.maxViews) && within(row.subscribers, filter.minSubs, filter.maxSubs) && within(row.likes, filter.minLikes, filter.maxLikes)
     && (!filter.lengths.length || LENGTHS.some(length => filter.lengths.includes(length.id) && length.test(row.seconds)))
     && (!filter.contrib.length || (row.grade.contrib !== null && filter.contrib.includes(row.grade.contrib)))
     && (!filter.perf.length || (row.grade.perf !== null && filter.perf.includes(row.grade.perf)))
@@ -132,6 +146,8 @@ export interface ChannelRow extends FinderChannel {
   /** 성장 속도: 구독자 ÷ 개설 뒤 개월 수 = 한 달 평균 구독자 증가 */
   monthly: number | null;
   grade: { perf: Grade | null; growth: Grade | null };
+  /** 우리와 주제가 겹치는 채널: the name of our channel whose 분류 words its name or 소개 uses (set by the server). */
+  overlap?: string;
 }
 /** 한 달 평균 구독자 증가: ≥3,000 Great · ≥1,000 Good · ≥300 Normal · ≥100 Bad · 그 아래 Worst */
 export const GROWTH_EDGES = [100, 300, 1000, 3000];
@@ -148,6 +164,7 @@ export const CHANNEL_PRESETS: { id: string; label: string; hint: string; sort: C
     test: (row, now) => Boolean(row.createdAt) && now - Date.parse(row.createdAt!) <= 730 * DAY * 1000 && GOOD_UP.includes(row.grade.growth as Grade) },
   { id: "small", label: "작은데 조회수가 잘 나오는 채널", hint: "구독자 5만 이하 · 성과도 Good 이상 · 성과도 높은 순", sort: "perf",
     test: row => row.subscribers !== null && row.subscribers <= 50_000 && GOOD_UP.includes(row.grade.perf as Grade) },
+  { id: "overlap", label: "우리와 주제가 겹치는 채널", hint: "채널 이름 · 소개에 우리 채널 분류의 말이 들어간 채널 · 성장 속도 빠른 순", sort: "monthly", test: row => Boolean(row.overlap) },
 ];
 /** Unknown values last, whichever way the list is sorted. */
 export function sortChannels<T extends ChannelRow>(rows: T[], key: ChannelSortKey, desc = true) {
@@ -173,6 +190,10 @@ export function firstHit(rows: { id: string; views: number; publishedAt: string 
   }
   return null;
 }
+
+/** 구조 보관함: a title's frame (slots as [A] [B] …), what each slot held and does, and where it came from. */
+export interface TitleStructure { id: string; frame: string; slots: { key: string; text: string; meaning: string }[]; why: string; example: string; videoId?: string;
+  channelTitle: string; views?: number; by: string; at: string }
 
 // 핫 비디오 (대표 2026-12-16): YouTube's own categories; 정보성 = the ones a how-to or knowledge channel sits in.
 export const HOT_CATEGORIES = [["27", "교육"], ["26", "노하우 · 스타일"], ["28", "과학 · 기술"], ["25", "뉴스 · 시사"], ["22", "인물 · 블로그"]] as const;

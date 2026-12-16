@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Flame, MessageSquare, Search } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { ageLabel, compactCount } from "@/lib/youtube-process/discover";
-import { CHANNEL_PRESETS, channelRow, commonTitleWords, firstHit, HIT_TIMES, HOT_CATEGORIES, sortChannels, type ChannelRow, type ChannelSortKey, type FinderRow } from "@/lib/youtube-process/finder";
+import { CHANNEL_PRESETS, channelRow, commonTitleWords, firstHit, HIT_TIMES, HOT_CATEGORIES, isStopped, sortChannels, STOPPED_DAYS, type ChannelRow, type ChannelSortKey, type FinderRow } from "@/lib/youtube-process/finder";
 import type { Grade } from "@/lib/archive-grade";
 import { CostTag } from "./cost-notice";
 
@@ -14,6 +14,8 @@ export const COUNTRY = [["KR", "🇰🇷 한국"], ["US", "🇺🇸 미국"], ["
 export const message = (reason: unknown, fallback: string) => reason instanceof Error ? reason.message : fallback;
 export const times = (value: number | null) => value === null ? "—" : `${value >= 10 ? Math.round(value) : value}배`;
 export type Watched = { id: string; title: string; by: string; at: string };
+/** 우리 채널 (채널 카드의 유튜브 채널); stopped = 멈춤 count, null before its uploads were first read. */
+export type Ours = { id: string; title: string; stopped: number | null };
 export type Found = ChannelRow & { watched: boolean };
 export type Analysis = { channel: ChannelRow; rows: FinderRow[]; at: string };
 export type HotData = { date: string; dates: string[]; lists: Record<string, string[]>; rows: FinderRow[]; at: string };
@@ -32,13 +34,16 @@ export const demoChannels = (): Found[] => {
   const months = (count: number) => new Date(Date.now() - count * 30 * 86_400_000).toISOString();
   return ([["작은서재", "퇴사 · 자기 분석", 11_000, 38, 1_600_000, 6], ["일하는마음", "강점 · 직장 심리", 32_000, 64, 2_750_000, 13], ["진로상점", "진로 · 적성", 76_000, 212, 20_800_000, 33],
     ["마음연구소", "강점 · 성격 이야기를 쉽게 풀어 드려요. 매주 화요일 저녁에 새 영상이 올라와요", 184_000, 301, 23_800_000, 52], ["커리어노트", "커리어 · 승진", 520_000, 688, 165_000_000, 91], ["오늘도 출근", "직장 생활", 91_000, 540, 9_700_000, 70]] as const)
-    .map(([title, about, subscribers, videos, views, age], index) => ({ ...channelRow({ id: `UCdemo${String(index).padStart(18, "0")}`, title, about, thumb: "", subscribers, videos, views, createdAt: months(age) }), watched: index === 0 }));
+    .map(([title, about, subscribers, videos, views, age], index) => ({ ...channelRow({ id: `UCdemo${String(index).padStart(18, "0")}`, title, about, thumb: "", subscribers, videos, views, createdAt: months(age) }),
+      watched: index === 0, overlap: index === 1 || index === 3 ? "브랜디액션" : undefined }));
 };
+
+const overlapTag = (row: ChannelRow) => row.overlap ? <span className="yp-tag yp-fd-overlap">{row.overlap} 주제와 겹쳐요</span> : null;
 
 /** 채널 찾기: channels for a keyword, with the numbers that tell a small fast one from a big slow one. */
 export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, onHide }: { token: string | null | undefined; demo: boolean; narrow: boolean; watched: Set<string>;
   onWatch: (channel: { id: string; title: string }, on: boolean) => void; onOpen: (id: string) => void; onHide: (channel: { id: string; title: string }) => void }) {
-  const [q, setQ] = useState(""), [country, setCountry] = useState("KR");
+  const [q, setQ] = useState(""), [country, setCountry] = useState("KR"), [mode, setMode] = useState<"keyword" | "hot">("keyword");
   const [result, setResult] = useState<{ channels: Found[]; next: string | null; at: string; cached: boolean } | null>(null);
   const [preset, setPreset] = useState(""), [sort, setSort] = useState<{ key: ChannelSortKey; desc: boolean } | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState("");
@@ -51,6 +56,15 @@ export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, o
       .then(found => setResult(more && result ? { ...found, channels: [...result.channels, ...found.channels.filter(channel => !result.channels.some(old => old.id === channel.id))] } : found))
       .catch(reason => setError(message(reason, "채널을 찾지 못했어요. 잠시 후 다시 해 주세요."))).finally(() => setBusy(""));
   };
+  // 핫 채널 (교육: 핫 채널을 개설일 최신순으로 보고 어떤 주제의 채널이 빨리 크는지 본다): today's 핫 비디오 channels, newest first.
+  const loadHot = (code: string) => {
+    setResult(null); setPreset(""); setSort({ key: "createdAt", desc: true }); setError("");
+    if (demo) { setResult({ channels: demoChannels(), next: null, at: new Date().toISOString(), cached: false }); return; }
+    setBusy("search");
+    apiRequest<NonNullable<typeof result>>(`${API}?view=hot_channels&country=${code}`, { token }).then(setResult)
+      .catch(reason => setError(message(reason, "핫 채널을 불러오지 못했어요. 잠시 후 다시 해 주세요."))).finally(() => setBusy(""));
+  };
+  const switchMode = (next: "keyword" | "hot") => { if (next === mode) return; setMode(next); setResult(null); setPreset(""); setSort(null); setError(""); if (next === "hot") loadHot(country); };
   const now = Date.now(), chosen = CHANNEL_PRESETS.find(item => item.id === preset);
   const shown = useMemo(() => { const rows = (result?.channels ?? []).filter(row => !chosen || chosen.test(row, now)); return sort ? sortChannels(rows, sort.key, sort.desc) : rows; }, [result, chosen, sort, now]);
   const head = (key: ChannelSortKey, label: string, title?: string) => <th className="yp-fd-num" aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
@@ -61,25 +75,31 @@ export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, o
     <button type="button" className="yp-btn yp-sm" onClick={() => { onHide(row); setResult(current => current && { ...current, channels: current.channels.filter(channel => channel.id !== row.id) }); }}>채널 제거</button></>; };
 
   return <>
-    <div className="yp-fd-bar">
+    <div className="yp-seg2 yp-fd-mode" role="group" aria-label="채널 찾는 법">{([["keyword", "키워드로 찾기"], ["hot", "핫 채널"]] as const).map(([key, label]) =>
+      <button key={key} type="button" className={mode === key ? "yp-on" : ""} aria-pressed={mode === key} onClick={() => switchMode(key)}>{label}</button>)}</div>
+    {mode === "keyword" ? <div className="yp-fd-bar">
       <form className="yp-fd-search" onSubmit={event => { event.preventDefault(); search(); }}>
         <select className="yp-in yp-w-auto" aria-label="나라" value={country} onChange={event => setCountry(event.target.value)}>{COUNTRY.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select>
         <span className="yp-fd-q"><Search size={16} className="yp-i" aria-hidden="true" />
           <input className="yp-in" type="search" value={q} maxLength={120} placeholder="예) 직장인 강점" aria-label="키워드로 채널 찾기" onChange={event => setQ(event.target.value)} onFocus={event => event.currentTarget.select()} /></span>
         <button type="submit" className="yp-btn yp-pri" disabled={Boolean(busy) || (!demo && !q.trim())}>{busy === "search" ? "찾는 중…" : "찾기"}</button></form>
       <div className="yp-fd-tools"><CostTag kind="youtube" /></div></div>
+    : <><div className="yp-fd-bar"><div className="yp-fd-search">
+        <select className="yp-in yp-w-auto" aria-label="나라" value={country} disabled={Boolean(busy)} onChange={event => { setCountry(event.target.value); loadHot(event.target.value); }}>{COUNTRY.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select></div>
+      <div className="yp-fd-tools"><CostTag kind="youtube" /></div></div>
+      <p className="yp-hint yp-fd-phint">오늘 핫 비디오(정보성 분야)에 오른 영상의 채널이에요. 개설일 최신순으로 보면 어떤 주제의 새 채널이 빨리 크는지 보여요.</p></>}
     <div className="yp-fd-presets yp-fd-chpre"><b>추천 찾기 <small className="yp-muted">· 안저 로직</small></b>
       {CHANNEL_PRESETS.map(item => <button key={item.id} type="button" className={`yp-chip${preset === item.id ? " yp-on" : ""}`} aria-pressed={preset === item.id} title={item.hint}
         onClick={() => { const on = preset !== item.id; setPreset(on ? item.id : ""); setSort(on ? { key: item.sort, desc: true } : null); }}>{item.label}</button>)}</div>
     {chosen ? <p className="yp-hint yp-fd-phint">{chosen.hint}</p> : null}
     {error ? <p className="yp-errline" role="alert">{error}</p> : null}
-    {!result ? <p className="yp-pempty">{busy ? "유튜브에서 찾는 중이에요…" : demo ? "체험 화면이에요. [찾기]를 누르면 예시 채널이 나와요." : "키워드를 넣고 [찾기]를 눌러 주세요. 한 번에 채널 50곳을 가져와요."}</p>
+    {!result ? <p className="yp-pempty">{busy ? (mode === "hot" ? "오늘 핫 채널을 불러오는 중이에요…" : "유튜브에서 찾는 중이에요…") : mode === "hot" ? "" : demo ? "체험 화면이에요. [찾기]를 누르면 예시 채널이 나와요." : "키워드를 넣고 [찾기]를 눌러 주세요. 한 번에 채널 50곳을 가져와요."}</p>
     : !shown.length ? <p className="yp-pempty">{result.channels.length ? "조건에 맞는 채널이 없어요. 추천 찾기를 꺼 보세요." : "찾은 채널이 없어요. 다른 키워드로 찾아 보세요."}</p>
     : <>
       <div className="yp-fd-sum"><span><b>{shown.length}</b> / {result.channels.length}곳</span>{result.cached ? <span className="yp-muted">저장해 둔 결과 · {ageLabel(result.at)}</span> : null}</div>
       {narrow ? <ul className="yp-fd-cards yp-fd-chcards">{shown.map(row => <li key={row.id} className="yp-card yp-fd-chcard"><div className="yp-card-b">
           <a className="yp-fd-title" href={channelUrl(row.id)} target="_blank" rel="noreferrer">{row.title}</a>
-          {row.about ? <span className="yp-muted yp-fd-about">{row.about}</span> : null}
+          {row.about ? <span className="yp-muted yp-fd-about">{row.about}</span> : null}{overlapTag(row)}
           <span className="yp-muted">구독자 {row.subscribers === null ? "숨김" : compactCount(row.subscribers)} · 영상 {row.videos.toLocaleString("ko-KR")}편 · 개설 {created(row.createdAt)}</span>
           <dl className="yp-fd-cg"><div><dt>평균 조회수</dt><dd>{row.avgViews === null ? "—" : `${compactCount(row.avgViews)}회`}</dd></div>
             <div><dt>성과도</dt><dd><GradeChip grade={row.grade.perf} value={times(row.perf)} /></dd></div>
@@ -89,7 +109,7 @@ export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, o
           <thead><tr><th>채널</th>{head("subscribers", "구독자")}{head("videos", "영상 수")}{head("createdAt", "개설일")}{head("avgViews", "평균 조회수", "총 조회수 ÷ 영상 수")}
             {head("perf", "성과도", "평균 조회수 ÷ 구독자")}{head("monthly", "성장 속도", "구독자 ÷ 개설 뒤 개월 수")}<th className="yp-fd-num">동작</th></tr></thead>
           <tbody>{shown.map(row => <tr key={row.id}>
-            <td className="yp-fd-tt"><a className="yp-fd-title" href={channelUrl(row.id)} target="_blank" rel="noreferrer">{row.title}</a>{row.about ? <span className="yp-muted yp-fd-about">{row.about}</span> : null}</td>
+            <td className="yp-fd-tt"><a className="yp-fd-title" href={channelUrl(row.id)} target="_blank" rel="noreferrer">{row.title}</a>{row.about ? <span className="yp-muted yp-fd-about">{row.about}</span> : null}{overlapTag(row)}</td>
             <td className="yp-fd-num">{row.subscribers === null ? "숨김" : compactCount(row.subscribers)}</td><td className="yp-fd-num">{row.videos.toLocaleString("ko-KR")}</td><td className="yp-fd-num">{created(row.createdAt)}</td>
             <td className="yp-fd-num">{row.avgViews === null ? "—" : compactCount(row.avgViews)}</td>
             <td className="yp-fd-num"><GradeChip grade={row.grade.perf} value={times(row.perf)} /></td><td className="yp-fd-num"><GradeChip grade={row.grade.growth} value={monthly(row.monthly)} /></td>
@@ -101,18 +121,23 @@ export function ChannelSearch({ token, demo, narrow, watched, onWatch, onOpen, o
 }
 
 /** 채널 분석 위쪽: the added channels to pick from, then the picked channel's numbers, its 퍼스트 히트 and each upload's views in order. */
-export function AnalysisHead({ watched, current, data, loading, onPick, onRemove, onFind, onDetail }: { watched: Watched[] | null; current: string | null; data: Analysis | null; loading: boolean;
-  onPick: (id: string) => void; onRemove: (channel: Watched) => void; onFind: () => void; onDetail: (id: string) => void }) {
+export function AnalysisHead({ watched, ours, current, data, loading, stoppedOnly, onPick, onRemove, onFind, onDetail, onStopped }: { watched: Watched[] | null; ours: Ours[]; current: string | null;
+  data: Analysis | null; loading: boolean; stoppedOnly: boolean; onPick: (id: string) => void; onRemove: (channel: Watched) => void; onFind: () => void; onDetail: (id: string) => void; onStopped: () => void }) {
   const ordered = useMemo(() => (data?.rows ?? []).filter(row => row.publishedAt).sort((a, b) => a.publishedAt!.localeCompare(b.publishedAt!)), [data]);
   const hit = useMemo(() => firstHit(ordered), [ordered]);
   if (!watched) return <p className="yp-hint" role="status">불러오는 중이에요…</p>;
-  if (!watched.length) return <div className="yp-pempty"><p>아직 분석할 채널이 없어요. 채널 찾기에서 채널을 찾아 [채널 분석에 추가]를 눌러 주세요.</p><button type="button" className="yp-btn yp-pri" onClick={onFind}>채널 찾기로 가기</button></div>;
-  const picked = watched.find(channel => channel.id === current), channel = data?.channel;
+  const added = watched.filter(item => !ours.some(own => own.id === item.id));
+  if (!added.length && !ours.length) return <div className="yp-pempty"><p>아직 분석할 채널이 없어요. 채널 찾기에서 채널을 찾아 [채널 분석에 추가]를 눌러 주세요.</p><button type="button" className="yp-btn yp-pri" onClick={onFind}>채널 찾기로 가기</button></div>;
+  const picked = added.find(channel => channel.id === current), channel = data?.channel, own = ours.some(item => item.id === current);
+  const measured = ordered.filter(row => row.exposure !== null).length, stopped = ordered.filter(row => isStopped(row)).length;
   const hits = ordered.filter(row => row.contrib !== null && row.contrib >= HIT_TIMES).length, hitRow = hit ? ordered.find(row => row.id === hit.id) : null;
   const top = Math.max(1, ...ordered.map(row => row.views)), width = 640, height = 120, bar = width / Math.max(1, ordered.length);
   return <>
-    <div className="yp-fd-presets yp-fd-folders"><b>추가한 채널 <small className="yp-muted">{watched.length}</small></b>
-      {watched.map(item => <button key={item.id} type="button" className={`yp-chip${current === item.id ? " yp-on" : ""}`} aria-pressed={current === item.id} onClick={() => onPick(item.id)}>{item.title}</button>)}
+    {ours.length ? <div className="yp-fd-presets yp-fd-folders"><b>우리 채널</b>
+      {ours.map(item => <button key={item.id} type="button" className={`yp-chip${current === item.id ? " yp-on" : ""}`} aria-pressed={current === item.id} onClick={() => onPick(item.id)}>
+        {item.title}{item.stopped ? <small className="yp-fd-stopn">멈춤 {item.stopped}</small> : null}</button>)}</div> : null}
+    <div className="yp-fd-presets yp-fd-folders"><b>추가한 채널 <small className="yp-muted">{added.length}</small></b>
+      {added.map(item => <button key={item.id} type="button" className={`yp-chip${current === item.id ? " yp-on" : ""}`} aria-pressed={current === item.id} onClick={() => onPick(item.id)}>{item.title}</button>)}
       <span className="yp-sp" /><button type="button" className="yp-btn yp-fd-filter" onClick={onFind}>채널 더 추가</button></div>
     {!current ? <p className="yp-pempty">위에서 채널을 골라 주세요.</p>
     : loading || !channel ? <p className="yp-hint" role="status">{loading ? "채널의 영상을 가져오는 중이에요. 영상이 많으면 10초쯤 걸려요…" : ""}</p>
@@ -125,6 +150,9 @@ export function AnalysisHead({ watched, current, data, loading, onPick, onRemove
         <div><small>구독자</small><b>{channel.subscribers === null ? "숨김" : compactCount(channel.subscribers)}</b><GradeChip grade={channel.grade.growth} value={monthly(channel.monthly)} /></div>
         <div><small>영상 · 평균 조회수</small><b>{channel.videos.toLocaleString("ko-KR")}편 · {channel.avgViews === null ? "—" : compactCount(channel.avgViews)}</b><GradeChip grade={channel.grade.perf} value={`성과도 ${times(channel.perf)}`} /></div>
         <div><small>터진 영상</small><b>{hits}편</b><small>채널 평균의 {HIT_TIMES}배 이상 나온 영상</small></div>
+        {own ? <div><small>멈춤 · 제목 바꿀 후보</small><b>{measured ? `${stopped}편` : "—"}</b>
+          <small>{measured ? `올린 지 ${STOPPED_DAYS[0]}일~${STOPPED_DAYS[1] / 30}개월 롱폼 중 노출 확률 Worst` : "조회수를 하루쯤 더 재면 나와요"}</small>
+          {stopped ? <button type="button" className="yp-btn yp-sm" aria-pressed={stoppedOnly} onClick={onStopped}>{stoppedOnly ? "모두 보기" : "멈춘 영상만 보기"}</button> : null}</div> : null}
         <div><small>퍼스트 히트</small>{hitRow && hit ? <><button type="button" className="yp-fd-title" onClick={() => onDetail(hitRow.id)}>{hitRow.title}</button>
           <small>{hit.nth}번째 영상{hit.lift === null ? "" : ` · 이 영상 뒤로 평균 조회수 ${times(hit.lift)}`}</small></> : <><b>—</b><small>앞 영상들 평균의 {HIT_TIMES}배를 넘긴 영상이 아직 없어요</small></>}</div></div>
       {ordered.length > 1 ? <><h3 className="yp-fd-h3">영상별 조회수 <small className="yp-muted">올린 순서 · {ordered.length}편{ordered.length < channel.videos ? " (최근 200편까지만 봐요)" : ""}</small></h3>
