@@ -5,16 +5,15 @@ import { Bookmark, ChevronDown, ChevronUp, EyeOff, Folder, History, LayoutGrid, 
 import { apiRequest } from "@/lib/api-client";
 import { ageLabel, compactCount, durationLabel } from "@/lib/youtube-process/discover";
 import { EMPTY_FILTER, EXPOSURE_EDGES, filterCount, finderRow, GRADES, LENGTHS, matchesFilter, PRESETS, sortRows, type FinderFilter, type FinderRow, type Keep, type SortKey } from "@/lib/youtube-process/finder";
-import type { Grade } from "@/lib/archive-grade";
 import { CostTag } from "./cost-notice";
+import { AnalysisHead, API, ChannelSearch, Comments, COUNTRY, demoChannels, GradeChip, HotHead, hotOrder, HotTitles, message, times, type Analysis, type HotData, type Watched } from "./youtube-process-finder-channels";
 import { useSession } from "./session-provider";
 
 type Result = { rows: FinderRow[]; next: string | null; at: string; cached: boolean; historyId: string; q?: string; country?: string };
 type HistoryRow = { id: string; q: string; country: string; count: number; at: string; by: string; mine: boolean };
 type Hidden = { kind: "hide_video" | "hide_channel"; target: string; label: string; created_at: string };
-type Tab = "search" | "collected" | "hidden";
-const API = "/api/v1/content/finder";
-const COUNTRY = [["KR", "🇰🇷 한국"], ["US", "🇺🇸 미국"], ["JP", "🇯🇵 일본"]] as const;
+type Tab = "search" | "channels" | "analysis" | "collected" | "hot" | "hidden";
+const TABS = [["search", "영상 찾기"], ["channels", "채널 찾기"], ["analysis", "채널 분석"], ["collected", "수집한 영상"], ["hot", "핫 비디오"], ["hidden", "제거한 것"]] as const;
 const SAVED_KEY = "yp-finder-filters";
 /** The demo's found videos: example numbers only, so the screen can be tried without YouTube. */
 const demoRows = (): FinderRow[] => { // one long title, to see wrapping
@@ -50,16 +49,20 @@ const withMine = (row: FinderRow, change: Partial<Keep> | null): FinderRow => {
   const keeps = change ? [...others, { by: "나", at: new Date().toISOString(), folder: "", memo: "", ...mine, ...change, mine: true }] : others;
   return { ...row, keeps, collectedBy: keeps.map(keep => keep.by) };
 };
-const message = (reason: unknown, fallback: string) => reason instanceof Error ? reason.message : fallback;
-const times = (value: number | null) => value === null ? "—" : `${value >= 10 ? Math.round(value) : value}배`;
+/** The demo's channel: a year of uploads where the tenth takes off (the 퍼스트 히트). */
+const demoAnalysis = (): Analysis => {
+  const now = Math.floor(Date.now() / 1000), day = 86_400, channel = demoChannels()[0];
+  const views = [900, 1400, 1100, 1800, 1300, 2100, 1600, 1900, 2400, 61_000, 9800, 14_000, 7200, 44_000, 12_000, 38_000, 31_000, 96_000];
+  return { channel, at: new Date().toISOString(), rows: views.map((count, index) => { const age = (views.length - index) * 10 + 4, gain = Math.round(count / age * (index % 3 === 0 ? 2.2 : 0.7));
+    return finderRow({ id: `democh${String(index).padStart(5, "0")}`, title: index === 9 ? "회사 체질이 아닌 사람의 특징 5" : index === 17 ? "퇴사 전에 꼭 해 봐야 할 자기 분석" : `자기 분석 이야기 ${index + 1}편`, channelId: channel.id, channelTitle: channel.title,
+      publishedAt: new Date((now - age * day) * 1000).toISOString(), seconds: 600 + index * 31, thumb: "", views: count, likes: null, comments: Math.round(count / 300), subscribers: channel.subscribers, channelAvg: 4200,
+      collectedBy: [], hidden: false, points: index === 17 ? [[now, count]] : [[now - day, count - gain], [now, count]] }); }) };
+};
+const demoHot = (): HotData => { const rows = demoRows(), date = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+  return { date, dates: [date], rows, at: new Date().toISOString(), lists: { all: rows.map(row => row.id), 27: rows.slice(0, 3).map(row => row.id), 26: rows.slice(3, 5).map(row => row.id), 28: [], 25: [], 22: rows.slice(5).map(row => row.id) } }; };
 const watchUrl = (id: string) => `https://www.youtube.com/watch?v=${id}`;
 const planHref = (rows: FinderRow[]) => `/content/plan?project=new&view=topic${rows.slice(0, 8)
   .map(row => `&ref=${encodeURIComponent(watchUrl(row.id))}&refTitle=${encodeURIComponent(`${row.title} · ${row.channelTitle}`.slice(0, 120))}`).join("")}`;
-
-function GradeChip({ grade, value, pending }: { grade: Grade | null; value?: string; pending?: boolean }) {
-  if (!grade) return <span className="yp-fd-g yp-fd-g-none">{pending ? "측정 중" : "—"}</span>;
-  return <span className={`yp-fd-g yp-fd-g-${grade.toLowerCase()}`}>{grade}{value ? <small>{value}</small> : null}</span>;
-}
 
 /** The view count's path, drawn from the measured points. */
 function Spark({ row, wide }: { row: FinderRow; wide?: boolean }) {
@@ -140,7 +143,7 @@ function KeepBox({ row, busy, onSave }: { row: FinderRow; busy: boolean; onSave:
   </form>;
 }
 
-function Detail({ row, onClose, actions, extra }: { row: FinderRow; onClose: () => void; actions: ReactNode; extra?: ReactNode }) {
+function Detail({ row, onClose, actions, extra, after }: { row: FinderRow; onClose: () => void; actions: ReactNode; extra?: ReactNode; after?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   const last = row.points.at(-1), first = row.points[0];
@@ -169,6 +172,7 @@ function Detail({ row, onClose, actions, extra }: { row: FinderRow; onClose: () 
       <p className="yp-hint">{row.exposure === null ? "조회수를 두 번 이상 재야 계산할 수 있어요. [노출 확률 분석]을 누르거나 몇 시간 뒤 다시 열어 주세요."
         : `최근 하루에 늘어난 조회수가 올린 뒤 하루 평균(약 ${daily === null ? "—" : daily.toLocaleString("ko-KR")}회)의 ${times(row.exposure)}예요. `}
         {`${EXPOSURE_EDGES[3]}배 이상 Great · ${EXPOSURE_EDGES[2]}배 이상 Good · ${EXPOSURE_EDGES[1]}배 이상 Normal · ${EXPOSURE_EDGES[0]}배 이상 Bad · 그 아래 Worst`}</p>
+      {after}
     </div>
   </dialog>;
 }
@@ -184,7 +188,11 @@ export function YoutubeFinderScreen() {
   const [result, setResult] = useState<Result | null>(null), [collected, setCollected] = useState<FinderRow[] | null>(null), [hidden, setHidden] = useState<Hidden[] | null>(null);
   const [history, setHistory] = useState<HistoryRow[] | null>(null), [historyOpen, setHistoryOpen] = useState(false);
   const [filter, setFilter] = useState<FinderFilter>(EMPTY_FILTER), [preset, setPreset] = useState(""), [drawer, setDrawer] = useState(false);
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "views", desc: true });
+  // key null = the list's own order (핫 비디오: by rank)
+  const [sort, setSort] = useState<{ key: SortKey | null; desc: boolean }>({ key: "views", desc: true });
+  // 채널 분석 · 핫 비디오
+  const [watched, setWatched] = useState<Watched[] | null>(null), [channelId, setChannelId] = useState<string | null>(null), [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [hot, setHot] = useState<HotData | null>(null), [hotCountry, setHotCountry] = useState("KR"), [hotCategory, setHotCategory] = useState("info");
   const [cards, setCards] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set()), [detail, setDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState(""), [note, setNote] = useState("");
   const [undo, setUndo] = useState<(() => void) | null>(null);
@@ -207,6 +215,25 @@ export function YoutubeFinderScreen() {
   const loadCollected = useCallback(() => demo ? setCollected(current => current ?? demoCollected()) : void apiRequest<{ rows: FinderRow[] }>(`${API}?view=collected`, { token }).then(data => setCollected(data.rows)).catch(reason => setError(message(reason, "수집한 영상을 열지 못했어요."))), [demo, token]);
   const loadHidden = useCallback(() => demo ? setHidden(current => current ?? []) : void apiRequest<{ hidden: Hidden[] }>(`${API}?view=hidden`, { token }).then(data => setHidden(data.hidden)).catch(reason => setError(message(reason, "제거한 것을 열지 못했어요."))), [demo, token]);
   useEffect(() => { loadCollected(); }, [loadCollected]);
+  const loadWatched = useCallback(() => demo ? setWatched(current => current ?? [{ id: demoChannels()[0].id, title: demoChannels()[0].title, by: "직원", at: new Date().toISOString() }])
+    : void apiRequest<{ channels: Watched[] }>(`${API}?view=watched`, { token }).then(data => setWatched(data.channels)).catch(reason => setError(message(reason, "추가한 채널을 열지 못했어요."))), [demo, token]);
+  useEffect(() => { loadWatched(); }, [loadWatched]);
+  const openChannel = (id: string) => { setTab("analysis"); setChannelId(id); setAnalysis(null); setPicked(new Set()); setSort({ key: "publishedAt", desc: true });
+    if (demo) { setAnalysis(demoAnalysis()); return; }
+    void run("channel", async () => setAnalysis(await apiRequest<Analysis>(`${API}?channel=${id}`, { token }))); };
+  const openHot = (code = hotCountry, date?: string) => { setHotCountry(code);
+    if (demo) { setHot(demoHot()); return; }
+    void run("hot", async () => { setHot(await apiRequest<HotData>(`${API}?view=hot&country=${code}${date ? `&date=${date}` : ""}`, { token })); setPicked(new Set()); }); };
+  const watch = (channel: { id: string; title: string }, on: boolean) => void run("watch", async () => {
+    await post({ action: "mark", kind: "watch_channel", on, targets: [{ id: channel.id, label: channel.title.slice(0, 300) }] });
+    if (demo) setWatched(current => [...(on ? [{ id: channel.id, title: channel.title, by: "나", at: new Date().toISOString() }] : []), ...(current ?? []).filter(item => item.id !== channel.id)]); else loadWatched();
+    if (!on && channelId === channel.id) { setChannelId(null); setAnalysis(null); }
+    setNote(on ? `「${channel.title}」을 채널 분석에 추가했어요.` : `「${channel.title}」을 채널 분석에서 뺐어요.`);
+  });
+  const goTab = (key: Tab) => { setTab(key); setPicked(new Set()); setNote(""); setUndo(null); setRisingOnly(false); setError("");
+    setSort(key === "hot" ? { key: null, desc: true } : key === "analysis" ? { key: "publishedAt", desc: true } : { key: "views", desc: true });
+    if (key === "hot" && !hot) openHot();
+    if (key === "analysis" && !channelId && watched?.length === 1) openChannel(watched[0].id); };
   useEffect(() => { if (tab === "hidden") loadHidden(); }, [tab, loadHidden]);
 
   const search = (more = false) => {
@@ -222,7 +249,8 @@ export function YoutubeFinderScreen() {
   const openHistory = (id: string) => { setHistoryOpen(false); void run("search", async () => { const found = await apiRequest<Result>(`${API}?history=${id}`, { token }); setResult(found); setQ(found.q ?? ""); setCountry(found.country ?? "KR"); setPicked(new Set()); }); };
   const toggleHistory = () => { setHistoryOpen(!historyOpen); if (demo) setHistory([]); else if (!history) void apiRequest<{ history: HistoryRow[] }>(`${API}?view=history`, { token }).then(data => setHistory(data.history)).catch(() => setHistory([])); };
 
-  const source = useMemo(() => tab === "collected" ? collected ?? [] : result?.rows ?? [], [tab, collected, result]);
+  const hotRows = useMemo(() => { if (!hot) return []; const byId = new Map(hot.rows.map(row => [row.id, row])); return hotOrder(hot.lists, hotCategory).flatMap(id => byId.get(id) ?? []); }, [hot, hotCategory]);
+  const source = useMemo(() => tab === "collected" ? collected ?? [] : tab === "analysis" ? analysis?.rows ?? [] : tab === "hot" ? hotRows : result?.rows ?? [], [tab, collected, result, analysis, hotRows]);
   const visible = useMemo(() => source.filter(row => tab !== "collected" ? !row.hidden
     : (folder === null || (row.keeps ?? []).some(keep => keep.folder === folder)) && (!who || (row.keeps ?? []).some(keep => keep.by === who)) && (!risingOnly || row.rising)), [source, tab, folder, who, risingOnly]);
   const folders = useMemo(() => { const counts = new Map<string, number>(); for (const row of collected ?? []) for (const name of new Set((row.keeps ?? []).map(keep => keep.folder))) counts.set(name, (counts.get(name) ?? 0) + 1); return counts; }, [collected]);
@@ -230,9 +258,10 @@ export function YoutubeFinderScreen() {
   const people = useMemo(() => [...new Set((collected ?? []).flatMap(row => (row.keeps ?? []).map(keep => keep.by)))].sort((a, b) => a.localeCompare(b, "ko")), [collected]);
   const risingCount = (collected ?? []).filter(row => row.rising).length;
   const mineIds = useMemo(() => new Set((collected ?? []).filter(row => (row.keeps ?? []).some(keep => keep.mine)).map(row => row.id)), [collected]);
-  const shown = useMemo(() => sortRows(visible.filter(row => matchesFilter(row, filter)), sort.key, sort.desc), [visible, filter, sort]);
+  const shown = useMemo(() => { const rows = visible.filter(row => matchesFilter(row, filter)); return sort.key ? sortRows(rows, sort.key, sort.desc) : rows; }, [visible, filter, sort]);
   const chosen = shown.filter(row => picked.has(row.id));
-  const patchRows = (change: (row: FinderRow) => FinderRow) => { setResult(current => current && { ...current, rows: current.rows.map(change) }); setCollected(current => current && current.map(change)); };
+  const patchRows = (change: (row: FinderRow) => FinderRow) => { setResult(current => current && { ...current, rows: current.rows.map(change) }); setCollected(current => current && current.map(change));
+    setAnalysis(current => current && { ...current, rows: current.rows.map(change) }); setHot(current => current && { ...current, rows: current.rows.map(change) }); };
 
   const mark = (kind: "collect" | "hide_video" | "hide_channel", rows: FinderRow[], on = true) => void run(kind, async () => {
     setUndo(null);
@@ -273,7 +302,8 @@ export function YoutubeFinderScreen() {
   const sum = shown.reduce((total, row) => total + row.views, 0);
   const contribs = shown.map(row => row.contrib).filter((value): value is number => value !== null);
   const detailRow = detail ? source.find(row => row.id === detail) : null;
-  const hiddenCount = tab === "search" ? source.length - visible.length : 0;
+  const hiddenCount = tab === "search" || tab === "hot" ? source.length - visible.length : 0;
+  const hotRank = useMemo(() => new Map(hotRows.map((row, index) => [row.id, index + 1])), [hotRows]);
   const conditions: [string, Partial<FinderFilter>][] = [
     ...(filter.kind !== "all" ? [[filter.kind === "short" ? "쇼츠" : "롱폼", { kind: "all" }] as [string, Partial<FinderFilter>]] : []),
     ...(filter.days !== null ? [[`최근 ${filter.days}일`, { days: null }] as [string, Partial<FinderFilter>]] : []),
@@ -286,7 +316,9 @@ export function YoutubeFinderScreen() {
     ...(filter.exposure.length ? [[`노출 확률 ${filter.exposure.join(" · ")}`, { exposure: [] }] as [string, Partial<FinderFilter>]] : []),
     ...(filter.minComments !== null ? [[`댓글 ${filter.minComments}% 이상`, { minComments: null }] as [string, Partial<FinderFilter>]] : []),
   ];
-  const keepLines = (row: FinderRow) => tab !== "collected" || !row.keeps?.length ? null : <>
+  const keepLines = (row: FinderRow) => tab === "hot" ? <span className="yp-tag yp-fd-risetag">{hotRank.get(row.id)}위</span>
+    : tab === "analysis" ? (row.contrib !== null && row.contrib >= 3 ? <span className="yp-tag yp-fd-risetag"><TrendingUp size={12} aria-hidden="true" /> 터진 영상</span> : null)
+    : tab !== "collected" || !row.keeps?.length ? null : <>
     {row.rising ? <span className="yp-tag yp-fd-risetag" title={`하루 전 ${times(row.exposureWas)} → 지금 ${times(row.exposure)}`}><TrendingUp size={12} aria-hidden="true" /> 노출 다시 오름</span> : null}
     {row.keeps.filter(item => item.memo).map(item => <span key={`${item.by}${item.at}`} className="yp-fd-memo">{item.memo}</span>)}
     <span className="yp-muted">{row.keeps.map(item => `${item.by} · ${shortDate(item.at)}`).join(" / ")}{[...new Set(row.keeps.map(item => item.folder).filter(Boolean))].map(name => ` · ${name}`).join("")}</span></>;
@@ -296,8 +328,8 @@ export function YoutubeFinderScreen() {
 
   return <>
     <div className="yp-fd-top" ref={top}>
-      <div className="yp-seg2" role="tablist" aria-label="영상 찾기">{([["search", "영상 찾기"], ["collected", `수집한 영상 ${collected?.length ?? ""}`], ["hidden", "제거한 것"]] as const).map(([key, text]) =>
-        <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => { setTab(key); setPicked(new Set()); setNote(""); setUndo(null); setRisingOnly(false); }}>{text}</button>)}</div>
+      <div className="yp-seg2 yp-fd-tabs" role="tablist" aria-label="영상 찾기">{TABS.map(([key, text]) =>
+        <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => goTab(key)}>{text}{key === "collected" && collected?.length ? ` ${collected.length}` : ""}</button>)}</div>
     </div>
     {tab === "search" ? <div className="yp-fd-bar">
       <form className="yp-fd-search" onSubmit={event => { event.preventDefault(); search(); }}>
@@ -312,6 +344,8 @@ export function YoutubeFinderScreen() {
               : history.map(item => <button key={item.id} type="button" role="menuitem" className="yp-fd-hrow" onClick={() => openHistory(item.id)}>
                 <b>{item.q}</b><span className="yp-muted">{item.country} · {item.count}편 · {ageLabel(item.at)}{item.mine ? "" : ` · ${item.by || "팀"}`}</span></button>)}</div> : null}</div>
       </div></div> : null}
+    {tab === "analysis" ? <AnalysisHead watched={watched} current={channelId} data={analysis} loading={busy === "channel"} onPick={openChannel} onRemove={channel => watch(channel, false)} onFind={() => goTab("channels")} onDetail={setDetail} /> : null}
+    {tab === "hot" ? <HotHead data={hot} country={hotCountry} category={hotCategory} busy={busy === "hot"} onCountry={code => openHot(code)} onDate={date => openHot(hotCountry, date)} onCategory={id => { setHotCategory(id); setPicked(new Set()); }} /> : null}
     {tab === "collected" && collected?.length ? <>
       <div className="yp-fd-presets yp-fd-folders"><b><Folder size={13} aria-hidden="true" /> 폴더</b>
         {([[null, "전체", collected.length], ...folderNames.map(name => [name, name, folders.get(name) ?? 0] as const), ...(folders.get("") && folderNames.length ? [["", "폴더 없음", folders.get("") ?? 0] as const] : [])] as const).map(([value, label, count]) =>
@@ -321,7 +355,7 @@ export function YoutubeFinderScreen() {
       {risingCount ? <div className="yp-note yp-fd-rise"><TrendingUp size={16} aria-hidden="true" /><span><b>노출 확률이 다시 오른 영상 {risingCount}편</b><br />올린 지 한 달 넘은 영상을 유튜브가 다시 밀어 주고 있어요. 한 번 더 올라갈 수 있는 주제예요.</span>
         <button type="button" className="yp-btn yp-sm" aria-pressed={risingOnly} onClick={() => { setRisingOnly(!risingOnly); setPicked(new Set()); }}>{risingOnly ? "모두 보기" : `이 ${risingCount}편만 보기`}</button></div> : null}
     </> : null}
-    {tab !== "hidden" ? <>
+    {tab === "channels" || tab === "hidden" || (tab === "analysis" && !analysis) || (tab === "hot" && !hot) ? null : <>
       <div className="yp-fd-presets"><b>추천 찾기 <small className="yp-muted">· 안저 로직</small></b>
         {PRESETS.map(item => <button key={item.id} type="button" className={`yp-chip${preset === item.id ? " yp-on" : ""}`} aria-pressed={preset === item.id} title={item.hint} onClick={() => applyPreset(item.id)}>{item.label}</button>)}
         <span className="yp-sp" />
@@ -331,11 +365,15 @@ export function YoutubeFinderScreen() {
       {preset ? <p className="yp-hint yp-fd-phint">{PRESETS.find(item => item.id === preset)?.hint}</p> : null}
       {conditions.length ? <div className="yp-fd-conds">{conditions.map(([label, clear]) => <span key={label} className="yp-chip yp-on">{label}<button type="button" aria-label={`${label} 조건 지우기`} onClick={() => changeFilter({ ...filter, ...clear })}><X size={12} /></button></span>)}
         <button type="button" className="yp-btn yp-sm" onClick={() => changeFilter(EMPTY_FILTER)}>조건 모두 지우기</button></div> : null}
-    </> : null}
+    </>}
     {error ? <p className="yp-errline" role="alert">{error}</p> : null}
     {note ? <p className="yp-note" role="status">{note}{undo ? <button type="button" className="yp-btn yp-sm yp-fd-undo" disabled={Boolean(busy)} onClick={undo}>되돌리기</button> : null}</p> : null}
 
-    {tab === "hidden" ? (!hidden ? <p className="yp-hint" role="status">불러오는 중이에요…</p> : !hidden.length ? <p className="yp-pempty">제거한 영상이나 채널이 없어요.</p>
+    {tab === "channels" ? <ChannelSearch token={token} demo={demo} narrow={narrow} watched={new Set((watched ?? []).map(channel => channel.id))} onWatch={watch} onOpen={openChannel}
+        onHide={channel => void run("hide_channel", async () => { await post({ action: "mark", kind: "hide_channel", on: true, targets: [{ id: channel.id, label: channel.title }] }); setHidden(null); setNote(`「${channel.title}」 채널을 제거했어요. [제거한 것]에서 되돌릴 수 있어요.`); })} />
+    : tab === "analysis" && !analysis ? null
+    : tab === "hot" && !hot ? <p className="yp-hint" role="status">{busy === "hot" ? "오늘 인기 영상을 가져오는 중이에요…" : ""}</p>
+    : tab === "hidden" ? (!hidden ? <p className="yp-hint" role="status">불러오는 중이에요…</p> : !hidden.length ? <p className="yp-pempty">제거한 영상이나 채널이 없어요.</p>
       : <><p className="yp-hint">내가 제거한 영상과 채널이에요. 내 검색 결과에서만 안 보이고, 다른 직원 화면은 그대로예요.</p>
         <ul className="yp-hist yp-fd-hid">{hidden.map(item => <li key={`${item.kind}:${item.target}`}><span className="yp-tag">{item.kind === "hide_channel" ? "채널" : "영상"}</span><span className="yp-grow">{item.label || item.target}</span>
           <button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => restore(item)}>되돌리기</button></li>)}</ul></>)
@@ -348,7 +386,7 @@ export function YoutubeFinderScreen() {
         {hiddenCount ? <button type="button" className="yp-fd-link" onClick={() => setTab("hidden")}><EyeOff size={12} aria-hidden="true" /> 제거한 {hiddenCount}편은 안 보여요</button> : null}
         {result?.cached && tab === "search" ? <span className="yp-muted">저장해 둔 결과 · {ageLabel(result.at)}</span> : null}
         <span className="yp-fd-sumact"><button type="button" className="yp-btn yp-sm" disabled={demo || Boolean(busy) || !shown.length} onClick={measure}>{busy === "measure" ? "재는 중…" : "노출 확률 분석"}</button><CostTag kind="youtube" /></span></div>
-      {!shown.length ? <p className="yp-pempty">{visible.length ? "조건에 맞는 영상이 없어요. 조건을 줄여 보세요." : tab === "collected" ? "아직 수집한 영상이 없어요. 영상 찾기에서 영상을 골라 [영상 수집]을 눌러 주세요." : "찾은 영상이 없어요. 다른 키워드로 찾아 보세요."}</p>
+      {!shown.length ? <p className="yp-pempty">{visible.length ? "조건에 맞는 영상이 없어요. 조건을 줄여 보세요." : tab === "hot" ? "이 분야의 인기 영상이 없어요. 다른 분야를 골라 보세요." : tab === "analysis" ? "이 채널에서 가져온 영상이 없어요." : tab === "collected" ? "아직 수집한 영상이 없어요. 영상 찾기에서 영상을 골라 [영상 수집]을 눌러 주세요." : "찾은 영상이 없어요. 다른 키워드로 찾아 보세요."}</p>
       : cards || narrow ? <ul className="yp-fd-cards">{shown.map(row => <li key={row.id} className={`yp-card yp-fd-card${picked.has(row.id) ? " yp-fd-on" : ""}`}>
           <button type="button" className="yp-fd-cthumb" style={row.thumb ? { backgroundImage: `url(${row.thumb})` } : undefined} aria-label={`${row.title} 자세히 보기`} onClick={() => setDetail(row.id)}><span>{durationLabel(row.seconds)}</span></button>
           <label className="yp-fd-ccheck"><input type="checkbox" checked={picked.has(row.id)} onChange={() => pick(row.id)} aria-label={`${row.title} 선택`} /></label>
@@ -370,6 +408,7 @@ export function YoutubeFinderScreen() {
             <td className="yp-fd-num"><GradeChip grade={row.grade.contrib} value={times(row.contrib)} /></td><td className="yp-fd-num"><GradeChip grade={row.grade.perf} value={times(row.perf)} /></td>
             <td className="yp-fd-num"><Spark row={row} /><GradeChip grade={row.grade.exposure} value={row.exposure === null ? undefined : times(row.exposure)} pending /></td>
             <td className="yp-fd-num yp-fd-opt">{row.commentRate === null ? "—" : `${row.commentRate}%`}</td><td className="yp-fd-num">{row.publishedAt ? row.publishedAt.slice(0, 10) : "—"}</td></tr>)}</tbody></table></div>}
+      {tab === "hot" ? <HotTitles rows={shown} /> : null}
       {tab === "search" && result?.next ? <div className="yp-row-btns yp-fd-more"><button type="button" className="yp-btn" disabled={demo || Boolean(busy)} onClick={() => search(true)}>{busy === "more" ? "가져오는 중…" : "50편 더 보기"}</button><CostTag kind="youtube" /></div> : null}
     </>}
 
@@ -377,14 +416,14 @@ export function YoutubeFinderScreen() {
       {tab === "collected" ? null
         : <button type="button" className="yp-btn yp-sm yp-fd-main" disabled={Boolean(busy)} onClick={() => mark("collect", chosen)}><Bookmark size={13} aria-hidden="true" /> 영상 수집</button>}
       <Link className={`yp-btn yp-sm${tab === "collected" ? " yp-fd-main" : ""}`} href={planHref(chosen)}>기획안 참고 영상으로{chosen.length > 8 ? " (앞 8편)" : ""}</Link>
-      {tab === "search" ? <><button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => mark("hide_video", chosen)}>영상 제거</button>
+      {tab === "analysis" ? null : tab !== "collected" ? <><button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => mark("hide_video", chosen)}>영상 제거</button>
         <button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => mark("hide_channel", chosen)}>채널 제거</button></>
         : <><button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => setMoving(true)}><Folder size={13} aria-hidden="true" /> 폴더로 옮기기</button>
           <button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => mark("collect", chosen, false)}>수집에서 빼기</button></>}
       <button type="button" className="yp-btn yp-sm yp-fd-clear" onClick={() => setPicked(new Set())}>선택 해제</button></div> : null}
     {drawer ? <FilterDrawer filter={filter} rows={visible} onChange={changeFilter} onClose={() => setDrawer(false)} /> : null}
     {moving ? <FolderDialog count={chosen.length} folders={folderNames} busy={Boolean(busy)} onClose={() => setMoving(false)} onSave={name => keep(chosen, { folder: name })} /> : null}
-    {detailRow ? <Detail row={detailRow} onClose={() => setDetail(null)} actions={rowActions(detailRow)}
+    {detailRow ? <Detail row={detailRow} onClose={() => setDetail(null)} actions={rowActions(detailRow)} after={<Comments key={detailRow.id} id={detailRow.id} token={token} demo={demo} />}
       extra={mineIds.has(detailRow.id) ? <KeepBox key={detailRow.id} row={(collected ?? []).find(row => row.id === detailRow.id) ?? detailRow} busy={Boolean(busy)} onSave={change => keep([detailRow], change)} /> : null} /> : null}
   </>;
 }

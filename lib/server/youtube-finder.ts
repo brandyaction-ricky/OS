@@ -12,15 +12,17 @@ import { chunks, seconds, youtube } from "./youtube-discover";
 // ones daily — the counts 노출 확률 needs. A search is kept 12 hours, so the same search again (or 검색 내역) spends nothing.
 const SEARCH_KIND = "youtube_finder_search";
 const CACHE_HOURS = 12, WATCH_DAYS = 3, CHANNEL_AVG_DAYS = 7, MAX_NEW_CHANNELS = 60;
-const VIDEOS = "os_yt_finder_videos", MARKS = "os_yt_finder_marks";
+export const VIDEOS = "os_yt_finder_videos", MARKS = "os_yt_finder_marks";
 export const COUNTRIES = { KR: "ko", US: "en", JP: "ja" } as const;
 
 export const finderPostSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("search"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional() }),
   z.object({ action: z.literal("measure"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300) }),
-  z.object({ action: z.literal("mark"), kind: z.enum(["collect", "hide_video", "hide_channel"]), on: z.boolean(),
+  z.object({ action: z.literal("mark"), kind: z.enum(["collect", "hide_video", "hide_channel", "watch_channel"]), on: z.boolean(),
     targets: z.array(z.object({ id: z.string().min(1).max(64), label: z.string().max(300).default("") })).min(1).max(300) }),
   // 수집한 영상: put my 수집 of these videos in a folder and/or write its memo (collects the video for me if I had not).
+  // 채널 찾기: channels for a keyword
+  z.object({ action: z.literal("channels"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional() }),
   z.object({ action: z.literal("keep"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300), folder: z.string().trim().max(40).optional(), memo: z.string().trim().max(300).optional() }),
 ]);
 
@@ -31,14 +33,14 @@ type Info = { title: string; channelTitle: string; publishedAt: string | null; s
   subscribers: number | null; channelAvg: number | null; channelAvgAt?: string };
 type Stored = { id: string; channel_id: string; info: Info; views: number; points: Point[]; watch_until: string };
 
-const apiKey = () => {
+export const apiKey = () => {
   const key = process.env.YOUTUBE_API_KEY;
   if (!key) throw new ApiError(503, "YOUTUBE_NOT_CONFIGURED", "유튜브 검색 연결이 없어요.");
   return key;
 };
 const count = (value?: string) => value === undefined ? null : Number(value);
 const nowSec = () => Math.floor(Date.now() / 1000);
-const failed = () => new ApiError(503, "FINDER_STORE_FAILED", "영상 기록을 불러오지 못했어요. 잠시 후 다시 해 주세요.");
+export const failed = () => new ApiError(503, "FINDER_STORE_FAILED", "영상 기록을 불러오지 못했어요. 잠시 후 다시 해 주세요.");
 
 async function stored(ids: string[]) {
   const service = createServiceSupabase();
@@ -63,7 +65,7 @@ async function channelAverage(uploads: string | undefined, key: string) {
 }
 
 /** Fetch the videos' details and counts and keep them, each count added to its points. */
-async function refreshVideos(ids: string[], key: string) {
+export async function refreshVideos(ids: string[], key: string) {
   const raws = (await Promise.all(chunks(ids, 50).map(part => youtube<{ items?: Raw[] }>("videos", { part: "snippet,statistics,contentDetails", id: part.join(",") }, key)))).flatMap(body => body.items ?? [])
     .filter(video => video.id && video.snippet?.channelId && video.statistics && (video.snippet.liveBroadcastContent ?? "none") === "none");
   const old = await stored(raws.map(video => video.id!));
@@ -125,7 +127,7 @@ export async function measureDueVideos() {
 }
 
 /** The rows for these ids in their order, with who collected each and whether this person removed it. */
-async function readRows(actor: RequestActor, ids: string[]) {
+export async function readRows(actor: RequestActor, ids: string[]) {
   const service = createServiceSupabase();
   const videos = await stored(ids);
   const marks: { user_id: string; kind: string; target: string; by_name: string; folder: string; memo: string; created_at: string }[] = [];
@@ -206,8 +208,8 @@ export async function measureFinder(actor: RequestActor, ids: string[]) {
   return { measured, rows: await readRows(actor, ids) };
 }
 
-/** 영상 수집 · 영상 제거 · 채널 제거 (and undoing them). A collected video is counted daily while anyone keeps it. */
-export async function markFinder(actor: RequestActor, input: { kind: "collect" | "hide_video" | "hide_channel"; on: boolean; targets: { id: string; label: string }[] }) {
+/** 영상 수집 · 영상 제거 · 채널 제거 · 채널 분석에 추가 (and undoing them). A collected video is counted daily while anyone keeps it. */
+export async function markFinder(actor: RequestActor, input: { kind: "collect" | "hide_video" | "hide_channel" | "watch_channel"; on: boolean; targets: { id: string; label: string }[] }) {
   const service = createServiceSupabase(), ids = input.targets.map(target => target.id);
   // 100 at a time: ids travel in the request address.
   for (const part of chunks(ids, 100)) {

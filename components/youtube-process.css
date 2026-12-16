@@ -2087,7 +2087,7 @@
   .linear-shell .ui-v2.yp .yp-fd-dthumb{width:100%}
   .linear-shell .ui-v2.yp .yp-fd-dmeta{flex:1 1 100%}
   .linear-shell .ui-v2.yp .yp-fd-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .linear-shell .ui-v2.yp .yp-fd-metrics>div:first-child{grid-column:1/-1}
+  .linear-shell .ui-v2.yp .yp-fd-detail .yp-fd-metrics>div:first-child{grid-column:1/-1}
   .linear-shell .ui-v2.yp .yp-fd-detail .yp-row-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .linear-shell .ui-v2.yp .yp-fd-detail .yp-row-btns>*{justify-content:center;text-align:center}
   .linear-shell .ui-v2.yp .yp-fd-detail .yp-row-btns>:last-child:nth-child(odd){grid-column:1/-1}
@@ -2115,7 +2115,45 @@
 .linear-shell .ui-v2.yp .yp-fd-fdialog .yp-modal-b{display:flex;flex-direction:column;gap:10px}
 .linear-shell .ui-v2.yp .yp-fd-fdialog .yp-fd-field{flex:none}
 .linear-shell .ui-v2.yp .yp-fd-metrics .yp-fd-g{min-width:0}
+.linear-shell .ui-v2.yp .yp-fd-tabs button{height:36px;padding:0 12px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-fd-about{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.linear-shell .ui-v2.yp .yp-fd-chact{display:inline-grid;grid-template-columns:136px 88px;gap:6px}
+.linear-shell .ui-v2.yp .yp-fd-chact .yp-btn{justify-content:center;width:100%;white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-fd-chcard{display:flex}
+.linear-shell .ui-v2.yp .yp-fd-chcard .yp-card-b{display:flex;flex:1;flex-direction:column;gap:6px;min-width:0}
+.linear-shell .ui-v2.yp .yp-fd-chcard .yp-fd-cg{margin-top:auto}
+.linear-shell .ui-v2.yp .yp-fd-chcard .yp-fd-chact{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:4px}
+.linear-shell .ui-v2.yp .yp-fd-chhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px}
+.linear-shell .ui-v2.yp .yp-fd-chname{margin:0;font-size:18px;line-height:1.4}
+.linear-shell .ui-v2.yp .yp-fd-metrics .yp-fd-title{font-size:14px;text-align:left}
+.linear-shell .ui-v2.yp .yp-fd-bars{margin-bottom:14px;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-fd-bars rect{fill:var(--line)}
+.linear-shell .ui-v2.yp .yp-fd-bars rect.yp-hit{fill:var(--mint)}
+.linear-shell .ui-v2.yp .yp-fd-axis{display:flex;justify-content:space-between;gap:8px;margin-top:4px;font-size:12px}
+.linear-shell .ui-v2.yp .yp-fd-hitkey{display:inline-flex;gap:5px;align-items:center}
+.linear-shell .ui-v2.yp .yp-fd-hitkey::before{content:"";width:10px;height:10px;border-radius:2px;background:var(--mint)}
+.linear-shell .ui-v2.yp .yp-fd-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.linear-shell .ui-v2.yp .yp-fd-days .yp-chip{flex-direction:column;gap:0;justify-content:center;height:auto;min-height:44px;padding:4px 2px;line-height:1.3}
+.linear-shell .ui-v2.yp .yp-fd-days small{font-size:12px;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-fd-titles{margin:12px 0;padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--card);font-size:14px;line-height:1.6}
+.linear-shell .ui-v2.yp .yp-fd-titles summary{min-height:24px;font-weight:700;cursor:pointer}
+.linear-shell .ui-v2.yp .yp-fd-titles summary small{font-weight:500;font-size:12px}
+.linear-shell .ui-v2.yp .yp-fd-titles ol{margin:8px 0 0;padding-left:22px}
+.linear-shell .ui-v2.yp .yp-fd-titles mark{padding:0 2px;border-radius:3px;background:var(--mint-soft);color:var(--mint);font-weight:700}
+.linear-shell .ui-v2.yp .yp-fd-comments .yp-fd-h3{display:flex;gap:6px;align-items:center}
+.linear-shell .ui-v2.yp .yp-fd-clist{list-style:none;margin:8px 0 0;padding:0;font-size:14px;line-height:1.5}
+.linear-shell .ui-v2.yp .yp-fd-clist li{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line-soft);overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-fd-clist .yp-muted{font-size:12px}
+.linear-shell .ui-v2.yp .yp-fd-chtable .yp-fd-g,.linear-shell .ui-v2.yp .yp-fd-chcard .yp-fd-g{min-width:140px}
+@media (max-width:820px){
+  .linear-shell .ui-v2.yp .yp-fd-chpre>b{grid-column:1/-1}
+  .linear-shell .ui-v2.yp .yp-fd-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;overflow:visible}
+  .linear-shell .ui-v2.yp .yp-fd-tabs button{height:40px;padding:0 4px}
+}
 @media (max-width:520px){
+  .linear-shell .ui-v2.yp .yp-fd-chhead{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .linear-shell .ui-v2.yp .yp-fd-chhead>.yp-grow{grid-column:1/-1}
+  .linear-shell .ui-v2.yp .yp-fd-chhead .yp-btn{justify-content:center;width:100%}
   .linear-shell .ui-v2.yp .yp-fd-keeprow{flex-direction:column;align-items:stretch}
   .linear-shell .ui-v2.yp .yp-fd-keeprow .yp-fd-field{flex:none}
 }

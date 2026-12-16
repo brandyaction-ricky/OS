@@ -43,7 +43,7 @@ export const STYLE_BOARD_PAGE: NavPage = { label: "채널 스타일 보드", hre
 /** 클립 창고 (B-roll 에세이형, 대표 2026-11-29): the owner's clips the B-roll 기획표 picks from; in 공통 since 대표 2026-12-16 「공통 메뉴에 넣어줘」. */
 export const CLIP_PAGE: NavPage = { label: "클립 창고", href: "/content/broll", icon: GalleryHorizontal, aliases: ["B-roll", "B-roll 창고", "실사 클립", "클립"], ready: true };
 /** 영상 찾기 (대표 2026-12-16, 뷰트랩식): keyword search with 기여도 · 성과도 · 노출 확률, 필터, 검색 내역, 수집 · 제거. */
-export const FINDER_PAGE: NavPage = { label: "영상 찾기", href: "/content/finder", icon: Search, aliases: ["뷰트랩", "노출 확률", "기여도", "성과도", "수집한 영상", "검색 내역", "레퍼런스 찾기", "참고 영상 찾기"], ready: true };
+export const FINDER_PAGE: NavPage = { label: "영상 찾기", href: "/content/finder", icon: Search, aliases: ["뷰트랩", "노출 확률", "기여도", "성과도", "수집한 영상", "검색 내역", "레퍼런스 찾기", "참고 영상 찾기", "채널 찾기", "채널 분석", "핫 비디오", "인기 영상", "퍼스트 히트"], ready: true };
 export const PRODUCTION_CANON_PAGE: NavPage = { label: "제작 정본 현황", href: "/content/canon", icon: SlidersHorizontal, ready: true };
 export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
   OVERVIEW_PAGE,

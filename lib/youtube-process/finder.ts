@@ -121,3 +121,64 @@ export function sortRows(rows: FinderRow[], key: SortKey, desc = true) {
 }
 
 export { GRADES };
+
+// 채널 찾기 · 채널 분석 (대표 2026-12-16)
+export interface FinderChannel { id: string; title: string; about: string; thumb: string; subscribers: number | null; videos: number; views: number; createdAt: string | null }
+export interface ChannelRow extends FinderChannel {
+  /** 총 조회수 ÷ 영상 수 */
+  avgViews: number | null;
+  /** 평균 조회수 ÷ 구독자 (the video 성과도, for the whole channel) */
+  perf: number | null;
+  /** 성장 속도: 구독자 ÷ 개설 뒤 개월 수 = 한 달 평균 구독자 증가 */
+  monthly: number | null;
+  grade: { perf: Grade | null; growth: Grade | null };
+}
+/** 한 달 평균 구독자 증가: ≥3,000 Great · ≥1,000 Good · ≥300 Normal · ≥100 Bad · 그 아래 Worst */
+export const GROWTH_EDGES = [100, 300, 1000, 3000];
+export function channelRow(channel: FinderChannel, now = Date.now()): ChannelRow {
+  const avgViews = channel.videos ? Math.round(channel.views / channel.videos) : null;
+  const months = channel.createdAt ? Math.max(1, (now - Date.parse(channel.createdAt)) / (30 * DAY * 1000)) : null;
+  const monthly = channel.subscribers !== null && months ? Math.round(channel.subscribers / months) : null;
+  const perf = ratio(avgViews, channel.subscribers);
+  return { ...channel, avgViews, perf, monthly, grade: { perf: step(perf, DEFAULT_GRADE_BOUNDS.perfViews), growth: step(monthly, GROWTH_EDGES) } };
+}
+export type ChannelSortKey = "subscribers" | "videos" | "createdAt" | "avgViews" | "perf" | "monthly";
+export const CHANNEL_PRESETS: { id: string; label: string; hint: string; sort: ChannelSortKey; test: (row: ChannelRow, now: number) => boolean }[] = [
+  { id: "new", label: "최근 생겨서 빨리 크는 채널", hint: "개설 2년 이내 · 성장 속도 Good 이상 · 개설일 최신순", sort: "createdAt",
+    test: (row, now) => Boolean(row.createdAt) && now - Date.parse(row.createdAt!) <= 730 * DAY * 1000 && GOOD_UP.includes(row.grade.growth as Grade) },
+  { id: "small", label: "작은데 조회수가 잘 나오는 채널", hint: "구독자 5만 이하 · 성과도 Good 이상 · 성과도 높은 순", sort: "perf",
+    test: row => row.subscribers !== null && row.subscribers <= 50_000 && GOOD_UP.includes(row.grade.perf as Grade) },
+];
+/** Unknown values last, whichever way the list is sorted. */
+export function sortChannels<T extends ChannelRow>(rows: T[], key: ChannelSortKey, desc = true) {
+  const value = (row: ChannelRow) => key === "createdAt" ? (row.createdAt ? Date.parse(row.createdAt) : null) : row[key];
+  return [...rows].sort((a, b) => { const x = value(a), y = value(b); return x === null ? (y === null ? 0 : 1) : y === null ? -1 : desc ? y - x : x - y; });
+}
+
+/** 터진 영상: 3 times its channel's usual views or more. */
+export const HIT_TIMES = 3;
+/**
+ * 퍼스트 히트: in upload order, the first video (after at least 3 earlier ones) with 3 times the average views of everything before it;
+ * lift = average views after it ÷ average before it.
+ */
+export function firstHit(rows: { id: string; views: number; publishedAt: string | null }[]): { id: string; nth: number; lift: number | null } | null {
+  const ordered = rows.filter(row => row.publishedAt).sort((a, b) => a.publishedAt!.localeCompare(b.publishedAt!));
+  let sum = 0;
+  for (let index = 0; index < ordered.length; index++) {
+    if (index >= 3 && sum > 0 && ordered[index].views >= HIT_TIMES * (sum / index)) {
+      const after = ordered.slice(index + 1);
+      return { id: ordered[index].id, nth: index + 1, lift: after.length ? Math.round(after.reduce((total, row) => total + row.views, 0) / after.length / (sum / index) * 10) / 10 : null };
+    }
+    sum += ordered[index].views;
+  }
+  return null;
+}
+
+// 핫 비디오 (대표 2026-12-16): YouTube's own categories; 정보성 = the ones a how-to or knowledge channel sits in.
+export const HOT_CATEGORIES = [["27", "교육"], ["26", "노하우 · 스타일"], ["28", "과학 · 기술"], ["25", "뉴스 · 시사"], ["22", "인물 · 블로그"]] as const;
+/** Words (2 letters or more) that appear in two or more of these titles, most frequent first: 제목만 모아 보기. */
+export function commonTitleWords(titles: string[], limit = 8): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const title of titles) for (const word of new Set(title.split(/[^\p{L}\p{N}]+/u).filter(part => part.length >= 2 && !/^\d+$/.test(part)))) counts.set(word, (counts.get(word) ?? 0) + 1);
+  return [...counts].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko")).slice(0, limit);
+}

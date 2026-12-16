@@ -2,7 +2,8 @@
 -- os_yt_finder_videos: one row per found YouTube video with its view count over time (points = [[epoch seconds, views], …]),
 -- so 노출 확률 (recent daily gain ÷ average daily gain since upload) can be worked out. Search finds are re-measured for 3 days,
 -- collected ones every day; older points thin to one a day.
--- os_yt_finder_marks: who collected (수집) or removed (영상 제거 · 채널 제거) what; a collect mark carries that person's folder and memo.
+-- os_yt_finder_marks: who collected (수집) or removed (영상 제거 · 채널 제거) what; a collect mark carries that person's folder and memo;
+-- watch_channel = a channel added to 채널 분석 (the team's list).
 begin;
 create table if not exists public.os_yt_finder_videos (
   id text primary key check (id ~ '^[A-Za-z0-9_-]{11}$'),
@@ -21,7 +22,7 @@ create index if not exists os_yt_finder_videos_watch on public.os_yt_finder_vide
 
 create table if not exists public.os_yt_finder_marks (
   user_id uuid not null,
-  kind text not null check (kind in ('collect', 'hide_video', 'hide_channel')),
+  kind text not null check (kind in ('collect', 'hide_video', 'hide_channel', 'watch_channel')),
   target text not null check (char_length(target) between 1 and 64),
   by_name text not null default '' check (char_length(by_name) <= 80),
   label text not null default '' check (char_length(label) <= 300),
@@ -31,6 +32,7 @@ create table if not exists public.os_yt_finder_marks (
   primary key (user_id, kind, target)
 );
 create index if not exists os_yt_finder_marks_collect on public.os_yt_finder_marks (created_at desc) where kind = 'collect';
+create index if not exists os_yt_finder_marks_watch on public.os_yt_finder_marks (created_at desc) where kind = 'watch_channel';
 
 alter table public.os_yt_finder_videos enable row level security;
 alter table public.os_yt_finder_marks enable row level security;

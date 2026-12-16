@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { EMPTY_FILTER, exposureRatio, filterCount, finderRow, matchesFilter, PRESETS, sortRows, thinPoints } from "../lib/youtube-process/finder.ts";
+import { CHANNEL_PRESETS, channelRow, commonTitleWords, EMPTY_FILTER, exposureRatio, filterCount, finderRow, firstHit, matchesFilter, PRESETS, sortChannels, sortRows, thinPoints } from "../lib/youtube-process/finder.ts";
 
 // 영상 찾기 (대표 2026-12-16): 노출 확률 = 최근 하루 조회수 증가 ÷ 올린 뒤 하루 평균 증가.
 const DAY = 86_400, NOW = Date.UTC(2026, 11, 16) / 1000;
@@ -83,6 +83,44 @@ test("다시 뜨는 영상: an old video whose 노출 확률 went up a grade to 
   assert.equal(finderRow(video({ points: [[NOW, 100_000]] })).rising, false, "측정 중");
 });
 
+test("채널 찾기: 평균 조회수, 성과도 and 성장 속도 come from the channel's own totals", () => {
+  const now = NOW * 1000, months = (count) => new Date(now - count * 30 * DAY * 1000).toISOString();
+  const channel = (over = {}) => channelRow({ id: "UC1", title: "채널", about: "", thumb: "", subscribers: 12_000, videos: 40, views: 2_000_000, createdAt: months(6), ...over }, now);
+  const small = channel();
+  assert.equal(small.avgViews, 50_000);
+  assert.equal(small.monthly, 2000);
+  assert.equal(small.grade.growth, "Good");
+  assert.equal(small.perf, 4.17);
+  const [fresh, tiny] = CHANNEL_PRESETS;
+  assert.ok(fresh.test(small, now) && tiny.test(small, now));
+  const old = channel({ id: "UC2", createdAt: months(60), subscribers: 600_000 });
+  assert.equal(old.monthly, 10_000);
+  assert.ok(!fresh.test(old, now), "five years old");
+  assert.ok(!tiny.test(old, now), "600,000 subscribers");
+  const hidden = channel({ id: "UC3", subscribers: null });
+  assert.equal(hidden.monthly, null);
+  assert.equal(hidden.grade.growth, null);
+  assert.ok(!tiny.test(hidden, now), "hidden subscribers do not pass");
+  assert.deepEqual(sortChannels([hidden, small, old], "monthly").map(row => row.id), ["UC2", "UC1", "UC3"], "unknown last");
+  assert.deepEqual(sortChannels([small, old], "createdAt", false).map(row => row.id), ["UC2", "UC1"], "oldest first");
+  assert.equal(channel({ videos: 0, views: 0 }).avgViews, null);
+});
+
+test("퍼스트 히트 is the first upload with three times the average of everything before it", () => {
+  const uploads = (views) => views.map((count, index) => ({ id: `v${index}`, views: count, publishedAt: published(100 - index) }));
+  assert.deepEqual(firstHit(uploads([100, 100, 100, 100, 900, 400, 500])), { id: "v4", nth: 5, lift: 4.5 });
+  assert.equal(firstHit(uploads([100, 900, 100, 100, 200])), null, "a big second video is not judged: fewer than three before it");
+  assert.equal(firstHit(uploads([100, 100, 100, 250, 280])), null);
+  assert.deepEqual(firstHit(uploads([100, 100, 100, 300])), { id: "v3", nth: 4, lift: null }, "nothing after it yet");
+  assert.equal(firstHit(uploads([0, 0, 0, 50])), null, "no average to compare with");
+  assert.deepEqual(firstHit([...uploads([100, 100, 100, 100, 900])].reverse()).id, "v4", "order comes from the upload date");
+});
+
+test("제목만 모아 보기 counts a word once a title and keeps the ones in two titles or more", () => {
+  assert.deepEqual(commonTitleWords(["절대 하면 안 되는 3가지", "의사가 절대 안 먹는 음식 3가지", "절대 절대 사지 마세요"]), [["절대", 3], ["3가지", 2]]);
+  assert.deepEqual(commonTitleWords(["하나", "둘"]), []);
+});
+
 test("the finder tables are server-only and the screen is on the menu", () => {
   const sql = readFileSync(new URL("../supabase/migrations/20261216150000_youtube_finder.sql", import.meta.url), "utf8");
   for (const table of ["os_yt_finder_videos", "os_yt_finder_marks"]) {
@@ -92,6 +130,7 @@ test("the finder tables are server-only and the screen is on the menu", () => {
   assert.doesNotMatch(sql, /drop table|alter table public\.os_records|delete from/i);
   assert.match(sql, /folder text not null default ''/);
   assert.match(sql, /memo text not null default ''/);
+  assert.match(sql, /'watch_channel'/);
   assert.match(readFileSync(new URL("../lib/youtube-process/navigation.ts", import.meta.url), "utf8"), /"\/content\/finder": "finder"/);
   assert.match(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"), /content\/finder\/measure/);
 });
