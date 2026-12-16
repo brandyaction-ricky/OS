@@ -801,6 +801,11 @@ export async function processMyinWords() {
     const tempo = made ? voiceTempoOf(voiceDir) : VOICE_STYLES[style]?.VOICE_TEMPO ?? (job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1");
     if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
     if (style) Object.assign(speaker.env, VOICE_STYLES[style]);
+    // 문장별 연기 지시 (대표 2026-12-16): the OS's [지시, 문장] rows for this voice; the engine puts 「[지시] 」 before each sentence it
+    // sends to Fish and drops takes where a direction was read aloud. A voice keeps the rows it was made with (fixes, CTA lines).
+    const sentDirs = path.join(voiceDir, "sent_dirs.json");
+    if (!made && job.sentDirs) writeFileSync(sentDirs, JSON.stringify(job.sentDirs));
+    if (existsSync(sentDirs)) speaker.env.VOICE_SENT_DIRS = sentDirs;
     for (const paragraph of speaker.onPc || job.recycle ? [] : job.paragraphs) {
       const n = String(paragraph.index).padStart(2, "0");
       const raw = path.join(voiceDir, `p${n}_raw.wav`), pcm = path.join(voiceDir, `p${n}.wav`);
