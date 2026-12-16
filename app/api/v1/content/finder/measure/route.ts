@@ -1,0 +1,20 @@
+import { NextResponse } from "next/server";
+import { ApiError, apiErrorResponse } from "@/lib/http";
+import { safeSecretMatch } from "@/lib/server/auth";
+import { measureDueVideos } from "@/lib/server/youtube-finder";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+/** Hourly: count again the 영상 찾기 videos that are due (노출 확률's counts). */
+export async function GET(request: Request) {
+  try {
+    const expected = process.env.CRON_SECRET ?? "";
+    const received = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+    if (!expected || !safeSecretMatch(received, expected)) throw new ApiError(401, "INVALID_CRON_SECRET", "예약 작업 인증에 실패했습니다.");
+    const result = await measureDueVideos();
+    console.info(JSON.stringify({ event: "youtube_finder_measured", ...result }));
+    return NextResponse.json({ ok: true, ...result });
+  } catch (error) { return apiErrorResponse(error); }
+}

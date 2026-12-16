@@ -43,7 +43,7 @@ export interface CardGrade {
   value: number | null; perf: Grade | null; contrib: Grade | null; perfRatio: number | null; contribRatio: number | null;
 }
 
-const step = (ratio: number | null, edges: number[]): Grade | null => ratio === null ? null : GRADES[edges.filter((edge) => ratio >= edge).length];
+export const step = (ratio: number | null, edges: number[]): Grade | null => ratio === null ? null : GRADES[edges.filter((edge) => ratio >= edge).length];
 const ratio = (top: number | null, bottom: number | null) => top !== null && bottom ? top / bottom : null;
 
 export function cardGrade(card: GradeInput, edges: GradeBounds = DEFAULT_GRADE_BOUNDS): CardGrade {
