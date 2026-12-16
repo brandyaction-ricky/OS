@@ -14,6 +14,7 @@ import { ago, sinceIso, type StaffJobStatus } from "./youtube-production-steps";
 // 음성도 내 컴퓨터에서 (로건 요청 11-16): where the longform voice is made — the render PC, or the chooser's computer once it has the voice tools.
 // 화면 스타일 (대표 2026-12-12): a B-roll video is drawn 기본 or 「감성 유지판」; the storyboard is written for it.
 // 문장별 연기 지시 (대표 2026-12-16, 음성 로직 정본 §2): asked once when the voice starts; on and off make two voices of the same 원고.
+// On by default (대표 2026-12-16 「켠 버전이 나은 것 같애」 after the side-by-side samples).
 export interface MakeSettings { place: DraftPlace; voice: DraftPlace; screenCheck: boolean; confirm: "auto" | "person"; look?: BrollLook; voiceDirs?: boolean }
 export interface RunSettings extends MakeSettings { name: string }
 const KEY = "myin-make-settings";
@@ -21,8 +22,8 @@ export function lastSettings(): MakeSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<MakeSettings> | null;
     return { place: saved?.place === "local" ? "local" : "pc", voice: saved?.voice === "local" ? "local" : "pc", screenCheck: saved?.screenCheck !== false, confirm: saved?.confirm === "person" ? "person" : "auto",
-      ...(saved?.look === "gamsung" ? { look: "gamsung" as const } : {}), ...(saved?.voiceDirs ? { voiceDirs: true } : {}) };
-  } catch { return { place: "pc", voice: "pc", screenCheck: true, confirm: "auto" }; }
+      ...(saved?.look === "gamsung" ? { look: "gamsung" as const } : {}), voiceDirs: saved?.voiceDirs !== false };
+  } catch { return { place: "pc", voice: "pc", screenCheck: true, confirm: "auto", voiceDirs: true }; }
 }
 export function rememberSettings(settings: MakeSettings) {
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private window: next video starts from the defaults */ }
@@ -87,7 +88,7 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
               내 컴퓨터 <small>{localVoiceBlocker(localPc) ?? "음성 · 받아쓰기 · 자막을 이 컴퓨터에서 만들어요. 문장 고치기도 이 컴퓨터에서 해요."}</small></label></fieldset>
           <DraftPlacePicker label="만드는 곳 (미리보기 · 자료 준비 · 전체 영상)" value={value.place} onChange={(place) => onChange({ ...value, place })} status={localPc} ready token={token} onConnected={onLocalConnected} /></>}
       {fresh && !short ? <label className="yt-check"><input type="checkbox" checked={Boolean(value.voiceDirs)} onChange={(event) => onChange({ ...value, voiceDirs: event.target.checked })} />
-        문장마다 연기 지시를 붙여 읽어요 (시험) <CostTag kind="paid" /> <small>AI가 문장마다 「설명하듯」「단호하게」 같은 지시를 하나씩 골라요. 원고 글자는 그대로예요. 켠 판과 끈 판은 따로 만들어져서 둘 다 들어 볼 수 있어요.</small></label> : null}
+        문장마다 연기 지시를 붙여 읽어요 <CostTag kind="paid" /> <small>AI가 문장마다 「설명하듯」「단호하게」 같은 지시를 하나씩 골라요. 원고 글자는 그대로예요. 켠 판과 끈 판은 따로 만들어져서 둘 다 들어 볼 수 있어요.</small></label> : null}
       <label className="yt-check"><input type="checkbox" checked={value.screenCheck} onChange={(event) => onChange({ ...value, screenCheck: event.target.checked })} />
         점검 시트가 나오면 GPT가 바로 화면을 검사해요 <CostTag kind="paid" /> <small>급하면 끄고 바로 편집으로 넘어가요. 빈 화면 · 그리기 오류 검사는 언제나 해요(무료).</small></label>
       {broll ? <fieldset className="yt-choice"><legend>화면 스타일</legend>
