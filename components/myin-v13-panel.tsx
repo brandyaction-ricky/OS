@@ -55,7 +55,7 @@ interface MyinRun { id: string; status: string; stage: string;
   voiceReuse?: { keep: number; make: number; text: string } | null;
   sound: { report: string; at: string; edited?: { name: string; at: string } } | null; local: { by: string; name: string } | null; localFinish?: { by: string; name: string } | null; localReady: boolean;
   clipsStale?: string[] | null; photoCredits?: Record<string, { source: string; license: string; url: string | null }>;
-  voiceFixes?: MyinVoiceFixView[]; voiceCheck?: MyinVoiceCheckView | null; voiceFixable?: boolean; voiceChanged?: { at: string; count: number } | null;
+  voiceFixes?: MyinVoiceFixView[]; voiceCheck?: MyinVoiceCheckView | null; voiceDirs?: Record<string, [string, string][]> | null; voiceFixable?: boolean; voiceChanged?: { at: string; count: number } | null;
   style?: { id: string; name: string; version: number; channel: string } | null; settings?: RunSettings | null;
   /** B-roll: the 화면 스타일 the saved storyboard was made in ("" = 기본); null before one is saved. */ storyboardLook?: string | null;
   /** 대기 순서 (2026-11-17): a voice waiting for the render PC — what it is on now and the voices ahead. */ voiceQueue?: VoiceQueue | null }
@@ -482,6 +482,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <button type="button" className="secondary-button compact" disabled={Boolean(saving)} onClick={() => void download("ass")}>{saving === "ass" ? "받는 중…" : "방송 자막 내려받기 (ASS)"}</button>
         {!run.localReady ? <small>이 영상의 음성은 영상 만드는 컴퓨터가 OS에 올린 뒤 받을 수 있어요.</small> : null}
       </div> : null}
+      {run?.voiceDirs ? <details className="yt-note"><summary>문장별 연기 지시 · {Object.values(run.voiceDirs).flat().length}문장</summary>
+        <ol className="yt-voice-dirs">{Object.values(run.voiceDirs).flat().map(([dir, text], i) => <li key={i}><strong>{dir ? `[${dir}]` : "(지시 없음)"}</strong> {text}</li>)}</ol></details> : null}
       {run?.words && run.voiceOnPc && !short ? <MyinVoiceCheck key={`${run.id}-${run.stage}-${run.voiceCheck?.at ?? ""}`} runId={run.id} stage={run.stage} fixable={Boolean(run.voiceFixable)} pending={run.voiceFixes ?? []} check={run.voiceCheck ?? null} token={accessToken} onChanged={load}
         askCost={(text, sentences) => cost.confirm({ model: myinVoice, amount: voiceEstimate(`${text}${text}`, myinVoice).krw,
           detail: `문장 ${sentences}개 · ${voiceEstimate(text, myinVoice).chars.toLocaleString("ko-KR")}자를 두 번 만들어 더 나은 것을 골라요 · 예상 금액(실제는 Fish 사용량)`, ok: "확인하고 다시 만들기" })} /> : null}

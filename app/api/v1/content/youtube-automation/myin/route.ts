@@ -164,7 +164,7 @@ export async function POST(request: Request) {
   try {
     pilot();
     const actor = await authenticateRequest(request, { allowAgent: false });
-    const input = z.object({ sourceId: z.string().uuid(), styleId: z.string().uuid().optional(), settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), look: z.enum(BROLL_LOOK_KEYS).optional() }).strict().optional(), paidOk: z.boolean().optional() })
+    const input = z.object({ sourceId: z.string().uuid(), styleId: z.string().uuid().optional(), settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), look: z.enum(BROLL_LOOK_KEYS).optional(), voiceDirs: z.boolean().optional() }).strict().optional(), paidOk: z.boolean().optional() })
       .passthrough().parse(await parseJson(request, 1_000));
     return NextResponse.json({ run: await createMyinRun(actor, input.sourceId, input.styleId, input.settings, input.paidOk) }, { status: 202, headers });
   } catch (error) {

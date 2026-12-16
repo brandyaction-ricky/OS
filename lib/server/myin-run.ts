@@ -3,6 +3,7 @@ import { newsJobInserts, newsVoiceMarkdown } from "@/lib/youtube-process/news-fo
 import { after } from "next/server";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
+import { pickVoiceDirs } from "./youtube-voice-dirs";
 import { myinBreathText, myinCardMarkdown, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown, myinSubtitleMarkdown } from "@/lib/myin-script";
 import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, settingsPlace, voiceFilter } from "@/lib/myin-local";
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
@@ -124,6 +125,10 @@ const runSchema = z.object({
   voiceTempo: z.literal("1.1").optional(),
   // 영상 목소리 (대표 2026-12-07, 시안 C): a 풀링형 · 키형 voice in the B-roll model read brightly, at the run's own pace (낭독 D).
   voiceStyle: z.enum(["bright", "m2", "l2"]).optional(),
+  // 문장별 연기 지시 (대표 2026-12-16, 음성 로직 정본 §2): picked by the AI once when the voice started, [지시, 문장] per sentence of each
+  // paragraph (p00 …); the render PC puts 「[지시] 」 in front of each sentence it sends to Fish. Absent = no sentence directions.
+  voiceDirs: z.object({ canon: z.object({ id: z.string().uuid(), version: z.number().int().min(0) }).strict(),
+    rows: z.record(z.string().regex(/^p\d{2}$/), z.array(z.tuple([z.string().max(40), z.string().max(400)])).max(60)) }).strict().optional(),
   voiceModel: z.literal(MYIN_VOICE_MODEL), voiceReferenceFingerprint: hex,
   // 채널 목소리 (다채널 2단계, 2026-11-07): the Fish voice of the video's channel, when its card names one; none = the OS's own voice.
   voiceReference: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
@@ -336,6 +341,7 @@ export function presentMyinRun(record: OsRecord) {
     settings: run.settings ? { place: run.settings.place, voice: run.settings.voice ?? "pc", screenCheck: run.settings.screenCheck, confirm: run.settings.confirm ?? "auto", ...(run.settings.look ? { look: run.settings.look } : {}), name: run.settings.name } : null,
     // 화면 스타일: what the saved storyboard was made in, so ③ can say when the setting asks for a new one.
     storyboardLook: run.renderer === "broll" && run.storyboard ? (run.storyboardLook ?? "") : null,
+    voiceDirs: run.voiceDirs?.rows ?? null,
     autoConfirm: autoConfirms(run), paidOk: Boolean(run.paidOk), gateRounds: run.gateRounds ?? 0, pauseRounds: run.pauseRounds ?? 0,
     photoCredits: Object.fromEntries(Object.entries(run.ours ?? {}).map(([file, image]) => [file, image.credit ? { source: image.credit.source, license: image.credit.license, url: image.credit.url }
       : { source: `우리 이미지 · ${image.name}`, license: "", url: null }])), localReady: Boolean(run.words?.voice) && !run.layout,
@@ -614,14 +620,14 @@ async function runTempo(service: Service, run: MyinRun, createdAt: string, pulli
   if (!longformRun(run) || createdAt < PULLING_D_SINCE) return "1";
   return (pulling ?? await pullingProject(run.sourceId, service).catch(() => null)) ? LONGFORM_TEMPO : "1";
 }
-async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout" | "voiceStyle" | "shortFormat">, tempo: string, before?: string) {
+async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRun, "voiceReferenceFingerprint" | "voiceModel" | "layout" | "voiceStyle" | "shortFormat" | "voiceDirs">, tempo: string, before?: string) {
   let query = service.from("os_records").select("id, metadata, created_at").eq("parent_id", sourceId).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .is("archived_at", null);
   if (before) query = query.lt("created_at", before);
   const { data } = await query.order("created_at", { ascending: false }).limit(10);
   const pulling = Boolean(await pullingProject(sourceId, service).catch(() => null));
   const same = ((data ?? []) as { id: string; metadata: MyinRun; created_at: string }[]).filter(({ metadata: m }) => m.voiceOn && m.words && m.voiceModel === like.voiceModel
-    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null) && (m.shortFormat ?? null) === (like.shortFormat ?? null) && (m.voiceStyle ?? null) === (like.voiceStyle ?? null));   // a format reads in its own voice
+    && m.voiceReferenceFingerprint === like.voiceReferenceFingerprint && (m.layout ?? null) === (like.layout ?? null) && (m.shortFormat ?? null) === (like.shortFormat ?? null) && (m.voiceStyle ?? null) === (like.voiceStyle ?? null) && Boolean(m.voiceDirs) === Boolean(like.voiceDirs));   // a format reads in its own voice
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
   return same.filter((_, i) => paces[i] === tempo).slice(0, 3);
 }
@@ -738,7 +744,7 @@ async function recycleFrom(recycle: { runId: string; cuts: [number, number][] })
   return { recycle: { from: recycle.runId, cuts: recycle.cuts }, pc: run.pc };
 }
 
-export async function createMyinRun(actor: RequestActor, sourceId: string, styleId?: string, settings?: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person"; look?: BrollLook }, paidOk = false) {
+export async function createMyinRun(actor: RequestActor, sourceId: string, styleId?: string, settings?: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person"; look?: BrollLook; voiceDirs?: boolean }, paidOk = false) {
   const input = await currentInput(actor.supabase, sourceId);
   const cards = (await readChannelStyles()).styles;
   const picked = styleId ? cards.find((style) => style.id === styleId) : undefined;
@@ -761,15 +767,18 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const recycled = input.recycle ? await recycleFrom(input.recycle) : null;
   const kit = pinKit(channel, kitScopeOf(input, input.layout || input.renderer ? null : await pullingProject(sourceId).catch(() => null)));
   const onPc = myinVoiceOnRenderPc() || Boolean(recycled);
-  const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : [])]);
+  // 문장별 연기 지시: a longform voice only (a 숏폼 or one cut from a longform keeps its own); on and off are two runs of the same 원고.
+  const dirsOn = Boolean(settings?.voiceDirs) && !input.layout && !recycled && input.renderer !== "web";
+  const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : []), ...(dirsOn ? ["sentence-dirs"] : [])]);
   const id = voiceRunId(runKey);
+  const voiceDirs = dirsOn && !(await actor.supabase.from("os_records").select("id").eq("id", id).maybeSingle()).data ? await pickVoiceDirs(input.spoken) : undefined;
   const basicLook = input.renderer === "basic" ? await basicLookOf(sourceId) : undefined;
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
     voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(basicLook ? { basicLook } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
-    ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}),
+    ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}), ...(voiceDirs ? { voiceDirs } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
-    ...(settings ? { settings: { ...settings, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
+    ...(settings ? { settings: { ...Object.fromEntries(Object.entries(settings).filter(([key]) => key !== "voiceDirs")) as Omit<typeof settings, "voiceDirs">, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(!brollModel(input) && await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(paidOk && actor.type === "user" ? { paidOk: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     paragraphs: input.spoken.map((text, index) => ({ index, textHash: sha(text), status: "pending" })) };
@@ -990,6 +999,7 @@ export async function claimMyinWords(service: Service = createServiceSupabase(),
       ...(earlier.length ? { earlier } : {}), ...(run.recycle ? { recycle: run.recycle } : {}), ...(tempo !== "1" ? { voiceTempo: tempo, pulling: true } : {}),
       ...(preview ? { previewUploadUrl: preview.signedUrl } : {}), ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}),
       ...(run.shortFormat ? { shortFormat: run.shortFormat } : {}), ...(run.voiceStyle ? { voiceStyle: run.voiceStyle } : {}), ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
+      ...(run.voiceDirs ? { sentDirs: run.voiceDirs.rows } : {}),
       ...(run.voicePatch && run.final && !owner ? { patch: { videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, finalFiles(record, run, lease.token).video) } } : {}),
       ...(run.voiceFixes?.length ? { fixes: run.voiceFixes.map(({ memo, say, read, video, take, pause }) => ({ memo, ...(say ? { say } : {}), ...(read ? { read } : {}), ...(video ? { video } : {}),
         ...(take ? { take } : {}), ...(pause ? { pause } : {}) })) } : {}) };

@@ -156,6 +156,9 @@
   .linear-shell .ui-v2 .yt-refresh { margin-left: 0; }
   .linear-shell .ui-v2 .yt-step .panel-pad-lg { padding: 12px; }
 }
+  /* 문장별 연기 지시 목록 (2026-12-16) */
+  .yt-voice-dirs { margin: 6px 0 0; padding-left: 1.6em; display: grid; gap: 4px; overflow-wrap: anywhere; line-height: 1.55; }
+  .yt-voice-dirs strong { font-weight: 600; }
 
   /* 테이크 고르기 · 모든 문장 (요청 2번, 2026-11-17): one row per take or sentence, wrapping on a phone. */
   .linear-shell .ui-v2 .yt-takes {margin-top:8px}
