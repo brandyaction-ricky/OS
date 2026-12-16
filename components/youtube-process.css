@@ -2116,7 +2116,7 @@
 .linear-shell .ui-v2.yp .yp-fd-fdialog .yp-fd-field{flex:none}
 .linear-shell .ui-v2.yp .yp-fd-metrics .yp-fd-g{min-width:0}
 .linear-shell .ui-v2.yp .yp-fd-tabs button{height:36px;padding:0 12px;font-size:13px}
-.linear-shell .ui-v2.yp .yp-fd-about{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.linear-shell .ui-v2.yp .yp-fd-about,.linear-shell .ui-v2.yp .yp-fd-tt .yp-fd-about{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 .linear-shell .ui-v2.yp .yp-fd-chact{display:inline-grid;grid-template-columns:136px 88px;gap:6px}
 .linear-shell .ui-v2.yp .yp-fd-chact .yp-btn{justify-content:center;width:100%;white-space:nowrap}
 .linear-shell .ui-v2.yp .yp-fd-chcard{display:flex}
