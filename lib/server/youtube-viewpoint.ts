@@ -48,7 +48,7 @@ export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "s
   const parts: { doc: Doc | null; read: string; sections?: string[] }[] = [
     { doc: view, read: "이 원고의 하나뿐인 정본입니다. 본문(0절 한 장 요약 · 1절 대표 확정)을 처음부터 끝까지 읽습니다. 다른 문서와 부딪히면 이 문서가 이깁니다." },
     { doc: process, read: "OS 제출 묶음 형식(§8-2)만 봅니다. 나머지 절과 원고 구조 · 말투 · 검수 정본은 이 원고에서 열지 않습니다.", sections: ["8."] },
-    { doc: format, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : "화면 · 소리만 봅니다. 대본 · 말투 규칙은 관점형 정본을 따릅니다." },
+    { doc: format, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : "화면 · 소리만 봅니다. 대본 · 말투 규칙은 관점형 정본을 따릅니다. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다." },
     { doc: basic, read: "§5 「대표에게 보이는 한 장」과 §6 「이 채널에서 바꿔 읽는 곳」만 봅니다." },
     { doc: channel, read: "이 채널의 입구와 맺음의 권유 · 담당만 봅니다." },
     { doc: speaker, read: "재료입니다. [설정] 항목은 지어낸 것이라 사실로 쓰지 않고 〔 〕로 둡니다." },
@@ -72,8 +72,17 @@ export function assertViewDocsOpen(refs: Awaited<ReturnType<typeof viewCanonRefs
 // ── 6단계 관점 한 장 ──
 const PAGE_PARTS = ["약속", "명제", "논점", "재료", "감정", "맺음", "확인 범위"];
 
+/** 관점형 정본 0절 1번 (대표 2026-12-16 「썸네일을 완성하고 제목과 카피가 확정되면 원고를 쓴다」): the 기획안 confirmed A as a picture. */
+export const finishedThumb = (state: Pick<Pipeline, "source" | "records">) => {
+  const thumb = v1Stages(state).plan.data.confirmed?.A?.thumb;
+  return Boolean(thumb?.mode === "img" && thumb.path);
+};
+export function assertFinishedThumb(state: Pick<Pipeline, "source" | "records">) {
+  if (!finishedThumb(state)) throw new ApiError(409, "THUMB_NOT_FINISHED", "제목 · 썸네일 문구와 완성 썸네일이 컨펌된 뒤에 써요. 기획안을 다시 열어 썸네일 A를 그림으로 넣고 컨펌해 주세요.");
+}
 export function assertViewpointInputs(state: Pipeline) {
   assertV1ScriptInputs(state);
+  assertFinishedThumb(state);
   if (v1Stages(state).project.yp.stage !== "outline") throw new ApiError(409, "STAGE_LOCKED", "관점 한 장은 구성안 단계에서 만들어요.");
   if (!isViewScript(state)) throw new ApiError(409, "VIEWPOINT_NOT_VIEW", "관점 한 장은 관점형 정본으로 쓰는 원고(관점형 · 베마이 · 최신정보형 · B-roll 에세이형)에서 만들어요.");
 }
@@ -96,6 +105,8 @@ export function viewpointCard(inputs: unknown, list: (fullRead: string) => strin
 6. 맺음 — 채널 정본이 정한 맺음의 권유 무게로
 7. 확인 범위 — 읽은 절 · 연 문서 · 확인하지 못한 것
 - 칸마다 「## 1. 약속」처럼 제목을 달고, 대표가 바로 고쳐 적을 수 있게 짧게 씁니다.
+- 입력의 plan은 기획안(약속 · 재료와 논점 후보 · 남길 한 문장)입니다. 후보일 뿐이니 정본에 맞지 않는 것은 버립니다. 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 원문을 직접 찾아 확인하기 전에는 사실로 적지 않고 4번 칸에 〔 〕로 둡니다(관점형 정본 3-3).
+- 입력의 packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(0절 1번). 이 작업은 셋 다 기획안에서 컨펌된 뒤에만 열립니다.
 
 ## 먼저 끝까지 열 문서
 ${list("0절 · 3절(화자) · 4절")}
@@ -131,7 +142,7 @@ export function viewScriptTask(page: string, list: (fullRead: string) => string)
   return `## 할 일 — ② 원고 (관점형 정본으로)
 관점형 정본 0절 끝 「원고 쓰는 순서」 2 · 3을 따릅니다. 아래 「대표가 확인한 관점 한 장」의 주장 · 차례 · 결론대로 쓰고, 바꾸지 않습니다. 원고 형식 · 제출 묶음만 원고 공정 정본 §8-2를 따릅니다.
 - 쓰기: 붙임 전체 판 6절 걸음대로 씁니다. 숫자 · 영문이 있는 낭독 줄 아래에는 「↳ 자막:」 줄을 둡니다. 지어 채운 1인칭과 감정은 〔 〕로 둡니다(대표가 확정 문장을 적기 전에는 음성으로 넘어가지 않습니다).
-- 기계 점검: OS가 제출 때 원고 형식(관문 1)과 말투 기계 검사를 돌려 걸린 줄을 돌려줍니다. 0이 될 때까지 고쳐 다시 complete 합니다.
+- 기계 점검: OS가 제출 때 제출 형식(첫 줄 제목 · 문단 안 줄바꿈 없음 · 숫자 2와 「네」 읽기)과 말투 기계 검사를 돌려 걸린 줄을 돌려줍니다. 0이 될 때까지 고쳐 다시 complete 합니다.
 - 따로 검사: 원고를 쓰지 않은 별도 판정(작성 맥락 · 관점 한 장을 넘기지 않은 새 호출) 하나에게 원고와 붙임 전체 판 9-4 목록 · 12절 점검표 · 본문 1절 「입말」 쌍만 주고 검사시킵니다. 쓴 작업자가 자기 원고를 검사한 것으로 갈음하지 않습니다. 지적을 고친 뒤 제출합니다.
 - review 맨 위 두 줄은 「읽은 절: …」「점검: 기계 점검 걸린 곳 0 / 따로 검사 지적 n곳, 고친 곳 n곳」입니다. 그 아래 따로 검사의 지적과 고친 문단을 적습니다. 〔 〕로 둔 자리는 대표에게 물을 말로 suggestions에 적습니다.
 - axis에는 관점 한 장의 명제 한 문장을, design에는 논점 차례를 그대로 옮깁니다.
@@ -141,6 +152,6 @@ ${page}
 
 ## 먼저 끝까지 열 문서
 ${list("2 · 4 · 6 · 7 · 8 · 9절(9-4 포함) · 11-5 · 12 · 17절")}
-위 「이 영상의 채널」 안내가 채널 정본이 이긴다고 해도, 이 원고에서 채널 정본은 입구와 맺음의 권유만 봅니다(관점형 정본 v0.5 머리말).
+이 원고에서 채널 정본은 입구와 맺음의 권유 · 담당만 봅니다(관점형 정본 v0.5 머리말).
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다.`;
 }

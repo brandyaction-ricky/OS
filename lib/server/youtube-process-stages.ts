@@ -493,7 +493,7 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
       const notes = ypViewFamily(stages.plan.data) ? viewStepsMissing(outline, reviewed) : stepNotesMissing(outline.stepNotes);
       need(!notes, notes);
     }
-    if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news", stages.outline.data.styleKeeps);
+    if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news", stages.outline.data.styleKeeps, ypViewFamily(stages.plan.data));
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).
     await writeStage(actor.supabase, actor.id, actor.team, project, "outline", stages.outline, withScriptVersion(stages.outline.data, stages.outline.data.script, actor.name, now, "make"));
   } else if (input.to === "review") {

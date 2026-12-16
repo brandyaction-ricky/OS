@@ -9,7 +9,7 @@ import { AdOptional } from "./ad-optional";
 import { GPT_TIERS, isGptTask, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { MY_AI_PROMPT, type StaffJobStatus } from "./youtube-production-steps";
 import type { YpPage } from "./youtube-process-frame";
-import type { YpPattern, YpPatterns } from "@/lib/youtube-process/stages";
+import { PURPOSE_NAME, type YpPattern, type YpPatterns } from "@/lib/youtube-process/stages";
 
 // S12 내 AI (지시서 9장): the job goes to the requester's own Claude through the OS connection (owner decision 2026-10-17, already
 // running for ② 원고 · ⑦ 업로드 자료), so the screen talks to the same staff-AI queue instead of a Chrome extension.
@@ -30,7 +30,7 @@ const TASK: Record<Task, { name: string; result: string }> = {
   short: { name: "숏폼 장면 쓰기", result: "장면 3~8개를 자막 · 내레이션 · 필요한 이미지까지 채워 줘요. 광고면 구매 이유 후보도 줘요." },
   column: { name: "SEO 칼럼 쓰기", result: "정한 편수만큼 SEO 칼럼을 써 줘요." },
   shorts: { name: "쇼츠 대본 쓰기", result: "정한 편수만큼 쇼츠 대본을 써 줘요. PD가 고르고 확정해요." },
-  plan: { name: "기획안 쓰기", result: "시장 영상에서 뽑은 공식대로 제목 후보 · 썸네일 후보를, 영상 흐름 초안과 함께 채워 줘요." },
+  plan: { name: "기획안 쓰기", result: "시장 영상에서 뽑은 공식대로 제목 후보 · 썸네일 후보를, 약속 · 재료와 논점 후보 · 남길 한 문장과 함께 채워 줘요." },
   script: { name: "구성안 원고 쓰기", result: "원고 초안을 써서 새 버전으로 넣어 줘요." },
   viewpoint: { name: "관점 한 장 만들기", result: "원고를 쓰기 전에 약속 · 명제 · 논점 차례 · 재료 · 감정 재료 · 맺음 · 확인 범위를 한 장으로 만들어 줘요. 대표가 읽고 고쳐 적거나 확인하면 원고 쓰기가 열려요." },
   "script-notes": { name: "구간 의견으로 원고 고치기", result: "고른 구간마다 의견을 반영한 수정안을 하나씩 줘요. 원문과 나란히 보고 반영할 것만 반영해요. 반영하기 전까지 원고는 그대로예요." },
@@ -191,7 +191,7 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
         <textarea className="yp-in" rows={3} value={attachments} onChange={event => setAttachments(event.target.value)} /></label> : null}
       {task === "script" ? <div className="yp-g2" style={{ marginBottom: 10 }}>
         <label className="yp-lbl" style={{ margin: 0 }}>목표 길이<span className="yp-gq">구성안 러닝타임</span><input className="yp-in" type="number" min={1} max={60} value={minutes} onChange={event => setMinutes(Number(event.target.value) || 10)} style={{ width: 90 }} /> 분</label>
-        <label className="yp-lbl" style={{ margin: 0 }}>영상 목적<select className="yp-in" value={role} onChange={event => setRole(event.target.value)}>{["유입형", "전환형", "판매형"].map(item => <option key={item}>{item}</option>)}</select></label>
+        <label className="yp-lbl" style={{ margin: 0 }}>영상 목적<select className="yp-in" value={role} onChange={event => setRole(event.target.value)}>{Object.entries(PURPOSE_NAME).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <label className="yp-lbl" style={{ margin: 0, gridColumn: "1 / -1" }}>참고 자료 (선택) <span className="yp-gq">댓글 원문 등</span>
           <textarea className="yp-in" rows={3} value={attachments} onChange={event => setAttachments(event.target.value)} /></label>
       </div> : null}

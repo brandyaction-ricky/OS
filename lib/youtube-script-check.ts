@@ -104,7 +104,9 @@ export const BROLL_CHARS_PER_MINUTE = 340;
  * `canon` is the text of the four 원고 정본 for the 정본 겹침 count; without it that count is skipped.
  */
 /** `sentences`: 최신정보형 writes one sentence a line (최신정보형 정본 §5), so a line is not held to the 80~300자 문단 length. */
-export function checkScriptBody(paragraphs: string[], targetMinutes: number | null, sourced: Set<number> | null = null, canon = "", pulling: boolean | "broll" = false, sentences = false) {
+/** `view`: 관점형 원고 (대표 2026-12-16) keeps only what the OS needs to voice it — no line break in a paragraph, 숫자 2 · 「네」 읽기;
+ * its 말투 is the 말투 기계 검사's (관점형 기준), not the older 원고 정본 rules below. */
+export function checkScriptBody(paragraphs: string[], targetMinutes: number | null, sourced: Set<number> | null = null, canon = "", pulling: boolean | "broll" = false, sentences = false, view = false) {
   const issues: string[] = [];
   // Length is a note, not a refusal (owner decision 2026-10-26): good content is not cut or padded to fit; the 러닝타임 follows the 원고.
   const notes: string[] = [];
@@ -120,11 +122,12 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
   paragraphs.forEach((paragraph, index) => {
     const n = index + 1;
     if (paragraph.includes("\n")) issues.push(`${n}번 문단 안에 줄바꿈이 있습니다.`);
-    if (!sentences && (paragraph.length < 80 || paragraph.length > 300)) issues.push(`${n}번 문단 ${paragraph.length}자 — 80~300자여야 합니다.`);
-    for (const [kind, words] of BANNED) for (const word of words) if (bannedAt(paragraph, word)) issues.push(`${n}번 문단 ${kind} "${word}"`);
+    if (!sentences && !view && (paragraph.length < 80 || paragraph.length > 300)) issues.push(`${n}번 문단 ${paragraph.length}자 — 80~300자여야 합니다.`);
+    if (!view) for (const [kind, words] of BANNED) for (const word of words) if (bannedAt(paragraph, word)) issues.push(`${n}번 문단 ${kind} "${word}"`);
     // 낭독 규칙 (대표 2026-11-25, 가족 영상 낭독 규칙 6판): 숫자 2에 조사가 붙으면 「이에서」처럼, 대답 「네」에 조사가 붙으면 「니」로 읽힌다.
     for (const m of paragraph.matchAll(TWO_PARTICLE)) issues.push(`${n}번 문단 「${m[0].trim()}」 — 숫자 2 뒤에 조사를 붙이면 「이」로 읽혀요. 「2단」「2분의 1」처럼 단위를 붙이거나 말을 바꿔요.`);
     for (const m of paragraph.matchAll(NE_PARTICLE)) issues.push(`${n}번 문단 「${m[0].trim()}」 — 「네」에 조사를 붙이면 「니」로 읽혀요. 대답이면 「네, 아니면 아니요로」처럼 쉼표로 떼고, 상대를 가리키면 「너」를 써요.`);
+    if (view) return;
     const concept = paragraph.match(CONCEPT_NAME);
     if (concept) issues.push(`${n}번 문단 작업어 "${concept[0]}" — '축'·'결'을 개념 이름으로 쓰지 않습니다.`);
     const links = CHAIN.filter((link) => link.test(paragraph)).length;
@@ -138,6 +141,7 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
     if (begging) issues.push(`${n}번 문단 조르는 요청 "${begging[0].trim()}" — 구독·좋아요·알림을 조르지 않고, 「요즘 고민인 거 있으면 댓글로 남겨 주세요」 정도로 가볍게 권합니다.`);
     if (sourced && NEEDS_SOURCE.test(paragraph) && !sourced.has(n)) issues.push(`${n}번 문단에 수치·연구·후기가 있는데 출처 줄에 ${n}번이 없습니다. (예: <!-- 출처: ${n} → 칙센트미하이·르페브르(1989) | 9~15 → 같은 연구 | 8, 9 → 통계청 -->)`);
   });
+  if (view) return { chars, issues, notes };
   if (subscribe >= 2) issues.push(`구독 요청이 ${subscribe}회입니다(1회까지, 가볍게).`);
   const body = paragraphs.join("\n");
   const supposes = body.match(/[라다]고\s?해\s?보죠/g)?.length ?? 0;
@@ -170,12 +174,24 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
 }
 
 /** pulling = 풀링형 (풀링형 정본 §2: 소제목 8~10개) — sections up to 10 instead of 5; every other rule is the same. */
-export function checkManuscript(text: string, options: { title: string; targetMinutes: number; canon?: string; pulling?: boolean | "broll" }): ManuscriptCheck {
+export function checkManuscript(text: string, options: { title: string; targetMinutes: number; canon?: string; pulling?: boolean | "broll"; view?: boolean }): ManuscriptCheck {
   const lines = text.replace(/\r\n?/g, "\n").trim().split("\n");
   const issues: string[] = [];
   const heading = lines[0]?.match(/^#\s+(.+)$/);
   if (!heading) issues.push("첫 줄은 \"# 채택 제목\"이어야 합니다.");
   else if (heading[1].trim() !== options.title.trim()) issues.push(`첫 줄 제목이 채택 제목과 다릅니다: "${options.title.trim()}"`);
+  // 관점형 원고 (대표 2026-12-16): the 제출 형식 only — 제목 줄 and paragraphs the voice can read; head lines and sections are free.
+  if (options.view) {
+    const blocks = lines.slice(1).filter(line => !line.trim().startsWith("<!--")).join("\n").split(/\n\s*\n/).map(part => part.trim()).filter(Boolean);
+    const sections = blocks.filter(block => /^##\s+/.test(block)).map(block => block.replace(/^##\s+/, "").trim());
+    // 「↳ 자막:」 lines sit under their 낭독 line and are not read aloud.
+    const paragraphs = blocks.filter(block => !block.startsWith("#")).map(block => block.split("\n").filter(line => !line.trim().startsWith("↳")).join("\n").trim()).filter(Boolean);
+    if (!paragraphs.length) issues.push("낭독할 문단이 없습니다.");
+    const body = checkScriptBody(paragraphs, options.targetMinutes, null, "", options.pulling, false, true);
+    const all = [...issues, ...body.issues];
+    return { narration: paragraphs.join("\n\n"), sections, paragraphs, chars: body.chars, notes: body.notes,
+      issues: all.length > MAX_ISSUES ? [...all.slice(0, MAX_ISSUES), `외 ${all.length - MAX_ISSUES}건`] : all };
+  }
   if (!/^<!--\s*축:.*-->\s*$/.test(lines[1] ?? "")) issues.push("둘째 줄에 머리 블록 \"<!-- 축: … | 중심 근거: … | 역할: … | 길이: … | 가상 인물: … -->\"이 없습니다.");
   let bodyStart = 2;
   const sourced = new Set<number>();

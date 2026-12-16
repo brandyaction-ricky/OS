@@ -6,7 +6,7 @@ import { apiRequest } from "@/lib/api-client";
 import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
 import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
 import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
@@ -153,9 +153,11 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const spokenOnly = project?.yp.topic.type === "anim";
   // 최신정보형: only the 낭독 lines are checked and timed (news-format.ts); 제작 waits for every clip's address and part (클립 준비).
   const news = ypPullStyle(page.bundle?.stages.plan.data) === "news";
+  // 관점형 원고 (대표 2026-12-16): only the 제출 형식 rules here; the 말투 is the 말투 기계 검사 below.
+  const viewFamily = ypViewFamily(page.bundle?.stages.plan.data);
   const spoken = useCallback((md: string) => news ? newsSpoken(md) : md, [news]);
   const script = form?.script ?? "", runtime = form?.spec.runtimeMin ?? null;
-  const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news).issues : [], [spokenOnly, script, runtime, spoken, news]);
+  const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news, viewFamily).issues : [], [spokenOnly, script, runtime, spoken, news, viewFamily]);
   // 말투 기계 검사 (대표 2026-12-15): the rules come from one OS document; the OS runs the same check again on 다음: 제작 and on the voice.
   const [styleRules, setStyleRules] = useState("");
   const [stepsDoc, setStepsDoc] = useState("");
@@ -438,12 +440,12 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           </details> : null}
         </YpSection>
       </div>
-      <aside className="yp-rside"><section className="yp-card"><div className="yp-rtabs"><button type="button" className={tab === "flow" ? "yp-on" : ""} onClick={() => setTab("flow")}>영상 흐름</button><button type="button" className={tab === "refs" ? "yp-on" : ""} onClick={() => setTab("refs")}>참고 영상</button></div>
+      <aside className="yp-rside"><section className="yp-card"><div className="yp-rtabs"><button type="button" className={tab === "flow" ? "yp-on" : ""} onClick={() => setTab("flow")}>기획안</button><button type="button" className={tab === "refs" ? "yp-on" : ""} onClick={() => setTab("refs")}>참고 영상</button></div>
         <div className="yp-card-b">{tab === "flow" ? <>
           <div className="yp-muted" style={{ fontSize: 12, marginBottom: 6 }}>컨펌본 · 제목 A × 썸네일 A</div>
           <div className="yp-yt-pick"><YtLookPicker /></div>
           <YtCard page={page} thumb={confirmed?.A?.thumb} title={confirmed?.A?.title ?? ""} />
-          <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>오프닝</b>{plan?.opening || "—"}</li><li><b>본론</b><div style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>클로징 · 다음 행동</b>{plan?.closing || "—"}</li></ul>
+          <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>{PLAN_FIELD.opening}</b>{plan?.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan?.closing || "—"}</li></ul>
         </> : <ul className="yp-open-list">{[...project.yp.topic.refs, ...(plan?.extraRefs ?? [])].map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a></li>)}
           {!project.yp.topic.refs.length && !plan?.extraRefs.length ? <li className="yp-pempty">없음</li> : null}</ul>}</div></section></aside></div>
       <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10 }} />

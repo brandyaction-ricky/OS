@@ -373,6 +373,12 @@ export const lateMakeOk = (stage: string, uploaded: boolean, patch: object) =>
 // 로건 QA 10/30: only looking at the 「이미지」 tab of a card already written turned it back to empty — either one fills it (the card
 // shows the words while it has no image).
 export const thumbFilled = (thumb?: YpThumb | null) => Boolean(thumb && ((thumb.mode === "img" && thumb.path) || thumb.copy?.trim() || thumb.screen?.trim()));
+/** 기획안의 세 칸 (정본 위계, 대표 2026-12-16): 기획안은 약속 · 재료와 논점 후보 · 남길 한 문장까지만 정하고, 도입 꼴 · 개수 · 맺음 · 권유는 원고 정본이 정한다.
+ * The stored keys stay opening / body / closing. */
+/** 영상 목적 (대표 2026-12-14 용어 통일, 유튜브 채널 지도): the stored values stay 유입형 · 전환형 · 판매형; staff and AI see these names. */
+export const PURPOSE_NAME: Record<string, string> = { 유입형: "풀링 콘텐츠", 전환형: "키풀링 콘텐츠", 판매형: "키콘텐츠" };
+export const purposeName = (role: string) => PURPOSE_NAME[role] ?? role;
+export const PLAN_FIELD = { opening: "약속", body: "재료 · 논점 후보", closing: "남길 한 문장" } as const;
 /** The one-line reason the 기획안 컨펌 request is not ready, or "" (시안 draftMissing). */
 export function draftMissing(plan: YpPlan, kind?: YpKind | null) {
   for (const [index, name] of [[0, "첫째"], [1, "둘째"]] as const) if (!plan.titles[index]?.text.trim()) return `${name} 줄 제목(${slotOf(index)})을 써 주세요`;
@@ -387,9 +393,9 @@ export function draftMissing(plan: YpPlan, kind?: YpKind | null) {
       : `썸네일 ${slotOf(index)}를 후보에서 골라 넣어 주세요`;
   }
   else for (const [index, name] of [[0, "첫 번째"], [1, "두 번째"]] as const) if (!thumbFilled(plan.thumbs[index])) return `${name} 썸네일 후보(${slotOf(index)})를 넣어 주세요`;
-  if (!plan.opening.trim()) return "오프닝을 써 주세요";
-  if (!plan.body.trim()) return "본론을 써 주세요";
-  if (!plan.closing.trim()) return "클로징 · 다음 행동을 써 주세요";
+  if (!plan.opening.trim()) return `${PLAN_FIELD.opening}을 써 주세요`;
+  if (!plan.body.trim()) return `${PLAN_FIELD.body}를 써 주세요`;
+  if (!plan.closing.trim()) return `${PLAN_FIELD.closing}을 써 주세요`;
   return "";
 }
 /** What the 기획안 컨펌 OK fixes: title and thumbnail pairs A · B and C when both rows have something. */

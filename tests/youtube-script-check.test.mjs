@@ -142,7 +142,7 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(read("components/youtube-process-draft.tsx"), /project\.yp\.topic\.type === "anim" \? <div className=\{`yp-field[\s\S]*?aria-label="영상 형식"/);
   const ai = read("lib/server/youtube-process-ai.ts");
   assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle === "basic" \? "베마이 관점형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : keyStyle === "intro" \? "키형 · 소개형" : keyStyle \? "키형 · 방법형" : "원고형"/);
-  assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon, pulling: ypPace\(stages\.plan\.data\) \}\)/);
+  assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon: view \? "" : canon, pulling: ypPace\(stages\.plan\.data\), view \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
   assert.match(job, /broll \? \[FORMAT_CANON_PREFIX\.broll, "B-roll 에세이형"\] : \[FORMAT_CANON_PREFIX\.pulling, "풀링형"\]/, "found by title, so its doc id is not in the code");
   assert.match(read("lib/server/youtube-script-canon.ts"), /FORMAT_CANON_PREFIX = \{ pulling: "풀링형 롱폼", broll: "B-roll 에세이형 롱폼", key: "키형 롱폼" \}/);

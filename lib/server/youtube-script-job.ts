@@ -14,7 +14,7 @@ import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
 import { BASIC_CANON_PREFIX, FORMAT_CANON_PREFIX, SPEAKER_DOC_PREFIX, scriptCanonRows, scriptCanonText } from "./youtube-script-canon";
 import { viewScriptTask } from "./youtube-viewpoint";
 import { projectName, YP_STAGE_INDEX, type YpStage } from "@/lib/youtube-process/project";
-import { ypFormat, type YpFormat } from "@/lib/youtube-process/stages";
+import { purposeName, ypFormat, type YpFormat } from "@/lib/youtube-process/stages";
 
 // ② 원고 by the staff member's own AI (원고 공정 정본 v1.0, owner decision 2026-10-17): the AI reads the canon itself, runs
 // 축 → 설계 → 초안 → 검수 and submits the §8-2 bundle; the OS counts 관문 1, fills 집필 준비 and 원고 검수, and the staff member
@@ -180,10 +180,10 @@ ${pulling ? "" : `
 ${JSON.stringify(inputs, null, 2)}
 - 제목은 잠겨 있습니다. 원고 첫 줄 "# ${title}"에 그대로 씁니다.
 - 목표 길이는 ${targetMinutes}분(${pulling ? `공백 제외 약 ${targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : PULLING_CHARS_PER_MINUTE)}자 — ${canon} ${broll ? "§1 길이" : lecture ? "§8-1" : "§2-1"}` : `공백 포함 약 ${targetMinutes * CHARS_PER_MINUTE}자`})입니다. 길이는 반려 사유가 아닙니다. 시간을 맞추려고 좋은 내용을 빼거나 늘리지 않고, 목표와 15% 넘게 다르면 제출 정보에 실제 길이(분)를 적습니다.
-${v1?.planNote ?? "- plan은 ① 기획 승인 기록(OS 기록, recordId·version) 원문 그대로라 get_document로 따로 열지 않습니다. 이 칸이 정본 §2의 '① 기획 승인본'입니다."}
-- 역할은 담당 직원이 보낼 때 고른 ${role}이고, 형식은 ${pulling ? `${kind}입니다(위 「할 일」)` : keyStyle ? `${keyName}입니다(위 「할 일」)` : "원고형입니다(자동 영상은 원고형 · 키형 · 풀링형 · B-roll 에세이형만 만듭니다)"}.
+${v1 ? v1.planNote + (card.view ? "" : v1.formatNote) : "- plan은 ① 기획 승인 기록(OS 기록, recordId·version) 원문 그대로라 get_document로 따로 열지 않습니다. 이 칸이 정본 §2의 '① 기획 승인본'입니다."}
+- 영상 목적은 담당 직원이 보낼 때 고른 ${purposeName(role)}이고, 형식은 ${pulling ? `${kind}입니다(위 「할 일」)` : keyStyle ? `${keyName}입니다(위 「할 일」)` : "원고형입니다(자동 영상은 원고형 · 키형 · 풀링형 · B-roll 에세이형만 만듭니다)"}.
 - 중심 질문·우리 답은 ① 기획에 따로 칸이 없습니다. coreMessage가 비어 있으면 plan.adopted(제목·내러티브·썸네일 카피)와 summary에서 한 문장씩 세워 axis 맨 위에 "기획에서 세움"으로 적고 진행합니다. 이것만으로 fail하지 않습니다.
-- staffMaterials(② 자료 칸)와 staffAttachments(보낼 때 붙인 자료)는 담당 직원이 준 자료입니다. 있으면 그것부터 봅니다. 댓글 원문이 없거나 적어도 원고를 씁니다 — 타겟 장면으로 흔한 생각 · 바람을 세우고, 댓글이 없었다는 것을 materials에 적습니다(정본 §2). ${pulling && !lecture && !broll ? "관점형에서 우리 채널 댓글을 쓸 때는 풀링형 정본이 말한 대로 찾아 씁니다(쓸 수 있는 댓글 수집 도구가 없으면 댓글 없이 씁니다)." : "댓글을 직접 채집하려고 우회하지 않습니다."}
+- staffMaterials(② 자료 칸)와 staffAttachments(보낼 때 붙인 자료)는 담당 직원이 준 자료입니다. 있으면 그것부터 봅니다. 댓글 원문이 없거나 적어도 원고를 씁니다 — 타겟 장면으로 흔한 생각 · 바람을 세우고, 댓글이 없었다는 것을 materials에 적습니다(정본 §2). ${pulling && !lecture && !broll && !card.view ? "관점형에서 우리 채널 댓글을 쓸 때는 풀링형 정본이 말한 대로 찾아 씁니다(쓸 수 있는 댓글 수집 도구가 없으면 댓글 없이 씁니다)." : "댓글을 직접 채집하려고 우회하지 않습니다."}
 ${previous && v1 ? previousEpisodePart(previous, v1.format) : ""}
 
 ## 제출

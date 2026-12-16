@@ -8,7 +8,7 @@ export interface YpNext { tone: YpTone; text: string; button: string; href: stri
 
 const TODO: Record<Exclude<YpProject["yp"]["stage"], "done">, [string, string]> = {
   topic: ["주제를 마저 쓰고 컨펌해요", "주제 쓰기"],
-  draft: ["제목 · 썸네일 · 영상 흐름을 정해요", "기획안 쓰기"],
+  draft: ["제목 · 썸네일 · 이 영상이 말할 것을 정해요", "기획안 쓰기"],
   outline: ["러닝타임을 정하고 원고를 써요", "원고 쓰기"],
   make: ["영상을 만들고 최종 썸네일을 올려요", "영상 만들기"],
   review: ["최종본을 보고 컨펌해요", "검토하기"],

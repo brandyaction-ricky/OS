@@ -39,14 +39,15 @@ export const scriptCanonText = async (supabase: RequestActor["supabase"]) => Obj
  * runs 관문 1 again). The AI's own submission is counted in full when it arrives; this covers the 구성안 editor.
  */
 /** 최신정보형 (news): only its 낭독 lines are checked, with its own sentence rule in place of 80~300자 — as the 구성안 screen checks it. */
-export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null, news = false, keeps: Pick<StyleKeep, "line">[] = []) {
+/** `view`: 관점형 원고 keep only the 제출 형식 rules here; their 말투 is the 말투 기계 검사 below (대표 2026-12-16). */
+export async function assertSpokenScript(supabase: RequestActor["supabase"], markdown: string, targetMinutes: number | null, news = false, keeps: Pick<StyleKeep, "line">[] = [], view = false) {
   const spoken = myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken;
   // 0줄은 통과가 아니다 (대표 2026-12-15): a 원고 the check read no 낭독 line of is refused, not waved through.
   if (markdown.trim() && !spoken.some(line => line.trim())) throw new ApiError(422, "SCRIPT_NOT_READ", "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요.");
   // 〔 〕 잠금 (대표 2026-12-16): a guess the owner has not settled never goes on to 제작 or the voice.
   const open = bracketLines(spoken);
   if (open.length) throw new ApiError(422, "SCRIPT_BRACKETS_OPEN", `${bracketMissing(open)}: ${open.slice(0, 5).join(" / ")}`);
-  const { issues } = checkScriptBody(spoken, targetMinutes, null, await scriptCanonText(supabase), false, news);
+  const { issues } = checkScriptBody(spoken, targetMinutes, null, view ? "" : await scriptCanonText(supabase), false, news, view);
   if (issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사(관문 1)에서 걸린 곳 ${issues.length}건: ${issues.join(" / ")}`);
   const hits = checkScriptStyle(spoken, parseStyleRules(await styleRulesText()), keeps);
   if (hits.length) throw new ApiError(422, "SCRIPT_STYLE_INVALID", `말투 기계 검사에서 걸린 줄 ${hits.length}개: ${hits.map(styleHitText).join(" / ")}`);

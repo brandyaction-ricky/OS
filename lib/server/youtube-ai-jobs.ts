@@ -15,7 +15,7 @@ import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { readPipeline } from "./content-pipeline";
 import { productJobFacts } from "./production-canon";
 import { assertScriptInputs, saveScriptBundle, scriptBundleSchema, scriptInputKey, scriptJobCard, scriptCanonTrace } from "./youtube-script-job";
-import { assertViewDocsOpen, assertViewpointInputs, isViewScript, saveViewpoint, viewCanonRefs, viewpointCard, viewpointInputKey } from "./youtube-viewpoint";
+import { assertFinishedThumb, assertViewDocsOpen, assertViewpointInputs, isViewScript, saveViewpoint, viewCanonRefs, viewpointCard, viewpointInputKey } from "./youtube-viewpoint";
 import { checkScenePlan, SCENE_PLAN_JSON_SCHEMA, scenePlanPrompt, youtubeSceneRuleRefs } from "./youtube-scenes";
 import { checkPronunciation, pronunciationPrompt, PRONUNCIATION_JSON_SCHEMA } from "./youtube-voice-worker";
 import { YOUTUBE_VISUAL_TEMPLATE_VERSION } from "@/lib/youtube-visual-template";
@@ -76,7 +76,7 @@ export const STAFF_AI_JOB_KIND = "youtube_staff_ai_v1";
 // ③ 화면 설계 is one pass; ② 원고 runs 축 → 설계 → 초안 → 검수 with separate reviews, so it holds the job longer.
 const LEASE_MINUTES = { viewpoint: 60, "scene-notes": 30, thumbs: 60, "scene-plan": 30, script: 120, storyboard: 90, kit: 30, plan: 45, shorts: 30, short: 30, niche: 30, column: 90, "short-copy": 20, retitle: 30, "short-topics": 30, "short-recycle": 45, "short-formula": 45, "short-script": 45, "topic-formula": 45, card: 30, "image-creative": 30, "script-notes": 30 } as const;
 const TASK_NAME = { viewpoint: "관점 한 장", "scene-notes": "점검 시트 장면 의견 수정안", "script-notes": "원고 구간 의견 수정안", thumbs: "썸네일 후보(그림 · 문구)", "scene-plan": "화면 설계와 발음 검토", script: "원고(축 · 설계 · 초안 · 검수)", storyboard: "마이인 기획표(장면 · 비유 · 자료 후보)",
-  kit: "유튜브 발행키트(제목 · 설명 · 태그 · 챕터 · 고정 댓글)", plan: "기획안(제목 · 썸네일 문구 · 영상 흐름)", shorts: "쇼츠 구간 제안", column: "SEO 칼럼(HTML)", short: "숏폼 장면(구매 이유 · 자막 · 내레이션 · 필요한 이미지)", "short-copy": "숏폼 제목 · 설명", niche: "틈새 묶기(같은 제목 공식)", retitle: "최종 썸네일 제목 · 문구 다시 뽑기",
+  kit: "유튜브 발행키트(제목 · 설명 · 태그 · 챕터 · 고정 댓글)", plan: "기획안(제목 · 썸네일 문구 · 이 영상이 말할 것)", shorts: "쇼츠 구간 제안", column: "SEO 칼럼(HTML)", short: "숏폼 장면(구매 이유 · 자막 · 내레이션 · 필요한 이미지)", "short-copy": "숏폼 제목 · 설명", niche: "틈새 묶기(같은 제목 공식)", retitle: "최종 썸네일 제목 · 문구 다시 뽑기",
   "short-topics": "숏폼 주제 후보(롱폼 원고에서)", "short-recycle": "롱폼에서 나온 숏폼 구간(롱폼 음성 그대로)", "short-formula": "숏폼 공식 · 주제 후보(참고 영상에서)", "topic-formula": "롱폼 제목 공식 · 주제 후보(참고 영상에서)", "short-script": "숏폼 대본(확정한 주제 · 공식으로)", card: "카드뉴스 초안(포맷별 카드 글 · 캡션)", "image-creative": "이미지 광고(포맷 · 소구 · 카피 · 이미지 시험)" } as const;
 const versionRef = z.object({ id: z.string(), version: z.number() });
 // 리키 관제실 시안 P2 「결론 먼저」: the staff AI tops its result with one line, what it did, its sources and the 정본 check, so
@@ -384,7 +384,8 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     // 관점형 원고 (대표 2026-12-16): the 관점 한 장 first, and the 원고 only once the owner has confirmed it; both read the 관점형 정본.
     const view = isYoutubeV1(state.source) && isViewScript(state);
     if (input.task === "viewpoint") assertViewpointInputs(state);
-    else if (view && !v1Stages(state).outline.data.viewpoint?.confirmedAt) throw new ApiError(409, "VIEWPOINT_NOT_CONFIRMED", "6단계 관점 한 장을 대표가 확인한 뒤에 원고를 쓸 수 있어요.");
+    else if (view) assertFinishedThumb(state);
+    if (input.task !== "viewpoint" && view && !v1Stages(state).outline.data.viewpoint?.confirmedAt) throw new ApiError(409, "VIEWPOINT_NOT_CONFIRMED", "6단계 관점 한 장을 대표가 확인한 뒤에 원고를 쓸 수 있어요.");
     if (view) assertViewDocsOpen(await viewCanonRefs(service(), state), actor);
     source = state.source; title = jobTitle(state); inputKey = input.task === "viewpoint" ? viewpointInputKey(state) : scriptInputKey(state);
   }
@@ -861,13 +862,28 @@ async function myinCardDocIds(docs = MYIN_CARD_DOCS) {
   return Object.fromEntries(rows.filter(row => rows.filter(other => other.title === row.title).length === 1).map(row => [row.title as string, row.id as string]));
 }
 
+/** 유튜브 롱폼 정본 위계 (대표 2026-12-16): the head of every longform AI card, so no step asks for rules another step does not. */
+const CANON_ORDER_TEXT = `## 정본 위계 (유튜브 롱폼 모든 작업 공통 — 문서끼리 부딪히면 위의 것이 이깁니다)
+1. 관점형 원고(풀링형 · 최신정보형 · B-roll 에세이형 · 베마이)의 말투 · 짜임 · 재료 · 맺음 · 검사 = 「관점형 정본」 본문과 끝의 붙임.
+2. 형식 정본(풀링형 · B-roll 에세이형 · 최신정보형 등) = 화면 · 소리 · 썸네일만. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.
+3. 채널 정본 = 그 채널의 입구(주제 범위) · 맺음의 권유 · 담당만.
+4. 화자 설정집 = 재료. [설정] 항목은 사실로 쓰지 않고 〔 〕로 둡니다.
+5. 음성 = 「유튜브 공통 음성 로직 정본」.
+6. 원고 공정 · 구조 · 말투 · 검수 정본 4편 = 키풀링 콘텐츠(키풀링형 · 키형) 원고에만. 관점형 원고에는 원고 공정 정본 §8-2 제출 형식만.
+7. 주제 · 제목 · 썸네일 = 「기획_절차」 → 「패키징_절차」.
+- 원고 쓰는 순서는 관점 한 장 대표 확인 → 쓰기 → 검사 → 대표 확인입니다. 이 작업은 자기 몫만 정하고, 도입 꼴 · 개수 예고 · 번호 카드 · 맺음 요약 · 권유 여부처럼 원고 정본이 정할 것을 따로 정하지 않습니다.
+- 영상 목적은 풀링 콘텐츠 / 키풀링 콘텐츠 / 키콘텐츠로 부릅니다(옛 이름 유입형 · 전환형 · 판매형).`;
+const CANON_ORDER_TASKS = new Set(["topic-formula", "niche", "plan", "thumbs", "retitle", "viewpoint", "script", "script-notes", "kit"]);
+
 export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = false) {
   // 다채널 3단계: every card of a project on another channel starts with that channel and its 채널 정본 (GPT gets the 정본 pasted in by
   // its doc_id, like any document a card names). Read before the job is taken, so a read failure leaves it waiting.
   const job = await ownJob(agent, jobId);
-  const channel = meta(job).task === "image-creative" ? null : await channelContext(job.parent_id);
+  const longform = CANON_ORDER_TASKS.has(meta(job).task);
+  const channel = meta(job).task === "image-creative" ? null : await channelContext(job.parent_id, longform);
   const claimed = await claimJob(agent, jobId, byGpt);
-  const instructions = channel ? `${channel.text}\n\n${claimed.instructions}` : claimed.instructions;
+  const head = [channel?.text, longform ? CANON_ORDER_TEXT : ""].filter(Boolean).join("\n\n");
+  const instructions = head ? `${head}\n\n${claimed.instructions}` : claimed.instructions;
   // GPT answers one strict JSON schema, so only a staff AI gets the report note.
   return byGpt ? { ...claimed, instructions } : { ...claimed, instructions: `${instructions}\n\n${REPORT_NOTE}` };
 }
@@ -1030,8 +1046,9 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   }
   if (m.task === "script-notes") {
     const { state, notes } = await currentScriptNotesInput(job);
-    const lease = await take();
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: scriptNotesCard(state, notes, minutes) };
+    const view = isYoutubeV1(state.source) && isViewScript(state) ? await viewCanonRefs(service(), state) : null;
+    const lease = await take(view?.trace);
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: scriptNotesCard(state, notes, minutes, view?.list("1절 · 7~9절 · 12절")) };
   }
   if (m.task === "retitle") {
     const state = await currentRetitleInput(job);
