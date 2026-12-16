@@ -143,11 +143,16 @@ export async function namedProcedures(supabase: RequestActor["supabase"], titles
 export const withNamed = (named: { id: string; title: string }[], found: { id: string; title: string }[], limit: number) =>
   [...new Map([...named, ...found].map(doc => [doc.id, doc])).values()].slice(0, limit);
 
+/** The title or first lines say the document is a past record, not the current rule. */
+export const notCurrent = (title: string, body: string) =>
+  /이전 (?:기준|원문)|중복본 연결|보존본/.test(title) || /과거 이관본|현재 운영 지시 아님/.test(body.slice(0, 600));
 export async function procedureRefs(supabase: RequestActor["supabase"], action: keyof typeof PROCEDURE_TERMS) {
   const filter = PROCEDURE_TERMS[action].flatMap((term) => [`title.ilike.%${term}%`, `source_ref.ilike.%${term}%`]).join(",");
-  const { data, error } = await supabase.from("os_documents").select("id,title,current_version").eq("status", "canonical").or(filter).order("updated_at", { ascending: false }).order("id").limit(10);
+  const { data: found, error } = await supabase.from("os_documents").select("id,title,current_version,content_md").eq("status", "canonical").or(filter).order("updated_at", { ascending: false }).order("id").limit(10);
   if (error) throw new ApiError(500, "PROCEDURE_READ_FAILED", "절차 문서를 읽지 못했습니다.");
-  if (!data?.length) throw new ApiError(409, "CONTENT_PROCEDURE_MISSING", "실행할 정본 절차 문서가 없습니다. 문서 작업공간에서 확인해 주세요.");
+  // A document kept only as a record (its head says 과거 이관본 · not applied now) is never handed to an AI as a procedure (2026-12-16).
+  const data = (found ?? []).filter(doc => !notCurrent(String(doc.title), String(doc.content_md ?? "")));
+  if (!data.length) throw new ApiError(409, "CONTENT_PROCEDURE_MISSING", "실행할 정본 절차 문서가 없습니다. 문서 작업공간에서 확인해 주세요.");
   return data.map(doc => ({ id: String(doc.id), title: String(doc.title), version: Number(doc.current_version) }));
 }
 

@@ -70,7 +70,7 @@ export async function packagingReferences(query: string, short = false, order: "
   const channelIds = [...new Set(videos.map(video => video.snippet?.channelId).filter((id): id is string => Boolean(id)))];
   const channels = channelIds.length ? (await youtube<{ items?: Channel[] }>("channels", { part: "statistics", id: channelIds.join(",") }, key)).items ?? [] : [];
   const subscribers = new Map(channels.map(row => [row.id, row.statistics?.hiddenSubscriberCount ? null : Number(row.statistics?.subscriberCount ?? 0) || null]));
-  return rankPackagingRefs(videos.map(video => ({ id: video.id ?? "", title: decodeHtmlEntities(video.snippet?.title ?? ""), channel: decodeHtmlEntities(video.snippet?.channelTitle ?? ""),
+  return rankPackagingRefs(videos.map(video => ({ id: video.id ?? "", title: decodeHtmlEntities(video.snippet?.title ?? "").normalize("NFC"), channel: decodeHtmlEntities(video.snippet?.channelTitle ?? ""),
     views: Number(video.statistics?.viewCount ?? 0), subscribers: subscribers.get(video.snippet?.channelId) ?? null, seconds: seconds(video.contentDetails?.duration),
     live: (video.snippet?.liveBroadcastContent ?? "none") !== "none", likes: video.statistics?.likeCount === undefined ? null : Number(video.statistics.likeCount) })));
 }
