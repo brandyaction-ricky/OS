@@ -235,8 +235,8 @@ export function YoutubeFinderScreen() {
         <select className="yp-in yp-w-auto" aria-label="나라" value={country} onChange={event => setCountry(event.target.value)}>{COUNTRY.map(([code, label]) => <option key={code} value={code}>{label}</option>)}</select>
         <span className="yp-fd-q"><Search size={16} className="yp-i" aria-hidden="true" />
           <input className="yp-in" type="search" value={q} maxLength={120} placeholder="예) 직장인 강점" aria-label="키워드로 영상 찾기" onChange={event => setQ(event.target.value)} onFocus={event => event.currentTarget.select()} /></span>
-        <button type="submit" className="yp-btn yp-pri" disabled={Boolean(busy) || (!demo && !q.trim())}>{busy === "search" ? "찾는 중…" : "찾기"}</button><CostTag kind="youtube" /></form>
-      <div className="yp-fd-tools">
+        <button type="submit" className="yp-btn yp-pri" disabled={Boolean(busy) || (!demo && !q.trim())}>{busy === "search" ? "찾는 중…" : "찾기"}</button></form>
+      <div className="yp-fd-tools"><CostTag kind="youtube" />
         <div className="yp-fd-pop"><button type="button" className="yp-btn" aria-expanded={historyOpen} onClick={toggleHistory}><History size={14} aria-hidden="true" /> 검색 내역</button>
           {historyOpen ? <div className="yp-fd-menu" role="menu"><p className="yp-hint">다시 열면 저장해 둔 결과를 보여 줘서 유튜브 한도를 쓰지 않아요. 30일 동안 보관해요.</p>
             {!history ? <p className="yp-hint" role="status">불러오는 중이에요…</p> : !history.length ? <p className="yp-pempty">아직 검색 내역이 없어요.</p>
@@ -247,7 +247,7 @@ export function YoutubeFinderScreen() {
       <div className="yp-fd-presets"><b>추천 찾기 <small className="yp-muted">· 안저 로직</small></b>
         {PRESETS.map(item => <button key={item.id} type="button" className={`yp-chip${preset === item.id ? " yp-on" : ""}`} aria-pressed={preset === item.id} title={item.hint} onClick={() => applyPreset(item.id)}>{item.label}</button>)}
         <span className="yp-sp" />
-        <button type="button" className="yp-btn" onClick={() => setDrawer(true)}><SlidersHorizontal size={14} aria-hidden="true" /> 필터{filterCount(filter) ? <span className="yp-fd-badge">{filterCount(filter)}</span> : null}</button>
+        <button type="button" className="yp-btn yp-fd-filter" onClick={() => setDrawer(true)}><SlidersHorizontal size={14} aria-hidden="true" /> 필터{filterCount(filter) ? <span className="yp-fd-badge">{filterCount(filter)}</span> : null}</button>
         {narrow ? null : <div className="yp-seg2" role="group" aria-label="보기"><button type="button" className={cards ? "" : "yp-on"} aria-pressed={!cards} aria-label="표로 보기" onClick={() => setCards(false)}><List size={14} /></button>
           <button type="button" className={cards ? "yp-on" : ""} aria-pressed={cards} aria-label="카드로 보기" onClick={() => setCards(true)}><LayoutGrid size={14} /></button></div>}</div>
       {preset ? <p className="yp-hint yp-fd-phint">{PRESETS.find(item => item.id === preset)?.hint}</p> : null}
@@ -269,7 +269,7 @@ export function YoutubeFinderScreen() {
         <span>{pending ? `노출 확률 측정 중 ${pending}편` : "노출 확률 측정 완료"}</span>
         {hiddenCount ? <button type="button" className="yp-fd-link" onClick={() => setTab("hidden")}><EyeOff size={12} aria-hidden="true" /> 제거한 {hiddenCount}편은 안 보여요</button> : null}
         {result?.cached && tab === "search" ? <span className="yp-muted">저장해 둔 결과 · {ageLabel(result.at)}</span> : null}
-        <span className="yp-sp" /><button type="button" className="yp-btn yp-sm" disabled={demo || Boolean(busy) || !shown.length} onClick={measure}>{busy === "measure" ? "재는 중…" : "노출 확률 분석"}</button><CostTag kind="youtube" /></div>
+        <span className="yp-fd-sumact"><button type="button" className="yp-btn yp-sm" disabled={demo || Boolean(busy) || !shown.length} onClick={measure}>{busy === "measure" ? "재는 중…" : "노출 확률 분석"}</button><CostTag kind="youtube" /></span></div>
       {!shown.length ? <p className="yp-pempty">{visible.length ? "조건에 맞는 영상이 없어요. 조건을 줄여 보세요." : tab === "collected" ? "아직 수집한 영상이 없어요. 영상 찾기에서 영상을 골라 [영상 수집]을 눌러 주세요." : "찾은 영상이 없어요. 다른 키워드로 찾아 보세요."}</p>
       : cards || narrow ? <ul className="yp-fd-cards">{shown.map(row => <li key={row.id} className={`yp-card yp-fd-card${picked.has(row.id) ? " yp-fd-on" : ""}`}>
           <button type="button" className="yp-fd-cthumb" style={row.thumb ? { backgroundImage: `url(${row.thumb})` } : undefined} aria-label={`${row.title} 자세히 보기`} onClick={() => setDetail(row.id)}><span>{durationLabel(row.seconds)}</span></button>
@@ -301,7 +301,7 @@ export function YoutubeFinderScreen() {
       <Link className={`yp-btn yp-sm${tab === "collected" ? " yp-fd-main" : ""}`} href={planHref(chosen)}>기획안 참고 영상으로{chosen.length > 8 ? " (앞 8편)" : ""}</Link>
       {tab === "search" ? <><button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => mark("hide_video", chosen)}>영상 제거</button>
         <button type="button" className="yp-btn yp-sm" disabled={Boolean(busy)} onClick={() => mark("hide_channel", chosen)}>채널 제거</button></> : null}
-      <span className="yp-sp" /><button type="button" className="yp-btn yp-sm" onClick={() => setPicked(new Set())}>선택 해제</button></div> : null}
+      <button type="button" className="yp-btn yp-sm yp-fd-clear" onClick={() => setPicked(new Set())}>선택 해제</button></div> : null}
     {drawer ? <FilterDrawer filter={filter} rows={visible} onChange={changeFilter} onClose={() => setDrawer(false)} /> : null}
     {detailRow ? <Detail row={detailRow} onClose={() => setDetail(null)} actions={rowActions(detailRow)} /> : null}
   </>;
