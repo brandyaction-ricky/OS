@@ -261,3 +261,16 @@ test("obsolete absence responses cannot overwrite the current range's readiness 
   assert.equal(propsOf(tree, "ScheduleView").absences[0].name, "현재");
   assert.equal(findNode(tree, node => node.props?.role === "alert"), undefined);
 });
+
+test("a failed reload keeps the loaded meetings on screen with a notice instead of emptying it (2026-12-16)", async () => {
+  let fail = false;
+  const meeting = { id: "m1", title: "주간 회의", description: "적던 메모", status: "active", version: 1, attendees: [], metadata: { items: [], agenda: "", visibility: "team" }, starts_at: null, updated_at: "2026-12-16" };
+  const screen = workspace({ readResult: (kind, result) => { if (fail) throw new Error("connection lost"); return kind === "/api/v1/team/meetings" ? { meetings: [meeting] } : result; } });
+  screen.render("meetings", "meeting=m1"); await screen.settle();
+  fail = true;
+  await propsOf(screen.render("meetings", "meeting=m1"), "WorkspaceLoadState").retry(); await screen.settle();
+  const tree = screen.render("meetings", "meeting=m1");
+  assert.equal(propsOf(tree, "WorkspaceLoadState").error, "");
+  assert.ok(findNode(tree, node => node.props?.meeting?.id === "m1"), "the open meeting stays mounted");
+  assert.match(textOf(tree), /최신 내용을 불러오지 못했어요/);
+});

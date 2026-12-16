@@ -66,3 +66,10 @@ export function readMeetingReview(value: unknown): MeetingReviewItem[] | null {
  if(value.some(item=>!item||typeof item!=="object"||!["decision","task","pending","excluded"].includes(item.kind)||fields.some(key=>typeof item[key]!=="string")))return null;
  return value.slice(0,100);
 }
+
+/** The dictionary applied to every line the AI wrote (2026-12-16 요청): names and terms come out the way the company writes them. */
+export function withMeetingTerms<T extends { summary: string; decisions: string[]; pending: string[]; todos: Array<{ title: string; assignee: string }> }>(result: T, terms: MeetingTerm[] = []): T {
+  const fix = (text: string) => normalizeMeetingTerms(text, terms);
+  return { ...result, summary: fix(result.summary), decisions: result.decisions.map(fix), pending: result.pending.map(fix),
+    todos: result.todos.map(todo => ({ ...todo, title: fix(todo.title), assignee: fix(todo.assignee) })) };
+}

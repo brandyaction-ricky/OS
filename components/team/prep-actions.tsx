@@ -13,7 +13,7 @@ import { teamCommand } from "@/lib/team/client";
 type Brief = Awaited<ReturnType<typeof prepareMeeting>>;
 const todayInKst = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 function needsAttention(task: { status?: unknown; due_date?: unknown }) { return task.status === "blocked" || typeof task.due_date === "string" && task.due_date < todayInKst(); }
-type Business = (typeof TEAM_BUSINESSES)[number]["key"];
+export type Business = (typeof TEAM_BUSINESSES)[number]["key"];
 const kstDay = (value: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
 /** Today's meeting of this business (being prepared or started): opening it again never makes a second meeting the same day. */
 function runningMeeting(meetings: Meeting[], business: Business) {
@@ -27,12 +27,15 @@ async function freshRunning(token: string, business: Business) {
   const { meetings } = await apiRequest<{ meetings: Meeting[] }>("/api/v1/team/meetings", { token });
   return { meetings, running: runningMeeting(meetings, business) };
 }
+/** A new meeting starts with the last same-business meeting's attendees, not only its creator (대표 2026-11-12). */
+export function lastAttendees(meetings: Meeting[], business: Business, latestMeetingId?: string) {
+  const sameBusiness = meetings.filter(meeting => !meeting.legacy && teamBusiness(meeting.brand ?? "")?.key === business).sort((a, b) => (b.starts_at ?? "").localeCompare(a.starts_at ?? ""));
+  return (meetings.find(meeting => meeting.id === latestMeetingId) ?? sameBusiness.find(meeting => meeting.attendees.length > 1))?.attendees;
+}
 /** Uses the next planned meeting of this business or creates one, dated now, with the agenda, and returns its id.
  *  It is not started: the meeting opens at 1단계 준비, where people check it and start it (대표 2026-11-23). */
 async function prepareTeamMeeting(token: string, meetings: Meeting[], business: Business, agenda: string, latestMeetingId?: string) {
-  // A new meeting starts with the last same-business meeting's attendees, not only its creator (대표 2026-11-12).
-  const sameBusiness = meetings.filter(meeting => !meeting.legacy && teamBusiness(meeting.brand ?? "")?.key === business).sort((a, b) => (b.starts_at ?? "").localeCompare(a.starts_at ?? ""));
-  const attendees = (meetings.find(meeting => meeting.id === latestMeetingId) ?? sameBusiness.find(meeting => meeting.attendees.length > 1))?.attendees;
+  const attendees = lastAttendees(meetings, business, latestMeetingId);
   const brand = TEAM_BUSINESSES.find(item => item.key === business)!.brand;
   const upcoming = meetings.filter(meeting => !meeting.legacy && meeting.status === "planned" && teamBusiness(meeting.brand ?? "")?.key === business).sort((a,b) => (a.starts_at ?? "").localeCompare(b.starts_at ?? ""))[0];
   let id: string | undefined = upcoming?.id, version: number | undefined = upcoming?.version, created = false;
@@ -54,7 +57,7 @@ function followUpNote(task: Brief["todos"][number], members: OsMember[]) {
   return `${owner} · ${task.due_date ? `기한 ${task.due_date}` : "기한 없음"}${late ? ` · ${late}` : ""}`;
 }
 /** The default agenda (대표 2026-11-12): the last meeting's open questions, unfinished tasks from recent meetings, and KPI signals. */
-function defaultAgenda(brief: Brief, business: Business, members: OsMember[], selected?: string[]) {
+export function defaultAgenda(brief: Brief, business: Business, members: OsMember[], selected?: string[]) {
   return [
     ...brief.pending.flatMap((text, index) => !selected || selected.includes(`p${index}`) ? [`- 지난 미결: ${text}`] : []),
     ...(brief.followUps ?? []).flatMap((task, index) => !selected || selected.includes(`f${index}`) ? [`- 할 일 확인: ${task.title} (${followUpNote(task, members)})`] : []),
