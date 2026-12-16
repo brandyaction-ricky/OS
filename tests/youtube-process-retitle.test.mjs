@@ -12,6 +12,7 @@ import * as stages from "../lib/youtube-process/stages.ts";
 import * as seoColumn from "../lib/seo-column.ts";
 import * as short from "../lib/youtube-process/short.ts";
 import * as discover from "../lib/youtube-process/discover.ts";
+import * as refGate from "../lib/youtube-process/ref-gate.ts";
 
 // 최종 썸네일 [고치기] · [공식대로 다시 뽑기] (owner request 2026-10-25): a slot's title and copy change on purpose,
 // the staff AI's candidates follow the 패키징 정본 and wait beside the slot, and every later screen reads the same pair.
@@ -20,7 +21,7 @@ const source = await readFile(new URL("../lib/server/youtube-process-ai.ts", imp
 const compiled = { exports: {} };
 let written = null;
 const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
-  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short,
+  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
   // Ten 기획 documents come back for 소구점 and 기획; the 패키징 정본 is the oldest of the 제목 · 썸네일 ones.
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
     : Array.from({ length: 10 }, (_, index) => ({ id: `${action}-${index}`, title: `기획 문서 ${index}` })) },
@@ -91,7 +92,7 @@ test("the market search keeps 50,000+ views, drops live, ranks by views ÷ subsc
 
 test("the formula is the 정본's: repeated words in order with [slots], main and sub copy apart, counts and real examples, the 기획실 hooks and rules", () => {
   for (const line of ["market.rows 상위 20개 제목에서 여러 제목에 글자 그대로 반복된 단어 · 구절과 그 순서", "바뀌는 자리만 [슬롯]", "형태소 단위(조사 · 어미 · 품사)",
-    "뜻으로 뭉뚱그린 요약", "1~3개", "OS가 검색 결과와 대조합니다", "큰 메인 카피(main)와 작은 서브 카피(sub)는 공식을 따로", "thumbs(몇 번째 썸네일인지 1~8)",
+    "뜻으로 뭉뚱그린 요약", "1~3개", "OS가 검색 결과와 대조합니다", "큰 메인 카피(main)와 작은 서브 카피(sub)는 공식을 따로", "thumbs(그 썸네일의 rows 번호 n)", "관문 1(아웃라이어)", "이 관문은 어느 단계에서도 풀지 않습니다", "action=search, stage=1", "문장 구조만 가져옵니다", "우리 채널에서 클릭률 · 시청 유지가 좋았던 영상", "참고 영상 부족", 'pull("image" 또는 "copy")',
     "논조도 우리 내용이 정합니다", "패턴마다 후보가 하나 이상", "숫자·리스트 / 금기·경고 / 질문 / 대비·반전 / 정체 폭로 / 손해·후회 / 방법 제시", "공통 패턴 약함",
     "공포를 과장하지 않습니다", "소거 약속", "제목은 대략 15~40자, 썸네일 문구는 보통 2~7단어", "「패키징_절차」 정본"])
     assert.ok(ai.PACKAGING_FORMULA.includes(line), line);
@@ -214,4 +215,50 @@ test("the 기획안 asks for up to three KOSIS figures with their table link and
   assert.notEqual(ai.v1ScriptInputKey(kept), ai.v1ScriptInputKey(state("make")), "a kept or removed figure is a new 원고 input");
   assert.match(ai.v1KitCardInputs(kept).rules, /국가데이터처 · 「첫 일자리 근속기간」\(2025\)/);
   assert.doesNotMatch(ai.v1KitCardInputs(state("make")).rules, /기획안 공식 통계/);
+});
+
+// 참고 영상 관문 (패키징_절차 2026-12-16): the OS keeps outliers only, the AI judges the worry, and a result must stand on its stage.
+test("a gated 기획안 names its stage, stands on five same-worry outliers, keeps that set for the 썸네일 job, and says 참고 영상 부족 only after every stage", async () => {
+  const gated = { ...market, gate: 1, short: false, tried: [1], searches: 1, refs: refGate.gateRefs(market.refs, false, 1, "퇴사 고민") };
+  assert.ok(gated.refs.length >= 5 && gated.refs.every(ref => ref.ratio >= 3 && ref.views >= 50_000));
+  const card = await ai.v1PlanCard({}, state("draft"), 45, gated);
+  const inputs = JSON.parse(card.slice(card.indexOf("{\n", card.indexOf("## 이 영상의 입력")), card.indexOf("\n\n## 제출")));
+  assert.deepEqual(plain(inputs.market.rows.slice(0, 2).map(row => [row.n, row.stage, Boolean(row.thumbnail)])), [[1, 1, true], [2, 1, true]]);
+  assert.equal(inputs.market.searchesLeft, 9);
+  assert.match(card, /"lack": "어디까지 찾았고 왜 모자란지"/);
+  const numbers = (titles) => titles.map(title => gated.refs.findIndex(ref => ref.title === title) + 1);
+  const used = numbers(realTitles);
+  assert.ok(used.every(n => n > 0), "the fixture titles pass the gate");
+  const others = gated.refs.map((_, index) => index + 1).filter(n => !used.includes(n)).slice(0, 2);
+  const verdicts = [...used, ...others].map(n => ({ n, same: true, reason: "퇴사를 망설이는 같은 고민" }));
+  const plan = { titles: ["이런 경우엔 퇴사 말고 자리부터 바꾸세요", "퇴사가 고민될 때 판단하는 순서", "퇴사하고 싶다면 이거 보고 결정하세요"], thumbs: [{ screen: "s", copy: "퇴사 전 네 칸" }, { screen: "s", copy: "회사만 바꾸지 마세요" }],
+    opening: "o", body: "b", closing: "c", note: "", ...patterns, copyPatterns: { main: [{ skeleton: "퇴사 + [명사]", count: "5장 중 2장", thumbs: [used[0], used[1]] }], sub: [] } };
+  await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), plan, author, gated), (error) => error.code === "PLAN_PATTERNS_UNSUPPORTED" && /refStage/.test(error.message));
+  await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 1, verdicts: verdicts.slice(0, 4) }, author, gated), (error) => /1단계 근거가 4편이에요/.test(error.message));
+  await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 2, verdicts }, author, gated), (error) => /2단계\(넓힌 고민\)를 action=search로 찾지 않았어요/.test(error.message));
+  await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 1, verdicts: verdicts.map(v => v.n === used[1] ? { ...v, same: false } : v).concat({ n: gated.refs.length, same: true, reason: "r" }) }, author, gated),
+    (error) => /근거 영상\(same=true\) 제목에 없어요/.test(error.message) && /근거 영상\(same=true\)이 아니에요/.test(error.message));
+  // The label is the deepest stage a backing video came from, not the stage the AI named.
+  await ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 2, verdicts }, author, { ...gated, tried: [1, 2] });
+  assert.equal(written.data.ai.patterns.stage, 1);
+  const wider = { ...gated, tried: [1, 2], refs: gated.refs.map(ref => others.includes(gated.refs.indexOf(ref) + 1) ? { ...ref, stage: 2 } : ref) };
+  await ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 3, verdicts }, author, { ...wider, tried: [1, 2, 3] });
+  assert.equal(written.data.ai.patterns.stage, 2);
+  await ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, refStage: 1, verdicts: verdicts.map((v, index) => index ? v : { ...v, pull: "copy" }) }, author, gated);
+  const kept = written.data.ai.patterns;
+  assert.equal(kept.refs.length, 5);
+  // Thumbnail numbers are the ones the screen's 공식 근거 list shows, not the card's row numbers.
+  assert.deepEqual(plain(kept.copyPatterns.main[0].thumbs), [used[0], used[1]].map(n => kept.refs.findIndex(ref => ref.id === gated.refs[n - 1].id) + 1));
+  assert.deepEqual(plain(kept.refs.find(ref => ref.pull)), { ...plain(kept.refs.find(ref => ref.pull)), stage: 1, reason: "퇴사를 망설이는 같은 고민", pull: "copy" });
+  // The 썸네일 · 다시 뽑기 jobs read the same set, already judged, with no new search.
+  const shared = ai.sharedMarket(kept, false, now);
+  assert.deepEqual(plain([shared.gate, shared.shared, shared.searches, shared.refs.length, shared.refs.every(ref => ref.same)]), [1, 1, 0, 5, true]);
+  assert.match(await ai.v1RetitleCard({}, state("make"), 30, "A", "", shared), /같은 묶음 · 같은 공식을 씁니다/);
+  assert.equal(ai.sharedMarket({ ...kept, refs: [] }, false, now), undefined);
+  // 참고 영상 부족: refused until stages 2~4 were searched, then kept with no title made.
+  await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), { lack: "1단계 2편뿐", verdicts: [] }, author, gated), (error) => error.code === "PLAN_LACK_EARLY");
+  const saved = await ai.saveV1Plan(supabase, "owner", state("draft"), { lack: "4단계까지 찾았지만 같은 고민 영상이 2편뿐이에요.", verdicts: [] }, author, { ...gated, tried: [1, 2, 3, 4] });
+  assert.equal(saved.lack, true);
+  assert.equal(written.data.ai.lack, "4단계까지 찾았지만 같은 고민 영상이 2편뿐이에요.");
+  assert.equal(written.data.ai.patterns, undefined);
 });

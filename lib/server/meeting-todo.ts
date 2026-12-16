@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/http";
 
 export interface MeetingTodo { brand: string; line: string; key: string; actor: string }
 export type MeetingTodoResult = { state: "queued" | "duplicate" };
-type Item = { id?: string; kind?: string; text?: string; state?: string };
+type Item = { id?: string; kind?: string; text?: string; state?: string; carried?: boolean };
 
 const QUEUE_KIND = "meeting_todo_queued";
 
@@ -31,18 +31,20 @@ const itemText = (line: string) => line.replace(/^-\s*/, "").trim();
  * version check), and they leave the queue. Returns the meeting's new version, or the given one when nothing was waiting.
  */
 export async function joinMeetingTodos(service: SupabaseClient, actorDb: SupabaseClient, meeting: { id: string; version: number }, brand: string) {
-  const { data: queued } = await service.from("os_records").select("id,metadata").eq("record_type", "company_setting")
+  const { data: queued = [] } = await service.from("os_records").select("id,metadata").eq("record_type", "company_setting")
     .eq("metadata->>kind", QUEUE_KIND).eq("brand", brand).is("archived_at", null).order("created_at", { ascending: true }).limit(50);
-  if (!queued?.length) return meeting.version;
   const { data: row } = await actorDb.from("os_records").select("metadata").eq("id", meeting.id).maybeSingle();
-  const items: Item[] = Array.isArray(row?.metadata?.items) ? row.metadata.items : [];
+  // Whatever a just-made meeting already holds came over from the last meeting (미결 · 안 끝난 할 일): marked carried, so the
+  // new meeting still opens at 준비 and counts as empty until something is written in it (2026-12-16 요청).
+  const items: Item[] = (Array.isArray(row?.metadata?.items) ? row.metadata.items as Item[] : []).map(item => ({ ...item, carried: true }));
+  if (!queued?.length && !(row?.metadata?.items ?? []).some((item: Item) => !item.carried)) return meeting.version;
   const have = new Set(items.map(item => item.text));
   // meeting.save takes at most 100 items.
-  const joining = queued.filter(q => itemText(String(q.metadata?.line ?? ""))).slice(0, Math.max(0, 100 - items.length));
+  const joining = (queued ?? []).filter(q => itemText(String(q.metadata?.line ?? ""))).slice(0, Math.max(0, 100 - items.length));
   const added = joining.map(q => itemText(String(q.metadata.line))).filter(text => !have.has(text))
-    .map(text => ({ id: crypto.randomUUID(), kind: "open", text, state: "pending", source: "telegram" }));
+    .map(text => ({ id: crypto.randomUUID(), kind: "open", text, state: "pending", source: "telegram", carried: true }));
   let version = meeting.version;
-  if (added.length) {
+  if (added.length || items.length) {
     const { data, error } = await actorDb.rpc("os_team_command", { p: { action: "meeting.save", id: meeting.id, expectedVersion: meeting.version, items: [...items, ...added] } });
     if (error) throw new ApiError(502, "MEETING_TODO_JOIN_FAILED", "대기 할일을 회의에 넣지 못했어요.");
     version = Number((data as { version?: number } | null)?.version ?? version);

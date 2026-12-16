@@ -356,7 +356,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
         {news ? <YpSection n={2} title="클립 준비" gq="원고의 [클립 n]마다 영상 주소 · 구간" need>
           <NewsClipPrep script={form.script} clips={form.clips} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
         {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" gq="6단계 · 대표 확인 ②" need>
-          <ViewpointPanel viewpoint={form.viewpoint} owner={owner} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
+          <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} owner={owner} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
             ask={() => setAskViewpoint(true)} save={(md, confirm) => void notePatch({ viewpoint: { md, confirm } })} /></YpSection> : null}
         <YpSection n={(news ? 3 : 2) + (view ? 1 : 0)} title="원고" need extra={<span className="yp-sec-acts">
           {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}

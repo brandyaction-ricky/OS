@@ -58,5 +58,9 @@
 .tm-more > summary, .tm-wizard-panel details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .tm-more[open] > summary { margin-bottom: 10px; }
 @media (max-width: 820px) { .tm-wizard-counts { grid-template-columns: minmax(0, 1fr); } }
-
+/* 동시 저장 선택 (2026-12-16): each side on its own line, its text under the choice. */
+.tm-conflict-field { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.tm-conflict-field legend { font-weight: 600; padding: 0 4px; }
+.tm-conflict-field label { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: start; }
+.tm-conflict-field label small { grid-column: 2; white-space: pre-wrap; }
 }

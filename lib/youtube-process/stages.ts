@@ -83,7 +83,8 @@ export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
   opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle;
   /** The staff AI's last draft: who made it, and (when the PD had already written) the draft waiting beside the fields. */
-  ai?: { by: string; model: string; at: string; jobId: string; patterns?: YpPatterns };
+  /** lack: 「참고 영상 부족」 — every stage was searched and too few videos passed, so the AI made no title or copy. */
+  ai?: { by: string; model: string; at: string; jobId: string; patterns?: YpPatterns; lack?: string };
   aiDraft?: Pick<YpPlan, "titles" | "thumbs" | "opening" | "body" | "closing" | "note" | "stats">;
   /** Copied when the 기획안 컨펌 is OK: the A · B · (C) pairs that later screens compare against. */
   confirmed?: { at: string } & Partial<Record<YpSlot, YpPick>>;
@@ -145,7 +146,10 @@ export interface YpPairEdit { title: string; copy: string; reason: string; at: s
 /** The formulas behind AI titles and copies (패키징 정본 작업 순서 2): the repeated words with [slots], how many references share them, and which. */
 export interface YpPattern { skeleton: string; count: string; examples?: string[]; thumbs?: number[] }
 /** market.off: most found videos share no word with the topic (「검색어를 바꿔 보세요」). */
-export interface YpPatterns { titlePatterns: YpPattern[]; copyPatterns: { main: YpPattern[]; sub: YpPattern[] }; market?: { query: string; count: number; off?: boolean } }
+/** A reference that passed both gates (패키징_절차 2026-12-16): the stage whose search found it and why it is the same worry. */
+export interface YpGateRef { id: string; title: string; channel: string; views: number; ratio: number | null; url: string; stage: 1 | 2 | 3 | 4; reason: string; pull?: "image" | "copy"; ctr?: number; retention?: number }
+/** stage · refs: which 대안 단계 the formulas came from and the videos behind them; the 썸네일 · 다시 뽑기 jobs reuse this set. */
+export interface YpPatterns { titlePatterns: YpPattern[]; copyPatterns: { main: YpPattern[]; sub: YpPattern[] }; market?: { query: string; count: number; off?: boolean }; stage?: 1 | 2 | 3 | 4; refs?: YpGateRef[] }
 export interface YpRedo extends Partial<YpPatterns> {
   at: string; by: string; model: string; jobId: string; market?: { query: string; count: number; off?: boolean };
   /** One-sentence formulas from the first 다시 뽑기 runs (before the patterns, 2026-10-25). */

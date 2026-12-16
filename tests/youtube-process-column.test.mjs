@@ -11,6 +11,7 @@ import * as project from "../lib/youtube-process/project.ts";
 import * as stages from "../lib/youtube-process/stages.ts";
 import * as seoColumn from "../lib/seo-column.ts";
 import * as short from "../lib/youtube-process/short.ts";
+import * as refGate from "../lib/youtube-process/ref-gate.ts";
 
 // SEO 칼럼 by the staff AI (owner request 2026-10-25): opens after the 최종 검토 OK, stores only checked HTML, and never overwrites a column a person edited.
 class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
@@ -22,7 +23,7 @@ const assertColumnOpen = (row) => {
   if (!["upload", "shorts", "done"].includes(row.yp.stage)) throw new ApiError(409, "STAGE_LOCKED", "최종 검토 컨펌 OK 뒤에 SEO 칼럼을 만들 수 있어요.");
 };
 const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
-  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short,
+  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/ref-gate": refGate, "@/lib/youtube-process/short": short,
   "./content-generation": { procedureRefs: async () => [{ id: "93da68b1", title: "SEO 칼럼 만드는 절차 (정본)" }] },
   "./youtube-process-stages": { assertColumnOpen, writeStage: async (_supabase, _actor, _team, _project, kind, current, data) => { written = { kind, current, data }; return { id: "col", version: current.version + 1 }; } } };
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,

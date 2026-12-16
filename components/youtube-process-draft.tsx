@@ -9,7 +9,7 @@ import type { ThumbFrameKind, ThumbTool } from "@/lib/youtube-process/thumb-styl
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
 import type { YpProject } from "@/lib/youtube-process/project";
 import { ThumbView } from "./youtube-process-media";
-import { JobLine, PatternsBox, SendDialog, useStaffJob } from "./youtube-process-ai";
+import { JobLine, PatternsBox, RefBasis, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { ShortScriptScreen } from "./youtube-process-short-script";
 import { CardMakeScreen } from "./youtube-process-card";
 import { useChannelCards } from "./youtube-channel-styles";
@@ -136,6 +136,8 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           {form.aiDraft.stats?.length ? <><b>공식 통계</b><ul>{form.aiDraft.stats.map(stat => <li key={stat.sourceUrl + stat.fact}>{stat.fact} ({stat.period})</li>)}</ul></> : null}</div></details></div></div> : null}
       <div className="yp-wrap2"><div>
         <YpSection n={1} title="제목 · 썸네일" gq="어떻게 클릭하게 만드나요?" need rev={rev("draft.tt")}>
+          {form.ai?.lack ? <div className="yp-note yp-warn" role="status"><div><b>참고 영상 부족</b> — AI가 제목 · 썸네일 문구를 만들지 않았어요. 조회수가 구독자의 3배 이상이고 5만 회를 넘는 영상을, 같은 고민 → 넓힌 고민 → 같은 시청자의 다른 주제 → 우리 채널 순서로 찾았는데 모자랐어요.
+            <div className="yp-muted">{form.ai.lack}</div>참고 영상 검색어를 바꿔 다시 맡기거나, 대표와 주제를 다시 상의해 주세요.</div></div> : null}
           {form.ai?.patterns ? <details className="yp-card" style={{ padding: "8px 12px", marginBottom: 10 }}><summary style={{ cursor: "pointer", fontSize: 13 }}><Sparkles size={12} aria-hidden="true" /> AI가 뽑은 제목 · 썸네일 공식 보기 (시장 참고 영상에서 반복된 말)</summary>
             <div style={{ marginTop: 6 }}><PatternsBox patterns={form.ai.patterns} /></div></details> : null}
           <div className="yp-field"><div className="yp-fld-h"><b>제목 후보</b></div>
@@ -164,6 +166,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
             </div>
           {project.yp.topic.type === "anim" ? <div className="yp-field"><div className="yp-fld-h"><b>썸네일 고르기</b><span className="yp-gq">그림과 문구를 따로 넘겨 A · B · C에 넣어요</span></div>
             {thumbsJob.open || thumbsJob.status?.job?.status === "blocked" ? <JobLine job={thumbsJob} onRetry={() => setThumbAsk(ask => ask ?? { tool: "flow", count: 6 })} /> : null}
+            <RefBasis patterns={form.ai?.patterns} />
             <ThumbPicker page={page} title={form.titles[0]?.text ?? ""} can={can("thumbs")} busyJob={thumbsJob.open}
               planCopies={form.thumbs.slice(0, 3).filter(t => t.copy?.trim()).map(t => ({ text: t.copy!, ...(t.pick?.accent ? { accent: t.pick.accent } : {}) }))}
               picked={Object.fromEntries(SLOTS.flatMap((slot, i) => form.thumbs[i]?.pick ? [[slot, form.thumbs[i].pick!.candidate]] : []))}

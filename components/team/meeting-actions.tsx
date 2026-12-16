@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiRequest, summarizeMeeting, transcribeMeeting, type OsMember } from "@/lib/api-client";
+import { apiRequest, prepareMeeting, summarizeMeeting, transcribeMeeting, type OsMember } from "@/lib/api-client";
+import { defaultAgenda, lastAttendees, type Business } from "./prep-actions";
 import { RecorderProgress, type RecorderSegment } from "@/components/meeting-recorder";
 import { useMeetingRecording } from "@/components/meeting-recording-provider";
 import { matchMeetingAssignee } from "@/lib/meeting-review";
@@ -15,6 +16,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { wordSimilarity } from "@/lib/team/duplicates";
 import { TEAM_BUSINESSES, teamBrand, teamBusiness } from "@/lib/team/business";
 import { teamCommand } from "@/lib/team/client";
+import { carriedItem, MEETING_FIELD_LABELS, mergeMeetingFields, type MeetingField, type MeetingFields } from "@/lib/team/meeting-merge";
 import { MeetingBoard, type MeetingNote } from "./meeting-board";
 import { audioMinutes, CostTag, fileAsk, recordAsk, summaryAsk, useCostConfirm, useCostModels } from "@/components/cost-notice";
 
@@ -25,15 +27,31 @@ function kstInput(value: string | null) {
 }
 function kstIso(value: string) { return value ? new Date(`${value}+09:00`).toISOString() : null; }
 function message(error: unknown) { return error instanceof Error ? error.message : "저장하지 못했습니다."; }
+const conflicted = (error: unknown) => (error as { code?: string } | null)?.code === "VERSION_CONFLICT";
+function fieldsOf(meeting: Meeting): MeetingFields {
+  return { title: meeting.title, startsAt: kstInput(meeting.starts_at), content: meeting.description ?? "", agenda: meeting.metadata.agenda ?? "", summary: meeting.metadata.summary ?? "",
+    items: meeting.metadata.items, visibility: meeting.metadata.visibility, attendees: meeting.attendees, brand: teamBusiness(meeting.brand ?? "")?.key ?? "", projectId: meeting.metadata.projectId ?? "" };
+}
+const preview = (value: unknown) => { const text = Array.isArray(value) ? value.map(item => typeof item === "string" ? item : (item as MeetingItem).text).join(" · ") : String(value ?? ""); return text.length > 300 ? `…${text.slice(-300)}` : text || "(비어 있음)"; };
 
-export function CreateTeamMeeting({ token, projects, onChanged, initialBusiness = "", previousMeetingId }: { token: string; projects: OsRecord[]; onChanged: () => Promise<void>; initialBusiness?: string; previousMeetingId?: string }) {
+// [＋ 회의 기록] (2026-12-16 요청): a meeting made here takes the same 준비 as 「회의 열기」 — the business's last open
+// questions, unfinished tasks and KPI as its agenda, the last meeting's 미결 items and its attendees — and opens at 준비.
+export function CreateTeamMeeting({ token, projects, meetings, members, onChanged, initialBusiness = "", previousMeetingId }: { token: string; projects: OsRecord[]; meetings: Meeting[]; members: OsMember[]; onChanged: () => Promise<void>; initialBusiness?: string; previousMeetingId?: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const [title, setTitle] = useState(""), [business, setBusiness] = useState(initialBusiness), [projectId, setProjectId] = useState(""), [startsAt, setStartsAt] = useState(""), [visibility, setVisibility] = useState("team");
   async function create() {
     setBusy(true); setError("");
     try {
-      const result = await teamCommand(token, { action: "meeting.create", title: title.trim(), brand: teamBrand(business), projectId: projectId || null, previousMeetingId, startsAt: kstIso(startsAt), visibility });
+      const key = teamBusiness(business)?.key as Business | undefined;
+      // The prep brief is a help, not a condition: if it cannot be read, the meeting is still made.
+      const brief = key ? await prepareMeeting(token, teamBrand(business) ?? "").catch(() => null) : null;
+      const previous = previousMeetingId ?? meetings.find(meeting => meeting.id === brief?.latestMeeting?.id && meeting.status === "done" && !meeting.legacy)?.id;
+      const result = await teamCommand(token, { action: "meeting.create", title: title.trim(), brand: teamBrand(business), projectId: projectId || null, previousMeetingId: previous, startsAt: kstIso(startsAt), visibility });
+      if (key && brief && result.version && !result.existing) {
+        const attendees = lastAttendees(meetings, key, brief.latestMeeting?.id);
+        await teamCommand(token, { action: "meeting.save", id: result.id, expectedVersion: result.version, agenda: defaultAgenda(brief, key, members), ...(attendees?.length ? { attendees } : {}) });
+      }
       await onChanged(); setOpen(false); router.push(`/organization/meetings?meeting=${encodeURIComponent(result.id)}`);
     } catch (cause) { setError(message(cause)); } finally { setBusy(false); }
   }
@@ -88,12 +106,54 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per stop, after the transcripts land
   }, [autoAi, recorder.recording, recorder.segments]);
   const dirty = title !== meeting.title || content !== meeting.description || agenda !== meeting.metadata.agenda || summary !== (meeting.metadata.summary ?? "") || startsAt !== kstInput(meeting.starts_at) || JSON.stringify(items) !== JSON.stringify(meeting.metadata.items) || visibility !== meeting.metadata.visibility || JSON.stringify(attendees) !== JSON.stringify(meeting.attendees) || (teamBrand(brand) ?? "") !== (meeting.brand ?? "") || projectId !== (meeting.metadata.projectId ?? "");
-  const saveFields = () => ({ title, startsAt: kstIso(startsAt), content, agenda, summary, items,
-    ...(owner && teamBrand(brand) !== meeting.brand ? { brand: teamBrand(brand) } : {}),
-    ...(owner && projectId !== (meeting.metadata.projectId ?? "") ? { projectId: projectId || null } : {}),
-    ...(owner && visibility !== meeting.metadata.visibility ? { visibility } : {}),
-    ...(owner && JSON.stringify(attendees) !== JSON.stringify(meeting.attendees) ? { attendees } : {}),
+  const local = (): MeetingFields => ({ title, startsAt, content, agenda, summary, items, visibility, attendees, brand, projectId });
+  const payload = (values: MeetingFields, against: Meeting) => ({ title: values.title, startsAt: kstIso(values.startsAt), content: values.content, agenda: values.agenda, summary: values.summary, items: values.items,
+    ...(owner && teamBrand(values.brand) !== against.brand ? { brand: teamBrand(values.brand) } : {}),
+    ...(owner && values.projectId !== (against.metadata.projectId ?? "") ? { projectId: values.projectId || null } : {}),
+    ...(owner && values.visibility !== against.metadata.visibility ? { visibility: values.visibility } : {}),
+    ...(owner && JSON.stringify(values.attendees) !== JSON.stringify(against.attendees) ? { attendees: values.attendees } : {}),
   });
+  function applyLocal(values: MeetingFields) {
+    setTitle(values.title); setStartsAt(values.startsAt); setContent(values.content); setAgenda(values.agenda); setSummary(values.summary); setItems(values.items);
+    setVisibility(values.visibility); setAttendees(values.attendees); setBrand(values.brand); setProjectId(values.projectId);
+  }
+  // 동시 저장 (2026-12-16 요청): a save that meets a newer version merges with it field by field and saves again.
+  // Only a field both people changed differently waits for a choice; until then nothing is saved automatically.
+  const [conflict, setConflict] = useState<{ fresh: Meeting; merged: MeetingFields; fields: MeetingField[]; choice: Partial<Record<MeetingField, "mine" | "theirs">> } | null>(null);
+  async function freshMeeting() {
+    const { meetings: latest } = await apiRequest<{ meetings: Meeting[] }>("/api/v1/team/meetings", { token });
+    return latest.find(item => item.id === meeting.id);
+  }
+  /** Saves the values; returns the new version, or null while the person chooses between two changes of the same field. */
+  async function saveMeeting(values: MeetingFields = local(), base: Meeting = meeting): Promise<number | null> {
+    try { return (await teamCommand(token, { action: "meeting.save", id: meeting.id, expectedVersion: base.version, ...payload(values, base) })).version ?? base.version + 1; }
+    catch (cause) {
+      if (!conflicted(cause)) throw cause;
+      const fresh = await freshMeeting();
+      if (!fresh) throw cause;
+      const { merged, conflicts } = mergeMeetingFields(fieldsOf(base), values, fieldsOf(fresh));
+      applyLocal(merged); await onChanged();
+      if (conflicts.length) { setConflict({ fresh, merged, fields: conflicts, choice: {} }); return null; }
+      return (await teamCommand(token, { action: "meeting.save", id: meeting.id, expectedVersion: fresh.version, ...payload(merged, fresh) })).version ?? fresh.version + 1;
+    }
+  }
+  /** start · finish · correct: someone else's save in between only moves the version, so it is tried once more on the latest one. */
+  async function transition(action: string, version: number, extra: Record<string, unknown> = {}) {
+    try { return await teamCommand(token, { action, id: meeting.id, expectedVersion: version, ...extra }); }
+    catch (cause) {
+      const fresh = conflicted(cause) ? await freshMeeting() : undefined;
+      if (!fresh || fresh.version === version) throw cause;
+      return teamCommand(token, { action, id: meeting.id, expectedVersion: fresh.version, ...extra });
+    }
+  }
+  async function resolveConflict(take?: "mine" | "theirs") {
+    if (!conflict) return;
+    const theirs = fieldsOf(conflict.fresh), values = { ...conflict.merged } as MeetingFields;
+    for (const field of conflict.fields) if ((take ?? conflict.choice[field] ?? "mine") === "theirs") (values as unknown as Record<string, unknown>)[field] = theirs[field];
+    setBusy(true); setError(""); setConflict(null); applyLocal(values);
+    try { if (await saveMeeting(values, conflict.fresh) !== null) await onChanged(); }
+    catch (cause) { setError(message(cause)); } finally { setBusy(false); }
+  }
   // The screen stays mounted across saves (keyed by id): fields nobody touched here follow the saved meeting,
   // so another attendee's change still shows, while text typed here is never replaced.
   const previous = useRef(meeting);
@@ -112,14 +172,15 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   const autosaveRef = useRef<() => Promise<void>>(async () => {});
   autosaveRef.current = async () => {
     setAutosave("saving");
-    try { await teamCommand(token, { action: "meeting.save", id: meeting.id, expectedVersion: meeting.version, ...saveFields() }); await onChanged(); setAutosave("saved"); }
-    catch (cause) { setAutosave(""); setError(message(cause)); }
+    try { const version = await saveMeeting(); if (version === null) { setAutosave(""); return; } await onChanged(); setAutosave("saved"); setError(""); }
+    catch (cause) { setAutosave(""); setError(`${message(cause)} 적은 내용은 이 화면에 그대로 있고, 잠시 뒤 다시 저장해요.`); }
   };
+  // A failed save (connection lost) tries again after 10 seconds; the text stays on screen meanwhile.
   useEffect(() => {
-    if (!dirty || !canEdit || !brand || busy || error || autosave === "saving") return;
-    const timer = window.setTimeout(() => void autosaveRef.current(), 1500);
+    if (!dirty || !canEdit || !brand || busy || conflict || autosave === "saving") return;
+    const timer = window.setTimeout(() => void autosaveRef.current(), error ? 10_000 : 1500);
     return () => window.clearTimeout(timer);
-  }, [dirty, canEdit, brand, busy, error, autosave, title, content, agenda, summary, items, startsAt, visibility, attendees, projectId]);
+  }, [dirty, canEdit, brand, busy, error, conflict, autosave, title, content, agenda, summary, items, startsAt, visibility, attendees, projectId]);
   async function execute(action: "meeting.save" | "meeting.start" | "meeting.finish" | "meeting.correct" | "meeting.import_legacy", extra: Record<string, unknown> = {}) {
     setBusy(true); setError("");
     try {
@@ -127,12 +188,11 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
         const result = await teamCommand(token, { action, legacyId: meeting.id, brand: teamBrand(brand), ...extra });
         await onChanged(); router.push(`/organization/meetings?meeting=${encodeURIComponent(result.id)}&step=review`); return;
       }
-      let version = meeting.version;
-      if (dirty && action !== "meeting.save" && action !== "meeting.correct") {
-        const saved = await teamCommand(token, { action: "meeting.save", id: meeting.id, expectedVersion: version, ...saveFields() });
-        version = saved.version ?? version + 1;
-      }
-      await teamCommand(token, { action, id: meeting.id, expectedVersion: version, ...(action === "meeting.save" ? saveFields() : {}), ...extra });
+      if (action === "meeting.save") { if (await saveMeeting() !== null) await onChanged(); return; }
+      let version: number | null = meeting.version;
+      if (dirty && action !== "meeting.correct") version = await saveMeeting();
+      if (version === null) return;
+      await transition(action, version, extra);
       await onChanged();
     } catch (cause) { setError(message(cause)); } finally { setBusy(false); }
   }
@@ -158,8 +218,7 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
         ...result.pending.map(text => ({ id: crypto.randomUUID(), kind: "open" as const, text, state: "pending" as const, source: "ai" as const })),
       ];
       setSummary(result.summary); setItems(next);
-      await teamCommand(token, { action: "meeting.save", id: meeting.id, expectedVersion: meeting.version, ...saveFields(), summary: result.summary, items: next });
-      await onChanged();
+      if (await saveMeeting({ ...local(), summary: result.summary, items: next }) !== null) await onChanged();
       setAi({ startedAt: 0, done: `정리 완료 · 결정 ${result.decisions.length} · 업무 ${result.todos.length} · 미결 ${result.pending.length} 후보를 저장했습니다. 다음은 「회의 종료 · 검토로」입니다.` });
     } catch (cause) { setAi(null); setError(`${message(cause)} 회의 메모는 「변경 저장」으로 보관할 수 있습니다.`); } finally { setBusy(false); }
   }
@@ -174,10 +233,11 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   async function finishMeeting() {
     setBusy(true); setError("");
     try {
-      let version = meeting.version;
-      if (dirty) version = (await teamCommand(token, { action: "meeting.save", id: meeting.id, expectedVersion: version, ...saveFields() })).version ?? version + 1;
-      if (meeting.status === "planned") version = (await teamCommand(token, { action: "meeting.start", id: meeting.id, expectedVersion: version })).version ?? version + 1;
-      await teamCommand(token, { action: "meeting.finish", id: meeting.id, expectedVersion: version });
+      let version: number | null = meeting.version;
+      if (dirty) version = await saveMeeting();
+      if (version === null) return;
+      if (meeting.status === "planned") version = (await transition("meeting.start", version)).version ?? version + 1;
+      await transition("meeting.finish", version);
       await onChanged(); if (owner) router.push(`${base}&step=review`);
     } catch (cause) { setError(message(cause)); } finally { setBusy(false); }
   }
@@ -189,8 +249,8 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   }
   async function carry(text: string) {
     const next = [...items, { id: crypto.randomUUID(), kind: "open" as const, text, state: "pending" as const, source: "manual" as const }];
-    await teamCommand(token, { action: "meeting.save", id: meeting.id, expectedVersion: meeting.version, ...saveFields(), items: next });
-    setItems(next); await onChanged();
+    setItems(next);
+    if (await saveMeeting({ ...local(), items: next }) !== null) await onChanged();
   }
   async function fileTranscript(file: File | undefined) {
     if (!file) return;
@@ -200,7 +260,8 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
     catch (cause) { setError(message(cause)); } finally { setBusy(false); }
   }
   // The step bar marks the next thing to do; the header offers exactly that one action.
-  const hasAi = Boolean(summary.trim()) || items.some(item => item.source === "ai");
+  // Items carried from the last meeting keep their AI source: only this meeting's own AI pass moves it to 정리 확인.
+  const hasAi = Boolean(summary.trim()) || Boolean(content.trim()) && items.some(item => item.source === "ai" && !carriedItem(item));
   const step = meeting.status === "done" ? 4 : meeting.status === "review" || hasAi ? 3 : content.trim().length >= 20 && !recorder.recording ? 2 : recorder.recording || meeting.status === "active" ? 1 : 0;
   const primary = recorder.recording ? <><button type="button" className="primary-button compact" onClick={() => void stopRecording()}>■ 녹음 종료 · 자동 정리</button><CostTag kind="paid" /></>
     : hasAi ? <button type="button" className="primary-button compact" disabled={busy} onClick={() => void finishMeeting()}>회의 종료 · 검토로</button>
@@ -279,14 +340,14 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   const wizard = <><Link className="tm-back" href="/organization/meetings">← 회의 기록</Link>
     <div className="tm-detail-head"><div className="tm-grow"><h2 className="tm-detail-title">{meeting.title}</h2><div className="tm-meeting-meta"><span>{meeting.starts_at ? new Date(meeting.starts_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "일정 미정"}</span><span>{teamBusiness(meeting.brand ?? "")?.label ?? "사업 미지정"}</span><span>참석 {meeting.attendees.length}명</span></div></div></div>
     <div className="tm-stepper" aria-label="회의 진행 단계">{["준비", "회의 · 녹음", "정리 확인", "검토 · 확정"].map((label, index) => <span className="tm-step" data-state={index + 1 < wstep ? "done" : index + 1 === wstep ? "now" : "next"} key={label}><span className="tm-step-no">{index + 1 < wstep ? "✓" : index + 1}</span>{label}</span>)}</div>
-    {error ? <div className="os-callout" data-tone="danger" role="alert">{error}</div> : null}
+    {error ? <div className="os-callout" data-tone="danger" role="alert">{error}</div> : null}{conflict ? <div className="os-callout" data-tone="warn" role="alert"><div className="tm-stack"><strong>다른 사람이 같은 곳을 먼저 고쳤어요. 어느 내용으로 저장할까요?</strong><small>다른 곳에서 고친 내용은 이미 합쳐 두었어요.</small>{conflict.fields.map(field => <fieldset key={field} className="tm-conflict-field"><legend>{MEETING_FIELD_LABELS[field]}</legend>{(["mine", "theirs"] as const).map(side => <label key={side}><input type="radio" name={`conflict-${field}`} checked={(conflict.choice[field] ?? "mine") === side} onChange={() => setConflict(current => current && { ...current, choice: { ...current.choice, [field]: side } })} />{side === "mine" ? "내 내용" : "다른 사람 내용"}<small className="tm-muted">{preview(side === "mine" ? conflict.merged[field] : fieldsOf(conflict.fresh)[field])}</small></label>)}</fieldset>)}<div className="tm-row"><button type="button" className="primary-button compact" disabled={busy} onClick={() => void resolveConflict()}>고른 내용으로 저장</button><button type="button" className="secondary-button compact" disabled={busy} onClick={() => void resolveConflict("theirs")}>다른 사람 내용 모두 받기</button></div></div></div> : null}
     {elsewhere ? <div className="os-callout" role="status">다른 회의 「{shared.meeting?.title}」를 녹음 중이에요. 그 녹음을 끝내면 여기서 녹음할 수 있어요.</div> : null}
     <div className="tm-detail-grid" data-solo={wstep === 3 ? "true" : undefined}><div className="tm-stack">{panel}{more}</div>{wstep < 3 ? board : null}</div>
     {cost.element}</>;
   if (wizardOn) return wizard;
   const selectedItems = items.filter(item => item.state !== "discarded" && item.kind === (tab === "dec" ? "decision" : tab === "task" ? "task" : "open"));
   return <><Link className="tm-back" href="/organization/meetings">← 회의 기록</Link><div className="tm-detail-head"><div className="tm-grow"><h2 className="tm-detail-title">{meeting.title}</h2><div className="tm-meeting-meta"><span>{meeting.starts_at ? new Date(meeting.starts_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" }) : "일정 미정"}</span><span>{meeting.legacy ? "이전 기록" : meeting.status === "review" ? "검토 필요" : meeting.status === "done" ? "확정" : meeting.status === "active" ? "진행 중" : "예정"}</span><span>{teamBusiness(meeting.brand ?? "")?.label ?? "사업 미지정"}</span><span>참석 {meeting.attendees.length}명</span></div></div><div className="tm-row"><button type="button" className="secondary-button compact" onClick={() => downloadMarkdown(meetingFileName(title, meeting.starts_at), meetingMarkdown({ title, startsAt: meeting.starts_at, business: teamBusiness(brand)?.label, attendees, agenda, summary, transcript: content, items, nameOf: id => members.find(member => member.id === id)?.display_name ?? "구성원" }))}>MD로 내려받기</button>{meeting.legacy && meeting.status === "review" && owner ? <button className="primary-button compact" disabled={busy || !brand} onClick={() => void execute("meeting.import_legacy")}>새 기록으로 옮겨 검토</button> : null}{meeting.status === "review" && !meeting.legacy && owner ? <Link className="primary-button compact" href={`${base}&step=review`}>검토하기</Link> : null}{meeting.status === "done" && !meeting.legacy && owner ? <button type="button" className="secondary-button compact" disabled={busy} onClick={() => void shareTelegram()}>텔레그램에 올리기</button> : null}{canEdit && (meeting.status === "planned" || meeting.status === "active") ? primary : null}{owner ? <button type="button" className="secondary-button compact" disabled={busy} onClick={() => void archive()}>삭제</button> : null}</div></div>
-    {error ? <div className="os-callout" data-tone="danger" role="alert">{error}</div> : null}
+    {error ? <div className="os-callout" data-tone="danger" role="alert">{error}</div> : null}{conflict ? <div className="os-callout" data-tone="warn" role="alert"><div className="tm-stack"><strong>다른 사람이 같은 곳을 먼저 고쳤어요. 어느 내용으로 저장할까요?</strong><small>다른 곳에서 고친 내용은 이미 합쳐 두었어요.</small>{conflict.fields.map(field => <fieldset key={field} className="tm-conflict-field"><legend>{MEETING_FIELD_LABELS[field]}</legend>{(["mine", "theirs"] as const).map(side => <label key={side}><input type="radio" name={`conflict-${field}`} checked={(conflict.choice[field] ?? "mine") === side} onChange={() => setConflict(current => current && { ...current, choice: { ...current.choice, [field]: side } })} />{side === "mine" ? "내 내용" : "다른 사람 내용"}<small className="tm-muted">{preview(side === "mine" ? conflict.merged[field] : fieldsOf(conflict.fresh)[field])}</small></label>)}</fieldset>)}<div className="tm-row"><button type="button" className="primary-button compact" disabled={busy} onClick={() => void resolveConflict()}>고른 내용으로 저장</button><button type="button" className="secondary-button compact" disabled={busy} onClick={() => void resolveConflict("theirs")}>다른 사람 내용 모두 받기</button></div></div></div> : null}
     {elsewhere ? <div className="os-callout" role="status">다른 회의 「{shared.meeting?.title}」를 녹음 중이에요. 그 녹음을 끝내면 여기서 녹음할 수 있어요.</div> : null}
     {!meeting.legacy ? <div className="tm-steps" aria-label="회의 진행 단계">{["준비", "회의·녹음", "자동 정리", "검토", "확정"].map((label, index) => <span key={label} data-state={index < step ? "done" : index === step ? "now" : undefined}>{index < step ? "✓" : index + 1} {label}</span>)}</div> : null}
     {ai ? <p className="tm-ai-status" data-done={ai.done ? "true" : undefined} role="status">{ai.done ?? `회의를 자동으로 정리하는 중… ${Math.max(0, Math.round((tick - ai.startedAt) / 1000))}초 · 보통 1~2분 걸립니다`}</p>
@@ -295,7 +356,7 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
     <div className="tm-detail-grid"><section className="panel panel-pad"><h3 className="card-title">{meeting.status === "planned" || meeting.status === "active" ? "회의 기록" : tab === "raw" ? "회의 원문" : tab === "sum" ? "회의 정리" : tab === "open" ? "미결" : tab === "dec" ? "결정" : "후속 업무"}</h3>
       {canEdit ? <div className="tm-stack"><label className="tm-stack">제목<input value={title} onChange={event => setTitle(event.target.value)} maxLength={240} /></label><div className="tm-row"><label>사업 <select value={brand} onChange={event => setBrand(event.target.value)}><option value="">사업 미지정</option>{TEAM_BUSINESSES.map(item => <option value={item.key} key={item.key}>{item.label}</option>)}</select></label><label>프로젝트 <select value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">프로젝트 없음</option>{projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label><label>예정 일시 <input type="datetime-local" value={startsAt} onChange={event => setStartsAt(event.target.value)} /></label></div><label className="tm-stack">안건<textarea className="field is-prose" value={agenda} onChange={event => setAgenda(event.target.value)} rows={4} /></label><label className="tm-stack">회의 메모<textarea className="field is-prose" value={content} onChange={event => setContent(event.target.value)} rows={9} /></label><div className="tm-row"><button type="button" className="secondary-button compact" disabled={busy} aria-pressed={recorder.recording} onClick={() => recorder.recording ? recorder.stop() : void askRecording().then(ok => { if (ok) void recorder.start(); })}>{recorder.recording ? "■ 녹음 종료" : "● 녹음 시작"}</button><CostTag kind="paid" /><label>녹음 파일 받아쓰기 <input type="file" accept="audio/*" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void fileTranscript(file); }} /></label><CostTag kind="paid" /><button className="secondary-button compact" disabled={busy || content.trim().length < 20} onClick={() => void askAi().then(ok => { if (ok) void extract(); })}>{busy && ai && !ai.done ? "자동 정리 중…" : hasAi ? "자동 정리 다시 하기" : "자동 정리"}</button><CostTag kind="paid" /></div><RecorderProgress recorder={recorder} />{recorder.error ? <div className="os-callout" data-tone="danger" role="alert">{recorder.error}</div> : null}<label className="tm-stack">정리<textarea className="field is-prose" value={summary} onChange={event => setSummary(event.target.value)} rows={5} /></label><label>공유 <select value={visibility} onChange={event => setVisibility(event.target.value as "team" | "attendees")}><option value="team">팀 공유</option><option value="attendees">참석자만</option></select></label>{owner ? <fieldset><legend>참석자</legend><div className="tm-people-pick">{members.map(member => <label key={member.id}><input type="checkbox" checked={attendees.includes(member.id)} disabled={member.id === meeting.owner_id} onChange={event => setAttendees(current => event.target.checked ? [...current, member.id] : current.filter(id => id !== member.id))} />{member.display_name}</label>)}</div></fieldset> : null}<div className="tm-row"><button className="primary-button compact" disabled={busy || !dirty || !brand} onClick={() => void execute("meeting.save")}>변경 저장</button>{autosave === "saving" ? <span className="tm-muted">자동 저장 중…</span> : dirty ? <span className="tm-warning-text">{brand ? "잠시 뒤 자동으로 저장돼요" : "사업을 고르면 자동으로 저장돼요"}</span> : <span className="tm-muted">저장됨</span>}</div><h3>결정·업무·미결 후보</h3>{items.map(item => <div className="tm-review-item" data-kind={item.kind} key={item.id}><span>{item.kind === "decision" ? "결정" : item.kind === "task" ? "업무" : "미결"} · {item.state === "pending" ? "검토 대기" : item.state === "discarded" ? "제외" : "채택"}</span><p>{item.text}</p></div>)}<div className="tm-row"><select aria-label="항목 종류" value={itemKind} onChange={event => setItemKind(event.target.value as MeetingItem["kind"])}><option value="decision">결정</option><option value="task">업무</option><option value="open">미결</option></select><input aria-label="항목 내용" value={itemText} onChange={event => setItemText(event.target.value)} /><button className="secondary-button compact" disabled={!itemText.trim()} onClick={() => { setItems(current => [...current, { id: crypto.randomUUID(), kind: itemKind, text: itemText.trim(), state: "pending", source: "manual" }]); setItemText(""); }}>항목 추가</button></div></div>
       : tab === "sum" ? <div className="tm-stack"><p className="body-text" style={{ whiteSpace: "pre-wrap" }}>{meeting.metadata.summary || "정리가 없습니다."}</p>{meeting.metadata.corrections?.map((item, index) => <div className="tm-block" key={index}><strong>정정 기록</strong><p>{item.text}</p><small>{item.reason}</small></div>)}{meeting.status === "done" && owner && !meeting.legacy ? <div className="tm-stack"><label>정정 내용<textarea className="field is-prose" value={correction} onChange={event => setCorrection(event.target.value)} /></label><label>정정 사유<input value={reason} onChange={event => setReason(event.target.value)} /></label><button className="secondary-button compact" disabled={busy || !correction.trim() || !reason.trim()} onClick={() => void execute("meeting.correct", { content: correction, reason })}>정정 기록 추가</button></div> : null}</div> : tab === "raw" ? <div className="tm-stack"><p className="body-text" style={{ whiteSpace: "pre-wrap" }}>{meeting.description || "원문이 없습니다."}</p><small className="tm-muted">받아쓰기 완료 · 녹음 파일은 받아쓴 뒤 바로 지움</small></div> : selectedItems.length ? <ul className="tm-bullets">{selectedItems.map(item => <li key={item.id}>{item.text}</li>)}</ul> : <p className="tm-muted">등록된 항목이 없습니다.</p>}
-    </section><div className="tm-stack">{live ? <MeetingBoard meeting={meeting} previous={previousMeeting} carried={items.map(item => item.text)} tasks={tasks} members={members} token={token} canEdit={canEdit} notes={notes} onNotesChanged={loadNotes} onCarry={carry} onChanged={onChanged} /> : null}<aside className="panel tm-side"><div className="tm-side-section"><h3>회의 정보</h3><dl className="os-kv"><dt>공유</dt><dd>{meeting.metadata.visibility === "team" ? "팀 공유" : "참석자만"}</dd><dt>작성자</dt><dd>{members.find(member => member.id === meeting.owner_id)?.display_name ?? "구성원"}</dd><dt>상태</dt><dd>{meeting.status === "done" ? "확정" : meeting.status === "review" ? "검토 필요" : meeting.status === "active" ? "진행 중" : "예정"}</dd></dl></div><div className="tm-side-section"><h3>안건</h3><p className="body-text">{meeting.metadata.agenda || "안건이 없습니다."}</p></div><div className="tm-side-section"><h3>이어지는 회의</h3>{previousMeeting ? <p><Link href={`/organization/meetings?meeting=${encodeURIComponent(previousMeeting.id)}`}>이전 · {previousMeeting.title}</Link></p> : null}{nextMeeting ? <p><Link href={`/organization/meetings?meeting=${encodeURIComponent(nextMeeting.id)}`}>다음 · {nextMeeting.title}</Link></p> : meeting.status === "done" && !meeting.legacy ? <CreateTeamMeeting token={token} projects={projects} onChanged={onChanged} initialBusiness={teamBusiness(meeting.brand ?? "")?.key ?? ""} previousMeetingId={meeting.id} /> : null}</div><div className="tm-side-section"><h3>후속 업무 {linkedTasks.length}건</h3>{linkedTasks.length ? <><div className="tm-progress" aria-label="후속 업무 상태 분포">{["done", "review", "active", "blocked", "todo"].map(status => { const count = linkedTasks.filter(task => status === "todo" ? ["todo", "planned", "backlog"].includes(task.status) : status === "active" ? ["active", "doing"].includes(task.status) : task.status === status).length; return count ? <i key={status} data-status={status} style={{ width: `${count / linkedTasks.length * 100}%` }} /> : null; })}</div><p className="tm-muted">완료 {linkedTasks.filter(task => task.status === "done").length} · 막힘 {linkedTasks.filter(task => task.status === "blocked").length}</p>{linkedTasks.slice(0, 5).map(task => <p key={task.id}><Link href={`/organization/tasks?task=${encodeURIComponent(task.id)}`}>{task.title}</Link></p>)}</> : <p className="tm-muted">연결된 업무가 없습니다.</p>}</div></aside></div></div>
+    </section><div className="tm-stack">{live ? <MeetingBoard meeting={meeting} previous={previousMeeting} carried={items.map(item => item.text)} tasks={tasks} members={members} token={token} canEdit={canEdit} notes={notes} onNotesChanged={loadNotes} onCarry={carry} onChanged={onChanged} /> : null}<aside className="panel tm-side"><div className="tm-side-section"><h3>회의 정보</h3><dl className="os-kv"><dt>공유</dt><dd>{meeting.metadata.visibility === "team" ? "팀 공유" : "참석자만"}</dd><dt>작성자</dt><dd>{members.find(member => member.id === meeting.owner_id)?.display_name ?? "구성원"}</dd><dt>상태</dt><dd>{meeting.status === "done" ? "확정" : meeting.status === "review" ? "검토 필요" : meeting.status === "active" ? "진행 중" : "예정"}</dd></dl></div><div className="tm-side-section"><h3>안건</h3><p className="body-text">{meeting.metadata.agenda || "안건이 없습니다."}</p></div><div className="tm-side-section"><h3>이어지는 회의</h3>{previousMeeting ? <p><Link href={`/organization/meetings?meeting=${encodeURIComponent(previousMeeting.id)}`}>이전 · {previousMeeting.title}</Link></p> : null}{nextMeeting ? <p><Link href={`/organization/meetings?meeting=${encodeURIComponent(nextMeeting.id)}`}>다음 · {nextMeeting.title}</Link></p> : meeting.status === "done" && !meeting.legacy ? <CreateTeamMeeting token={token} projects={projects} meetings={meetings} members={members} onChanged={onChanged} initialBusiness={teamBusiness(meeting.brand ?? "")?.key ?? ""} previousMeetingId={meeting.id} /> : null}</div><div className="tm-side-section"><h3>후속 업무 {linkedTasks.length}건</h3>{linkedTasks.length ? <><div className="tm-progress" aria-label="후속 업무 상태 분포">{["done", "review", "active", "blocked", "todo"].map(status => { const count = linkedTasks.filter(task => status === "todo" ? ["todo", "planned", "backlog"].includes(task.status) : status === "active" ? ["active", "doing"].includes(task.status) : task.status === status).length; return count ? <i key={status} data-status={status} style={{ width: `${count / linkedTasks.length * 100}%` }} /> : null; })}</div><p className="tm-muted">완료 {linkedTasks.filter(task => task.status === "done").length} · 막힘 {linkedTasks.filter(task => task.status === "blocked").length}</p>{linkedTasks.slice(0, 5).map(task => <p key={task.id}><Link href={`/organization/tasks?task=${encodeURIComponent(task.id)}`}>{task.title}</Link></p>)}</> : <p className="tm-muted">연결된 업무가 없습니다.</p>}</div></aside></div></div>
     {cost.element}
   </>;
 }

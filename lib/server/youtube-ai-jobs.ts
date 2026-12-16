@@ -40,7 +40,10 @@ import { overviewRows, type OvJob } from "@/lib/youtube-process/overview";
 // A staff AI's result that does not fit its shape is answered in Korean (로건 QA 10/30: six English refusals in a row).
 import "@/lib/zod-ko";
 import { packagingReferences } from "./youtube-discover";
-import type { PackagingMarket } from "./youtube-process-ai";
+import { marketRow, sharedMarket, type PackagingMarket } from "./youtube-process-ai";
+import { gateRefs, REF_GATE, type GateRef } from "@/lib/youtube-process/ref-gate";
+import { KOREAN } from "@/lib/youtube-process/discover";
+import { ownChannelBest } from "./youtube-ref-gate";
 import { assertShortCopyOpen, assertShortJobOpen, checkShortResult, saveShortCopy, saveShortJob, shortCopyCard, shortCopyInputKey, shortJobCard, shortJobInputKey, shortJobInputs } from "./youtube-process-short";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
 import { checkNicheResult, NICHE_BOARD_ID, nicheBoardRecord, nicheInputKey, nicheJobCard, nichePool, saveNicheBoard } from "./youtube-niche";
@@ -167,6 +170,9 @@ export const staffJobWorkerSchema = z.discriminatedUnion("action", [
   // 썸네일 후보: while the job is held, each picture goes up (upload → PUT) and in (add) one by one, so the PD sees it at once.
   z.object({ action: z.literal("upload"), jobId: z.string().uuid(), lease: z.string().uuid(), mimeType: z.enum(["image/png", "image/jpeg"]), fileSize: z.number().int().positive() }).strict(),
   z.object({ action: z.literal("add"), jobId: z.string().uuid(), lease: z.string().uuid(), candidate: z.record(z.unknown()) }).strict(),
+  // 참고 영상 관문: more reference videos for a held 기획안 · 썸네일 후보 · 다시 뽑기 job, stage by stage (4 = our own channel, no queries).
+  z.object({ action: z.literal("search"), jobId: z.string().uuid(), lease: z.string().uuid(), stage: z.number().int().min(1).max(4),
+    queries: z.array(z.string().trim().min(2).max(80)).max(4).default([]) }).strict(),
 ]);
 
 const service = () => createServiceSupabase();
@@ -247,7 +253,8 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   let taskName: string = TASK_NAME[input.task];
   let note = "";
   let pool: NicheVideo[] | undefined;
-  let marketFor: { query: string; short: boolean; topic?: string } | undefined;
+  // gate: 참고 영상 관문 (패키징_절차 2026-12-16) for 기획안 · 썸네일 후보 · 다시 뽑기; shared: the plan's kept set, so no new search.
+  let marketFor: { query: string; short: boolean; topic?: string; gate?: boolean; shared?: PackagingMarket } | undefined;
   if (input.task === "image-creative") {
     if (gpt && !process.env.OPENAI_API_KEY?.trim()) throw new ApiError(503, "IMAGE_API_UNAVAILABLE", "OS의 회사 GPT 연결을 확인하지 못했어요. 담당자에게 연결 확인을 요청해 주세요.");
     if (!gpt && !canUseYoutubeStaffScript(process.env)) throw new ApiError(409, "IMAGE_WORKER_UNAVAILABLE", "개인 AI 작업 연결이 꺼져 있어요. OS 담당자에게 연결을 요청한 뒤 다시 시도해 주세요.");
@@ -277,7 +284,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
     assertV1PlanInputs(state);
     source = state.source; title = jobTitle(state); inputKey = v1PlanInputKey(state);
-    const { project } = v1Stages(state); const topic = topicKeywords(projectName(project), project.yp.topic.target); marketFor = { query: input.query || topic, short: project.yp.topic.type === "short", topic };
+    const { project } = v1Stages(state); const topic = topicKeywords(projectName(project), project.yp.topic.target); marketFor = { query: input.query || topic, short: project.yp.topic.type === "short", topic, gate: true };
   } else if (input.task === "shorts") {
     const state = await readPipeline(actor, input.sourceId);
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
@@ -298,7 +305,9 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     for (const job of await openJobs(actor.id, input.sourceId, "thumbs"))
       if (job.status === "backlog" || leaseLive(meta(job).lease)) throw new ApiError(409, "THUMB_JOB_OPEN", "후보를 만드는 중이에요. 끝나면 더 만들 수 있어요.");
     source = state.source; title = jobTitle(state); inputKey = v1ThumbsInputKey(state, input.tool, input.count, await thumbsMadeCount(input.sourceId), input.frame);
-    const { project } = v1Stages(state); const topic = topicKeywords(projectName(project), project.yp.topic.target); marketFor = { query: input.query || topic, short: false, topic };
+    const { project, plan } = v1Stages(state); const topic = topicKeywords(projectName(project), project.yp.topic.target);
+    // The plan's reference set and formulas, unless the PD typed another 검색어 (기획안과 썸네일은 같은 묶음 · 같은 공식).
+    marketFor = { query: input.query || topic, short: false, topic, gate: true, shared: input.query ? undefined : sharedMarket(plan.data.ai?.patterns, false, new Date().toISOString()) };
   } else if (input.task === "scene-notes") {
     const picked = await sceneNoteInputs(actor.supabase, input.sourceId, [...new Set(input.notes)]);
     sceneRows = picked.notes.map((note) => note.row);
@@ -314,7 +323,8 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
     assertV1RetitleInputs(state, input.slot);
     source = state.source; title = jobTitle(state); inputKey = v1RetitleInputKey(state, input.slot, input.reason);
-    const { project } = v1Stages(state); const topic = topicKeywords(projectName(project), project.yp.topic.target); marketFor = { query: input.query || topic, short: project.yp.topic.type === "short", topic };
+    const { project, plan } = v1Stages(state); const topic = topicKeywords(projectName(project), project.yp.topic.target); const short = project.yp.topic.type === "short";
+    marketFor = { query: input.query || topic, short, topic, gate: true, shared: input.query ? undefined : sharedMarket(plan.data.ai?.patterns, short, new Date().toISOString()) };
   } else if (input.task === "short") {
     const state = await readPipeline(actor, input.sourceId);
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
@@ -406,7 +416,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     const sameDoer = Boolean(m.executor) === Boolean(gpt);
     if (!sameDoer && job.status === "active" && leaseLive(m.lease))
       throw new ApiError(409, "STAFF_AI_JOB_BUSY", m.executor ? "GPT가 만드는 중이에요. 끝난 뒤에 다시 해 주세요." : "내 AI가 쓰는 중이에요. 끝난 뒤에 다시 해 주세요.");
-    if (sameDoer && (input.task !== "image-creative" || m.target === input.target) && m.inputKey === inputKey && m.targetMinutes === targetMinutes && m.role === role && m.attachments === attachments && m.slot === slot && m.market?.query === marketFor?.query) return publicStaffJob(job);
+    if (sameDoer && (input.task !== "image-creative" || m.target === input.target) && m.inputKey === inputKey && m.targetMinutes === targetMinutes && m.role === role && m.attachments === attachments && m.slot === slot && m.market?.query === (marketFor?.shared ?? marketFor)?.query) return publicStaffJob(job);
     if (input.task === "image-creative" && imageMeta(source).appliedJobs[job.id]) continue;
     if (input.task === "image-creative" && (m.imageRequest as {phase?:string} | undefined)?.phase === "formats" &&
         m.inputKey !== inputKey && "phase" in input.request) {
@@ -418,11 +428,12 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   }
   const now = new Date().toISOString();
   // ponytail: one search (~102 units) per new job; cache by query like the 주제 찾기 search if the daily quota gets tight.
-  const market: PackagingMarket | undefined = marketFor ? await packagingReferences(marketFor.query, marketFor.short)
-    .then(refs => packagingPick(refs, marketFor!.short).filter(ref => !marketFor!.short || refMatchesQuery(marketFor!.query, ref.title)))
+  const gate = marketFor?.gate ? { gate: 1 as const, short: marketFor.short } : null;
+  const market: PackagingMarket | undefined = marketFor?.shared ?? (marketFor ? await packagingReferences(marketFor.query, marketFor.short)
+    .then(refs => gate ? gateRefs(refs, marketFor!.short, 1, marketFor!.query) : packagingPick(refs, marketFor!.short).filter(ref => !marketFor!.short || refMatchesQuery(marketFor!.query, ref.title)))
     // 로건 QA 10/30: the 롱폼 search shown against the topic's own words, so a PD sees 「검색어를 바꿔 보세요」 instead of 귤 · 아기 videos.
-    .then(refs => ({ query: marketFor!.query, at: now, refs, ...(marketFor!.topic && marketOff(marketFor!.topic, refs.map(ref => ref.title)) ? { off: true } : {}) }))
-    .catch((error: unknown) => ({ query: marketFor!.query, at: now, refs: [], error: error instanceof ApiError ? error.message : "유튜브 검색을 하지 못했어요." })) : undefined;
+    .then(refs => ({ query: marketFor!.query, at: now, refs, ...(marketFor!.topic && marketOff(marketFor!.topic, refs.map(ref => ref.title)) ? { off: true } : {}), ...(gate ? { ...gate, tried: [1 as const], searches: 1 } : {}) }))
+    .catch((error: unknown) => ({ query: marketFor!.query, at: now, refs: [], error: error instanceof ApiError ? error.message : "유튜브 검색을 하지 못했어요.", ...(gate ? { ...gate, tried: [], searches: 0 } : {}) })) : undefined);
   const metadata: JobMeta = { kind: STAFF_AI_JOB_KIND, task: input.task, sourceId: input.sourceId, inputKey, requestedAt: now,
     requestedStage: source.record_type === "content_topic" ? projectFromRecord({ ...source, owner_id: source.owner_id ?? "" })?.yp.stage : undefined, ...(market ? { market } : {}),
     ...(input.task === "scene-plan" ? { templateVersion: YOUTUBE_VISUAL_TEMPLATE_VERSION } : input.task === "storyboard" ? { myinRunId }
@@ -1120,6 +1131,27 @@ export async function thumbJobStep(agent: RequestActor, input: Extract<z.infer<t
   return addThumbCandidate(job, thumbTool(m), await displayName(service(), agent.ownerId, agent.name), input.candidate, thumbFrame(m));
 }
 
+/** 참고 영상 더 찾기: the OS searches, keeps only what passes 관문 1 and adds it to the job's market, numbered on from the rows already there. */
+export async function refSearchStep(agent: RequestActor, input: Extract<z.infer<typeof staffJobWorkerSchema>, { action: "search" }>) {
+  const job = await ownJob(agent, input.jobId);
+  const m = liveLease(job, input.lease);
+  if (!leaseLive(m.lease)) throw new ApiError(409, "STAFF_AI_JOB_LEASE", "작업 시간이 지났어요. 목록에서 다시 가져와 주세요.");
+  const market = m.market;
+  if (!market?.gate) throw new ApiError(400, "STAFF_AI_JOB_ACTION", "search는 참고 영상 관문이 걸린 기획안 · 썸네일 후보 · 다시 뽑기 작업에서만 써요. 예전에 보낸 작업이면 PD가 다시 보내야 해요.");
+  const stage = input.stage as GateRef["stage"], short = Boolean(market.short), used = market.searches ?? 0;
+  if (stage < 4 && !input.queries.length) throw new ApiError(400, "REF_SEARCH_QUERIES", "queries에 찾을 문장을 1~4개 적어요.");
+  // ponytail: about 102 YouTube units a sentence, ten sentences a job; cache by sentence if the daily quota gets tight.
+  if (stage < 4 && used + input.queries.length > REF_GATE.searches) throw new ApiError(409, "REF_SEARCH_LIMIT", `이 작업에서 찾을 수 있는 문장 ${REF_GATE.searches}개를 넘어요(지금 ${used}개 씀). 지금까지 모은 영상으로 판정해 주세요.`);
+  const found = stage === 4 ? await ownChannelBest(short)
+    : (await Promise.all(input.queries.map(query => packagingReferences(query, short, "relevance", !KOREAN.test(query)).then(refs => gateRefs(refs, short, stage, query))))).flat();
+  const have = new Set(market.refs.map(ref => ref.id));
+  const fresh = found.filter(ref => !have.has(ref.id) && Boolean(have.add(ref.id))).slice(0, Math.max(0, 120 - market.refs.length));
+  const searches = used + (stage === 4 ? 0 : input.queries.length);
+  await saveJob(job, { metadata: { ...m, market: { ...market, refs: [...market.refs, ...fresh], searches, tried: [...new Set([...(market.tried ?? []), stage])] } } });
+  return { stage, added: fresh.length, total: market.refs.length + fresh.length, searchesLeft: REF_GATE.searches - searches, rows: fresh.map((ref, index) => marketRow(ref, market.refs.length + index + 1)),
+    ...(fresh.length ? {} : { note: stage === 4 ? "우리 채널에서 클릭률 기록이 있는 영상을 찾지 못했어요." : "관문 1(조회수 ÷ 구독자 3배 · 5만 회 · 같은 형식)을 넘은 새 영상이 없어요. 문장을 바꾸거나 다음 단계로 내려가요." }) };
+}
+
 export async function completeStaffJob(agent: RequestActor, input: Extract<z.infer<typeof staffJobWorkerSchema>, { action: "complete" }>) {
   const job = await ownJob(agent, input.jobId);
   // Every done save below spreads m, so the report rides along with whichever task this is.
@@ -1257,7 +1289,8 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     const state = await currentPlanInput(job);
     const saved = await keepIssues(job, m, () => saveV1Plan(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name }, m.market));
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
-    return { done: true, ...saved, next: "담당 PD가 유튜브 공정 › 기획안에서 다듬고 기획안 컨펌을 요청합니다." };
+    return { done: true, ...saved, next: "lack" in saved ? "「참고 영상 부족」으로 남겼습니다. 제목 · 문구는 만들지 않았고, 담당 PD가 기획안 화면에서 보고 대표와 주제를 다시 상의합니다."
+      : "담당 PD가 유튜브 공정 › 기획안에서 다듬고 기획안 컨펌을 요청합니다." };
   }
   if (m.task === "kit") {
     const state = await currentKitInput(job);

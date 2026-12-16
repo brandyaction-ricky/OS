@@ -1,6 +1,9 @@
 import { CLAUDE_SMART_MODEL, OPENAI_ANSWER_MODEL } from "@/lib/config";
 import { ApiError } from "@/lib/http";
 import { generateContentText, hasClaudeKey } from "@/lib/server/content-model";
+import { withMeetingTerms } from "@/lib/meeting-review";
+import { MEETING_TERM_SETTING_KEY, validMeetingTerms, type MeetingTerm } from "@/lib/meeting-term-settings";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Shared by the web meeting workspace (app/api/v1/meeting-summary) and the
 // Telegram /회의기록 command, so both surfaces extract meetings the same way.
@@ -50,14 +53,23 @@ function normalize(value: unknown, fallback: MeetingSummary): MeetingSummary {
 
 const SUMMARY_SCHEMA = { type: "object", additionalProperties: false, properties: { summary: { type: "string" }, decisions: { type: "array", items: { type: "string" } }, pending: { type: "array", items: { type: "string" } }, todos: { type: "array", items: { type: "object", additionalProperties: false, properties: { title: { type: "string" }, assignee: { type: "string" }, dueDate: { type: "string" }, dueLabel: { type: "string" } }, required: ["title", "assignee", "dueDate", "dueLabel"] } } }, required: ["summary", "decisions", "pending", "todos"] };
 
-export interface MeetingSummaryContext { business?: string; people?: string[] }
+export interface MeetingSummaryContext { business?: string; people?: string[]; terms?: MeetingTerm[] }
+
+/** 회사 설정의 「회의 용어 사전」 (설정 화면에서 관리). Unreadable → none: the summary still runs on the default terms. */
+export async function loadMeetingTerms(supabase: SupabaseClient): Promise<MeetingTerm[]> {
+  const { data } = await supabase.from("os_records").select("metadata").eq("record_type", "company_setting")
+    .eq("metadata->>settingKey", MEETING_TERM_SETTING_KEY).is("archived_at", null).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  return validMeetingTerms(data?.metadata?.terms);
+}
+
 
 // Claude reads the whole transcript (auto speech-to-text, so it has misheard words) and writes
 // a topic summary plus decision / task / open candidates. Names only from the roster.
-function claudeMeetingPrompt(transcript: string, date: string, { business, people = [] }: MeetingSummaryContext) {
+function claudeMeetingPrompt(transcript: string, date: string, { business, people = [], terms = [] }: MeetingSummaryContext) {
   return `브랜디액션 사내 회의록을 정리합니다. 회의일 ${date}${business ? `, 사업 ${business}` : ""}.
 원문은 음성 자동 전사라 잘못 들린 단어가 섞여 있습니다(예: "마인"·"마이 인"은 "마이인", "브랜디 에듀"는 "브랜디에듀", "OS"는 사내 업무 시스템). 문맥으로 바로잡되 원문에 없는 내용은 만들지 마세요.
-${people.length ? `구성원 이름: ${people.join(", ")}. 담당자는 이 이름 중에서 원문에 나온 사람만 쓰고, 없으면 비워 두세요.
+${terms.length ? `회사 용어 사전(왼쪽처럼 들리거나 적힌 말은 오른쪽으로 씁니다): ${terms.map(term => `${term.from} → ${term.to}`).join(", ")}.
+` : ""}${people.length ? `구성원 이름: ${people.join(", ")}. 담당자는 이 이름 중에서 원문에 나온 사람만 쓰고, 없으면 비워 두세요.
 ` : ""}
 - summary: 논의 주제별로 "### 주제" 한 줄 뒤에 "- " 글머리표 2~5개. 주제는 3~8개. 잡담·인사·녹음 확인 말은 빼고, 숫자·기한·이유는 남깁니다.
 - decisions: 회의에서 정하거나 합의한 것, 그리고 회의에서 방향을 잡은 것("~로 바꾸자", "~부터 해 보자", "~는 안 한다"). "~하기로 했다"처럼 한 문장.
@@ -79,7 +91,7 @@ export async function summarizeMeetingText(transcript: string, meetingDate?: str
   if (hasClaudeKey()) {
     try {
       const text = await generateContentText({ prompt: claudeMeetingPrompt(transcript, date, context), model: CLAUDE_SMART_MODEL, jsonSchema: SUMMARY_SCHEMA, maxTokens: 8000, timeoutMs: 170_000 });
-      return { ...normalize(JSON.parse(text), fallback), mode: "ai" };
+      return { ...withMeetingTerms(normalize(JSON.parse(text), fallback), context.terms), mode: "ai" };
     } catch (error) {
       // The web asks for strict: a rule-based copy of the first sentences is worse than a clear retry.
       if (context.strict) throw error instanceof ApiError ? error : new ApiError(502, "MEETING_SUMMARY_FAILED", "AI 정리에 실패했습니다. 잠시 뒤 다시 눌러 주세요.");
@@ -106,7 +118,7 @@ export async function summarizeMeetingText(transcript: string, meetingDate?: str
     if (!response.ok || result.status === "incomplete") console.warn("[openai] meeting summary", response.status, result.status, (result.incomplete_details as { reason?: string } | undefined)?.reason ?? (result.error as { code?: string } | undefined)?.code ?? "");
     if (!response.ok) throw new Error("openai");
     const raw = jsonText(result);
-    return { ...normalize(raw ? JSON.parse(raw) : null, fallback), mode: "ai" };
+    return { ...withMeetingTerms(normalize(raw ? JSON.parse(raw) : null, fallback), context.terms), mode: "ai" };
   } catch {
     if (context.strict) throw new ApiError(502, "MEETING_SUMMARY_FAILED", "AI 정리에 실패했습니다. 잠시 뒤 다시 눌러 주세요.");
     return { ...fallback, mode: "local" };

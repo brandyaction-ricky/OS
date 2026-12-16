@@ -10,6 +10,7 @@ import { GPT_TIERS, isGptTask, type GptTier } from "@/lib/youtube-process/gpt-dr
 import { MY_AI_PROMPT, type StaffJobStatus } from "./youtube-production-steps";
 import type { YpPage } from "./youtube-process-frame";
 import { PURPOSE_NAME, type YpPattern, type YpPatterns } from "@/lib/youtube-process/stages";
+import { basisLine, REF_GATE } from "@/lib/youtube-process/ref-gate";
 
 // S12 내 AI (지시서 9장): the job goes to the requester's own Claude through the OS connection (owner decision 2026-10-17, already
 // running for ② 원고 · ⑦ 업로드 자료), so the screen talks to the same staff-AI queue instead of a Chrome extension.
@@ -183,8 +184,8 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
         <dt>결과</dt><dd>{info.result}</dd>
         <dt>비용</dt><dd>{tab === "gpt" ? <><CostTag kind="paid" /> GPT 크레딧에서 나가요 · {modelName(gptModel)} {task === "card" ? "1회 예상 약" : "최대 약"} {gptCost?.toLocaleString("ko-KR")}원</>
           : <><CostTag kind="ai" /> 내 AI 구독으로 처리돼요</>}{youtube ? <> <CostTag kind="youtube" /> 참고 영상은 유튜브에서 찾아요</> : null}</dd></dl>
-      {searches ? <label className="yp-lbl" style={{ display: "block", marginBottom: 10 }}>참고 영상 검색어<span className="yp-gq">OS가 이 말로 유튜브를 찾아 조회수 5만 이상 · 구독자 대비 조회수 순으로 모아요 · 짧은 핵심어(예: 퇴사 고민)가 잘 찾아져요</span>
-        <input className="yp-in" value={query} maxLength={60} onChange={event => setQuery(event.target.value)} placeholder="예) 퇴사 고민" /></label> : null}
+      {searches ? <label className="yp-lbl" style={{ display: "block", marginBottom: 10 }}>참고 영상 검색어<span className="yp-gq">OS가 이 말로 유튜브를 먼저 찾아요 · 조회수 ÷ 구독자 {REF_GATE.times}배 이상 · {REF_GATE.minViews / 10_000}만 회 이상인 영상만 남기고, 모자라면 AI가 고민 문장으로 더 찾아요</span>
+        <input className="yp-in" value={query} maxLength={60} onChange={event => setQuery(event.target.value)} onFocus={event => event.target.select()} placeholder="예) 퇴사 고민" /></label> : null}
       {task === "shorts" || task === "column" ? <label className="yp-lbl" style={{ display: "block", marginBottom: 10 }}>몇 편<span className="yp-gq">{task === "shorts" ? "영상 1편에 3~5편이 좋아요" : "편마다 다른 검색 질문을 겨냥해요"}</span>
         <input className="yp-in" type="number" min={1} max={maxCount} value={count} onChange={event => setCount(Math.min(maxCount, Math.max(1, Number(event.target.value) || 1)))} style={{ width: 90 }} /> 편</label> : null}
       {task === "viewpoint" ? <label className="yp-lbl yp-vp-attach">참고 자료 (선택) <span className="yp-gq">대표 일화 · 댓글 원문 등</span>
@@ -239,9 +240,21 @@ export function FormulaNote({ name, patterns, fallback, basis }: { name: string;
       : <> {fallback}{basis ? <details style={{ marginTop: 4 }}><summary style={{ cursor: "pointer" }}>근거 보기</summary>{basis}</details> : null}</>}</div></div>;
 }
 
+/** Where the formulas came from (패키징_절차 「참고 영상 관문과 대안 단계」): the stage, how many videos back it, and each video with why it counts. */
+export function RefBasis({ patterns }: { patterns?: Pick<YpPatterns, "stage" | "refs"> }) {
+  if (!patterns?.stage) return null;
+  const refs = patterns.refs ?? [];
+  return <details className={`yp-refs${patterns.stage > 1 ? " yp-refs-wide" : ""}`}>
+    <summary><b>공식 근거</b> {basisLine(patterns.stage, refs.length)}{patterns.stage > 1 ? " — 같은 주제 영상이 모자라 넓혀 찾았어요" : ""}</summary>
+    <ol>{refs.map(ref => <li key={ref.id}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a>
+      <span className="yp-muted"> · {ref.channel} · {ref.ctr != null ? `클릭률 ${ref.ctr}%${ref.retention != null ? ` · 시청 유지 ${ref.retention}%` : ""}` : `조회수 ${ref.views.toLocaleString("ko-KR")}회 · 구독자의 ${ref.ratio}배`}{ref.stage !== patterns.stage ? ` · ${ref.stage}단계` : ""}{ref.pull ? ` · ${ref.pull === "image" ? "이미지" : "문구"}로 눌림` : ""}</span>
+      {ref.reason ? <div className="yp-muted">{ref.reason}</div> : null}</li>)}</ol>
+  </details>;
+}
+
 /** All the formulas behind an AI 기획안: title patterns, then main · sub copy patterns. */
 export function PatternsBox({ patterns }: { patterns: YpPatterns }) {
-  return <>{patterns.market ? <div className="yp-muted" style={{ fontSize: 12 }}>참고 영상: 「{patterns.market.query}」 시장 영상 {patterns.market.count}편 (조회수 5만+ · 구독자 대비 조회수 순){patterns.market.off ? <b className="yp-warn-t"> · 찾은 영상이 주제와 동떨어져 보여요. 검색어를 바꿔 다시 맡겨 보세요.</b> : null}</div> : null}
+  return <><RefBasis patterns={patterns} />{patterns.market && !patterns.stage ? <div className="yp-muted" style={{ fontSize: 12 }}>참고 영상: 「{patterns.market.query}」 시장 영상 {patterns.market.count}편 (조회수 5만+ · 구독자 대비 조회수 순){patterns.market.off ? <b className="yp-warn-t"> · 찾은 영상이 주제와 동떨어져 보여요. 검색어를 바꿔 다시 맡겨 보세요.</b> : null}</div> : null}
     <FormulaNote name="제목 공식" patterns={patterns.titlePatterns} />
     <FormulaNote name="썸네일 메인 카피 공식" patterns={patterns.copyPatterns.main} />
     <FormulaNote name="썸네일 서브 카피 공식" patterns={patterns.copyPatterns.sub} /></>;
