@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse } from "@/lib/http";
 import { youtubeActor } from "@/lib/server/youtube-process";
-import { analyzeChannel, hotChannels, hotVideos, ourChannels, searchChannels, videoComments, watchedChannels } from "@/lib/server/youtube-finder-channels";
+import { analyzeChannel, channelGain, hotChannels, hotVideos, ourChannels, searchChannels, videoComments, watchedChannels } from "@/lib/server/youtube-finder-channels";
+import { similarThumbs } from "@/lib/server/youtube-finder-thumbs";
 import { listStructures, removeStructure, saveStructure, splitTitles } from "@/lib/server/youtube-finder-titles";
 import { finderCollected, finderHidden, finderHistory, finderPostSchema, keepFinder, markFinder, measureFinder, openFinderHistory, searchFinder } from "@/lib/server/youtube-finder";
 
@@ -35,7 +36,10 @@ export async function GET(request: Request) {
       return NextResponse.json(await videoComments(comments), { headers });
     }
     const view = query.get("view");
-    if (view === "watched") return NextResponse.json({ ...await watchedChannels(), ours: await ourChannels() }, { headers });
+    if (view === "watched") {
+      const [watched, ours] = await Promise.all([watchedChannels(), ourChannels()]);
+      return NextResponse.json({ ...watched, ours, gain: await channelGain([...ours.map(row => row.id), ...watched.channels.map(row => row.id)]) }, { headers });
+    }
     if (view === "structures") return NextResponse.json({ structures: await listStructures() }, { headers });
     if (view === "hot" || view === "hot_channels") {
       const country = query.get("country") ?? "KR", date = query.get("date") ?? undefined;
@@ -50,7 +54,7 @@ export async function GET(request: Request) {
 }
 
 /** search (검색 · 더 보기) · measure (노출 확률 분석) · mark (영상 수집 · 영상 제거 · 채널 제거 · 채널 분석에 추가, on/off) · channels (채널 찾기) · keep (수집한 영상의 폴더 · 메모) ·
- * titles (제목 구조 쪼개기 · 우리 주제로 바꿔 보기) · structure / structure_off (구조 보관함에 저장 · 빼기). */
+ * titles (제목 구조 쪼개기 · 우리 주제로 바꿔 보기) · structure / structure_off (구조 보관함에 저장 · 빼기) · similar_thumbs (비슷한 썸네일). */
 export async function POST(request: Request) {
   try {
     const actor = await youtubeActor(request);
@@ -62,6 +66,7 @@ export async function POST(request: Request) {
     if (input.action === "titles") return NextResponse.json(await splitTitles(input), { headers });
     if (input.action === "structure") return NextResponse.json(await saveStructure(actor, input.structure), { headers });
     if (input.action === "structure_off") return NextResponse.json(await removeStructure(actor, input.id), { headers });
+    if (input.action === "similar_thumbs") return NextResponse.json(await similarThumbs(actor, input), { headers });
     return NextResponse.json(await markFinder(actor, input), { headers });
   } catch (error) {
     if (error instanceof ZodError) return apiErrorResponse(new ApiError(400, "FINDER_INPUT_INVALID", "검색어를 써 주세요."));

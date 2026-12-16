@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/http";
 import { decodeHtmlEntities } from "@/lib/html-entities";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { discoverCategoriesOf, matchesDiscoverScope } from "@/lib/youtube-process/discover";
-import { channelRow, finderRow, HOT_CATEGORIES, isStopped, type FinderChannel } from "@/lib/youtube-process/finder";
+import { channelRow, finderRow, HOT_CATEGORIES, isStopped, recentGain, type FinderChannel, type Point } from "@/lib/youtube-process/finder";
 import type { RequestActor } from "./auth";
 import { readChannelStyles } from "./youtube-channel-styles";
 import { apiKey, COUNTRIES, failed, MARKS, readRows, refreshVideos, VIDEOS, videoOf, type Stored } from "./youtube-finder";
@@ -89,10 +89,27 @@ export async function ourChannels() {
   const rows = (data as Stored[]).map(row => finderRow(videoOf(row)));
   return ours.map(card => { const mine = rows.filter(row => row.channelId === card.id); return { id: card.id, title: card.name, stopped: mine.length ? mine.filter(row => isStopped(row)).length : null }; });
 }
-/** Hourly: our channels' uploads are read again when 12 hours old, which keeps them counted every 3 hours (멈춤 needs a fresh day). */
-export async function refreshOurChannels() {
-  const ours = await ourCards();
-  return (await Promise.all(ours.map(card => keptChannel(null, card.id).then(() => card.name, () => null)))).filter(Boolean);
+
+/** Hourly: our channels and the ones the team added are read again when 12 hours old, so their uploads stay counted every 3 hours (멈춤, 최근 48시간). */
+export async function refreshTrackedChannels() {
+  const ids = [...new Set([...(await ourCards()).map(card => card.id), ...(await watchedChannels()).channels.map(channel => channel.id)])];
+  // ponytail: 40 channels an hour at most (about 10 quota units each per 12 hours); page through if the team adds more.
+  return (await Promise.all(ids.slice(0, 40).map(id => keptChannel(null, id).then(() => id, () => null)))).filter(Boolean);
+}
+
+/** 채널 추적 (nexlev): each channel's view gain over the last 48 hours from the counts the hourly run keeps; a channel without two counts 48 hours apart is left out. */
+export async function channelGain(ids: string[]) {
+  const service = createServiceSupabase(), gain: Record<string, { gain: number; videos: number }> = {};
+  // ponytail: one read per channel (up to 1,000 videos each); fine for the few dozen channels the team watches.
+  await Promise.all(ids.map(async id => {
+    const { data } = await service.from(VIDEOS).select("points").eq("channel_id", id).limit(1_000);
+    for (const row of (data ?? []) as { points: Point[] }[]) {
+      const views = recentGain(row.points ?? []);
+      if (views === null) continue;
+      gain[id] = { gain: Math.round((gain[id]?.gain ?? 0) + views), videos: (gain[id]?.videos ?? 0) + 1 };
+    }
+  }));
+  return gain;
 }
 
 /** 채널 분석: the channels the team added, newest first. */
