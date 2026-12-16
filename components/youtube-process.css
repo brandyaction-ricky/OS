@@ -1933,7 +1933,7 @@
 .linear-shell .ui-v2.yp .yp-arct-item{display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow-wrap:anywhere}
 .linear-shell .ui-v2.yp .yp-arct-tags{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .linear-shell .ui-v2.yp .yp-arct-title{margin:0;font-size:15px;font-weight:650;line-height:1.45;color:var(--text)}
-.linear-shell .ui-v2.yp .yp-arct-reason{margin:0;font-size:13.5px;line-height:1.6;color:var(--muted)}
+.linear-shell .ui-v2.yp .yp-arct-reason{margin:0;font-size:13px;line-height:1.6;color:var(--muted)}
 .linear-shell .ui-v2.yp .yp-arct-dl{margin:0;display:grid;gap:10px}
 .linear-shell .ui-v2.yp .yp-arct-dl dt{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:2px}
 .linear-shell .ui-v2.yp .yp-arct-dl dd{margin:0;font-size:14px;line-height:1.65;color:var(--text)}
@@ -1941,7 +1941,7 @@
 .linear-shell .ui-v2.yp .yp-arct-more>summary{cursor:pointer;font-size:13px;color:var(--muted)}
 .linear-shell .ui-v2.yp .yp-arct-more[open]>summary{margin-bottom:10px}
 .linear-shell .ui-v2.yp .yp-arct-more .yp-arct-dl{margin-top:10px}
-.linear-shell .ui-v2.yp .yp-arct-ev{margin:0;padding-left:18px;display:grid;gap:8px;font-size:13.5px;line-height:1.5}
+.linear-shell .ui-v2.yp .yp-arct-ev{margin:0;padding-left:18px;display:grid;gap:8px;font-size:13px;line-height:1.5}
 .linear-shell .ui-v2.yp .yp-arct-evmeta{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-top:3px}
 .linear-shell .ui-v2.yp .yp-arct-btns{flex-wrap:wrap;margin-top:auto;padding-top:4px}
 }
