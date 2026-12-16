@@ -38,8 +38,11 @@ const rowSchema = z.record(z.union([z.string(), z.number(), z.null()]));
 export function normalizeKosis(input: KosisInput, payload: unknown) {
   // KOSIS can return an API error even with HTTP 200, including inside an array.
   const rows = Array.isArray(payload) ? payload : [payload];
-  if (rows.some(row => row && typeof row === "object" && ("err" in row || "errMsg" in row))) {
-    throw new KosisError(502, "KOSIS_API_ERROR", "KOSIS 조회가 거절됐습니다. 인증키·조회 조건·호출 한도를 확인해 주세요.");
+  const refused = rows.find(row => row && typeof row === "object" && ("err" in row || "errMsg" in row)) as { err?: unknown; errMsg?: unknown } | undefined;
+  if (refused) {
+    // KOSIS's own reason (「필수요청변수값이 누락되었습니다」 …) goes back with it, so the AI can fix its query instead of guessing.
+    const reason = [refused.err, refused.errMsg].filter(part => typeof part === "string" || typeof part === "number").join(" ").slice(0, 160);
+    throw new KosisError(502, "KOSIS_API_ERROR", `KOSIS 조회가 거절됐습니다${reason ? ` (KOSIS: ${reason})` : ""}. 인증키·조회 조건·호출 한도를 확인해 주세요.`);
   }
   if (!Array.isArray(payload)) throw new KosisError(502, "KOSIS_INVALID_RESPONSE", "KOSIS 응답 형식을 확인할 수 없습니다.");
   if (rows.length > 1000) throw new KosisError(422, "KOSIS_RESULT_TOO_LARGE", "결과가 너무 많습니다. 항목·분류·기간을 좁혀 주세요.");

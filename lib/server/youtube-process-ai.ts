@@ -248,7 +248,7 @@ export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가
    - 큰 메인 카피(main)와 작은 서브 카피(sub)는 공식을 따로 뽑습니다. 한쪽 자리의 공식을 다른 자리에 섞지 않습니다. 서브가 없으면 sub는 빈 배열입니다.
    - 만드는 법은 제목과 같습니다: 반복된 말 그대로 + [슬롯]. 패턴마다 count(「8장 중 4장」)와 thumbs(몇 번째 썸네일인지 1~8)를 붙입니다.
    - 이미지를 볼 수 없으면 skeleton 끝에 "(이미지 확인 못 함 — 제목으로 추정)"이라고 밝힙니다.
-4. 반복이 약하면 skeleton에 "공통 패턴 약함"이라 밝히고 지어내지 않습니다. market이 비었거나 실패했으면 같은 주제로 터진 영상을 직접 찾아보고, 그래도 없으면 정본의 Good · Worst 사례로 판단해 그렇게 밝힙니다.
+4. 반복이 약하면 skeleton에 "공통 패턴 약함"이라 밝히고 지어내지 않습니다. market이 비었거나 실패했거나 off(검색 결과 대부분이 주제와 안 맞음)이면 같은 주제로 터진 영상을 직접 찾아보고, 그래도 없으면 정본의 Good · Worst 사례로 판단해 그렇게 밝힙니다.
 5. 후보는 패턴의 골격을 최대한 그대로 쓰고 [슬롯]만 이 영상이 실제로 하는 말로 채웁니다. 표현은 레퍼런스와 비슷해도 되지만 결론 · 주장은 우리 것이어야 하고, 논조도 우리 내용이 정합니다(레퍼런스가 부정형이어도 우리 내용이 긍정이면 긍정). 후보마다 pattern(몇 번째 패턴인지)을 적고, 패턴마다 후보가 하나 이상 나오게 고르게 씁니다.
 6. 훅 유형은 숫자·리스트 / 금기·경고 / 질문 / 대비·반전 / 정체 폭로 / 손해·후회 / 방법 제시입니다. 후보끼리 훅이 한쪽으로 몰리지 않게 쓰고, A · B는 클릭 이유가 달라야 합니다.
 7. 회사 제목 · 썸네일 원칙(반드시 지킵니다):
@@ -268,7 +268,8 @@ export const patternsSchema = {
 };
 const PATTERNS_SHAPE = `"titlePatterns": [{ "skeleton": "[조건 호명: 이런 ~면] + 빨리 퇴사하세요", "count": "20편 중 3편", "examples": ["레퍼런스 제목 그대로"] }], "copyPatterns": { "main": [{ "skeleton": "퇴사 + [명사]", "count": "8장 중 4장", "thumbs": [3, 4] }], "sub": [{ "skeleton": "[~일까요?]", "count": "8장 중 2장", "thumbs": [3, 7] }] }`;
 // Letters and numbers only: 로건 피드백 10/26-5 — a title from the card came back with a comma or quote changed and was refused.
-const sameText = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
+// NFC first: some YouTube titles come in decomposed Hangul (Mac uploads) and look the same as the AI's copy but never match (2026-12-16).
+const sameText = (text: string) => text.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "");
 /** Examples must be real: each one is (part of) a title the search returned or the PD added, and each thumbnail number one the card showed. */
 export function patternProblems(patterns: { titlePatterns: z.infer<typeof titlePatternSchema>[]; copyPatterns: { main: z.infer<typeof copyPatternSchema>[]; sub: z.infer<typeof copyPatternSchema>[] } }, market: PackagingMarket | undefined, refTitles: string[]) {
   if (!market?.refs.length) return [];
@@ -285,8 +286,8 @@ export function patternProblems(patterns: { titlePatterns: z.infer<typeof titleP
 }
 export type PackagingMarket = { query: string; at: string; refs: PackagingRef[]; error?: string; off?: boolean };
 /** What a card shows of the search: the top 20 titles, thumbnails on the top 8 (the 기획실 reads 20 titles and 8 images). */
-export const marketInput = (market?: PackagingMarket) => market ? { query: market.query, ...(market.error ? { error: market.error } : {}),
-  rows: market.refs.slice(0, 20).map((ref, index) => ({ title: ref.title, channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url, ...(index < 8 ? { thumbnail: ref.thumbnail } : {}) })) } : null;
+export const marketInput = (market?: PackagingMarket) => market ? { query: market.query, ...(market.error ? { error: market.error } : {}), ...(market.off ? { off: true } : {}),
+  rows: market.refs.slice(0, 20).map((ref, index) => ({ title: ref.title.normalize("NFC"), channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url, ...(index < 8 ? { thumbnail: ref.thumbnail } : {}) })) } : null;
 /** Reference videos with the thumbnail address the copy formula is read from. */
 export const refsWithThumbs = (refs: ReturnType<typeof v1Stages>["project"]["yp"]["topic"]["refs"]) =>
   refs.map(ref => ({ title: ref.title ?? "", url: ref.url, thumbnail: ref.videoId ? `https://i.ytimg.com/vi/${ref.videoId}/hqdefault.jpg` : null }));
