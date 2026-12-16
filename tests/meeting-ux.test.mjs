@@ -14,7 +14,7 @@ test("meetings live on one screen: the old 회의록 menu is gone and its links 
 test("team meeting notes save themselves and the screen is not remounted by its own saves", async () => {
   const [workspace, actions, prep] = await Promise.all([read("components/team/team-workspace-v1.tsx"), read("components/team/meeting-actions.tsx"), read("components/team/prep-actions.tsx")]);
   assert.match(workspace, /<TeamMeetingDetail key=\{selectedMeeting\.id\}/);
-  assert.match(actions, /window\.setTimeout\(\(\) => void autosaveRef\.current\(\), 1500\)/);
+  assert.match(actions, /window\.setTimeout\(\(\) => void autosaveRef\.current\(\), error \? 10_000 : 1500\)/);
   assert.match(actions, /params\.get\("record"\) === "1"/);
   assert.match(prep, /export function QuickMeetingStart/);
   assert.match(workspace, /reason: "빈 회의 정리"/);

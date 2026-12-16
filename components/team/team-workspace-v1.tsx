@@ -24,6 +24,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { contentOrigin } from "@/lib/content-origin";
 import { useSession } from "@/components/session-provider";
 import { WorkspaceLoadState } from "@/components/workspace-load-state";
+import { meetingHasOwnWork, pendingReview } from "@/lib/team/meeting-merge";
 
 type Section = "meetings" | "tasks" | "schedule" | "people";
 type Data = { meetings: Meeting[]; tasks: OsRecord[]; projects: OsRecord[]; members: OsMember[]; decisions: OsRecord[]; publishes: OsRecord[] };
@@ -125,7 +126,9 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
   const data = snapshot?.key === loadKey ? snapshot.data : EMPTY_DATA;
   // Only the first read of a scope shows the skeleton; later reloads (after a save, a refresh) keep the screen mounted.
   const loading = (loadStatus.key === loadKey ? loadStatus.loading : !demo) && snapshot?.key !== loadKey;
-  const error = loadStatus.key === loadKey ? loadStatus.error : "";
+  const loadError = loadStatus.key === loadKey ? loadStatus.error : "";
+  // With a screen already loaded, a failed reload is a notice above it, not a page that replaces it.
+  const error = snapshot?.key === loadKey ? "" : loadError, staleNotice = snapshot?.key === loadKey ? loadError : "";
   const absences = absenceState.key === loadKey ? absenceState.rows : [];
   const absenceError = absenceState.key === loadKey ? absenceState.error : "";
   const absenceLoading = absenceState.key === loadKey ? absenceState.loading : !demo;
@@ -183,8 +186,10 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
       setLoadStatus({ key: loadKey, loading: false, error: "" });
     } catch (cause) {
       if (!current()) return;
-      setSnapshot({ key: loadKey, data: EMPTY_DATA });
-      setLoadStatus({ key: loadKey, loading: false, error: cause instanceof Error ? cause.message : "팀 화면을 불러오지 못했습니다." });
+      // A failed reload keeps what is on screen (2026-12-16 요청): emptying it closed an open meeting and lost its unsaved notes.
+      const message = cause instanceof Error ? cause.message : "팀 화면을 불러오지 못했습니다.";
+      setSnapshot(previous => previous?.key === loadKey ? previous : null);
+      setLoadStatus({ key: loadKey, loading: false, error: message });
     }
   }, [demo, sessionLoading, profile?.id, profile?.isActive, section, scheduleWeek, scheduleMonth, loadKey, loadAbsences]);
   useEffect(() => { void load(); const requests = generation, absenceRequests = absenceGeneration; return () => { requests.current++; absenceRequests.current++; }; }, [load]);
@@ -204,7 +209,7 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
 
   return <div className="tm-root">
     <header className="page-header"><div className="page-title-group"><h1 className="page-title" data-ui="page-title">{TITLE[section]}</h1><p>{DESCRIPTION[section]}</p></div><div className="header-actions">
-      {section === "meetings" && accessToken && !demo ? <>{selectedMeeting ? null : <QuickMeetingStart meetings={data.meetings} members={data.members} token={accessToken} onChanged={load} />}<CreateTeamMeeting token={accessToken} projects={data.projects} onChanged={load} /></> : null}
+      {section === "meetings" && accessToken && !demo ? <>{selectedMeeting ? null : <QuickMeetingStart meetings={data.meetings} members={data.members} token={accessToken} onChanged={load} />}<CreateTeamMeeting token={accessToken} projects={data.projects} meetings={data.meetings} members={data.members} onChanged={load} /></> : null}
       {section === "tasks" && accessToken && !demo ? <CreateTeamTask token={accessToken} members={data.members} projects={data.projects} onChanged={load} /> : null}
       {section === "schedule" ? <><Link className="secondary-button compact" href="/hr/my-leave">휴가 신청</Link><Link className="primary-button compact" href="/organization/meetings"><Plus size={15}/> 회의 잡기</Link></> : null}
     </div></header>
@@ -221,6 +226,7 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
       { label: "분류함", href: "/organization/tasks?view=inbox", active: view === "inbox", count: data.tasks.filter(task => !task.assignee_id).length },
     ]) : null}
     <WorkspaceLoadState loading={loading} error={error} retry={() => void load()}>
+      {staleNotice ? <div className="os-callout" data-tone="warn" role="status"><CircleAlert size={16}/><div className="os-callout-body"><strong>최신 내용을 불러오지 못했어요</strong><small>화면의 내용과 적던 메모는 그대로 있어요. {staleNotice}</small></div><div className="os-callout-actions"><button className="secondary-button compact" type="button" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
       {(section === "schedule" || section === "people") && absenceError ? <div className="os-callout" data-tone="warn" role="alert"><CircleAlert size={16}/><div className="os-callout-body"><strong>{absenceError}</strong><small>회의·업무 정보는 표시됩니다. 부재 여부는 아직 확인되지 않았습니다.</small></div><div className="os-callout-actions"><button className="secondary-button compact" type="button" onClick={() => void loadAbsences()}>부재 다시 불러오기</button></div></div> : null}
       {(section === "schedule" || section === "people") && absenceLoading ? <p className="tm-muted" role="status">부재 일정을 불러오는 중입니다.</p> : null}
       {section === "meetings" ? <>
@@ -246,7 +252,7 @@ function MeetingList({ meetings, filter, records, token, userId, admin, onChange
   // decisions or tasks), mostly duplicates of the same morning. They go to the trash, from which they can be restored.
   const today = dayKey(new Date());
   const emptyPast = meetings.filter(meeting => !meeting.legacy && ["planned", "active"].includes(meeting.status) && Boolean(meeting.starts_at) && dayKey(meeting.starts_at) < today
-    && !meeting.description.trim() && !meeting.metadata.summary?.trim() && !meeting.metadata.items.length && !linked(meeting));
+    && !meetingHasOwnWork(meeting) && !linked(meeting));
   async function archiveEmpty() {
     const mine = emptyPast.filter(meeting => admin || meeting.owner_id === userId);
     if (!token || !mine.length || !window.confirm(`메모·결정·할 일이 하나도 없는 지난 회의 ${mine.length}건을 휴지통으로 옮길까요? 휴지통에서 되살릴 수 있어요.`)) return;
@@ -291,11 +297,11 @@ function MeetingList({ meetings, filter, records, token, userId, admin, onChange
     <div className="os-toolbar">{filters.map(item => <Link key={item.key} className="os-chip" aria-current={filter === item.key ? "page" : undefined} href={item.key === "all" ? "/organization/meetings" : `/organization/meetings?f=${item.key}`}>{item.label} <b>{meetings.filter(item.matches).length}</b></Link>)}</div>
     {rows.length ? groups.map(group => { const section = rows.filter(group.matches); return section.length ? <section key={group.label}><h2 className="os-section-head">{group.label} <span className="os-count">{section.length}</span></h2><div className="tm-meeting-list">{section.map(meeting => {
       const brand = (meeting as Meeting & { brand?: string }).brand ?? "";
-      const candidateDecisions = meeting.metadata.items.filter(item => item.kind === "decision" && item.state !== "discarded");
-      const candidateTasks = meeting.metadata.items.filter(item => item.kind === "task" && item.state !== "discarded");
       const decisions = records.filter(record => record.record_type === "decision" && record.status !== "cancelled" && (record.parent_id === meeting.id || record.metadata.meetingId === meeting.id));
       const tasks = records.filter(record => record.record_type === "task" && record.status !== "cancelled" && (record.parent_id === meeting.id || record.metadata.meetingId === meeting.id));
-      return <Link className="tm-meeting-row" key={meeting.id} href={`/organization/meetings?meeting=${encodeURIComponent(meeting.id)}`}><div><div className="tm-meeting-title"><span className="status-pill" data-status={statusTone(meeting.status)}>{meeting.status === "review" ? "검토 필요" : statusLabel(meeting.status)}</span>{meeting.title}{meeting.legacy ? <span className="tm-legacy-tag">이전 기록</span> : null}</div><div className="tm-meeting-meta"><span className="os-biz" data-biz={businessTone(brand)}>{businessLabel(brand)}</span><span>{dateLabel(meeting.starts_at)}</span><span>참석 {meeting.attendees.length}명</span>{meeting.metadata.visibility === "attendees" ? <span>참석자만</span> : null}</div><p className="tm-meeting-summary">{plainMarkdown(meeting.metadata.summary || meeting.metadata.agenda || "") || "정리가 없습니다."}</p></div><span className="tm-count-pair">{meeting.status === "review" ? <span>후보 <b>{candidateDecisions.length+candidateTasks.length}</b> · 아직 반영 안 됨</span> : meeting.status === "planned" ? <span>안건 <b>{meeting.metadata.agenda.split("\n").filter(Boolean).length}</b></span> : <><span>결정 <b>{decisions.length}</b></span><span>업무 <b>{tasks.length}</b></span></>}</span><span className="tm-row-action">{meeting.status === "review" ? "검토하기" : meeting.status === "planned" ? "안건 준비" : "자세히 보기"} →</span></Link>;
+      return <Link className="tm-meeting-row" key={meeting.id} href={`/organization/meetings?meeting=${encodeURIComponent(meeting.id)}`}><div><div className="tm-meeting-title"><span className="status-pill" data-status={statusTone(meeting.status)}>{meeting.status === "review" ? "검토 필요" : statusLabel(meeting.status)}</span>{meeting.title}{meeting.legacy ? <span className="tm-legacy-tag">이전 기록</span> : null}</div><div className="tm-meeting-meta"><span className="os-biz" data-biz={businessTone(brand)}>{businessLabel(brand)}</span><span>{dateLabel(meeting.starts_at)}</span><span>참석 {meeting.attendees.length}명</span>{meeting.metadata.visibility === "attendees" ? <span>참석자만</span> : null}</div><p className="tm-meeting-summary">{plainMarkdown(meeting.metadata.summary || meeting.metadata.agenda || "") || "정리가 없습니다."}</p></div><span className="tm-count-pair">{meeting.status === "done" || meeting.legacy ? <><span>결정 <b>{decisions.length}</b></span><span>업무 <b>{tasks.length}</b></span></>
+        : !meetingHasOwnWork(meeting) ? <span>{meeting.metadata.agenda.trim() ? <>안건 <b>{meeting.metadata.agenda.split("\n").filter(Boolean).length}</b> · </> : null}빈 회의</span>
+        : <span>검토 대기 <b>{pendingReview(meeting)}</b></span>}</span><span className="tm-row-action">{meeting.status === "review" ? "검토하기" : meeting.status === "planned" ? "안건 준비" : "자세히 보기"} →</span></Link>;
     })}</div></section> : null; }) : empty("조건에 맞는 회의가 없습니다.")}
   </>;
 }
