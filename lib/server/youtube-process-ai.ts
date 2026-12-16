@@ -75,6 +75,8 @@ export function v1AutomationInput(state: Pipeline) {
     // 베마이 관점형 (2026-12-14): drawn by tools/basic (GPT 인계본: 검은 바탕 · 가운데 문장 · 캐릭터 · 빨간 자막 띠).
     ...(ypPullStyle(stages.plan.data) === "basic" ? { renderer: "basic" as const } : {}),
     ...(news ? { news: newsJobInserts(stages.outline.data.script, stages.outline.data.clips) } : {}),
+    // 관점형 원고: the voice check keeps only the 제출 형식 rules (대표 2026-12-16).
+    ...(ypViewFamily(stages.plan.data) ? { view: true as const } : {}),
     // 영상 목소리 (대표 2026-12-07): the voice is part of the input, so switching it asks for a new voice like a changed 원고 does.
     ...(voiceStyle ? { voiceStyle } : {}),
     plan: { format: "narrated_visual" as const, privacyStatus: "private" as const, judgmentMode: "advisory_only" as const, sourceId: stages.project.id,
@@ -161,10 +163,11 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
 export async function saveV1Script(client: { supabase: RequestActor["supabase"]; id: string }, state: Pipeline, bundle: { manuscript: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[] }, author: { model: string; jobId?: string; targetMinutes: number; name: string; trace?: CanonTrace[] }, canon: string) {
   const stages = v1Stages(state);
   const title = stages.plan.data.confirmed?.A?.title ?? projectName(stages.project);
-  const check = checkManuscript(bundle.manuscript, { title, targetMinutes: author.targetMinutes, canon, pulling: ypPace(stages.plan.data) });
+  const view = ypViewFamily(stages.plan.data);
+  const check = checkManuscript(bundle.manuscript, { title, targetMinutes: author.targetMinutes, canon: view ? "" : canon, pulling: ypPace(stages.plan.data), view });
   if (check.issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사에서 걸린 곳 ${check.issues.length}건: ${check.issues.join(" / ")}`);
   // 관점형 원고 (관점형 정본 0절 「원고 쓰는 순서」 3): the 말투 기계 검사 runs on what the AI hands in, so it fixes the lines before 대표 확인.
-  if (ypViewFamily(stages.plan.data)) {
+  if (view) {
     const hits = checkScriptStyle(myinCleanScript(ypPullStyle(stages.plan.data) === "news" ? newsSpoken(bundle.manuscript) : bundle.manuscript).spoken, parseStyleRules(await styleRulesText()));
     if (hits.length) throw new ApiError(422, "SCRIPT_STYLE_INVALID", `말투 기계 검사에서 걸린 줄 ${hits.length}개: ${hits.map(styleHitText).join(" / ")}`);
   }

@@ -153,9 +153,11 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const spokenOnly = project?.yp.topic.type === "anim";
   // 최신정보형: only the 낭독 lines are checked and timed (news-format.ts); 제작 waits for every clip's address and part (클립 준비).
   const news = ypPullStyle(page.bundle?.stages.plan.data) === "news";
+  // 관점형 원고 (대표 2026-12-16): only the 제출 형식 rules here; the 말투 is the 말투 기계 검사 below.
+  const viewFamily = ypViewFamily(page.bundle?.stages.plan.data);
   const spoken = useCallback((md: string) => news ? newsSpoken(md) : md, [news]);
   const script = form?.script ?? "", runtime = form?.spec.runtimeMin ?? null;
-  const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news).issues : [], [spokenOnly, script, runtime, spoken, news]);
+  const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news, viewFamily).issues : [], [spokenOnly, script, runtime, spoken, news, viewFamily]);
   // 말투 기계 검사 (대표 2026-12-15): the rules come from one OS document; the OS runs the same check again on 다음: 제작 and on the voice.
   const [styleRules, setStyleRules] = useState("");
   const [stepsDoc, setStepsDoc] = useState("");
