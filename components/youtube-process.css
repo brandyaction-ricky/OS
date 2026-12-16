@@ -1926,10 +1926,13 @@
 .linear-shell .ui-v2.yp .yp-arc-topics{margin-bottom:14px}
 .linear-shell .ui-v2.yp .yp-arct-body{display:grid;gap:10px}
 .linear-shell .ui-v2.yp .yp-arct-m0{margin:0}
-.linear-shell .ui-v2.yp .yp-arct-bar{flex-wrap:wrap;align-items:end}
+.linear-shell .ui-v2.yp .yp-arct-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));align-items:end;gap:8px}
+.linear-shell .ui-v2.yp .yp-arct-bar .yp-arc-f{min-width:0}
 .linear-shell .ui-v2.yp .yp-arct-meta{margin:0;font-size:13px}
-.linear-shell .ui-v2.yp .yp-arct-list{display:grid;gap:12px}
-.linear-shell .ui-v2.yp .yp-arct-item{display:grid;gap:6px;align-items:start}
+.linear-shell .ui-v2.yp .yp-arct-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.linear-shell .ui-v2.yp .yp-arct-item{display:grid;gap:6px;align-items:start;min-width:0;padding-bottom:12px;border-bottom:1px dashed var(--line-soft);overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-arct-item:last-child{padding-bottom:0;border-bottom:0}
+.linear-shell .ui-v2.yp .yp-arct-item .yp-row-btns{flex-wrap:wrap}
 .linear-shell .ui-v2.yp .yp-arct-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .linear-shell .ui-v2.yp .yp-arct-dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;font-size:14px}
 .linear-shell .ui-v2.yp .yp-arct-dl dd{margin:0}

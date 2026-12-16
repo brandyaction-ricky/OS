@@ -89,7 +89,7 @@ export function ArchiveTopics() {
       {error ? <p className="yp-errline" role="alert">{error}</p> : null}
       {lists === null ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
         : !row?.candidates.length ? <p className="yp-pempty">{row ? "지금 고를 후보가 없어요. 기간을 늘리거나 기준을 낮춰 다시 뽑아 보세요." : "아직 뽑은 후보가 없어요. 「지금 다시 뽑기」를 누르거나 내일 아침을 기다려 주세요."}</p>
-        : <ul className="yp-hist yp-arct-list">{row.candidates.map((candidate) => <li key={candidate.id} className="yp-arct-item">
+        : <ul className="yp-arct-list">{row.candidates.map((candidate) => <li key={candidate.id} className="yp-arct-item">
           <span className="yp-arct-head"><b>{candidate.title}</b>
             <span className={`yp-arc-grade ${VERDICT_CLASS[candidate.verdict]}`}>{candidate.verdict}</span><span className="yp-tag">추천 형식 · {TOPIC_FORMATS[candidate.format]}</span></span>
           {candidate.reason ? <small className="yp-muted">{candidate.reason}</small> : null}
