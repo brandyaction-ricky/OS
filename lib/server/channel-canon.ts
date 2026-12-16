@@ -31,13 +31,21 @@ export async function channelText(projectId: string | null | undefined): Promise
 }
 
 /** The brief an AI reads first for a project on another channel; null for the 기본 채널. A channel without its 정본 yet works from its card. */
-export async function channelContext(projectId: string | null | undefined, longform = false) {
+/** The 채널 정본's 「제목과 표지」 line, plain text: who is in the thumbnail and how (대표 2026-12-16, 베이직한 생각 4절). */
+export const coverLine = (md: string) => {
+  const line = /^\s*-\s*\*\*제목과 표지[^\n]*/m.exec(md)?.[0];
+  return line ? line.replace(/^\s*-\s*/, "").replace(/\*\*/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim().slice(0, 1500) : "";
+};
+
+/** cover: the 기획안 · 썸네일 · 제목 다시 뽑기 cards also get the 정본's 「제목과 표지」 line pasted in. */
+export async function channelContext(projectId: string | null | undefined, longform = false, cover = false) {
   if (!projectId) return null;
   const { card, isDefault } = await projectCard(projectId);
   if (!card || isDefault) return null;
-  const { data, error } = await createServiceSupabase().from("os_documents").select("id,title").eq("title", channelCanonTitle(card.name))
+  const { data, error } = await createServiceSupabase().from("os_documents").select("id,title,content_md").eq("title", channelCanonTitle(card.name))
     .neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
   if (error) throw new ApiError(503, "CHANNEL_CANON_READ_FAILED", "채널 정본을 읽지 못했어요. 잠시 뒤 다시 해 주세요.");
-  const canon = data?.[0] ? { id: data[0].id as string, title: data[0].title as string } : null;
-  return { card, canon, text: channelBriefText(card, canon, longform) };
+  const row = data?.[0];
+  const canon = row ? { id: row.id as string, title: row.title as string } : null;
+  return { card, canon, text: channelBriefText(card, canon, longform, cover ? coverLine(String(row?.content_md ?? "")) : "") };
 }
