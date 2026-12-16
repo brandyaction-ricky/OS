@@ -23,8 +23,8 @@ const demoRows = (): FinderRow[] => { // one long title, to see wrapping
     ["일 잘하는 사람은 회의에서 이 말을 안 합니다", "퇴근 후 한 시간", 186_000, 12_400, 22_000, 420, 1.3, 610, 1124],
     ["강점 검사 결과지를 받고도 뭘 해야 할지 모르겠다면: 상위 5개 테마를 내 일에 붙여 읽는 법 3단계 (직장인 · 이직 준비 · 프리랜서)", "스트렝스 랩", 96_000, 54_000, 88_000, 15, 0.7, 240, 512],
     ["팀장이 절대 말해 주지 않는 평가 기준", "직장인 생존기", 1_240_000, 310_000, 420_000, 700, 0.3, 4100, 1380],
-    ["월요일이 싫은 진짜 이유", "커리어 노트", 58_000, 38_000, 61_000, 9, 3.4, 420, 48],
-    ["신입 때 알았으면 좋았을 5가지", "오늘도 출근", 23_000, 91_000, 140_000, 200, 0.1, 35, 705]] as const)
+    ["직장인 월요일이 싫은 진짜 이유", "커리어 노트", 58_000, 38_000, 61_000, 9, 3.4, 420, 48],
+    ["직장인 신입 때 알았으면 좋았을 5가지", "오늘도 출근", 23_000, 91_000, 140_000, 200, 0.1, 35, 705]] as const)
     .map(([title, channelTitle, views, subscribers, channelAvg, age, push, comments, seconds], index) => {
       const average = views / age, gain = Math.round(average * push);
       return finderRow({ id: `demo${String(index).padStart(7, "0")}`, title, channelId: `demo-${channelTitle}`, channelTitle, publishedAt: new Date((now - age * day) * 1000).toISOString(), seconds, thumb: "",
@@ -150,7 +150,8 @@ function Detail({ row, onClose, actions, extra, after }: { row: FinderRow; onClo
   const last = row.points.at(-1), first = row.points[0];
   const hours = last && first ? Math.round((last[0] - first[0]) / 3600) : 0;
   const daily = row.publishedAt && last ? Math.round(last[1] / Math.max(1, (last[0] - Date.parse(row.publishedAt) / 1000) / 86_400)) : null;
-  return <dialog ref={dialog} className="yp-modal yp-wide yp-fd-detail" aria-label={row.title} onClose={onClose} onClick={event => { if (event.target === dialog.current) onClose(); }}>
+  // A dialog opened inside (the cost ask) closes too: React passes its close up here, so only this dialog's own close counts.
+  return <dialog ref={dialog} className="yp-modal yp-wide yp-fd-detail" aria-label={row.title} onClose={event => { if (event.target === dialog.current) onClose(); }} onClick={event => { if (event.target === dialog.current) onClose(); }}>
     <div className="yp-modal-h"><span className="yp-fd-dt">{row.title}</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={onClose}><X size={16} /></button></div>
     <div className="yp-modal-b">
       <div className="yp-fd-dtop">

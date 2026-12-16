@@ -2185,4 +2185,7 @@
 .linear-shell .ui-v2.yp .yp-fd-structs{list-style:none;margin:8px 0 0;padding:0}
 .linear-shell .ui-v2.yp .yp-fd-structs>li{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-top:1px solid var(--line-soft)}
 .linear-shell .ui-v2.yp .yp-fd-structs .yp-muted{font-size:12px;overflow-wrap:anywhere}
+/* 채널 표가 860px 칸에서도 옆으로 넘치지 않게: 동작 버튼은 위아래로, 등급 칸은 조금 좁게 */
+.linear-shell .ui-v2.yp .yp-fd-chtable .yp-fd-chact{grid-template-columns:136px}
+.linear-shell .ui-v2.yp .yp-fd-chtable .yp-fd-g{min-width:120px}
 }
