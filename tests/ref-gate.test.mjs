@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { basisLine, basisOf, gateProblems, gateRefs, isOutlier, judged, lackProblems } from "../lib/youtube-process/ref-gate.ts";
+
+const ref = (id, views, subscribers, seconds = 600) => ({ id, title: `제목 ${id}`, channel: "채널", views, subscribers, ratio: subscribers ? Math.round(views / subscribers * 10) / 10 : null,
+  short: seconds < 60, seconds, thumbnail: "", url: "" });
+
+test("관문 1: 3배 이상 · 5만 회 이상 · 구독자 확인 · 같은 형식만 남는다", () => {
+  assert.equal(isOutlier(ref("a", 300_000, 100_000)), true);
+  assert.equal(isOutlier(ref("b", 290_000, 100_000)), false, "2.9배");
+  assert.equal(isOutlier(ref("c", 40_000, 1_000)), false, "5만 회 미만은 배수가 커도 뺀다");
+  assert.equal(isOutlier(ref("d", 900_000, null)), false, "구독자를 모르면 세지 않는다");
+  const found = [ref("long", 300_000, 50_000), ref("short", 300_000, 50_000, 45), ref("three-minute short", 300_000, 50_000, 170), ref("weak", 60_000, 50_000)];
+  assert.deepEqual(gateRefs(found, false, 1, "고민 문장").map(r => [r.id, r.stage, r.query]), [["long", 1, "고민 문장"]]);
+  assert.deepEqual(gateRefs(found, true, 2).map(r => r.id), ["short", "three-minute short"], "쇼츠는 3분까지 쇼츠로 따로 센다");
+});
+
+test("단계: 1단계는 같은 고민 5편, 내려가도 차례로, 4단계는 우리 채널 영상", () => {
+  const refs = [...Array.from({ length: 6 }, (_, i) => ({ ...ref(`s1-${i}`, 300_000, 50_000), stage: 1 })), ...Array.from({ length: 3 }, (_, i) => ({ ...ref(`s2-${i}`, 300_000, 50_000), stage: 2 })),
+    { ...ref("ours", 20_000, null), stage: 4, ctr: 9.1 }];
+  const verdict = (n, same) => ({ n, same, reason: "이유" });
+  const four = [1, 2, 3, 4].map(n => verdict(n, true));
+  assert.match(gateProblems(refs, four, 1, [1])[0], /1단계 근거가 4편이에요.*2단계로 넓혀/);
+  assert.deepEqual(gateProblems(refs, [...four, verdict(5, true)], 1, [1]), []);
+  assert.match(gateProblems(refs, [...four, verdict(7, true)], 2, [1])[0], /2단계\(넓힌 고민\)를 action=search로 찾지 않았어요/);
+  assert.deepEqual(gateProblems(refs, [...four, verdict(7, true)], 2, [1, 2]), [], "2단계는 1단계 통과분과 합쳐 5편");
+  assert.match(gateProblems(refs, [verdict(11, true)], 1, [1])[0], /11번 영상은 없어요/);
+  assert.match(gateProblems(refs, four, 4, [1, 2, 3, 4])[0], /우리 채널 영상이 없어요/);
+  assert.deepEqual(gateProblems(refs, [verdict(10, true)], 4, [1, 2, 3, 4]), []);
+  assert.deepEqual(basisOf(judged(refs, [verdict(1, true), verdict(2, false), verdict(7, true), verdict(10, true)]), 2).map(r => r.id), ["s1-0", "s2-0"], "4단계 영상은 1~3단계 근거가 아니다");
+  assert.equal(judged([{ ...refs[0], same: true, reason: "기획안 판정" }], [])[0].reason, "기획안 판정", "이미 판정한 줄은 그대로");
+});
+
+test("「참고 영상 부족」은 2~4단계를 다 찾은 뒤에만, 화면 한 줄은 단계와 편수", () => {
+  assert.equal(lackProblems([1, 2]).length, 2);
+  assert.deepEqual(lackProblems([1, 2, 3, 4]), []);
+  assert.equal(basisLine(1, 7), "1단계 같은 고민 · 근거 7편 (조회수 ÷ 구독자 3배 이상 · 5만 회 이상)");
+  assert.match(basisLine(4, 1), /^4단계 우리 채널 · 근거 1편 \(우리 채널/);
+});
