@@ -870,7 +870,7 @@ const CANON_ORDER_TEXT = `## 정본 위계 (유튜브 롱폼 모든 작업 공�
 4. 화자 설정집 = 재료. [설정] 항목은 사실로 쓰지 않고 〔 〕로 둡니다.
 5. 음성 = 「유튜브 공통 음성 로직 정본」.
 6. 원고 공정 · 구조 · 말투 · 검수 정본 4편 = 키풀링 콘텐츠(키풀링형 · 키형) 원고에만. 관점형 원고에는 원고 공정 정본 §8-2 제출 형식만.
-7. 주제 · 제목 · 썸네일 = 「기획_절차」 → 「패키징_절차」.
+7. 주제 · 제목 · 썸네일 = 「기획_절차」 → 「패키징_절차」. 단, 썸네일 속 사람의 표현(얼굴 · 뒷모습)은 3번 채널 정본의 「제목과 표지」 줄이 패키징_절차보다 앞섭니다.
 - 원고 쓰는 순서는 관점 한 장 대표 확인 → 쓰기 → 검사 → 대표 확인입니다. 이 작업은 자기 몫만 정하고, 도입 꼴 · 개수 예고 · 번호 카드 · 맺음 요약 · 권유 여부처럼 원고 정본이 정할 것을 따로 정하지 않습니다.
 - 영상 목적은 풀링 콘텐츠 / 키풀링 콘텐츠 / 키콘텐츠로 부릅니다(옛 이름 유입형 · 전환형 · 판매형).`;
 const CANON_ORDER_TASKS = new Set(["topic-formula", "niche", "plan", "thumbs", "retitle", "viewpoint", "script", "script-notes", "kit"]);
@@ -880,7 +880,7 @@ export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = 
   // its doc_id, like any document a card names). Read before the job is taken, so a read failure leaves it waiting.
   const job = await ownJob(agent, jobId);
   const longform = CANON_ORDER_TASKS.has(meta(job).task);
-  const channel = meta(job).task === "image-creative" ? null : await channelContext(job.parent_id, longform);
+  const channel = meta(job).task === "image-creative" ? null : await channelContext(job.parent_id, longform, ["plan", "thumbs", "retitle"].includes(meta(job).task));
   const claimed = await claimJob(agent, jobId, byGpt);
   const head = [channel?.text, longform ? CANON_ORDER_TEXT : ""].filter(Boolean).join("\n\n");
   const instructions = head ? `${head}\n\n${claimed.instructions}` : claimed.instructions;
