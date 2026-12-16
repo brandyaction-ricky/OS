@@ -55,7 +55,7 @@ test("the AI hands each picture in while it holds the job, and a confirm carries
   assert.match(jobs, /if \(m\.task !== "thumbs"\) throw new ApiError\(400, "STAFF_AI_JOB_ACTION"/);
   assert.match(jobs, /"THUMB_JOB_OPEN", "후보를 만드는 중이에요\. 끝나면 더 만들 수 있어요\."/);
   assert.match(jobs, /if \(!made\) await keepIssues\(job, m, \(\) => \{ throw new ApiError\(422, "THUMB_NONE_ADDED"/);
-  assert.match(read("lib/server/mcp.ts"), /action:z\.enum\(\["claim","complete","fail","upload","add"\]\)/);
+  assert.match(read("lib/server/mcp.ts"), /action:z\.enum\(\["claim","complete","fail","upload","add","search"\]\)/);
   assert.match(read("app/api/v1/content/youtube-automation/ai-jobs/route.ts"), /"image-creative", "thumbs"\] as const/);
   assert.match(read("app/api/v1/content/youtube-automation/ai-jobs/worker/route.ts"), /input\.action === "upload" \|\| input\.action === "add" \? await thumbJobStep\(actor, input\)/);
   const thumbs = read("lib/server/youtube-thumbs.ts");

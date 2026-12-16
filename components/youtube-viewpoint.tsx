@@ -8,15 +8,18 @@ const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "nu
 
 /** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the AI's page (or one typed here) waits for the owner, who fixes it and presses
  *  확인. Until then 「내 AI로 원고 쓰기」 stays shut; changing the page later takes the 확인 off. */
-export function ViewpointPanel({ viewpoint, owner, editable, busy, job, save, ask }: {
-  viewpoint: YpOutline["viewpoint"]; owner: boolean; editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
+export function ViewpointPanel({ viewpoint, planAt, owner, editable, busy, job, save, ask }: {
+  /** When the 기획안 was last confirmed: a page made before that was written for the earlier plan. */
+  viewpoint: YpOutline["viewpoint"]; planAt?: string; owner: boolean; editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
   save: (md: string, confirm: boolean) => void; ask: () => void;
 }) {
   const [draft, setDraft] = useState(viewpoint?.md ?? "");
   useEffect(() => { setDraft(viewpoint?.md ?? ""); }, [viewpoint?.md]);
   const changed = draft.trim() !== (viewpoint?.md ?? "").trim();
   const running = job.open || job.status?.job?.status === "blocked";
+  const stale = Boolean(viewpoint && planAt && viewpoint.at < planAt);
   return <div className="yp-vp">
+    {stale ? <p className="yp-note yp-warn" role="status">기획안이 이 한 장을 만든 뒤에 다시 컨펌됐어요 ({when(planAt!)}). 이 한 장은 그 전 기획안으로 만든 것이라, 새 기획안으로 다시 만들거나 고쳐 적은 뒤 확인해 주세요.</p> : null}
     <p className={viewpoint?.confirmedAt && !changed ? "yp-vp-state yp-vp-ok" : "yp-vp-state"} role="status">
       {viewpoint?.confirmedAt && !changed ? <><Check size={14} aria-hidden="true" /> 대표 확인 · {viewpoint.confirmedBy} {when(viewpoint.confirmedAt)} — 이 한 장으로 원고를 써요</>
         : viewpoint ? "대표 확인 전이에요. 대표가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."

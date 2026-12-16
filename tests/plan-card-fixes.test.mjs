@@ -8,7 +8,8 @@ test("pattern examples match a decomposed-Hangul YouTube title", async () => {
   const sameText = (text) => text.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "");
   const title = "엄마만 모르는 딸이 엄마를 싫어하는 이유".normalize("NFD");
   assert.ok(sameText(title).includes(sameText("엄마만 모르는 딸이 엄마를 싫어하는 이유")));
-  assert.match(src, /market이 비었거나 실패했거나 off/);
+  // 참고 영상 관문 (2026-12-16): off-topic or thin results go down the stage ladder through the OS search, never the AI's own search.
+  assert.match(src, /market에 error가 있으면\(유튜브 검색 실패\) action=search/);
 });
 
 test("procedure documents kept only as records are not handed to the AI", async () => {

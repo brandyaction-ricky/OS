@@ -7,7 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -21,6 +21,7 @@ import { getSharp } from "next/dist/server/image-optimizer";
 import { CLIP_MAX_SECONDS, clipSeconds } from "@/lib/youtube-process/short";
 import { spokenScript } from "@/lib/youtube-process/short-script";
 import type { PackagingRef } from "@/lib/youtube-process/discover";
+import { basisOf, gateProblems, judged, lackProblems, REF_GATE, type GateRef, type RefStage, type RefVerdict } from "@/lib/youtube-process/ref-gate";
 import { scheduleScriptReview } from "./youtube-script-review2";
 
 // The automation that already runs (staff AI ② 원고 · ⑦ 발행키트, ③ 마이인 v13) reading a 유튜브 공정 v1 project instead of the
@@ -239,16 +240,26 @@ export async function saveV1Kit(supabase: RequestActor["supabase"], ownerId: str
 
 // ── 제목 · 썸네일 공식: the 패키징 정본 작업 순서 2 (2026-09-03) on the 기획실's market search. The 기획안's first titles and the 최종 썸네일
 // 다시 뽑기 read the same lines (owner request 2026-10-25). A formula is the words that repeat, in order, with slots — never a summary of meaning.
-export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가 market.query로 유튜브를 검색해 조회수 5만 이상 영상을 구독자 대비 조회수(ratio)가 높은 순으로 모았습니다(이 영상과 같은 형식 — 롱폼이면 롱폼, 기획실과 같은 검색). references는 PD가 직접 넣은 영상이라 함께 봅니다.
+export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가 유튜브에서 찾아 관문 1(아웃라이어)을 넘은 영상만 넣었습니다: 조회수 ÷ 구독자 ${REF_GATE.times}배 이상 · 조회수 ${REF_GATE.minViews / 10_000}만 회 이상 · 이 영상과 같은 형식(롱폼이면 롱폼) · 구독자 수가 확인된 영상. 이 관문은 어느 단계에서도 풀지 않습니다. 줄마다 n(번호)과 stage(몇 단계 검색에서 왔는지)가 있습니다. references는 PD가 직접 넣은 영상이라 함께 보지만 편수에는 세지 않습니다.
+   - 관문 2(주제): rows 한 줄마다 「우리 시청자가 들고 오는 고민과 같은 고민을 다루나」를 판정해 verdicts에 { n, same, reason }으로 적습니다. 낱말만 겹치고 고민이 다르면 same=false입니다. 이미 same · reason이 붙어 온 줄(기획안에서 판정한 묶음)은 다시 적지 않아도 됩니다.
+   - 1단계 같은 고민: same=true가 ${REF_GATE.need}편 이상이면 그 영상들로 공식을 뽑습니다. 모자라면 action=search, stage=1로 더 찾습니다 — queries는 낱말 조각이 아니라 시청자가 들고 오는 고민 문장 여러 개와 그 영어 문장입니다.
+   - 2단계 넓힌 고민(1단계가 ${REF_GATE.need}편 미만): 주제를 상위어 · 일상어 · 반의어, 「있을 때 생기는 이득 / 없을 때 생기는 문제」로 넓혀 stage=2로 찾습니다. 공식은 그대로 가져와 우리 주제 낱말로 바꿔 끼웁니다.
+   - 3단계 같은 시청자, 다른 주제(2단계도 모자람): 주제와 상관없이 이 채널 시청자층이 보는 분야를 stage=3으로 찾습니다. 문장 구조만 가져옵니다: 핵심 낱말을 A · B 칸으로 바꾸고 칸마다 어떤 뜻의 말이 들어가는지 skeleton에 적은 뒤 우리 낱말을 채웁니다(예: 「A가 알리지 말라던 B 공개합니다」 A=시청자가 권위를 느끼는 사람 · 장소, B=시청자가 간절히 원하는 결과).
+   - 4단계 우리 채널(3단계도 모자람): action=search, stage=4(queries 없이)로 우리 채널에서 클릭률 · 시청 유지가 좋았던 영상을 받습니다. 그 제목 · 썸네일 아이디어를 그대로 쓰고 낱말 하나만 바꿉니다.
+   - search: process_youtube_ai_job에 action=search, job_id, lease, stage(1~4), queries(문장 1~4개). 한 작업에서 문장 ${REF_GATE.searches}개까지 찾을 수 있고, 돌려준 rows는 번호가 이어집니다. 단계는 차례로 내려갑니다.
+   - 한 단계에서 반복이 약하면(「공통 패턴 약함」) 그 단계의 공식을 내지 않고 다음 단계로 내려갑니다. 해석으로 문구를 짓지 않습니다.
+   - refStage에 공식이 나온 단계(1~4)를 적습니다. OS가 그 단계까지 same=true인 편수(1~3단계 ${REF_GATE.need}편 이상, 4단계 1편 이상)와, 예시 제목 · 썸네일 번호가 그 영상들 것인지 대조합니다.
+   - 4단계까지 모자라면 제목 · 문구를 만들지 않고 result = { "lack": "어디까지 찾았고 왜 모자란지", "verdicts": [...] }만 냅니다. 「참고 영상 부족」으로 담당자와 대표에게 올라갑니다.
 2. 제목 공식(titlePatterns): market.rows 상위 20개 제목에서 여러 제목에 글자 그대로 반복된 단어 · 구절과 그 순서부터 셉니다.
    - 반복된 말은 그대로 두고 바뀌는 자리만 [슬롯]으로 두는 골격을 만듭니다. 형태소 단위(조사 · 어미 · 품사)로 쪼갭니다. 예: 「[조건 호명: 이런 ~면] + 빨리 퇴사하세요」, 「[N]가지」.
    - 뜻으로 뭉뚱그린 요약(「판단 기준을 제시하는 구조」 「손해를 암시」)이나 부정형 · 긍정형 같은 논조는 공식이 아닙니다.
    - 반복 패턴이 여럿이면 많이 나온 순서로 1~3개를 냅니다. 패턴마다 count(「20편 중 3편」)와 examples(그 패턴인 레퍼런스 제목을 글자 그대로 1~5개 — OS가 검색 결과와 대조합니다)를 붙입니다.
-3. 썸네일 문구 공식(copyPatterns): 제목과 다른 문구입니다. market.rows 상위 8장의 썸네일 이미지(thumbnail)를 내려받아 직접 보고, 그림이 아니라 박힌 글자를 읽습니다.
+3. 썸네일 문구 공식(copyPatterns): 제목과 다른 문구입니다. 근거 영상(same=true) 가운데 ratio가 높은 8장 안팎의 썸네일 이미지(thumbnail)를 내려받아 직접 보고, 그림이 아니라 박힌 글자를 읽습니다.
+   - 공식을 뽑기 전에 그 썸네일이 이미지 때문에 눌렸는지 문구 때문에 눌렸는지를 verdicts의 pull("image" 또는 "copy")에 적습니다. 이미지가 이긴 영상은 문구 공식 근거로 약하게 셉니다.
    - 큰 메인 카피(main)와 작은 서브 카피(sub)는 공식을 따로 뽑습니다. 한쪽 자리의 공식을 다른 자리에 섞지 않습니다. 서브가 없으면 sub는 빈 배열입니다.
-   - 만드는 법은 제목과 같습니다: 반복된 말 그대로 + [슬롯]. 패턴마다 count(「8장 중 4장」)와 thumbs(몇 번째 썸네일인지 1~8)를 붙입니다.
+   - 만드는 법은 제목과 같습니다: 반복된 말 그대로 + [슬롯]. 패턴마다 count(「8장 중 4장」)와 thumbs(그 썸네일의 rows 번호 n)를 붙입니다.
    - 이미지를 볼 수 없으면 skeleton 끝에 "(이미지 확인 못 함 — 제목으로 추정)"이라고 밝힙니다.
-4. 반복이 약하면 skeleton에 "공통 패턴 약함"이라 밝히고 지어내지 않습니다. market이 비었거나 실패했거나 off(검색 결과 대부분이 주제와 안 맞음)이면 같은 주제로 터진 영상을 직접 찾아보고, 그래도 없으면 정본의 Good · Worst 사례로 판단해 그렇게 밝힙니다.
+4. market에 error가 있으면(유튜브 검색 실패) action=search로 한 번 더 찾아보고, 그래도 안 되면 fail로 끝냅니다. 정본의 Good · Worst 사례는 4단계에서 함께 봅니다.
 5. 후보는 패턴의 골격을 최대한 그대로 쓰고 [슬롯]만 이 영상이 실제로 하는 말로 채웁니다. 표현은 레퍼런스와 비슷해도 되지만 결론 · 주장은 우리 것이어야 하고, 논조도 우리 내용이 정합니다(레퍼런스가 부정형이어도 우리 내용이 긍정이면 긍정). 후보마다 pattern(몇 번째 패턴인지)을 적고, 패턴마다 후보가 하나 이상 나오게 고르게 씁니다.
 6. 훅 유형은 숫자·리스트 / 금기·경고 / 질문 / 대비·반전 / 정체 폭로 / 손해·후회 / 방법 제시입니다. 후보끼리 훅이 한쪽으로 몰리지 않게 쓰고, A · B는 클릭 이유가 달라야 합니다.
 7. 회사 제목 · 썸네일 원칙(반드시 지킵니다):
@@ -260,34 +271,75 @@ export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가
    - 「패키징_절차」 정본의 금지 언어 · 프레임과 채널별 적용을 지킵니다. 아래 문서 목록에 없으면 search_knowledge로 찾아 엽니다.`;
 const skeletonText = z.string().trim().min(1).max(200);
 const titlePatternSchema = z.object({ skeleton: skeletonText, count: z.string().trim().min(1).max(60), examples: z.array(z.string().trim().min(1).max(200)).min(1).max(5) }).strict();
-const copyPatternSchema = z.object({ skeleton: skeletonText, count: z.string().trim().min(1).max(60), thumbs: z.array(z.number().int().min(1).max(8)).min(1).max(8) }).strict();
+const copyPatternSchema = z.object({ skeleton: skeletonText, count: z.string().trim().min(1).max(60), thumbs: z.array(z.number().int().min(1).max(120)).min(1).max(8) }).strict();
+const verdictsSchema = z.array(z.object({ n: z.number().int().min(1).max(120), same: z.boolean(), reason: z.string().trim().min(1).max(200), pull: z.enum(["image", "copy"]).optional() }).strict()).max(120).default([]);
+/** 「참고 영상 부족」: every stage was searched and too few videos passed both gates, so no title or copy is made. */
+const lackSchema = z.object({ lack: z.string().trim().min(1).max(600), verdicts: verdictsSchema }).strict();
 /** The formulas both cards ask for: title patterns, and main · sub copy patterns read off the thumbnails (패키징 정본 2026-09-04: never mixed). */
 export const patternsSchema = {
   titlePatterns: z.array(titlePatternSchema).min(1).max(3),
   copyPatterns: z.object({ main: z.array(copyPatternSchema).min(1).max(3), sub: z.array(copyPatternSchema).max(3).default([]) }).strict(),
+  // 참고 영상 관문 (패키징_절차 2026-12-16): the stage the formulas came from and the 관문 2 verdict on each row.
+  refStage: z.number().int().min(1).max(4).optional(), verdicts: verdictsSchema,
 };
-const PATTERNS_SHAPE = `"titlePatterns": [{ "skeleton": "[조건 호명: 이런 ~면] + 빨리 퇴사하세요", "count": "20편 중 3편", "examples": ["레퍼런스 제목 그대로"] }], "copyPatterns": { "main": [{ "skeleton": "퇴사 + [명사]", "count": "8장 중 4장", "thumbs": [3, 4] }], "sub": [{ "skeleton": "[~일까요?]", "count": "8장 중 2장", "thumbs": [3, 7] }] }`;
+const PATTERNS_SHAPE = `"titlePatterns": [{ "skeleton": "[조건 호명: 이런 ~면] + 빨리 퇴사하세요", "count": "20편 중 3편", "examples": ["레퍼런스 제목 그대로"] }], "copyPatterns": { "main": [{ "skeleton": "퇴사 + [명사]", "count": "8장 중 4장", "thumbs": [3, 4] }], "sub": [{ "skeleton": "[~일까요?]", "count": "8장 중 2장", "thumbs": [3, 7] }] }, "refStage": 1, "verdicts": [{ "n": 1, "same": true, "reason": "같은 고민인 이유 한 줄", "pull": "copy" }]`;
 // Letters and numbers only: 로건 피드백 10/26-5 — a title from the card came back with a comma or quote changed and was refused.
 // NFC first: some YouTube titles come in decomposed Hangul (Mac uploads) and look the same as the AI's copy but never match (2026-12-16).
 const sameText = (text: string) => text.normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "");
-/** Examples must be real: each one is (part of) a title the search returned or the PD added, and each thumbnail number one the card showed. */
-export function patternProblems(patterns: { titlePatterns: z.infer<typeof titlePatternSchema>[]; copyPatterns: { main: z.infer<typeof copyPatternSchema>[]; sub: z.infer<typeof copyPatternSchema>[] } }, market: PackagingMarket | undefined, refTitles: string[]) {
-  if (!market?.refs.length) return [];
-  const titles = [...market.refs.map(ref => ref.title), ...refTitles].map(sameText).filter(Boolean);
-  const shown = Math.min(8, market.refs.length);
+type Patterns = { titlePatterns: z.infer<typeof titlePatternSchema>[]; copyPatterns: { main: z.infer<typeof copyPatternSchema>[]; sub: z.infer<typeof copyPatternSchema>[] }; refStage?: number; verdicts?: RefVerdict[] };
+const gated = (market?: PackagingMarket) => market?.gate ? market.refs as GateRef[] : null;
+/** The videos a gated result stands on, as the plan keeps them for the screens and the 썸네일 · 다시 뽑기 jobs. */
+export function refBasis(patterns: Patterns, market?: PackagingMarket): { stage: RefStage; refs: YpGateRef[]; copyPatterns: Patterns["copyPatterns"] } | undefined {
+  const refs = gated(market); const stage = patterns.refStage as RefStage | undefined;
+  if (!refs || !stage) return undefined;
+  const basis = basisOf(judged(refs, patterns.verdicts ?? []), stage).slice(0, 20);
+  // The card's row numbers mean nothing once the search is gone: thumbnail numbers are kept as the 공식 근거 list numbers them.
+  const renumber = (list: Patterns["copyPatterns"]["main"]) => list.map(pattern => ({ ...pattern, thumbs: pattern.thumbs.map(n => basis.findIndex(ref => ref.id === refs[n - 1]?.id) + 1).filter(Boolean) }));
+  return { stage, copyPatterns: { main: renumber(patterns.copyPatterns.main), sub: renumber(patterns.copyPatterns.sub) }, refs: basis.map(ref => ({ id: ref.id, title: ref.title, channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url,
+    stage: ref.stage, reason: ref.reason ?? "", ...(ref.pull ? { pull: ref.pull } : {}), ...(ref.ctr != null ? { ctr: ref.ctr } : {}), ...(ref.retention != null ? { retention: ref.retention } : {}) })) };
+}
+/** Examples must be real: each one is (part of) a title the search returned or the PD added, and each thumbnail number one the card showed.
+ *  A gated market also holds the result to its 단계: enough videos behind it, and examples from those videos only. */
+export function patternProblems(patterns: Patterns, market: PackagingMarket | undefined, refTitles: string[]) {
+  const gate = gated(market);
+  if (!gate && !market?.refs.length) return [];
   const problems: string[] = [];
+  const stage = patterns.refStage as RefStage | undefined;
+  if (gate && !stage) return ["refStage(공식이 나온 단계 1~4)를 적어요"];
+  const rows = gate ? judged(gate, patterns.verdicts ?? []) : null;
+  const basis = rows ? basisOf(rows, stage!) : market!.refs;
+  if (gate) {
+    problems.push(...gateProblems(gate, patterns.verdicts ?? [], stage!, market!.tried ?? [1]));
+    if (stage! < 4 && [patterns.titlePatterns[0], patterns.copyPatterns.main[0]].some(pattern => pattern?.skeleton.includes("공통 패턴 약함")))
+      problems.push(`${stage}단계에서 반복이 약하면 그 공식을 내지 않아요 — 다음 단계로 내려가 다시 찾아요`);
+  }
+  const titles = [...basis.map(ref => ref.title), ...refTitles].map(sameText).filter(Boolean);
+  const shown = gate ? market!.refs.length : Math.min(8, market!.refs.length);
   patterns.titlePatterns.forEach((pattern, index) => pattern.examples.forEach(example => {
     const want = sameText(example);
-    if (!want || !titles.some(title => title.includes(want))) problems.push(`제목 패턴 ${index + 1}의 예시 「${example.slice(0, 40)}」가 검색 결과 제목에 없어요 — 레퍼런스 제목을 글자 그대로 적어요`);
+    if (!want || !titles.some(title => title.includes(want))) problems.push(`제목 패턴 ${index + 1}의 예시 「${example.slice(0, 40)}」가 ${gate ? "근거 영상(same=true)" : "검색 결과"} 제목에 없어요 — 레퍼런스 제목을 글자 그대로 적어요`);
   }));
   for (const [name, list] of [["메인", patterns.copyPatterns.main], ["서브", patterns.copyPatterns.sub]] as const)
-    list.forEach((pattern, index) => pattern.thumbs.forEach(number => { if (number > shown) problems.push(`${name} 패턴 ${index + 1}의 썸네일 ${number}번은 없어요 — 1~${shown}번 중에서 적어요`); }));
+    list.forEach((pattern, index) => pattern.thumbs.forEach(number => {
+      if (number > shown) problems.push(`${name} 패턴 ${index + 1}의 썸네일 ${number}번은 없어요 — 1~${shown}번 중에서 적어요`);
+      else if (rows && !basis.includes(rows[number - 1])) problems.push(`${name} 패턴 ${index + 1}의 썸네일 ${number}번은 근거 영상(same=true)이 아니에요`);
+    }));
   return problems;
 }
-export type PackagingMarket = { query: string; at: string; refs: PackagingRef[]; error?: string; off?: boolean };
-/** What a card shows of the search: the top 20 titles, thumbnails on the top 8 (the 기획실 reads 20 titles and 8 images). */
+/** gate: the refs passed 관문 1 and carry their stage; tried · searches count the job's own action=search calls. */
+export type PackagingMarket = { query: string; at: string; refs: PackagingRef[]; error?: string; off?: boolean; gate?: 1; short?: boolean; tried?: RefStage[]; searches?: number; shared?: RefStage };
+export const marketRow = (ref: PackagingRef & Partial<GateRef>, n: number) => ({ n, stage: ref.stage ?? 1, title: ref.title.normalize("NFC"), channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url, thumbnail: ref.thumbnail,
+  ...(ref.same !== undefined ? { same: ref.same, reason: ref.reason } : {}), ...(ref.pull ? { pull: ref.pull } : {}), ...(ref.ctr != null ? { ctr: ref.ctr } : {}), ...(ref.retention != null ? { retention: ref.retention } : {}) });
+/** What a card shows of the search: every gated row with its number; before the gate, the top 20 titles with thumbnails on the top 8. */
 export const marketInput = (market?: PackagingMarket) => market ? { query: market.query, ...(market.error ? { error: market.error } : {}), ...(market.off ? { off: true } : {}),
-  rows: market.refs.slice(0, 20).map((ref, index) => ({ title: ref.title.normalize("NFC"), channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url, ...(index < 8 ? { thumbnail: ref.thumbnail } : {}) })) } : null;
+  ...(market.gate ? { searchesLeft: REF_GATE.searches - (market.searches ?? 0), ...(market.shared ? { sharedStage: market.shared } : {}), rows: market.refs.map((ref, index) => marketRow(ref, index + 1)) }
+    : { rows: market.refs.slice(0, 20).map((ref, index) => ({ title: ref.title.normalize("NFC"), channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url, ...(index < 8 ? { thumbnail: ref.thumbnail } : {}) })) }) } : null;
+/** The plan's kept reference set as the market of a 썸네일 · 다시 뽑기 job: the same videos and verdicts, no new search. */
+export function sharedMarket(patterns: YpPatterns | undefined, short: boolean, at: string): PackagingMarket | undefined {
+  if (!patterns?.stage || !patterns.refs?.length) return undefined;
+  const refs: GateRef[] = patterns.refs.map(ref => ({ ...ref, subscribers: null, short, thumbnail: `https://i.ytimg.com/vi/${ref.id}/hqdefault.jpg`, same: true }));
+  return { query: patterns.market?.query ?? "", at, refs, gate: 1, short, tried: ([1, 2, 3, 4] as RefStage[]).filter(stage => stage <= patterns.stage!), searches: 0, shared: patterns.stage };
+}
 /** Reference videos with the thumbnail address the copy formula is read from. */
 export const refsWithThumbs = (refs: ReturnType<typeof v1Stages>["project"]["yp"]["topic"]["refs"]) =>
   refs.map(ref => ({ title: ref.title ?? "", url: ref.url, thumbnail: ref.videoId ? `https://i.ytimg.com/vi/${ref.videoId}/hqdefault.jpg` : null }));
@@ -361,15 +413,24 @@ ${JSON.stringify(inputs, null, 2)}
 ## 제출
 process_youtube_ai_job에 action=complete, job_id, lease, model(지금 쓰는 모델 이름), result를 보냅니다.
 result = ${PLAN_SHAPE}
+- 참고 영상이 4단계까지 모자라면 result = { "lack": "어디까지 찾았고 왜 모자란지", "verdicts": [...] }만 냅니다.
 - 형식이 틀리면 OS가 고칠 점을 돌려줍니다. 고쳐서 다시 complete 합니다.
 - ${leaseMinutes}분 안에 끝내지 못하면 list부터 다시 확인해 claim 합니다. 처리할 수 없으면 action=fail, reason="멈춘 단계 · 이유"로 끝냅니다.`;
 }
 
 /** The draft fills an empty 기획안; a 기획안 the PD already started keeps its text and gets the draft beside it (9-5). */
 export async function saveV1Plan(supabase: RequestActor["supabase"], ownerId: string, state: Pipeline, value: unknown, author: { model: string; jobId: string; name: string }, market?: PackagingMarket) {
+  const stages = v1Stages(state);
+  const lack = market?.gate ? lackSchema.safeParse(value) : null;
+  if (lack?.success) {
+    const missing = lackProblems(market!.tried ?? [1]);
+    if (missing.length) throw new ApiError(422, "PLAN_LACK_EARLY", `참고 영상 부족 확인: ${missing.join(" / ")}`);
+    await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "plan", stages.plan, { ...stages.plan.data,
+      ai: { by: await displayName(supabase, ownerId, author.name), model: author.model, at: new Date().toISOString(), jobId: author.jobId, lack: lack.data.lack } });
+    return { replaced: false, titles: 0, lack: true };
+  }
   const parsed = planResultSchema.safeParse(value);
   if (!parsed.success) throw new ApiError(422, "PLAN_RESULT_INVALID", `기획안 형식을 확인해 주세요: ${parsed.error.issues.slice(0, 8).map(issue => `${issue.path.join(".") || "result"} ${issue.message}`).join(" / ")}`);
-  const stages = v1Stages(state);
   const problems = patternProblems(parsed.data, market, [...stages.project.yp.topic.refs, ...stages.plan.data.extraRefs].map(ref => ref.title ?? ""));
   if (problems.length) throw new ApiError(422, "PLAN_PATTERNS_UNSUPPORTED", `공식 근거 확인: ${problems.slice(0, 8).join(" / ")}`);
   const current = stages.plan.data;
@@ -377,7 +438,7 @@ export async function saveV1Plan(supabase: RequestActor["supabase"], ownerId: st
     thumbs: parsed.data.thumbs.map((thumb, index) => ({ id: `ai-h${index}-${Date.now().toString(36)}`, mode: "text" as const, screen: thumb.screen, copy: thumb.copy })),
     opening: parsed.data.opening, body: parsed.data.body, closing: parsed.data.closing, note: parsed.data.note, stats: parsed.data.stats };
   const ai = { by: await displayName(supabase, ownerId, author.name), model: author.model, at: new Date().toISOString(), jobId: author.jobId,
-    patterns: { titlePatterns: parsed.data.titlePatterns, copyPatterns: parsed.data.copyPatterns, ...(market ? { market: { query: market.query, count: market.refs.length, ...(market.off ? { off: true } : {}) } } : {}) } };
+    patterns: { titlePatterns: parsed.data.titlePatterns, copyPatterns: parsed.data.copyPatterns, ...(market ? { market: { query: market.query, count: market.refs.length, ...(market.off ? { off: true } : {}) } } : {}), ...refBasis(parsed.data, market) } };
   const started = current.titles.some(title => title.text.trim()) || current.opening.trim() || current.body.trim() || current.closing.trim();
   const plan = started ? { ...current, ai, aiDraft: draft } : { ...current, ...draft, note: draft.note || current.note, ai, aiDraft: undefined };
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "plan", stages.plan, plan);
@@ -547,6 +608,10 @@ async function columnPhotoFills(supabase: RequestActor["supabase"], projectId: s
 }
 
 // ── 최종 썸네일 [공식대로 다시 뽑기] (owner request 2026-10-25): the earlier 기획실 제목 뽑기 · 썸네일 카피 뽑기, on the 패키징 정본 ──
+/** The plan's formulas as a 썸네일 · 다시 뽑기 card shows them: the same set, the same formulas (패키징_절차 2026-12-16). */
+export const planFormulas = (patterns?: YpPatterns) => patterns ? { stage: patterns.stage, titlePatterns: patterns.titlePatterns, copyPatterns: patterns.copyPatterns } : null;
+export const SHARED_REFS_RULE = `- market.rows는 기획안에서 두 관문을 넘겨 둔 참고 영상 묶음(sharedStage단계)이고, planFormulas는 거기서 뽑은 공식입니다. 같은 묶음 · 같은 공식을 씁니다. 공식을 새로 지어내지 않습니다.
+- 묶음이 비었거나 이 영상과 맞지 않으면 action=search로 단계표대로 다시 찾고(관문 1은 OS가 겁니다), 그래도 모자라면 fail에 「참고 영상 부족」과 이유를 적어 끝냅니다.`;
 export const retitleResultSchema = z.object({
   ...patternsSchema,
   // Titles and copies come apart, eight each, as in the 기획실 (owner request 2026-10-25); the PD pairs one of each. pattern = which formula it fills.
@@ -568,6 +633,7 @@ export async function v1RetitleCard(supabase: RequestActor["supabase"], state: P
   const now = Object.fromEntries(SLOTS.flatMap(key => { const pair = finalPair(stages.plan.data, stages.make.data, key); return pair ? [[key, { title: pair.title, copy: pair.copy, screen: stages.plan.data.confirmed?.[key]?.thumb?.screen ?? "" }]] : []; }));
   const inputs = { slot, reason: reason || null, topic: projectName(stages.project), audience: stages.project.yp.topic.target, topicNote: stages.project.yp.topic.note, now,
     market: marketInput(market), references: refsWithThumbs([...stages.project.yp.topic.refs, ...stages.plan.data.extraRefs]),
+    ...(market?.shared ? { planFormulas: planFormulas(stages.plan.data.ai?.patterns) } : {}),
     script: narrationFromMarkdown(stages.outline.data.script).slice(0, 30_000) };
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
@@ -577,7 +643,7 @@ titles는 titlePatterns를, copies는 copyPatterns.main을 채운 후보입니�
 
 ## 제목 · 썸네일 공식 (기획안 처음 뽑을 때와 같은 기준)
 ${PACKAGING_FORMULA}
-${reason ? "- reason은 PD가 지금 것이 마음에 들지 않는 이유입니다. 그 점을 고친 후보를 냅니다.\n" : ""}- why에는 그 패턴의 어느 [슬롯]을 무엇으로 채웠는지와 6요소 점수 합계를 한 줄로 씁니다.
+${market?.shared ? SHARED_REFS_RULE + "\n" : ""}${reason ? "- reason은 PD가 지금 것이 마음에 들지 않는 이유입니다. 그 점을 고친 후보를 냅니다.\n" : ""}- why에는 그 패턴의 어느 [슬롯]을 무엇으로 채웠는지와 6요소 점수 합계를 한 줄로 씁니다.
 
 ## 먼저 끝까지 열 문서 (doc_id로 엽니다)
 ${docs.length ? docs.map(doc => `- ${doc.title} (doc_id: ${doc.id})`).join("\n") : "- search_knowledge로 「패키징_절차」 정본을 찾아 엽니다."}
@@ -609,7 +675,8 @@ export async function saveV1Retitle(supabase: RequestActor["supabase"], ownerId:
     for (let index = 1; index <= count; index += 1) if (!list.some(item => item.pattern === index)) problems.push(`${name} 패턴 ${index}을 채운 후보가 없어요`);
   }
   if (problems.length) throw new ApiError(422, "RETITLE_PATTERNS_UNSUPPORTED", `공식 확인: ${problems.slice(0, 8).join(" / ")}`);
-  const redo = { ...stages.make.data.redo, [slot]: { by: await displayName(supabase, ownerId, author.name), model: author.model, at: new Date().toISOString(), jobId: author.jobId, ...parsed.data,
+  const { refStage: _stage, verdicts: _verdicts, ...kept } = parsed.data; void _stage; void _verdicts;
+  const redo = { ...stages.make.data.redo, [slot]: { by: await displayName(supabase, ownerId, author.name), model: author.model, at: new Date().toISOString(), jobId: author.jobId, ...kept, ...refBasis(parsed.data, market),
     ...(market ? { market: { query: market.query, count: market.refs.length, ...(market.off ? { off: true } : {}) } } : {}) } };
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "make", stages.make, { ...stages.make.data, redo });
   return { slot, titles: parsed.data.titles.length, copies: parsed.data.copies.length };

@@ -348,6 +348,11 @@ function demoFilledStages(project: YpProject): YpStagesView {
     opening: "[예시] 하루 일이 두 개뿐인데 왜 지치는지 알려 준다", body: "재료: 퇴근길 지하철에서 한숨 쉬는 장면\n논점: 지치는 건 할 일이 아니라 결정이 많아서다\n논점: 기준이 없으면 작은 선택도 매번 새로 고른다", closing: "[예시] 피로는 일의 양보다 내가 고른 기준의 수에서 온다" });
   // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
   if (project.id === "demo-p14") Object.assign(plan, { format: "pulling", pullStyle: "view" });
+  // 참고 영상 관문 (2026-12-16): one example whose formulas came from 2단계, so the 공식 근거 line shows in the demo.
+  if (project.id === "demo-p2") plan.ai = { by: "리키", model: "claude", at: daysAgo(1), jobId: "demo", patterns: { titlePatterns: [{ skeleton: "[대상] + 꼭 정해야 할 [숫자]가지", count: "6편 중 3편", examples: ["[예시] 창업 첫 달에 꼭 정해야 할 3가지"] }],
+    copyPatterns: { main: [{ skeleton: "[숫자]가지만 + 정하세요", count: "6장 중 2장", thumbs: [1, 3] }], sub: [] }, stage: 2,
+    refs: [1, 2, 3, 4, 5, 6].map(n => ({ id: `demo-ref-${n}`, title: `[예시] 혼자 일을 시작한 사람이 첫 달에 놓치는 것 ${n}`, channel: `예시 채널 ${n}`, views: 80_000 * n, ratio: 3 + n, url: "https://www.youtube.com/",
+      stage: (n < 4 ? 1 : 2) as 1 | 2, reason: n < 4 ? "혼자 시작해서 무엇부터 정할지 모르는 같은 고민이에요." : "「창업」을 「혼자 일하기」로 넓혀 찾았고, 처음에 정할 것을 모르는 같은 고민이에요.", ...(n === 1 ? { pull: "copy" as const } : {}) })) } };
   if (at >= 2) plan.confirmed = confirmPlan(plan, daysAgo(2));
   const outline = emptyStage("outline", kind);
   if (at >= 2) Object.assign(outline, withScriptVersion({ ...outline, spec: { ...outline.spec, runtimeMin: 9 } }, scriptFromPlan(plan), "리키", daysAgo(2), "manual"));
