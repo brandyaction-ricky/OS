@@ -30,8 +30,6 @@ export const YOUTUBE_V1_STEP_PAGES: NavPage[] = [
   // 로건 OS 요청 2026-10-30: the dictionaries the render PC reads at every voice job — opened from 제작's 음성 확인, not a menu of its own
   // (the side menu is the owner's decision).
   { label: "음성 사전", href: "/content/voice-dictionary", navHref: "/content/projects", icon: Mic, aliases: ["읽기 사전", "발음 사전", "끊김 시험 문제", "음성 수정"], ready: true },
-  // B-roll 에세이형 (대표 2026-11-29): the owner's clips the B-roll 기획표 picks from — opened from 제작, not a menu of its own.
-  { label: "클립 창고", href: "/content/broll", navHref: "/content/projects", icon: GalleryHorizontal, aliases: ["B-roll", "B-roll 창고", "실사 클립", "클립"], ready: true },
 ];
 // Owner decision 2026-10-29 (메뉴 A안 「만드는 것별」): what is made decides the menu. Shared work (주제 찾기 · 스케줄 · 성과 ·
 // 링크관리) sits under 공통; each platform lists its own videos; 스레드 gets the channel-automation flow, and the rest of the old
@@ -42,6 +40,8 @@ export const OVERVIEW_PAGE: NavPage = { label: "한눈에 보기", href: "/conte
 export const ARCHIVE_PAGE: NavPage = { label: "아카이브", href: "/content/archive", icon: Archive, aliases: ["레퍼런스 아카이브", "텔레그램 아카이브", "인스타 아카이빙", "썸네일 아카이빙", "AI방", "레퍼런스 인박스"], ready: true };
 /** 채널 스타일 보드 (설계 v0.1, 대표 2026-12-08): the 부품 창고 and each channel's bundle — picked once per channel, used by every video after. */
 export const STYLE_BOARD_PAGE: NavPage = { label: "채널 스타일 보드", href: "/content/style-board", icon: Palette, aliases: ["스타일 보드", "부품 창고", "채널 묶음", "부품 묶음", "r5 부품", "채널 스타일"], ready: true };
+/** 클립 창고 (B-roll 에세이형, 대표 2026-11-29): the owner's clips the B-roll 기획표 picks from; in 공통 since 대표 2026-12-16 「공통 메뉴에 넣어줘」. */
+export const CLIP_PAGE: NavPage = { label: "클립 창고", href: "/content/broll", icon: GalleryHorizontal, aliases: ["B-roll", "B-roll 창고", "실사 클립", "클립"], ready: true };
 export const PRODUCTION_CANON_PAGE: NavPage = { label: "제작 정본 현황", href: "/content/canon", icon: SlidersHorizontal, ready: true };
 export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
   OVERVIEW_PAGE,
@@ -50,6 +50,7 @@ export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
   ARCHIVE_PAGE,
   ...YOUTUBE_V1_PAGES.slice(1),
   STYLE_BOARD_PAGE,
+  CLIP_PAGE,
 ];
 const platformStage = (id: string, label: string, page: string, platform: string, icon: NavPage["icon"]): NavStage => {
   const href = `/content/projects?platform=${platform}`;
