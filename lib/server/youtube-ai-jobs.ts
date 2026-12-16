@@ -15,6 +15,7 @@ import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { readPipeline } from "./content-pipeline";
 import { productJobFacts } from "./production-canon";
 import { assertScriptInputs, saveScriptBundle, scriptBundleSchema, scriptInputKey, scriptJobCard, scriptCanonTrace } from "./youtube-script-job";
+import { assertViewDocsOpen, assertViewpointInputs, isViewScript, saveViewpoint, viewCanonRefs, viewpointCard, viewpointInputKey } from "./youtube-viewpoint";
 import { checkScenePlan, SCENE_PLAN_JSON_SCHEMA, scenePlanPrompt, youtubeSceneRuleRefs } from "./youtube-scenes";
 import { checkPronunciation, pronunciationPrompt, PRONUNCIATION_JSON_SCHEMA } from "./youtube-voice-worker";
 import { YOUTUBE_VISUAL_TEMPLATE_VERSION } from "@/lib/youtube-visual-template";
@@ -31,7 +32,7 @@ import { readDiagramCatalog } from "./diagram-catalog";
 import { myinPartsCardSection } from "@/lib/myin-parts";
 import { kitForCard } from "@/lib/youtube-process/channel-style";
 import { assertKitInputs, kitInputKey, kitJobCard, saveStaffKit } from "./youtube-kit-job";
-import { assertV1ColumnInputs, assertV1PlanInputs, assertV1RetitleInputs, assertV1ShortsInputs, displayName, isYoutubeV1, saveV1Column, saveV1Plan, saveV1Retitle, saveV1Shorts, v1ColumnCard, v1ColumnInputKey, v1PlanCard, v1PlanInputKey, v1RetitleCard, v1RetitleInputKey, v1ShortsCard, v1ShortsInputKey, v1ShortsSource, v1Stages, v1Title } from "./youtube-process-ai";
+import { assertV1ColumnInputs, assertV1PlanInputs, assertV1RetitleInputs, assertV1ShortsInputs, displayName, isYoutubeV1, saveV1Column, saveV1Plan, saveV1Retitle, saveV1Shorts, v1ColumnCard, v1ColumnInputKey, v1PlanCard, v1PlanInputKey, v1RetitleCard, v1RetitleInputKey, v1ShortsCard, v1ShortsInputKey, v1ScriptCardInputs, v1ShortsSource, v1Stages, v1Title } from "./youtube-process-ai";
 import { SLOTS, ypPullStyle } from "@/lib/youtube-process/stages";
 import { packagingPick } from "@/lib/youtube-process/discover";
 import { projectFromRecord, projectName, topicKeywords, type YpProject } from "@/lib/youtube-process/project";
@@ -73,8 +74,8 @@ async function frontBack(projectId: string): Promise<FrontBack> {
 // MCP with a personal agent key, takes a job, does the text work on its own plan and submits; the OS only checks and stores.
 export const STAFF_AI_JOB_KIND = "youtube_staff_ai_v1";
 // ③ 화면 설계 is one pass; ② 원고 runs 축 → 설계 → 초안 → 검수 with separate reviews, so it holds the job longer.
-const LEASE_MINUTES = { "scene-notes": 30, thumbs: 60, "scene-plan": 30, script: 120, storyboard: 90, kit: 30, plan: 45, shorts: 30, short: 30, niche: 30, column: 90, "short-copy": 20, retitle: 30, "short-topics": 30, "short-recycle": 45, "short-formula": 45, "short-script": 45, "topic-formula": 45, card: 30, "image-creative": 30, "script-notes": 30 } as const;
-const TASK_NAME = { "scene-notes": "점검 시트 장면 의견 수정안", "script-notes": "원고 구간 의견 수정안", thumbs: "썸네일 후보(그림 · 문구)", "scene-plan": "화면 설계와 발음 검토", script: "원고(축 · 설계 · 초안 · 검수)", storyboard: "마이인 기획표(장면 · 비유 · 자료 후보)",
+const LEASE_MINUTES = { viewpoint: 60, "scene-notes": 30, thumbs: 60, "scene-plan": 30, script: 120, storyboard: 90, kit: 30, plan: 45, shorts: 30, short: 30, niche: 30, column: 90, "short-copy": 20, retitle: 30, "short-topics": 30, "short-recycle": 45, "short-formula": 45, "short-script": 45, "topic-formula": 45, card: 30, "image-creative": 30, "script-notes": 30 } as const;
+const TASK_NAME = { viewpoint: "관점 한 장", "scene-notes": "점검 시트 장면 의견 수정안", "script-notes": "원고 구간 의견 수정안", thumbs: "썸네일 후보(그림 · 문구)", "scene-plan": "화면 설계와 발음 검토", script: "원고(축 · 설계 · 초안 · 검수)", storyboard: "마이인 기획표(장면 · 비유 · 자료 후보)",
   kit: "유튜브 발행키트(제목 · 설명 · 태그 · 챕터 · 고정 댓글)", plan: "기획안(제목 · 썸네일 문구 · 영상 흐름)", shorts: "쇼츠 구간 제안", column: "SEO 칼럼(HTML)", short: "숏폼 장면(구매 이유 · 자막 · 내레이션 · 필요한 이미지)", "short-copy": "숏폼 제목 · 설명", niche: "틈새 묶기(같은 제목 공식)", retitle: "최종 썸네일 제목 · 문구 다시 뽑기",
   "short-topics": "숏폼 주제 후보(롱폼 원고에서)", "short-recycle": "롱폼에서 나온 숏폼 구간(롱폼 음성 그대로)", "short-formula": "숏폼 공식 · 주제 후보(참고 영상에서)", "topic-formula": "롱폼 제목 공식 · 주제 후보(참고 영상에서)", "short-script": "숏폼 대본(확정한 주제 · 공식으로)", card: "카드뉴스 초안(포맷별 카드 글 · 캡션)", "image-creative": "이미지 광고(포맷 · 소구 · 카피 · 이미지 시험)" } as const;
 const versionRef = z.object({ id: z.string(), version: z.number() });
@@ -95,7 +96,7 @@ complete 할 때 result 옆에 report도 보내 주세요. 사람은 「한눈�
 export const SCRIPT_ROLES = ["유입형", "전환형", "판매형"] as const;
 const jobMetaSchema = z.object({
   canonTrace: z.array(z.object({ id: z.string().uuid(), title: z.string(), version: z.number().int(), bundle: z.string().optional(), sections: z.array(z.string()).optional() })).optional(),
-  kind: z.literal(STAFF_AI_JOB_KIND), task: z.enum(["thumbs", "scene-plan", "script", "storyboard", "kit", "plan", "shorts", "short", "niche", "column", "short-copy", "retitle", "short-topics", "short-recycle", "short-formula", "short-script", "topic-formula", "card", "image-creative", "script-notes", "scene-notes"]), sourceId: z.string().uuid(), inputKey: z.string().length(64), noteIds: z.array(z.string()).optional(),
+  kind: z.literal(STAFF_AI_JOB_KIND), task: z.enum(["thumbs", "scene-plan", "script", "storyboard", "kit", "plan", "shorts", "short", "niche", "column", "short-copy", "retitle", "short-topics", "short-recycle", "short-formula", "short-script", "topic-formula", "card", "image-creative", "script-notes", "scene-notes", "viewpoint"]), sourceId: z.string().uuid(), inputKey: z.string().length(64), noteIds: z.array(z.string()).optional(),
   // ruleVersions only on jobs made before 2026-10-18; a design no longer depends on script rule versions.
   templateVersion: z.string().optional(), ruleVersions: z.array(versionRef).optional(), targetMinutes: z.number().optional(), role: z.enum(SCRIPT_ROLES).optional(), attachments: z.string().optional(), slot: z.enum(SLOTS).optional(), myinRunId: z.string().uuid().optional(), requestedAt: z.string(),
   requestedStage: z.string().optional(), closedAt: z.string().optional(),
@@ -122,6 +123,8 @@ export const staffJobRequestSchema = z.discriminatedUnion("task", [
     role: z.enum(SCRIPT_ROLES).default("유입형"), attachments: z.string().trim().max(20_000).optional() }).strict(),
   // 마이인 v13 ③ 기획표 after the render PC's transcription; a resend after Logan asked for changes carries his note.
   z.object({ task: z.literal("storyboard"), sourceId: z.string().uuid() }).strict(),
+  // 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page the owner confirms before the 원고 is written.
+  z.object({ task: z.literal("viewpoint"), sourceId: z.string().uuid(), attachments: z.string().trim().max(20_000).optional() }).strict(),
   // 구간 의견 → 수정안: the chosen comments on the 원고, one replacement each.
   z.object({ task: z.literal("script-notes"), sourceId: z.string().uuid(), notes: z.array(z.string().min(1).max(40)).min(1).max(10) }).strict(),
   // ③ 점검 시트 장면 의견 → 수정안: the chosen notes (feedback item ids), one replacement scene each; several such jobs may wait in turn.
@@ -378,12 +381,17 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     // 최신정보형 (대표 2026-12-14): its 원고 — clips, 원문, 자료 표 — is written by the writing session to the 최신정보형 정본 and pasted in.
     if (input.task === "script" && isYoutubeV1(state.source) && ypPullStyle(v1Stages(state).plan.data) === "news")
       throw new ApiError(409, "NEWS_SCRIPT_BY_SESSION", "최신정보형 원고는 작업 세션이 「최신정보형 정본」대로 써서 원고 칸에 붙여 넣어요.");
-    source = state.source; title = jobTitle(state); inputKey = scriptInputKey(state);
+    // 관점형 원고 (대표 2026-12-16): the 관점 한 장 first, and the 원고 only once the owner has confirmed it; both read the 관점형 정본.
+    const view = isYoutubeV1(state.source) && isViewScript(state);
+    if (input.task === "viewpoint") assertViewpointInputs(state);
+    else if (view && !v1Stages(state).outline.data.viewpoint?.confirmedAt) throw new ApiError(409, "VIEWPOINT_NOT_CONFIRMED", "6단계 관점 한 장을 대표가 확인한 뒤에 원고를 쓸 수 있어요.");
+    if (view) assertViewDocsOpen(await viewCanonRefs(service(), state), actor);
+    source = state.source; title = jobTitle(state); inputKey = input.task === "viewpoint" ? viewpointInputKey(state) : scriptInputKey(state);
   }
   // targetMinutes also carries how many 쇼츠 대본 or 칼럼 the PD asked for.
   if (input.task === "script" || input.task === "image-creative" || (["short-script", "short"].includes(input.task) && (source.metadata.yp as { topic?: { purpose?: string } } | undefined)?.topic?.purpose === "ad")) await productJobFacts();
   const targetMinutes = input.task === "script" ? input.targetMinutes : input.task === "shorts" || input.task === "column" || input.task === "short-topics" || input.task === "short-recycle" || input.task === "thumbs" ? input.count : undefined;
-  const attachments = input.task === "script" ? input.attachments || undefined : input.task === "retitle" ? input.reason || undefined : undefined;
+  const attachments = input.task === "script" || input.task === "viewpoint" ? input.attachments || undefined : input.task === "retitle" ? input.reason || undefined : undefined;
   const slot = input.task === "retitle" ? input.slot : undefined;
   const role = input.task === "script" ? input.role : undefined;
   const jobOwner = input.task === "image-creative" ? actor.ownerId : actor.id;
@@ -646,7 +654,7 @@ async function ownJob(agent: RequestActor, jobId: string) {
 }
 
 async function closeStale(job: OsRecord, m: JobMeta): Promise<never> {
-  const where = m.task === "image-creative" ? "이미지 광고" : m.task === "card" ? "카드뉴스 › 카드 만들기" : m.task === "script" || m.task === "script-notes" ? "② 원고" : m.task === "scene-notes" ? "③ 점검 시트 장면 의견" : m.task === "kit" ? "⑦ 유튜브 관리" : m.task === "plan" ? "기획안" : m.task === "shorts" ? "쇼츠" : m.task === "column" ? "쇼츠 · 칼럼 › SEO 칼럼" : m.task === "short" ? "숏폼 제작" : m.task === "short-copy" ? "숏폼 내보내기" : m.task === "retitle" ? "제작 › 최종 썸네일" : m.task === "short-topics" ? "쇼츠 · 칼럼 › 숏폼 주제" : m.task === "short-recycle" ? "쇼츠 · 칼럼 › 롱폼에서 뽑기" : m.task === "short-formula" ? "숏폼 주제" : m.task === "short-script" ? "숏폼 대본" : m.task === "topic-formula" ? "주제" : "③ 영상 제작";
+  const where = m.task === "image-creative" ? "이미지 광고" : m.task === "card" ? "카드뉴스 › 카드 만들기" : m.task === "script" || m.task === "script-notes" || m.task === "viewpoint" ? "② 원고" : m.task === "scene-notes" ? "③ 점검 시트 장면 의견" : m.task === "kit" ? "⑦ 유튜브 관리" : m.task === "plan" ? "기획안" : m.task === "shorts" ? "쇼츠" : m.task === "column" ? "쇼츠 · 칼럼 › SEO 칼럼" : m.task === "short" ? "숏폼 제작" : m.task === "short-copy" ? "숏폼 내보내기" : m.task === "retitle" ? "제작 › 최종 썸네일" : m.task === "short-topics" ? "쇼츠 · 칼럼 › 숏폼 주제" : m.task === "short-recycle" ? "쇼츠 · 칼럼 › 롱폼에서 뽑기" : m.task === "short-formula" ? "숏폼 주제" : m.task === "short-script" ? "숏폼 대본" : m.task === "topic-formula" ? "주제" : "③ 영상 제작";
   await saveJob(job, { status: "blocked", metadata: { ...m, lease: undefined, failReason: `기획·제목·원고·영상 기준이 바뀌어 이 요청은 닫았어요. ${where} 화면에서 다시 보내 주세요.` } });
   throw new ApiError(409, "STAFF_AI_JOB_STALE", "입력이 바뀌어 이 작업은 닫혔습니다. 다른 작업을 확인하세요.");
 }
@@ -821,6 +829,14 @@ async function currentKitInput(job: OsRecord) {
 }
 
 /** The approved plan and adopted title for a ② job; closed the same way when they moved on. */
+async function currentViewpointInput(job: OsRecord) {
+  const m = meta(job);
+  const state = await readPipeline({ supabase: service() }, m.sourceId);
+  try { assertViewpointInputs(state); } catch { await closeStale(job, m); }
+  if (viewpointInputKey(state) !== m.inputKey) await closeStale(job, m);
+  return state;
+}
+
 async function currentScriptInput(job: OsRecord) {
   const m = meta(job);
   const state = await readPipeline({ supabase: service() }, m.sourceId);
@@ -1032,13 +1048,23 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const lease = await take();
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: await kitJobCard(service(), state, minutes) };
   }
+  if (m.task === "viewpoint") {
+    const state = await currentViewpointInput(job);
+    const refs = await viewCanonRefs(service(), state);
+    const lease = await take(refs.trace);
+    const { inputs } = v1ScriptCardInputs(state, { targetMinutes: 10, role: "유입형", attachments: m.attachments });
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes) };
+  }
   if (m.task === "script") {
     const state = await currentScriptInput(job);
-    const [scriptRefs, facts] = await Promise.all([scriptCanonTrace(service()), productJobFacts()]);
+    // 관점형 원고: the 관점형 정본 and its 붙임 in place of the four 원고 정본, with the 관점 한 장 the owner confirmed.
+    const page = isYoutubeV1(state.source) && isViewScript(state) ? v1Stages(state).outline.data.viewpoint?.md ?? "" : "";
+    const [view, facts] = await Promise.all([page ? viewCanonRefs(service(), state) : null, productJobFacts()]);
+    const scriptRefs = view?.trace ?? await scriptCanonTrace(service());
     const trace = [...scriptRefs, facts.ref];
     const lease = await take(trace);
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
-      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: facts.text + "\n\n" + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes, role: m.role ?? "유입형", attachments: m.attachments }) };
+      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: facts.text + "\n\n" + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes, role: m.role ?? "유입형", attachments: m.attachments, ...(view ? { view: { page, list: view.list } } : {}) }) };
   }
   const { automation, segments } = await currentInput(job);
   const lease = await take();
@@ -1082,6 +1108,12 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   // Every done save below spreads m, so the report rides along with whichever task this is.
   const m = { ...liveLease(job, input.lease), ...(input.report ? { report: input.report } : {}) };
   if (m.task === "script") return completeScriptJob(agent, job, m, input);
+  if (m.task === "viewpoint") {
+    const state = await currentViewpointInput(job);
+    const saved = await keepIssues(job, m, () => saveViewpoint(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name, trace: m.canonTrace }));
+    await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
+    return { done: true, ...saved, next: "대표가 ② 원고 화면의 관점 한 장을 읽고 고쳐 적거나 확인합니다. 확인된 뒤에 원고를 씁니다." };
+  }
   if (m.task === "image-creative") {
     if (!leaseLive(m.lease)) throw new ApiError(409, "STAFF_AI_JOB_LEASE", "작업 시간이 지났어요. 목록에서 다시 가져와 주세요.");
     const { record, request } = await currentImageInput(job, true);

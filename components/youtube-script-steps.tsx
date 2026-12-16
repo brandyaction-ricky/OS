@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
-import { parseScriptSteps, type ScriptStepNotes } from "@/lib/youtube-script-steps";
+import { parseScriptSteps } from "@/lib/youtube-script-steps";
 
 /** One table cell of the map document: its [글](주소) links clickable, ** and ` marks dropped. */
 function Cell({ text }: { text: string }) {
@@ -16,19 +16,17 @@ function Cell({ text }: { text: string }) {
   return <>{parts.map(part => typeof part === "string" ? part.replace(/\*\*|`/g, "") : part)}</>;
 }
 
-/** 원고 쓰는 12단계 (대표 2026-12-15): the map document's steps as a bar on the 구성안; a step opens what it reads, does and leaves.
- *  done(n) says which steps are finished; 7단계 and 10단계 keep a note, 9단계 shows the OS's own 말투 기계 검사. */
-const GROUPS = [{ label: "주제 · 썸네일", from: 1, to: 5 }, { label: "원고 쓰기", from: 6, to: 10 }, { label: "확인 · 제작", from: 11, to: 99 }];
+/** 원고 쓰는 순서 (대표 2026-12-15, 판 2 12-16): the map document's steps as a bar on the 구성안; a step opens what it reads, does and leaves.
+ *  done(n) says which steps are finished (from their records, 대표 2026-12-16); detail(n) is what the 구성안 shows under a step. */
+const GROUPS = [{ label: "주제 · 썸네일", from: 1, to: 5 }, { label: "원고 쓰기", from: 6, to: 9 }, { label: "제작", from: 10, to: 99 }];
 
-export function ScriptSteps({ doc, done, channel, notes, check, editable, busy, save }: {
-  doc: string; done: (n: number) => boolean; channel: string; notes: ScriptStepNotes | undefined; check: string; editable: boolean; busy: boolean;
-  save: (notes: ScriptStepNotes) => void;
+export function ScriptSteps({ doc, done, channel, detail, foot }: {
+  doc: string; done: (n: number) => boolean; channel: string; detail: (n: number) => ReactNode; foot: string;
 }) {
   const map = useMemo(() => parseScriptSteps(doc), [doc]);
   const current = map.steps.find(step => !done(step.n))?.n ?? 0;
   // null = the card follows the step to do now; 0 = closed.
   const [open, setOpen] = useState<number | null>(null);
-  const [draft, setDraft] = useState<ScriptStepNotes>({});
   if (!map.steps.length) return null;
   const shown = open ?? current;
   const column = map.channels.find(name => channel && (name.includes(channel) || channel.includes(name))) ?? map.channels[0];
@@ -36,13 +34,6 @@ export function ScriptSteps({ doc, done, channel, notes, check, editable, busy, 
   const now = map.steps.find(row => row.n === current);
   // 2절 rows: 「6단계 한 장」 belongs to step 6; the others (원고 정본, 형식·화면 정본 …) to 7단계 쓰기 전에 읽기.
   const extra = step && column ? map.byChannel.filter(row => /정본|단계/.test(row.label) && (Number.parseInt(row.label, 10) || 7) === step.n && row.cells[column]) : [];
-  const field = (key: keyof ScriptStepNotes, label: string, hint: string) => {
-    const value = draft[key] ?? notes?.[key] ?? "";
-    return <label className="yp-steps-field"><span className="yp-steps-flabel">{label}</span>
-      <textarea className="yp-in" rows={2} value={value} placeholder={hint} readOnly={!editable} disabled={busy}
-        onChange={event => setDraft(old => ({ ...old, [key]: event.target.value }))}
-        onBlur={() => { if (draft[key] !== undefined && draft[key] !== (notes?.[key] ?? "")) save({ [key]: draft[key] }); }} /></label>;
-  };
   const finished = map.steps.filter(row => done(row.n)).length;
   return <section className="yp-steps" aria-label="원고 쓰는 순서">
     <div className="yp-steps-head"><b>원고 쓰는 순서</b>
@@ -65,10 +56,21 @@ export function ScriptSteps({ doc, done, channel, notes, check, editable, busy, 
         <dt>남기는 것</dt><dd><Cell text={step.leave} /></dd>
         <dt>누가</dt><dd><Cell text={step.who} /></dd>
       </dl>
-      {step.n === 7 ? field("read", "읽은 절을 적어 주세요", "예: 관점형 정본 0절·1절, 전체 판 2·4·6·7·8·9·11-5·12·17절, 풀링형 정본 2절") : null}
-      {step.n === 9 ? <p className="yp-steps-check">{check}</p> : null}
-      {step.n === 10 ? field("review", "따로 검사 결과를 적어 주세요", "예: 지적 6곳 · 고친 곳 6곳 (검사한 사람)") : null}
+      {detail(step.n)}
     </div> : null}
-    <p className="yp-steps-foot">7단계 「읽은 절」과 10단계 「따로 검사」를 적어야 「다음: 제작」이 열려요. 단계 내용은 문서 「원고 쓰는 순서」에서 가져와요.</p>
+    <p className="yp-steps-foot">{foot} 단계 내용은 문서 「원고 쓰는 순서」에서 가져와요.</p>
   </section>;
+}
+
+/** A step's note for a 원고 not written from the 관점형 정본 (7단계 읽은 절 · 8단계 따로 검사): saved when the box loses the cursor. */
+export function StepNoteField({ label, hint, value, editable, busy, save }: { label: string; hint: string; value: string; editable: boolean; busy: boolean; save: (text: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <label className="yp-steps-field"><span className="yp-steps-flabel">{label}</span>
+    <textarea className="yp-in" rows={2} value={draft ?? value} placeholder={hint} readOnly={!editable} disabled={busy}
+      onChange={event => setDraft(event.target.value)} onBlur={() => { if (draft !== null && draft !== value) save(draft); }} /></label>;
+}
+
+/** 관점형 원고: what a step's record says, one line each (✓ when it is there). */
+export function StepRecord({ rows }: { rows: [boolean, string][] }) {
+  return <ul className="yp-steps-recs">{rows.map(([ok, text]) => <li key={text} className={ok ? "yp-steps-rec-ok" : undefined}>{ok ? <Check size={12} aria-hidden="true" /> : <span aria-hidden="true">·</span>} {text}</li>)}</ul>;
 }

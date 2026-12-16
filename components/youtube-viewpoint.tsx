@@ -1,0 +1,58 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Check, Sparkles } from "lucide-react";
+import type { YpOutline } from "@/lib/youtube-process/stages";
+import { JobLine, type useStaffJob } from "./youtube-process-ai";
+
+const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the AI's page (or one typed here) waits for the owner, who fixes it and presses
+ *  확인. Until then 「내 AI로 원고 쓰기」 stays shut; changing the page later takes the 확인 off. */
+export function ViewpointPanel({ viewpoint, owner, editable, busy, job, save, ask }: {
+  viewpoint: YpOutline["viewpoint"]; owner: boolean; editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
+  save: (md: string, confirm: boolean) => void; ask: () => void;
+}) {
+  const [draft, setDraft] = useState(viewpoint?.md ?? "");
+  useEffect(() => { setDraft(viewpoint?.md ?? ""); }, [viewpoint?.md]);
+  const changed = draft.trim() !== (viewpoint?.md ?? "").trim();
+  const running = job.open || job.status?.job?.status === "blocked";
+  return <div className="yp-vp">
+    <p className={viewpoint?.confirmedAt && !changed ? "yp-vp-state yp-vp-ok" : "yp-vp-state"} role="status">
+      {viewpoint?.confirmedAt && !changed ? <><Check size={14} aria-hidden="true" /> 대표 확인 · {viewpoint.confirmedBy} {when(viewpoint.confirmedAt)} — 이 한 장으로 원고를 써요</>
+        : viewpoint ? "대표 확인 전이에요. 대표가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."
+        : "원고를 쓰기 전에 약속 · 명제 · 논점 차례 · 재료(〔 〕로 남길 곳) · 감정 재료 · 맺음 · 확인 범위를 한 장으로 정해요."}</p>
+    {running ? <JobLine job={job} onRetry={ask} /> : null}
+    <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
+      placeholder={"## 1. 약속\n## 2. 명제 한 문장과 개념어 쌍\n## 3. 논점 차례와 판정\n## 4. 재료 장부와 〔 〕\n## 5. 감정 재료 세 물음\n## 6. 맺음\n## 7. 확인 범위"}
+      onChange={event => setDraft(event.target.value)} />
+    {viewpoint && !changed ? <p className="yp-hint">{viewpoint.model ? `AI가 만든 한 장 · ${viewpoint.by} · ${viewpoint.model}` : `${viewpoint.by}가 적은 한 장`} · {when(viewpoint.at)}</p> : null}
+    {editable ? <div className="yp-row-btns">
+      <button type="button" className="yp-btn yp-sm" disabled={busy || running} onClick={ask}><Sparkles size={14} aria-hidden="true" /> {viewpoint ? "내 AI로 다시 만들기" : "내 AI로 관점 한 장 만들기"}</button>
+      {changed ? <button type="button" className="yp-btn yp-sm" disabled={busy || !draft.trim()} onClick={() => save(draft, false)}>저장</button> : null}
+      {owner ? <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || (Boolean(viewpoint?.confirmedAt) && !changed)}
+        onClick={() => save(draft, true)}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
+        : <span className="yp-muted yp-vp-who">확인은 대표만 해요</span>}
+    </div> : null}
+  </div>;
+}
+
+/** The editor writes markdown escapes (\[ \*) into the 원고; people read the line without them. */
+const unescape = (line: string) => line.replace(/\\([\\`*_{}[\]()#+\-.!~|<>])/g, "$1");
+
+/** 〔 〕 잠금 (대표 2026-12-16): each 낭독 line still holding 〔 〕, with a box to write the settled sentence in its place. */
+export function BracketLines({ lines, editable, busy, replace }: { lines: string[]; editable: boolean; busy: boolean; replace: (line: string, next: string) => void }) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  if (!lines.length) return null;
+  return <details className="yp-note yp-warn yp-brackets" role="status" open>
+    <summary>〔 〕가 남은 낭독 줄 {lines.length}개 — 확정 문장으로 바꿔야 제작 · 음성으로 넘어가요</summary>
+    <ol>{lines.map(line => {
+      const shown = unescape(line), value = drafts[line] ?? shown;
+      return <li key={line}><p className="yp-brackets-line">{shown}</p>
+        {editable ? <div className="yp-brackets-edit">
+          <textarea className="yp-in" rows={2} value={value} disabled={busy} aria-label="확정 문장" onChange={event => setDrafts(old => ({ ...old, [line]: event.target.value }))} />
+          <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !value.trim() || value.trim() === shown || /[〔〕]/.test(value)}
+            onClick={() => replace(line, value.trim())}>이 문장으로 바꾸기</button></div> : null}</li>;
+    })}</ol>
+    <p className="yp-hint">원고의 그 줄이 적은 문장으로 바뀌어요. 〔 〕를 지우고 실제로 한 말 · 있었던 일로 적어 주세요.</p>
+  </details>;
+}

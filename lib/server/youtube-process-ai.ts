@@ -1,5 +1,5 @@
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
-import { newsJobInserts, newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
+import { newsJobInserts, newsSpoken, newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
@@ -7,11 +7,14 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, type ChannelText, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { descWritten, diagnosisLink, type ChannelText, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
 import { assertColumnOpen, MEDIA_BUCKET, writeStage } from "./youtube-process-stages";
+import { myinCleanScript } from "@/lib/myin-script";
+import { styleRulesText } from "./youtube-script-canon";
+import { checkScriptStyle, parseStyleRules, styleHitText } from "@/lib/youtube-script-style";
 import { checkColumnHtml, cleanColumnHtml, columnMeta, columnSlots, COLUMN_CONTRACT } from "@/lib/seo-column";
 import type { myinColumnMaterials } from "@/lib/myin-storyboard";
 import { getSharp } from "next/dist/server/image-optimizer";
@@ -116,9 +119,11 @@ export function assertV1ScriptInputs(state: Pipeline) {
 }
 /** Changes when the confirmed 기획안 or the topic changes; a job for older inputs is closed. */
 export function v1ScriptInputKey(state: Pipeline) {
-  const { project, plan } = v1Stages(state);
+  const { project, plan, outline } = v1Stages(state);
   const { confirmed, opening, body, closing, note, stats } = plan.data;
-  return digest(["yp-v1-script", project.yp.topic, project.title, confirmed, opening, body, closing, note, ...(stats?.length ? [stats] : [])]);
+  // 관점형 원고: the job is written from the 관점 한 장 the owner confirmed, so a changed or unconfirmed page closes it.
+  const page = ypViewFamily(plan.data) ? [outline.data.viewpoint?.confirmedAt ? outline.data.viewpoint.md : null] : [];
+  return digest(["yp-v1-script", project.yp.topic, project.title, confirmed, opening, body, closing, note, ...(stats?.length ? [stats] : []), ...page]);
 }
 /** What the job card hands the AI for a v1 project, in place of the pipeline's ① 기획 record. */
 export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: number; role: string; attachments?: string }) {
@@ -150,6 +155,11 @@ export async function saveV1Script(client: { supabase: RequestActor["supabase"];
   const title = stages.plan.data.confirmed?.A?.title ?? projectName(stages.project);
   const check = checkManuscript(bundle.manuscript, { title, targetMinutes: author.targetMinutes, canon, pulling: ypPace(stages.plan.data) });
   if (check.issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사에서 걸린 곳 ${check.issues.length}건: ${check.issues.join(" / ")}`);
+  // 관점형 원고 (관점형 정본 0절 「원고 쓰는 순서」 3): the 말투 기계 검사 runs on what the AI hands in, so it fixes the lines before 대표 확인.
+  if (ypViewFamily(stages.plan.data)) {
+    const hits = checkScriptStyle(myinCleanScript(ypPullStyle(stages.plan.data) === "news" ? newsSpoken(bundle.manuscript) : bundle.manuscript).spoken, parseStyleRules(await styleRulesText()));
+    if (hits.length) throw new ApiError(422, "SCRIPT_STYLE_INVALID", `말투 기계 검사에서 걸린 줄 ${hits.length}개: ${hits.map(styleHitText).join(" / ")}`);
+  }
   const now = new Date().toISOString();
   // The head comments (축 · 출처) stay with the AI notes; the editor gets the readable 원고.
   const md = oneArrow(bundle.manuscript.replace(/\r/g, "").split("\n").filter(line => !line.trim().startsWith("<!--")).join("\n").trim()) + "\n";

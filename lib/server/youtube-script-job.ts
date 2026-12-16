@@ -12,6 +12,7 @@ import { assertV1ScriptInputs, isYoutubeV1, saveV1Script, v1ScriptCardInputs, v1
 import { canonVersion } from "@/lib/canon-grind/grind";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
 import { BASIC_CANON_PREFIX, FORMAT_CANON_PREFIX, SPEAKER_DOC_PREFIX, scriptCanonRows, scriptCanonText } from "./youtube-script-canon";
+import { viewScriptTask } from "./youtube-viewpoint";
 import { projectName, YP_STAGE_INDEX, type YpStage } from "@/lib/youtube-process/project";
 import { ypFormat, type YpFormat } from "@/lib/youtube-process/stages";
 
@@ -117,7 +118,7 @@ ${episode.script.replace(/```/g, "ˋˋˋ")}
 `;
 
 /** The job card: where the inputs are and what to submit. The canon itself is read by the AI, not pasted here. */
-export async function scriptJobCard(supabase: Client["supabase"], state: Pipeline, card: { targetMinutes: number; leaseMinutes: number; role: string; attachments?: string; trace?: CanonTrace[] }) {
+export async function scriptJobCard(supabase: Client["supabase"], state: Pipeline, card: { targetMinutes: number; leaseMinutes: number; role: string; attachments?: string; trace?: CanonTrace[]; view?: { page: string; list: (fullRead: string) => string } }) {
   const { targetMinutes, leaseMinutes, role } = card;
   const source = state.source;
   const plan = pipelineArtifacts(state.records).research;
@@ -151,7 +152,7 @@ export async function scriptJobCard(supabase: Client["supabase"], state: Pipelin
     v1 ? previousEpisode(supabase, { id: source.id, created_at: source.created_at, title: source.title }, v1.format, basic).catch(() => null) : null]);
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
-## 할 일 — ② 원고
+${card.view ? viewScriptTask(card.view.page, card.view.list) : `## 할 일 — ② 원고
 ${pulling ? `이 영상은 ${kind}입니다(기획안에서 PD가 고름). [${canon}] ${part}대로 원고를 써서 원고 공정 정본 §8-2 묶음으로 제출합니다. 대본 뼈대 · 말투 · 재료(1인칭 · 댓글 · 가상 예 · 근거)는 ${canon}의 그 자리를 따르고, 원고 형식 · 제출 묶음은 원고 공정 정본과 같습니다.
 - 축: 원리 한 줄 하나와 대안 하나를 세워 작성 AI가 직접 고릅니다. 축 후보 여러 개를 따로 채점하지 않습니다.
 - 재료는 ${canon}이 가리키는 문서만 get_document로 엽니다. 그 밖의 재료를 찾으려고 OS를 넓게 검색하지 않습니다.
@@ -166,7 +167,7 @@ ${pulling ? `이 영상은 ${kind}입니다(기획안에서 PD가 고름). [${ca
 ## 먼저 끝까지 열 문서
 ${(card.trace ?? await scriptCanonTrace(supabase)).map(ref => `- ${ref.title} (doc_id: ${ref.id}, 문서 v${ref.version})`).join("\n")}
 ${pulling ? `\n${await formatCanonRef(supabase, broll)}${basic ? `\n${await basicCanonRef(supabase)}` : ""}\n${broll ? "B-roll 에세이형" : "풀링형"}은 이 가운데 원고 공정 정본 · 원고 말투 정본 · ${canon}을 끝까지 읽고, 원고 검수 정본은 관문 1 · 6만 읽습니다. 원고 구조 정본과 현재기준은 열지 않습니다(${canon}이 짜임을 정합니다).${basic ? " 베마이 집필 정본은 끝까지 읽고, 그 문서가 가리키는 관점형 정본 · 화자 문서도 엽니다. 대본 뼈대 · 분량 · 말투가 풀링형 정본과 다르면 베마이 집필 정본을 따릅니다." : ""}` : ""}${keyStyle ? `\n${await formatCanonRef(supabase, false, true)}\n키형 정본은 ${keyPart}을 끝까지 읽습니다.` : ""}${speaker ? `\n${speaker}` : ""}
-하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다(정본 §12-2).
+하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다(정본 §12-2).`}
 ${pulling ? "" : `
 ## 재료 — 쓸 것만 찾습니다 (원고 공정 정본 §2-1)
 설계에 필요한 재료가 있을 때만 §2-1 지도의 자리를 search_knowledge로 찾고, 실제로 쓸 재료의 문서만 get_document로 원문을 엽니다. 재료를 채우려고 검색을 늘리거나 억지로 넣지 않습니다. 큰 모음 문서는 통째로 읽지 않고, 한 번 연 문서는 다시 열지 않습니다.
@@ -188,8 +189,8 @@ ${previous && v1 ? previousEpisodePart(previous, v1.format) : ""}
 ## 제출
 process_youtube_ai_job에 action=complete, job_id, lease, model(지금 쓰는 모델 이름), result를 보냅니다.
 result = ${SCRIPT_RESULT_SHAPE}
-- review에는 ${pulling ? `관문 6 독립 검수 결과(반려 · 고친 문단)와 ${canon} ${checklist} 검사표 결과를` : `[원고 검수 정본] §7 끝 "검수 기록에 남길 것"을`} 모두 적습니다.
-- canonBundle은 열어 본 원고 공정 정본 맨 위 "정본 묶음" 값입니다.
+- review에는 ${card.view ? "위 「할 일」의 두 줄과 따로 검사 결과를" : pulling ? `관문 6 독립 검수 결과(반려 · 고친 문단)와 ${canon} ${checklist} 검사표 결과를` : `[원고 검수 정본] §7 끝 "검수 기록에 남길 것"을`} 모두 적습니다.
+- canonBundle은 ${card.view ? "빈 칸(\"\")으로 둡니다." : "열어 본 원고 공정 정본 맨 위 \"정본 묶음\" 값입니다."}
 - OS가 관문 1(형식)을 다시 세어 걸린 곳을 돌려주면 고쳐서 다시 complete 합니다. OS 결과가 내 셈과 다르면 OS 결과를 따릅니다.
 - ${leaseMinutes}분 안에 끝내지 못하면 list부터 다시 확인해 claim 합니다. 처리할 수 없으면 action=fail, reason="멈춘 단계 · 이유 · 빈 입력"으로 끝냅니다.`;
 }

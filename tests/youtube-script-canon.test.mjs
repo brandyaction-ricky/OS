@@ -6,6 +6,7 @@ import ts from "typescript";
 import * as scriptCheck from "../lib/youtube-script-check.ts";
 import * as myinScript from "../lib/myin-script.ts";
 import * as scriptStyle from "../lib/youtube-script-style.ts";
+import * as scriptSteps from "../lib/youtube-script-steps.ts";
 
 // 손으로 고친 원고 (owner request 2026-10-26): the 구성안 → 제작 move and a v13 음성 start count 관문 1 on the 원고 as spoken.
 class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
@@ -14,7 +15,7 @@ const compiled = { exports: {} };
 // 말투 기계 검사 규칙: the OS document the service client reads (none, or the one a test sets).
 let styleDoc = null;
 const serviceClient = { from: () => ({ select: () => ({ eq: () => ({ neq: () => ({ order: () => ({ limit: async () => ({ data: styleDoc ? [{ content_md: styleDoc }] : [], error: null }) }) }) }) }) }) };
-const modules = { "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/myin-script": myinScript, "@/lib/youtube-script-style": scriptStyle,
+const modules = { "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/myin-script": myinScript, "@/lib/youtube-script-style": scriptStyle, "@/lib/youtube-script-steps": scriptSteps,
   "@/lib/supabase/server": { createServiceSupabase: () => serviceClient } };
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { module: compiled, exports: compiled.exports, require: (name) => modules[name], process: { env: {} } });
@@ -57,4 +58,10 @@ test("말투 기계 검사: a line the rules document catches stops the gate unt
     const line = myinScript.myinCleanScript(caught).spoken.find((text) => text.includes("대목"));
     await assertSpokenScript(supabase(canon), caught, null, false, [{ line }]);
   } finally { styleDoc = null; }
+});
+
+test("〔 〕 잠금: a 낭독 line still holding 〔 〕 stops 제작 and the voice", async () => {
+  styleDoc = null;
+  await assert.rejects(assertSpokenScript(supabase(canon), script("그때 저는 〔석 달을 쉬었어요〕."), null),
+    (error) => error.status === 422 && error.code === "SCRIPT_BRACKETS_OPEN" && /1개/.test(error.message));
 });

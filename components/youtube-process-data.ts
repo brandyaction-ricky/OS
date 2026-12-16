@@ -306,6 +306,7 @@ const demoProjects = () => demoStore ??= [
   demoProject("demo-p1", "[예시] 하루 일이 두 개뿐인데 저녁마다 지치는 이유", "anim", "topic", 0),
   selfDemo(demoProject("demo-p2", "[예시] 1인 창업 첫 달에 꼭 정해야 할 세 가지", "live", "draft", 1, "demo-logan")),
   demoProject("demo-p3", "[예시] 부업 수익을 세금 걱정 없이 정리하는 법", "live", "outline", 2),
+  demoProject("demo-p14", "[예시] 회사에 남을지 떠날지 판단하는 기준 (관점형)", "anim", "outline", 1),
   demoProject("demo-p4", "[예시] 퇴근 후 2시간 루틴 만들기", "anim", "make", 3, "demo-pd"),
   demoProject("demo-p5", "[예시] 강의 상세페이지 첫 화면 고치기", "live", "review", 5),
   demoProject("demo-p6", "[예시] 처음 쓰는 사업계획서의 순서", "anim", "upload", 8, "demo-logan"),
@@ -345,6 +346,8 @@ function demoFilledStages(project: YpProject): YpStagesView {
   if (at >= 1) Object.assign(plan, { titles: [{ id: "t1", text: "[예시] 저녁마다 지치는 진짜 이유" }, { id: "t2", text: "[예시] 일이 두 개뿐인데 왜 힘들까" }, { id: "t3", text: "" }],
     thumbs: [{ id: "h1", mode: "text", screen: "책상에 엎드린 사람", copy: "일은 두 개인데" }, { id: "h2", mode: "text", screen: "시계와 할 일 목록", copy: "왜 지칠까" }],
     opening: "[예시] 퇴근길 지하철에서 한숨 쉬는 장면", body: "1. 결핍: 할 일이 아니라 결정이 많다\n2. 욕구: 내 기준으로 고르고 싶다\n3. 강점: 고르는 기준 세우기", closing: "[예시] 진단으로 내 기준 찾기" });
+  // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
+  if (project.id === "demo-p14") Object.assign(plan, { format: "pulling", pullStyle: "view" });
   if (at >= 2) plan.confirmed = confirmPlan(plan, daysAgo(2));
   const outline = emptyStage("outline", kind);
   if (at >= 2) Object.assign(outline, withScriptVersion({ ...outline, spec: { ...outline.spec, runtimeMin: 9 } }, scriptFromPlan(plan), "리키", daysAgo(2), "manual"));
@@ -596,8 +599,10 @@ function demoClient(): YpClient {
       const now = new Date().toISOString();
       let data = { ...current.data, ...patch } as YpStageData[typeof kind];
       if (kind === "outline") {
-        const { saveVersion, restore, note, noteState, applyNote, pdCheck, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests"> } & YpNotePatch;
+        const { saveVersion, restore, note, noteState, applyNote, pdCheck, viewpoint, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean } } & YpNotePatch;
         const outline = { ...current.data, ...fields } as YpStageData["outline"];
+        if (viewpoint) { const old = outline.viewpoint, same = old?.md === viewpoint.md.trim(); const page = same && old ? { md: old.md, by: old.by, at: old.at, model: old.model } : { md: viewpoint.md.trim(), by: "리키", at: now };
+          outline.viewpoint = viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: "리키" } : same ? old : page; }
         if (pdCheck) outline.pdCheck = { ...pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: "리키" };
         const versioned = restore ? withScriptVersion(outline, outline.versions.find(item => item.v === restore)?.md ?? outline.script, "리키", now, "restore")
           : saveVersion ? withScriptVersion(outline, outline.script, "리키", now, "manual") : outline;
