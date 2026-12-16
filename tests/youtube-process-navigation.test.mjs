@@ -15,7 +15,7 @@ test("v1 menu is 내 영상 · 스케줄 · 성과 (owner decision 2026-10-21) a
   assert.deepEqual(YOUTUBE_V1_PAGES.map(page => page.label), ["내 영상", "스케줄", "콘텐츠 성과", "채널/링크 관리"]);
   assert.deepEqual(YOUTUBE_V1_STEP_PAGES.map(page => [page.href, page.navHref]), [["/content/plan", "/content/projects"], ["/content/make", "/content/projects"], ["/content/final-check", "/content/projects"], ["/content/upload", "/content/projects"], ["/content/shorts", "/content/projects"],
     // 음성 사전 (로건 OS 요청 2026-10-30): opened from 제작's 음성 확인 and by address, not a menu of its own.
-    ["/content/voice-dictionary", "/content/projects"], ["/content/broll", "/content/projects"]]);
+    ["/content/voice-dictionary", "/content/projects"]]);
   assert.ok(YOUTUBE_V1_PAGES.every(page => page.processNumber === undefined), "no legacy process bar on v1 screens");
   assert.equal(findStage("/content/confirm").id, "ceo");
   assert.equal(findStage("/content/confirm").label, "대표 메뉴");
@@ -66,7 +66,7 @@ test("the platform sidebar has no 광고 group: video ads list in 숏폼 필터,
   assert.deepEqual(stages.find(stage => stage.id === "yt-card").pages.map(page => page.label), ["내 카드뉴스", "이미지 광고", "정본 다듬기"]);
   assert.deepEqual(stages.find(stage => stage.id === "yt-short").pages.map(page => page.label), ["숏폼 필터", "정본 다듬기"]);
   // 한눈에 보기 (리키 관제실 시안, owner decision 2026-10-31) leads 공통.
-  assert.deepEqual(stages[0].pages.map(page => page.label), ["한눈에 보기", "제작 정본 현황", "주제 찾기", "아카이브", "스케줄", "콘텐츠 성과", "채널/링크 관리", "채널 스타일 보드"]);
+  assert.deepEqual(stages[0].pages.map(page => page.label), ["한눈에 보기", "제작 정본 현황", "주제 찾기", "아카이브", "스케줄", "콘텐츠 성과", "채널/링크 관리", "채널 스타일 보드", "클립 창고"]);
   const threads = stages.find(stage => stage.id === "threads");
   assert.equal(threads.pages[0].label, "스레드 글감 모으기", "레퍼런스 수집 says what it collects");
   assert.equal(threads.pages[0].href, "/automation/references");
