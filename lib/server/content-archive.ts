@@ -172,7 +172,8 @@ export const archiveKeepSchema = z.object({ id: z.string().uuid() }).strict();
  * own [담기] makes — unless that video is kept already. The card turns 주제 후보 either way. Other links have no 틈새 (it is counted by
  * YouTube video id), so they go to a 숏폼 · 광고 or a 스레드 글감 instead.
  */
-export async function keepArchiveVideo(actor: RequestActor, input: z.infer<typeof archiveKeepSchema>) {
+/** `channel`: a 롱폼 picked for another channel (아카이브 주제 후보) keeps the video under that channel (metadata.ypChannel). */
+export async function keepArchiveVideo(actor: RequestActor, input: z.infer<typeof archiveKeepSchema>, channel?: string) {
   const doc = await readCard(actor, input.id);
   const card = readArchive(String(doc.content_md ?? ""));
   const ref = parseYoutubeRef(card.link);
@@ -189,7 +190,7 @@ export async function keepArchiveVideo(actor: RequestActor, input: z.infer<typeo
       source_url: ref.url, metric_current: views, metric_unit: "조회", tags: ["레퍼런스", "틈새재료", "아카이브"], owner_id: actor.ownerId, created_by: actor.ownerId, updated_by: actor.ownerId,
       metadata: { studioKind: "outlier", discoverySource: "keyword", baseline: null, youtubeId: ref.videoId, channelId: null, channelTitle: card.channel || "",
         thumbnail: card.thumbnail || `https://i.ytimg.com/vi/${ref.videoId}/hqdefault.jpg`, videoPublishedAt: null, views, subscribers: null, median: null, ratio: null,
-        viewSubscriberRatio: null, durationSeconds: null, query: "텔레그램 아카이브", archiveDocumentId: doc.id } }).select("id").single();
+        viewSubscriberRatio: null, durationSeconds: null, query: "텔레그램 아카이브", archiveDocumentId: doc.id, ...(channel ? { ypChannel: channel } : {}) } }).select("id").single();
     if (error) throw new ApiError(500, "ARCHIVE_KEEP_FAILED", "담아 둔 영상에 담지 못했어요.");
     recordId = data.id as string;
   }

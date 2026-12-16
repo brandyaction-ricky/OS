@@ -103,11 +103,11 @@ export function CardPreview({ draft, index, width, onOver }: { draft: CardDraft;
 }
 
 /** 주제 찾기 › 카드뉴스: a topic of its own (the other three ways in are buttons on a finished video or an approved Threads post). */
-export function CardStart({ initial = "", sheet = false }: { initial?: string; sheet?: boolean }) {
+export function CardStart({ initial = "", initialTarget = "", initialNote = "", initialChannel = "", sheet = false }: { initial?: string; initialTarget?: string; initialNote?: string; initialChannel?: string; sheet?: boolean }) {
   const { accessToken, demo } = useSession();
   const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
   const router = useRouter();
-  const [form, setForm] = useState({ title: initial, target: "", note: "", channel: "" });
+  const [form, setForm] = useState({ title: initial, target: initialTarget, note: initialNote, channel: initialChannel });
   // 다채널 1단계: the channels that run 카드뉴스; a 카드뉴스 from a video takes that video's channel.
   const channels = useChannelCards().filter(card => channelFormats(card).includes("card"));
   const [busy, setBusy] = useState(false);
@@ -146,7 +146,7 @@ export function CardStart({ initial = "", sheet = false }: { initial?: string; s
             {channels.map(card => <option key={card.id} value={card.id}>{card.name}</option>)}</select></label> : null}
         <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>한 줄 주제</b><span className="yp-need">필수</span></span>
           <input className="yp-in" required minLength={2} value={form.title} maxLength={200} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="예) 월요일마다 무거운 사람의 공통점" aria-label="한 줄 주제" /></label>
-        <details className="yp-start-options"><summary>독자와 참고 자료 추가</summary>
+        <details className="yp-start-options" open={Boolean(initialNote) || undefined}><summary>독자와 참고 자료 추가</summary>
         <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>누구에게</b><span className="yp-opt">선택</span></span>
           <input className="yp-in" value={form.target} maxLength={300} onChange={event => setForm({ ...form, target: event.target.value })} placeholder="예) 일이 안 맞는 것 같은데 이유를 모르는 3~7년 차 직장인" aria-label="누구에게" /></label>
         <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>메모 · 근거</b><span className="yp-opt">선택</span></span>

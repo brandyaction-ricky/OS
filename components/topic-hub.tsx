@@ -11,6 +11,7 @@ import { useSession } from "./session-provider";
 import { errorMessage, youtubeProcessClient } from "./youtube-process-data";
 import { YoutubeDiscoverScreen } from "./youtube-process-discover";
 import { CardStart } from "./youtube-process-card";
+import { ArchiveTopics } from "./archive-topics";
 
 const ICON = { longform: Youtube, short: Smartphone, threads: AtSign, card: GalleryHorizontal } as const;
 // 광고 영상 경로 통일 (수정 요청 2026-12-15): a video ad starts only from the 숏폼 주제's 「숏폼 쓰임: 광고」 chip, so 주제 찾기 has no 광고 tab.
@@ -36,6 +37,7 @@ export function TopicHub() {
   useEffect(() => { const before = document.title; document.title = "주제 찾기 | 브랜디 OS"; return () => { document.title = before; }; }, []);
   return <div className="yp-topic-hub">
     <div className="yp-mv-head"><h1 className="page-title" data-ui="page-title">주제 찾기</h1><span style={{ flex: 1 }} /><Link className="yp-btn" href="/content/projects">← 내 영상</Link></div>
+    <ArchiveTopics />
     <div className="yp-pf-tabs" role="tablist" aria-label="무엇을 만드나요">
       {HUB_PLATFORMS.map(key => { const Icon = ICON[key]; const item = TOPIC_PLATFORMS[key];
         return <button key={key} type="button" role="tab" aria-selected={platform === key} className={`yp-pf yp-pf-${key}${platform === key ? " yp-on" : ""}`}
@@ -46,20 +48,21 @@ export function TopicHub() {
     <p className={`yp-pf-bar yp-pf-${platform}`}><b>{info.refs}</b><span>반응도 기준 · {info.bar}</span></p>
     {platform === "longform" ? <YoutubeDiscoverScreen bare />
       : platform === "threads" ? <ContentAutomationV07 page="references" embedded />
-      : platform === "card" ? <CardStart initial={params.get("q") ?? ""} />
-      : <ShortStart initial={params.get("q") ?? ""} initialLink={params.get("link") ?? ""} />}
+      // A picked 아카이브 주제 후보 fills the start (key: a new pick while the tab is open fills it again).
+      : platform === "card" ? <CardStart key={params.toString()} initial={params.get("q") ?? ""} initialTarget={params.get("target") ?? ""} initialNote={params.get("note") ?? ""} initialChannel={params.get("channel") ?? ""} />
+      : <ShortStart key={params.toString()} initial={params.get("q") ?? ""} initialLink={params.get("link") ?? ""} initialTarget={params.get("target") ?? ""} initialNote={params.get("note") ?? ""} />}
   </div>;
 }
 
 /** 숏폼 · 릴스: a 초안 키워드 (+ a link) becomes a new 숏폼 at 주제, where its references, formulas and 주제 후보 are found. */
 /** 아카이브 카드의 「숏폼으로 시작」 opens here with its link (?link=), so the PD only types the 초안 키워드. */
-function ShortStart({ initial = "", initialLink = "" }: { initial?: string; initialLink?: string }) {
+function ShortStart({ initial = "", initialLink = "", initialTarget = "", initialNote = "" }: { initial?: string; initialLink?: string; initialTarget?: string; initialNote?: string }) {
   const { accessToken, demo, profile } = useSession();
   const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
   const router = useRouter();
   const [keyword, setKeyword] = useState(initial);
   const [link, setLink] = useState(initialLink);
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState(initialTarget);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [projects, setProjects] = useState<YpProject[] | null>(null);
@@ -70,7 +73,7 @@ function ShortStart({ initial = "", initialLink = "" }: { initial?: string; init
     setBusy(true); setError("");
     let made: YpProject;
     try {
-      made = await client.create({ title: keyword.trim(), kind: "short", target: target.trim(), note: "", refs: [], purpose: null, assigneeId: profile?.id ?? null });
+      made = await client.create({ title: keyword.trim(), kind: "short", target: target.trim(), note: initialNote.slice(0, 2000), refs: [], purpose: null, assigneeId: profile?.id ?? null });
     } catch (reason) { setError(errorMessage(reason)); setBusy(false); return; }
     // The keyword stays the search words and the link the first 참고 자료, so the 주제 step opens ready to [찾기]. The video exists once
     // made: if this second save fails it still opens there (the keyword is its 주제, the link can be put in again) rather than letting a
@@ -90,6 +93,7 @@ function ShortStart({ initial = "", initialLink = "" }: { initial?: string; init
           <input className="yp-in" value={link} onChange={event => setLink(event.target.value)} placeholder="쇼츠 · 릴스 · 틱톡 주소" aria-label="관련 링크" /></label>
         <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>정밀 타겟</b><span className="yp-opt">선택</span></span>
           <input className="yp-in" value={target} maxLength={300} onChange={event => setTarget(event.target.value)} placeholder="예) 일이 안 맞는 것 같은데 이유를 모르는 3~7년 차 직장인" aria-label="정밀 타겟" /></label>
+        {initialNote ? <p className="yp-hint yp-arct-m0">아카이브 주제 후보의 근거 카드가 전달 사항에 함께 들어가요.</p> : null}
         {error ? <p className="yp-errline" role="alert">{error}</p> : null}
         <div className="yp-row-btns"><button type="submit" className="yp-btn yp-pri" disabled={busy || keyword.trim().length < 2}>{busy ? "만드는 중…" : "참고 자료 찾으러 가기"} <ArrowRight size={14} aria-hidden="true" /></button>
 </div>
