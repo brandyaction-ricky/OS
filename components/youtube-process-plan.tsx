@@ -118,8 +118,10 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
       // 주제 찾기 › [이 영상으로 새 프로젝트] opens here with the found video as the first reference; a 틈새 hands over all its videos.
       const titles = params.getAll("refTitle");
       const handed = params.getAll("ref").flatMap((url, index) => { const found = parseYoutubeRef(url); return found ? [{ ...found, title: titles[index]?.slice(0, 200) || undefined }] : []; });
-      // 틈새 › [기획으로 넘기기] also hands over its name as the 주제 and the title formula as the first 전달 사항.
-      setLoading(false); setForm(current => ({ ...current, title: current.title || params.get("title")?.slice(0, 120) || "", note: current.note || params.get("note")?.slice(0, 2000) || "", assigneeId: current.assigneeId ?? profile?.id ?? null, refs: [...handed.filter(ref => !current.refs.some(row => row.url === ref.url)), ...current.refs] })); return;
+      // 틈새 › [기획으로 넘기기] also hands over its name as the 주제 and the title formula as the first 전달 사항;
+      // 아카이브 주제 후보 › [롱폼으로 시작] also its 독자 as the 정밀 타겟 and the channel it was picked for.
+      setLoading(false); setForm(current => ({ ...current, title: current.title || params.get("title")?.slice(0, 120) || "", target: current.target || params.get("target")?.replace(/\n/g, " ").slice(0, 300) || "",
+        note: current.note || params.get("note")?.slice(0, 2000) || "", channel: current.channel ?? params.get("channel"), assigneeId: current.assigneeId ?? profile?.id ?? null, refs: [...handed.filter(ref => !current.refs.some(row => row.url === ref.url)), ...current.refs] })); return;
     }
     if (!force && loadedId.current === projectParam) return;
     const found = await client.get(projectParam);

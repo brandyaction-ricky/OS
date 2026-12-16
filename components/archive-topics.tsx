@@ -65,7 +65,12 @@ export function ArchiveTopics() {
       const query = new URLSearchParams({ view: "discover", platform: format });
       if (format === "short") { query.set("q", candidate.title.slice(0, 60)); query.set("target", candidate.reader.slice(0, 300)); query.set("note", note); if (link) query.set("link", link); }
       if (format === "card") { query.set("q", candidate.title); query.set("target", candidate.reader.slice(0, 300)); query.set("note", note); query.set("channel", chosen); }
-      router.push(`/content/projects?${query}`, { scroll: false });
+      // 롱폼 (대표 2026-12-16 A안): straight to a new 롱폼 at 주제 with the candidate filled in, like the other two; the YouTube cards are its 참고 영상.
+      if (format === "longform") {
+        const plan = new URLSearchParams({ project: "new", view: "topic", title: candidate.title.slice(0, 120), target: candidate.reader.slice(0, 300), note, channel: chosen });
+        for (const card of candidate.evidence.filter((item) => /youtu\.?be/.test(item.link)).slice(0, 8)) { plan.append("ref", card.link); plan.append("refTitle", card.title.slice(0, 120)); }
+        router.push(`/content/plan?${plan}`);
+      } else router.push(`/content/projects?${query}`, { scroll: false });
       setLists((now) => now && { ...now, [chosen]: { ...now[chosen], candidates: now[chosen].candidates.filter((item) => item.id !== candidate.id) } });
     } catch (reason) { setError(reason instanceof Error ? reason.message : "넘기지 못했어요."); }
     finally { setBusy(""); }
@@ -109,7 +114,7 @@ export function ArchiveTopics() {
           </details>
           <div className="yp-row-btns yp-arct-btns">{(Object.keys(TOPIC_FORMATS) as TopicFormat[]).map((format) => <button key={format} type="button"
             className={`yp-btn yp-sm${format === candidate.format ? " yp-pri" : ""}`} disabled={Boolean(busy)} onClick={() => void use(candidate, format)}>
-            {format === "longform" ? "롱폼 틈새 재료로 담기" : format === "short" ? "숏폼으로 시작" : "카드뉴스로 시작"}</button>)}</div>
+            {format === "longform" ? "롱폼으로 시작" : format === "short" ? "숏폼으로 시작" : "카드뉴스로 시작"}</button>)}</div>
         </li>)}</ul>}
     </div>
   </details>;
