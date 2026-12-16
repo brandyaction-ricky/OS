@@ -113,8 +113,11 @@ export interface YpOutline {
   pdCheck?: YpPdCheck;
   /** 말투 기계 검사: 낭독 lines the owner kept as they are, with who and when. */
   styleKeeps?: StyleKeep[];
-  /** 원고 쓰는 12단계: 7단계 읽은 절 and 10단계 따로 검사, written before 다음: 제작. */
+  /** 원고 쓰는 순서: 7단계 읽은 절 and 8단계 따로 검사, written before 다음: 제작 (관점형 원고 goes by records instead). */
   stepNotes?: ScriptStepNotes;
+  /** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page before the 원고 — made by the AI or typed — and the owner's 확인,
+   *  which opens 「내 AI로 원고 쓰기」 and goes with the job. Changing the page takes the 확인 off. */
+  viewpoint?: { md: string; by: string; at: string; model?: string; jobId?: string; trace?: CanonTrace[]; confirmedAt?: string; confirmedBy?: string };
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
   ai?: { trace?: CanonTrace[]; jobId: string; model: string; at: string; by: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[]; head?: string };
 }

@@ -13,7 +13,7 @@ import type { YpPattern, YpPatterns } from "@/lib/youtube-process/stages";
 
 // S12 내 AI (지시서 9장): the job goes to the requester's own Claude through the OS connection (owner decision 2026-10-17, already
 // running for ② 원고 · ⑦ 업로드 자료), so the screen talks to the same staff-AI queue instead of a Chrome extension.
-type Task = "thumbs" | "script" | "script-notes" | "kit" | "plan" | "shorts" | "short" | "niche" | "column" | "short-copy" | "retitle" | "short-topics" | "short-recycle" | "short-formula" | "short-script" | "topic-formula" | "card";
+type Task = "thumbs" | "script" | "viewpoint" | "script-notes" | "kit" | "plan" | "shorts" | "short" | "niche" | "column" | "short-copy" | "retitle" | "short-topics" | "short-recycle" | "short-formula" | "short-script" | "topic-formula" | "card";
 /** What the job hooks read from a page; 주제 찾기 › 틈새 passes its shared board as the project. */
 type JobPage = Pick<YpPage, "demo" | "accessToken" | "profile"> & { bundle?: { project: { id: string; version: number; yp?: {topic:{purpose?:string|null}} } } | null; reload?: () => Promise<unknown> };
 const TASK: Record<Task, { name: string; result: string }> = {
@@ -32,6 +32,7 @@ const TASK: Record<Task, { name: string; result: string }> = {
   shorts: { name: "쇼츠 대본 쓰기", result: "정한 편수만큼 쇼츠 대본을 써 줘요. PD가 고르고 확정해요." },
   plan: { name: "기획안 쓰기", result: "시장 영상에서 뽑은 공식대로 제목 후보 · 썸네일 후보를, 영상 흐름 초안과 함께 채워 줘요." },
   script: { name: "구성안 원고 쓰기", result: "원고 초안을 써서 새 버전으로 넣어 줘요." },
+  viewpoint: { name: "관점 한 장 만들기", result: "원고를 쓰기 전에 약속 · 명제 · 논점 차례 · 재료 · 감정 재료 · 맺음 · 확인 범위를 한 장으로 만들어 줘요. 대표가 읽고 고쳐 적거나 확인하면 원고 쓰기가 열려요." },
   "script-notes": { name: "구간 의견으로 원고 고치기", result: "고른 구간마다 의견을 반영한 수정안을 하나씩 줘요. 원문과 나란히 보고 반영할 것만 반영해요. 반영하기 전까지 원고는 그대로예요." },
   kit: { name: "설명란 · 고정 댓글 만들기", result: "설명란 · 고정 댓글 · 다른 채널 문안을 만들어 줘요." },
 };
@@ -153,6 +154,7 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
     setBusy(true); setError("");
     try {
       const body = task === "script" ? { task, sourceId: projectId, targetMinutes: minutes, role, ...(attachments.trim() ? { attachments: attachments.trim() } : {}) }
+        : task === "viewpoint" ? { task, sourceId: projectId, ...(attachments.trim() ? { attachments: attachments.trim() } : {}) }
         : task === "shorts" || task === "column" ? { task, sourceId: projectId, count } : { task, sourceId: projectId, ...extra, ...(searches && query.trim() ? { query: query.trim() } : {}) };
       await apiRequest("/api/v1/content/youtube-automation/ai-jobs", { method: "POST", token: page.accessToken, body: JSON.stringify(gpt ? { ...body, gpt } : body) });
       if (copy) { await navigator.clipboard.writeText(MY_AI_PROMPT).catch(() => undefined); setCopied(true); }
@@ -185,6 +187,8 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
         <input className="yp-in" value={query} maxLength={60} onChange={event => setQuery(event.target.value)} placeholder="예) 퇴사 고민" /></label> : null}
       {task === "shorts" || task === "column" ? <label className="yp-lbl" style={{ display: "block", marginBottom: 10 }}>몇 편<span className="yp-gq">{task === "shorts" ? "영상 1편에 3~5편이 좋아요" : "편마다 다른 검색 질문을 겨냥해요"}</span>
         <input className="yp-in" type="number" min={1} max={maxCount} value={count} onChange={event => setCount(Math.min(maxCount, Math.max(1, Number(event.target.value) || 1)))} style={{ width: 90 }} /> 편</label> : null}
+      {task === "viewpoint" ? <label className="yp-lbl yp-vp-attach">참고 자료 (선택) <span className="yp-gq">대표 일화 · 댓글 원문 등</span>
+        <textarea className="yp-in" rows={3} value={attachments} onChange={event => setAttachments(event.target.value)} /></label> : null}
       {task === "script" ? <div className="yp-g2" style={{ marginBottom: 10 }}>
         <label className="yp-lbl" style={{ margin: 0 }}>목표 길이<span className="yp-gq">구성안 러닝타임</span><input className="yp-in" type="number" min={1} max={60} value={minutes} onChange={event => setMinutes(Number(event.target.value) || 10)} style={{ width: 90 }} /> 분</label>
         <label className="yp-lbl" style={{ margin: 0 }}>영상 목적<select className="yp-in" value={role} onChange={event => setRole(event.target.value)}>{["유입형", "전환형", "판매형"].map(item => <option key={item}>{item}</option>)}</select></label>

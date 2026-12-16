@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mdSection, parseScriptSteps, stepNotesMissing } from "../lib/youtube-script-steps.ts";
+import { bracketLines, bracketMissing, mdSection, parseScriptSteps, stepNotesMissing, viewStepsMissing } from "../lib/youtube-script-steps.ts";
 
 const MAP = `# 원고 쓰는 순서 — 세 채널 한 장 지도
 
@@ -43,8 +43,24 @@ test("a section runs to the next heading of its level, deeper headings included"
   assert.equal(mdSection(md, "## 99."), "");
 });
 
-test("7단계 읽은 절 and 10단계 따로 검사 are both needed before 제작", () => {
+test("7단계 읽은 절 and 8단계 따로 검사 are both needed before 제작", () => {
   assert.match(stepNotesMissing(undefined), /7단계/);
-  assert.match(stepNotesMissing({ read: "0절·1절", review: " " }), /10단계/);
+  assert.match(stepNotesMissing({ read: "0절·1절", review: " " }), /8단계/);
   assert.equal(stepNotesMissing({ read: "0절·1절", review: "지적 3곳 · 고친 곳 3곳" }), "");
+});
+
+test("〔 〕가 남은 낭독 줄은 제작 · 음성을 막는다", () => {
+  const spoken = ["그때 저는 〔회사를 그만두고 석 달을 쉬었어요〕.", "이건 회피예요.", "반만 열린 〔 줄"];
+  assert.deepEqual(bracketLines(spoken), [spoken[0], spoken[2]]);
+  assert.match(bracketMissing(bracketLines(spoken)), /2개/);
+  assert.equal(bracketMissing([]), "");
+});
+
+test("관점형 원고: 관점 한 장 대표 확인과 따로 검사 기록이 있어야 제작으로 간다", () => {
+  assert.match(viewStepsMissing({}, true), /6단계/);
+  assert.match(viewStepsMissing({ viewpoint: {} }, true), /6단계/);
+  assert.match(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" } }, false), /8단계/);
+  assert.match(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "  " } }, false), /8단계/);
+  assert.equal(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "읽은 절: 2·4·6절" } }, false), "");
+  assert.equal(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" } }, true), "");
 });

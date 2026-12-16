@@ -29,6 +29,19 @@ export function parseScriptSteps(md: string) {
   return { steps, channels, byChannel };
 }
 
-/** 7단계 읽은 절 · 10단계 따로 검사: both written before the 원고 goes to 대표 확인 (다음: 제작). */
+/** 7단계 읽은 절 · 8단계 따로 검사 (원고 쓰는 순서 판 2): both written before the 원고 goes to 대표 확인 (다음: 제작). */
 export const stepNotesMissing = (notes: ScriptStepNotes | undefined) =>
-  !notes?.read?.trim() ? "7단계 「읽은 절」을 적어 주세요" : !notes.review?.trim() ? "10단계 「따로 검사 지적 n곳·고친 곳 n곳」을 적어 주세요" : "";
+  !notes?.read?.trim() ? "7단계 「읽은 절」을 적어 주세요" : !notes.review?.trim() ? "8단계 「따로 검사 지적 n곳·고친 곳 n곳」을 적어 주세요" : "";
+
+/** 〔 〕 잠금 (관점형 정본 0절 「원고 쓰는 순서」 4, 대표 2026-12-16): a 낭독 line with 〔 〕 left is a guess the owner has not settled,
+ *  so it never goes on to 제작 or the voice. */
+export const bracketLines = (spoken: string[]) => spoken.filter(line => /[〔〕]/.test(line));
+export const bracketMissing = (lines: string[]) => lines.length ? `〔 〕가 남은 낭독 줄 ${lines.length}개를 확정 문장으로 바꿔 주세요` : "";
+
+/** 관점형 원고 (대표 2026-12-16): 6단계 관점 한 장 confirmed by the owner and 8단계 따로 검사 on record (the writing AI's own
+ *  separate check, or the GPT 두 번째 검수 of this 원고) — a note typed in a box no longer opens 다음: 제작. */
+export function viewStepsMissing(outline: { viewpoint?: { confirmedAt?: string }; ai?: { review?: string } }, reviewed: boolean) {
+  if (!outline.viewpoint?.confirmedAt) return "6단계 관점 한 장을 대표가 확인해야 해요";
+  if (!reviewed && !outline.ai?.review?.trim()) return "8단계 따로 검사 기록이 없어요. 내 AI로 원고를 쓰거나 두 번째 검수를 돌려 주세요";
+  return "";
+}
