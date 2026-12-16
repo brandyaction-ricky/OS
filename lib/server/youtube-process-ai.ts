@@ -7,7 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, type ChannelText, finalPair, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -127,7 +127,8 @@ export function v1ScriptInputKey(state: Pipeline) {
 }
 /** What the job card hands the AI for a v1 project, in place of the pipeline's ① 기획 record. */
 export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: number; role: string; attachments?: string }) {
-  const { project, plan } = v1Stages(state);
+  const { project, plan, make } = v1Stages(state);
+  const final = finalPair(plan.data, make.data, "A"), picture = make.data.thumbs?.A;
   const confirmed = plan.data.confirmed;
   const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle), broll = ypFormat(plan.data) === "broll", keyStyle = ypKeyStyle(plan.data);
   return {
@@ -135,12 +136,19 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     title: confirmed?.A?.title ?? projectName(project),
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
-      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: card.role, format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : keyStyle === "intro" ? "키형 · 소개형" : keyStyle ? "키형 · 방법형" : "원고형",
+      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : keyStyle === "intro" ? "키형 · 소개형" : keyStyle ? "키형 · 방법형" : "원고형",
       topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url), referencesWhy: project.yp.topic.refsWhy ?? "",
       plan: { opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing, note: [project.yp.topic.note, plan.data.note].filter(Boolean).join("\n") },
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
+      // 관점형 정본 0절 1번: the writer checks that the title, the thumbnail copy and the finished thumbnail were confirmed.
+      packaging: { titleAndCopy: confirmed?.at ? `기획안 컨펌 ${confirmed.at.slice(0, 10)}` : "컨펌 전", finalTitle: final?.title ?? "", finalCopy: final?.copy ?? "",
+        finishedThumbnail: picture ? `만듦 ${picture.at.slice(0, 10)}${project.yp.gates.review.state === "ok" ? " · 최종 검수 OK" : " · 최종 검수 전"}` : "아직 없음 — OS에서는 원고 뒤 제작 단계에서 만듭니다" },
     },
-    planNote: "- plan은 컨펌된 기획안(제목 A · B · C, 오프닝 · 본론 · 클로징)이며 이것이 정본 §2의 '① 기획 승인본'입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다.\n- officialStats는 담당 PD가 남긴 국가 공식 통계입니다. 원고에 숫자를 쓸 때는 이 값만, 기준 시점과 함께 씁니다."
+    planNote: `- plan은 컨펌된 기획안(제목 A · B · C, opening = ${PLAN_FIELD.opening} · body = ${PLAN_FIELD.body} · closing = ${PLAN_FIELD.closing})입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다. 기획안은 무엇을 말할지까지만 정했고, 도입 꼴 · 짜임 · 맺음 · 권유는 원고 정본대로 씁니다.`
+      + "\n- plan.body에서 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 사실로 쓰지 않습니다. 원문을 직접 찾아 확인한 것만 출처와 함께 쓰고, 못 찾으면 빼거나 〔 〕로 둡니다."
+      + "\n- packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다. 제목 · 썸네일 문구는 기획안 컨펌으로 확정입니다. 완성 썸네일이 아직 없으면 컨펌된 썸네일 문구(thumbnailCopy)를 기준으로 쓰고, 그렇다는 것을 제출 정보에 한 줄 남깁니다."
+      + "\n- officialStats는 담당 PD가 남긴 국가 공식 통계입니다. 원고에 숫자를 쓸 때는 이 값만, 기준 시점과 함께 씁니다.",
+    formatNote: ""
       // 관점형 · 강의형 (풀링형 정본 v0.9): the rules themselves stay in the canon, so a canon edit never disagrees with this card.
       + (pullStyle === "basic" ? "\n- 이 영상은 베마이 관점형입니다(베이직한 마케팅 이야기 채널). 대본은 [베마이 집필 정본]이 앞서고, 그 문서가 바탕으로 삼는 [풀링형 정본] §0~§7(관점형)을 함께 따릅니다. 입력 · 축 · 관문 1 · 제출 묶음은 원고 공정 정본과 같습니다." : "")
       + (pullStyle && pullStyle !== "basic" ? `\n- 이 영상은 풀링형 ${pullStyle === "lecture" ? "강의형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §8(강의형)" : "관점형입니다(기획안에서 PD가 고름). 대본은 [풀링형 정본] §0~§7(관점형)"}대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 원고 공정 정본과 같습니다.` : "")
@@ -298,7 +306,7 @@ export const planResultSchema = z.object({
     sourceUrl: z.string().trim().max(300).regex(/^https:\/\/kosis\.kr\//) }).strict()).max(3).default([]),
   ...patternsSchema,
 }).strict();
-const PLAN_SHAPE = `{ "titles": ["A 제목", "B 제목", "C 제목"], "thumbs": [{ "screen": "어떤 장면", "copy": "큰 글자" }], "opening": "", "body": "1. …\\n2. …", "closing": "", "note": "", "stats": [{ "fact": "한 문장 사실", "value": "18.2", "unit": "%", "period": "2025", "table": "통계표 이름", "organization": "작성 기관", "sourceUrl": "https://kosis.kr/statHtml/statHtml.do?orgId=…&tblId=…" }], ${PATTERNS_SHAPE} }`;
+const PLAN_SHAPE = `{ "titles": ["A 제목", "B 제목", "C 제목"], "thumbs": [{ "screen": "어떤 장면", "copy": "큰 글자" }], "opening": "", "body": "재료: …\\n논점: …", "closing": "", "note": "", "stats": [{ "fact": "한 문장 사실", "value": "18.2", "unit": "%", "period": "2025", "table": "통계표 이름", "organization": "작성 기관", "sourceUrl": "https://kosis.kr/statHtml/statHtml.do?orgId=…&tblId=…" }], ${PATTERNS_SHAPE} }`;
 
 export function assertV1PlanInputs(state: Pipeline) {
   const { project } = v1Stages(state);
@@ -319,7 +327,11 @@ export async function v1PlanCard(supabase: RequestActor["supabase"], state: Pipe
 아래 절차 문서(기획 · 소구점 · 제목·썸네일 정본)를 읽고 이 주제의 기획안 초안을 만듭니다. 담당 PD가 다듬고 컨펌합니다(대표는 알림을 받습니다).
 1. 제목 후보 3~6개: 첫째가 A(가장 추천), 둘째가 B. 아래 「제목 · 썸네일 공식」대로 뽑습니다.
 2. 썸네일 시안 2~4개: screen(어떤 장면) + copy(썸네일에 박을 큰 글자). 같은 공식대로 뽑고, 순서대로 A · B · C 제목과 짝이 됩니다.
-3. 영상 흐름: opening(첫 30초 — 제목 · 썸네일의 약속을 바로 보여줄 장면), body(본론 3~6줄, "1. 결핍: … – [볼거리]" 형식), closing(클로징 · 다음 행동 — 총정리 · 반전 뒤 이어서 볼 영상으로 닫고, 진단 안내는 고정 댓글이 맡습니다).
+3. 이 영상이 말할 것 (기획안은 여기까지만 정합니다 — 아래 「정본 위계」):
+   - opening = 약속: 제목 · 썸네일이 시청자에게 하는 약속 한두 문장. 어떤 장면 · 문장으로 열지는 쓰지 않습니다.
+   - body = 재료 후보 · 논점 후보: 한 줄에 하나씩 「재료: …」 「논점: …」으로 적습니다. 번호를 매기거나 몇 가지로 나눌지 정하지 않습니다.
+   - closing = 남길 한 문장: 시청자가 보고 나서 가져갈 생각 한 문장. 맺는 꼴(요약 · 반전 · 다음 영상)과 구독 · 진단 권유 여부는 쓰지 않습니다(원고 정본 · 채널 정본이 정합니다).
+   - 사람 · 연구 · 책을 재료로 적을 때는 원문 링크(논문 · 기사 · 출판 정보)를 같은 줄에 붙입니다. 링크를 찾지 못하면 그 줄 끝에 「(출처 미확인)」을 붙입니다 — 원고는 그것을 사실로 쓰지 않습니다.
 4. titlePatterns · copyPatterns: 아래 공식에서 뽑은 패턴(골격 · 몇 편 중 몇 편 · 예시)을 그대로 냅니다. 담당 PD가 컨펌할 때 이 공식을 함께 봅니다.
 5. note: 쓴 근거와 출처(doc_id, 레퍼런스 영상), 확인하지 못한 것.
 ${inputs.ceoRequest ? "6. ceoRequest는 대표의 수정 요청입니다. 그 칸을 메모대로 고쳐서 냅니다.\n" : ""}

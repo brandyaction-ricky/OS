@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { parseYoutubeRef, projectName, sameRef, topicKeywords } from "@/lib/youtube-process/project";
-import { draftMissing, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypKeyStyle, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { draftMissing, PLAN_FIELD, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypKeyStyle, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -115,8 +115,8 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   if (project?.yp.topic.type === "card") return <CardMakeScreen key={project.id} page={page} header={header} />;
   const missing = form ? draftMissing(form, project?.yp.topic.type) : "";
   const action = page.bundle ? gateAction(page, "draft", 1, control, missing) : null;
-  return <YpFrame page={page} view={1} action={action} header={header} title="기획안" sub={gateSub(project, "draft", "제목 A · B와 썸네일 A · B, 영상 흐름을 채우고 컨펌해요.", "기획안 컨펌이 끝났어요. 구성안으로 넘어가요.")} savedAt={savedAt}
-    todo={form && project?.yp.stage === "draft" ? [{ label: "제목 A", done: Boolean(form.titles[0]?.text.trim()) }, { label: "제목 B", done: Boolean(form.titles[1]?.text.trim()) }, { label: "썸네일 A", done: thumbFilled(form.thumbs[0]) }, { label: "썸네일 B", done: thumbFilled(form.thumbs[1]) }, { label: "오프닝", done: Boolean(form.opening.trim()) }, { label: "본론", done: Boolean(form.body.trim()) }, { label: "클로징", done: Boolean(form.closing.trim()) }] : undefined}
+  return <YpFrame page={page} view={1} action={action} header={header} title="기획안" sub={gateSub(project, "draft", "제목 A · B와 썸네일 A · B, 이 영상이 말할 것을 채우고 컨펌해요.", "기획안 컨펌이 끝났어요. 구성안으로 넘어가요.")} savedAt={savedAt}
+    todo={form && project?.yp.stage === "draft" ? [{ label: "제목 A", done: Boolean(form.titles[0]?.text.trim()) }, { label: "제목 B", done: Boolean(form.titles[1]?.text.trim()) }, { label: "썸네일 A", done: thumbFilled(form.thumbs[0]) }, { label: "썸네일 B", done: thumbFilled(form.thumbs[1]) }, { label: PLAN_FIELD.opening, done: Boolean(form.opening.trim()) }, { label: PLAN_FIELD.body, done: Boolean(form.body.trim()) }, { label: PLAN_FIELD.closing, done: Boolean(form.closing.trim()) }] : undefined}
     onSave={project?.yp.stage === "draft" ? () => void save() : undefined} saveDisabled={!dirty}>
     {page.bundle && form && project ? project.yp.stage === "topic" ? <LockedStep page={page} name="기획안" /> : <div onBlur={() => { if (dirty) void save(); }}>
       <GateBanner page={page} gate="draft" />
@@ -132,7 +132,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           if (page.client && project && plan) void page.client.saveStage(project.id, "plan", plan.version, { ...draft, aiDraft: null }).then(result => { page.setBundle(current => current ? { ...current, project: result.project, stages: { ...current.stages, plan: result.stage } } : current); setDirty(false); }, page.fail); }}>이 초안으로 바꾸기</button>
         <details><summary>초안 보기</summary><div style={{ fontSize: 13 }}><b>제목</b><ol>{form.aiDraft.titles.map(title => <li key={title.id}>{title.text}</li>)}</ol>
           <b>썸네일</b><ol>{form.aiDraft.thumbs.map(thumb => <li key={thumb.id}>{thumb.copy} — {thumb.screen}</li>)}</ol>
-          <b>오프닝</b><p>{form.aiDraft.opening}</p><b>본론</b><p style={{ whiteSpace: "pre-wrap" }}>{form.aiDraft.body}</p><b>클로징</b><p>{form.aiDraft.closing}</p>
+          <b>{PLAN_FIELD.opening}</b><p>{form.aiDraft.opening}</p><b>{PLAN_FIELD.body}</b><p style={{ whiteSpace: "pre-wrap" }}>{form.aiDraft.body}</p><b>{PLAN_FIELD.closing}</b><p>{form.aiDraft.closing}</p>
           {form.aiDraft.stats?.length ? <><b>공식 통계</b><ul>{form.aiDraft.stats.map(stat => <li key={stat.sourceUrl + stat.fact}>{stat.fact} ({stat.period})</li>)}</ul></> : null}</div></details></div></div> : null}
       <div className="yp-wrap2"><div>
         <YpSection n={1} title="제목 · 썸네일" gq="어떻게 클릭하게 만드나요?" need rev={rev("draft.tt")}>
@@ -173,7 +173,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
                 <option value="">고르기</option><option>카피</option><option>그림</option><option>배치</option></select></label> : null}
           </div> : null}
         </YpSection>
-        <YpSection n={2} title="영상 흐름 (뼈대)" gq="어떤 순서로 보여 주나요?" need>
+        <YpSection n={2} title="이 영상이 말할 것" gq="무엇을 약속하고, 무엇으로 말하나요?" need>
           {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">어떤 영상인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             {ypPullStyle(form) === "basic" ? <div className="yp-seg2" role="radiogroup" aria-label="영상 형식"><button type="button" role="radio" aria-checked className="yp-on" disabled>베마이 관점형</button></div> : <><div className="yp-seg2" role="radiogroup" aria-label="영상 형식">{([["keypulling", "키풀링형"], ["key", "키형"], ["pulling", "풀링형"], ["broll", "B-roll 에세이형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypFormat(form) === value} className={ypFormat(form) === value ? "yp-on" : ""} disabled={!can("format")} onClick={() => edit({ format: value }, true)}>{label}</button>)}</div>
@@ -190,13 +190,15 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               : ypFormat(form) === "broll" ? "처음부터 다르게 보는 사람의 시선으로, 답을 먼저 말하고 일상 장면과 쉬운 말로 담백하게 풀어요(13~16분). 화면은 클립 창고의 실사 영상 · 손글씨 문장이고, 말로 구독·진단을 권하지 않아요."
               : "진단으로 이어지는 설명 영상이에요. 구독 요청 한 곳과 진단 안내가 들어가요."}</p>
             <p className="yp-hint">영상 목소리는 모든 형식이 같아요. 확신 있고 또렷한 목소리로 문단을 한 번에 읽혀, 원고와 똑같이 읽은 판을 고르고 쉼을 짧게 맞춰요. 음성은 영상 만드는 컴퓨터에서만 만들어요.</p></div> : null}
-          <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>오프닝 (첫 30초)</b><span className="yp-gq">처음 30초에 뭘 보여 주나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
-            <textarea className="yp-in" rows={3} aria-label="오프닝" value={form.opening} readOnly={!can("opening")} placeholder="예) 회의에서 내 의견이 무시당했을 때, 그릇 큰 사람은 이렇게 반응한다" onChange={event => edit({ opening: event.target.value })} />
-            <p className="yp-hint">제목 · 썸네일에서 한 약속을 바로 보여 줄 장면</p></div>
-          <div className={`yp-field${rev("draft.body") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>본론</b><span className="yp-gq">본론은 어떻게 이어지나요?</span>{rev("draft.body") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
-            <textarea className="yp-in" rows={6} aria-label="본론" value={form.body} readOnly={!can("body")} placeholder={"예) 소제목 – 보여 줄 장면\n1. 남 탓을 하지 않는다 – 같은 실수, 두 사람 반응 비교\n2. 끝까지 듣는다 – 말 끊는 사람 vs 듣는 사람\n3. …"} onChange={event => edit({ body: event.target.value })} /></div>
-          <div className={`yp-field${rev("draft.closing") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>클로징 · 다음 행동</b><span className="yp-gq">끝나고 어디로 보내나요?</span>{rev("draft.closing") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
-            <textarea className="yp-in" rows={3} aria-label="클로징 · 다음 행동" value={form.closing} readOnly={!can("closing")} placeholder="예) 그릇은 습관이라는 말로 정리하고, 다음 단계 영상으로 이어 줘요" onChange={event => edit({ closing: event.target.value })} /></div>
+          <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.opening}</b><span className="yp-gq">제목 · 썸네일이 시청자에게 무엇을 약속하나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
+            <textarea className="yp-in" rows={3} aria-label={PLAN_FIELD.opening} value={form.opening} readOnly={!can("opening")} placeholder="예) 회의에서 무시당해도 흔들리지 않는 사람은 무엇이 다른지 알려 준다" onChange={event => edit({ opening: event.target.value })} />
+            <p className="yp-hint">어떤 장면으로 열지는 원고가 정해요</p></div>
+          <div className={`yp-field${rev("draft.body") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.body}</b><span className="yp-gq">무엇을 재료로 쓰고, 무엇을 짚나요?</span>{rev("draft.body") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
+            <textarea className="yp-in" rows={6} aria-label={PLAN_FIELD.body} value={form.body} readOnly={!can("body")} placeholder={"예)\n재료: 같은 실수를 한 두 사람의 다른 반응\n논점: 그릇은 성격이 아니라 매일 고르는 반응이다"} onChange={event => edit({ body: event.target.value })} />
+            <p className="yp-hint">사람 · 연구는 원문 링크를 함께 적고, 링크가 없으면 「출처 미확인」을 붙여요. 몇 가지로 나눌지는 정하지 않아요.</p></div>
+          <div className={`yp-field${rev("draft.closing") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.closing}</b><span className="yp-gq">보고 나서 무엇을 가져가나요?</span>{rev("draft.closing") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
+            <textarea className="yp-in" rows={3} aria-label={PLAN_FIELD.closing} value={form.closing} readOnly={!can("closing")} placeholder="예) 그릇은 타고나는 게 아니라 매일 고르는 반응이다" onChange={event => edit({ closing: event.target.value })} />
+            <p className="yp-hint">맺는 꼴과 권유는 원고 정본 · 채널 정본이 정해요</p></div>
         </YpSection>
         <details className="yp-more-fields" open={Boolean(form.note) || rev("draft.note")}><summary>전달 사항 더 쓰기 (선택)</summary>
           <textarea className="yp-in" rows={2} aria-label="전달 사항" value={form.note} readOnly={!can("note")} placeholder="예) 지난주 댓글에 비슷한 질문이 많았어요. 참고 영상 1번은 제목 구조만 참고했어요" onChange={event => edit({ note: event.target.value })} />

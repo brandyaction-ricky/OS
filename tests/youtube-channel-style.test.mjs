@@ -177,6 +177,9 @@ test("a channel's brief names its card and its 채널 정본 by doc_id, and says
   assert.match(text, /- 운영 형식: 숏폼 · 카드뉴스 · 스레드/);
   assert.match(text, /내용이 채널 정본과 다르면 채널 정본이 이깁니다\. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다\./);
   assert.doesNotMatch(text, /목적|컨셉|주제 축/, "목적 · 컨셉 · 주제 축 are gone from the card");
+  const long = channelBriefText({ ...moonshot, name: "베이직한 생각", version: 1, updatedAt: "", by: "" }, canon, true);
+  assert.match(long, /입구\(주제 범위\) · 맺음의 권유 · 담당 · 링크를 이 문서가 정합니다/);
+  assert.doesNotMatch(long, /채널 정본이 이깁니다|마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다/, "longform: the 정본 위계 decides, and 베이직한 생각 may lightly suggest the 진단");
   const none = channelBriefText({ ...moonshot, name: "새 채널", version: 1, updatedAt: "", by: "" }, null);
   assert.doesNotMatch(none, /채널 정본:|채널 정본이 이깁니다/, "a channel without its 정본 yet still gets the card");
   const server = await readFile(new URL("../lib/server/channel-canon.ts", import.meta.url), "utf8");
@@ -192,7 +195,11 @@ test("every AI job and the second review read the channel; the 기본 채널 and
   assert.doesNotMatch(jobs, /await channelContext\(input\.task === "niche"/, "a request is never held back for a missing 정본");
   const claim = jobs.slice(jobs.indexOf("export async function claimStaffJob"), jobs.indexOf("async function claimJob("));
   assert.ok(claim.indexOf("channelContext(") < claim.indexOf("await claimJob("), "read before the job is taken");
-  assert.match(claim, /const instructions = channel \? `\$\{channel\.text\}\\n\\n\$\{claimed\.instructions\}` : claimed\.instructions;/);
+  assert.match(claim, /const head = \[channel\?\.text, longform \? CANON_ORDER_TEXT : ""\]\.filter\(Boolean\)\.join\("\\n\\n"\);/);
+  assert.match(claim, /const instructions = head \? `\$\{head\}\\n\\n\$\{claimed\.instructions\}` : claimed\.instructions;/);
+  // 정본 위계 (2026-12-16): every longform card opens with the same order, and the channel 정본 keeps only its 입구 · 권유 · 담당.
+  assert.match(jobs, /const CANON_ORDER_TASKS = new Set\(\["topic-formula", "niche", "plan", "thumbs", "retitle", "viewpoint", "script", "script-notes", "kit"\]\);/);
+  assert.match(jobs, /6\. 원고 공정 · 구조 · 말투 · 검수 정본 4편 = 키풀링 콘텐츠/);
   assert.match(claim, /return byGpt \? \{ \.\.\.claimed, instructions \} : \{ \.\.\.claimed, instructions: `\$\{instructions\}\\n\\n\$\{REPORT_NOTE\}` \};/, "staff AI and GPT both");
   assert.match(review, /const channel = await channelContext\(project\.id\);/);
   assert.match(review2, /=== \[이 영상의 채널\] ===/);

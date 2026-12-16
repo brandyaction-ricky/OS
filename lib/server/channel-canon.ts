@@ -31,7 +31,7 @@ export async function channelText(projectId: string | null | undefined): Promise
 }
 
 /** The brief an AI reads first for a project on another channel; null for the 기본 채널. A channel without its 정본 yet works from its card. */
-export async function channelContext(projectId: string | null | undefined) {
+export async function channelContext(projectId: string | null | undefined, longform = false) {
   if (!projectId) return null;
   const { card, isDefault } = await projectCard(projectId);
   if (!card || isDefault) return null;
@@ -39,5 +39,5 @@ export async function channelContext(projectId: string | null | undefined) {
     .neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
   if (error) throw new ApiError(503, "CHANNEL_CANON_READ_FAILED", "채널 정본을 읽지 못했어요. 잠시 뒤 다시 해 주세요.");
   const canon = data?.[0] ? { id: data[0].id as string, title: data[0].title as string } : null;
-  return { card, canon, text: channelBriefText(card, canon) };
+  return { card, canon, text: channelBriefText(card, canon, longform) };
 }

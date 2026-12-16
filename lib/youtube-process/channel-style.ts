@@ -165,8 +165,14 @@ export const CHANNEL_CANON_SUFFIX = " — 채널 정본";
 export const channelCanonTitle = (name: string) => `${name.trim()}${CHANNEL_CANON_SUFFIX}`;
 
 /** What an AI reads first for a channel that is not the 기본 채널: its card, then its channel 정본 (opened by doc_id) when there is one. */
-export function channelBriefText(card: ChannelStyle, canon: { id: string; title: string } | null) {
-  return [`## 이 영상의 채널 — 「${card.name}」 (먼저 읽기)`, `- 운영 형식: ${channelFormats(card).map(format => CHANNEL_FORMAT_LABEL[format]).join(" · ")}`,
+export function channelBriefText(card: ChannelStyle, canon: { id: string; title: string } | null, longform = false) {
+  const head = [`## 이 영상의 채널 — 「${card.name}」 (먼저 읽기)`, `- 운영 형식: ${channelFormats(card).map(format => CHANNEL_FORMAT_LABEL[format]).join(" · ")}`];
+  // 유튜브 롱폼 (정본 위계, 대표 2026-12-16): the channel 정본 holds the 입구 · 맺음의 권유 · 담당 only; the 원고 rules sit above it.
+  if (longform) return [...head,
+    canon ? `- 채널 정본: 「${canon.title}」 (doc_id: ${canon.id}) — 이 채널의 입구(주제 범위) · 맺음의 권유 · 담당 · 링크를 이 문서가 정합니다.` : "",
+    "- 아래 「정본 위계」에서 채널 정본의 자리는 3번입니다. 원고의 말투 · 짜임은 채널 정본이 아니라 위계 1번 문서를 따르고, 마이인 진단 · 링크를 권할지는 채널 정본을 따릅니다.",
+  ].filter(Boolean).join("\n");
+  return [...head,
     canon ? `- 채널 정본: 「${canon.title}」 (doc_id: ${canon.id}) — 이 채널의 타겟 · 메시지 · 말투 · 행동 유도 · 링크 · 금지 표현은 이 문서를 따릅니다.` : "",
     `- 아래 작업 카드가 여는 정본들은 마이인(기본 채널) 기준이에요. 구성 · 분량 · 제출 형식은 그대로 따르고${canon ? ", 내용이 채널 정본과 다르면 채널 정본이 이깁니다" : ""}. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다.`,
   ].filter(Boolean).join("\n");

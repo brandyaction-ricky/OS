@@ -345,7 +345,7 @@ function demoFilledStages(project: YpProject): YpStagesView {
   const plan = emptyStage("plan", kind);
   if (at >= 1) Object.assign(plan, { titles: [{ id: "t1", text: "[예시] 저녁마다 지치는 진짜 이유" }, { id: "t2", text: "[예시] 일이 두 개뿐인데 왜 힘들까" }, { id: "t3", text: "" }],
     thumbs: [{ id: "h1", mode: "text", screen: "책상에 엎드린 사람", copy: "일은 두 개인데" }, { id: "h2", mode: "text", screen: "시계와 할 일 목록", copy: "왜 지칠까" }],
-    opening: "[예시] 퇴근길 지하철에서 한숨 쉬는 장면", body: "1. 결핍: 할 일이 아니라 결정이 많다\n2. 욕구: 내 기준으로 고르고 싶다\n3. 강점: 고르는 기준 세우기", closing: "[예시] 진단으로 내 기준 찾기" });
+    opening: "[예시] 하루 일이 두 개뿐인데 왜 지치는지 알려 준다", body: "재료: 퇴근길 지하철에서 한숨 쉬는 장면\n논점: 지치는 건 할 일이 아니라 결정이 많아서다\n논점: 기준이 없으면 작은 선택도 매번 새로 고른다", closing: "[예시] 피로는 일의 양보다 내가 고른 기준의 수에서 온다" });
   // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
   if (project.id === "demo-p14") Object.assign(plan, { format: "pulling", pullStyle: "view" });
   if (at >= 2) plan.confirmed = confirmPlan(plan, daysAgo(2));
@@ -525,7 +525,7 @@ function demoClient(): YpClient {
       const outlining = projects.find(row => row.yp.stage === "outline");
       const jobs: OvJob[] = [
         ...(making ? [{ sourceId: making.id, task: "마이인 기획표(장면 · 비유 · 자료 후보)", status: "active" as const, requestedAt: at(9), claimedAt: at(4), failReason: null }] : []),
-        ...(planning ? [{ id: "demo-job-blocked", ownerId: DEMO_ME, sourceId: planning.id, task: "기획안(제목 · 썸네일 문구 · 영상 흐름)", status: "blocked" as const, requestedAt: at(50), claimedAt: at(48), failReason: "참고 영상 주소를 열지 못했어요" }] : []),
+        ...(planning ? [{ id: "demo-job-blocked", ownerId: DEMO_ME, sourceId: planning.id, task: "기획안(제목 · 썸네일 문구 · 이 영상이 말할 것)", status: "blocked" as const, requestedAt: at(50), claimedAt: at(48), failReason: "참고 영상 주소를 열지 못했어요" }] : []),
         ...(outlining && !demoAdopted.has("demo-job-arrived") ? [{ id: "demo-job-arrived", ownerId: DEMO_ME, sourceId: outlining.id, task: "원고(축 · 설계 · 초안 · 검수)", status: "done" as const, requestedAt: at(70), claimedAt: at(66), failReason: null, doneAt: at(12),
           report: { conclusion: "[예시] 초안 한 편 완성 · 고칠 곳 2군데만 보면 돼요", did: ["[예시] 축 3개 중 '퇴근 뒤 1시간'으로 설계", "[예시] 초안 9분 분량", "[예시] 관문 1 검사 두 번 돌림"], evidence: ["[예시] 원고 공정 정본 §2", "[예시] 참고 영상 3편 대본"], canon: "[예시] 관문 1 통과 · '여러분' 2곳 바꿈" } }] : []),
       ];

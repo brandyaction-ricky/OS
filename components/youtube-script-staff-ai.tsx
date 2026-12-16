@@ -6,6 +6,7 @@ import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import type { ScriptReviewState } from "@/lib/content-script-review";
 import type { WritingWorkflowState } from "@/lib/content-writing-workflow";
 import type { OsRecord } from "@/lib/record-types";
+import { PURPOSE_NAME } from "@/lib/youtube-process/stages";
 import { useSession } from "./session-provider";
 import { StaffDesign, type StaffJobStatus } from "./youtube-production-steps";
 
@@ -66,8 +67,8 @@ export function YoutubeScriptStaffAi({ sourceId, state, onChange }: { sourceId: 
     {!ready ? <p className="yt-note">{writing.steps[0]?.blocker || "기획 승인과 제목·썸네일 채택이 먼저 필요합니다."}</p> : (() => {
       const send = <>
         <label className="yt-actions">목표 길이 <input type="number" min={1} max={60} value={minutes} onChange={(event) => setMinutes(Number(event.target.value) || 10)} style={{ width: 72 }} /> 분 (공백 포함 약 {minutes * 600}자)</label>
-        <label className="yt-actions">역할 <select value={role} onChange={(event) => setRole(event.target.value)}>{["유입형", "전환형", "판매형"].map((item) => <option key={item}>{item}</option>)}</select>
-          <small>원고 공정 정본 §2의 역할입니다. 기획에서 따로 정하지 않았으면 유입형.</small></label>
+        <label className="yt-actions">영상 목적 <select value={role} onChange={(event) => setRole(event.target.value)}>{Object.entries(PURPOSE_NAME).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select>
+          <small>영상 목적이에요. 기획에서 따로 정하지 않았으면 풀링 콘텐츠.</small></label>
         <label>카드에 붙일 자료 (선택)<textarea rows={3} value={attachments} onChange={(event) => setAttachments(event.target.value)} placeholder="같은 고민을 다룬 영상 댓글 원문(좋아요 수 포함, 없어도 돼요), 직접 고른 재료나 문서 이름 등" /></label>
         <StaffDesign status={status} busy={busy === "send"} onSend={() => void act("send", { task: "script", targetMinutes: minutes, role, ...(attachments.trim() ? { attachments: attachments.trim() } : {}) }, "/ai-jobs")} />
       </>;

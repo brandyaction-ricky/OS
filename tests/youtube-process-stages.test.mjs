@@ -11,7 +11,7 @@ test("기획안 needs titles A · B, thumbnails A · B and the 영상 흐름; th
   plan.titles[0].text = "A 제목"; plan.titles[1].text = "B 제목";
   assert.equal(draftMissing(plan), "첫 번째 썸네일 후보(A)를 넣어 주세요");
   plan.thumbs[0] = { id: "a", mode: "text", copy: "큰 글자" }; plan.thumbs[1] = { id: "b", mode: "img", path: "youtube/x/plan_thumb/y.png" };
-  assert.equal(draftMissing(plan), "오프닝을 써 주세요");
+  assert.equal(draftMissing(plan), "약속을 써 주세요");
   Object.assign(plan, { opening: "o", body: "b", closing: "c" });
   assert.equal(draftMissing(plan), "");
   const confirmed = confirmPlan(plan, "2026-10-21T00:00:00Z");
