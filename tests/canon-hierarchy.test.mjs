@@ -28,3 +28,10 @@ test("관점형 원고 cards drop the old format notes and 원고 고치기 open
   assert.match(notes, /\$\{viewDocs \?\? \(ids\.length/);
   assert.match(jobs, /scriptNotesCard\(state, notes, minutes, view\?\.list\(/);
 });
+
+test("관점형: the 관점 한 장 and the 원고 open only after the title, copy and finished thumbnail are confirmed (0절 1번)", async () => {
+  const [view, jobs] = await Promise.all([read("../lib/server/youtube-viewpoint.ts"), read("../lib/server/youtube-ai-jobs.ts")]);
+  assert.match(view, /return Boolean\(thumb\?\.mode === "img" && thumb\.path\);/);
+  assert.match(view, /assertV1ScriptInputs\(state\);\n  assertFinishedThumb\(state\);/);
+  assert.match(jobs, /else if \(view\) assertFinishedThumb\(state\);/);
+});

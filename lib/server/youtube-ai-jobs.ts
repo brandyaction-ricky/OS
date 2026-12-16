@@ -15,7 +15,7 @@ import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { readPipeline } from "./content-pipeline";
 import { productJobFacts } from "./production-canon";
 import { assertScriptInputs, saveScriptBundle, scriptBundleSchema, scriptInputKey, scriptJobCard, scriptCanonTrace } from "./youtube-script-job";
-import { assertViewDocsOpen, assertViewpointInputs, isViewScript, saveViewpoint, viewCanonRefs, viewpointCard, viewpointInputKey } from "./youtube-viewpoint";
+import { assertFinishedThumb, assertViewDocsOpen, assertViewpointInputs, isViewScript, saveViewpoint, viewCanonRefs, viewpointCard, viewpointInputKey } from "./youtube-viewpoint";
 import { checkScenePlan, SCENE_PLAN_JSON_SCHEMA, scenePlanPrompt, youtubeSceneRuleRefs } from "./youtube-scenes";
 import { checkPronunciation, pronunciationPrompt, PRONUNCIATION_JSON_SCHEMA } from "./youtube-voice-worker";
 import { YOUTUBE_VISUAL_TEMPLATE_VERSION } from "@/lib/youtube-visual-template";
@@ -384,7 +384,8 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     // 관점형 원고 (대표 2026-12-16): the 관점 한 장 first, and the 원고 only once the owner has confirmed it; both read the 관점형 정본.
     const view = isYoutubeV1(state.source) && isViewScript(state);
     if (input.task === "viewpoint") assertViewpointInputs(state);
-    else if (view && !v1Stages(state).outline.data.viewpoint?.confirmedAt) throw new ApiError(409, "VIEWPOINT_NOT_CONFIRMED", "6단계 관점 한 장을 대표가 확인한 뒤에 원고를 쓸 수 있어요.");
+    else if (view) assertFinishedThumb(state);
+    if (input.task !== "viewpoint" && view && !v1Stages(state).outline.data.viewpoint?.confirmedAt) throw new ApiError(409, "VIEWPOINT_NOT_CONFIRMED", "6단계 관점 한 장을 대표가 확인한 뒤에 원고를 쓸 수 있어요.");
     if (view) assertViewDocsOpen(await viewCanonRefs(service(), state), actor);
     source = state.source; title = jobTitle(state); inputKey = input.task === "viewpoint" ? viewpointInputKey(state) : scriptInputKey(state);
   }

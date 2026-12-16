@@ -142,11 +142,11 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
       // 관점형 정본 0절 1번: the writer checks that the title, the thumbnail copy and the finished thumbnail were confirmed.
       packaging: { titleAndCopy: confirmed?.at ? `기획안 컨펌 ${confirmed.at.slice(0, 10)}` : "컨펌 전", finalTitle: final?.title ?? "", finalCopy: final?.copy ?? "",
-        finishedThumbnail: picture ? `만듦 ${picture.at.slice(0, 10)}${project.yp.gates.review.state === "ok" ? " · 최종 검수 OK" : " · 최종 검수 전"}` : "아직 없음 — OS에서는 원고 뒤 제작 단계에서 만듭니다" },
+        finishedThumbnail: confirmed?.A?.thumb?.mode === "img" && confirmed.A.thumb.path ? `기획안 컨펌으로 확정(그림)${picture ? ` · 제작 폴더에 있음` : ""}` : "없음" },
     },
     planNote: `- plan은 컨펌된 기획안(제목 A · B · C, opening = ${PLAN_FIELD.opening} · body = ${PLAN_FIELD.body} · closing = ${PLAN_FIELD.closing})입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다. 기획안은 무엇을 말할지까지만 정했고, 도입 꼴 · 짜임 · 맺음 · 권유는 원고 정본대로 씁니다.`
       + "\n- plan.body에서 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 사실로 쓰지 않습니다. 원문을 직접 찾아 확인한 것만 출처와 함께 쓰고, 못 찾으면 빼거나 〔 〕로 둡니다."
-      + "\n- packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다. 제목 · 썸네일 문구는 기획안 컨펌으로 확정입니다. 완성 썸네일이 아직 없으면 컨펌된 썸네일 문구(thumbnailCopy)를 기준으로 쓰고, 그렇다는 것을 제출 정보에 한 줄 남깁니다."
+      + "\n- packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(관점형 정본 0절 1번). 관점형 원고는 셋 다 기획안에서 컨펌된 뒤에만 이 작업이 열립니다."
       + "\n- officialStats는 담당 PD가 남긴 국가 공식 통계입니다. 원고에 숫자를 쓸 때는 이 값만, 기준 시점과 함께 씁니다.",
     formatNote: ""
       // 관점형 · 강의형 (풀링형 정본 v0.9): the rules themselves stay in the canon, so a canon edit never disagrees with this card.

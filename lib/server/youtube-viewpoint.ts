@@ -72,8 +72,17 @@ export function assertViewDocsOpen(refs: Awaited<ReturnType<typeof viewCanonRefs
 // ── 6단계 관점 한 장 ──
 const PAGE_PARTS = ["약속", "명제", "논점", "재료", "감정", "맺음", "확인 범위"];
 
+/** 관점형 정본 0절 1번 (대표 2026-12-16 「썸네일을 완성하고 제목과 카피가 확정되면 원고를 쓴다」): the 기획안 confirmed A as a picture. */
+export const finishedThumb = (state: Pick<Pipeline, "source" | "records">) => {
+  const thumb = v1Stages(state).plan.data.confirmed?.A?.thumb;
+  return Boolean(thumb?.mode === "img" && thumb.path);
+};
+export function assertFinishedThumb(state: Pick<Pipeline, "source" | "records">) {
+  if (!finishedThumb(state)) throw new ApiError(409, "THUMB_NOT_FINISHED", "제목 · 썸네일 문구와 완성 썸네일이 컨펌된 뒤에 써요. 기획안을 다시 열어 썸네일 A를 그림으로 넣고 컨펌해 주세요.");
+}
 export function assertViewpointInputs(state: Pipeline) {
   assertV1ScriptInputs(state);
+  assertFinishedThumb(state);
   if (v1Stages(state).project.yp.stage !== "outline") throw new ApiError(409, "STAGE_LOCKED", "관점 한 장은 구성안 단계에서 만들어요.");
   if (!isViewScript(state)) throw new ApiError(409, "VIEWPOINT_NOT_VIEW", "관점 한 장은 관점형 정본으로 쓰는 원고(관점형 · 베마이 · 최신정보형 · B-roll 에세이형)에서 만들어요.");
 }
@@ -97,7 +106,7 @@ export function viewpointCard(inputs: unknown, list: (fullRead: string) => strin
 7. 확인 범위 — 읽은 절 · 연 문서 · 확인하지 못한 것
 - 칸마다 「## 1. 약속」처럼 제목을 달고, 대표가 바로 고쳐 적을 수 있게 짧게 씁니다.
 - 입력의 plan은 기획안(약속 · 재료와 논점 후보 · 남길 한 문장)입니다. 후보일 뿐이니 정본에 맞지 않는 것은 버립니다. 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 원문을 직접 찾아 확인하기 전에는 사실로 적지 않고 4번 칸에 〔 〕로 둡니다(관점형 정본 3-3).
-- 입력의 packaging으로 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태를 확인합니다(0절 1번). 완성 썸네일이 아직 없으면 컨펌된 썸네일 문구를 기준으로 삼고 7번 칸에 그렇다고 적습니다.
+- 입력의 packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(0절 1번). 이 작업은 셋 다 기획안에서 컨펌된 뒤에만 열립니다.
 
 ## 먼저 끝까지 열 문서
 ${list("0절 · 3절(화자) · 4절")}
