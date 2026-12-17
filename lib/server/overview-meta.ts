@@ -4,6 +4,7 @@ import type { SocialCheck } from "../youtube-process/publishing";
 import type { RequestActor } from "./auth";
 import { canUseConnection } from "./channel-access";
 import { metaRead } from "./meta-collection";
+import { readUnifiedHistory } from "./instagram-unified-connections";
 import { authorizeMetaConnection, metaAccountKey, metaMode, type MetaConnection } from "./meta-oauth";
 import { mergePublications, overviewSocial, postLink, type AccountRef, type SocialItem } from "./overview-social";
 
@@ -60,7 +61,7 @@ async function readHistory(actor: RequestActor, account: AccountRef): Promise<Hi
   const connection = await authorizeMetaConnection(actor, owner, platform, "use", key);
   if (metaAccountKey(connection) !== key || instagramHandle(connection.account_name) !== handle) throw new Error("계정 변경");
   const ig = platform === "instagram";
-  const response = await metaRead(connection, ig ? "me/media" : "me/threads", {
+  const response = connection.account_type === "INSTAGRAM_UNIFIED_READ" ? await readUnifiedHistory(connection) : await metaRead(connection, ig ? "me/media" : "me/threads", {
     fields: ig ? "id,username,caption,media_type,media_product_type,timestamp,permalink"
       : "id,username,text,media_type,timestamp,permalink", limit: String(LIMIT),
   });

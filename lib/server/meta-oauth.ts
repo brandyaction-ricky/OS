@@ -37,9 +37,9 @@ export function decryptMetaToken(value: string) {
   } catch { throw new ApiError(500, "META_TOKEN_INVALID", "저장된 Meta 인증 정보를 읽지 못했습니다. 다시 연결해 주세요."); }
 }
 function sign(value: string) { return createHmac("sha256", encryptionKey()).update(value).digest("base64url"); }
-export function createMetaState(ownerId: string, platform: MetaPlatform) {
+export function createMetaState(ownerId: string, platform: MetaPlatform, unified = false) {
   const nonce = randomBytes(24).toString("base64url");
-  const value = Buffer.from(JSON.stringify({ ownerId, platform, nonce, expiresAt: Date.now() + 600_000 })).toString("base64url");
+  const value = Buffer.from(JSON.stringify({ ownerId, platform, unified, nonce, expiresAt: Date.now() + 600_000 })).toString("base64url");
   return { nonce, cookie: `${value}.${sign(value)}` };
 }
 export function verifyMetaState(cookie: string | undefined, state: string | null) {
@@ -50,7 +50,7 @@ export function verifyMetaState(cookie: string | undefined, state: string | null
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw Error("signature");
     const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (!value.ownerId || !["instagram", "threads"].includes(value.platform) || value.nonce !== state || !Number.isFinite(value.expiresAt) || value.expiresAt < Date.now()) throw Error("expired");
-    return value as { ownerId: string; platform: MetaPlatform };
+    return value as { ownerId: string; platform: MetaPlatform; unified?: boolean };
   } catch { throw new ApiError(400, "META_STATE_INVALID", "연결 요청이 만료되었거나 올바르지 않습니다. 내 계정에서 다시 시작해 주세요."); }
 }
 export function metaRedirectUri() { return `${required("OS_PUBLIC_URL").replace(/\/$/, "")}/api/v1/meta/callback`; }
@@ -144,6 +144,7 @@ export async function saveMetaConnection(ownerId: string, platform: MetaPlatform
   }
   // Another account of the same person is added beside the ones already connected; the same account is refreshed.
   const existing = await loadMetaConnection(ownerId, platform, metaAccountKey({ owner_id: ownerId, platform, external_account_id: accountId }));
+  if (existing?.account_type === "INSTAGRAM_UNIFIED_READ") throw new ApiError(409, "META_ACCOUNT_TYPE", "이 계정은 Instagram 통합 로그인에서 조회 전용으로 연결했습니다.");
   const now = new Date().toISOString();
   const payload = {
     owner_id: ownerId, platform, external_account_id: accountId, account_name: name, account_type: accountType,
@@ -160,14 +161,17 @@ export async function saveMetaConnection(ownerId: string, platform: MetaPlatform
   return publicMetaConnection(data as MetaConnection);
 }
 export function metaAccessToken(connection: MetaConnection) {
+  if (connection.account_type === "INSTAGRAM_UNIFIED_READ") throw new ApiError(409, "META_HISTORY_ONLY", "발행 이력 조회 전용입니다. 갱신은 내 계정에서 다시 연결해 주세요.");
   if (metaMode() !== "live" || connection.account_type === "MOCK") throw new ApiError(409, "META_MOCK_CONNECTION", "모의 연결은 실제 API를 호출하지 않습니다.");
   if (connection.status !== "connected" || Date.parse(connection.token_expires_at) <= Date.now()) throw new ApiError(409, "META_TOKEN_EXPIRED", "채널 연결이 만료되었습니다. 내 계정에서 다시 연결해 주세요.");
   return decryptMetaToken(connection.encrypted_access_token);
 }
-export async function testMetaConnection(actor: ChannelActor, connection: MetaConnection) {
+export async function testMetaConnection(actor: ChannelActor, connection: MetaConnection, readHistory?: (row: MetaConnection) => Promise<unknown>) {
   assertConnectionAccess(actor, connection);
   assertMetaModeMatches(connection);
-  if (metaMode() === "live") {
+  if (connection.account_type === "INSTAGRAM_UNIFIED_READ" && readHistory) {
+    await readHistory(connection);
+  } else if (metaMode() === "live") {
     await metaJson(`${CONFIG[connection.platform].host}/me?fields=${connection.platform === "instagram" ? "user_id,username" : "id,username"}`, { headers: { authorization: `Bearer ${metaAccessToken(connection)}` } });
   }
   const { error } = await createServiceSupabase().from("os_meta_connections").update({ last_success_at: new Date().toISOString(), last_error_code: null }).eq("owner_id", connection.owner_id).eq("platform", connection.platform).eq("external_account_id", connection.external_account_id);

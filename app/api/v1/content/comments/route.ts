@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
 import { canUseConnection } from "@/lib/server/channel-access";
+import { metaAccountKey } from "@/lib/server/meta-oauth";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { collectedCommentId, moderateChannelComment, readChannelComment, saveChannelComment } from "@/lib/server/channel-comments";
 import { beginGenerationJob, finishGenerationJob } from "@/lib/server/content-generation-queue";
@@ -18,9 +19,17 @@ export async function GET(request:Request){
     const {data,error}=await actor.supabase.from("os_records").select("*").eq("record_type","content_comment").is("archived_at",null).order("created_at",{ascending:false}).limit(200);
     if(error)throw new ApiError(503,"COMMENT_READ_FAILED","댓글 저장소 준비 상태를 확인해 주세요.");
     const rows=((data??[]) as OsRecord[]).filter(row=>row.metadata.space!=="personal"),owners=[...new Set(rows.map(row=>String(row.metadata.connectionOwnerId)))];
-    const connections=owners.length?await createServiceSupabase().from("os_meta_connections").select("owner_id,platform,team_shared").in("owner_id",owners):{data:[],error:null};
+    const connections=owners.length?await createServiceSupabase().from("os_meta_connections")
+      .select("owner_id,platform,external_account_id,account_type,team_shared").in("owner_id",owners)
+      .order("connected_at",{ascending:true}):{data:[],error:null};
     if(connections.error)throw new ApiError(503,"COMMENT_CHANNELS_UNAVAILABLE","댓글 처리 권한을 확인하지 못했습니다.");
-    return NextResponse.json({comments:rows.map(row=>{const connection=connections.data?.find(item=>item.owner_id===row.metadata.connectionOwnerId&&item.platform===row.metadata.platform);return {...row,canRespond:!!connection&&canUseConnection(actor,connection),teamShared:connection?.team_shared===true};}),truncated:rows.length===200},{headers:{"Cache-Control":"private, no-store"}});
+    const comments=rows.map(row=>{
+      const key=row.metadata.connectionAccountKey;
+      const connection=connections.data?.find(item=>item.owner_id===row.metadata.connectionOwnerId&&item.platform===row.metadata.platform
+        &&(!key||metaAccountKey(item)===key));
+      return {...row,canRespond:!!connection&&connection.account_type!=="INSTAGRAM_UNIFIED_READ"&&canUseConnection(actor,connection),teamShared:connection?.team_shared===true};
+    });
+    return NextResponse.json({comments,truncated:rows.length===200},{headers:{"Cache-Control":"private, no-store"}});
   }catch(error){return apiErrorResponse(error);}
 }
 export async function POST(request:Request){

@@ -8,6 +8,7 @@ import { YOUTUBE_ANALYTICS_SCOPE,type YoutubeStoredConnection } from "./youtube-
 import type { OsRecord } from "@/lib/record-types";
 export function channelMetricId(publicationId:string,platform:string,snapshot:Snapshot,metric:string){const hex=createHash("sha256").update(JSON.stringify(["api-channel-metric",publicationId,platform,snapshot,metric])).digest("hex");return `${hex.slice(0,8)}-${hex.slice(8,12)}-5${hex.slice(13,16)}-a${hex.slice(17,20)}-${hex.slice(20,32)}`;}
 export async function collectPostMetrics(connection:MetaConnection,externalId:string){
+  if(connection.account_type==="INSTAGRAM_UNIFIED_READ")throw new ApiError(409,"META_HISTORY_ONLY","발행 이력 조회 전용 계정에서는 성과를 수집할 수 없습니다.");
   assertMetaModeMatches(connection);
   if(metaMode()==="mock")return Object.fromEntries(CHANNEL_METRICS[connection.platform].map((metric,index)=>[metric,index===0?100:10]));
   const result=await metaRead(connection,`${encodeURIComponent(externalId)}/insights`,{metric:CHANNEL_METRICS[connection.platform].join(",")});
@@ -36,6 +37,7 @@ export async function syncChannelMetrics(now=new Date(),enabledPlatforms:readonl
         // 다채널 2단계: the account the post went out on; none = the owner's first, as before.
         const connection=await loadMetaConnection(account.ownerId,account.platform,account.accountKey).catch(()=>null);
         if(!connection)throw Error("missing connection");
+        if(connection.account_type==="INSTAGRAM_UNIFIED_READ")continue;
         const {data:owner}=await db.from("os_profiles").select("is_active").eq("id",account.ownerId).maybeSingle();if(!owner?.is_active||post.metadata.space==="personal"&&post.owner_id!==account.ownerId)continue;
         assertMetaModeMatches(connection);if(Boolean(post.metadata.mockPublished)!==(metaMode()==="mock"))continue;
         const externalId=Array.isArray(post.metadata.externalIds)?post.metadata.externalIds[0]:null;if(typeof externalId!=="string")continue;

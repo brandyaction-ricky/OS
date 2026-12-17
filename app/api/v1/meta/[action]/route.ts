@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
+import { unifiedAuthorizationUrl, unifiedEnabled } from "@/lib/server/instagram-unified";
+import { readUnifiedHistory } from "@/lib/server/instagram-unified-connections";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { assertConnectionAccess, auditChannelAction, canUseConnection } from "@/lib/server/channel-access";
-import { authorizeMetaConnection, createMetaState, META_COOKIE, metaAuthorizationUrl, metaMode, publicMetaConnection, refreshMetaConnection, saveMetaConnection, testMetaConnection, type MetaConnection } from "@/lib/server/meta-oauth";
+import { authorizeMetaConnection, createMetaState, META_COOKIE, metaAuthorizationUrl, metaMode, metaRedirectUri, publicMetaConnection, refreshMetaConnection, saveMetaConnection, testMetaConnection, type MetaConnection } from "@/lib/server/meta-oauth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,14 +33,17 @@ export async function POST(request: Request, context: Context) {
     if (action === "start") {
       assertConnectionAccess(actor, { owner_id: ownerId }, "reconnect");
       if (metaMode() === "mock") return NextResponse.json({ mock: true, connection: await saveMetaConnection(actor.id, input.platform) });
-      const state = createMetaState(actor.id, input.platform);
-      const response = NextResponse.json({ authorizationUrl: metaAuthorizationUrl(input.platform, state.nonce), mock: false });
+      const unified = input.platform === "instagram" && unifiedEnabled();
+      if (unified && (actor.type !== "user" || actor.role !== "admin")) throw new ApiError(403, "ADMIN_REQUIRED", "Instagram 통합 로그인은 관리자만 시작할 수 있습니다.");
+      const state = createMetaState(actor.id, input.platform, unified);
+      const authorizationUrl = unified ? unifiedAuthorizationUrl(state.nonce, metaRedirectUri()) : metaAuthorizationUrl(input.platform, state.nonce);
+      const response = NextResponse.json({ authorizationUrl, mock: false }, { headers: { "Cache-Control": "no-store" } });
       response.cookies.set(META_COOKIE, state.cookie, { httpOnly: true, secure: true, sameSite: "lax", path: "/api/v1/meta", maxAge: 600 });
       return response;
     }
     if (!["test", "share", "disconnect", "refresh"].includes(action)) throw new ApiError(404, "NOT_FOUND", "지원하지 않는 채널 작업입니다.");
     const connection = await authorizeMetaConnection(actor, ownerId, input.platform, action === "share" ? "share" : action === "disconnect" ? "disconnect" : "use", input.accountKey);
-    if (action === "test") await testMetaConnection(actor, connection);
+    if (action === "test") await testMetaConnection(actor, connection, readUnifiedHistory);
     if (action === "refresh") await refreshMetaConnection(actor, connection);
     if (action === "share") {
       if (typeof input.teamShared !== "boolean") throw new ApiError(400, "SHARE_REQUIRED", "공유 여부를 지정해 주세요.");
