@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { basisLine, basisOf, gateProblems, gateRefs, isOutlier, judged, lackProblems, sameLanguage } from "../lib/youtube-process/ref-gate.ts";
+import { basisLine, basisOf, fitRefs, gateProblems, gateRefs, isOutlier, judged, lackProblems, offTopic, sameLanguage } from "../lib/youtube-process/ref-gate.ts";
 
 const ref = (id, views, subscribers, seconds = 600) => ({ id, title: `제목 ${id}`, channel: "채널", views, subscribers, ratio: subscribers ? Math.round(views / subscribers * 10) / 10 : null,
   short: seconds < 60, seconds, thumbnail: "", url: "" });
@@ -22,8 +22,18 @@ test("관문 1: 한글 제목이나 라틴 문자만 쓴 제목만 남는다", (
   assert.equal(sameLanguage("多重身份七零女主，嫁給高冷科研大佬#系統#先婚後愛"), false);
   assert.equal(sameLanguage("30 రోజుల్లో Respect సంపాదించు | Telugu Motivation"), false);
   assert.equal(sameLanguage("退職したい人へ"), false);
-  const found = [{ ...ref("ko", 300_000, 50_000), title: "퇴사 고민" }, { ...ref("zh", 300_000, 50_000), title: "全集【短剧】" }];
-  assert.deepEqual(gateRefs(found, false, 1).map(r => r.id), ["ko"]);
+});
+
+test("관문 앞 거르기: 다른 언어 · 게임 · 음악 · 스포츠 · 숏드라마는 관문 1 전에 빠지고 따로 센다", () => {
+  assert.equal(offTopic({ title: "What Happened To Every Forgotten Racing Game?", category: "20" }), true, "게임");
+  assert.equal(offTopic({ title: "[웹드라마] 회사에서 생긴 일 EP.1", category: "24" }), true);
+  assert.equal(offTopic({ title: "착하고 순한데 기 센 사람들의 특징 7가지", category: "22" }), false);
+  assert.equal(offTopic({ title: "퇴사 고민" }), false, "분야를 모르면 제목만 본다");
+  const found = [{ ...ref("ko", 300_000, 50_000), title: "퇴사 고민" }, { ...ref("zh", 300_000, 50_000), title: "全集【短剧】" },
+    { ...ref("game", 300_000, 50_000), title: "Every Racing Game", category: "20" }, { ...ref("weak", 60_000, 50_000), title: "직장 고민" }];
+  const fit = fitRefs(found);
+  assert.deepEqual([fit.kept.map(r => r.id), fit.dropped], [["ko", "weak"], 2], "관문 1에서 떨어질 영상은 여기서 세지 않는다");
+  assert.deepEqual(gateRefs(fit.kept, false, 1).map(r => r.id), ["ko"]);
 });
 
 test("단계: 1단계는 같은 고민 5편, 내려가도 차례로, 4단계는 우리 채널 영상", () => {

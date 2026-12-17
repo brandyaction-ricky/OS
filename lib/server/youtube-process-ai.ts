@@ -241,13 +241,13 @@ export async function saveV1Kit(supabase: RequestActor["supabase"], ownerId: str
 
 // ── 제목 · 썸네일 공식: the 패키징 정본 작업 순서 2 (2026-09-03) on the 기획실's market search. The 기획안's first titles and the 최종 썸네일
 // 다시 뽑기 read the same lines (owner request 2026-10-25). A formula is the words that repeat, in order, with slots — never a summary of meaning.
-export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가 유튜브에서 찾아 관문 1(아웃라이어)을 넘은 영상만 넣었습니다: 조회수 ÷ 구독자 ${REF_GATE.times}배 이상 · 조회수 ${REF_GATE.minViews / 10_000}만 회 이상 · 이 영상과 같은 형식(롱폼이면 롱폼) · 구독자 수가 확인된 영상 · 한글 제목이거나 라틴 문자(영어 등)로만 쓴 제목. 이 관문은 어느 단계에서도 풀지 않습니다. 줄마다 n(번호)과 stage(몇 단계 검색에서 왔는지)가 있습니다. references는 PD가 직접 넣은 영상이라 함께 보지만 편수에는 세지 않습니다.
+export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가 유튜브에서 찾아 관문 1(아웃라이어)을 넘은 영상만 넣었습니다: 조회수 ÷ 구독자 ${REF_GATE.times}배 이상 · 조회수 ${REF_GATE.minViews / 10_000}만 회 이상 · 이 영상과 같은 형식(롱폼이면 롱폼) · 구독자 수가 확인된 영상. 그 앞에서 한글 · 영어(라틴 문자) 제목이 아니거나 게임 · 음악 · 스포츠 · 숏드라마 · 웹드라마인 영상은 따로 뺐습니다(market.dropped). 이 관문은 어느 단계에서도 풀지 않습니다. 줄마다 n(번호)과 stage(몇 단계 검색에서 왔는지)가 있습니다. references는 PD가 직접 넣은 영상이라 함께 보지만 편수에는 세지 않습니다.
    - 관문 2(주제): rows 한 줄마다 「우리 시청자가 들고 오는 고민과 같은 고민을 다루나」를 판정해 verdicts에 { n, same, reason }으로 적습니다. 낱말만 겹치고 고민이 다르면 same=false입니다. 이미 same · reason이 붙어 온 줄(기획안에서 판정한 묶음)은 다시 적지 않아도 됩니다.
    - 1단계 같은 고민: same=true가 ${REF_GATE.need}편 이상이면 그 영상들로 공식을 뽑습니다. 모자라면 action=search, stage=1로 더 찾습니다 — queries는 낱말 조각이 아니라 시청자가 들고 오는 고민 문장 여러 개와 그 영어 문장입니다.
    - 2단계 넓힌 고민(1단계가 ${REF_GATE.need}편 미만): 주제를 상위어 · 일상어 · 반의어, 「있을 때 생기는 이득 / 없을 때 생기는 문제」로 넓혀 stage=2로 찾습니다. 공식은 그대로 가져와 우리 주제 낱말로 바꿔 끼웁니다.
    - 3단계 같은 시청자, 다른 주제(2단계도 모자람): 주제와 상관없이 이 채널 시청자층이 보는 분야를 stage=3으로 찾습니다. 문장 구조만 가져옵니다: 핵심 낱말을 A · B 칸으로 바꾸고 칸마다 어떤 뜻의 말이 들어가는지 skeleton에 적은 뒤 우리 낱말을 채웁니다(예: 「A가 알리지 말라던 B 공개합니다」 A=시청자가 권위를 느끼는 사람 · 장소, B=시청자가 간절히 원하는 결과).
    - 4단계 우리 채널(3단계도 모자람): action=search, stage=4(queries 없이)로 우리 채널에서 클릭률 · 시청 유지가 좋았던 영상을 받습니다. 그 제목 · 썸네일 아이디어를 그대로 쓰고 낱말 하나만 바꿉니다.
-   - search: process_youtube_ai_job에 action=search, job_id, lease, stage(1~4), queries(문장 1~4개). OS가 처음 찾은 검색어도 1개로 세어 한 작업에서 문장 ${REF_GATE.searches}개까지 찾을 수 있습니다 — 남은 수는 market.searchesLeft이고, 4단계는 문장을 쓰지 않아 0개여도 부를 수 있습니다. 돌려준 rows는 번호가 이어집니다. 단계는 차례로 내려갑니다.
+   - search: process_youtube_ai_job에 action=search, job_id, lease, stage(1~4), queries(문장 1~4개). OS가 처음 찾은 검색어는 세지 않고 한 작업에서 문장 ${REF_GATE.searches}개까지 찾을 수 있습니다 — 남은 수는 market.searchesLeft이고, 4단계는 문장을 쓰지 않아 0개여도 부를 수 있습니다. 돌려준 rows는 번호가 이어집니다. 단계는 차례로 내려갑니다.
    - 한 단계에서 반복이 약하면(「공통 패턴 약함」) 그 단계의 공식을 내지 않고 다음 단계로 내려갑니다. 해석으로 문구를 짓지 않습니다.
    - refStage에 공식이 나온 단계(1~4)를 적습니다. OS가 그 단계까지 same=true인 편수(1~3단계 ${REF_GATE.need}편 이상, 4단계 1편 이상)와, 예시 제목 · 썸네일 번호가 그 영상들 것인지 대조합니다.
    - 4단계까지 모자라면 제목 · 문구를 만들지 않고 result = { "lack": "어디까지 찾았고 왜 모자란지", "verdicts": [...] }만 냅니다. 「참고 영상 부족」으로 담당자와 대표에게 올라갑니다.
@@ -330,12 +330,12 @@ export function patternProblems(patterns: Patterns, market: PackagingMarket | un
   return problems;
 }
 /** gate: the refs passed 관문 1 and carry their stage; tried · searches count the job's own action=search calls. */
-export type PackagingMarket = { query: string; at: string; refs: PackagingRef[]; error?: string; off?: boolean; gate?: 1; short?: boolean; tried?: RefStage[]; searches?: number; shared?: RefStage };
+export type PackagingMarket = { query: string; at: string; refs: PackagingRef[]; error?: string; off?: boolean; gate?: 1; short?: boolean; tried?: RefStage[]; searches?: number; shared?: RefStage; dropped?: number };
 export const marketRow = (ref: PackagingRef & Partial<GateRef>, n: number) => ({ n, stage: ref.stage ?? 1, title: ref.title.normalize("NFC"), channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url, thumbnail: ref.thumbnail,
   ...(ref.same !== undefined ? { same: ref.same, reason: ref.reason } : {}), ...(ref.pull ? { pull: ref.pull } : {}), ...(ref.ctr != null ? { ctr: ref.ctr } : {}), ...(ref.retention != null ? { retention: ref.retention } : {}) });
 /** What a card shows of the search: every gated row with its number; before the gate, the top 20 titles with thumbnails on the top 8. */
 export const marketInput = (market?: PackagingMarket) => market ? { query: market.query, ...(market.error ? { error: market.error } : {}), ...(market.off ? { off: true } : {}),
-  ...(market.gate ? { searchesLeft: REF_GATE.searches - (market.searches ?? 0), ...(market.shared ? { sharedStage: market.shared } : {}), rows: market.refs.map((ref, index) => marketRow(ref, index + 1)) }
+  ...(market.gate ? { searchesLeft: REF_GATE.searches - (market.searches ?? 0), ...(market.dropped ? { dropped: market.dropped } : {}), ...(market.shared ? { sharedStage: market.shared } : {}), rows: market.refs.map((ref, index) => marketRow(ref, index + 1)) }
     : { rows: market.refs.slice(0, 20).map((ref, index) => ({ title: ref.title.normalize("NFC"), channel: ref.channel, views: ref.views, ratio: ref.ratio, url: ref.url, ...(index < 8 ? { thumbnail: ref.thumbnail } : {}) })) }) } : null;
 /** The plan's kept reference set as the market of a 썸네일 · 다시 뽑기 job: the same videos and verdicts, no new search. */
 export function sharedMarket(patterns: YpPatterns | undefined, short: boolean, at: string): PackagingMarket | undefined {
@@ -442,7 +442,7 @@ export async function saveV1Plan(supabase: RequestActor["supabase"], ownerId: st
     thumbs: parsed.data.thumbs.map((thumb, index) => ({ id: `ai-h${index}-${Date.now().toString(36)}`, mode: "text" as const, screen: thumb.screen, copy: thumb.copy })),
     opening: parsed.data.opening, body: parsed.data.body, closing: parsed.data.closing, note: parsed.data.note, stats: parsed.data.stats };
   const ai = { by: await displayName(supabase, ownerId, author.name), model: author.model, at: new Date().toISOString(), jobId: author.jobId,
-    patterns: { titlePatterns: parsed.data.titlePatterns, copyPatterns: parsed.data.copyPatterns, ...(market ? { market: { query: market.query, count: market.refs.length, ...(market.off ? { off: true } : {}) } } : {}), ...refBasis(parsed.data, market) } };
+    patterns: { titlePatterns: parsed.data.titlePatterns, copyPatterns: parsed.data.copyPatterns, ...(market ? { market: { query: market.query, count: market.refs.length, ...(market.off ? { off: true } : {}), ...(market.dropped ? { dropped: market.dropped } : {}) } } : {}), ...refBasis(parsed.data, market) } };
   const started = current.titles.some(title => title.text.trim()) || current.opening.trim() || current.body.trim() || current.closing.trim();
   const plan = started ? { ...current, ai, aiDraft: draft } : { ...current, ...draft, note: draft.note || current.note, ai, aiDraft: undefined };
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "plan", stages.plan, plan);

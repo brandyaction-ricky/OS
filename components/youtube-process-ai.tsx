@@ -241,11 +241,11 @@ export function FormulaNote({ name, patterns, fallback, basis }: { name: string;
 }
 
 /** Where the formulas came from (패키징_절차 「참고 영상 관문과 대안 단계」): the stage, how many videos back it, and each video with why it counts. */
-export function RefBasis({ patterns }: { patterns?: Pick<YpPatterns, "stage" | "refs"> }) {
+export function RefBasis({ patterns }: { patterns?: Pick<YpPatterns, "stage" | "refs" | "market"> }) {
   if (!patterns?.stage) return null;
   const refs = patterns.refs ?? [];
   return <details className={`yp-refs${patterns.stage > 1 ? " yp-refs-wide" : ""}`}>
-    <summary><b>공식 근거</b> {basisLine(patterns.stage, refs.length)}{patterns.stage > 1 ? " — 같은 주제 영상이 모자라 넓혀 찾았어요" : ""}</summary>
+    <summary><b>공식 근거</b> {basisLine(patterns.stage, refs.length)}{patterns.stage > 1 ? " — 같은 주제 영상이 모자라 넓혀 찾았어요" : ""}{patterns.market?.dropped ? ` · 다른 언어 · 먼 분야라 관문 앞에서 뺀 영상 ${patterns.market.dropped}편` : ""}</summary>
     <ol>{refs.map(ref => <li key={ref.id}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title}</a>
       <span className="yp-muted"> · {ref.channel} · {ref.ctr != null ? `클릭률 ${ref.ctr}%${ref.retention != null ? ` · 시청 유지 ${ref.retention}%` : ""}` : `조회수 ${ref.views.toLocaleString("ko-KR")}회 · 구독자의 ${ref.ratio}배`}{ref.stage !== patterns.stage ? ` · ${ref.stage}단계` : ""}{ref.pull ? ` · ${ref.pull === "image" ? "이미지" : "문구"}로 눌림` : ""}</span>
       {ref.reason ? <div className="yp-muted">{ref.reason}</div> : null}</li>)}</ol>

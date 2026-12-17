@@ -149,7 +149,7 @@ export interface YpPattern { skeleton: string; count: string; examples?: string[
 /** A reference that passed both gates (패키징_절차 2026-12-16): the stage whose search found it and why it is the same worry. */
 export interface YpGateRef { id: string; title: string; channel: string; views: number; ratio: number | null; url: string; stage: 1 | 2 | 3 | 4; reason: string; pull?: "image" | "copy"; ctr?: number; retention?: number }
 /** stage · refs: which 대안 단계 the formulas came from and the videos behind them; the 썸네일 · 다시 뽑기 jobs reuse this set. */
-export interface YpPatterns { titlePatterns: YpPattern[]; copyPatterns: { main: YpPattern[]; sub: YpPattern[] }; market?: { query: string; count: number; off?: boolean }; stage?: 1 | 2 | 3 | 4; refs?: YpGateRef[] }
+export interface YpPatterns { titlePatterns: YpPattern[]; copyPatterns: { main: YpPattern[]; sub: YpPattern[] }; market?: { query: string; count: number; off?: boolean; dropped?: number }; stage?: 1 | 2 | 3 | 4; refs?: YpGateRef[] }
 export interface YpRedo extends Partial<YpPatterns> {
   at: string; by: string; model: string; jobId: string; market?: { query: string; count: number; off?: boolean };
   /** One-sentence formulas from the first 다시 뽑기 runs (before the patterns, 2026-10-25). */
