@@ -390,11 +390,11 @@ export async function getMeetingRecordingUrl(token: string | null, path: string)
 }
 
 export interface MeetingTodo { title: string; assignee: string; dueDate: string; dueLabel: string }
-export interface MeetingSummaryResult { summary: string; decisions: string[]; pending: string[]; todos: MeetingTodo[]; mode: "ai" | "local" }
+export interface MeetingSummaryResult { summary: string; decisions: string[]; pending: string[]; todos: MeetingTodo[]; carried?: Array<{ id: string; action: "resolved" | "task" | "next"; reason: string; assignee: string; dueDate: string }>; mode: "ai" | "local" }
 
-export async function summarizeMeeting(token: string | null, transcript: string, meetingDate?: string, business?: string) {
+export async function summarizeMeeting(token: string | null, transcript: string, meetingDate?: string, business?: string, carried: Array<{ id: string; text: string }> = []) {
   return apiRequest<MeetingSummaryResult>("/api/v1/meeting-summary", {
-    method: "POST", token, body: JSON.stringify({ transcript, meetingDate, business }),
+    method: "POST", token, body: JSON.stringify({ transcript, meetingDate, business, carried }),
   });
 }
 

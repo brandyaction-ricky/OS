@@ -9,6 +9,8 @@ async function load() {
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const modules = {
     "@/lib/http": { ApiError: class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } } },
+    "@/lib/meeting-business": await import("../lib/meeting-business.ts"),
+    "@/lib/team/meeting-merge": await import("../lib/team/meeting-merge.ts"),
   };
   const exports = {};
   runInNewContext(code, { exports, require: (id) => modules[id], console, Date, crypto });
@@ -16,7 +18,7 @@ async function load() {
 }
 
 /** A tiny os_records store: queued rows and one meeting; rpc is meeting.save. */
-function fakeDb({ queued = [], meeting = { id: "new", version: 1, metadata: { items: [] } }, failSave = false } = {}) {
+function fakeDb({ queued = [], meeting = { id: "new", version: 1, metadata: { items: [] } }, failSave = false, meetings = [] } = {}) {
   const rpcs = [], inserts = [], updates = [];
   const db = {
     rpcs, inserts, updates, queued, meeting,
@@ -29,7 +31,7 @@ function fakeDb({ queued = [], meeting = { id: "new", version: 1, metadata: { it
     from() {
       const filters = {}; let op = "select"; let payload;
       const chain = {
-        select: () => chain, order: () => chain, limit: () => chain, is: () => chain,
+        select: () => chain, order: () => chain, limit: () => chain, is: () => chain, neq: () => chain,
         eq: (k, v) => { filters[k] = v; return chain; },
         insert: (row) => { op = "insert"; payload = row; return chain; },
         update: (row) => { op = "update"; payload = row; return chain; },
@@ -37,6 +39,7 @@ function fakeDb({ queued = [], meeting = { id: "new", version: 1, metadata: { it
         then(resolve) {
           if (op === "insert") { inserts.push(payload); queued.push({ id: `q${queued.length}`, brand: payload.brand, metadata: payload.metadata }); return resolve({ error: null }); }
           if (op === "update") { updates.push({ id: filters.id, payload }); const row = queued.find((q) => q.id === filters.id); if (row) row.archived = true; return resolve({ error: null }); }
+          if (filters.record_type === "meeting") return resolve({ data: meetings, error: null });
           const rows = queued.filter((q) => !q.archived && q.brand === filters.brand && (!filters["metadata->>key"] || q.metadata.key === filters["metadata->>key"]));
           return resolve({ data: rows, error: null });
         },
@@ -78,4 +81,16 @@ test("a failed save keeps the to-dos waiting", async () => {
   await addMeetingTodo(db, todo("촬영 준비"));
   await assert.rejects(joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인"));
   assert.equal(db.updates.length, 0);
+});
+
+test("a new meeting also takes older 미결 no meeting took over, marked carried, once (2026-12-17)", async () => {
+  const { joinMeetingTodos } = await load();
+  const meetings = [
+    { id: "m1", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-01T01:00:00Z", metadata: { items: [{ id: "a", kind: "open", text: "옛 미결", state: "pending" }, { id: "b", kind: "open", text: "지난 미결", state: "pending" }] } },
+    { id: "m2", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-08T01:00:00Z", metadata: { items: [{ id: "c", kind: "open", text: "지난 미결", state: "pending" }, { id: "d", kind: "open", text: "해결된 미결", state: "discarded", resolution: "resolved" }] } },
+    { id: "e1", brand: "브랜디액션 에듀", title: "에듀 회의", starts_at: "2026-12-09T01:00:00Z", metadata: { items: [{ id: "e", kind: "open", text: "다른 사업 미결", state: "pending" }] } },
+  ];
+  const db = fakeDb({ meetings, meeting: { id: "new", version: 1, metadata: { items: [{ id: "x", kind: "open", text: "지난 미결", state: "pending" }] } } });
+  assert.equal(await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인"), 2);
+  assert.equal(JSON.stringify(db.meeting.metadata.items.map(item => [item.text, item.carried])), JSON.stringify([["지난 미결", true], ["옛 미결", true]]));
 });

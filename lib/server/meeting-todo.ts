@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/http";
+import { meetingBusinessOf } from "@/lib/meeting-business";
+import { unresolvedOpenItems } from "@/lib/team/meeting-merge";
+import type { MeetingItem } from "@/lib/knowledge/model";
 
 // 텔레그램 「할일」 → 회의 미결 (2026-12-11 대표 결정). Meetings are not set up ahead, and a meeting already held may still look open,
 // so a to-do never goes onto an existing meeting: it waits as a queued company_setting row, one per to-do, and the next meeting made
@@ -7,7 +10,7 @@ import { ApiError } from "@/lib/http";
 
 export interface MeetingTodo { brand: string; line: string; key: string; actor: string }
 export type MeetingTodoResult = { state: "queued" | "duplicate" };
-type Item = { id?: string; kind?: string; text?: string; state?: string; carried?: boolean };
+type Item = { id?: string; kind?: string; text?: string; state?: string; carried?: boolean; source?: string };
 
 const QUEUE_KIND = "meeting_todo_queued";
 
@@ -37,11 +40,19 @@ export async function joinMeetingTodos(service: SupabaseClient, actorDb: Supabas
   // Whatever a just-made meeting already holds came over from the last meeting (미결 · 안 끝난 할 일): marked carried, so the
   // new meeting still opens at 준비 and counts as empty until something is written in it (2026-12-16 요청).
   const items: Item[] = (Array.isArray(row?.metadata?.items) ? row.metadata.items as Item[] : []).map(item => ({ ...item, carried: true }));
-  if (!queued?.length && !(row?.metadata?.items ?? []).some((item: Item) => !item.carried)) return meeting.version;
-  const have = new Set(items.map(item => item.text));
+  // The database copies only the last meeting's 미결; any older one still open joins too (2026-12-17 요청).
+  const { data: others } = await actorDb.from("os_records").select("id,brand,title,starts_at,created_at,metadata").eq("record_type", "meeting")
+    .eq("metadata->>workspace", "knowledge").is("archived_at", null).neq("id", meeting.id).order("updated_at", { ascending: false }).limit(300);
+  const sameBusiness = (others ?? []).filter(other => (meetingBusinessOf(other.brand ?? "", other.title ?? "")?.recordBrand ?? other.brand) === brand);
+  const have = new Set(items.map(item => item.text?.trim()));
+  const older = unresolvedOpenItems(sameBusiness as Array<{ starts_at: string | null; created_at: string | null; metadata: { items?: MeetingItem[] } }>)
+    .filter(item => !have.has(item.text.trim())).slice(0, Math.max(0, 100 - items.length))
+    .map(item => ({ id: crypto.randomUUID(), kind: "open", text: item.text.trim(), state: "pending", source: item.source ?? "manual", carried: true }));
+  for (const item of older) { items.push(item); have.add(item.text); }
+  if (!queued?.length && !older.length && !(row?.metadata?.items ?? []).some((item: Item) => !item.carried)) return meeting.version;
   // meeting.save takes at most 100 items.
   const joining = (queued ?? []).filter(q => itemText(String(q.metadata?.line ?? ""))).slice(0, Math.max(0, 100 - items.length));
-  const added = joining.map(q => itemText(String(q.metadata.line))).filter(text => !have.has(text))
+  const added = joining.map(q => itemText(String(q.metadata.line))).filter(text => !have.has(text.trim()))
     .map(text => ({ id: crypto.randomUUID(), kind: "open", text, state: "pending", source: "telegram", carried: true }));
   let version = meeting.version;
   if (added.length || items.length) {

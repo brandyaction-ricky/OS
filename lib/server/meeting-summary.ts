@@ -9,7 +9,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // Telegram /회의기록 command, so both surfaces extract meetings the same way.
 
 export interface MeetingTodo { title: string; assignee: string; dueDate: string; dueLabel: string }
-export interface MeetingSummary { summary: string; decisions: string[]; pending: string[]; todos: MeetingTodo[] }
+/** 지난 미결 하나에 대한 AI 제안 (2026-12-17 요청): 해결 · 업무로 · 다음 회의로, 근거가 된 회의 내용 한 줄. */
+export interface CarriedReview { id: string; action: "resolved" | "task" | "next"; reason: string; assignee: string; dueDate: string }
+export interface MeetingSummary { summary: string; decisions: string[]; pending: string[]; todos: MeetingTodo[]; carried: CarriedReview[] }
 export interface MeetingSummaryWithMode extends MeetingSummary { mode: "ai" | "local" }
 
 function sentences(transcript: string) {
@@ -26,6 +28,7 @@ function localSummary(transcript: string): MeetingSummary {
     decisions,
     pending,
     todos: actionLines.map((title) => ({ title, assignee: "", dueDate: "", dueLabel: "" })),
+    carried: [],
   };
 }
 
@@ -38,7 +41,7 @@ export function jsonText(body: Record<string, unknown>) {
     .map((item) => String((item as { text?: string }).text ?? "")).join("\n").trim();
 }
 
-function normalize(value: unknown, fallback: MeetingSummary): MeetingSummary {
+function normalize(value: unknown, fallback: MeetingSummary, carriedIds: string[] = []): MeetingSummary {
   if (!value || typeof value !== "object") return fallback;
   const item = value as Record<string, unknown>;
   const strings = (input: unknown) => Array.isArray(input) ? input.map(String).map((text) => text.trim()).filter(Boolean).slice(0, 20) : [];
@@ -48,12 +51,20 @@ function normalize(value: unknown, fallback: MeetingSummary): MeetingSummary {
     const title = String(row.title ?? "").trim();
     return title ? [{ title, assignee: String(row.assignee ?? "").trim(), dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(row.dueDate ?? "")) ? String(row.dueDate) : "", dueLabel: String(row.dueLabel ?? "").trim() }] : [];
   }).slice(0, 20) : [];
-  return { summary: String(item.summary ?? fallback.summary).trim(), decisions: strings(item.decisions), pending: strings(item.pending), todos };
+  // Only proposals for the 미결 actually sent, one each; an unknown action is no proposal (the person decides, it stays 미결).
+  const carried: CarriedReview[] = Array.isArray(item.carried) ? item.carried.flatMap((entry) => {
+    const row = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+    const id = String(row.id ?? ""), action = String(row.action ?? "");
+    if (!carriedIds.includes(id) || !["resolved", "task", "next"].includes(action)) return [];
+    return [{ id, action: action as CarriedReview["action"], reason: String(row.reason ?? "").trim().slice(0, 300), assignee: String(row.assignee ?? "").trim(), dueDate: /^\d{4}-\d{2}-\d{2}$/.test(String(row.dueDate ?? "")) ? String(row.dueDate) : "" }];
+  }).filter((entry, index, all) => all.findIndex(other => other.id === entry.id) === index) : [];
+  return { summary: String(item.summary ?? fallback.summary).trim(), decisions: strings(item.decisions), pending: strings(item.pending), todos, carried };
 }
 
-const SUMMARY_SCHEMA = { type: "object", additionalProperties: false, properties: { summary: { type: "string" }, decisions: { type: "array", items: { type: "string" } }, pending: { type: "array", items: { type: "string" } }, todos: { type: "array", items: { type: "object", additionalProperties: false, properties: { title: { type: "string" }, assignee: { type: "string" }, dueDate: { type: "string" }, dueLabel: { type: "string" } }, required: ["title", "assignee", "dueDate", "dueLabel"] } } }, required: ["summary", "decisions", "pending", "todos"] };
+const SUMMARY_SCHEMA = { type: "object", additionalProperties: false, properties: { summary: { type: "string" }, decisions: { type: "array", items: { type: "string" } }, pending: { type: "array", items: { type: "string" } }, todos: { type: "array", items: { type: "object", additionalProperties: false, properties: { title: { type: "string" }, assignee: { type: "string" }, dueDate: { type: "string" }, dueLabel: { type: "string" } }, required: ["title", "assignee", "dueDate", "dueLabel"] } },
+  carried: { type: "array", items: { type: "object", additionalProperties: false, properties: { id: { type: "string" }, action: { type: "string", enum: ["resolved", "task", "next"] }, reason: { type: "string" }, assignee: { type: "string" }, dueDate: { type: "string" } }, required: ["id", "action", "reason", "assignee", "dueDate"] } } }, required: ["summary", "decisions", "pending", "todos", "carried"] };
 
-export interface MeetingSummaryContext { business?: string; people?: string[]; terms?: MeetingTerm[] }
+export interface MeetingSummaryContext { business?: string; people?: string[]; terms?: MeetingTerm[]; carried?: Array<{ id: string; text: string }> }
 
 /** 회사 설정의 「회의 용어 사전」 (설정 화면에서 관리). Unreadable → none: the summary still runs on the default terms. */
 export async function loadMeetingTerms(supabase: SupabaseClient): Promise<MeetingTerm[]> {
@@ -65,7 +76,7 @@ export async function loadMeetingTerms(supabase: SupabaseClient): Promise<Meetin
 
 // Claude reads the whole transcript (auto speech-to-text, so it has misheard words) and writes
 // a topic summary plus decision / task / open candidates. Names only from the roster.
-function claudeMeetingPrompt(transcript: string, date: string, { business, people = [], terms = [] }: MeetingSummaryContext) {
+function claudeMeetingPrompt(transcript: string, date: string, { business, people = [], terms = [], carried = [] }: MeetingSummaryContext) {
   return `브랜디액션 사내 회의록을 정리합니다. 회의일 ${date}${business ? `, 사업 ${business}` : ""}.
 원문은 음성 자동 전사라 잘못 들린 단어가 섞여 있습니다(예: "마인"·"마이 인"은 "마이인", "브랜디 에듀"는 "브랜디에듀", "OS"는 사내 업무 시스템). 문맥으로 바로잡되 원문에 없는 내용은 만들지 마세요.
 ${terms.length ? `회사 용어 사전(왼쪽처럼 들리거나 적힌 말은 오른쪽으로 씁니다): ${terms.map(term => `${term.from} → ${term.to}`).join(", ")}.
@@ -76,7 +87,11 @@ ${terms.length ? `회사 용어 사전(왼쪽처럼 들리거나 적힌 말은 �
 - todos: 원문에서 특정 사람이 맡았거나("제가 할게요", "○○님이 ~해 주세요") 기한이 정해진 실행 일만. 맡은 사람도 기한도 없는 방향·방침은 todos가 아니라 decisions에 넣습니다. title은 "무엇을 한다"로 끝나는 한 문장(동사로 끝). 담당자·기한은 원문에 있을 때만. 상대 기한은 회의일 기준 YYYY-MM-DD, 애매하면 dueDate는 비우고 원문 표현을 dueLabel에.
 - pending: 결론 없이 다음 회의로 넘어간 질문·확인할 것.
 - 같은 내용을 여러 칸에 중복해 넣지 마세요. 담당자나 기한을 절대 추측하지 마세요.
+${carried.length ? `- carried: 아래 「지난 미결」 하나마다 한 줄씩, id를 그대로 씁니다. 오늘 원문에서 결론이 났으면 "resolved", 누가 하기로 했으면 "task"(담당·기한은 원문에 있을 때만), 이야기가 없었거나 못 정했거나 확실하지 않으면 "next". reason은 근거가 된 원문 내용 한 줄(이야기가 없었으면 "오늘 회의에서 이야기 없음"). 지난 미결과 같은 내용은 decisions·todos·pending에 다시 넣지 마세요.
 
+지난 미결:
+${carried.map(item => `${item.id}: ${item.text}`).join("\n")}
+` : "- carried: 빈 배열.\n"}
 회의 원문:
 ${transcript}`;
 }
@@ -91,7 +106,7 @@ export async function summarizeMeetingText(transcript: string, meetingDate?: str
   if (hasClaudeKey()) {
     try {
       const text = await generateContentText({ prompt: claudeMeetingPrompt(transcript, date, context), model: CLAUDE_SMART_MODEL, jsonSchema: SUMMARY_SCHEMA, maxTokens: 8000, timeoutMs: 170_000 });
-      return { ...withMeetingTerms(normalize(JSON.parse(text), fallback), context.terms), mode: "ai" };
+      return { ...withMeetingTerms(normalize(JSON.parse(text), fallback, (context.carried ?? []).map(item => item.id)), context.terms), mode: "ai" };
     } catch (error) {
       // The web asks for strict: a rule-based copy of the first sentences is worse than a clear retry.
       if (context.strict) throw error instanceof ApiError ? error : new ApiError(502, "MEETING_SUMMARY_FAILED", "AI 정리에 실패했습니다. 잠시 뒤 다시 눌러 주세요.");

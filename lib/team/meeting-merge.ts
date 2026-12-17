@@ -73,3 +73,28 @@ export function meetingHasOwnWork(meeting: { description: string; metadata: { su
 export function pendingReview(meeting: { metadata: { items: MeetingItem[] } }) {
   return meeting.metadata.items.filter(item => item.state === "pending" && !carriedItem(item)).length;
 }
+
+// 지난 미결 처리 (2026-12-17 요청): a carried 미결 gets one of 해결 · 업무로 · 다음 회의로. The AI proposes it during 자동 정리
+// with a one-line reason; nothing closes until 확정, where the choice is applied to the item.
+export type CarriedChoice = NonNullable<MeetingItem["resolution"]>;
+export const CARRIED_CHOICE_LABELS: Record<CarriedChoice, string> = { resolved: "해결", task: "업무로", next: "다음 회의로" };
+
+/** At 확정: 해결 closes the item (kept with its reason, never carried again), 업무로 becomes a task, the rest stays 미결. */
+export function confirmCarried(item: MeetingItem): MeetingItem {
+  if (item.kind !== "open" || item.state === "discarded" && item.resolution !== "resolved") return item;
+  if (item.resolution === "resolved") return { ...item, state: "discarded" };
+  if (item.resolution === "task") return { ...item, kind: "task", state: "accepted" };
+  return { ...item, state: "pending" };
+}
+
+/**
+ * Every 미결 of these meetings still open: for each text, the latest meeting holding it decides. A 미결 no later meeting took
+ * over stays open — before, only the last meeting's 미결 reached the next agenda and older ones dropped silently.
+ */
+export function unresolvedOpenItems(meetings: Array<{ starts_at?: string | null; created_at?: string | null; metadata?: { items?: MeetingItem[] } | null }>) {
+  const latest = new Map<string, MeetingItem>();
+  const when = (meeting: { starts_at?: string | null; created_at?: string | null }) => meeting.starts_at ?? meeting.created_at ?? "";
+  for (const meeting of [...meetings].sort((a, b) => when(a).localeCompare(when(b))))
+    for (const item of meeting.metadata?.items ?? []) if (item?.text?.trim()) latest.set(item.text.trim(), item);
+  return [...latest.values()].filter(item => item.kind === "open" && item.state !== "discarded");
+}

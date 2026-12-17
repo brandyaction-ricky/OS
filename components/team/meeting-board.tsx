@@ -29,6 +29,8 @@ export function MeetingBoard({ meeting, previous, carried, tasks, members, token
   const business = teamBusiness(meeting.brand ?? "")?.key, month = (meeting.starts_at ?? meeting.created_at ?? new Date().toISOString()).slice(0, 7);
   const name = (id?: string | null) => members.find(member => member.id === id)?.display_name ?? "담당 미정";
   const openItems = (previous?.metadata.items ?? []).filter(item => item.kind === "open" && item.state !== "discarded");
+  // 해결한 미결 (2026-12-17): kept with its reason; 「다시 미결로」 brings one back if it was closed by mistake.
+  const resolvedItems = (previous?.metadata.items ?? []).filter(item => item.kind === "open" && item.state === "discarded" && item.resolution === "resolved");
   const openTasks = tasks.filter(task => task.brand === meeting.brand && taskColumn(task.status) && taskColumn(task.status) !== "done")
     .sort((a, b) => name(a.assignee_id).localeCompare(name(b.assignee_id)) || (a.due_date ?? "9").localeCompare(b.due_date ?? "9"));
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
@@ -56,6 +58,9 @@ export function MeetingBoard({ meeting, previous, carried, tasks, members, token
         {carried.includes(item.text) ? <small className="tm-muted">이번 후보에 있음</small>
           : canEdit ? <button type="button" className="secondary-button compact" disabled={busy} onClick={() => void run(() => onCarry(item.text))}>이번 회의로</button> : null}</div>)
         : <p className="tm-muted">{previous ? "남은 미결이 없습니다." : "이전 회의가 없습니다."}</p>}
+      {resolvedItems.length ? <details><summary>지난 회의에서 해결한 미결 {resolvedItems.length}건</summary>{resolvedItems.map(item => <div className="tm-board-row" key={item.id}><span>{item.text}{item.resolutionNote ? <small className="tm-muted"> · {item.resolutionNote}</small> : null}</span>
+        {carried.includes(item.text) ? <small className="tm-muted">이번 후보에 있음</small>
+          : canEdit ? <button type="button" className="secondary-button compact" disabled={busy} onClick={() => void run(() => onCarry(item.text))}>다시 미결로</button> : null}</div>)}</details> : null}
     </div> : null}
     {tab === "tasks" ? <div className="tm-board-list">
       {openTasks.length ? openTasks.map(task => <div className="tm-board-row" key={task.id}>
