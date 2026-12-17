@@ -28,8 +28,8 @@
     /* 글자 — 이 단계 밖의 크기를 새로 만들지 않는다 (11px 미만 금지) */
     --os-text-caption: 11px;     /* 배지 · 칩 · 도움말 · 작은 글 */
     --os-text-label: 11.5px;     /* 표 머리 · 지표 이름 */
-    --os-text-meta: 12px;        /* 보조 글 · 단추 · 입력 · 표 칸 */
-    --os-text-strong-sm: 12.5px; /* 목록 제목 · 표 제목 칸 */
+    --os-text-meta: 13px;        /* 보조 글 · 단추 · 입력 · 표 칸 (대표 12-17: 12→13, 쉽게 읽히게) */
+    --os-text-strong-sm: 13px;   /* 목록 제목 · 표 제목 칸 (단추 글보다 작아지지 않게 12.5→13) */
     --os-text-body: 13px;        /* 본문 */
     --os-text-card: 14px;        /* 카드 제목 */
     --os-text-section: 15px;     /* 묶음 제목 */
