@@ -80,7 +80,8 @@ export interface ThumbLineTune { size?: number; weight?: ThumbWeight; tracking?:
  * Nothing set = D안 exactly.
  */
 export interface ThumbLook {
-  /** 그림 — only the AI's picture changes: back = 실사 뒷모습 (D안), none = 사람 없이 장면만, hands = 물건 · 손만. */
+  /** 그림 — only the AI's picture changes: back = 실사 뒷모습 (D안), face = 얼굴이 보이는 가상 인물 (대표 2026-12-17: never the channel's own
+   * presenter), none = 사람 없이 장면만, hands = 물건 · 손만. */
   picture?: ThumbLookPicture;
   /** 속마음 자리: spot = the AI's spot (D안; none given = above), above = right above the two lines, corner = 오른쪽 위 혼잣말. */
   kicker?: ThumbLookKicker;
@@ -90,7 +91,7 @@ export interface ThumbLook {
   /** 한 줄 글자 수 한도 (공백 포함); unset = only the frame's width counts. */
   maxChars?: number;
 }
-export const THUMB_LOOK_PICTURES = { back: "실사 뒷모습", none: "사람 없이 장면만", hands: "물건 · 손만" } as const;
+export const THUMB_LOOK_PICTURES = { back: "실사 뒷모습", face: "얼굴 보이는 사람 (가상 인물)", none: "사람 없이 장면만", hands: "물건 · 손만" } as const;
 export type ThumbLookPicture = keyof typeof THUMB_LOOK_PICTURES;
 export const THUMB_LOOK_KICKERS = { spot: "AI가 고른 자리(머리 옆 · 물건 위)", above: "두 줄 바로 위", corner: "오른쪽 위 혼잣말" } as const;
 export type ThumbLookKicker = keyof typeof THUMB_LOOK_KICKERS;
@@ -192,10 +193,10 @@ export const THUMB_COLLAGE = {
   // soft-light 94 % in the canon: the tile is that noise baked into black and white specks, so screen and PNG (no blend modes) match.
   noise: { src: "/thumb-collage/noise.png", tile: 256, mask: "linear-gradient(180deg, #000 0%, #000 62%, rgba(0,0,0,0.73) 80%, rgba(0,0,0,0.33) 100%)" },
   /** The common block: said before the scene the AI writes for this video (Korean works on Flow too). */
-  prompt: "첨부된 참고 그림은 구도 · 빛 · 질감 참고용이다. 참고 그림 위의 큰 문구는 옮기지 않는다. 가로 16:9 유튜브 썸네일 배경이 될 실제 사진 한 장. 어두운 방에서 고민하는 한국인 한 사람을 뒤나 비스듬한 뒤에서 본다 — 얼굴은 보이지 않고, 뒤통수 · 어깨 · 머리를 짚은 손이 화면 오른쪽 3분의 1에 크게 들어온다. 그 사람이 보고 있는 고민의 물건(아래 장면 문단의 것)이 화면 왼쪽과 가운데 위쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다. 색은 어두운 차콜과 차가운 청회색 빛, 물건은 밝고 또렷하게. 사람 머리 왼쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다. 화면 아래 37%는 나중에 큰 흰색 · 노란색 한글 두 줄이 올라가므로 책상 · 어두운 앞쪽으로 자연스럽게 어둡게 하고, 검정 띠 · 액자 · 카드는 그리지 않는다. 정면 얼굴, 실존 인물, 회사 로고, 유튜브 아이콘, 화살표 그래픽, 워터마크 없이. 화면 속 글자는 장면을 말해 주는 UI 낱말 한두 개(예: 「채용공고」 제목, 「지원하기」 버튼)만 또렷하고 맞춤법에 맞게, 나머지 글자는 회색 줄로 흐리게. 작은 썸네일에서도 사람과 물건이 한눈에 읽혀야 한다.",
+  prompt: "첨부된 참고 그림은 구도 · 빛 · 질감 참고용이다. 참고 그림 위의 큰 문구는 옮기지 않는다. 가로 16:9 유튜브 썸네일 배경이 될 실제 사진 한 장. 어두운 방에서 고민하는 한국인 한 사람을 뒤나 비스듬한 뒤에서 본다 — 얼굴은 보이지 않고, 뒤통수 · 어깨 · 머리를 짚은 손이 화면 오른쪽 3분의 1에 크게 들어온다. 그 사람이 보고 있는 고민의 물건(아래 장면 문단의 것)이 화면 왼쪽과 가운데 위쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다. 색은 어두운 차콜과 차가운 청회색 빛, 물건은 밝고 또렷하게. 사람 머리 왼쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다. 화면 아래 37%는 나중에 큰 흰색 · 노란색 한글 두 줄이 올라가므로 책상 · 어두운 앞쪽으로 자연스럽게 어둡게 하고, 검정 띠 · 액자 · 카드는 그리지 않는다. 정면 얼굴, 실존 인물 · 이 채널 출연자, 회사 로고, 유튜브 아이콘, 화살표 그래픽, 워터마크 없이. 화면 속 글자는 장면을 말해 주는 UI 낱말 한두 개(예: 「채용공고」 제목, 「지원하기」 버튼)만 또렷하고 맞춤법에 맞게, 나머지 글자는 회색 줄로 흐리게. 작은 썸네일에서도 사람과 물건이 한눈에 읽혀야 한다.",
   rules: [
     "그림 = 고민하는 사람의 뒷모습(얼굴 없이, 오른쪽 3분의 1) + 그 사람이 보고 있는 고민의 물건(왼쪽 · 가운데 위, 크고 또렷하게)이 함께 보이는 실제 장면 한 장.",
-    "실사 · 전체 컬러. 정면 얼굴 · 실존 인물 · 회사 로고 · 화살표 없이. 화면 속 글자는 장면을 말하는 UI 낱말 한두 개만, 또렷하고 맞춤법에 맞게.",
+    "실사 · 전체 컬러. 정면 얼굴 · 실존 인물 · 이 채널 출연자 · 회사 로고 · 화살표 없이. 화면 속 글자는 장면을 말하는 UI 낱말 한두 개만, 또렷하고 맞춤법에 맞게.",
     "화면 아래 37%는 어둡게 이어지게(검정 띠 · 액자 · 카드 없이). 문구는 OS가 역할별 자리에 얹어요 — 속마음(작은따옴표 · 흰 글자)은 머리 옆이나 그 사람이 보는 물건 위 kicker 자리에, 두 줄(가는 첫 줄 · 굵은 둘째 줄, 노랑 한 어절)은 왼쪽 아래에 크게.",
     "필름 노이즈는 OS가 얹어요. 사람이 사진 안에 있으니 실루엣은 얹지 않아요.",
   ],
@@ -208,29 +209,34 @@ const COLOR_WORD = { white: "흰", yellow: "노랑", red: "빨강" } as const;
 const BACK_WHO = "어두운 방에서 고민하는 한국인 한 사람을 뒤나 비스듬한 뒤에서 본다 — 얼굴은 보이지 않고, 뒤통수 · 어깨 · 머리를 짚은 손이 화면 오른쪽 3분의 1에 크게 들어온다. 그 사람이 보고 있는 고민의 물건(아래 장면 문단의 것)이 화면 왼쪽과 가운데 위쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다.";
 const BACK_SPOT = "사람 머리 왼쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다.";
 export function collageLook(look?: ThumbLook) {
-  const C = THUMB_COLLAGE, picture = look?.picture ?? "back", place = look?.kicker ?? "spot", person = picture === "back";
+  // person = D안's own words; head = someone whose head is in the picture (the 속마음 can sit beside it).
+  const C = THUMB_COLLAGE, picture = look?.picture ?? "back", place = look?.kicker ?? "spot", person = picture === "back", head = person || picture === "face";
   const thing = "고민의 물건(예: 직무 고민 → 모니터 속 채용공고 목록과 「지원하기」 버튼, 퇴사 고민 → 사직서 파일이 열린 노트북)";
   const who = { back: BACK_WHO,
+    face: "어두운 방에서 고민하는 한국인 한 사람이 화면 오른쪽 3분의 1에 가슴 위까지 크게 들어오고, 얼굴이 비스듬히 보여 이 영상의 고민에 맞는 표정(지침 · 망설임 · 막막함)이 읽힌다. 이 사람은 실존 인물 · 유명인 · 이 채널 출연자를 닮지 않은, 새로 만든 평범한 20~30대 얼굴이다 — 첨부된 참고 그림 속 인물의 얼굴은 따라 그리지 않는다. 그 사람이 보고 있는 고민의 물건(아래 장면 문단의 것)이 화면 왼쪽과 가운데 위쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다.",
     none: "사람은 넣지 않는다 — 얼굴 · 손 · 팔 · 사람 그림자도 없이. 이 영상의 고민이 담긴 물건과 공간(아래 장면 문단의 것)이 화면 위쪽과 오른쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다.",
     hands: "얼굴과 몸은 넣지 않고, 그 고민을 하는 사람의 손만 화면 가장자리에서 들어와 물건을 쥐거나 누른다. 그 손이 다루는 고민의 물건(아래 장면 문단의 것)이 화면 위쪽과 오른쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다." }[picture];
-  const spot = place === "above" ? "" : place === "corner" ? "화면 오른쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다." : person ? BACK_SPOT : "그 물건 바로 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다.";
-  const prompt = C.prompt.replace(BACK_WHO, who).replace(` ${BACK_SPOT}`, spot ? ` ${spot}` : "").replace("정면 얼굴, 실존 인물", person ? "정면 얼굴, 실존 인물" : "사람 얼굴, 실존 인물")
-    .replace("사람과 물건이 한눈에", person ? "사람과 물건이 한눈에" : "물건이 한눈에");
+  const spot = place === "above" ? "" : place === "corner" ? "화면 오른쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다." : head ? BACK_SPOT : "그 물건 바로 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다.";
+  const prompt = C.prompt.replace(BACK_WHO, who).replace(` ${BACK_SPOT}`, spot ? ` ${spot}` : "").replace("정면 얼굴, 실존 인물 · 이 채널 출연자", person ? "정면 얼굴, 실존 인물 · 이 채널 출연자" : head ? "실존 인물 · 유명인 · 이 채널 출연자를 닮은 얼굴" : "사람 얼굴, 실존 인물 · 이 채널 출연자")
+    .replace("사람과 물건이 한눈에", head ? "사람과 물건이 한눈에" : "물건이 한눈에");
   const word = (key: "kicker" | "sub" | "main", fallback: string) => look?.colors?.[key] ? COLOR_WORD[look.colors[key]!] : fallback;
   const accent = look?.colors?.accent ? { white: "흰색", yellow: "노랑", red: "빨강" }[look.colors.accent] : "노랑";
-  const where = place === "above" ? "두 줄 바로 위" : place === "corner" ? "오른쪽 위" : person ? "머리 옆" : "그 물건 위";
+  const where = place === "above" ? "두 줄 바로 위" : place === "corner" ? "오른쪽 위" : head ? "머리 옆" : "그 물건 위";
   return {
-    prompt, spot: place === "spot", accent,
-    basis: person ? null : `기준(채널 조립 설정): ${picture === "none" ? "사람 없이 그 고민의 물건과 공간이" : "얼굴 없이 손과 그 손이 다루는 고민의 물건이"} 화면을 채우고, 문구가 왼쪽 아래에 크게 얹힌 썸네일입니다. 아래 예시 문구는 말투 참고로만 봅니다.`,
-    scene: person ? null : picture === "none"
+    prompt, spot: place === "spot", head, accent,
+    basis: person ? null : `기준(채널 조립 설정): ${picture === "face" ? "고민하는 사람(새로 만든 얼굴)의 표정과 그 사람이 보는 고민의 물건이" : picture === "none" ? "사람 없이 그 고민의 물건과 공간이" : "얼굴 없이 손과 그 손이 다루는 고민의 물건이"} 화면을 채우고, 문구가 왼쪽 아래에 크게 얹힌 썸네일입니다. 아래 예시 문구는 말투 참고로만 봅니다.`,
+    scene: person ? null : picture === "face"
+      ? `장면: 타겟 본인이 이 영상의 고민을 하는 순간 하나 — 사람은 화면 오른쪽 3분의 1에 가슴 위까지, 얼굴이 비스듬히 보이고 표정(지침 · 망설임 · 막막함)이 읽히게 합니다. 실존 인물 · 유명인 · 이 채널 출연자를 닮지 않은 새 얼굴이고, 참고 그림 속 얼굴은 따라 그리지 않습니다. 그 사람이 보고 있는 ${thing}은 화면 왼쪽 · 가운데 위에 크고 또렷하게 둡니다. 후보끼리, 그리고 already와 장소 · 물건 · 얼굴이 겹치지 않게 합니다.`
+      : picture === "none"
       ? `장면: 사람 없이 이 영상의 고민이 담긴 물건과 공간 하나 — ${thing}을 화면 위쪽 · 오른쪽에 크고 또렷하게 둡니다. 사람 · 손 · 사람 그림자는 넣지 않습니다. 후보끼리, 그리고 already와 장소 · 물건이 겹치지 않게 합니다.`
       : `장면: 그 고민을 하는 사람의 손만 화면 가장자리에서 들어와 ${thing}을 다루는 순간 하나 — 얼굴 · 몸은 넣지 않습니다. 물건은 화면 위쪽 · 오른쪽에 크고 또렷하게 둡니다. 후보끼리, 그리고 already와 장소 · 물건이 겹치지 않게 합니다.`,
     kicker: `OS가 ${word("kicker", "흰")} 글자로 ${where}에 얹어요.`, sub: `가는 ${word("sub", "흰")} 글자`, main: `굵은 ${word("main", "흰")} 글자`,
     limit: look?.maxChars ? `   한 줄 글자 한도(이 채널): 첫 줄 · 둘째 줄은 공백 포함 ${look.maxChars}자까지입니다. 넘으면 OS가 받지 않아요.\n` : "",
-    rule: person ? C.rules[0] : picture === "none" ? "그림 = 사람 없이 그 고민의 물건과 공간이 함께 보이는 실제 장면 한 장(사람 · 손 · 그림자 없이)." : "그림 = 그 고민을 하는 사람의 손(얼굴 · 몸 없이)과 그 손이 다루는 고민의 물건이 함께 보이는 실제 장면 한 장.",
+    rule: person ? C.rules[0] : picture === "face" ? "그림 = 고민하는 사람(새로 만든 얼굴, 표정이 보이게, 오른쪽 3분의 1) + 그 사람이 보고 있는 고민의 물건(왼쪽 · 가운데 위, 크고 또렷하게)이 함께 보이는 실제 장면 한 장." : picture === "none" ? "그림 = 사람 없이 그 고민의 물건과 공간이 함께 보이는 실제 장면 한 장(사람 · 손 · 그림자 없이)." : "그림 = 그 고민을 하는 사람의 손(얼굴 · 몸 없이)과 그 손이 다루는 고민의 물건이 함께 보이는 실제 장면 한 장.",
     where,
+    ban: picture === "face" ? C.rules[1].replace("정면 얼굴 · 실존 인물 · 이 채널 출연자", "실존 인물 · 유명인 · 이 채널 출연자를 닮은 얼굴") : C.rules[1],
     roles: look ? `화면 아래 37%는 어둡게 이어지게(검정 띠 · 액자 · 카드 없이). 문구는 OS가 역할별 자리에 얹어요 — 속마음(작은따옴표 · ${word("kicker", "흰")} 글자)은 ${where}에, 두 줄(${word("sub", "흰")} 가는 첫 줄 · ${word("main", "흰")} 굵은 둘째 줄, ${accent} 한 어절)은 왼쪽 아래에 크게.` : C.rules[2],
-    noise: person ? C.rules[3] : "필름 노이즈는 OS가 얹어요. 실루엣은 얹지 않아요.",
+    noise: head ? C.rules[3] : "필름 노이즈는 OS가 얹어요. 실루엣은 얹지 않아요.",
   };
 }
 /**

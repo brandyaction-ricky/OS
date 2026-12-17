@@ -15,7 +15,7 @@ export function ThumbLookFields({ look, onChange, picture = true }: { look: Thum
   const color = (key: typeof LINES[number][0], next: string) => set({ colors: tidy({ ...value.colors, [key]: (next || undefined) as ThumbLookColor | undefined }) });
   return <div className="yp-look">
     {picture ? <label className="yp-lbl">그림 <span className="yp-gq">AI가 그리는 사진</span><select className="yp-in yp-sel1" value={value.picture ?? ""} onChange={event => set({ picture: (event.target.value || undefined) as ThumbLook["picture"] })}>
-      <option value="">{THUMB_LOOK_PICTURES.back} (기본)</option><option value="none">{THUMB_LOOK_PICTURES.none}</option><option value="hands">{THUMB_LOOK_PICTURES.hands}</option></select></label> : null}
+      <option value="">{THUMB_LOOK_PICTURES.back} (기본)</option><option value="face">{THUMB_LOOK_PICTURES.face}</option><option value="none">{THUMB_LOOK_PICTURES.none}</option><option value="hands">{THUMB_LOOK_PICTURES.hands}</option></select></label> : null}
     <label className="yp-lbl">속마음 자리 <span className="yp-gq">세 줄일 때 맨 위 줄</span><select className="yp-in yp-sel1" value={value.kicker ?? ""} onChange={event => set({ kicker: (event.target.value || undefined) as ThumbLook["kicker"] })}>
       <option value="">{THUMB_LOOK_KICKERS.spot} (기본)</option><option value="above">{THUMB_LOOK_KICKERS.above}</option><option value="corner">{THUMB_LOOK_KICKERS.corner}</option></select></label>
     {LINES.map(([key, name]) => <label key={key} className="yp-lbl">{name}<select className="yp-in yp-sel1" value={value.colors?.[key] ?? ""} onChange={event => color(key, event.target.value)}>

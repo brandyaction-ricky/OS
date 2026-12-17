@@ -351,6 +351,21 @@ test("조립 설정: no look is D안 exactly; corner 속마음, letter limit and
   assert.equal(none.spot, false);
   assert.equal(none.kicker, "OS가 노랑 글자로 두 줄 바로 위에 얹어요.");
   assert.match(collageLook({ kicker: "corner" }).prompt, /화면 오른쪽 위에는 짧은 한 줄/);
+  // 대표 2026-12-17: a face may show, never the channel's presenter — every picture's words keep the presenter out.
+  for (const picture of [undefined, "back", "face", "none", "hands"]) {
+    const words = collageLook(picture ? { picture } : undefined);
+    assert.match(words.prompt, /이 채널 출연자/, picture ?? "D안");
+    assert.match(words.ban, /이 채널 출연자/, picture ?? "D안");
+  }
+  const face = collageLook({ picture: "face" });
+  assert.match(face.prompt, /얼굴이 비스듬히 보여/);
+  assert.match(face.prompt, /참고 그림 속 인물의 얼굴은 따라 그리지 않는다/);
+  assert.doesNotMatch(face.prompt, /얼굴은 보이지 않고|정면 얼굴/);
+  assert.doesNotMatch(face.ban, /정면 얼굴/);
+  assert.equal(face.head, true);
+  assert.equal(face.where, "머리 옆");
+  assert.match(face.scene, /새 얼굴/);
+  assert.equal(collageLook({ picture: "none" }).head, false);
   assert.match(collageLook({ maxChars: 11 }).limit, /11자까지/);
   const { channelStyleInput } = await import("../lib/youtube-process/channel-style.ts");
   const card = { id: crypto.randomUUID(), name: "a", channel: "", tone: null, ending: "talk", logo: false };
