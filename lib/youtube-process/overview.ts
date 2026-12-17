@@ -1,6 +1,7 @@
 // 한눈에 보기 (리키 관제실 시안 v0.1 P1, owner decision 2026-10-31: its own menu, an everyday name): every piece of content work
 // that is still open — people's steps and the jobs handed to staff AI — in one list, sorted by what it needs now. Colour is for
 // state only (결정 = warning · AI = purple · 막힘 = danger · 끝 = mint); the channel is written out.
+import { isCardTestTitle } from "../cardnews/sources.ts";
 import type { TopicPlatform } from "../content-platforms.ts";
 import { gateName } from "./confirm.ts";
 import { nextAction } from "./next.ts";
@@ -8,7 +9,7 @@ import { YP_STAGE_INDEX, projectName, type YpGate, type YpProject } from "./proj
 
 export type OvState = "decide" | "ai" | "blocked" | "human" | "wait";
 export const OV_STATES: { state: OvState; label: string; sub: string }[] = [
-  { state: "decide", label: "내 결정 필요", sub: "고르면 그 일이 이어져요" },
+  { state: "decide", label: "내 결정 필요", sub: "내 담당 · 직접 요청" },
   { state: "ai", label: "AI 일하는 중", sub: "맡긴 일" },
   { state: "blocked", label: "막힘", sub: "다시 맡기거나 고쳐야 해요" },
   { state: "human", label: "사람 작업 중", sub: "담당자 차례" },
@@ -23,11 +24,11 @@ export interface OvJob {
   id?: string; ownerId?: string; doneAt?: string | null; report?: OvReport | null;
 }
 /** A Threads post from the content automation list (personal records). */
-export interface OvThread { id: string; title: string; status: string; updatedAt: string }
+export interface OvThread { id: string; ownerId: string; title: string; status: string; updatedAt: string; isTest?: boolean }
 export interface OvRow {
   id: string; channel: TopicPlatform; title: string; stage: string; assigneeId: string | null; state: OvState;
   /** The one line under the title: what is happening now. */
-  now: string; since: string | null; href: string; gate?: YpGate; job?: OvJob; pastJobs?: OvJob[]; overdue?: boolean;
+  now: string; since: string | null; href: string; gate?: YpGate; job?: OvJob; failures?: string[]; pastJobs?: OvJob[]; overdue?: boolean;
 }
 export interface OvDecision { at: string; title: string; what: string; href: string; channel: TopicPlatform }
 
@@ -56,6 +57,10 @@ export function jobIsPast(project: YpProject, job: OvJob) {
   return job.status === "done" ? movedOn(project, job.doneAt) : movedOn(project, job.requestedAt);
 }
 
+// Keep legacy test titles in the team lists and stalled-work cleanup. They should not
+// require a decision by default. A blocked item always remains in the error group.
+const testTitle = (title: string) => isCardTestTitle(title) || /^\s*\[(?:DEV QA|개발검수|E2E|운영검수|독립평가|test|[^\]]{0,32}(?:시험|테스트|시범|발행 금지))/iu.test(title);
+
 export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: string; canConfirm: boolean }, now = Date.now(), threads: OvThread[] = [], includeTests = false) {
   const jobsByProject = new Map<string, OvJob[]>();
   for (const job of jobs) {
@@ -72,6 +77,8 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
         assigneeId: project.assigneeId, state: "human", now: "게시 기록 확인", since: project.yp.contentUpdatedAt, href: nextAction(project).href });
       continue;
     }
+    const actionable = Boolean(me.id) && (includeTests || !testTitle(project.title));
+    const responsible = project.assigneeId ?? project.ownerId;
     const next = nextAction(project);
     const gate = GATE_OF[project.yp.stage];
     const info = gate ? project.yp.gates[gate] : undefined;
@@ -82,22 +89,29 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
       if (item.status === "done" && item.doneAt && item.doneAt > (completions.get(task) ?? "")) completions.set(task, item.doneAt);
     }
     const latestTasks = new Set<string>();
-    const job = info?.state === "wait" ? undefined : candidates.find(item => {
+    const current = candidates.filter(item => {
       const task = item.taskKey ?? item.task;
       if (item.status !== "done" && (completions.get(task) ?? "") > item.requestedAt) return false;
       if (latestTasks.has(task)) return false;
       latestTasks.add(task);
       return !jobIsPast(project, item);
     });
+    // The inbox has one primary action. A successful sibling task must not
+    // hide another task's unresolved failure in the publishing dashboard.
+    const job = info?.state === "wait" ? undefined : current[0];
+    const failures = current.flatMap(item => item.status === "blocked" ? [item.task]
+      : item.status === "active" && item.leaseLive === false ? [item.task + " · 응답 없음"] : []);
     const pastJobs = candidates.filter(item => item !== job);
     const base = { id: project.id, channel: platformOf(project.yp.topic), title: projectName(project), stage: `${Math.min(next.step + 1, next.total)}/${next.total} · ${next.stepName}`,
-      assigneeId: project.assigneeId, href: next.href, ...(gate ? { gate } : {}), ...(job ? { job } : {}), ...(pastJobs.length ? { pastJobs } : {}) };
+      assigneeId: project.assigneeId, href: next.href, ...(gate ? { gate } : {}), ...(job ? { job } : {}), ...(failures.length ? { failures } : {}), ...(pastJobs.length ? { pastJobs } : {}) };
     if (gate && info?.state === "wait") {
-      const mine = me.canConfirm || project.assigneeId === me.id;
+      // A named request belongs only to that approver. Shared approval rights still
+      // allow opening other requests deliberately from 대기 · 보류 or the team inbox.
+      const mine = actionable && (info.requestedTo ? info.requestedTo === me.id && me.canConfirm : responsible === me.id);
       rows.push({ ...base, state: mine ? "decide" : "wait", now: `${gateName(gate, project.yp.topic.type)}${mine ? "" : " 대기"} · ${info.requestedAt ? elapsed(info.requestedAt, now) : ""}`.replace(/ · $/, ""), since: info.requestedAt ?? null });
     }
     else if (job?.status === "done") {
-      const mine = job.ownerId === me.id || project.assigneeId === me.id;
+      const mine = actionable && job.id && job.report && (job.ownerId === me.id || responsible === me.id);
       rows.push({ ...base, state: mine ? "decide" : "human", now: `AI 결과 도착 · ${job.task}${mine ? "" : " · 담당자 확인 중"}`, since: job.doneAt ?? job.requestedAt });
     }
     else if (job?.status === "blocked" || (job?.status === "active" && job.leaseLive === false)) {
@@ -109,11 +123,13 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
     else rows.push({ ...base, state: "human", now: next.tone === "fix" ? next.text : `다음: ${next.button}`, since: project.yp.contentUpdatedAt });
   }
   for (const item of threads) {
+    if (!me.id || item.ownerId !== me.id || ["cancelled", "deleted"].includes(item.status) || (item.isTest && !includeTests)) continue;
     if (item.status === "published") { done += 1; continue; }
-    const state: OvState = item.status === "review" || item.status === "arrived" ? "decide" : item.status === "ai" ? "ai" : item.status === "ready" || item.status === "scheduled" ? "wait" : "human";
+    const decision = (item.status === "review" || item.status === "arrived") && (includeTests || !testTitle(item.title));
+    const state: OvState = decision ? "decide" : item.status === "blocked" ? "blocked" : item.status === "ai" ? "ai" : item.status === "ready" || item.status === "scheduled" ? "wait" : "human";
     const now = { review: "최종 확인 · 다섯 가지 직접 확인", arrived: "AI 결과 도착", ai: "AI 작업 중", ready: "발행 준비", scheduled: "게시 예정", blocked: "고칠 것", changes: "고칠 것" }[item.status] ?? "다음: 스레드 쓰기";
-    rows.push({ id: item.id, channel: "threads", title: item.title || "제목 없는 글", stage: "스레드", assigneeId: null, state, now, since: item.updatedAt,
-      href: item.status === "review" ? "/automation/review" : "/automation/threads" });
+    rows.push({ id: item.id, channel: "threads", title: item.title || "제목 없는 글", stage: "스레드", assigneeId: item.ownerId, state, now, since: item.updatedAt,
+      href: `/automation/${item.status === "review" ? "review" : "threads"}?sel=${encodeURIComponent(item.id)}` });
   }
   for (const row of rows) {
     row.overdue = Boolean(row.since && (row.state === "decide" || row.state === "human" || (row.state === "wait" && row.gate && !row.job))
@@ -125,14 +141,15 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
 }
 
 /** 오늘 내린 결정 (daysAgo 0) · 어제 (1): steps confirmed, sent back or held that Korean day, newest first. */
-export function decisionsToday(projects: YpProject[], now = Date.now(), daysAgo = 0, includeTests = false) {
+export function decisionsToday(projects: YpProject[], now = Date.now(), daysAgo = 0, includeTests = false, decidedBy?: string) {
   const day = (value: number) => new Date(value + 9 * 3_600_000).toISOString().slice(0, 10);
   const target = day(now - daysAgo * 86_400_000);
   const RESULT: Record<string, string> = { ok: "컨펌", changes: "수정 요청", hold: "보류" };
   const list: OvDecision[] = [];
   for (const project of projects) for (const gate of ["topic", "draft", "review"] as YpGate[]) {
     const info = project.yp.gates[gate];
-    if (project.yp.isTest && !includeTests) continue;
+    if (decidedBy !== undefined && (!decidedBy || info?.decidedBy !== decidedBy)) continue;
+    if (!includeTests && (project.yp.isTest || (decidedBy !== undefined && testTitle(project.title)))) continue;
     if (!info?.decidedAt || !RESULT[info.state] || day(Date.parse(info.decidedAt)) !== target) continue;
     list.push({ at: info.decidedAt, title: projectName(project), what: `${gateName(gate, project.yp.topic.type)} → ${RESULT[info.state]}${info.self ? " (PD)" : ""}`, href: nextAction(project).href, channel: platformOf(project.yp.topic) });
   }
@@ -184,7 +201,6 @@ export function overviewCounts(rows: OvRow[]) {
  */
 export type StalledTag = "old" | "dup" | "test";
 export interface StalledRow { row: OvRow; days: number; tags: StalledTag[] }
-const TEST_TITLE = /^\s*\[(?:QA|Aside|시안|테스트|test)|^\s*테스트\b|\(복사본\)/i;
 export function stalledGroups(rows: OvRow[], now = Date.now()) {
   const stalled = rows.filter(row => row.overdue && row.since);
   const titles = new Map<string, number>();
@@ -194,7 +210,7 @@ export function stalledGroups(rows: OvRow[], now = Date.now()) {
     const tags: StalledTag[] = [];
     if (days > 30) tags.push("old");
     if ((titles.get(row.title.trim()) ?? 0) > 1) tags.push("dup");
-    if (TEST_TITLE.test(row.title)) tags.push("test");
+    if (testTitle(row.title)) tags.push("test");
     return { row, days, tags };
   }).sort((a, b) => b.days - a.days);
   const byPerson = new Map<string, StalledRow[]>();

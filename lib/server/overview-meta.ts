@@ -35,6 +35,12 @@ async function visibleConnections(actor: RequestActor) {
   return visible.filter(c => active.has(c.owner_id));
 }
 
+// Authorize dashboard settings from the same visible accounts, without reading posts or credentials.
+export async function overviewMetaCatalog(actor: RequestActor): Promise<SocialCheck[]> {
+  const rows = await visibleConnections(actor);
+  return rows.slice(0, MAX_ACCOUNTS).map(row => ({ platform: row.platform, account: instagramHandle(row.account_name), at: null }));
+}
+
 function toPost(account: AccountRef, row: Record<string, unknown>): SocialItem | undefined {
   const { platform, handle } = account;
   const ig = platform === "instagram";

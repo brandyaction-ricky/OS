@@ -3,18 +3,16 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, Bot, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Eye, PauseCircle, UserRound } from "lucide-react";
-import { apiRequest } from "@/lib/api-client";
 import { TOPIC_PLATFORMS, type TopicPlatform } from "@/lib/content-platforms";
-import { changedRows, channelDay, channelNext, decisionsToday, MAP_CHANNELS, mapBranches, OV_STATES, overviewRows, type OvJob, type OvReport, type OvRow, type OvState, type OvThread } from "@/lib/youtube-process/overview";
+import { changedRows, channelDay, channelNext, decisionsToday, MAP_CHANNELS, mapBranches, OV_STATES, overviewRows, type OvReport, type OvRow, type OvState } from "@/lib/youtube-process/overview";
 import { nextAction } from "@/lib/youtube-process/next";
-import type { YpProject } from "@/lib/youtube-process/project";
 import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
 import { PublishingDashboard } from "./youtube-process-publishing";
 import { OpenAiCreditCard } from "./openai-credit-panel";
 import { ConfirmActions } from "./youtube-process-confirm";
 import { StalledWork } from "./youtube-process-stalled";
-import { errorMessage, youtubeProcessClient, type YpMember } from "./youtube-process-data";
+import { errorMessage, youtubeProcessClient, type YpClient, type YpMember } from "./youtube-process-data";
 
 const hhmm = (iso?: string | null) => { if (!iso) return ""; const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const hhmmss = (at: number) => new Date(at).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
@@ -50,10 +48,11 @@ function Report({ report }: { report: OvReport }) {
 /** 한눈에 보기: every open piece of content work in one list (or board), what needs my decision on the right, and new work at the bottom. */
 export function YoutubeOverviewScreen() {
   const params = useSearchParams();
+  const { profile } = useSession();
   const classroom = params.get("space") === "classroom";
   const dashboard = !["board", "list", "map"].includes(params.get("view") ?? "");
   // Reset filters and any cached work immediately when changing spaces.
-  return <OverviewSpace key={String(classroom) + dashboard} classroom={classroom} dashboard={dashboard} />;
+  return <OverviewSpace key={`${classroom}-${dashboard}-${profile?.id}`} classroom={classroom} dashboard={dashboard} />;
 }
 
 function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard: boolean }) {
@@ -63,8 +62,7 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
   const ch = MAP_CHANNELS.find(channel => channel === params.get("ch")) ?? null;
   const { accessToken, demo, profile } = useSession();
   const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
-  const [data, setData] = useState<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean } | null>(null);
-  const [threads, setThreads] = useState<OvThread[]>([]);
+  const [data, setData] = useState<Awaited<ReturnType<YpClient["overview"]>> | null>(null);
   const [members, setMembers] = useState<YpMember[]>([]);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -83,10 +81,7 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
       setData(next); setMembers(people); setError("");
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setClock(Date.now()); }
-    // Threads posts are personal records of 콘텐츠 자동화; a person without that menu simply has none here.
-    if (!dashboard && !classroom && !demo && accessToken) apiRequest<{ items: { id: string; title: string; status: string; updated_at: string }[] }>("/api/v1/content/automation/items?channel=threads&limit=200", { token: accessToken })
-      .then(result => setThreads(result.items.map(item => ({ id: item.id, title: item.title, status: item.status, updatedAt: item.updated_at }))), () => setThreads([]));
-  }, [client, demo, accessToken, dashboard, classroom]);
+  }, [client, dashboard, classroom]);
   // A minute is enough for "N분째"; a focus brings it up to date at once. Nothing here signs media URLs.
   useEffect(() => {
     void load();
@@ -104,8 +99,8 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
   }, [watch, load, dashboard]);
 
   const me = demo ? "demo-ricky" : profile?.id ?? "";
-  const { rows, done } = useMemo(() => data ? overviewRows(data.projects, data.jobs, { id: me, canConfirm: data.canConfirm }, clock, threads, includeTests) : { rows: [] as OvRow[], done: 0 }, [data, me, clock, threads, includeTests]);
-  const decided = useMemo(() => data ? decisionsToday(data.projects, clock, 0, includeTests) : [], [data, clock, includeTests]);
+  const { rows, done } = useMemo(() => data ? overviewRows(data.projects, data.jobs, { id: me, canConfirm: data.canConfirm }, clock, data.threads ?? [], includeTests) : { rows: [] as OvRow[], done: 0 }, [data, me, clock, includeTests]);
+  const decided = useMemo(() => data ? decisionsToday(data.projects, clock, 0, includeTests, me) : [], [data, clock, includeTests, me]);
   // A leaf that is new or doing something else since the last look lights up for a few seconds while watching.
   const seen = useRef<OvRow[] | null>(null);
   useEffect(() => {
@@ -122,11 +117,16 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
   const who = (id: string | null) => id ? members.find(member => member.id === id)?.name ?? "담당 미정" : "—";
   const projectOf = (id: string) => data?.projects.find(project => project.id === id);
   const pick = selected ? rows.find(row => row.id === selected) ?? null : null;
+  const mapRows = only ? rows.filter(row => row.state === only) : rows;
   const groups = OV_STATES.filter(group => only ? group.state === only : view === "board" ? group.state === "decide" || count(group.state) : group.state !== "blocked" || count("blocked"));
   const adopt = async (jobId: string, action?: "retry" | "close") => {
     if (!client) return;
     setAdopting(jobId);
-    try { await client.adoptJob(jobId, action); await load(); } catch (reason) { setError(errorMessage(reason)); } finally { setAdopting(""); }
+    try {
+      await client.adoptJob(jobId, action);
+      if (action) await load();
+      else window.dispatchEvent(new Event(YP_CONFIRM_EVENT));
+    } catch (reason) { setError(errorMessage(reason)); } finally { setAdopting(""); }
   };
   const setChannel = (next: string | null) => { const query = new URLSearchParams(params.toString()); if (next) query.set("ch", next); else query.delete("ch"); setSelected(null); router.replace(`/content/overview?${query}`, { scroll: false }); };
   const setView = (next: "list" | "board" | "map") => { const query = new URLSearchParams(params.toString()); query.set("view", next); if (next !== "map") query.delete("ch"); router.replace(`/content/overview${query.size ? `?${query}` : ""}`, { scroll: false }); };
@@ -161,7 +161,8 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
       <Link className="yp-pf yp-ov-s-done" href="/content/projects?filter=done"><CheckCircle2 size={18} aria-hidden="true" /><span><b>끝 {done}</b><small>내 영상 › 끝난 영상</small></span></Link>
     </div>
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
-    {data ? <StalledWork rows={rows} projects={data.projects} who={who} clock={clock} client={client} reload={load} /> : null}
+    {data?.threads === null && <p className="yp-hint" role="status">내 스레드를 불러오지 못해 확인 건수에서 빠졌어요. <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></p>}
+    {data && only !== "decide" ? <StalledWork rows={rows} projects={data.projects} who={who} clock={clock} client={client} reload={load} /> : null}
     <div className="yp-ov-grid">
       <div className="yp-ov-body">
         <div className="yp-ov-tools"><label><input type="checkbox" checked={includeTests} onChange={e => setIncludeTests(e.target.checked)} /> 시험 포함</label>{only ? <button type="button" className="yp-btn yp-sm" onClick={() => setOnly(null)}>전체 보기</button> : <span />}
@@ -180,8 +181,8 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
                 : <span className="yp-map-tip">가지를 누르면 그 채널만 크게, 잎을 누르면 그 일이 오른쪽에 보여요</span>}
                 <button type="button" className={`yp-btn yp-sm${watch ? " yp-on" : ""}`} aria-pressed={watch} onClick={() => setWatch(on => !on)}><Eye size={14} aria-hidden="true" />지켜보기</button></div>
               <div className="yp-map-tree">
-                <div className="yp-map-root"><b>우리 팀</b><small>진행 중 {rows.length}</small></div>
-                <div className="yp-map-branches">{mapBranches(only ? rows.filter(row => row.state === only) : rows).filter(branch => !ch || branch.channel === ch).map(branch =>
+                <div className="yp-map-root"><b>{only === "decide" ? "내 결정 필요" : "우리 팀"}</b><small>진행 중 {mapRows.length}</small></div>
+                <div className="yp-map-branches">{mapBranches(mapRows).filter(branch => !ch || branch.channel === ch).map(branch =>
                   <section key={branch.channel} className="yp-map-branch" aria-label={TOPIC_PLATFORMS[branch.channel].label}>
                     <button type="button" className="yp-map-ch" aria-pressed={ch === branch.channel} onClick={() => setChannel(ch === branch.channel ? null : branch.channel)}>{TOPIC_PLATFORMS[branch.channel].label}<span>{branch.rows.length}</span></button>
                     <div className="yp-map-leaves">{branch.rows.length ? branch.rows.map(row => <button key={row.id} type="button" className={`yp-map-leaf${selected === row.id ? " yp-on" : ""}`} data-s={row.state} data-fresh={fresh.has(row.id) || undefined} onClick={() => setSelected(row.id)}>
@@ -213,26 +214,27 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
           <div><Link className="yp-btn yp-pri" href={pick.href}>{pick.state === "blocked" ? "화면에서 다시 맡기기 →" : "화면 열기 →"}</Link></div>
         </div> : view === "map" && ch && !pick ? <div className="yp-ov-detail">
           <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setChannel(null)} aria-label="지도 전체로 돌아가기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{TOPIC_PLATFORMS[ch].label}</h3><small>어제 · 오늘 · 다음</small></div></div>
-          {[["어제", 1], ["오늘", 0]].map(([label, ago]) => { const log = data ? channelDay(rows, decisionsToday(data.projects, clock, ago as number, includeTests), ch, clock, ago as number) : [];
+          {[["어제", 1], ["오늘", 0]].map(([label, ago]) => { const log = data ? channelDay(mapRows, decisionsToday(data.projects, clock, ago as number, includeTests, only === "decide" ? me : undefined), ch, clock, ago as number) : [];
             return <div key={label} className="yp-map-day"><span className="yp-ov-k">{label}</span>{log.length ? <ul>{log.slice(0, 6).map(item => <li key={`${item.at}-${item.what}`}><small>{hhmm(item.at)}</small><span><b>{item.title}</b> · {item.what}</span></li>)}</ul> : <p className="yp-ov-empty">기록 없음</p>}</div>; })}
-          <div className="yp-map-day"><span className="yp-ov-k">다음</span>{channelNext(rows, ch).length ? <ul>{channelNext(rows, ch).map(row => <li key={row.id}><Dot state={row.state} /><button type="button" className="yp-lnk" onClick={() => setSelected(row.id)}><b>{row.title}</b> · {row.now}</button></li>)}</ul> : <p className="yp-ov-empty">이어질 일이 없어요</p>}</div>
+          <div className="yp-map-day"><span className="yp-ov-k">다음</span>{channelNext(mapRows, ch).length ? <ul>{channelNext(mapRows, ch).map(row => <li key={row.id}><Dot state={row.state} /><button type="button" className="yp-lnk" onClick={() => setSelected(row.id)}><b>{row.title}</b> · {row.now}</button></li>)}</ul> : <p className="yp-ov-empty">이어질 일이 없어요</p>}</div>
         </div> : <>
-          <div className="yp-ov-ph"><div><h3>확인 필요 {count("decide")}</h3><small>고르면 그 일이 이어져요 · 컨펌 · 수정 요청 · 보류 · AI 결과 채택</small></div></div>
+          <div className="yp-ov-ph"><div><h3>확인 필요 {count("decide")}</h3><small>내게 온 컨펌과 내 작업 결과만 모았어요. 다른 사람의 컨펌은 대기 · 보류에서 확인하세요.</small></div></div>
           {rows.filter(row => row.state === "decide").map(row => { const arrived = row.job?.status === "done" ? row.job : null; const project = row.gate && !arrived ? projectOf(row.id) : undefined;
-            // 리키 관제실 시안 v0.1: what it is and since when, the title, a one-line hint, then numbered choices.
+            const reason = project && row.gate && project.yp.gates[row.gate].requestedTo === me ? "내게 온 컨펌"
+              : arrived?.ownerId === me ? "내가 요청한 결과" : row.channel === "threads" ? "내 스레드" : "내 담당";
             return <article key={row.id} className={`yp-ov-dc${selected === row.id ? " yp-on" : ""}`}>
-              <span className="yp-ov-kd">{row.now.split(" · ")[0]}{row.now.includes(" · ") ? <span> · {row.now.split(" · ").slice(1).join(" · ")}</span> : null}</span><b className="yp-ov-dt">{row.title}</b><span className="yp-ov-meta">{TOPIC_PLATFORMS[row.channel].label} · {row.stage}{row.assigneeId ? ` · ${who(row.assigneeId)}` : ""}</span>
+              <span className="yp-ov-kd">{row.now.split(" · ")[0]}{row.now.includes(" · ") ? <span> · {row.now.split(" · ").slice(1).join(" · ")}</span> : null}</span><b className="yp-ov-dt">{row.title}</b><span className="yp-ov-meta">{reason} · {TOPIC_PLATFORMS[row.channel].label} · {row.stage}{row.assigneeId ? ` · 담당 ${who(row.assigneeId)}` : ""}</span>
               <PastJobs row={row} />
-              {arrived?.report ? <Report report={arrived.report} /> : <p className="yp-ov-hint">{project ? nextAction(project).text : "다섯 가지를 직접 확인하고 발행해요"}</p>}
+              {arrived?.report ? <Report report={arrived.report} /> : <p className="yp-ov-hint">{project ? nextAction(project).text : "스레드 원고를 열어 확인해요"}</p>}
               {arrived?.id ? <div className="yp-cf-opts" role="group" aria-label="AI 결과">
                   <button type="button" className="yp-cf-opt" disabled={adopting === arrived.id} onClick={() => void adopt(arrived.id!)}><span aria-hidden="true">1</span>채택</button>
                   <Link className="yp-cf-opt" href={row.href}><span aria-hidden="true">2</span>화면에서 고치거나 다시 맡기기</Link></div>
                 : project && row.gate && data?.canConfirm && client ? <ConfirmActions list project={project} gate={row.gate} client={client} onDone={() => void load()} />
-                : <div className="yp-cf-opts"><Link className="yp-cf-opt" href={row.href}><span aria-hidden="true">1</span>{row.channel === "threads" ? "최종 확인 열기" : "컨펌하러 가기"}</Link></div>}
+                : <div className="yp-cf-opts"><Link className="yp-cf-opt" href={row.href}><span aria-hidden="true">1</span>{row.channel === "threads" ? "스레드 확인하기" : "컨펌하러 가기"}</Link></div>}
               {(project && data?.canConfirm) || arrived ? <Link className="yp-lnk yp-ov-open" href={row.href}>열어서 보기</Link> : null}
             </article>; })}
           {data && !count("decide") ? <p className="yp-ov-empty">지금 고를 것이 없어요</p> : null}
-          <div className="yp-ov-today"><span className="yp-ov-k">오늘 내린 결정</span>
+          <div className="yp-ov-today"><span className="yp-ov-k">오늘 내가 내린 결정</span>
             {decided.length ? <ul>{decided.map(item => <li key={`${item.href}-${item.at}`}><span className="yp-ov-ok">✓</span><span><Link className="yp-lnk" href={item.href}>{item.title}</Link><small>{hhmm(item.at)} · {item.what}</small></span></li>)}</ul> : <p className="yp-ov-empty">아직 없어요</p>}</div>
           <OpenAiCreditCard />
         </>}

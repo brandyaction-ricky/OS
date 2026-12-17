@@ -1,4 +1,4 @@
-import { attention, cell, day, eventDate, late, type Group, type Piece } from "./publishing.ts";
+import { attention, cell, day, eventDate, late, upcoming, workError, type Group, type Piece } from "./publishing.ts";
 
 function latest(a: Piece, b: Piece) {
   const time = (item: Piece) => item.at ? Date.parse(item.at) : -Infinity;
@@ -25,15 +25,16 @@ export function channelDetail(group: Group, date: string, days: string[], now: n
   const priority = (i: Piece) => i.state === "blocked" ? 0 : late(i, now) ? 1 : attention(i, now) ? 2 : 3;
   const pending = group.items.filter(i => i.state !== "published" && i.state !== "held")
     .sort((a, b) => priority(a) - priority(b) || soonest(a, b));
-  const notices = pending.filter(i => attention(i, now));
-  const scheduled = pending.filter(i => eventDate(i) >= today && !late(i, now)).sort(soonest);
+  const errors = pending.filter(workError);
+  const notices = pending.filter(i => !workError(i) && attention(i, now));
+  const scheduled = pending.filter(i => upcoming(i, now)).sort(soonest);
   const working = pending.filter(i => i.state === "ai" || i.state === "work")
     .sort((a, b) => Number(b.state === "ai") - Number(a.state === "ai") || latest(a, b));
   const held = group.items.filter(i => i.state === "held").sort(latest);
 
   const confirmed = date <= today && selected.verified && selected.target > 0;
   return {
-    selected, week, published, weekly, scheduled, working, notices, held, history, pending,
+    selected, week, published, weekly, scheduled, working, notices, errors, held, history, pending,
     missingLong: confirmed ? Math.max(0, selected.target - selected.long) : null,
     missingShorts: confirmed ? Math.max(0, selected.target - selected.shorts) : null,
   };
