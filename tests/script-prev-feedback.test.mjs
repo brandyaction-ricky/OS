@@ -50,7 +50,7 @@ test("원고 job card: 직전 편 원고 as context only, and the 화자 설정�
   assert.match(job, /\$\{previous && v1 \? previousEpisodePart\(previous, v1\.format\) : ""\}/);
   assert.match(job, /previousEpisode\(supabase, [^)]*\)\.catch\(\(\) => null\)/, "a failed read never stops the job");
   // 화자 설정집: in the card for every 형식 (not behind the 풀링형 branch), and only to keep the speaker consistent.
-  assert.match(job, /을 끝까지 읽습니다\.` : ""\}\$\{speaker \? `\\n\$\{speaker\}` : ""\}/);
+  assert.match(job, /을 따릅니다\." : ""\}` : ""\}\$\{speaker \? `\\n\$\{speaker\}` : ""\}/);
   assert.match(job, /대표 1인칭 일화를 넣을지는 형식 정본이 정합니다/);
   assert.match(read("lib/server/youtube-script-canon.ts"), /SPEAKER_ROLE = "youtube\.speaker"/, "found by its role, so its doc id is not in the code");
   assert.match(job, /const data = await roleDoc\(supabase, SPEAKER_ROLE\);/);

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
-import { ypPullStyle, ypViewFamily } from "@/lib/youtube-process/stages";
+import { purposeName, ypFormat, ypPullStyle, ypViewFamily } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import { channelCanonDoc, roleDoc, roleDocs, type RoleDoc } from "./canon-roles";
 import { projectCard } from "./channel-canon";
@@ -12,7 +12,8 @@ import { writeStage } from "./youtube-process-stages";
 import { BASIC_CANON_ROLE, FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 
 // 관점형 원고 (대표 2026-12-16, 관점형 정본 v0.5 머리말): a 낭독 원고 voiced by the owner — 베이직한 생각 · 베이직한 마케팅 이야기 ·
-// 브랜디액션 관점형 · 최신정보형, and B-roll 에세이형 — is written from the 관점형 정본 alone. The 형식 정본 gives only 화면 · 소리, the
+// 브랜디액션 관점형 · 최신정보형, B-roll 에세이형, and since 2026-12-17 (대표 「관점형으로 바꾸기」) 키풀링형 · 키형 — is written from the
+// 관점형 정본 alone; only its 3절 「목적별 차이」 changes with the 영상 목적. The 형식 정본 gives only 화면 · 소리, the
 // 채널 정본 only its 입구 and 맺음의 권유, the old 원고 공정 정본 only its §8-2 submission shape. The order is the canon's own 0절
 // 「원고 쓰는 순서」: 관점 한 장 (대표 확인) → 쓰기 → 검사 → 대표 확인. The rules stay in the canon; these cards only point at it.
 
@@ -26,16 +27,18 @@ export const isViewScript = (state: Pick<Pipeline, "source" | "records">) => ypV
 /** The documents a 관점형 card opens, each with what part of it to read — by role, and the project's 채널 정본 by its card. All must exist. */
 export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "source" | "records">) {
   const { plan } = v1Stages(state);
-  const style = ypPullStyle(plan.data), broll = !style;
+  const style = ypPullStyle(plan.data), shape = ypFormat(plan.data);
   const { card } = await projectCard(state.source.id);
-  const format = style === "news" ? FORMAT_ROLE.news : broll ? FORMAT_ROLE.broll : FORMAT_ROLE.pulling;
-  const [view, [process, formatDoc, speaker, basic = null], channel] = await Promise.all([roleDoc(supabase, VIEW_CANON_ROLE, true),
-    roleDocs(supabase, ["youtube.writing", format, SPEAKER_ROLE, ...(style === "basic" ? [BASIC_CANON_ROLE] : [])]), card ? channelCanonDoc(supabase, card) : null]);
+  // 키풀링형 · 키형 have no 형식 정본 to open: the old 키형 정본 became a [기록] (2026-12-17).
+  const format = style === "news" ? FORMAT_ROLE.news : shape === "broll" ? FORMAT_ROLE.broll : shape === "pulling" ? FORMAT_ROLE.pulling : null;
+  const [view, docs, channel] = await Promise.all([roleDoc(supabase, VIEW_CANON_ROLE, true),
+    roleDocs(supabase, ["youtube.writing", SPEAKER_ROLE, ...(format ? [format] : []), ...(style === "basic" ? [BASIC_CANON_ROLE] : [])]), card ? channelCanonDoc(supabase, card) : null]);
+  const [process, speaker] = docs, formatDoc = format ? docs[2] : null, basic = style === "basic" ? docs.at(-1)! : null;
   // 「원고를 쓸 때 읽는 붙임」: the newest 전체 판 linked at the foot of the body.
   const link = [...String(view.content_md ?? "").matchAll(/\[([^\]]+)\]\(knowledge-attachment:\?path=([^&)\s]+)/g)].at(-1);
   const full = link ? { name: link[1], path: decodeURIComponent(link[2]) } : null;
   const parts: { doc: Doc | null; read: string; sections?: string[] }[] = [
-    { doc: view, read: "이 원고의 하나뿐인 정본입니다. 본문(0절 한 장 요약 · 1절 대표 확정)을 처음부터 끝까지 읽습니다. 다른 문서와 부딪히면 이 문서가 이깁니다." },
+    { doc: view, read: "이 원고의 하나뿐인 정본입니다. 본문(0절 한 장 요약 · 1절 대표 확정 · 3절 목적별 차이)을 처음부터 끝까지 읽습니다. 다른 문서와 부딪히면 이 문서가 이깁니다." },
     { doc: process, read: "OS 제출 묶음 형식(§8-2)만 봅니다. 나머지 절과 원고 구조 · 말투 · 검수 정본은 이 원고에서 열지 않습니다.", sections: ["8."] },
     { doc: formatDoc, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : "화면 · 소리만 봅니다. 대본 · 말투 규칙은 「[공통] 집필 — 관점형」을 따릅니다. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다." },
     { doc: basic, read: "§5 「대표에게 보이는 한 장」과 §6 「이 채널에서 바꿔 읽는 곳」만 봅니다." },
@@ -73,7 +76,7 @@ export function assertViewpointInputs(state: Pipeline) {
   assertV1ScriptInputs(state);
   assertFinishedThumb(state);
   if (v1Stages(state).project.yp.stage !== "outline") throw new ApiError(409, "STAGE_LOCKED", "관점 한 장은 구성안 단계에서 만들어요.");
-  if (!isViewScript(state)) throw new ApiError(409, "VIEWPOINT_NOT_VIEW", "관점 한 장은 「[공통] 집필 — 관점형」으로 쓰는 원고(관점형 · 베마이 · 최신정보형 · B-roll 에세이형)에서 만들어요.");
+  if (!isViewScript(state)) throw new ApiError(409, "VIEWPOINT_NOT_VIEW", "관점 한 장은 「[공통] 집필 — 관점형」으로 쓰는 원고에서 만들어요. 옛 풀링형 강의형은 관점 한 장 없이 써요.");
 }
 export function viewpointInputKey(state: Pipeline) {
   const { project, plan } = v1Stages(state);
@@ -81,7 +84,7 @@ export function viewpointInputKey(state: Pipeline) {
   return digest(["yp-v1-viewpoint", project.yp.topic, project.title, confirmed, opening, body, closing, note]);
 }
 
-export function viewpointCard(inputs: unknown, list: (fullRead: string) => string, leaseMinutes: number) {
+export function viewpointCard(inputs: unknown, list: (fullRead: string) => string, leaseMinutes: number, role: string) {
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다. 원고 본문은 쓰지 않습니다.
 
 ## 할 일 — 6단계 관점 한 장 (대표 확인 ② 전)
@@ -91,8 +94,9 @@ export function viewpointCard(inputs: unknown, list: (fullRead: string) => strin
 3. 논점 차례와 덩이마다 화자의 판정
 4. 재료 장부와 〔 〕로 남길 곳 — 출처가 있는 재료만 사실로 적고, 대표 일화 · 「[재료] 화자 설정집」 [설정]처럼 확인 안 된 것은 〔 〕
 5. 감정 재료 세 물음 — 이 주제에서 제일 듣기 싫은 말 / 보면 화나는 장면 / 그때의 나한테 하고 싶은 말. 대표에게 물을 것으로 두고 지어내지 않습니다
-6. 맺음 — 채널 정본이 정한 맺음의 권유 무게로
+6. 맺음 — 본문 3절 「목적별 차이」에서 이 영상 목적의 줄대로. 무엇을 권할지는 채널 정본의 「맺음의 권유」가 정합니다
 7. 확인 범위 — 읽은 절 · 연 문서 · 확인하지 못한 것
+- 영상 목적은 담당 직원이 보낼 때 고른 ${purposeName(role)}입니다. 목적에 따라 달라지는 것은 본문 3절 「목적별 차이」뿐이고, 판매가 들어가는 편(키풀링 · 키)은 그 절의 지키는 선도 따릅니다.
 - 칸마다 「## 1. 약속」처럼 제목을 달고, 대표가 바로 고쳐 적을 수 있게 짧게 씁니다.
 - 입력의 plan은 기획안(약속 · 재료와 논점 후보 · 남길 한 문장)입니다. 후보일 뿐이니 정본에 맞지 않는 것은 버립니다. 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 원문을 직접 찾아 확인하기 전에는 사실로 적지 않고 4번 칸에 〔 〕로 둡니다(「[공통] 집필 — 관점형」 3-3).
 - 입력의 packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(0절 1번). 이 작업은 셋 다 기획안에서 컨펌된 뒤에만 열립니다.
@@ -113,7 +117,7 @@ result = { "page": "위 일곱 칸을 마크다운 한 장으로" }
 
 const pageSchema = z.object({ page: z.string().trim().min(200).max(20_000) }).strict();
 /** The page waits on the 구성안 for the owner's 확인; nothing else changes. */
-export async function saveViewpoint(supabase: Supabase, ownerId: string, state: Pick<Pipeline, "source" | "records">, value: unknown, author: { model: string; jobId: string; name: string; trace?: CanonTrace[] }) {
+export async function saveViewpoint(supabase: Supabase, ownerId: string, state: Pick<Pipeline, "source" | "records">, value: unknown, author: { model: string; jobId: string; name: string; trace?: CanonTrace[]; role?: string }) {
   const parsed = pageSchema.safeParse(value);
   if (!parsed.success) throw new ApiError(422, "VIEWPOINT_INVALID", `관점 한 장 형식을 확인해 주세요: ${parsed.error.issues.slice(0, 5).map(issue => `${issue.path.join(".") || "result"} ${issue.message}`).join(" / ")}`);
   const missing = PAGE_PARTS.filter(part => !parsed.data.page.includes(part));
@@ -121,7 +125,7 @@ export async function saveViewpoint(supabase: Supabase, ownerId: string, state: 
   const stages = v1Stages(state);
   const by = await displayName(supabase, ownerId, author.name);
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "outline", stages.outline, { ...stages.outline.data,
-    viewpoint: { md: parsed.data.page, by, at: new Date().toISOString(), model: author.model, jobId: author.jobId, ...(author.trace ? { trace: author.trace } : {}) } });
+    viewpoint: { md: parsed.data.page, by, at: new Date().toISOString(), model: author.model, jobId: author.jobId, ...(author.trace ? { trace: author.trace } : {}), ...(author.role ? { role: author.role } : {}) } });
   return { chars: parsed.data.page.length };
 }
 

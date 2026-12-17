@@ -7,7 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -135,13 +135,13 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
   const { project, plan, make } = v1Stages(state);
   const final = finalPair(plan.data, make.data, "A"), picture = make.data.thumbs?.A;
   const confirmed = plan.data.confirmed;
-  const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle), broll = ypFormat(plan.data) === "broll", keyStyle = ypKeyStyle(plan.data);
+  const pullStyle = ypPullStyle(plan.data), pulling = Boolean(pullStyle), broll = ypFormat(plan.data) === "broll";
   return {
-    pulling, pullStyle, broll, keyStyle, format: ypFormat(plan.data),
+    pulling, pullStyle, broll, format: ypFormat(plan.data),
     title: confirmed?.A?.title ?? projectName(project),
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
-      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : keyStyle === "intro" ? "키형 · 소개형" : keyStyle ? "키형 · 방법형" : "원고형",
+      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : ypFormat(plan.data) === "key" ? "키형" : "원고형",
       topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url), referencesWhy: project.yp.topic.refsWhy ?? "",
       plan: { opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing, note: [project.yp.topic.note, plan.data.note].filter(Boolean).join("\n") },
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
@@ -151,14 +151,12 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     },
     planNote: `- plan은 컨펌된 기획안(제목 A · B · C, opening = ${PLAN_FIELD.opening} · body = ${PLAN_FIELD.body} · closing = ${PLAN_FIELD.closing})입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다. 기획안은 무엇을 말할지까지만 정했고, 도입 꼴 · 짜임 · 맺음 · 권유는 원고 정본대로 씁니다.`
       + "\n- plan.body에서 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 사실로 쓰지 않습니다. 원문을 직접 찾아 확인한 것만 출처와 함께 쓰고, 못 찾으면 빼거나 〔 〕로 둡니다."
-      + "\n- packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(「[공통] 집필 — 관점형」 0절 1번). 관점형 원고는 셋 다 기획안에서 컨펌된 뒤에만 이 작업이 열립니다."
+      + "\n- packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(「[공통] 집필 — 관점형」 0절 1번). 원고는 셋 다 기획안에서 컨펌된 뒤에만 이 작업이 열립니다(옛 풀링형 강의형만 빼고)."
       + "\n- officialStats는 담당 PD가 남긴 국가 공식 통계입니다. 원고에 숫자를 쓸 때는 이 값만, 기준 시점과 함께 씁니다.",
     formatNote: ""
       // 관점형 · 강의형 (풀링형 정본 v0.9): the rules themselves stay in the canon, so a canon edit never disagrees with this card.
       + (pullStyle === "basic" ? "\n- 이 영상은 베마이 관점형입니다(베이직한 마케팅 이야기 채널). 대본은 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」이 앞서고, 그 문서가 바탕으로 삼는 「[형식] 풀링형」 §0~§7(관점형)을 함께 따릅니다. 입력 · 축 · 관문 1 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다." : "")
       + (pullStyle && pullStyle !== "basic" ? `\n- 이 영상은 풀링형 ${pullStyle === "lecture" ? "강의형입니다(기획안에서 PD가 고름). 대본은 「[형식] 풀링형」 §8(강의형)" : "관점형입니다(기획안에서 PD가 고름). 대본은 「[형식] 풀링형」 §0~§7(관점형)"}대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다.` : "")
-      // 키형 (키형 정본 v0.2, 대표 2026-12-05): 키풀링형 공정 그대로, 짜임만 키형 정본의 그 갈래가 먼저.
-      + (keyStyle ? `\n- 이 영상은 키형 ${keyStyle === "intro" ? "소개형입니다(기획안에서 PD가 고름). 짜임은 「[기록] 키형 롱폼 정본」 §0 · §2(소개형)" : "방법형입니다(기획안에서 PD가 고름). 짜임은 「[기록] 키형 롱폼 정본」 §0 · §1(방법형)"}이 먼저이고, 입력 · 축 · 관문 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다.` : "")
       + (broll ? "\n- 이 영상은 B-roll 에세이형입니다(기획안에서 PD가 고름). 대본은 「[형식] B-roll」 §1대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다." : ""),
   };
 }

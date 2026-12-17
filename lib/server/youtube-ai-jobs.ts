@@ -129,7 +129,7 @@ export const staffJobRequestSchema = z.discriminatedUnion("task", [
   // 마이인 v13 ③ 기획표 after the render PC's transcription; a resend after Logan asked for changes carries his note.
   z.object({ task: z.literal("storyboard"), sourceId: z.string().uuid() }).strict(),
   // 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page the owner confirms before the 원고 is written.
-  z.object({ task: z.literal("viewpoint"), sourceId: z.string().uuid(), attachments: z.string().trim().max(20_000).optional() }).strict(),
+  z.object({ task: z.literal("viewpoint"), sourceId: z.string().uuid(), role: z.enum(SCRIPT_ROLES).default("유입형"), attachments: z.string().trim().max(20_000).optional() }).strict(),
   // 구간 의견 → 수정안: the chosen comments on the 원고, one replacement each.
   z.object({ task: z.literal("script-notes"), sourceId: z.string().uuid(), notes: z.array(z.string().min(1).max(40)).min(1).max(10) }).strict(),
   // ③ 점검 시트 장면 의견 → 수정안: the chosen notes (feedback item ids), one replacement scene each; several such jobs may wait in turn.
@@ -406,7 +406,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   const targetMinutes = input.task === "script" ? input.targetMinutes : input.task === "shorts" || input.task === "column" || input.task === "short-topics" || input.task === "short-recycle" || input.task === "thumbs" ? input.count : undefined;
   const attachments = input.task === "script" || input.task === "viewpoint" ? input.attachments || undefined : input.task === "retitle" ? input.reason || undefined : undefined;
   const slot = input.task === "retitle" ? input.slot : undefined;
-  const role = input.task === "script" ? input.role : undefined;
+  const role = input.task === "script" || input.task === "viewpoint" ? input.role : undefined;
   const jobOwner = input.task === "image-creative" ? actor.ownerId : actor.id;
   for (const job of imageJobs ?? await openJobs(jobOwner, input.sourceId, input.task)) {
     // 장면 의견: jobs wait in turn instead of replacing each other — a note already waiting in one is not sent twice.
@@ -881,14 +881,14 @@ async function myinCardDocIds(docs = MYIN_CARD_DOCS) {
  *  Each canon is named by its current title, read by role when the job is taken, so a renamed canon is still named right (대표 2026-12-17). */
 async function canonOrderText() {
   const roles = [VIEW_CANON_ROLE, SPEAKER_ROLE, "youtube.voice", ...SCRIPT_CANON_ROLES, "youtube.planning", "youtube.packaging"];
-  const [view, speaker, voice, process, structure, tone, editing, planning, packaging] = (await roleDocs(service(), roles)).map(doc => `「${doc.title}」`);
+  const [view, speaker, voice, process, , , , planning, packaging] = (await roleDocs(service(), roles)).map(doc => `「${doc.title}」`);
   return `## 정본 위계 (유튜브 롱폼 모든 작업 공통 — 문서끼리 부딪히면 위의 것이 이깁니다)
-1. 관점형 원고(풀링형 · 최신정보형 · B-roll 에세이형 · 베마이)의 말투 · 짜임 · 재료 · 맺음 · 검사 = ${view} 본문과 끝의 붙임.
+1. 원고(풀링 · 키풀링 · 키 — 어느 형식이든, 옛 풀링형 강의형만 빼고)의 말투 · 짜임 · 재료 · 맺음 · 검사 = ${view} 본문과 끝의 붙임. 영상 목적에 따라 달라지는 것은 그 본문 3절 「목적별 차이」뿐입니다.
 2. 형식 정본(풀링형 · B-roll 에세이형 · 최신정보형 등) = 화면 · 소리 · 썸네일만. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.
 3. 채널 정본 = 그 채널의 입구(주제 범위) · 맺음의 권유 · 담당만.
 4. ${speaker} = 재료. [설정] 항목은 사실로 쓰지 않고 〔 〕로 둡니다.
 5. 음성 = ${voice}.
-6. 키풀링 원고 정본 4편(${process} · ${structure} · ${tone} · ${editing}) = 키풀링 콘텐츠(키풀링형 · 키형) 원고에만. 관점형 원고에는 ${process} §8-2 제출 형식만.
+6. ${process} §8-2 = OS 제출 묶음 형식만. 옛 키풀링 원고 정본 4편과 키형 정본은 [기록]이라 규칙으로 읽지 않습니다.
 7. 주제 · 제목 · 썸네일 = ${planning} → ${packaging}. 단, 썸네일 속 사람의 표현(얼굴 · 뒷모습)은 3번 채널 정본의 「제목과 표지」 줄이 ${packaging}보다 앞섭니다.
 - 원고 쓰는 순서는 관점 한 장 대표 확인 → 쓰기 → 검사 → 대표 확인입니다. 이 작업은 자기 몫만 정하고, 도입 꼴 · 개수 예고 · 번호 카드 · 맺음 요약 · 권유 여부처럼 원고 정본이 정할 것을 따로 정하지 않습니다.
 - 영상 목적은 풀링 콘텐츠 / 키풀링 콘텐츠 / 키콘텐츠로 부릅니다(옛 이름 유입형 · 전환형 · 판매형).`;
@@ -1093,19 +1093,22 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const state = await currentViewpointInput(job);
     const refs = await viewCanonRefs(service(), state);
     const lease = await take(refs.trace);
-    const { inputs } = v1ScriptCardInputs(state, { targetMinutes: 10, role: "유입형", attachments: m.attachments });
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes) };
+    const role = m.role ?? "유입형";
+    const { inputs } = v1ScriptCardInputs(state, { targetMinutes: 10, role, attachments: m.attachments });
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes, role) };
   }
   if (m.task === "script") {
     const state = await currentScriptInput(job);
     // 관점형 원고: the 관점형 정본 and its 붙임 in place of the four 원고 정본, with the 관점 한 장 the owner confirmed.
-    const page = isYoutubeV1(state.source) && isViewScript(state) ? v1Stages(state).outline.data.viewpoint?.md ?? "" : "";
+    const viewpoint = isYoutubeV1(state.source) && isViewScript(state) ? v1Stages(state).outline.data.viewpoint : undefined, page = viewpoint?.md ?? "";
     const [view, facts] = await Promise.all([page ? viewCanonRefs(service(), state) : null, productJobFacts()]);
     const scriptRefs = view?.trace ?? await scriptCanonTrace(service());
     const trace = [...scriptRefs, facts.ref];
     const lease = await take(trace);
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
-      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: facts.text + "\n\n" + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes, role: m.role ?? "유입형", attachments: m.attachments, ...(view ? { view: { page, list: view.list } } : {}) }) };
+      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: facts.text + "\n\n" + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes,
+        // The 영상 목적 the confirmed 관점 한 장 was made for wins, so 맺음 and 권유 match the page (정본 3절).
+        role: viewpoint?.role ?? m.role ?? "유입형", attachments: m.attachments, ...(view ? { view: { page, list: view.list } } : {}) }) };
   }
   const { automation, segments } = await currentInput(job);
   const lease = await take();
@@ -1174,7 +1177,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   if (m.task === "script") return completeScriptJob(agent, job, m, input);
   if (m.task === "viewpoint") {
     const state = await currentViewpointInput(job);
-    const saved = await keepIssues(job, m, () => saveViewpoint(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name, trace: m.canonTrace }));
+    const saved = await keepIssues(job, m, () => saveViewpoint(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name, trace: m.canonTrace, role: m.role }));
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, ...saved, next: "대표가 ② 원고 화면의 관점 한 장을 읽고 고쳐 적거나 확인합니다. 확인된 뒤에 원고를 씁니다." };
   }

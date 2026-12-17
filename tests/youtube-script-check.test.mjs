@@ -141,7 +141,7 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(read("lib/youtube-process/stages.ts"), /titles: "draft\.tt", format: "draft\.format"/);
   assert.match(read("components/youtube-process-draft.tsx"), /project\.yp\.topic\.type === "anim" \? <div className=\{`yp-field[\s\S]*?aria-label="영상 형식"/);
   const ai = read("lib/server/youtube-process-ai.ts");
-  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle === "basic" \? "베마이 관점형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : keyStyle === "intro" \? "키형 · 소개형" : keyStyle \? "키형 · 방법형" : "원고형"/);
+  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle === "basic" \? "베마이 관점형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : ypFormat\(plan\.data\) === "key" \? "키형" : "원고형"/);
   assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon: view \? "" : canon, pulling: ypPace\(stages\.plan\.data\), view \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
   assert.match(job, /broll \? \[FORMAT_ROLE\.broll, "B-roll 에세이형"\] : \[FORMAT_ROLE\.pulling, "풀링형"\]/, "found by its role, so its doc id is not in the code");
@@ -198,23 +198,33 @@ test("풀링형 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형
   assert.match(ai, /「\[형식\] 풀링형」 §8\(강의형\)[\s\S]*?「\[형식\] 풀링형」 §0~§7\(관점형\)/);
 });
 
-test("키형 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 by default, 소개형 when picked; 키풀링형 pace and gates, the card points at the 키형 정본 part", async () => {
-  const { ypKeyStyle, ypFormat, ypNarrated, ypPace, ypPullStyle } = await import("../lib/youtube-process/stages.ts");
+test("키풀링형 · 키형 원고는 관점형 정본으로 (대표 2026-12-17 「관점형으로 바꾸기」): same path as 관점형, only 정본 3절 changes with the 영상 목적", async () => {
+  const { ypFormat, ypNarrated, ypPace, ypPullStyle, ypPurposeDefault, ypViewFamily } = await import("../lib/youtube-process/stages.ts");
   assert.equal(ypFormat({ format: "key" }), "key");
-  assert.equal(ypKeyStyle({ format: "key" }), "method", "not picked = 방법형");
-  assert.equal(ypKeyStyle({ format: "key", keyStyle: "intro" }), "intro");
-  assert.equal(ypKeyStyle({ format: "keypulling", keyStyle: "intro" }), null, "키풀링형 has no 키형 갈래");
   assert.equal(ypPullStyle({ format: "key" }), null);
-  assert.equal(ypNarrated({ format: "key" }), false, "키형 is measured at the 키풀링형 pace");
+  for (const plan of [{}, { format: "keypulling" }, { format: "key" }, { format: "broll" }, { format: "pulling" }, { format: "pulling", pullStyle: "news" }, { format: "pulling", pullStyle: "basic" }])
+    assert.equal(ypViewFamily(plan), true, JSON.stringify(plan));
+  assert.equal(ypViewFamily({ format: "pulling", pullStyle: "lecture" }), false, "only the old 강의형 keeps its own way");
+  assert.equal(ypPurposeDefault({ format: "key" }), "판매형");
+  assert.equal(ypPurposeDefault({}), "전환형", "키풀링형 starts on 키풀링 콘텐츠");
+  assert.equal(ypPurposeDefault({ format: "pulling" }), "유입형");
+  assert.equal(ypPurposeDefault({ format: "broll" }), "유입형");
+  assert.equal(ypNarrated({ format: "key" }), false, "the 키풀링형 pace stays: it is the 형식's, not a 원고 rule");
   assert.equal(ypPace({ format: "key" }), false);
   assert.equal(ypNarrated({ format: "pulling" }), true);
   assert.equal(ypPace({ format: "broll" }), "broll");
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-  assert.match(read("lib/server/youtube-process-stages.ts"), /format: z\.enum\(\["keypulling", "pulling", "broll", "key"\]\)[^\n]*keyStyle: z\.enum\(\["method", "intro"\]\)/);
-  assert.match(read("lib/youtube-process/stages.ts"), /keyStyle: "draft\.format"/, "the 영상 형식 review tick covers the 갈래");
-  assert.match(read("components/youtube-process-draft.tsx"), /\["key", "키형"\][\s\S]*?aria-label="키형 갈래"[\s\S]*?\["method", "방법형"\], \["intro", "소개형"\][\s\S]*?edit\(\{ keyStyle: value \}, true\)/);
+  assert.doesNotMatch(read("components/youtube-process-draft.tsx"), /키형 갈래|keyStyle/, "방법형 was dropped (정본 3절 「버린 것」), so there is nothing to pick");
   const job = read("lib/server/youtube-script-job.ts");
-  assert.match(job, /key \? \[FORMAT_ROLE\.key, "키형"\]/, "found by its role, so its doc id is not in the code");
-  assert.match(job, /짜임은 「\[기록\] 키형 롱폼 정본」 \$\{keyPart\}이 먼저이고/);
-  assert.match(job, /\$\{keyStyle \? `\\n\$\{await formatCanonRef\(supabase, false, true\)\}/);
+  assert.doesNotMatch(job, /키형 롱폼 정본|keyStyle|FORMAT_ROLE\.key/, "the 원고 card no longer reads the old 키형 정본");
+  assert.match(job, /목적에 따라 달라지는 것은 「\[공통\] 집필 — 관점형」 본문 3절 「목적별 차이」뿐이고/);
+  const view = read("lib/server/youtube-viewpoint.ts");
+  assert.match(view, /shape === "pulling" \? FORMAT_ROLE\.pulling : null;/, "키풀링형 · 키형 open no 형식 정본");
+  assert.match(view, /6\. 맺음 — 본문 3절 「목적별 차이」에서 이 영상 목적의 줄대로/);
+  const jobs = read("lib/server/youtube-ai-jobs.ts");
+  assert.match(jobs, /task: z\.literal\("viewpoint"\), sourceId: z\.string\(\)\.uuid\(\), role: z\.enum\(SCRIPT_ROLES\)/);
+  assert.match(jobs, /role: viewpoint\?\.role \?\? m\.role \?\? "유입형"/, "the 원고 keeps the 목적 the confirmed 관점 한 장 was made for");
+  assert.match(jobs, /name: agent\.name, trace: m\.canonTrace, role: m\.role \}\)/, "the page keeps the 목적 it was made for");
+  assert.match(read("lib/server/youtube-process-stages.ts"), /\{ md, by: actor\.name, at: now, \.\.\.\(old\?\.role \? \{ role: old\.role \} : \{\}\) \}/, "an owner edit keeps the 목적");
+  assert.match(read("components/youtube-process-outline.tsx"), /defaults=\{\{ minutes: form\.spec\.runtimeMin \?\? 10, role: purpose, roleLocked: view && Boolean\(form\.viewpoint\?\.role\) \}\}/);
 });
