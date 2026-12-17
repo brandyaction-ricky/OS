@@ -1,0 +1,42 @@
+@layer os.vendor, os.base, os.legacy, os.kit, os.screen;
+@layer os.screen {
+.linear-shell .ui-v2.yp :is(.yp-inbox-tools,.yp-inbox-errors) {
+  margin: 10px 0; padding: 12px 16px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 12px;
+  line-height: 1.55; font-size: 14px; overflow-wrap: anywhere;
+}
+.linear-shell .ui-v2.yp .yp-inbox-bar {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.linear-shell .ui-v2.yp :is(.yp-auto-toggle,.yp-error-toggle) {
+  display:flex;align-items:center;gap:8px;min-height:36px;
+  border:0;padding:0;color:inherit;background:transparent;cursor:pointer;font-weight:600;
+}
+.linear-shell .ui-v2.yp .yp-auto-toggle {margin-right:auto}
+.linear-shell .ui-v2.yp .yp-auto-toggle:disabled {opacity:.6;cursor:default}
+.linear-shell .ui-v2.yp .yp-auto-toggle span {width:34px;border-radius:12px;padding:3px;background:var(--muted)}
+.linear-shell .ui-v2.yp .yp-auto-toggle span::before {content:"";display:block;width:14px;height:14px;background:var(--card);border-radius:50%}
+.linear-shell .ui-v2.yp .yp-auto-toggle[aria-checked=true] span {background:var(--accent)}
+.linear-shell .ui-v2.yp .yp-auto-toggle[aria-checked=true] span::before {transform:translateX(14px)}
+.linear-shell .ui-v2.yp .yp-inbox-tools :is(p,li span) {display:block;margin:5px 0 0;color:var(--muted);font-size:13px}
+.linear-shell .ui-v2.yp .yp-inbox-tools summary {cursor:pointer;color:var(--accent-2);margin-top:4px}
+.linear-shell .ui-v2.yp .yp-inbox-batch {margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.linear-shell .ui-v2.yp :is(.yp-inbox-tools,.yp-inbox-errors) ul {margin:8px 0 0;padding:0;max-height:min(40vh,340px);overflow:auto}
+.linear-shell .ui-v2.yp :is(.yp-inbox-tools,.yp-inbox-errors) li {
+  display:flex;align-items:center;gap:12px;padding:10px 4px;border-top:1px solid var(--line);
+}
+.linear-shell .ui-v2.yp :is(.yp-inbox-tools,.yp-inbox-errors) li>div {flex:1;min-width:0}
+.linear-shell .ui-v2.yp .yp-inbox-errors {padding-block:5px;border-color:color-mix(in srgb,var(--danger) 32%,var(--line))}
+.linear-shell .ui-v2.yp .yp-error-toggle {width:100%;color:var(--danger)}
+.linear-shell .ui-v2.yp .yp-error-toggle span {font-size:13px;color:var(--muted);font-weight:400}
+.linear-shell .ui-v2.yp .yp-error-toggle svg:last-child {margin-left:auto}
+.linear-shell .ui-v2.yp .yp-error-toggle[aria-expanded=true] svg:last-child {transform:rotate(180deg)}
+.linear-shell .ui-v2.yp .yp-inbox-errors li span,.linear-shell .ui-v2.yp .yp-inbox-tools [role=alert] {display:block;color:var(--danger)}
+.linear-shell .ui-v2.yp .yp-inbox-status {margin:8px 0;font-size:14px}
+.linear-shell .ui-v2.yp .yp-archive-one {margin-top:12px}
+@media(max-width:520px) {
+  .linear-shell .ui-v2.yp .yp-inbox-tools {padding:10px}
+  .linear-shell .ui-v2.yp .yp-inbox-bar button {flex:1 0 auto;justify-content:center;min-height:44px}
+  .linear-shell .ui-v2.yp .yp-auto-toggle {flex-basis:100%}
+  .linear-shell .ui-v2.yp .yp-error-toggle {min-height:44px;flex-wrap:wrap}
+  .linear-shell .ui-v2.yp .yp-error-toggle span {display:none}
+}
+}

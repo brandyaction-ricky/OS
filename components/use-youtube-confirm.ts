@@ -1,5 +1,6 @@
 "use client";
 
+import { resultInbox } from "@/lib/youtube-process/result-inbox";
 import { useEffect, useState, type ReactNode } from "react";
 import { apiRequest, youtubeMe } from "@/lib/api-client";
 import type { overviewCounts } from "@/lib/youtube-process/overview";
@@ -86,8 +87,10 @@ export function useContentOverviewCounts(enabled: boolean) {
       const version = ++latest;
       // The demo counts in the browser; both modules load only here so the shell bundle stays small.
       const next = demo ? Promise.all([import("./youtube-process-data"), import("@/lib/youtube-process/overview")]).then(async ([data, rules]) => {
-        const { projects, jobs, canConfirm, threads } = await data.youtubeProcessClient(null, true)!.overview("main");
-        return rules.overviewCounts(rules.overviewRows(projects, jobs, { id: viewer, canConfirm }, Date.now(), threads ?? []).rows);
+        const result = await data.youtubeProcessClient(null, true)!.overview("main");
+        const { projects, jobs, canConfirm, threads } = result;
+        const { rows } = rules.overviewRows(projects, jobs, { id: viewer, canConfirm }, Date.now(), threads ?? []);
+        return rules.overviewCounts(resultInbox(rows, result).rows);
       }) : apiRequest<{ counts?: OverviewCounts } | null>("/api/v1/content/youtube/overview?counts=1", { token: accessToken ?? "" }).then(result => result?.counts);
       next.then(counts => {
         // Earlier responses combined approvals with arrived results. Never show that total as approvals.

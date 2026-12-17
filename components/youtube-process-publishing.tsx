@@ -20,7 +20,7 @@ const modes = { all: "발행·일정", ongoing: "진행·확인", week: "주간 
 type Mode = keyof typeof modes;
 
 interface Props {
-  classroom: boolean; navigation: ReactNode; data: { projects: YpProject[] } | null; rows: OvRow[]; members: YpMember[]; clock: number;
+  classroom: boolean; navigation: ReactNode; data: { projects: YpProject[]; progress?: object | null } | null; rows: OvRow[]; members: YpMember[]; clock: number;
   error: string; reload: () => Promise<void>; token: string | null; demo: boolean; client: YpClient;
 }
 
@@ -185,6 +185,7 @@ export function PublishingDashboard(props: Props) {
   const checkScope = routeGroup ? [routeGroup] : visible;
   const faults = [...(feed?.warnings ?? []), ...((inClassroom ? feed?.classroomWarnings : feed?.mainWarnings) ?? []),
     ...(feed && data?.projects.some(p => unresolvedChannel(p, feed.youtube.channels)) ? ["채널을 확인하지 못한 영상 작업은 집계에서 제외했어요."] : []),
+    ...(data?.progress === null ? ["제작 상태를 불러오지 못해 일부 작업 오류를 확인하지 못했어요."] : []),
     ...(publicWarning && checkScope.some(g => g.check?.at === null) ? [publicWarning] : []), ...(error ? ["제작 목록을 새로 읽지 못했어요."] : []), ...(failed ? ["게시 내역 새로고침 실패"] : [])];
   const routines = selectedDay > today ? [] : visible.map(g => cell(g, selectedDay, today)).filter(c => c.target);
   const missing = routines.filter(c => !c.verified && c.status !== "met").length;
