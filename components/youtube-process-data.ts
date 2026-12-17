@@ -302,6 +302,13 @@ function demoProject(id: string, title: string, kind: YpKind, stage: YpProject["
 let demoStore: YpProject[] | null = null;
 let demoTrash: YpTrashed[] = [];
 let demoScheduleEntries: ScheduleEntry[] = [];
+/** 예시 두 번째 검수: 지적 셋 on the 원고's own sentences (two in its first paragraph), so 채택 · 한 번에 다시 쓰기 can be tried. */
+const demoReviewItems = (script: string) => {
+  const paras = script.split("\n\n").map(text => text.trim()).filter(text => text && !text.startsWith("#"));
+  const sentences = (text: string) => text.replace(/[*_~`]/g, "").split(/(?<=[.?!요])\s+/).filter(Boolean);
+  return ([[0, 0], [0, 1], [1, 0]] as const).flatMap(([p, n]) => { const quote = paras[p] ? sentences(paras[p])[n] : undefined;
+    return quote ? [{ paragraph: p + 1, quote, grade: "중" as const, reason: "[예시] 글로 쓴 말처럼 들려요.", fix: `[예시] ${quote.replace(/[.?!]$/, "")}, 이걸 입말로 바꿔요.` }] : []; });
+};
 const demoProjects = () => demoStore ??= [
   demoProject("demo-p1", "[예시] 하루 일이 두 개뿐인데 저녁마다 지치는 이유", "anim", "topic", 0),
   selfDemo(demoProject("demo-p2", "[예시] 1인 창업 첫 달에 꼭 정해야 할 세 가지", "live", "draft", 1, "demo-logan")),
@@ -611,14 +618,14 @@ function demoClient(): YpClient {
       const now = new Date().toISOString();
       let data = { ...current.data, ...patch } as YpStageData[typeof kind];
       if (kind === "outline") {
-        const { saveVersion, restore, note, noteState, applyNote, pdCheck, viewpoint, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean } } & YpNotePatch;
+        const { saveVersion, restore, note, noteState, applyNote, applyNotes, pdCheck, viewpoint, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean } } & YpNotePatch;
         const outline = { ...current.data, ...fields } as YpStageData["outline"];
         if (viewpoint) { const old = outline.viewpoint, same = old?.md === viewpoint.md.trim(); const page = same && old ? { md: old.md, by: old.by, at: old.at, model: old.model } : { md: viewpoint.md.trim(), by: "리키", at: now };
           outline.viewpoint = viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: "리키" } : same ? old : page; }
         if (pdCheck) outline.pdCheck = { ...pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: "리키" };
         const versioned = restore ? withScriptVersion(outline, outline.versions.find(item => item.v === restore)?.md ?? outline.script, "리키", now, "restore")
           : saveVersion ? withScriptVersion(outline, outline.script, "리키", now, "manual") : outline;
-        data = withNotePatch(versioned, { note, noteState, applyNote }, "리키", now, crypto.randomUUID().slice(0, 8)) as YpStageData[typeof kind];
+        data = withNotePatch(versioned, { note, noteState, applyNote, applyNotes }, "리키", now, crypto.randomUUID().slice(0, 8)) as YpStageData[typeof kind];
       }
       if (kind === "make") {
         const make = { ...(current.data as YpStageData["make"]) }; const p = patch as Record<string, unknown>;
@@ -871,7 +878,7 @@ function demoClient(): YpClient {
     review2: async (id, tier) => {
       const stages = stagesOf(find(id));
       const review2 = { ...stages.review2, version: stages.review2.version + 1, data: { state: "done" as const, at: new Date().toISOString(), model: tier === "saving" ? "gpt-6.1-sol" : "gpt-6-astra", key: scriptKey(stages.outline.data.script), pass: false,
-        gates: ([2, 3, 4, 5, 6] as const).map(gate => ({ gate, pass: gate !== 6, items: gate === 6 ? [{ paragraph: 2, quote: "[예시] 크기가 아니라 출처예요.", grade: "상" as const, reason: "[예시] 한 번 더 생각해야 그려지는 압축 표현이에요.", fix: "[예시] 얼마나 큰지가 아니라 어디서 왔는지가 중요해요." }] : [] })),
+        gates: ([2, 3, 4, 5, 6] as const).map(gate => ({ gate, pass: gate !== 6 && gate !== 4, items: gate === 6 ? demoReviewItems(stages.outline.data.script).slice(0, 1) : gate === 4 ? demoReviewItems(stages.outline.data.script).slice(1) : [] })),
         doubts: ["[예시] 3번 문단의 연구는 원문 링크로 확인이 필요해요."] } };
       demoStages.set(id, { ...stages, review2 });
       return structuredClone(review2);
