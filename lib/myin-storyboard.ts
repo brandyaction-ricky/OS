@@ -468,36 +468,20 @@ function photoFocusIssues(story: MyinStoryboard) {
 const ctaWordingIssues = (story: MyinStoryboard) => story.cta.flatMap((cta, k) => /눌러\s*두/.test(cta.line) ? [`[구독 ${k + 1}] 「눌러 두…」 대신 「눌러 주세요」로 써요`] : []);
 
 /**
- * 쇼릴 · 구독 자리 (로건 2026-11-24 재요청 · 대표 OK, 91편 시청 지속률): the deck reel is a 「오늘 볼 ①②③」 map early in the body —
- * reel.after between 1:00 and 3:00 of the voice (no fitting spot = no reel), 3–4 s, at most 3 cards — and the one subscribe request stays
- * apart, 60 s into the body and past 35% of the voice. New storyboards only (the AI's), so an older one lent to an edited script still renders.
- * A 풀링형 video (기획안 영상 형식, 풀링형 정본 §2) asks for nothing out loud: no subscribe line at all. Its 관점형 갈래 (the default, 정본 v0.9)
- * has no reel and no 잠깐 멈춤 either: a scene hold of 3 s or more is that pause; a short hold after a diagram stays. Its 강의형 갈래 (정본 v1.0
- * §8-2, 6편 시험) has no reel either (it would preview the body), but keeps a 3~4 s hold after each 마디's 멈춤 질문.
- * 키풀링형 · 키형 (2026-12-17, 「[공통] 집필 — 관점형」 0절 19번 「말로 하는 구독 · 가격 안내」 없음): no subscribe line either; the reel stays.
+ * 쇼릴 · 구독 · 잠깐 멈춤: no longform asks for a subscribe out loud (「[공통] 집필 — 관점형」 0절 19번) or has a reel (「[형식] 풀링형」
+ * §2-2 「흐름이 끊긴다」; 키풀링형 · 키형 too since the owner's 「쇼릴 빼기」, 2026-12-17). A scene hold of 3 s or more is a 잠깐 멈춤, also
+ * left out; a short hold after a diagram stays. The old 강의형 갈래 (정본 v1.0 §8-2) keeps a 3~4 s hold after each 마디's 멈춤 질문.
+ * 키풀링형 · 키형 (pulling falsy) still open on the opening scene. New storyboards only (the AI's), so an older one still renders.
  */
 export function reelCtaIssues(story: MyinStoryboard, words: [number, number, string][], pulling: "view" | "lecture" | boolean | null = false) {
   if (!words.length) return [];
   const issues = story.cta.length ? [`[구독] 말로 구독을 권하지 않아요(종료 화면 · 고정 댓글이 맡아요) — cta를 빈 목록 []으로 둬요`] : [];
-  // 키풀링형 · 키형 still open on the opening scene; checkMyinStoryboard only knows that from a cta, which they no longer have.
+  // checkMyinStoryboard only knows a 키풀링형 · 키형 board needs the opening from a cta, which they no longer have.
   if (!pulling && !story.cta.length && story.scenes[0]?.type !== "opening") issues.push("첫 장면은 opening이어야 합니다.");
   if (pulling === "lecture") return [...issues, ...(story.reel ? ["[쇼릴] 강의형 영상은 쇼릴이 없어요 — reel을 빼요"] : [])];
-  if (pulling === "view") return [...issues, ...(story.reel ? ["[쇼릴] 관점형 영상은 쇼릴이 없어요 — reel을 빼요"] : []),
+  return [...issues, ...(story.reel ? ["[쇼릴] 쇼릴은 넣지 않아요(흐름이 끊겨요) — reel을 빼요"] : []),
     ...story.scenes.flatMap((sc, n) => { const hold = (sc as { hold?: unknown }).hold;
-      return typeof hold === "number" && hold >= 3 ? [`[장면 ${n + 1}] 관점형 영상은 잠깐 멈춤이 없어요 — hold ${hold}초를 빼거나 3초 아래(도식 끝 짧은 멈춤)로 줄여요`] : []; })];
-  const find = myinCueFinder(words);
-  const ends: number[] = [];
-  words.reduce((n, [, , word]) => { ends.push(n + myinNorm(word).length); return n + myinNorm(word).length; }, 0);
-  const timeAt = (at: number) => words[Math.max(0, ends.findIndex((end) => end > at))][0];
-  const reel = story.reel as { after?: string; dur?: number; picks?: unknown[] } | undefined;
-  if (!reel) return issues;
-  if (!reel.after) return [...issues, "[쇼릴] reel.after(그 문장이 끝난 뒤 쇼릴)가 없어요 — 1:00~3:00 사이 첫 사례 · 반전 비트가 끝나는 문장을 적거나, 맞는 자리가 없으면 reel을 빼요"];
-  const hit = find(reel.after, 0, 400_000);
-  const reelAt = hit ? timeAt(hit.at) : null;
-  if (reelAt !== null && (reelAt < 60 || reelAt > 180)) issues.push(`[쇼릴] 쇼릴 자리(${mmss(reelAt)})가 1:00~3:00 밖이에요 — 그 사이 첫 사례 · 반전 비트가 끝나는 문장으로 옮기고, 맞는 자리가 없으면 reel을 빼요`);
-  if (reel.dur !== undefined && (reel.dur < 3 || reel.dur > 4)) issues.push(`[쇼릴] 쇼릴은 3~4초예요(지금 ${reel.dur}초)`);
-  if (Array.isArray(reel.picks) && reel.picks.length > 3) issues.push(`[쇼릴] 쇼릴 카드는 3장까지예요(지금 ${reel.picks.length}장)`);
-  return issues;
+      return typeof hold === "number" && hold >= 3 ? [`[장면 ${n + 1}] 잠깐 멈춤은 넣지 않아요 — hold ${hold}초를 빼거나 3초 아래(도식 끝 짧은 멈춤)로 줄여요`] : []; })];
 }
 
 /**

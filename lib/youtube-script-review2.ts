@@ -54,7 +54,7 @@ const VIEW_RULES = `당신은 이 원고를 쓰지 않은 별도 판정자입니
 export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
   channel?: { text: string; title: string; content: string }, view?: string, sale?: string) {
   const numbered = numberedScript(video.script);
-  const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale}이라 판매가 들어가는 편입니다. 정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.` : "";
+  const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale}입니다. 판매가 들어가는 편입니다. 정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.` : "";
   return {
     prefix: (view ? `${VIEW_RULES}${saleGate}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),

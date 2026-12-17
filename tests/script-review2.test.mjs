@@ -76,7 +76,7 @@ test("키풀링 · 키 콘텐츠 (판매가 들어가는 편, 2026-12-17) add �
   const args = [{ review: "", tone: "" }, { title: "제목", thumbCopy: "", script: "첫 문단이에요." }, undefined, "관점형 정본 본문"];
   assert.ok(!review2Prompt(...args).prefix.includes("관문 10"), "a 풀링 콘텐츠 has no 판매 선");
   const { prefix } = review2Prompt(...args, "키콘텐츠");
-  assert.match(prefix, /관문 10 판매 선: 이 영상의 목적은 키콘텐츠이라 판매가 들어가는 편입니다\. 정본 3절 「목적별 차이」[^\n]*지키는 선」 1~11/);
+  assert.match(prefix, /관문 10 판매 선: 이 영상의 목적은 키콘텐츠입니다\. 판매가 들어가는 편입니다\. 정본 3절 「목적별 차이」[^\n]*지키는 선」 1~11/);
   assert.match(prefix, /가격·할인·환불\(4번\)[^\n]*〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장\(10번\)은 상입니다/);
   assert.deepEqual(review2Schema(REVIEW2_SALE_GATES).properties.gates.items.properties.gate.enum, [7, 8, 9, 10]);
   assert.equal(parseReview2(JSON.stringify({ gates: [gate(7, true), gate(8, true), gate(9, true)], doubts: [] }), 2, REVIEW2_SALE_GATES), null, "a judgement without 관문 10 is not taken");
