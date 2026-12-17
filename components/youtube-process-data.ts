@@ -316,10 +316,16 @@ const demoProjects = () => demoStore ??= [
   demoProject("demo-p10", "[예시] 일이 안 맞을 때 먼저 볼 4칸 (릴스)", "short", "upload", 1),
   demoProject("demo-p11", "[예시] 만나고 싶은데 쉬고도 싶다면", "short", "make", 0),
   demoProject("demo-p12", "[예시] 주말 약속 피곤함", "short", "topic", 0),
+  // 한눈에 보기 › 멈춘 일 정리 (대표 12-17): work left for weeks, a copy with the same title, a test-like title.
+  staleDemo(demoProject("demo-p15", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "anim", "outline", 35, "demo-logan"), 35),
+  staleDemo(demoProject("demo-p16", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "anim", "draft", 12, "demo-logan"), 12),
+  staleDemo(demoProject("demo-p17", "[QA테스트] 진단 광고 녹화용", "short", "make", 9), 9),
   { ...demoProject("demo-p13", "[예시] 월요일마다 무거운 사람의 공통점", "card", "draft", 0), yp: { ...demoProject("demo-p13", "", "card", "draft", 0).yp, cardFrom: { kind: "longform", id: "demo-p7", title: "[예시] 고객 인터뷰 질문 다섯 개" } } },
 ];
 // 숏폼 made from a confirmed 대본 (2026-10-28) in the demo; demo-p9 keeps the older scene editor (made before the 대본 step).
 const CONFIRMED_SHORT_DEMOS = ["demo-p10", "demo-p11"];
+/** Last touched `days` ago, so it shows under 멈춘 일 정리. */
+const staleDemo = (project: YpProject, days: number): YpProject => ({ ...project, yp: { ...project.yp, contentUpdatedAt: daysAgo(days) } });
 /** A 숏폼 made as an ad (주제 찾기 › 광고), so 내 영상 shows the 광고 tag. */
 const adDemo = (project: YpProject): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, purpose: "ad" } } });
 /** One example 쇼츠 확정 record with a 대표 comment, so 대표 메뉴 › 컨펌 › 쇼츠 확정 has something to show in the demo. */

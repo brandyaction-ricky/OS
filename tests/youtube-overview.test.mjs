@@ -165,3 +165,18 @@ test("unclaimed AI jobs wait, not running; blocked summaries hide internal error
   assert.equal(overviewCounts(rows).ai, 0);
   assert.doesNotMatch(rows.find(row => row.id === "failure").now, /private|secret/);
 });
+
+test("멈춘 일 정리 groups stalled work by person, oldest first, and tags old · copy · test-like titles", async () => {
+  const { stalledGroups } = await import("../lib/youtube-process/overview.ts");
+  const now = Date.parse("2026-12-17T00:00:00Z");
+  const ago = days => new Date(now - days * 86_400_000).toISOString();
+  const row = (id, title, assigneeId, days, overdue = true) => ({ id, channel: "longform", title, stage: "", assigneeId, state: "human", now: "", since: ago(days), href: "", overdue });
+  const result = stalledGroups([
+    row("a", "같은 제목", "p1", 10), row("b", "같은 제목", "p1", 12), row("c", "[QA테스트] 광고", "p2", 48),
+    row("d", "새 영상", "p1", 3, false), row("e", "주말 피곤 (복사본)", null, 9),
+  ], now);
+  assert.equal(result.total, 4);
+  assert.deepEqual(result.groups.map(group => [group.assigneeId, group.items.map(item => item.row.id)]), [["p1", ["b", "a"]], ["p2", ["c"]], [null, ["e"]]]);
+  assert.deepEqual(result.groups[1].items[0].tags, ["old", "test"]);
+  assert.deepEqual([result.old, result.dup, result.test], [1, 2, 2]);
+});

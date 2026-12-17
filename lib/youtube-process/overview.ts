@@ -177,3 +177,29 @@ export function overviewCounts(rows: OvRow[]) {
   }
   return { decide: rows.filter(row => row.state === "decide").length, ai: rows.filter(row => row.state === "ai").length, by };
 }
+
+/**
+ * 멈춘 일 정리 (대표 12-17 「관리하기 편하게」): the work past 7 days, grouped by the person it waits on, oldest first, each line
+ * tagged so it can be sorted out — 30일 넘음 (likely left behind), 같은 제목 (a copy), 시험 같음 (a title that reads like a test).
+ */
+export type StalledTag = "old" | "dup" | "test";
+export interface StalledRow { row: OvRow; days: number; tags: StalledTag[] }
+const TEST_TITLE = /^\s*\[(?:QA|Aside|시안|테스트|test)|^\s*테스트\b|\(복사본\)/i;
+export function stalledGroups(rows: OvRow[], now = Date.now()) {
+  const stalled = rows.filter(row => row.overdue && row.since);
+  const titles = new Map<string, number>();
+  for (const row of rows) titles.set(row.title.trim(), (titles.get(row.title.trim()) ?? 0) + 1);
+  const lines: StalledRow[] = stalled.map(row => {
+    const days = Math.floor((now - Date.parse(row.since!)) / 86_400_000);
+    const tags: StalledTag[] = [];
+    if (days > 30) tags.push("old");
+    if ((titles.get(row.title.trim()) ?? 0) > 1) tags.push("dup");
+    if (TEST_TITLE.test(row.title)) tags.push("test");
+    return { row, days, tags };
+  }).sort((a, b) => b.days - a.days);
+  const byPerson = new Map<string, StalledRow[]>();
+  for (const line of lines) { const key = line.row.assigneeId ?? ""; byPerson.set(key, [...(byPerson.get(key) ?? []), line]); }
+  const groups = [...byPerson].map(([assigneeId, items]) => ({ assigneeId: assigneeId || null, items })).sort((a, b) => b.items.length - a.items.length);
+  const count = (tag: StalledTag) => lines.filter(line => line.tags.includes(tag)).length;
+  return { total: lines.length, old: count("old"), dup: count("dup"), test: count("test"), groups };
+}
