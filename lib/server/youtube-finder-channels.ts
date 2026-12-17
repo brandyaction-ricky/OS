@@ -207,6 +207,15 @@ export async function hotChannels(actor: RequestActor, country: Country) {
   return { channels: await present(actor, kept.channels), next: null, at: kept.at, cached: wasCached };
 }
 
+/** 영상 상세 (뷰트랩): the description, tags and the channel's totals — 2 units, read when the detail opens, nothing stored. */
+export async function videoInfo(id: string) {
+  type Snippet = { items?: { snippet?: { description?: string; tags?: string[]; channelId?: string } }[] };
+  const key = apiKey(), video = (await youtube<Snippet>("videos", { part: "snippet", id }, key)).items?.[0]?.snippet;
+  if (!video) throw new ApiError(404, "FINDER_VIDEO_NOT_FOUND", "유튜브에서 이 영상을 찾지 못했어요.");
+  const raw = video.channelId ? (await youtube<{ items?: RawChannel[] }>("channels", { part: "snippet,statistics", id: video.channelId }, key).catch(() => ({ items: [] }))).items?.[0] : undefined;
+  return { description: decodeHtmlEntities(video.description ?? "").slice(0, 3000), tags: (video.tags ?? []).slice(0, 30), channel: raw?.id ? channelRow(toChannel(raw)) : null };
+}
+
 /** 댓글 모으기: a video's top comments by YouTube's own order (1 unit), most liked first. Nothing is stored. */
 export async function videoComments(id: string) {
   type Thread = { snippet?: { topLevelComment?: { snippet?: { textOriginal?: string; authorDisplayName?: string; likeCount?: number; publishedAt?: string } }; totalReplyCount?: number } };

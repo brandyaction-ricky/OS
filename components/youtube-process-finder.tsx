@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Bookmark, ChevronDown, ChevronUp, EyeOff, Folder, History, House, LayoutGrid, List, Search, SlidersHorizontal, TrendingUp, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { ageLabel, compactCount, durationLabel } from "@/lib/youtube-process/discover";
-import { commonTitleWords, EMPTY_FILTER, EXPOSURE_EDGES, filterCount, finderRow, GRADES, isStopped, LENGTHS, matchesFilter, PRESETS, similarQuery, sortRows, type FinderFilter, type FinderRow, type Keep, type SortKey } from "@/lib/youtube-process/finder";
+import { commonTitleWords, EMPTY_FILTER, EXPOSURE_EDGES, filterCount, finderRow, GRADES, isStopped, LENGTHS, matchesFilter, matchesText, PRESETS, rangeStats, similarQuery, sortRows, type FinderFilter, type FinderRow, type Keep, type SortKey } from "@/lib/youtube-process/finder";
 import { CostTag } from "./cost-notice";
-import { AnalysisHead, API, ChannelSearch, Comments, COUNTRY, demoChannels, GradeChip, HotHead, hotOrder, HotTitles, message, times, type Analysis, type Gain, type HotData, type Ours, type Watched } from "./youtube-process-finder-channels";
+import { AnalysisHead, API, ChannelSearch, Comments, COUNTRY, demoChannels, GradeChip, HotHead, hotOrder, HotTitles, message, times, VideoInfo, type Analysis, type Gain, type HotData, type Ours, type Watched } from "./youtube-process-finder-channels";
 import { HomePreview, ThumbSimilar } from "./youtube-process-finder-thumbs";
 import { StructureStore, TitleSplit } from "./youtube-process-finder-titles";
 import { useSession } from "./session-provider";
@@ -30,7 +30,7 @@ const demoRows = (): FinderRow[] => { // one long title, to see wrapping
     .map(([title, channelTitle, views, subscribers, channelAvg, age, push, comments, seconds], index) => {
       const average = views / age, gain = Math.round(average * push);
       return finderRow({ id: `demo${String(index).padStart(7, "0")}`, title, channelId: `demo-${channelTitle}`, channelTitle, publishedAt: new Date((now - age * day) * 1000).toISOString(), seconds, thumb: "",
-        views, likes: Math.round(views / 40), comments, subscribers, channelAvg, vertical: index === 5, collectedBy: index === 1 ? ["직원"] : [], hidden: false,
+        views, likes: Math.round(views / 40), comments, subscribers, channelAvg, vertical: index === 5, cc: index === 2, channelVideos: 40 + index * 97, collectedBy: index === 1 ? ["직원"] : [], hidden: false,
         points: index === 5 ? [[now, views]] : [[now - 3 * day, views - gain - Math.round(average * 2)], [now - 2 * day, views - gain - Math.round(average)], [now - day, views - gain], [now, views]] });
     });
 };
@@ -88,30 +88,33 @@ function FilterDrawer({ filter, rows, onChange, onClose }: { filter: FinderFilte
       onChange={event => set({ [key]: event.target.value === "" ? null : Math.max(0, Number(event.target.value)) })} />;
   const pills = <T extends string | number>(options: readonly (readonly [T, string])[], on: (value: T) => boolean, pick: (value: T) => void) =>
     <div className="yp-fd-pills">{options.map(([value, label]) => <button key={String(value)} type="button" className={`yp-chip${on(value) ? " yp-on" : ""}`} aria-pressed={on(value)} onClick={() => pick(value)}>{label}</button>)}</div>;
-  const grades = (key: "contrib" | "perf" | "exposure") => pills(GRADES.slice().reverse().map(grade => [grade, grade] as const), grade => filter[key].includes(grade),
+  // 등급 옆 숫자 (뷰트랩 「Good (39)」): how many of the found videos have that grade.
+  const grades = (key: "contrib" | "perf" | "exposure") => pills(GRADES.slice().reverse().map(grade => [grade, `${grade} ${rows.filter(row => row.grade[key] === grade).length}`] as const), grade => filter[key].includes(grade),
     grade => set({ [key]: filter[key].includes(grade) ? filter[key].filter(item => item !== grade) : [...filter[key], grade] }));
   const section = (title: string, body: ReactNode, hint?: string) => <section className="yp-fd-sec"><h3>{title}</h3>{body}{hint ? <p className="yp-hint">{hint}</p> : null}</section>;
   const count = rows.filter(row => matchesFilter(row, filter)).length;
+  const stats = (values: (number | null)[]) => { const found = rangeStats(values); return found ? `찾은 영상 · 합계 ${compactCount(found.sum)} · 평균 ${compactCount(found.avg)} · 중앙값 ${compactCount(found.median)}` : undefined; };
   return <dialog ref={dialog} className="yp-modal yp-fd-drawer" aria-label="필터" onClose={onClose} onClick={event => { if (event.target === dialog.current) onClose(); }}>
     <div className="yp-modal-h">필터<span className="yp-sp" /><button type="button" className="yp-btn yp-sm" onClick={() => onChange(EMPTY_FILTER)}>모두 지우기</button>
       <button type="button" className="yp-ib" aria-label="필터 닫기" onClick={onClose}><X size={16} /></button></div>
     <div className="yp-modal-b">
-      {saved.length ? section("내 필터", <div className="yp-fd-pills">{saved.map(item => <span key={item.name} className="yp-chip"><button type="button" onClick={() => onChange(item.filter)}>{item.name}</button>
+      {saved.length ? section("내 필터", <div className="yp-fd-pills">{saved.map(item => <span key={item.name} className="yp-chip"><button type="button" onClick={() => onChange({ ...EMPTY_FILTER, ...item.filter })}>{item.name}</button>
         <button type="button" aria-label={`${item.name} 지우기`} onClick={() => keep(saved.filter(row => row.name !== item.name))}><X size={12} /></button></span>)}</div>) : null}
       {section("영상 종류", pills(KINDS, value => filter.kind === value, kind => set({ kind })), "쇼츠 = 3분 이하 세로 영상")}
       {section("게시 기간", <>{pills([[0, "전체"], [7, "1주"], [30, "1개월"], [90, "3개월"], [365, "1년"]] as const, value => (filter.days ?? 0) === value && filter.olderThan === null, days => set({ days: days || null, olderThan: null }))}
         {pills([[365, "1년 넘은 영상만"], [730, "2년 넘은 영상만"]] as const, value => filter.olderThan === value, value => set({ olderThan: filter.olderThan === value ? null : value, days: null }))}</>)}
       {section("조회수", <><div className="yp-fd-range">{number("minViews", "최소 조회수")}<span>~</span>{number("maxViews", "최대 조회수")}</div>
-        {pills([[10_000, "1만 이상"], [50_000, "5만 이상"], [100_000, "10만 이상"], [1_000_000, "100만 이상"]] as const, value => filter.minViews === value, value => set({ minViews: filter.minViews === value ? null : value }))}</>, "안저 로직: 도입부 참고는 5만 회 이상")}
+        {pills([[10_000, "1만 이상"], [50_000, "5만 이상"], [100_000, "10만 이상"], [1_000_000, "100만 이상"]] as const, value => filter.minViews === value, value => set({ minViews: filter.minViews === value ? null : value }))}</>, [stats(rows.map(row => row.views)), "안저 로직: 도입부 참고는 5만 회 이상"].filter(Boolean).join(" · "))}
       {section("구독자", <><div className="yp-fd-range">{number("minSubs", "최소 구독자")}<span>~</span>{number("maxSubs", "최대 구독자")}</div>
-        {pills([[10_000, "1만 이하"], [100_000, "10만 이하"]] as const, value => filter.maxSubs === value, value => set({ maxSubs: filter.maxSubs === value ? null : value }))}</>)}
+        {pills([[10_000, "1만 이하"], [100_000, "10만 이하"]] as const, value => filter.maxSubs === value, value => set({ maxSubs: filter.maxSubs === value ? null : value }))}</>, stats(rows.map(row => row.subscribers)))}
       {section("좋아요", <><div className="yp-fd-range">{number("minLikes", "최소 좋아요")}<span>~</span>{number("maxLikes", "최대 좋아요")}</div>
-        {pills([[1_000, "1천 이상"], [10_000, "1만 이상"], [100_000, "10만 이상"]] as const, value => filter.minLikes === value, value => set({ minLikes: filter.minLikes === value ? null : value }))}</>)}
+        {pills([[1_000, "1천 이상"], [10_000, "1만 이상"], [100_000, "10만 이상"]] as const, value => filter.minLikes === value, value => set({ minLikes: filter.minLikes === value ? null : value }))}</>, stats(rows.map(row => row.likes)))}
       {section("영상 길이", pills(LENGTHS.map(length => [length.id, length.label] as const), id => filter.lengths.includes(id), id => set({ lengths: filter.lengths.includes(id) ? filter.lengths.filter(item => item !== id) : [...filter.lengths, id] })))}
       {section("기여도", grades("contrib"), "조회수 ÷ 그 채널 평균 조회수")}
       {section("성과도", grades("perf"), "조회수 ÷ 구독자")}
       {section("노출 확률", grades("exposure"), "최근 하루 조회수 증가 ÷ 올린 뒤 하루 평균 증가")}
       {section("댓글 비율", <div className="yp-fd-range">{number("minComments", "최소 댓글 비율 (%)")}<span>% 이상</span></div>, "댓글 수 ÷ 조회수")}
+      {section("저작권", pills([[1, `CC만 보기 ${rows.filter(row => row.cc).length}`]] as const, () => filter.cc, () => set({ cc: !filter.cc })), "크리에이티브 커먼즈 영상 — 출처를 밝히면 다시 쓸 수 있어요. 12월 17일 뒤에 가져온 영상만 알아요.")}
     </div>
     <div className="yp-modal-f"><button type="button" className="yp-btn" disabled={!filterCount(filter)} onClick={() => { const name = window.prompt("필터 이름을 써 주세요.")?.trim().slice(0, 20); if (name) keep([...saved.filter(item => item.name !== name), { name, filter }]); }}>내 필터로 저장</button>
       <button type="button" className="yp-btn yp-pri" onClick={onClose}>{count}편 보기</button></div>
@@ -166,8 +169,8 @@ function Detail({ row, onClose, actions, extra, after }: { row: FinderRow; onClo
           <div className="yp-row-btns">{actions}<a className="yp-btn yp-sm" href={watchUrl(row.id)} target="_blank" rel="noreferrer">유튜브에서 열기</a></div></div></div>
       {extra}
       <div className="yp-fd-metrics">
-        <div><small>조회수</small><b>{row.views.toLocaleString("ko-KR")}</b></div>
-        <div><small>기여도</small><b>{times(row.contrib)}</b><GradeChip grade={row.grade.contrib} /></div>
+        <div><small>조회수</small><b>{row.views.toLocaleString("ko-KR")}</b><small>좋아요 {row.likes === null ? "숨김" : row.likes.toLocaleString("ko-KR")} · 댓글 {row.comments === null ? "막힘" : row.comments.toLocaleString("ko-KR")}</small></div>
+        <div><small>기여도</small><b>{times(row.contrib)}</b><GradeChip grade={row.grade.contrib} />{row.contrib === null ? null : <small>평소보다 {Math.round(Math.abs(row.contrib - 1) * 100)}% {row.contrib >= 1 ? "높아요" : "낮아요"}</small>}</div>
         <div><small>성과도</small><b>{times(row.perf)}</b><GradeChip grade={row.grade.perf} /></div>
         <div><small>노출 확률</small><b>{times(row.exposure)}</b><GradeChip grade={row.grade.exposure} pending />{row.rising ? <small className="yp-fd-was">하루 전 {times(row.exposureWas)}에서 올랐어요</small> : null}</div>
         <div><small>댓글 비율</small><b>{row.commentRate === null ? "—" : `${row.commentRate}%`}</b></div></div>
@@ -203,6 +206,8 @@ export function YoutubeFinderScreen() {
   const [hot, setHot] = useState<HotData | null>(null), [hotCountry, setHotCountry] = useState("KR"), [hotCategory, setHotCategory] = useState("info");
   const [cards, setCards] = useState(false), [picked, setPicked] = useState<Set<string>>(new Set()), [detail, setDetail] = useState<string | null>(null);
   const [busy, setBusy] = useState(""), [error, setError] = useState(""), [note, setNote] = useState("");
+  // 결과 안 검색 · 링크로 수집 (뷰트랩)
+  const [within, setWithin] = useState(""), [links, setLinks] = useState("");
   const [undo, setUndo] = useState<(() => void) | null>(null);
   // 수집한 영상: null = 전체, "" = 폴더 없음
   const [folder, setFolder] = useState<string | null>(null), [who, setWho] = useState(""), [risingOnly, setRisingOnly] = useState(false), [moving, setMoving] = useState(false);
@@ -229,7 +234,7 @@ export function YoutubeFinderScreen() {
     void apiRequest<{ channels: Watched[]; ours?: Ours[]; gain?: Gain }>(`${API}?view=watched`, { token }).then(data => { setWatched(data.channels); setOurs(data.ours ?? []); setGain(data.gain ?? {}); }).catch(reason => setError(message(reason, "추가한 채널을 열지 못했어요.")));
   }, [demo, token]);
   useEffect(() => { loadWatched(); }, [loadWatched]);
-  const openChannel = (id: string) => { setTab("analysis"); setChannelId(id); setAnalysis(null); setPicked(new Set()); setSort({ key: "publishedAt", desc: true }); setStoppedOnly(false);
+  const openChannel = (id: string) => { setTab("analysis"); setChannelId(id); setAnalysis(null); setPicked(new Set()); setSort({ key: "publishedAt", desc: true }); setStoppedOnly(false); setWithin("");
     if (demo) { setAnalysis(demoAnalysis()); return; }
     void run("channel", async () => setAnalysis(await apiRequest<Analysis>(`${API}?channel=${id}`, { token }))); };
   const openHot = (code = hotCountry, date?: string) => { setHotCountry(code);
@@ -241,7 +246,7 @@ export function YoutubeFinderScreen() {
     if (!on && channelId === channel.id) { setChannelId(null); setAnalysis(null); }
     setNote(on ? `「${channel.title}」을 채널 분석에 추가했어요.` : `「${channel.title}」을 채널 분석에서 뺐어요.`);
   });
-  const goTab = (key: Tab) => { setTab(key); setPicked(new Set()); setNote(""); setUndo(null); setRisingOnly(false); setStoppedOnly(false); setError("");
+  const goTab = (key: Tab) => { setTab(key); setPicked(new Set()); setNote(""); setUndo(null); setRisingOnly(false); setStoppedOnly(false); setError(""); setWithin("");
     setSort(key === "hot" ? { key: null, desc: true } : key === "analysis" ? { key: "publishedAt", desc: true } : { key: "views", desc: true });
     if (key === "hot" && !hot) openHot();
     if (key === "analysis" && !channelId && watched?.length === 1) openChannel(watched[0].id); };
@@ -276,7 +281,7 @@ export function YoutubeFinderScreen() {
   const people = useMemo(() => [...new Set((collected ?? []).flatMap(row => (row.keeps ?? []).map(keep => keep.by)))].sort((a, b) => a.localeCompare(b, "ko")), [collected]);
   const risingCount = (collected ?? []).filter(row => row.rising).length;
   const mineIds = useMemo(() => new Set((collected ?? []).filter(row => (row.keeps ?? []).some(keep => keep.mine)).map(row => row.id)), [collected]);
-  const shown = useMemo(() => { const rows = visible.filter(row => matchesFilter(row, filter)); return sort.key ? sortRows(rows, sort.key, sort.desc) : rows; }, [visible, filter, sort]);
+  const shown = useMemo(() => { const rows = visible.filter(row => matchesFilter(row, filter) && (!within.trim() || matchesText(row, within.trim()))); return sort.key ? sortRows(rows, sort.key, sort.desc) : rows; }, [visible, filter, sort, within]);
   const chosen = shown.filter(row => picked.has(row.id));
   const patchRows = (change: (row: FinderRow) => FinderRow) => { setResult(current => current && { ...current, rows: current.rows.map(change) }); setCollected(current => current && current.map(change));
     setAnalysis(current => current && { ...current, rows: current.rows.map(change) }); setHot(current => current && { ...current, rows: current.rows.map(change) }); };
@@ -308,6 +313,12 @@ export function YoutubeFinderScreen() {
     patchRows(row => fresh.get(row.id) ?? row);
     setNote(data.measured ? `${data.measured}편의 조회수를 다시 쟀어요.` : "방금 잰 영상이에요. 한 시간 뒤부터 다시 잴 수 있어요.");
   });
+  const addLinks = () => void run("add", async () => {
+    if (demo) { setNote("체험 화면에서는 수집하지 않아요."); return; }
+    const data = await post<{ added: number; missing: number }>({ action: "add", urls: links.split(/\s+/).filter(Boolean).slice(0, 20) });
+    setLinks(""); loadCollected();
+    setNote(`${data.added}편을 수집했어요.${data.missing ? ` ${data.missing}편은 유튜브에서 찾지 못했어요(비공개·삭제).` : ""}`);
+  });
   const restore = (item: Hidden) => void run("restore", async () => { await post({ action: "mark", kind: item.kind, on: false, targets: [{ id: item.target, label: item.label }] }); if (demo) setHidden(current => (current ?? []).filter(other => other !== item)); loadHidden(); patchRows(row => (item.kind === "hide_video" ? row.id : row.channelId) === item.target ? { ...row, hidden: false } : row); });
 
   const applyPreset = (id: string) => { const next = PRESETS.find(item => item.id === id); if (!next || preset === id) { setPreset(""); setFilter(EMPTY_FILTER); return; } setPreset(id); setFilter({ ...EMPTY_FILTER, ...next.filter }); setSort({ key: next.sort, desc: true }); };
@@ -336,6 +347,7 @@ export function YoutubeFinderScreen() {
     ...(filter.perf.length ? [[`성과도 ${filter.perf.join(" · ")}`, { perf: [] }] as [string, Partial<FinderFilter>]] : []),
     ...(filter.exposure.length ? [[`노출 확률 ${filter.exposure.join(" · ")}`, { exposure: [] }] as [string, Partial<FinderFilter>]] : []),
     ...(filter.minComments !== null ? [[`댓글 ${filter.minComments}% 이상`, { minComments: null }] as [string, Partial<FinderFilter>]] : []),
+    ...(filter.cc ? [["CC만", { cc: false }] as [string, Partial<FinderFilter>]] : []),
   ];
   const keepLines = (row: FinderRow) => tab === "hot" ? <span className="yp-tag yp-fd-risetag">{hotRank.get(row.id)}위</span>
     : tab === "analysis" ? (row.contrib !== null && row.contrib >= 3 ? <span className="yp-tag yp-fd-risetag"><TrendingUp size={12} aria-hidden="true" /> 터진 영상</span> : null)
@@ -369,8 +381,11 @@ export function YoutubeFinderScreen() {
     {tab === "search" && suggestions.length ? <div className="yp-fd-presets yp-fd-suggest"><b>추천 키워드 <small className="yp-muted">· 찾은 제목에 자주 나온 말</small></b>
       {suggestions.map(([word, count]) => <button key={word} type="button" className="yp-chip" disabled={Boolean(busy)} onClick={() => { setQ(word); search(false, word); }}>{word} <small>{count}</small></button>)}
       <span className="yp-sp" /><CostTag kind="youtube" /></div> : null}
-    {tab === "analysis" ? <AnalysisHead watched={watched} ours={ours} gain={gain} current={channelId} data={analysis} loading={busy === "channel"} stoppedOnly={stoppedOnly} onPick={openChannel} onRemove={channel => watch(channel, false)}
+    {tab === "analysis" ? <AnalysisHead watched={watched} ours={ours} gain={gain} current={channelId} data={analysis} loading={busy === "channel"} stoppedOnly={stoppedOnly} onPick={openChannel} onRemove={channel => watch(channel, false)} onAdd={channel => watch(channel, true)}
       onFind={() => goTab("channels")} onSimilar={text => { goTab("channels"); setChannelSeed({ q: text, at: Date.now() }); }} onDetail={setDetail} onStopped={() => { setStoppedOnly(!stoppedOnly); setPicked(new Set()); }} /> : null}
+    {tab === "collected" ? <form className="yp-fd-hform" onSubmit={event => { event.preventDefault(); addLinks(); }}>
+      <input className="yp-in" value={links} maxLength={6000} placeholder="유튜브 링크 붙여 넣기 · 여러 개 가능" aria-label="수집할 영상 링크" onChange={event => setLinks(event.target.value)} />
+      <button type="submit" className="yp-btn" disabled={Boolean(busy) || !links.trim()}>{busy === "add" ? "수집하는 중…" : "링크로 수집"}</button><CostTag kind="youtube" /></form> : null}
     {tab === "collected" ? <StructureStore token={token} demo={demo} version={storeVersion} /> : null}
     {tab === "hot" ? <HotHead data={hot} country={hotCountry} category={hotCategory} busy={busy === "hot"} onCountry={code => openHot(code)} onDate={date => openHot(hotCountry, date)} onCategory={id => { setHotCategory(id); setPicked(new Set()); }} /> : null}
     {tab === "collected" && collected?.length ? <>
@@ -409,6 +424,7 @@ export function YoutubeFinderScreen() {
     : tab === "search" && !result ? <p className="yp-pempty">{busy === "search" ? "유튜브에서 찾는 중이에요…" : demo ? "체험 화면이에요. [찾기]를 누르면 예시 영상이 나와요." : "키워드를 넣고 [찾기]를 눌러 주세요. 한 번에 50편을 가져오고, 아래 [더 보기]로 이어서 가져와요."}</p>
     : tab === "collected" && !collected ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
     : <>
+      {visible.length > 1 ? <div className="yp-fd-hform"><input className="yp-in" type="search" value={within} maxLength={80} placeholder="결과 안에서 제목 · 채널 이름 찾기" aria-label="결과 안에서 찾기" onChange={event => setWithin(event.target.value)} /></div> : null}
       <div className="yp-fd-sum"><span><b>{shown.length}</b> / {visible.length}편</span><span>조회수 합계 <b>{compactCount(sum)}</b></span>
         <span>평균 기여도 <b>{contribs.length ? times(Math.round(contribs.reduce((a, b) => a + b, 0) / contribs.length * 10) / 10) : "—"}</b></span>
         <span>{pending ? `노출 확률 측정 중 ${pending}편` : "노출 확률 측정 완료"}</span>
@@ -426,15 +442,15 @@ export function YoutubeFinderScreen() {
               <div><dt>노출 확률</dt><dd><GradeChip grade={row.grade.exposure} value={row.exposure === null ? undefined : times(row.exposure)} pending /></dd></div></dl></div></li>)}</ul>
       : <div className="yp-tbl-w yp-fd-tw"><table className="yp-fd-table">
           <thead><tr><th className="yp-fd-chk"><label><input type="checkbox" checked={allPicked} aria-label="모두 선택" onChange={() => setPicked(allPicked ? new Set() : new Set(shown.map(row => row.id)))} /></label></th>
-            <th colSpan={2}>영상</th>{head("views", "조회수")}{head("subscribers", "구독자", undefined, true)}{head("likes", "좋아요", undefined, true)}{head("contrib", "기여도", "조회수 ÷ 그 채널 평균 조회수")}{head("perf", "성과도", "조회수 ÷ 구독자")}
+            <th colSpan={2}>영상</th>{head("views", "조회수")}{head("subscribers", "구독자", undefined, true)}{head("channelVideos", "채널 영상", "그 채널이 올린 영상 수", true)}{head("likes", "좋아요", undefined, true)}{head("contrib", "기여도", "조회수 ÷ 그 채널 평균 조회수")}{head("perf", "성과도", "조회수 ÷ 구독자")}
             {head("exposure", "노출 확률", "최근 하루 조회수 증가 ÷ 올린 뒤 하루 평균 증가")}{head("commentRate", "댓글 비율", "댓글 수 ÷ 조회수", true)}{head("publishedAt", "게시일")}</tr></thead>
           <tbody>{shown.map(row => <tr key={row.id} className={picked.has(row.id) ? "yp-fd-on" : undefined}>
             <td className="yp-fd-chk"><label><input type="checkbox" checked={picked.has(row.id)} onChange={() => pick(row.id)} aria-label={`${row.title} 선택`} /></label></td>
             <td className="yp-fd-tthumb"><button type="button" style={row.thumb ? { backgroundImage: `url(${row.thumb})` } : undefined} aria-label={`${row.title} 자세히 보기`} onClick={() => setDetail(row.id)}><span>{durationLabel(row.seconds)}</span></button></td>
             <td className="yp-fd-tt"><button type="button" className="yp-fd-title" onClick={() => setDetail(row.id)}>{row.title}</button>
-              <span className="yp-muted">{row.channelTitle}{row.short ? " · 쇼츠" : ""}{tab === "search" && row.collectedBy.length ? ` · 수집 ${row.collectedBy.length}` : ""}</span>
-              <span className="yp-muted yp-fd-sub2">구독자 {row.subscribers === null ? "숨김" : compactCount(row.subscribers)}{row.likes === null ? "" : ` · 좋아요 ${compactCount(row.likes)}`}{row.commentRate === null ? "" : ` · 댓글 ${row.commentRate}%`}</span>{keepLines(row)}</td>
-            <td className="yp-fd-num">{compactCount(row.views)}</td><td className="yp-fd-num yp-fd-opt">{row.subscribers === null ? "—" : compactCount(row.subscribers)}</td><td className="yp-fd-num yp-fd-opt">{row.likes === null ? "—" : compactCount(row.likes)}</td>
+              <span className="yp-muted">{row.channelTitle}{row.short ? " · 쇼츠" : ""}{row.cc ? " · CC" : ""}{tab === "search" && row.collectedBy.length ? ` · 수집 ${row.collectedBy.length}` : ""}</span>
+              <span className="yp-muted yp-fd-sub2">구독자 {row.subscribers === null ? "숨김" : compactCount(row.subscribers)}{row.channelVideos == null ? "" : ` · 채널 영상 ${row.channelVideos.toLocaleString("ko-KR")}편`}{row.likes === null ? "" : ` · 좋아요 ${compactCount(row.likes)}`}{row.commentRate === null ? "" : ` · 댓글 ${row.commentRate}%`}</span>{keepLines(row)}</td>
+            <td className="yp-fd-num">{compactCount(row.views)}</td><td className="yp-fd-num yp-fd-opt">{row.subscribers === null ? "—" : compactCount(row.subscribers)}</td><td className="yp-fd-num yp-fd-opt">{row.channelVideos == null ? "—" : row.channelVideos.toLocaleString("ko-KR")}</td><td className="yp-fd-num yp-fd-opt">{row.likes === null ? "—" : compactCount(row.likes)}</td>
             <td className="yp-fd-num"><GradeChip grade={row.grade.contrib} value={times(row.contrib)} /></td><td className="yp-fd-num"><GradeChip grade={row.grade.perf} value={times(row.perf)} /></td>
             <td className="yp-fd-num"><Spark row={row} /><GradeChip grade={row.grade.exposure} value={row.exposure === null ? undefined : times(row.exposure)} pending /></td>
             <td className="yp-fd-num yp-fd-opt">{row.commentRate === null ? "—" : `${row.commentRate}%`}</td><td className="yp-fd-num">{row.publishedAt ? row.publishedAt.slice(0, 10) : "—"}</td></tr>)}</tbody></table></div>}
@@ -455,7 +471,7 @@ export function YoutubeFinderScreen() {
     {home ? <HomePreview rows={shown} token={token} demo={demo} onClose={() => setHome(false)} /> : null}
     {moving ? <FolderDialog count={chosen.length} folders={folderNames} busy={Boolean(busy)} onClose={() => setMoving(false)} onSave={name => keep(chosen, { folder: name })} /> : null}
     {detailRow ? <Detail row={detailRow} onClose={() => setDetail(null)} actions={rowActions(detailRow)}
-      after={<><ThumbSimilar key={`s${detailRow.id}`} row={detailRow} pool={source} token={token} demo={demo} /><TitleSplit key={`t${detailRow.id}`} row={detailRow} token={token} demo={demo} onSaved={() => setStoreVersion(version => version + 1)} /><Comments key={detailRow.id} id={detailRow.id} token={token} demo={demo} /></>}
+      after={<><VideoInfo key={`i${detailRow.id}`} row={detailRow} token={token} demo={demo} onChannel={id => { setDetail(null); openChannel(id); }} /><ThumbSimilar key={`s${detailRow.id}`} row={detailRow} pool={source} token={token} demo={demo} /><TitleSplit key={`t${detailRow.id}`} row={detailRow} token={token} demo={demo} onSaved={() => setStoreVersion(version => version + 1)} /><Comments key={detailRow.id} id={detailRow.id} token={token} demo={demo} /></>}
       extra={mineIds.has(detailRow.id) ? <KeepBox key={detailRow.id} row={(collected ?? []).find(row => row.id === detailRow.id) ?? detailRow} busy={Boolean(busy)} onSave={change => keep([detailRow], change)} /> : null} /> : null}
   </>;
 }

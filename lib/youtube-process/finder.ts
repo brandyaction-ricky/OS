@@ -12,6 +12,8 @@ export interface FinderVideo {
   views: number; likes: number | null; comments: number | null; subscribers: number | null; channelAvg: number | null;
   /** taller than wide (from the embed size); missing on rows kept before 12-16 */
   vertical?: boolean;
+  /** 크리에이티브 커먼즈 (CC만 보기) and the channel's 총 영상 수; missing on rows kept before 12-17 */
+  cc?: boolean; channelVideos?: number | null;
   points: Point[]; collectedBy: string[]; hidden: boolean;
   /** 수집한 영상 only */
   keeps?: Keep[];
@@ -85,11 +87,13 @@ export interface FinderFilter {
   contrib: Grade[]; perf: Grade[]; exposure: Grade[];
   /** 댓글 비율 % 이상 */
   minComments: number | null;
+  /** CC만 보기 (뷰트랩) */
+  cc: boolean;
 }
-export const EMPTY_FILTER: FinderFilter = { kind: "all", days: null, olderThan: null, minViews: null, maxViews: null, minSubs: null, maxSubs: null, minLikes: null, maxLikes: null, lengths: [], contrib: [], perf: [], exposure: [], minComments: null };
+export const EMPTY_FILTER: FinderFilter = { kind: "all", days: null, olderThan: null, minViews: null, maxViews: null, minSubs: null, maxSubs: null, minLikes: null, maxLikes: null, lengths: [], contrib: [], perf: [], exposure: [], minComments: null, cc: false };
 const GOOD_UP: Grade[] = ["Good", "Great"];
 
-export type SortKey = "views" | "subscribers" | "likes" | "contrib" | "perf" | "exposure" | "commentRate" | "publishedAt";
+export type SortKey = "views" | "subscribers" | "likes" | "contrib" | "perf" | "exposure" | "commentRate" | "publishedAt" | "channelVideos";
 /** 추천 찾기: the ways the owner looks for references, one button each, in words staff know without the course. */
 /**
  * 멈춤 (교육 5-2 「조회수 성장이 멈춘 제목은 노출 확률이 높게 나오는 제목으로 변경」): 올린 지 2주~6개월 된 롱폼 중 노출 확률 Worst —
@@ -123,7 +127,26 @@ export function matchesFilter(row: FinderRow, filter: FinderFilter, now = Date.n
     && (!filter.contrib.length || (row.grade.contrib !== null && filter.contrib.includes(row.grade.contrib)))
     && (!filter.perf.length || (row.grade.perf !== null && filter.perf.includes(row.grade.perf)))
     && (!filter.exposure.length || (row.grade.exposure !== null && filter.exposure.includes(row.grade.exposure)))
-    && (filter.minComments === null || (row.commentRate ?? -1) >= filter.minComments);
+    && (filter.minComments === null || (row.commentRate ?? -1) >= filter.minComments)
+    && (!filter.cc || row.cc === true);
+}
+/** 결과 안 검색 (뷰트랩): every word of the text in the title or the channel name, case ignored. */
+export const matchesText = (row: { title: string; channelTitle: string }, text: string) => {
+  const hay = `${row.title} ${row.channelTitle}`.toLowerCase();
+  return text.toLowerCase().split(/\s+/).every(word => hay.includes(word));
+};
+/** 필터의 합계 · 평균 · 중앙값 (뷰트랩): of the known values. */
+export function rangeStats(values: (number | null | undefined)[]) {
+  const known = values.filter((value): value is number => typeof value === "number").sort((a, b) => a - b);
+  if (!known.length) return null;
+  const sum = known.reduce((total, value) => total + value, 0), mid = known.length >> 1;
+  return { sum, avg: Math.round(sum / known.length), median: known.length % 2 ? known[mid] : Math.round((known[mid - 1] + known[mid]) / 2) };
+}
+/** 링크로 수집: the video id in a YouTube link (watch, youtu.be, shorts, live, embed) or a bare id. */
+export function videoIdOf(text: string) {
+  const value = text.trim();
+  if (/^[\w-]{11}$/.test(value)) return value;
+  return value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})(?![\w-])/)?.[1] ?? null;
 }
 
 /** How many filter conditions are on, for the 필터 button's badge. */
@@ -131,7 +154,7 @@ export const filterCount = (filter: FinderFilter) => (Object.keys(EMPTY_FILTER) 
   .filter(key => JSON.stringify(filter[key]) !== JSON.stringify(EMPTY_FILTER[key])).length;
 
 export function sortRows(rows: FinderRow[], key: SortKey, desc = true) {
-  const value = (row: FinderRow) => key === "publishedAt" ? (row.publishedAt ? Date.parse(row.publishedAt) : null) : row[key];
+  const value = (row: FinderRow) => key === "publishedAt" ? (row.publishedAt ? Date.parse(row.publishedAt) : null) : row[key] ?? null;
   // Rows without the number (측정 중, 구독자 숨김) go last either way.
   return [...rows].sort((a, b) => { const x = value(a), y = value(b); return x === null ? (y === null ? 0 : 1) : y === null ? -1 : desc ? y - x : x - y; });
 }
@@ -147,6 +170,8 @@ export interface ChannelRow extends FinderChannel {
   perf: number | null;
   /** 성장 속도: 구독자 ÷ 개설 뒤 개월 수 = 한 달 평균 구독자 증가 */
   monthly: number | null;
+  /** 조회수 대비 구독 전환 (뷰트랩): 구독자 ÷ 총 조회수 × 100 = 조회 100회당 구독자 */
+  subRate: number | null;
   grade: { perf: Grade | null; growth: Grade | null };
   /** 우리와 주제가 겹치는 채널: the name of our channel whose 분류 words its name or 소개 uses (set by the server). */
   overlap?: string;
@@ -157,10 +182,10 @@ export function channelRow(channel: FinderChannel, now = Date.now()): ChannelRow
   const avgViews = channel.videos ? Math.round(channel.views / channel.videos) : null;
   const months = channel.createdAt ? Math.max(1, (now - Date.parse(channel.createdAt)) / (30 * DAY * 1000)) : null;
   const monthly = channel.subscribers !== null && months ? Math.round(channel.subscribers / months) : null;
-  const perf = ratio(avgViews, channel.subscribers);
-  return { ...channel, avgViews, perf, monthly, grade: { perf: step(perf, DEFAULT_GRADE_BOUNDS.perfViews), growth: step(monthly, GROWTH_EDGES) } };
+  const perf = ratio(avgViews, channel.subscribers), subRate = channel.subscribers !== null && channel.views ? Math.round(channel.subscribers / channel.views * 10_000) / 100 : null;
+  return { ...channel, avgViews, perf, monthly, subRate, grade: { perf: step(perf, DEFAULT_GRADE_BOUNDS.perfViews), growth: step(monthly, GROWTH_EDGES) } };
 }
-export type ChannelSortKey = "subscribers" | "videos" | "createdAt" | "avgViews" | "perf" | "monthly";
+export type ChannelSortKey = "subscribers" | "videos" | "createdAt" | "avgViews" | "perf" | "monthly" | "subRate";
 export const CHANNEL_PRESETS: { id: string; label: string; hint: string; sort: ChannelSortKey; test: (row: ChannelRow, now: number) => boolean }[] = [
   { id: "new", label: "최근 생겨서 빨리 크는 채널", hint: "개설 2년 이내 · 성장 속도 Good 이상 · 개설일 최신순", sort: "createdAt",
     test: (row, now) => Boolean(row.createdAt) && now - Date.parse(row.createdAt!) <= 730 * DAY * 1000 && GOOD_UP.includes(row.grade.growth as Grade) },

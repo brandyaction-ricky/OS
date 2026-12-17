@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { decodeHtmlEntities } from "@/lib/html-entities";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { finderRow, thinPoints, type FinderVideo, type Keep, type Point } from "@/lib/youtube-process/finder";
+import { finderRow, thinPoints, videoIdOf, type FinderVideo, type Keep, type Point } from "@/lib/youtube-process/finder";
 import type { RequestActor } from "./auth";
 import { chunks, seconds, youtube } from "./youtube-discover";
 
@@ -29,6 +29,8 @@ export const finderPostSchema = z.discriminatedUnion("action", [
   // 수집한 영상: put my 수집 of these videos in a folder and/or write its memo (collects the video for me if I had not).
   // 채널 찾기: channels for a keyword
   z.object({ action: z.literal("channels"), q: z.string().trim().min(1).max(120), country: z.enum(["KR", "US", "JP"]).default("KR"), pageToken: z.string().max(200).optional() }),
+  // 링크로 수집: YouTube links (or ids) pasted in 수집한 영상.
+  z.object({ action: z.literal("add"), urls: z.array(z.string().trim().min(1).max(300)).min(1).max(20) }),
   z.object({ action: z.literal("keep"), ids: z.array(z.string().regex(/^[\w-]{11}$/)).min(1).max(300), folder: z.string().trim().max(40).optional(), memo: z.string().trim().max(300).optional() }),
   // 제목 구조 쪼개기 (회사 AI 한 번, topic이 있으면 「우리 주제로 바꿔 보기」 제목 3개도) · 구조 보관함에 저장 · 보관함에서 빼기
   z.object({ action: z.literal("titles"), titles: z.array(z.string().trim().min(1).max(200)).min(1).max(10), topic: z.string().trim().min(1).max(120).optional() }),
@@ -40,15 +42,15 @@ export const finderPostSchema = z.discriminatedUnion("action", [
 ]);
 
 type Raw = { id?: string; snippet?: { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: Record<string, { url?: string }> };
-  statistics?: { viewCount?: string; likeCount?: string; commentCount?: string }; contentDetails?: { duration?: string }; player?: { embedWidth?: string; embedHeight?: string } };
-type Channel = { id?: string; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
+  statistics?: { viewCount?: string; likeCount?: string; commentCount?: string }; contentDetails?: { duration?: string }; player?: { embedWidth?: string; embedHeight?: string }; status?: { license?: string } };
+type Channel = { id?: string; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean; videoCount?: string }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
 type Info = { title: string; channelTitle: string; publishedAt: string | null; seconds: number; thumb: string; likes: number | null; comments: number | null;
-  subscribers: number | null; channelAvg: number | null; channelAvgAt?: string; vertical?: boolean };
+  subscribers: number | null; channelAvg: number | null; channelAvgAt?: string; vertical?: boolean; cc?: boolean; channelVideos?: number | null };
 export type Stored = { id: string; channel_id: string; info: Info; views: number; points: Point[]; watch_until: string };
 /** A kept row as a finder video, before anyone's 수집 or 제거 is put on it. */
 export const videoOf = (row: Stored): FinderVideo => ({ id: row.id, title: row.info.title, channelId: row.channel_id, channelTitle: row.info.channelTitle, publishedAt: row.info.publishedAt,
   seconds: row.info.seconds, thumb: row.info.thumb, views: Number(row.views), likes: row.info.likes, comments: row.info.comments, subscribers: row.info.subscribers, channelAvg: row.info.channelAvg,
-  vertical: row.info.vertical, points: row.points, collectedBy: [], keeps: [], hidden: false });
+  vertical: row.info.vertical, cc: row.info.cc, channelVideos: row.info.channelVideos ?? null, points: row.points, collectedBy: [], keeps: [], hidden: false });
 
 export const apiKey = () => {
   const key = process.env.YOUTUBE_API_KEY;
@@ -84,7 +86,7 @@ async function channelAverage(uploads: string | undefined, key: string) {
 /** Fetch the videos' details and counts and keep them, each count added to its points. */
 export async function refreshVideos(ids: string[], key: string) {
   const raws = (await Promise.all(chunks(ids, 50).map(part => // player with maxWidth gives the embed size, so a vertical (쇼츠) video shows taller than wide; same 1 unit.
-    youtube<{ items?: Raw[] }>("videos", { part: "snippet,statistics,contentDetails,player", maxWidth: "180", id: part.join(",") }, key)))).flatMap(body => body.items ?? [])
+    youtube<{ items?: Raw[] }>("videos", { part: "snippet,statistics,contentDetails,player,status", maxWidth: "180", id: part.join(",") }, key)))).flatMap(body => body.items ?? [])
     .filter(video => video.id && video.snippet?.channelId && video.statistics && (video.snippet.liveBroadcastContent ?? "none") === "none");
   const old = await stored(raws.map(video => video.id!));
   const channelIds = [...new Set(raws.map(video => video.snippet!.channelId!))];
@@ -100,6 +102,7 @@ export async function refreshVideos(ids: string[], key: string) {
   const at = new Date().toISOString();
   await Promise.all(fresh.map(async channel => known.set(channel.id!, { avg: await channelAverage(channel.contentDetails?.relatedPlaylists?.uploads, key), at })));
   const subscribers = new Map(channels.map(channel => [channel.id, channel.statistics?.hiddenSubscriberCount ? null : count(channel.statistics?.subscriberCount)]));
+  const uploads = new Map(channels.map(channel => [channel.id, count(channel.statistics?.videoCount)]));
   const now = nowSec(), watch = new Date(Date.now() + WATCH_DAYS * 86_400_000).toISOString();
   const rows = raws.map(video => {
     const snippet = video.snippet!, channelId = snippet.channelId!, views = Number(video.statistics?.viewCount ?? 0), before = old.get(video.id!);
@@ -107,7 +110,7 @@ export async function refreshVideos(ids: string[], key: string) {
     const info: Info = { title: decodeHtmlEntities(snippet.title ?? "제목 없음"), channelTitle: decodeHtmlEntities(snippet.channelTitle ?? ""), publishedAt: snippet.publishedAt ?? null,
       seconds: seconds(video.contentDetails?.duration), thumb: snippet.thumbnails?.medium?.url ?? snippet.thumbnails?.high?.url ?? "",
       likes: count(video.statistics?.likeCount), comments: count(video.statistics?.commentCount), subscribers: subscribers.get(channelId) ?? null,
-      channelAvg: average?.avg ?? null, ...(average ? { channelAvgAt: average.at } : {}),
+      channelAvg: average?.avg ?? null, ...(average ? { channelAvgAt: average.at } : {}), cc: video.status?.license === "creativeCommon", channelVideos: uploads.get(channelId) ?? null,
       ...(video.player?.embedWidth && video.player.embedHeight ? { vertical: Number(video.player.embedHeight) > Number(video.player.embedWidth) } : {}) };
     return { id: video.id!, channel_id: channelId, info, views, points: thinPoints([...(before?.points ?? []), [now, views]]), measured_at: at,
       watch_until: before && before.watch_until > watch ? before.watch_until : watch };
@@ -242,6 +245,16 @@ export async function markFinder(actor: RequestActor, input: { kind: "collect" |
     if (flagged.some(done => done?.error)) throw failed();
   }
   return { ok: true };
+}
+
+/** 링크로 수집 (뷰트랩 「수집할 영상 URL 입력」): read the linked videos from YouTube (1 unit a 50) and collect them for me. */
+export async function addFinder(actor: RequestActor, urls: string[]) {
+  const ids = [...new Set(urls.flatMap(url => url.split(/\s+/)).map(videoIdOf).filter((id): id is string => Boolean(id)))];
+  if (!ids.length) throw new ApiError(400, "FINDER_INPUT_INVALID", "유튜브 영상 링크를 붙여 넣어 주세요.");
+  await refreshVideos(ids, apiKey());
+  const found = await stored(ids);
+  if (found.size) await markFinder(actor, { kind: "collect", on: true, targets: [...found.values()].map(row => ({ id: row.id, label: `${row.info.title} · ${row.info.channelTitle}`.slice(0, 300) })) });
+  return { added: found.size, missing: ids.length - found.size };
 }
 
 /** 수집한 영상의 폴더 · 메모: mine, on each of these videos (a video I had not collected becomes mine too). */
