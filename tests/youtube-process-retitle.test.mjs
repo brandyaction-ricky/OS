@@ -20,13 +20,11 @@ class ApiError extends Error { constructor(status, code, message) { super(messag
 const source = await readFile(new URL("../lib/server/youtube-process-ai.ts", import.meta.url), "utf8");
 const compiled = { exports: {} };
 let written = null;
-let pinnedIds = {};
 const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
   "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
   // Ten 기획 documents come back for 소구점 and 기획; the 패키징 정본 is the oldest of the 제목 · 썸네일 ones.
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
     : Array.from({ length: 10 }, (_, index) => ({ id: `${action}-${index}`, title: `기획 문서 ${index}` })) },
-  "./content-locations": { fixedDocIds: async () => ({ ids: pinnedIds }) },
   "./youtube-finder-titles": { structuresForAi: async () => ({}) },
   "./youtube-process-stages": { assertColumnOpen: () => undefined, writeStage: async (_supabase, _actor, _team, _project, kind, current, data) => { written = { kind, current, data }; return { id: "make", version: current.version + 1 }; } } };
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
@@ -138,12 +136,6 @@ test("the 다시 뽑기 card carries the search (thumbnails on the top 8 only), 
   assert.doesNotMatch(await ai.v1RetitleCard({}, state("make"), 30, "A", ""), /reason은 PD가/);
   // A failed search still goes out, saying so, and the AI looks for itself.
   assert.match(await ai.v1RetitleCard({}, state("make"), 30, "A", "", { query: "퇴사 고민", at: now, refs: [], error: "유튜브 검색을 하지 못했어요." }), /"error": "유튜브 검색을 하지 못했어요\."/);
-});
-
-test("the pinned 패키징 document comes first by its id, whatever its title says (2026-12-16)", async () => {
-  pinnedIds = { packagingProcedure: "thumblog" };
-  try { assert.match(await ai.v1PlanCard({}, state("draft"), 45, market), /먼저 끝까지 열 문서 \(doc_id로 엽니다\)\n- 썸네일 결정 로그 \(doc_id: thumblog\)/); }
-  finally { pinnedIds = {}; }
 });
 
 test("the 기획안's first titles follow the same formula and search, return the patterns, and the 패키징 정본 comes first with no fixed 12 letters", async () => {

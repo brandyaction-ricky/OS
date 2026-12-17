@@ -6,7 +6,7 @@ import { projectName } from "@/lib/youtube-process/project";
 import { kstDay } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { createCanonicalProposal } from "./document-proposals";
-import { FORMAT_CANON_PREFIX, SCRIPT_CANON, SPEAKER_DOC_PREFIX } from "./youtube-script-canon";
+import { FORMAT_CANON_PREFIX, SCRIPT_CANON, SPEAKER_DOC_PREFIX, scriptCanonRows } from "./youtube-script-canon";
 
 /**
  * 원고 피드백 → 정본 (대표 2026-12-07): any comment on a 원고 (구간 의견, PD 체크, a free note) can be sent to one of the documents the
@@ -20,7 +20,9 @@ const FORMAT_KIND: Record<keyof typeof FORMAT_CANON_PREFIX, string> = { pulling:
 export async function scriptFeedbackTargets(): Promise<FeedbackTarget[]> {
   const db = createServiceSupabase();
   const [canon, formats, speaker] = await Promise.all([
-    db.from("os_documents").select("id,title").in("title", SCRIPT_CANON).eq("status", "canonical"),
+    // The four by their pinned ids, each under its canonical name (team documents since 2026-12-16, so not status=canonical).
+    // If one cannot be opened, the 형식 정본 and 화자 설정집 stay offered; the 원고 screens say why the four are missing.
+    scriptCanonRows(db).then(rows => ({ data: rows, error: null }), () => ({ data: [], error: null })),
     Promise.all((Object.keys(FORMAT_CANON_PREFIX) as (keyof typeof FORMAT_CANON_PREFIX)[]).map(async key => {
       const { data } = await db.from("os_documents").select("id,title").ilike("title", `${FORMAT_CANON_PREFIX[key]}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
       return data?.[0] ? { id: String(data[0].id), title: String(data[0].title), kind: FORMAT_KIND[key] } : null;

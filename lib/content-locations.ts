@@ -30,7 +30,6 @@ export const FIXED_DOCS = {
   scriptStructure: { title: "원고 구조 정본", label: "원고 구조 정본", folders: [] },
   scriptTone: { title: "원고 말투 정본", label: "원고 말투 정본", folders: [] },
   scriptReview: { title: "원고 검수 정본", label: "원고 검수 정본", folders: [] },
-  packagingProcedure: { title: "패키징_절차", label: "패키징_절차", folders: [] },
 } as const;
 /** The four 원고 정본, in the order of SCRIPT_CANON. */
 export const SCRIPT_CANON_KEYS = ["scriptProcess", "scriptStructure", "scriptTone", "scriptReview"] as const satisfies readonly FixedDocKey[];
