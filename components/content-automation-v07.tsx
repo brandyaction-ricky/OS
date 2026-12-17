@@ -272,6 +272,7 @@ function WorkerReadiness({data}:Pick<ViewProps,"data">) {
 }
 function DashboardView({data}:Pick<ViewProps,"data">){
   const search=useSearchParams(),tab=search.get("tab")==="accounts"?"accounts":"today";
+  const historyOnlyCount=data.accounts.filter(row=>row.accountType==="INSTAGRAM_UNIFIED_READ").length;
   const topics=data.topics.filter(row=>row.stage!=="published");
   const making=data.items.filter(row=>["draft","blocked"].includes(row.status));
   const review=data.items.filter(row=>row.status==="review");
@@ -283,7 +284,7 @@ function DashboardView({data}:Pick<ViewProps,"data">){
   return <><Tabs base="/automation/dashboard" active={tab} tabs={[{id:"today",label:"오늘"},{id:"accounts",label:"내 채널 계정"}]}/>
     {search.has("missing")?<p className="ca-v07-note" role="status">찾을 수 없는 화면입니다. 자동화 현황에서 다시 선택해 주세요.</p>:null}
     {data.silent?<div className="ca-v07-error" role="status">내 컴퓨터 응답 없음 · Chrome과 OS 로그인을 확인한 뒤 지금 실행해 주세요. <Link href="/automation/requests?tab=browsers">확인하기 →</Link></div>:null}
-    {tab==="accounts"?<section className="ca-v07-card"><h2>내 채널 계정</h2>{data.accounts.length?data.accounts.map((row,index)=><div className="ca-v07-row" key={index}><strong>{String(row.accountName??row.platform??"채널")}</strong><small>{String(row.platform??"")} · {String(row.status??"연결 상태 확인")}</small></div>):<Empty text="내 명의로 연결된 채널 계정이 없습니다."/>}<Link href="/settings/account">계정 연결 확인 →</Link></section>:<>
+    {tab==="accounts"?<section className="ca-v07-card"><h2>내 채널 계정</h2>{data.accounts.length?data.accounts.map((row,index)=><div className="ca-v07-row" key={index}><strong>{String(row.accountName??row.platform??"채널")}</strong><small>{String(row.platform??"")} · {String(row.status??"연결 상태 확인")}{row.accountType==="INSTAGRAM_UNIFIED_READ"?" · 발행 이력 조회 전용":null}</small></div>):<Empty text="내 명의로 연결된 채널 계정이 없습니다."/>}<Link href="/settings/account">계정 연결 확인 →</Link></section>:<>
     <WorkerReadiness data={data}/>
     <div className="ca-v07-stat-grid">{cards.map(([label,count,href])=><Link key={label} href={href} className="ca-v07-stat"><small>{label}</small><strong>{count}</strong></Link>)}</div>
     <details className="ca-v07-note"><summary>이전 제작 자료</summary><div className="ca-v07-actions"><Link href="/automation/cardnews?legacy=1">이전 카드뉴스 원고</Link><Link href="/automation/shorts?legacy=1">이전 쇼츠 원고</Link></div></details>
@@ -295,7 +296,7 @@ function DashboardView({data}:Pick<ViewProps,"data">){
     ].slice(0,12).map(item=><Link key={item.href+item.label} href={item.href} className="ca-v07-row">{item.label}<span>열기 →</span></Link>)}
     {!data.jobs.some(row=>row.status==="blocked")&&!review.length&&!publishing.length&&!making.some(row=>row.status==="blocked")?<Empty text="오늘 바로 처리할 항목이 없습니다."/>:null}</section>
     <div className="ca-v07-grid-two"><section className="ca-v07-card"><h2>맡긴 일</h2><p>내 Chrome의 Claude in Chrome이 처리합니다.</p><div className="ca-v07-mini-stats"><span>대기 {data.jobs.filter(row=>row.status==="backlog").length}</span><span>처리 중 {data.jobs.filter(row=>row.status==="active").length}</span><span>결과 도착 {data.jobs.filter(row=>row.stage==="completed").length}</span><span>막힘 {data.jobs.filter(row=>row.status==="blocked").length}</span></div><Link href="/automation/requests">맡긴 일 열기 →</Link></section>
-      <section className="ca-v07-card"><h2>내 채널 계정</h2><p>연결된 계정 {data.accounts.length}개 · 게시와 답글은 본인이 확인합니다.</p><Link href="/settings/account">계정 확인 →</Link></section></div></>}</>;
+      <section className="ca-v07-card"><h2>내 채널 계정</h2><p>연결된 계정 {data.accounts.length}개 · {historyOnlyCount?`이 중 ${historyOnlyCount}개는 발행 이력 조회 전용입니다.`:"게시와 답글은 본인이 확인합니다."}</p><Link href="/settings/account">계정 확인 →</Link></section></div></>}</>;
 }
 function TopicsView({data,mutate}:ViewProps){
   const search=useSearchParams(),router=useRouter(),[query,setQuery]=useState(""),[source,setSource]=useState("all");

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import type { OsRecord } from "@/lib/record-types";
+import { metaAccountKey } from "./meta-oauth";
 
 export function channelReminderRecipients(record: Pick<OsRecord,"metadata">, shared: boolean) {
   const owner=String((record.metadata.account as {ownerId?:string}|undefined)?.ownerId??"");
@@ -33,7 +34,7 @@ export async function syncChannelReminders(now=new Date(), publishLeadMinutes=0)
   const reminderThrough = new Date(now.getTime() + Math.min(10_080, Math.max(0, publishLeadMinutes)) * 60_000);
   const [{data:due,error:dueError},{data:connections,error:connectionError}]=await Promise.all([
     db.from("os_records").select("id,metadata,starts_at").eq("record_type","content_publish").eq("status","scheduled").is("archived_at",null).lte("starts_at",reminderThrough.toISOString()).order("starts_at").limit(200),
-    db.from("os_meta_connections").select("owner_id,platform,team_shared,token_expires_at,status").limit(500),
+    db.from("os_meta_connections").select("owner_id,platform,external_account_id,account_type,team_shared,token_expires_at,status").order("connected_at",{ascending:true}).limit(500),
   ]);
   if(dueError||connectionError)throw new ApiError(503,"CHANNEL_SYNC_SCHEMA_REQUIRED","채널 동기화 DB 준비 상태를 확인해 주세요.");
   const counts={notifications:0,telegramSent:0,telegramFailed:0,telegramUnconfigured:0,truncated:(due?.length??0)===200||(connections?.length??0)===500};
@@ -44,8 +45,9 @@ export async function syncChannelReminders(now=new Date(), publishLeadMinutes=0)
   };
   for(const row of due??[]){
     const account=row.metadata?.account;
-    const connection=connections?.find(item=>item.owner_id===account?.ownerId&&item.platform===account?.platform);
-    if(!connection)continue;
+    const connection=connections?.find(item=>item.owner_id===account?.ownerId&&item.platform===account?.platform
+      &&(!account?.accountKey||metaAccountKey(item)===account.accountKey));
+    if(!connection||connection.account_type==="INSTAGRAM_UNIFIED_READ")continue;
     for(const recipient of channelReminderRecipients(row as Pick<OsRecord,"metadata">,connection.team_shared))await enqueue(recipient,row.id,`scheduled:${row.starts_at}`);
   }
   for(const connection of connections??[]){

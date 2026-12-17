@@ -14,7 +14,9 @@ export async function readChannelComment(actor:RequestActor,id:string){
 export async function saveChannelComment(actor:RequestActor,row:OsRecord,changes:Partial<OsRecord>){const {data,error}=await actor.supabase.from("os_records").update({...changes,updated_by:actor.id}).eq("id",row.id).eq("version",row.version).select("*").maybeSingle();if(error||!data)throw new ApiError(409,"COMMENT_CHANGED","댓글이 변경되었습니다. 다시 불러와 주세요.");return data as OsRecord;}
 export async function moderateChannelComment(actor:RequestActor,row:OsRecord,operation:"reply"|"hide",text:string){
   const platform=row.metadata.platform;if(platform!=="instagram"&&platform!=="threads")throw new ApiError(400,"COMMENT_PLATFORM_INVALID","댓글 플랫폼을 확인해 주세요.");
-  const connection=await authorizeMetaConnection(actor,String(row.metadata.connectionOwnerId),platform,"use",typeof row.metadata.connectionAccountKey==="string"?row.metadata.connectionAccountKey:undefined);assertMetaModeMatches(connection);
+  const connection=await authorizeMetaConnection(actor,String(row.metadata.connectionOwnerId),platform,"use",typeof row.metadata.connectionAccountKey==="string"?row.metadata.connectionAccountKey:undefined);
+  if(connection.account_type==="INSTAGRAM_UNIFIED_READ")throw new ApiError(409,"META_HISTORY_ONLY","발행 이력 조회 전용 계정에서는 댓글을 처리할 수 없습니다.");
+  assertMetaModeMatches(connection);
   if(operation==="hide"&&!mayHideComment(platform,row.metadata.topLevel===true))throw new ApiError(400,"THREADS_ROOT_ONLY","Threads는 게시물의 최상위 답글만 숨길 수 있습니다.");
   if(operation==="reply"&&(!text.trim()||Array.from(text).length>500))throw new ApiError(400,"COMMENT_REPLY_INVALID","답글은 1~500자로 입력해 주세요.");
   if(metaMode()!=="mock")throw new ApiError(503,"LIVE_MODERATION_NOT_RELEASED","실계정 답글·숨기기는 권한·게시 검수 후 별도로 활성화합니다.");
@@ -33,6 +35,7 @@ export async function syncChannelComments(now=new Date(),enabledPlatforms:readon
       if(post.metadata.space==="personal"&&post.owner_id!==account.ownerId)continue;
       const connection=await loadMetaConnection(account.ownerId,account.platform as "instagram"|"threads",account.accountKey).catch(()=>null);
       if(!connection)throw Error("connection unavailable");
+      if(connection.account_type==="INSTAGRAM_UNIFIED_READ")continue;
       const {data:owner}=await db.from("os_profiles").select("is_active").eq("id",account.ownerId).maybeSingle();if(!owner?.is_active)continue;
       assertMetaModeMatches(connection);
       if(Boolean(post.metadata.mockPublished)!==(metaMode()==="mock"))continue;

@@ -97,6 +97,7 @@ test("company inventory rejects members before reading tokens; regular inventory
     "next/server":{NextResponse:Response},"@/lib/http":{ApiError,apiErrorResponse:error=>Response.json({code:error.code},{status:error.status??500})},
     "@/lib/server/auth":{authenticateRequest:async()=>actor},"@/lib/server/channel-access":access,
     "@/lib/server/meta-oauth":meta.module,
+    "@/lib/server/instagram-unified":{unifiedEnabled:()=>false},
     "@/lib/server/youtube-oauth":{YOUTUBE_ANALYTICS_SCOPE:"https://www.googleapis.com/auth/yt-analytics.readonly"},
     "@/lib/supabase/server":{createServiceSupabase:()=>({from:table=>{reads++;const builder={select:()=>builder,or:()=>builder,then:resolve=>Promise.resolve({data:table==="os_meta_connections"?[connection,{...connection,owner_id:"shared",team_shared:true}]:[],error:null}).then(resolve)};return builder;}})},
   },{URL,Response});
@@ -108,4 +109,90 @@ test("company inventory rejects members before reading tokens; regular inventory
   const company=await (await api.GET(new Request("https://os.example/api/v1/channels?scope=company"))).json();
   assert.equal(company.connections.length,2);
   assert.doesNotMatch(JSON.stringify(company),/token-must|encrypted|external-private/);
+});
+
+async function unifiedSetup({ profile = { role: "admin", is_active: true }, existing = [], failId, conflict } = {}) {
+  const { module: oauth, env } = await metaSetup();
+  Object.assign(env, { META_MODE: "live", OS_PUBLIC_URL: "https://unit.invalid", META_INSTAGRAM_UNIFIED_APP_ID: "31", META_INSTAGRAM_UNIFIED_CONFIG_ID: "32" });
+  const accounts = [{ id: "101", username: "alpha" }, { id: "102", username: "beta" }];
+  const writes = [], audits = [], reads = [], exchanges = [];
+  const db = { from(table) {
+    const builder = {
+      select: () => builder, eq: () => builder, maybeSingle: async () => ({ data: profile }),
+      upsert(rows, options) {
+        assert.equal(table, "os_meta_connections");
+        assert.equal(options.onConflict, "owner_id,platform,external_account_id");
+        assert.equal(options.defaultToNull, false);
+        writes.push(rows);
+        return { select: async () => conflict ? { error: { code: "23505" } } : { data: rows } };
+      },
+      then: resolve => resolve({ data: existing }),
+    };
+    return builder;
+  } };
+  const api = await moduleOf("lib/server/instagram-unified-connections.ts", {
+    "@/lib/http": { ApiError }, "@/lib/supabase/server": { createServiceSupabase: () => db },
+    "./meta-oauth": oauth, "./channel-access": { auditChannelAction: async (...args) => audits.push(args) },
+    "./instagram-unified": {
+      exchangeUnifiedCode: async (...args) => {
+        exchanges.push(args);
+        return { token: "test-bearer", businessId: "test-business", expiresAt: "2099-01-01T00:00:00Z", accounts };
+      },
+      readUnifiedMedia: async (token, account) => {
+        assert.equal(token, "test-bearer");
+        if (account.id === failId) throw Error("no access");
+        reads.push(account.id);
+        return { data: [{ username: account.username }] };
+      },
+    },
+  }, { process: { env } });
+  return { ...api, oauth, env, writes, audits, reads, exchanges, save: () => api.saveUnifiedConnections("admin", "test-code") };
+}
+
+test("unified consent verifies both feeds before one private upsert and preserves sharing on renewal", async () => {
+  const api = await unifiedSetup({ existing: [{ external_account_id: "101", account_type: "INSTAGRAM_UNIFIED_READ",
+    account_name: "alpha", team_shared: true, connected_at: "2025-01-01" }] });
+  await api.save();
+  assert.deepEqual(api.exchanges, [["test-code", "https://unit.invalid/api/v1/meta/callback"]]);
+  assert.deepEqual(api.reads, ["101", "102"]);
+  assert.equal(api.writes.length, 1);
+  const [one, two] = api.writes[0];
+  assert.equal(one.connected_at, "2025-01-01");
+  assert.notEqual(one.encrypted_access_token, two.encrypted_access_token);
+  assert.equal(api.audits.length, 1);
+  for (const row of [one, two]) {
+    assert.equal("team_shared" in row, false);
+    assert.equal(row.scopes.join(","), "instagram_basic");
+    assert.equal((await api.readUnifiedHistory(row)).data[0].username, row.account_name);
+    assert.throws(() => api.oauth.metaAccessToken(row), { code: "META_HISTORY_ONLY" });
+    await assert.rejects(api.oauth.refreshMetaConnection(admin, row), { code: "META_HISTORY_ONLY" });
+    assert.doesNotMatch(JSON.stringify([row, api.audits]), /test-bearer|test-code|test-business/);
+    assert.doesNotMatch(JSON.stringify(api.oauth.publicMetaConnection(row)), /encrypted_access_token|external_account_id/);
+  }
+  for (const override of [{ encrypted_access_token: two.encrypted_access_token }, { owner_id: "other" }, { account_name: "beta" },
+    { token_expires_at: "invalid" }, { platform: "threads" }, { scopes: ["instagram_basic", "extra"] }]) {
+    await assert.rejects(api.readUnifiedHistory({ ...one, ...override }));
+  }
+  api.env.META_INSTAGRAM_UNIFIED_CONFIG_ID = "other";
+  await assert.rejects(api.readUnifiedHistory(one), { code: "META_TOKEN_INVALID" });
+  assert.deepEqual(api.reads, ["101", "102", "101", "102"]);
+});
+
+test("inactive or demoted owners, ambiguous ids, incomplete feeds and cross-owner conflicts fail closed", async () => {
+  for (const profile of [{ is_active: false, role: "admin" }, { is_active: true, role: "member" },
+    { role: "admin", is_active: true, must_change_password: true }]) {
+    const api = await unifiedSetup({ profile });
+    await assert.rejects(api.save(), { code: "CHANNEL_ACCESS_DENIED" });
+    assert.equal(api.exchanges.length, 0);
+  }
+  for (const options of [{ failId: "102" }, { existing: [{ account_name: "alpha", external_account_id: "105" }] },
+    { existing: [{ account_name: "alpha", external_account_id: "101", account_type: "BUSINESS" }] }]) {
+    const api = await unifiedSetup(options);
+    await assert.rejects(api.save());
+    assert.equal(api.writes.length, 0);
+    assert.equal(api.audits.length, 0);
+  }
+  const api = await unifiedSetup({ conflict: true });
+  await assert.rejects(api.save(), { code: "CHANNEL_ALREADY_CONNECTED" });
+  assert.equal(api.audits.length, 0);
 });

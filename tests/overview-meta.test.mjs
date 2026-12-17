@@ -47,6 +47,10 @@ function setup(rows, graph, records = [], fail = false) {
       calls.push([row.account_name, path, params.limit]);
       return graph(row, params);
     } },
+    "./instagram-unified-connections": { readUnifiedHistory: async row => {
+      calls.push([row.account_name, "unified"]);
+      return graph(row);
+    } },
     "./overview-social": { ...social, overviewSocial: async () => ({ items: records, warnings: [] }) },
   };
   const source = readFileSync(new URL("../lib/server/overview-meta.ts", import.meta.url), "utf8");
@@ -55,6 +59,16 @@ function setup(rows, graph, records = [], fail = false) {
   runInNewContext(code, { exports, URL, require: name => modules[name] });
   return { read: (user = actor) => exports.overviewPublications(user), calls, permissions };
 }
+
+test("unified Instagram history stays separate by account and never falls back to the legacy API", async () => {
+  const rows = ["one", "two"].map(name => connection(name, "instagram", { account_type: "INSTAGRAM_UNIFIED_READ" }));
+  const { read, calls } = setup(rows, row => ({ data: [post(row.account_name, row.account_name)] }));
+  const result = await read();
+  assert.deepEqual(calls, [["one", "unified"], ["two", "unified"]]);
+  assert.equal(result.checks.length, 2);
+  assert.deepEqual(Array.from(result.items, item => item.account).sort(), ["@one", "@two"]);
+  for (const item of result.items) assert.ok(item.url.includes("/reel/" + item.account.slice(1)));
+});
 
 test("direct history is account-specific, sanitized, and supersedes OS receipts across domain and permalink variants", async () => {
   const records = [

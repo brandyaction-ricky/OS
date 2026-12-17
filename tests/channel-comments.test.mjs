@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import * as crypto from "node:crypto";
 import ts from "typescript";
+import { z } from "zod";
 const read=path=>readFile(new URL(`../${path}`,import.meta.url),"utf8");
 class ApiError extends Error{constructor(status,code,message){super(message);this.status=status;this.code=code;}}
 async function moduleOf(path,deps,globals={}){const source=ts.transpileModule(await read(path),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,mod={exports:{}};runInNewContext(`(function(require,module,exports){${source}\n})`,{...globals})(name=>{if(!(name in deps))throw Error(name);return deps[name];},mod,mod.exports);return mod.exports;}
@@ -34,6 +35,35 @@ test("mock collection never calls a provider and safe reads do not follow next U
   let calls=0;const collector=await moduleOf("lib/server/meta-collection.ts",{"@/lib/http":{ApiError},"@/lib/content-comments":rules,"./meta-oauth":{assertMetaModeMatches:()=>{},metaMode:()=>"mock"}},{fetch:()=>{calls++;throw Error("unexpected");}});
   const result=await collector.collectPostComments({},"post");assert.equal(result.rows.length,1);assert.equal(calls,0);
   const source=await read("lib/server/meta-collection.ts");assert.doesNotMatch(source,/fetch\([^)]*paging|fetch\([^)]*next/);
+});
+test("comment eligibility follows the exact account, and history-only accounts skip replies, hiding and collection",async()=>{
+  const connections=["BUSINESS","INSTAGRAM_UNIFIED_READ"].map(account_type=>({owner_id:"owner",platform:"instagram",account_type,team_shared:true}));
+  const rows=["BUSINESS","INSTAGRAM_UNIFIED_READ","missing",undefined].map(connectionAccountKey=>({
+    metadata:{connectionOwnerId:"owner",connectionAccountKey,platform:"instagram"},
+  }));
+  const posts=[{metadata:{account:{ownerId:"owner",platform:"instagram"},externalIds:["post"]}}];
+  const db={from:table=>{
+    const chain={select:()=>chain,eq:()=>chain,is:()=>chain,gte:()=>chain,in:()=>chain,order:()=>table==="os_meta_connections"?{data:connections}:chain,
+      limit:async limit=>({data:limit===200?rows:posts})};
+    return chain;
+  }};
+  const route=await moduleOf("app/api/v1/content/comments/route.ts",{
+    "next/server":{NextResponse:Response},zod:{z},"@/lib/http":{ApiError,apiErrorResponse:error=>{throw error;}},
+    "@/lib/server/auth":{authenticateRequest:async()=>({supabase:db})},"@/lib/supabase/server":{createServiceSupabase:()=>db},
+    "@/lib/server/channel-access":{canUseConnection:()=>true},"@/lib/server/meta-oauth":{metaAccountKey:item=>item.account_type},
+    "@/lib/server/channel-comments":{},"@/lib/server/content-generation-queue":{},"@/lib/server/content-generation":{},
+  });
+  const body=await(await route.GET({})).json();
+  assert.deepEqual(body.comments.map(item=>item.canRespond),[true,false,false,true]);
+  const history=async()=>connections[1];
+  const server=await moduleOf("lib/server/channel-comments.ts",{
+    "node:crypto":crypto,"@/lib/http":{ApiError},"@/lib/content-comments":rules,"@/lib/supabase/server":{createServiceSupabase:()=>db},
+    "./meta-collection":{},"./meta-oauth":{authorizeMetaConnection:history,loadMetaConnection:history},
+  });
+  for(const operation of ["reply","hide"])await assert.rejects(server.moderateChannelComment({},rows[1],operation,"reply"),{code:"META_HISTORY_ONLY"});
+  const counts=await server.syncChannelComments();
+  assert.equal(counts.posts,0);
+  assert.equal(counts.failures,0);
 });
 test("ingestion uses atomic ignore-duplicate writes and never resets handled records",async()=>{
   const source=await read("lib/server/channel-comments.ts");assert.match(source,/onConflict:"id",ignoreDuplicates:true/);assert.match(source,/metadata->>publishedAt/);assert.match(source,/14\*86400000/);
