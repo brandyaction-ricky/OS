@@ -274,29 +274,28 @@ test("photo credits: ④-approved photos for a longform, every listed photo for 
   assert.deepEqual(myinPhotoCreditLines({ renderer: "web", storyboard: { assets }, ours: { "b.jpg": {} } }).map((l) => l.split(" — ")[0]), ["a.jpg"]);
 });
 
-test("쇼릴 · 구독 자리: the reel is a map at 1:00–3:00 apart from the one subscribe request past 60 s and 35%", async () => {
+test("쇼릴 자리: the reel is a map at 1:00–3:00; no spoken subscribe line in any longform (관점형 정본 0절 19번, 2026-12-17)", async () => {
   const { reelCtaIssues } = await import("../lib/myin-storyboard.ts");
-  // 300 words, one a second: the body starts at 2 s, the voice ends at 299.9 s → subscribe not before 1:44 (35%).
   const long = Array.from({ length: 300 }, (_, i) => [i, i + 0.9, `말${i}`]);
-  const board = (cta, reel) => ({ end: 310, cta: cta.map((after) => ({ after, line: "구독 눌러 주세요" })), ...(reel ? { reel } : {}), scenes: [{ type: "opening", at: "말0" }, { type: "hero", at: "말2" }] });
-  assert.deepEqual(reelCtaIssues(board(["말200"], { after: "말90", dur: 3.5 }), long), []);
-  assert.deepEqual(reelCtaIssues(board(["말200"]), long), [], "no fitting spot: no reel");
-  assert.match(reelCtaIssues(board(["말65"]), long)[0], /^\[구독\] 구독 자리\(1:05\)가 너무 앞이에요 — 1:44 뒤/);
-  assert.match(reelCtaIssues(board(["말200", "말250"]), long)[0], /한 곳이에요.*2개를 1개로/);
-  assert.match(reelCtaIssues(board(["말200"], { after: "말200", dur: 3.5 }), long).join(" "), /쇼릴 자리\(3:20\)가 1:00~3:00 밖.*다른 자리/);
-  assert.match(reelCtaIssues(board(["말200"], { dur: 7 }), long)[0], /reel\.after/);
-  assert.match(reelCtaIssues(board(["말200"], { after: "말90", dur: 7, picks: [3, 4, 5, 6] }), long).join(" "), /3~4초.*3장까지/);
+  const board = (cta, reel, first = "opening") => ({ end: 310, cta: cta.map((after) => ({ after, line: "구독 눌러 주세요" })), ...(reel ? { reel } : {}), scenes: [{ type: first, at: "말0" }, { type: "hero", at: "말2" }] });
+  assert.deepEqual(reelCtaIssues(board([], { after: "말90", dur: 3.5 }), long), []);
+  assert.deepEqual(reelCtaIssues(board([]), long), [], "no fitting spot: no reel");
+  assert.match(reelCtaIssues(board(["말200"]), long)[0], /^\[구독\] 말로 구독을 권하지 않아요.*빈 목록/, "키풀링형 · 키형 too");
+  assert.match(reelCtaIssues(board([], null, "hero"), long)[0], /첫 장면은 opening/, "키풀링형 · 키형 still open on the opening");
+  assert.match(reelCtaIssues(board([], { after: "말200", dur: 3.5 }), long).join(" "), /쇼릴 자리\(3:20\)가 1:00~3:00 밖/);
+  assert.match(reelCtaIssues(board([], { dur: 7 }), long)[0], /reel\.after/);
+  assert.match(reelCtaIssues(board([], { after: "말90", dur: 7, picks: [3, 4, 5, 6] }), long).join(" "), /3~4초.*3장까지/);
 });
 
-test("풀링형: no subscribe line at all; 키풀링형 still needs exactly one", async () => {
+test("풀링형: no subscribe line either, and no opening needed", async () => {
   const { reelCtaIssues } = await import("../lib/myin-storyboard.ts");
   const long = Array.from({ length: 300 }, (_, i) => [i, i + 0.9, `말${i}`]);
-  const board = (cta) => ({ end: 310, cta: cta.map((after) => ({ after, line: "구독 눌러 주세요" })), reel: { after: "말90", dur: 3.5 }, scenes: [{ type: "opening", at: "말0" }, { type: "hero", at: "말2" }] });
+  const board = (cta) => ({ end: 310, cta: cta.map((after) => ({ after, line: "구독 눌러 주세요" })), reel: { after: "말90", dur: 3.5 }, scenes: [{ type: "hero", at: "말0" }, { type: "hero", at: "말2" }] });
   assert.deepEqual(reelCtaIssues(board([]), long, true), []);
-  assert.match(reelCtaIssues(board(["말200"]), long, true)[0], /풀링형.*빈 목록/);
-  assert.match(reelCtaIssues(board([]), long)[0], /구독 대사 cta 1개가 필요해요/);
+  assert.match(reelCtaIssues(board(["말200"]), long, true)[0], /말로 구독을 권하지 않아요.*빈 목록/);
   const { readFileSync } = await import("node:fs");
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+  assert.match(read("lib/server/myin-storyboard-job.ts"), /구독 대사는 넣지 않습니다\(「\[공통\] 집필 — 관점형」 0절 19번[^\n]*cta는 빈 목록 \[\]으로 둡니다/, "the 키풀링형 · 키형 card says so");
   assert.match(read("lib/server/myin-storyboard-job.ts"), /: input\.pulling \? `## 쇼릴 · 구독 · 잠깐 멈춤 \(풀링형 강의형[^`]*reel을 쓰지 않고, cta는 빈 목록 \[\]으로 둡니다/);
   const jobs = read("lib/server/youtube-ai-jobs.ts");
   assert.match(jobs, /pulling: await pullingProject\(myin\.run\.sourceId\)/, "the card asks with the project's 기획안 형식");

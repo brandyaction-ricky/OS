@@ -187,9 +187,9 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               : ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
               : ypPullStyle(form) === "news" ? "권위자 · 공식 인물의 말을 원어 클립과 번역 자막으로 보여 주고, 대표 관점으로 풀어요(8분 안팎, 브랜디액션 채널만). 원고는 「[형식] 최신정보형」대로 써요. 지금은 구성안까지 쓰고, 클립 화면이 준비되면 제작으로 넘어가요."
               : ypPullStyle(form) === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문, 진단은 마무리 앞 한 줄(15초)만. 쇼릴 없이, 말로 구독을 권하지 않아요."
-              : ypFormat(form) === "key" ? "진단을 사게 하는 영상이에요. 견본 인물 한 명이 진단 받는 순서를 따라가고, 말로 권하는 건 두 번까지예요. 원고는 「[공통] 집필 — 관점형」으로 써요."
+              : ypFormat(form) === "key" ? "채널 상품을 사게 하는 영상이에요. 견본 인물 한 명이 상품을 받는 순서를 따라가고, 말로 권하는 건 두 번까지예요. 무엇을 권할지는 채널 정본이 정하고, 원고는 「[공통] 집필 — 관점형」으로 써요."
               : ypFormat(form) === "broll" ? "처음부터 다르게 보는 사람의 시선으로, 답을 먼저 말하고 일상 장면과 쉬운 말로 담백하게 풀어요(13~16분). 화면은 클립 창고의 실사 영상 · 손글씨 문장이고, 말로 구독·진단을 권하지 않아요."
-              : "설명으로 끌고 오다가 맨 끝에서 진단을 한 번 말로 권하는 영상이에요. 원고는 「[공통] 집필 — 관점형」으로 쓰고, 구독 요청 한 곳이 들어가요."}</p>
+              : "설명으로 끌고 오다가 맨 끝에서 채널 상품을 한 번 말로 권하는 영상이에요. 무엇을 권할지는 채널 정본이 정하고, 원고는 「[공통] 집필 — 관점형」으로 써요."}</p>
             <p className="yp-hint">영상 목소리는 모든 형식이 같아요. 확신 있고 또렷한 목소리로 문단을 한 번에 읽혀, 원고와 똑같이 읽은 판을 고르고 쉼을 짧게 맞춰요. 음성은 영상 만드는 컴퓨터에서만 만들어요.</p></div> : null}
           <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.opening}</b><span className="yp-gq">제목 · 썸네일이 시청자에게 무엇을 약속하나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <textarea className="yp-in" rows={3} aria-label={PLAN_FIELD.opening} value={form.opening} readOnly={!can("opening")} placeholder="예) 회의에서 무시당해도 흔들리지 않는 사람은 무엇이 다른지 알려 준다" onChange={event => edit({ opening: event.target.value })} />

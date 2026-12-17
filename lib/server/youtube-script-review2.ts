@@ -1,10 +1,10 @@
 import { after } from "next/server";
 import { ApiError } from "@/lib/http";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
-import { scriptKey, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
+import { purposeName, scriptKey, ypPurposeDefault, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
 import { processBundle } from "@/lib/youtube-process/canon-trace";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
-import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
+import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_SALE_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
 import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
@@ -34,8 +34,10 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   const sameSource = current.data.source?.origin === source.origin && current.data.source?.version === source.version;
   // 관점형 family (대표 2026-12-15) is judged on 관점형 정본's own gates; a judgement on the other gates is not reused or merged.
   const view = ypViewFamily(stages.plan.data);
-  const want: readonly number[] = view ? REVIEW2_VIEW_GATES : REVIEW2_GATES;
-  const sameGates = current.data.gates.every(gate => want.includes(gate.gate));
+  // The 영상 목적 the 원고 was written for: the confirmed 관점 한 장's, as the 원고 job takes it (2026-12-17).
+  const purpose = outline.viewpoint?.role ?? ypPurposeDefault(stages.plan.data), sale = view && purpose !== "유입형";
+  const want: readonly number[] = view ? sale ? REVIEW2_SALE_GATES : REVIEW2_VIEW_GATES : REVIEW2_GATES;
+  const sameGates = current.data.gates.every(gate => want.includes(gate.gate)) && (current.data.state !== "done" || want.every(gate => current.data.gates.some(row => row.gate === gate)));
   if (current.data.state === "done" && current.data.key === key && sameSource && sameGates) return current;
   if (current.data.state === "running" && current.data.key === key && sameSource && Date.now() - Date.parse(current.data.at) < RUNNING_MS) return current;
   const lines = numberedScript(script).text.split("\n\n").filter(line => /^\[\d+\]/.test(line));
@@ -58,7 +60,8 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
     const { prefix, prompt, paragraphs } = review2Prompt({ review: canons?.["youtube.editing"] ?? "", tone: canons?.["script.voice"] ?? "" },
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
       channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined,
-      view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "「[공통] 집필 — 관점형」 문서를 찾지 못했어요."))) : undefined);
+      view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "「[공통] 집필 — 관점형」 문서를 찾지 못했어요."))) : undefined,
+      sale ? purposeName(purpose) : undefined);
     const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요.` : prompt;
     const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: review2Schema(want), maxTokens: 32_000, effort, timeoutMs });
     const result = parseReview2(text, paragraphs, want);

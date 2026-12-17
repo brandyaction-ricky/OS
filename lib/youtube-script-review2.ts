@@ -7,8 +7,10 @@ import type { YpReview2 } from "./youtube-process/stages.ts";
 export const REVIEW2_GATES = [2, 3, 4, 5, 6] as const;
 /** 관점형 family (관점형·최신정보형·베마이·B-roll 에세이형, 대표 2026-12-15): judged by 관점형 정본 1절 입말 · 9-4 · 12절 instead. */
 export const REVIEW2_VIEW_GATES = [7, 8, 9] as const;
+/** A 판매가 들어가는 편 (키풀링 · 키 콘텐츠, 대표 2026-12-17) is also judged on 정본 3절's 지키는 선 1~11 (0절 23번: the list is part of the check). */
+export const REVIEW2_SALE_GATES = [7, 8, 9, 10] as const;
 export const REVIEW2_GATE_NAME: Record<number, string> = { 2: "약속", 3: "전진", 4: "장면과 도구", 5: "사실과 재료", 6: "청각 이해",
-  7: "입말 (1절)", 8: "AI식 문어 꼴 (9-4)", 9: "점검표 (12절)" };
+  7: "입말 (1절)", 8: "AI식 문어 꼴 (9-4)", 9: "점검표 (12절)", 10: "판매 선 (3절)" };
 
 /** The spoken 원고 with its paragraphs numbered from 1 (the numbers the judgement points at) and its section headings kept. */
 export function numberedScript(md: string) {
@@ -34,7 +36,7 @@ const RULES = `당신은 「[기록] 원고 공정 정본」 §12-3이 말하는
 
 const VIEW_RULES = `당신은 이 원고를 쓰지 않은 별도 판정자입니다. 받은 것은 아래 「[공통] 집필 — 관점형」과 원고뿐입니다.
 
-「[공통] 집필 — 관점형」으로 이 원고를 세 관문에서 판정해 관문마다 통과/반려를 냅니다.
+「[공통] 집필 — 관점형」으로 이 원고를 아래 관문에서 판정해 관문마다 통과/반려를 냅니다.
 - 관문 7 입말: 정본 1절의 입말 기준(대표가 고친 문장 쌍)에 비춰, 글말·설명체·딱딱한 문장이 남은 곳.
 - 관문 8 AI식 문어 꼴: 정본 9-4의 꼴 목록에 든 꼴, 또는 같은 종류의 꼴이 남은 곳.
 - 관문 9 점검표: 정본 12절 점검표(판별기·12-1 대표 귀 항목·12-2 꼴 점검)에서 걸리는 곳.
@@ -47,12 +49,14 @@ const VIEW_RULES = `당신은 이 원고를 쓰지 않은 별도 판정자입니
 - 모든 문장은 한국어로, 직원이 바로 읽고 고칠 수 있는 쉬운 말로 씁니다.`;
 
 /** The stable part first (rules and canons: OpenAI caches a repeated prefix), then this video's 제목 and 원고. */
-/** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ. */
+/** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ.
+ *  sale: the 영상 목적's name when it is a 판매가 들어가는 편 (관문 10). */
 export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
-  channel?: { text: string; title: string; content: string }, view?: string) {
+  channel?: { text: string; title: string; content: string }, view?: string, sale?: string) {
   const numbered = numberedScript(video.script);
+  const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale}이라 판매가 들어가는 편입니다. 정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.` : "";
   return {
-    prefix: (view ? `${VIEW_RULES}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)
+    prefix: (view ? `${VIEW_RULES}${saleGate}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
     prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
     paragraphs: numbered.paragraphs,

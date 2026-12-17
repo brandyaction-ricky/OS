@@ -7,7 +7,7 @@ import { kstDay } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { createCanonicalProposal } from "./document-proposals";
 import { roleDocs } from "./canon-roles";
-import { FORMAT_ROLE, SPEAKER_ROLE } from "./youtube-script-canon";
+import { FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 
 /**
  * 원고 피드백 → 정본 (대표 2026-12-07): any comment on a 원고 (구간 의견, PD 체크, a free note) can be sent to one of the documents the
@@ -15,9 +15,9 @@ import { FORMAT_ROLE, SPEAKER_ROLE } from "./youtube-script-canon";
  * 원고 job reads it, because the card already opens those documents. Nothing is written to a 정본 without that approval.
  */
 export type FeedbackTarget = { id: string; title: string; kind: string };
-/** Every document a 원고 job may open that a comment can go to, by role (대표 2026-12-17), each with the name the picker shows. */
-const TARGETS: [string, string][] = [["youtube.writing", "공정"], ["youtube.structure", "구조"], ["script.voice", "말투"], ["youtube.editing", "검수"],
-  [FORMAT_ROLE.pulling, "풀링형"], [FORMAT_ROLE.broll, "B-roll"], [FORMAT_ROLE.key, "키형"], [SPEAKER_ROLE, "화자"]];
+/** Every document a 원고 job reads as rules that a comment can go to, by role (대표 2026-12-17), each with the name the picker shows.
+ *  The old four 원고 정본 and the 키형 정본 are [기록] since every 원고 is written from 「[공통] 집필 — 관점형」, so they take no new rule. */
+const TARGETS: [string, string][] = [[VIEW_CANON_ROLE, "관점형"], [FORMAT_ROLE.pulling, "풀링형"], [FORMAT_ROLE.broll, "B-roll"], [SPEAKER_ROLE, "화자"]];
 
 export async function scriptFeedbackTargets(): Promise<FeedbackTarget[]> {
   const docs = await roleDocs(createServiceSupabase(), TARGETS.map(([role]) => role));

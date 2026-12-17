@@ -474,13 +474,13 @@ const ctaWordingIssues = (story: MyinStoryboard) => story.cta.flatMap((cta, k) =
  * A 풀링형 video (기획안 영상 형식, 풀링형 정본 §2) asks for nothing out loud: no subscribe line at all. Its 관점형 갈래 (the default, 정본 v0.9)
  * has no reel and no 잠깐 멈춤 either: a scene hold of 3 s or more is that pause; a short hold after a diagram stays. Its 강의형 갈래 (정본 v1.0
  * §8-2, 6편 시험) has no reel either (it would preview the body), but keeps a 3~4 s hold after each 마디's 멈춤 질문.
+ * 키풀링형 · 키형 (2026-12-17, 「[공통] 집필 — 관점형」 0절 19번 「말로 하는 구독 · 가격 안내」 없음): no subscribe line either; the reel stays.
  */
 export function reelCtaIssues(story: MyinStoryboard, words: [number, number, string][], pulling: "view" | "lecture" | boolean | null = false) {
   if (!words.length) return [];
-  const issues = pulling
-    ? story.cta.length ? [`[구독] 풀링형 영상은 말로 구독을 권하지 않아요 — cta를 빈 목록 []으로 둬요`] : []
-    : !story.cta.length ? ["[구독] 구독 대사 cta 1개가 필요해요(after, line, clicks, head)"]
-    : story.cta.length > 1 ? [`[구독] 구독 요청은 영상당 한 곳이에요 — cta ${story.cta.length}개를 1개로 줄여요`] : [];
+  const issues = story.cta.length ? [`[구독] 말로 구독을 권하지 않아요(종료 화면 · 고정 댓글이 맡아요) — cta를 빈 목록 []으로 둬요`] : [];
+  // 키풀링형 · 키형 still open on the opening scene; checkMyinStoryboard only knows that from a cta, which they no longer have.
+  if (!pulling && !story.cta.length && story.scenes[0]?.type !== "opening") issues.push("첫 장면은 opening이어야 합니다.");
   if (pulling === "lecture") return [...issues, ...(story.reel ? ["[쇼릴] 강의형 영상은 쇼릴이 없어요 — reel을 빼요"] : [])];
   if (pulling === "view") return [...issues, ...(story.reel ? ["[쇼릴] 관점형 영상은 쇼릴이 없어요 — reel을 빼요"] : []),
     ...story.scenes.flatMap((sc, n) => { const hold = (sc as { hold?: unknown }).hold;
@@ -489,11 +489,6 @@ export function reelCtaIssues(story: MyinStoryboard, words: [number, number, str
   const ends: number[] = [];
   words.reduce((n, [, , word]) => { ends.push(n + myinNorm(word).length); return n + myinNorm(word).length; }, 0);
   const timeAt = (at: number) => words[Math.max(0, ends.findIndex((end) => end > at))][0];
-  const body = story.scenes[0]?.type === "opening" && story.scenes.length > 1 ? timeAt(sceneStarts(story, find)[1]) : words[0][0];
-  const earliest = Math.max(body + 60, words[words.length - 1][1] * 0.35);
-  const cta = story.cta[0] ? find(story.cta[0].after, 0, 400_000) : null;
-  const ctaAt = cta ? timeAt(cta.at) : null;
-  if (ctaAt !== null && ctaAt < earliest) issues.push(`[구독] 구독 자리(${mmss(ctaAt)})가 너무 앞이에요 — ${mmss(earliest)} 뒤(본론 시작 60초 뒤 · 영상 35% 뒤), 앞 화제의 결론 문장이 끝난 곳으로 옮겨요(질문 뒤 답 직전은 안 돼요)`);
   const reel = story.reel as { after?: string; dur?: number; picks?: unknown[] } | undefined;
   if (!reel) return issues;
   if (!reel.after) return [...issues, "[쇼릴] reel.after(그 문장이 끝난 뒤 쇼릴)가 없어요 — 1:00~3:00 사이 첫 사례 · 반전 비트가 끝나는 문장을 적거나, 맞는 자리가 없으면 reel을 빼요"];
@@ -502,7 +497,6 @@ export function reelCtaIssues(story: MyinStoryboard, words: [number, number, str
   if (reelAt !== null && (reelAt < 60 || reelAt > 180)) issues.push(`[쇼릴] 쇼릴 자리(${mmss(reelAt)})가 1:00~3:00 밖이에요 — 그 사이 첫 사례 · 반전 비트가 끝나는 문장으로 옮기고, 맞는 자리가 없으면 reel을 빼요`);
   if (reel.dur !== undefined && (reel.dur < 3 || reel.dur > 4)) issues.push(`[쇼릴] 쇼릴은 3~4초예요(지금 ${reel.dur}초)`);
   if (Array.isArray(reel.picks) && reel.picks.length > 3) issues.push(`[쇼릴] 쇼릴 카드는 3장까지예요(지금 ${reel.picks.length}장)`);
-  if (reelAt !== null && ctaAt !== null && Math.abs(ctaAt - reelAt) < 10) issues.push("[구독] 구독 카드는 쇼릴과 다른 자리에 둬요 — 쇼릴에는 구독 대사를 붙이지 않아요");
   return issues;
 }
 
