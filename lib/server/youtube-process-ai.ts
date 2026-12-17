@@ -7,7 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypKeyStyle, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -353,7 +353,8 @@ export const planResultSchema = z.object({
   titles: z.array(z.string().trim().min(1).max(100)).min(3).max(6),
   thumbs: z.array(z.object({ screen: z.string().trim().min(1).max(300), copy: z.string().trim().min(1).max(40) }).strict()).min(2).max(4),
   opening: z.string().trim().min(1).max(1000), body: z.string().trim().min(1).max(4000), closing: z.string().trim().min(1).max(1000),
-  note: z.string().trim().max(2000).default(""),
+  // 메모 제한 풀기 (대표 2026-12-17): the note carries every source and what could not be checked; 20,000 only guards the record size.
+  note: z.string().trim().max(AI_NOTE_MAX).default(""),
   // The KOSIS figures as the data response gave them; the link must open the KOSIS table it came from.
   stats: z.array(z.object({ fact: z.string().trim().min(1).max(200), value: z.string().trim().min(1).max(40), unit: z.string().trim().max(20).default(""),
     period: z.string().trim().min(1).max(20), table: z.string().trim().min(1).max(120), organization: z.string().trim().min(1).max(60),

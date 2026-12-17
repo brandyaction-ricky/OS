@@ -204,7 +204,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
             <p className="yp-hint">맺는 꼴과 권유는 원고 정본 · 채널 정본이 정해요</p></div>
         </YpSection>
         <details className="yp-more-fields" open={Boolean(form.note) || rev("draft.note")}><summary>전달 사항 더 쓰기 (선택)</summary>
-          <textarea className="yp-in" rows={2} aria-label="전달 사항" value={form.note} readOnly={!can("note")} placeholder="예) 지난주 댓글에 비슷한 질문이 많았어요. 참고 영상 1번은 제목 구조만 참고했어요" onChange={event => edit({ note: event.target.value })} />
+          <textarea className="yp-in yp-autogrow yp-note-area" rows={2} aria-label="전달 사항" value={form.note} readOnly={!can("note")} placeholder="예) 지난주 댓글에 비슷한 질문이 많았어요. 참고 영상 1번은 제목 구조만 참고했어요" onChange={event => edit({ note: event.target.value })} />
         </details>
       </div>
       <aside className="yp-rside"><section className="yp-card"><div className="yp-card-h">참고 영상 <span className="yp-opt">선택</span></div><div className="yp-card-b">
