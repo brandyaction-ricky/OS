@@ -27,6 +27,12 @@ export const MAN = 10_000;
 export const TIER_LIMIT = 15_000 * MAN;
 /** 회사 확보 기준액 시작점 (대표 결정 2026-12-17: 5,000만원 → 3,000만원). */
 export const BASE = 3_000 * MAN;
+/** "YYYY-MM" moved by whole months. */
+export function shiftMonth(month: string, delta: number): string {
+  const [year, m] = month.split("-").map(Number);
+  const index = year * 12 + (m - 1) + delta;
+  return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}`;
+}
 export const EMPTY_INCENTIVE_CONFIG: IncentiveConfig = { edu: [], myin: [], team: [] };
 
 /** 공통 구간표. N above 1억 5,000만원 is undecided, so it returns null instead of guessing. */

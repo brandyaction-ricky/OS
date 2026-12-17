@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
 import { overviewOf } from "@/lib/finance/domain.mjs";
 import type { FinanceData } from "@/lib/finance/schema";
-import { calculateIncentive, combineIncentive, EMPTY_INCENTIVE_CONFIG, incentiveConfigProblem, MAN, TIER_LIMIT, type IncentiveBusiness, type IncentiveConfig, type IncentivePerson, type IncentiveResult } from "@/lib/finance/incentive";
+import { calculateIncentive, combineIncentive, EMPTY_INCENTIVE_CONFIG, incentiveConfigProblem, MAN, shiftMonth, TIER_LIMIT, type IncentiveBusiness, type IncentiveConfig, type IncentivePerson, type IncentiveResult } from "@/lib/finance/incentive";
 import "./incentive.css";
 
 type Loaded = { config: IncentiveConfig; version: number; updatedAt: string };
@@ -17,10 +17,9 @@ const DEMO: Loaded = { version: 1, updatedAt: "2026-12-14T00:00:00.000Z", config
 const won = (value: number) => Math.round(value).toLocaleString("ko-KR");
 const digits = (value: string) => value.replace(/[^\d]/g, "").slice(0, 13);
 const toNumber = (value: string) => Number(digits(value) || 0);
-/** 지난달 (서울 기준) — 정산은 다음 달에 하므로 기본값. */
-function lastMonth() {
-  const [year, month] = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).split("-").map(Number);
-  return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+/** 이번 달 (서울 기준). */
+function thisMonth() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" }).slice(0, 7);
 }
 function manText(value: number) {
   if (!value) return "0원";
@@ -68,8 +67,11 @@ function Breakdown({ label, n, result, team }: { label: string; n: number; resul
 export function IncentiveCalculator({ token, demo }: { token: string | null; demo: boolean }) {
   const [loaded, setLoaded] = useState<Loaded | null>(demo ? DEMO : null);
   const [error, setError] = useState("");
-  // 한 달에 한 번: 마이인은 그달 매출을 불러오고, 에듀는 그달에 정산하는 기수가 있을 때만 넣는다.
-  const [month, setMonth] = useState(lastMonth);
+  // 지급 월 기준 (대표 결정 2026-12-17): 두 사업 모두 끝난 다음 달 말일 급여에 넣는다.
+  // 그래서 고른 달의 급여 = 마이인 지난달 매출 + 지난달에 끝난 에듀 기수.
+  const [payMonth, setPayMonth] = useState(thisMonth);
+  const month = /^\d{4}-\d{2}$/.test(payMonth) ? shiftMonth(payMonth, -1) : "";
+  const unfinished = month !== "" && month >= thisMonth();
   const [myinN, setMyinN] = useState("");
   const [eduN, setEduN] = useState("");
   const [ledger, setLedger] = useState<FinanceData | null>(null);
@@ -107,13 +109,13 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
   if (!config.team.length) problems.push("팀 몫 받는 사람이 없어요. 맨 아래 설정에서 넣어 주세요.");
 
   const header = <div className="fin-ph"><div className="fin-ph-t"><h1>인센티브 계산기</h1>
-    <p className="fin-ph-s">달을 고르면 마이인 매출을 불러오고, 그달 에듀 정산 이익을 넣으면 사람별로 받을 돈이 바로 나와요. 재무 권한이 있는 사람만 볼 수 있어요.</p></div></div>;
+    <p className="fin-ph-s">급여 달을 고르면 지난달 마이인 매출을 불러오고, 지난달에 끝난 에듀 기수의 순수익을 넣으면 그 급여에 넣을 사람별 금액이 바로 나와요. 재무 권한이 있는 사람만 볼 수 있어요.</p></div></div>;
   if (error) return <section className="finance-workspace finance-react" aria-label="인센티브 계산기">{header}<p className="fin-callout fin-warn" role="alert">{error}</p></section>;
   if (!loaded) return <section className="finance-workspace finance-react" aria-label="인센티브 계산기">{header}<p role="status">불러오는 중이에요…</p></section>;
 
   const copy = () => {
     const lines = [
-      `[${month} 직원 인센티브] 마이인 N ${won(toNumber(myinN))}원 · 에듀 N ${eduN ? `${won(toNumber(eduN))}원` : "없음"}`,
+      `[${payMonth} 급여 직원 인센티브] 마이인 N(${month} 매출) ${won(toNumber(myinN))}원 · 에듀 N(${month}에 끝난 기수) ${eduN ? `${won(toNumber(eduN))}원` : "없음"}`,
       ...rows.map(row => `${row.name}: ${won(row.total)}원 (에듀 ${won(row.edu)} + 마이인 ${won(row.myin)})`),
       `합계 ${won(sum.total)}원 (세금 떼기 전)`,
     ];
@@ -124,22 +126,24 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
     {header}
 
     <div className="fin-card inc-step">
-      <h2><span className="inc-num">1</span>몇 월 것을 계산하나요?</h2>
-      <input className="inc-month" aria-label="계산할 달" type="month" value={month} max={lastMonth()} onChange={event => setMonth(event.target.value)} />
+      <h2><span className="inc-num">1</span>몇 월 급여에 넣을 돈인가요?</h2>
+      <input className="inc-month" aria-label="급여 달" type="month" value={payMonth} max={shiftMonth(thisMonth(), 1)} onChange={event => setPayMonth(event.target.value)} />
+      <p className="inc-say">두 사업 모두 끝난 다음 달 말일 급여에 넣어요. 그래서 {month || "지난달"} 마이인 매출과 {month || "지난달"}에 끝난 에듀 기수를 계산해요.</p>
     </div>
 
     <div className="fin-card inc-step">
-      <h2><span className="inc-num">2</span>그달 금액을 확인해요</h2>
+      <h2><span className="inc-num">2</span>{month || "지난달"} 금액을 확인해요</h2>
       {demo ? <p className="inc-say">연습용 화면이라 매출을 불러오지 않아요. 아래에 직접 넣어 보세요.</p>
         : ledgerError ? <p className="fin-callout fin-warn" role="alert">{ledgerError} 아래에 직접 넣어도 돼요.</p>
-        : sales === null ? <p className="inc-say" role="status">그달 마이인 매출을 불러오는 중이에요…</p>
+        : sales === null ? <p className="inc-say" role="status">마이인 매출을 불러오는 중이에요…</p>
         : <p className="inc-sales">{month} 마이인 매출 <b>{won(sales)}원</b> (환불 뺀 결제 + 외부 매출, 재무 개요의 순매출과 같음)을 불러왔어요.</p>}
-      <MoneyInput label="마이인 N — 그달 매출 (고칠 수 있어요)" value={myinN} onChange={setMyinN} />
-      <MoneyInput label="에듀 N — 그달에 정산하는 기수의 브액 배분이익" hint="에듀 정산표의 브액 배분이익을 그대로 넣어요. 그달에 정산한 기수가 없으면 비워 두세요." value={eduN} onChange={setEduN} />
+      {unfinished && !demo ? <p className="fin-callout fin-warn">{month}은 아직 끝나지 않은 달이라 오늘까지의 매출이에요. 다음 달 15일 마감 뒤 다시 확인해 주세요.</p> : null}
+      <MoneyInput label={`마이인 N — ${month || "지난달"} 매출 (고칠 수 있어요)`} value={myinN} onChange={setMyinN} />
+      <MoneyInput label={`에듀 N — ${month || "지난달"}에 끝난 기수의 브랜디액션 순수익`} hint="에듀 정산표의 「브랜디액션 순수익」을 그대로 넣어요. 그달에 끝난 기수가 없으면 비워 두세요." value={eduN} onChange={setEduN} />
     </div>
 
     <div className="fin-card inc-step" aria-live="polite">
-      <h2><span className="inc-num">3</span>{month} 사람별로 받을 돈</h2>
+      <h2><span className="inc-num">3</span>{payMonth} 급여에 넣을 사람별 금액</h2>
       {problems.map(text => <p key={text} className="fin-callout fin-warn">{text}</p>)}
       {!rows.length ? <p className="inc-say">위에 N이 들어가면 여기에 사람별 금액이 나와요.</p> : <>
         <table className="fin-tbl inc-pay"><thead><tr><th>이름</th><th className="fin-r">에듀</th><th className="fin-r">마이인</th><th className="fin-r">받을 돈</th></tr></thead>
