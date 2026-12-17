@@ -16,7 +16,7 @@ test("the judge sees the spoken paragraphs numbered from 1, with the section hea
 test("the request is the rules and two canons first, then only the title, thumbnail copy and 원고", () => {
   const { prefix, prompt, paragraphs } = review2Prompt({ review: "검수 정본 본문", tone: "말투 정본 본문" }, { title: "제목 A", thumbCopy: "카피 A", script });
   assert.equal(paragraphs, 3);
-  assert.ok(prefix.includes("별도 판정") && prefix.includes("=== [공통] 집필 — 키풀링 ④검수 ===\n검수 정본 본문") && prefix.includes("=== [공통] 집필 — 키풀링 ③말투 ===\n말투 정본 본문"));
+  assert.ok(prefix.includes("별도 판정") && prefix.includes("=== [기록] 원고 검수 정본 ===\n검수 정본 본문") && prefix.includes("=== [기록] 원고 말투 정본 ===\n말투 정본 본문"));
   // 2026-10-30: a PD caught two job examples (개발 5년 차, 7년 차 디자이너) only after the render — gate 5 now judges them from the 원고.
   assert.ok(prefix.includes("관문 5 직무 장면"));
   assert.ok(prompt.startsWith("=== 이 영상 ===\n제목: 제목 A\n썸네일 카피: 카피 A"));

@@ -373,7 +373,7 @@ interface ScriptView { excluded?: number; verdicts: ScriptVerdict[]; pd?: PdVerd
 const DEMO_VERDICT = (projectId: string, title: string, at: string, bundle: string, failed: (2 | 3 | 4 | 5 | 6)[]): ScriptVerdict => ({ projectId, title, at, by: "[예시] 유쓰", bundle,
   pass: !failed.length, gates: ([2, 3, 4, 5, 6] as const).map(gate => ({ gate, pass: !failed.includes(gate),
     items: failed.includes(gate) ? [{ paragraph: gate * 3, quote: "[예시] 문장", grade: "상" as const, reason: `[예시] 관문 ${gate}에서 비었던 것`, fix: "" }] : [] })) });
-const DEMO_SCRIPT: ScriptView = { canon: { id: "demo", title: "[공통] 집필 — 키풀링 ①공정", version: "v2.5" }, me: "demo", verdicts: [
+const DEMO_SCRIPT: ScriptView = { canon: { id: "demo", title: "[기록] 원고 공정 정본 (키풀링, 12-17까지)", version: "v2.5" }, me: "demo", verdicts: [
   DEMO_VERDICT("demo-1", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "2026-10-30T09:23:00Z", "v2.5", [4, 5]),
   DEMO_VERDICT("demo-2", "[예시] 해야 하는 걸 알면서도 실행을 못 하는 이유", "2026-10-30T04:58:00Z", "v2.5", [2, 5, 6]),
   DEMO_VERDICT("demo-3", "[예시] 내가 진짜 원하는 것을 알아내는 방법", "2026-10-27T05:00:00Z", "v2.4", []),
@@ -398,7 +398,7 @@ export function ScriptCanonScreen() {
   const graduated = scriptGraduated(bundles);
   return <>
     <section className="yp-card yp-grind-canon"><div className="yp-card-b">
-      <b>지금 정본: {view.canon?.title ?? "키풀링 ①공정"} {view.canon?.version ?? "없음"}</b>
+      <b>지금 정본: {view.canon?.title ?? "원고 공정 정본"} {view.canon?.version ?? "없음"}</b>
       {view.canon && !demo ? <Link className="yp-lnk" href={`/knowledge/doc/${view.canon.id}`}>정본 열기 →</Link> : null}
       <span className={graduated ? "yp-tag yp-ok" : "yp-tag"}>{graduated ? "졸업 기준 충족 · 다음 정본 승인 요청" : `졸업: 두 정본 묶음 연속, 원고 ${GRADUATION.passRate * 100}% 이상이 관문 2~6을 모두 통과`}</span>
     </div></section>
@@ -426,7 +426,7 @@ export function ScriptCanonScreen() {
         : <p className="yp-pempty">아직 PD가 「정본 문제」로 고른 줄이 없어요. 원고 단계의 PD 체크표에서 ✗ · 정본 문제를 고르면 여기에 모여요.</p>}
       <ol className="yp-grind-how">
         <li>‘정본 문제’로 표시된 관문과 PD 체크 줄만 골라, 원고 정본(공정 · 구조 · 말투 · 검수)에 넣을 문장(지금 문장 → 새 문장)을 정해요. PD 체크 줄과 원고 화면의 의견은 「정본에 반영」으로 바로 정본 검토에 올릴 수 있어요.</li>
-        <li>대표 승인을 받은 뒤 OS의 원고 정본을 고치고, 「[공통] 집필 — 키풀링 ①공정」 맨 위 「정본 묶음」 줄을 올리고, 변경 이력에 이유를 적어요.</li>
+        <li>대표 승인을 받은 뒤 OS의 원고 정본을 고치고, 「[기록] 원고 공정 정본」 맨 위 「정본 묶음」 줄을 올리고, 변경 이력에 이유를 적어요.</li>
         <li>다음 원고들이 새 묶음으로 쌓이면 여기서 이전 묶음과 통과율을 비교해요. 떨어지면 OS 문서의 이전 버전으로 되돌려요.</li></ol>
     </YpSection>
   </>;

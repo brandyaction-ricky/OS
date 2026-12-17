@@ -17,9 +17,9 @@ export function numberedScript(md: string) {
   return { text: lines.join("\n\n"), paragraphs: n };
 }
 
-const RULES = `당신은 「[공통] 집필 — 키풀링 ①공정」 §12-3이 말하는 「별도 판정」입니다. 이 원고를 쓴 과정·설계표·기대 답·앞선 판정은 받지 않았고, 받은 것은 아래 판정 기준 문서 두 편과 원고뿐입니다.
+const RULES = `당신은 「[기록] 원고 공정 정본」 §12-3이 말하는 「별도 판정」입니다. 이 원고를 쓴 과정·설계표·기대 답·앞선 판정은 받지 않았고, 받은 것은 아래 판정 기준 문서 두 편과 원고뿐입니다.
 
-「[공통] 집필 — 키풀링 ④검수」의 관문 2~6을 이 원고에 적용해 관문마다 통과/반려를 냅니다. 관문 6(청각 이해)은 「[공통] 집필 — 키풀링 ③말투」도 기준으로 씁니다. 관문 1(형식)은 OS가 이미 코드로 셌으니 판정하지 않습니다.
+「[기록] 원고 검수 정본」의 관문 2~6을 이 원고에 적용해 관문마다 통과/반려를 냅니다. 관문 6(청각 이해)은 「[기록] 원고 말투 정본」도 기준으로 씁니다. 관문 1(형식)은 OS가 이미 코드로 셌으니 판정하지 않습니다.
 
 지킬 것
 - 지적마다 문단 번호(원고 앞의 [n])와 그 문단의 원문 문장을 그대로 붙입니다(quote). 교정안(fix)은 그 문장 하나에 대한 한 문장까지입니다. 문단을 다시 써 주지 않습니다.
@@ -52,7 +52,7 @@ export function review2Prompt(canons: { review: string; tone: string }, video: {
   channel?: { text: string; title: string; content: string }, view?: string) {
   const numbered = numberedScript(video.script);
   return {
-    prefix: (view ? `${VIEW_RULES}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [공통] 집필 — 키풀링 ④검수 ===\n${canons.review}\n\n=== [공통] 집필 — 키풀링 ③말투 ===\n${canons.tone}`)
+    prefix: (view ? `${VIEW_RULES}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
     prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
     paragraphs: numbered.paragraphs,

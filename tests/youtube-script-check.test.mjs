@@ -163,7 +163,7 @@ test("원고 작업 지시문 follows 원고 공정 정본 v2.9: one axis + one 
   assert.match(job, /\$\{canon\} \$\{part\}대로 원고를 써서/);
   assert.match(job, /canon = broll \? "「\[형식\] B-roll」" : "「\[형식\] 풀링형」"/, "the canons are named by their new titles (대표 2026-12-17)");
   assert.match(job, /관문 6\(말투\)만 독립 검수 한 번으로 봅니다/);
-  assert.match(job, /「\[공통\] 집필 — 키풀링 ②구조」와 현재기준은 열지 않습니다/);
+  assert.match(job, /「\[기록\] 원고 구조 정본」과 현재기준은 열지 않습니다/);
   assert.match(job, /\$\{pulling \? "" : `\n## 재료 — 쓸 것만 찾습니다/);
   assert.match(job, /공백 제외 약 \$\{targetMinutes \* \(broll \? BROLL_CHARS_PER_MINUTE : PULLING_CHARS_PER_MINUTE\)\}자/);
 });
@@ -215,6 +215,6 @@ test("키형 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 by de
   assert.match(read("components/youtube-process-draft.tsx"), /\["key", "키형"\][\s\S]*?aria-label="키형 갈래"[\s\S]*?\["method", "방법형"\], \["intro", "소개형"\][\s\S]*?edit\(\{ keyStyle: value \}, true\)/);
   const job = read("lib/server/youtube-script-job.ts");
   assert.match(job, /key \? \[FORMAT_ROLE\.key, "키형"\]/, "found by its role, so its doc id is not in the code");
-  assert.match(job, /짜임은 「\[형식\] 키형」 \$\{keyPart\}이 먼저이고/);
+  assert.match(job, /짜임은 「\[기록\] 키형 롱폼 정본」 \$\{keyPart\}이 먼저이고/);
   assert.match(job, /\$\{keyStyle \? `\\n\$\{await formatCanonRef\(supabase, false, true\)\}/);
 });
