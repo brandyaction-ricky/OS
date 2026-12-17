@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { CHANNEL_PRESETS, channelRow, commonTitleWords, EMPTY_FILTER, exposureRatio, filterCount, finderRow, firstHit, isStopped, kindSplit, matchesFilter, recentGain, PRESETS, similarQuery, sortChannels, sortRows, thinPoints } from "../lib/youtube-process/finder.ts";
+import { CHANNEL_PRESETS, channelRow, commonTitleWords, EMPTY_FILTER, exposureRatio, filterCount, finderRow, firstHit, isStopped, kindSplit, matchesFilter, matchesText, rangeStats, recentGain, PRESETS, similarQuery, sortChannels, sortRows, thinPoints, videoIdOf } from "../lib/youtube-process/finder.ts";
 
 // 영상 찾기 (대표 2026-12-16): 노출 확률 = 최근 하루 조회수 증가 ÷ 올린 뒤 하루 평균 증가.
 const DAY = 86_400, NOW = Date.UTC(2026, 11, 16) / 1000;
@@ -193,4 +193,21 @@ test("최근 48시간 = newest count minus the newest one 48+ hours older, scale
   assert.equal(recentGain([[now - 47 * hour, 100], [now - hour, 600]], 48, now), null, "under 48 hours apart");
   assert.equal(recentGain([[now - 60 * hour, 100], [now - 10 * hour, 900]], 48, now), null, "last count older than 6 hours");
   assert.equal(recentGain([], 48, now), null);
+});
+
+test("뷰트랩 보완: CC만 보기 · 결과 안 검색 · 채널 영상 수 정렬 · 합계·평균·중앙값 · 링크 읽기 · 구독 전환", () => {
+  const cc = finderRow(video({ id: "cccccccccc1", cc: true, channelVideos: 40, title: "직장인 강점 찾기" })), plain = finderRow(video({ id: "pppppppppp1", channelVideos: 900 })), old = finderRow(video({ id: "oooooooooo1" }));
+  assert.deepEqual([cc, plain, old].filter(row => matchesFilter(row, { ...EMPTY_FILTER, cc: true })).map(row => row.id), ["cccccccccc1"], "모르는 영상은 CC로 치지 않는다");
+  assert.equal(filterCount({ ...EMPTY_FILTER, cc: true }), 1);
+  assert.ok(matchesText(cc, "강점 채널") && !matchesText(cc, "퇴사"), "제목과 채널 이름에서 모든 말을 찾는다");
+  assert.deepEqual(sortRows([old, cc, plain], "channelVideos").map(row => row.id), ["pppppppppp1", "cccccccccc1", "oooooooooo1"], "모르는 값은 맨 뒤");
+  assert.deepEqual(rangeStats([3, null, 1, 10, 2]), { sum: 16, avg: 4, median: 3 });
+  assert.equal(rangeStats([1, 4]).median, 3);
+  assert.equal(rangeStats([null]), null);
+  assert.deepEqual(["https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3", "youtu.be/dQw4w9WgXcQ?si=x", "https://m.youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ", "dQw4w9WgXcQ"].map(videoIdOf), Array(5).fill("dQw4w9WgXcQ"));
+  assert.equal(videoIdOf("https://example.com/watch?v=dQw4w9WgXcQ"), null, "유튜브 링크만");
+  assert.equal(videoIdOf("https://youtube.com/watch?v=dQw4w9WgXcQx"), null, "11자를 넘는 id는 아니다");
+  const channel = channelRow({ id: "UC1", title: "채널", about: "", thumb: "", subscribers: 12_000, videos: 40, views: 2_000_000, createdAt: null });
+  assert.equal(channel.subRate, 0.6, "조회 100회당 구독자 0.6명");
+  assert.equal(channelRow({ ...channel, subscribers: null }).subRate, null);
 });

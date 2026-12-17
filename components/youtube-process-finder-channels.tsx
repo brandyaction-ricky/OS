@@ -29,7 +29,8 @@ export function GradeChip({ grade, value, pending }: { grade: Grade | null; valu
 const channelUrl = (id: string) => `https://www.youtube.com/channel/${id}`;
 const monthly = (value: number | null) => value === null ? undefined : `한 달 +${compactCount(value)}`;
 const created = (iso: string | null) => iso ? iso.slice(2, 10).replaceAll("-", ".") : "—";
-const NOTE = "평균 조회수 = 총 조회수 ÷ 영상 수 · 성과도 = 평균 조회수 ÷ 구독자 · 성장 속도 = 구독자 ÷ 개설 뒤 개월 수 (한 달 평균 구독자 증가)";
+const NOTE = "평균 조회수 = 총 조회수 ÷ 영상 수 · 성과도 = 평균 조회수 ÷ 구독자 · 성장 속도 = 구독자 ÷ 개설 뒤 개월 수 (한 달 평균 구독자 증가) · 구독 전환 = 구독자 ÷ 총 조회수 (조회 100회당 구독자)";
+const subRate = (row: ChannelRow) => row.subRate === null ? "—" : `${row.subRate}%`;
 
 /** The demo's channels: example numbers only. */
 export const demoChannels = (): Found[] => {
@@ -72,11 +73,12 @@ export function ChannelSearch({ token, demo, narrow, watched, seed, onWatch, onO
   const switchMode = (next: "keyword" | "hot") => { if (next === mode) return; setMode(next); setResult(null); setPreset(""); setSort(null); setError(""); if (next === "hot") loadHot(country); };
   const now = Date.now(), chosen = CHANNEL_PRESETS.find(item => item.id === preset);
   const shown = useMemo(() => { const rows = (result?.channels ?? []).filter(row => !chosen || chosen.test(row, now)); return sort ? sortChannels(rows, sort.key, sort.desc) : rows; }, [result, chosen, sort, now]);
-  const head = (key: ChannelSortKey, label: string, title?: string) => <th className="yp-fd-num" aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
+  const head = (key: ChannelSortKey, label: string, title?: string, optional = false) => <th className={`yp-fd-num${optional ? " yp-fd-opt" : ""}`} aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
     <button type="button" title={title} onClick={() => setSort({ key, desc: sort?.key === key ? !sort.desc : true })}>{label}{sort?.key === key ? (sort.desc ? <ChevronDown size={12} /> : <ChevronUp size={12} />) : null}</button></th>;
   const actions = (row: Found) => { const on = watched.has(row.id); return <>
     {on ? <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => onOpen(row.id)}>분석 보기</button>
-      : <button type="button" className="yp-btn yp-sm" onClick={() => onWatch(row, true)}>채널 분석에 추가</button>}
+      : <><button type="button" className="yp-btn yp-sm" onClick={() => onOpen(row.id)}>인기 영상 <CostTag kind="youtube" /></button>
+        <button type="button" className="yp-btn yp-sm" onClick={() => onWatch(row, true)}>채널 분석에 추가</button></>}
     <button type="button" className="yp-btn yp-sm" onClick={() => { onHide(row); setResult(current => current && { ...current, channels: current.channels.filter(channel => channel.id !== row.id) }); }}>채널 제거</button></>; };
 
   return <>
@@ -106,17 +108,17 @@ export function ChannelSearch({ token, demo, narrow, watched, seed, onWatch, onO
           <a className="yp-fd-title" href={channelUrl(row.id)} target="_blank" rel="noreferrer">{row.title}</a>
           {row.about ? <span className="yp-muted yp-fd-about">{row.about}</span> : null}{overlapTag(row)}
           <span className="yp-muted">구독자 {row.subscribers === null ? "숨김" : compactCount(row.subscribers)} · 영상 {row.videos.toLocaleString("ko-KR")}편 · 개설 {created(row.createdAt)}</span>
-          <dl className="yp-fd-cg"><div><dt>평균 조회수</dt><dd>{row.avgViews === null ? "—" : `${compactCount(row.avgViews)}회`}</dd></div>
+          <dl className="yp-fd-cg"><div><dt>평균 조회수</dt><dd>{row.avgViews === null ? "—" : `${compactCount(row.avgViews)}회`}</dd></div><div><dt>구독 전환</dt><dd>{subRate(row)}</dd></div>
             <div><dt>성과도</dt><dd><GradeChip grade={row.grade.perf} value={times(row.perf)} /></dd></div>
             <div><dt>성장 속도</dt><dd><GradeChip grade={row.grade.growth} value={monthly(row.monthly)} /></dd></div></dl>
           <div className="yp-fd-chact">{actions(row)}</div></div></li>)}</ul>
       : <div className="yp-tbl-w yp-fd-tw"><table className="yp-fd-table yp-fd-chtable">
           <thead><tr><th>채널</th>{head("subscribers", "구독자")}{head("videos", "영상 수")}{head("createdAt", "개설일")}{head("avgViews", "평균 조회수", "총 조회수 ÷ 영상 수")}
-            {head("perf", "성과도", "평균 조회수 ÷ 구독자")}{head("monthly", "성장 속도", "구독자 ÷ 개설 뒤 개월 수")}<th className="yp-fd-num">동작</th></tr></thead>
+            {head("subRate", "구독 전환", "구독자 ÷ 총 조회수 (조회 100회당 구독자)", true)}{head("perf", "성과도", "평균 조회수 ÷ 구독자")}{head("monthly", "성장 속도", "구독자 ÷ 개설 뒤 개월 수")}<th className="yp-fd-num">동작</th></tr></thead>
           <tbody>{shown.map(row => <tr key={row.id}>
-            <td className="yp-fd-tt"><a className="yp-fd-title" href={channelUrl(row.id)} target="_blank" rel="noreferrer">{row.title}</a>{row.about ? <span className="yp-muted yp-fd-about">{row.about}</span> : null}{overlapTag(row)}</td>
+            <td className="yp-fd-tt"><a className="yp-fd-title" href={channelUrl(row.id)} target="_blank" rel="noreferrer">{row.title}</a>{row.about ? <span className="yp-muted yp-fd-about">{row.about}</span> : null}{overlapTag(row)}<span className="yp-muted yp-fd-sub2">구독 전환 {subRate(row)}</span></td>
             <td className="yp-fd-num">{row.subscribers === null ? "숨김" : compactCount(row.subscribers)}</td><td className="yp-fd-num">{row.videos.toLocaleString("ko-KR")}</td><td className="yp-fd-num">{created(row.createdAt)}</td>
-            <td className="yp-fd-num">{row.avgViews === null ? "—" : compactCount(row.avgViews)}</td>
+            <td className="yp-fd-num">{row.avgViews === null ? "—" : compactCount(row.avgViews)}</td><td className="yp-fd-num yp-fd-opt">{subRate(row)}</td>
             <td className="yp-fd-num"><GradeChip grade={row.grade.perf} value={times(row.perf)} /></td><td className="yp-fd-num"><GradeChip grade={row.grade.growth} value={monthly(row.monthly)} /></td>
             <td className="yp-fd-num"><div className="yp-fd-chact">{actions(row)}</div></td></tr>)}</tbody></table></div>}
       <p className="yp-hint">{NOTE}</p>
@@ -126,14 +128,14 @@ export function ChannelSearch({ token, demo, narrow, watched, seed, onWatch, onO
 }
 
 /** 채널 분석 위쪽: the added channels to pick from, then the picked channel's numbers, its 퍼스트 히트 and each upload's views in order. */
-export function AnalysisHead({ watched, ours, gain, current, data, loading, stoppedOnly, onPick, onRemove, onFind, onSimilar, onDetail, onStopped }: { watched: Watched[] | null; ours: Ours[]; gain: Gain; current: string | null;
-  data: Analysis | null; loading: boolean; stoppedOnly: boolean; onPick: (id: string) => void; onRemove: (channel: Watched) => void; onFind: () => void; onSimilar: (q: string) => void;
+export function AnalysisHead({ watched, ours, gain, current, data, loading, stoppedOnly, onPick, onRemove, onAdd, onFind, onSimilar, onDetail, onStopped }: { watched: Watched[] | null; ours: Ours[]; gain: Gain; current: string | null;
+  data: Analysis | null; loading: boolean; stoppedOnly: boolean; onPick: (id: string) => void; onRemove: (channel: Watched) => void; onAdd: (channel: { id: string; title: string }) => void; onFind: () => void; onSimilar: (q: string) => void;
   onDetail: (id: string) => void; onStopped: () => void }) {
   const ordered = useMemo(() => (data?.rows ?? []).filter(row => row.publishedAt).sort((a, b) => a.publishedAt!.localeCompare(b.publishedAt!)), [data]);
   const hit = useMemo(() => firstHit(ordered), [ordered]);
   if (!watched) return <p className="yp-hint" role="status">불러오는 중이에요…</p>;
   const added = watched.filter(item => !ours.some(own => own.id === item.id));
-  if (!added.length && !ours.length) return <div className="yp-pempty"><p>아직 분석할 채널이 없어요. 채널 찾기에서 채널을 찾아 [채널 분석에 추가]를 눌러 주세요.</p><button type="button" className="yp-btn yp-pri" onClick={onFind}>채널 찾기로 가기</button></div>;
+  if (!added.length && !ours.length && !current) return <div className="yp-pempty"><p>아직 분석할 채널이 없어요. 채널 찾기에서 채널을 찾아 [채널 분석에 추가]를 눌러 주세요.</p><button type="button" className="yp-btn yp-pri" onClick={onFind}>채널 찾기로 가기</button></div>;
   const picked = added.find(channel => channel.id === current), channel = data?.channel, own = ours.some(item => item.id === current);
   const measured = ordered.filter(row => row.exposure !== null).length, stopped = ordered.filter(row => isStopped(row)).length;
   const hits = ordered.filter(row => row.contrib !== null && row.contrib >= HIT_TIMES).length, hitRow = hit ? ordered.find(row => row.id === hit.id) : null;
@@ -162,12 +164,14 @@ export function AnalysisHead({ watched, ours, gain, current, data, loading, stop
           <span className="yp-muted">{channel.about ? `${channel.about.slice(0, 80)} · ` : ""}개설 {created(channel.createdAt)}{picked ? ` · ${picked.by || "팀"}이 ${picked.at.slice(5, 10).replace("-", ".")} 추가` : ""}</span></div>
         <a className="yp-btn yp-sm" href={channelUrl(channel.id)} target="_blank" rel="noreferrer">유튜브에서 열기</a>
         <button type="button" className="yp-btn yp-sm" onClick={similar}>비슷한 채널 찾기 <CostTag kind="youtube" /></button>
-        {picked ? <button type="button" className="yp-btn yp-sm" onClick={() => onRemove(picked)}>분석에서 빼기</button> : null}</div>
+        {picked ? <button type="button" className="yp-btn yp-sm" onClick={() => onRemove(picked)}>분석에서 빼기</button>
+          : own ? null : <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => onAdd(channel)}>채널 분석에 추가</button>}</div>
       <div className="yp-fd-metrics yp-fd-chmetrics">
         <div><small>구독자</small><b>{channel.subscribers === null ? "숨김" : compactCount(channel.subscribers)}</b><GradeChip grade={channel.grade.growth} value={monthly(channel.monthly)} /></div>
         <div><small>영상 · 평균 조회수</small><b>{channel.videos.toLocaleString("ko-KR")}편 · {channel.avgViews === null ? "—" : compactCount(channel.avgViews)}</b><GradeChip grade={channel.grade.perf} value={`성과도 ${times(channel.perf)}`} /></div>
         <div><small>터진 영상</small><b>{hits}편</b><small>채널 평균의 {HIT_TIMES}배 이상 나온 영상</small></div>
         <div><small>최근 48시간 조회수</small><b>{recent ? `+${compactCount(recent.gain)}` : "—"}</b><small>{recent ? `영상 ${recent.videos}편을 3시간마다 잰 값` : "조회수를 이틀쯤 재면 나와요"}</small></div>
+        <div><small>구독 전환</small><b>{subRate(channel)}</b><small>조회 100회당 구독자 · 개설 {channel.createdAt ? `${Math.floor((Date.now() - Date.parse(channel.createdAt)) / 86_400_000).toLocaleString("ko-KR")}일 지남` : "—"}</small></div>
         <div><small>롱폼 · 쇼츠 평균 조회수</small><b>{split.long.avg === null ? "—" : compactCount(split.long.avg)} · {split.short.avg === null ? "—" : compactCount(split.short.avg)}</b>
           <small>쇼츠 {split.shortShare}% · 롱폼 {split.long.count}편 · 쇼츠 {split.short.count}편</small></div>
         {own ? <div><small>멈춤 · 제목 바꿀 후보</small><b>{measured ? `${stopped}편` : "—"}</b>
@@ -179,6 +183,10 @@ export function AnalysisHead({ watched, ours, gain, current, data, loading, stop
         <div className="yp-fd-chart yp-fd-bars"><svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} preserveAspectRatio="none" role="img" aria-label="영상별 조회수 막대 그래프">
           {ordered.map((row, index) => { const size = Math.max(1, row.views / top * (height - 4)); return <rect key={row.id} className={row.id === hit?.id ? "yp-hit" : undefined} x={index * bar + bar * 0.1} y={height - size} width={bar * 0.8} height={size}><title>{`${row.title} · ${row.views.toLocaleString("ko-KR")}회`}</title></rect>; })}</svg>
           <div className="yp-fd-axis"><span>첫 영상 {created(ordered[0].publishedAt)}</span>{hit ? <span className="yp-fd-hitkey">퍼스트 히트</span> : null}<span>최근 {created(ordered.at(-1)!.publishedAt)}</span></div></div></> : null}
+      {ordered.length ? <div className="yp-fd-top10">{([[false, "인기 영상 TOP 10"], [true, "인기 쇼츠 TOP 10"]] as const).map(([short, label]) => { const list = ordered.filter(row => row.short === short).sort((a, b) => b.views - a.views).slice(0, 10);
+        return <section key={label}><h3 className="yp-fd-h3">{label} <small className="yp-muted">{ordered.length < channel.videos ? `최근 ${ordered.length}편 중` : "전체 영상 중"}</small></h3>
+          {list.length ? <ol className="yp-fd-ours">{list.map(row => <li key={row.id}><button type="button" className="yp-fd-title" onClick={() => onDetail(row.id)}>{row.title}</button> <span className="yp-muted">{compactCount(row.views)}회 · {ageLabel(row.publishedAt)}</span></li>)}</ol>
+            : <p className="yp-pempty">{short ? "쇼츠가 없어요." : "롱폼이 없어요."}</p>}</section>; })}</div> : null}
     </>}
   </>;
 }
@@ -216,6 +224,29 @@ export function HotTitles({ rows }: { rows: FinderRow[] }) {
   return <details className="yp-fd-titles"><summary>제목만 모아 보기 <small className="yp-muted">위에서 {titles.length}편 · 자주 나온 말에 색칠</small></summary>
     {words.length ? <div className="yp-fd-pills">{words.map(([word, count]) => <span key={word} className="yp-tag">{word} ×{count}</span>)}</div> : <p className="yp-hint">두 번 넘게 나온 말이 없어요.</p>}
     <ol>{titles.map((title, index) => <li key={`${index}${title}`}>{title.split(/([^\p{L}\p{N}]+)/u).map((part, at) => marked.has(part) ? <mark key={at}>{part}</mark> : part)}</li>)}</ol></details>;
+}
+
+type Info = { description: string; tags: string[]; channel: ChannelRow | null };
+/** 영상 상세의 설명 · 태그 · 채널 (뷰트랩): read once when the detail opens (2 units of the day's YouTube allowance). */
+export function VideoInfo({ row, token, demo, onChannel }: { row: FinderRow; token: string | null | undefined; demo: boolean; onChannel: (id: string) => void }) {
+  const [info, setInfo] = useState<Info | null>(null), [error, setError] = useState("");
+  useEffect(() => {
+    if (demo) { setInfo({ description: "이 영상은 체험용 예시예요.\n실제 화면에서는 유튜브 설명란이 그대로 나와요.", tags: ["직장인", "이직", "강점"], channel: demoChannels()[1] }); return; }
+    apiRequest<Info>(`${API}?video=${row.id}`, { token }).then(setInfo).catch(reason => setError(message(reason, "영상 설명을 불러오지 못했어요.")));
+  }, [row.id, token, demo]);
+  const channel = info?.channel;
+  return <section className="yp-fd-info"><h3 className="yp-fd-h3">영상 정보 <CostTag kind="youtube" /></h3>
+    {error ? <p className="yp-errline" role="alert">{error}</p> : !info ? <p className="yp-hint" role="status">불러오는 중이에요…</p> : <>
+      {info.tags.length ? <div className="yp-fd-pills" aria-label="태그">{info.tags.map(tag => <span key={tag} className="yp-tag">#{tag}</span>)}</div> : <p className="yp-hint">태그가 없어요.</p>}
+      {info.description ? <details className="yp-fd-titles"><summary>설명란 보기</summary><p className="yp-fd-desc">{info.description}</p></details> : null}
+      {channel ? <><h3 className="yp-fd-h3">채널 · {channel.title}</h3>
+        <div className="yp-fd-metrics">
+          <div><small>구독자</small><b>{channel.subscribers === null ? "숨김" : compactCount(channel.subscribers)}</b><GradeChip grade={channel.grade.growth} value={monthly(channel.monthly)} /></div>
+          <div><small>총 영상 · 누적 조회수</small><b>{channel.videos.toLocaleString("ko-KR")}편 · {compactCount(channel.views)}</b><small>평균 {channel.avgViews === null ? "—" : `${compactCount(channel.avgViews)}회`}</small></div>
+          <div><small>개설일</small><b>{created(channel.createdAt)}</b><small>{channel.createdAt ? `${Math.floor((Date.now() - Date.parse(channel.createdAt)) / 86_400_000).toLocaleString("ko-KR")}일 지남` : ""}</small></div>
+          <div><small>구독 전환</small><b>{subRate(channel)}</b><small>조회 100회당 구독자</small></div></div>
+        <div className="yp-row-btns"><button type="button" className="yp-btn yp-sm" onClick={() => onChannel(channel.id)}>이 채널 인기 영상 보기 <CostTag kind="youtube" /></button></div></> : null}
+    </>}</section>;
 }
 
 type Comment = { text: string; by: string; likes: number; replies: number; at: string };
