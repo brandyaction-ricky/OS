@@ -59,7 +59,8 @@ test("month/week navigation, today, filters and confirmation visibility retain t
   await page.getByRole("group", { name: "달력 보기" }).getByRole("button", { name: "월", exact: true }).click();
   await page.getByLabel("담당 PD", { exact: true }).selectOption("demo-logan");
   await page.locator(".yp-schedule-status summary").click();
-  await expect(page.locator(".yp-scard .yp-sc-p")).toHaveText(["담당 PD 로건", "담당 PD 로건", "담당 PD 로건"]);
+  // Only 로건's work is left, however many items the demo has.
+  await expect.poll(async () => [...new Set(await page.locator(".yp-scard .yp-sc-p").allTextContents())]).toEqual(["담당 PD 로건"]);
   await page.getByLabel("단계", { exact: true }).selectOption("0");
   await expect(page.locator(".yp-scard .yp-sc-s")).toContainText(["주제"]);
   await page.getByLabel("담당 PD", { exact: true }).selectOption("all");

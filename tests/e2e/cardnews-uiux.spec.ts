@@ -460,6 +460,8 @@ for (const width of [1732, 1440, 390]) for (const theme of ["light", "dark"]) {
     const colors = await page.locator(".yp-pf-tabs .yp-pf").evaluateAll(tabs => Object.fromEntries(tabs.flatMap(tab => { const kind = [...tab.classList].find(name => /^yp-pf-(longform|short|ad|card)$/.test(name)); return kind ? [[kind, getComputedStyle(tab).color]] : []; })));
     const status = page.getByRole("tablist", { name: "카드뉴스 상태" });
     const panel = page.getByRole("tabpanel");
+    // Each screen is its own download since 12-17: wait for it before measuring.
+    await expect(status).toBeVisible(); await expect(panel).toBeVisible();
     const bar = await status.boundingBox(), body = await panel.boundingBox();
     expect(Math.abs(bar!.x - body!.x)).toBeLessThan(1);
     expect(Math.abs(bar!.width - body!.width)).toBeLessThan(1);
