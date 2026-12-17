@@ -145,7 +145,7 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon: view \? "" : canon, pulling: ypPace\(stages\.plan\.data\), view \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
   assert.match(job, /broll \? \[FORMAT_ROLE\.broll, "B-roll 에세이형"\] : \[FORMAT_ROLE\.pulling, "풀링형"\]/, "found by its role, so its doc id is not in the code");
-  assert.match(read("lib/server/youtube-script-canon.ts"), /FORMAT_ROLE = \{ pulling: "youtube\.format\.pulling", broll: "youtube\.format\.broll", key: "youtube\.format\.key", news: "youtube\.format\.news" \}/);
+  assert.match(read("lib/server/youtube-script-canon.ts"), /FORMAT_ROLE = \{ pulling: "youtube\.format\.pulling", broll: "youtube\.format\.broll", key: "youtube\.format\.key", news: "youtube\.format\.pulling-news" \}/);
   assert.match(job, /const doc = await roleDoc\(supabase, role\);/, "a missing format canon stops the card");
   assert.match(job, /card\.trace \?\? await scriptCanonTrace\(supabase\)/, "keeps the versioned canon trace");
   assert.match(job, /pulling \? `\\n\$\{await formatCanonRef\(supabase, broll\)\}/, "adds the format canon only for 풀링형 · B-roll videos");

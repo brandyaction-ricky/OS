@@ -13,7 +13,7 @@ import { roleDoc, roleDocs } from "./canon-roles";
 /** The four 키풀링 원고 정본 — 공정 · 구조 · 말투 · 검수, in that order (현재기준 is not one of them). Team documents since 2026-12-16. */
 export const SCRIPT_CANON_ROLES = ["youtube.writing", "youtube.structure", "script.voice", "youtube.editing"] as const;
 /** The 형식 정본 of each 롱폼 형식. */
-export const FORMAT_ROLE = { pulling: "youtube.format.pulling", broll: "youtube.format.broll", key: "youtube.format.key", news: "youtube.format.news" } as const;
+export const FORMAT_ROLE = { pulling: "youtube.format.pulling", broll: "youtube.format.broll", key: "youtube.format.key", news: "youtube.format.pulling-news" } as const;
 /** 관점형 정본 — the one canon a 관점형 원고 is written from (대표 2026-12-16). */
 export const VIEW_CANON_ROLE = "youtube.writing-view";
 /** 베마이 관점형 (대표 2026-12-14): 베이직한 마케팅 이야기의 집필 보충. */
