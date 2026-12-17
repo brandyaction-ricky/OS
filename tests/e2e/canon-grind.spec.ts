@@ -46,7 +46,7 @@ test("SEO 칼럼 정본 다듬기: the column page and its image prompts beside 
 test("롱폼 원고 정본 다듬기: 두 번째 검수 by 정본 묶음, the gate turned back twice as a 정본 문제, under the 롱폼 menu", async ({ page }) => {
   await page.goto("/content/script-canon");
   await expect(page.getByRole("heading", { name: "롱폼 원고 정본 다듬기" })).toBeVisible();
-  await expect(page.getByText("지금 정본: 원고 공정 정본 v2.5")).toBeVisible();
+  await expect(page.getByText("지금 정본: [기록] 원고 공정 정본 (키풀링, 12-17까지) v2.5")).toBeVisible();
   await expect(page.getByText("정본 묶음 v2.5", { exact: true })).toBeVisible();
   await expect(page.getByText("원고 2 · 통과 0 · 판단 보류 2건")).toBeVisible();
   await expect(page.getByText("관문 5 사실과 재료 0/2")).toBeVisible();

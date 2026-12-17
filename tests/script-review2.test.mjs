@@ -16,7 +16,7 @@ test("the judge sees the spoken paragraphs numbered from 1, with the section hea
 test("the request is the rules and two canons first, then only the title, thumbnail copy and 원고", () => {
   const { prefix, prompt, paragraphs } = review2Prompt({ review: "검수 정본 본문", tone: "말투 정본 본문" }, { title: "제목 A", thumbCopy: "카피 A", script });
   assert.equal(paragraphs, 3);
-  assert.ok(prefix.includes("별도 판정") && prefix.includes("=== [원고 검수 정본] ===\n검수 정본 본문") && prefix.includes("=== [원고 말투 정본] ===\n말투 정본 본문"));
+  assert.ok(prefix.includes("별도 판정") && prefix.includes("=== [기록] 원고 검수 정본 ===\n검수 정본 본문") && prefix.includes("=== [기록] 원고 말투 정본 ===\n말투 정본 본문"));
   // 2026-10-30: a PD caught two job examples (개발 5년 차, 7년 차 디자이너) only after the render — gate 5 now judges them from the 원고.
   assert.ok(prefix.includes("관문 5 직무 장면"));
   assert.ok(prompt.startsWith("=== 이 영상 ===\n제목: 제목 A\n썸네일 카피: 카피 A"));
@@ -62,7 +62,7 @@ test("the [다시 검수] popup prices GPT-6 Astra", () => {
 test("관점형 family is judged on 관점형 정본's own three gates (입말 · 9-4 · 12절)", () => {
   const { prefix } = review2Prompt({ review: "검수 정본 본문", tone: "말투 정본 본문" }, { title: "제목", thumbCopy: "", script: "첫 문단이에요." },
     { text: "채널 줄", title: "베마이 집필 정본", content: "채널 정본 본문" }, "관점형 정본 본문");
-  assert.ok(prefix.includes("=== [관점형 정본] ===\n관점형 정본 본문") && prefix.includes("관문 8 AI식 문어 꼴"));
+  assert.ok(prefix.includes("=== [공통] 집필 — 관점형 ===\n관점형 정본 본문") && prefix.includes("관문 8 AI식 문어 꼴"));
   assert.ok(!prefix.includes("검수 정본 본문") && prefix.includes("채널 정본 본문"), "the 키풀링 검수 정본 is not sent; the channel canon still is");
   assert.deepEqual(review2Schema(REVIEW2_VIEW_GATES).properties.gates.items.properties.gate.enum, [7, 8, 9]);
   const ok = parseReview2(JSON.stringify({ gates: [gate(7, true), gate(8, false, [item(1)]), gate(9, true)], doubts: [] }), 2, REVIEW2_VIEW_GATES);

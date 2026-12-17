@@ -9,7 +9,7 @@ export const MYIN_ART_PROMPT = "설명용 2D 일러스트. 반복한 업무 행�
 export const MYIN_BASIS = [
   { title: "BRANDYACTION 핵심 컨텍스트", section: "해온 일에서 강점과 잘할 조건을 찾아 다음 선택으로 연결", version: "문서 v12" },
   { title: "카드뉴스 정본", section: "§1·4·5·6: 없는 사례를 만들지 않기, 한 장 한 메시지, 마지막 행동", version: "문서 v3 · v0.3 초안" },
-  { title: "원고 말투 정본", section: "§2·5·6·9: 관찰부터 쓰기, 마음속 1인칭, 구체적인 행동", version: "문서 v10 · v1.8" },
+  { title: "[기록] 원고 말투 정본 (키풀링, 12-17까지)", section: "§2·5·6·9: 관찰부터 쓰기, 마음속 1인칭, 구체적인 행동", version: "문서 v10 · v1.8" },
   { title: "카드뉴스 디자인 정본", section: "안전 여백·Pretendard·실제 자료 사용 + 2026-11-27 MYIN 디자인 기준", version: "문서 v2 · MYIN 디자인 추가 반영" },
   { title: "마이인 캐릭터 정본", section: "원본의 머리·몸 비율과 눈·색상 유지", version: "문서 v3" },
 ] as const;

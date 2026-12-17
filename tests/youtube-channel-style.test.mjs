@@ -208,7 +208,7 @@ test("every AI job and the second review read the channel; the 기본 채널 and
   const video = { title: "제목", thumbCopy: "", script: "첫 문단" };
   assert.doesNotMatch(review2Prompt({ review: "r", tone: "t" }, video).prefix, /이 영상의 채널/, "the 기본 채널's review is as before");
   assert.match(review2Prompt({ review: "r", tone: "t" }, video, { text: "채널 글", title: "x — 채널 정본", content: "정본 본문" }).prefix,
-    /=== \[원고 말투 정본\] ===\nt\n\n=== \[이 영상의 채널\] ===\n채널 글\n\n=== \[x — 채널 정본\] ===\n정본 본문$/);
+    /=== \[기록\] 원고 말투 정본 ===\nt\n\n=== \[이 영상의 채널\] ===\n채널 글\n\n=== \[x — 채널 정본\] ===\n정본 본문$/);
 });
 
 // 다채널 2단계 (3): one person connects several Instagram and Threads accounts; every use names the account.

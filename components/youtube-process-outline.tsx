@@ -333,7 +333,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
         detail={n => {
           const steps = editable && project.yp.stage === "outline" && !viewing;
           const machineLine = !scriptChars(script) ? "원고를 넣으면 OS가 바로 기계 점검을 해요." : notRead ? "낭독 줄을 하나도 읽지 못했어요. 0줄은 통과가 아니에요." : `기계 점검: 낭독 줄 ${readLines}줄 · 걸린 줄 ${styled.length + checked.length}개`;
-          if (!view) return n === 7 ? <StepNoteField label="읽은 절을 적어 주세요" hint="예: 키풀링 ①공정 §8, [형식] 풀링형 2절" value={form.stepNotes?.read ?? ""} editable={steps} busy={noteBusy} save={text => void notePatch({ stepNotes: { read: text } })} />
+          if (!view) return n === 7 ? <StepNoteField label="읽은 절을 적어 주세요" hint="예: 원고 공정 정본 §8, [형식] 풀링형 2절" value={form.stepNotes?.read ?? ""} editable={steps} busy={noteBusy} save={text => void notePatch({ stepNotes: { read: text } })} />
             : n === 8 ? <><p className="yp-steps-check">{machineLine}</p><StepNoteField label="따로 검사 결과를 적어 주세요" hint="예: 지적 6곳 · 고친 곳 6곳 (검사한 사람)" value={form.stepNotes?.review ?? ""} editable={steps} busy={noteBusy} save={text => void notePatch({ stepNotes: { review: text } })} /></> : null;
           const readLine = form.ai?.review?.split("\n").find(line => line.includes("읽은 절"))?.trim();
           return n === 6 ? <StepRecord rows={[[Boolean(form.viewpoint), form.viewpoint ? `관점 한 장 · ${form.viewpoint.by}` : "관점 한 장이 아직 없어요 (아래 「관점 한 장」)"], [Boolean(form.viewpoint?.confirmedAt), form.viewpoint?.confirmedAt ? `대표 확인 · ${form.viewpoint.confirmedBy}` : "대표 확인 전"]]} />

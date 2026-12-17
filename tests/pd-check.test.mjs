@@ -38,7 +38,7 @@ test('the server stamps the check with the 원고 it was made on and the AI draf
 
 test('the 정본 묶음 is the 공정 정본\'s: the one ref carrying it now, the ref under the old title in a trace saved before', async () => {
   const { processBundle } = await import("../lib/youtube-process/canon-trace.ts");
-  assert.equal(processBundle([{ id: "a", title: "[공통] 집필 — 키풀링 ①공정", version: 3, bundle: "v3" }, { id: "b", title: "②구조", version: 1 }]), "v3");
+  assert.equal(processBundle([{ id: "a", title: "[기록] 원고 공정 정본", version: 3, bundle: "v3" }, { id: "b", title: "②구조", version: 1 }]), "v3");
   assert.equal(processBundle([{ id: "b", title: "원고 구조 정본", version: 1, bundle: "s1" }, { id: "a", title: "원고 공정 정본", version: 2, bundle: "p2" }]), "p2");
   assert.equal(processBundle([{ id: "v", title: "관점형", version: 5 }]), undefined);
   assert.equal(processBundle(undefined), undefined);

@@ -160,9 +160,10 @@ test("원고 작업 지시문 follows 원고 공정 정본 v2.9: one axis + one 
   assert.match(job, /댓글 원문이 없거나 적어도 원고를 씁니다/);
   assert.match(job, /「제가 만난 분」처럼 다른 관계로 바꿔 말하지 않습니다/);
   // 풀링형: the canon part the PD's 갈래 points at (no rule copied here), 관문 1 · 6 only, length in letters without spaces.
-  assert.match(job, /\[\$\{canon\}\] \$\{part\}대로 원고를 써서/);
+  assert.match(job, /\$\{canon\} \$\{part\}대로 원고를 써서/);
+  assert.match(job, /canon = broll \? "「\[형식\] B-roll」" : "「\[형식\] 풀링형」"/, "the canons are named by their new titles (대표 2026-12-17)");
   assert.match(job, /관문 6\(말투\)만 독립 검수 한 번으로 봅니다/);
-  assert.match(job, /원고 구조 정본과 현재기준은 열지 않습니다/);
+  assert.match(job, /「\[기록\] 원고 구조 정본」과 현재기준은 열지 않습니다/);
   assert.match(job, /\$\{pulling \? "" : `\n## 재료 — 쓸 것만 찾습니다/);
   assert.match(job, /공백 제외 약 \$\{targetMinutes \* \(broll \? BROLL_CHARS_PER_MINUTE : PULLING_CHARS_PER_MINUTE\)\}자/);
 });
@@ -191,10 +192,10 @@ test("풀링형 두 갈래 (풀링형 정본 v0.9, 대표 2026-11-29): 관점형
   // the 강의형 material ban leaked into 관점형 (관점형 allows short real 1인칭 and real channel comments, 정본 §2-2)
   for (const gone of [/대표 라이브 발언 · 대표 실제 경험 · 고객 후기 금지/, /가상 인물 장면과 원리로 완결/]) assert.doesNotMatch(job, gone);
   assert.match(job, /const part = broll \? "§1\(대본\)" : lecture \? "§8\(강의형 — §8이 같다고 한 절 포함\)" : "§0~§7\(관점형\)";/);
-  assert.match(job, /const checklist = broll \? "§4" : lecture \? "§8-3" : basic \? "§7과 \[베마이 집필 정본\] §6 「낭독 전 대조」" : "§7";/);
+  assert.match(job, /const checklist = broll \? "§4" : lecture \? "§8-3" : basic \? "§7과 「\[채널 붙임\] 베이직한 마케팅 이야기 — 집필 보충」 §6 「낭독 전 대조」" : "§7";/);
   const ai = read("lib/server/youtube-process-ai.ts");
   assert.doesNotMatch(ai, /대본 뼈대 · 잠깐 멈춤 · 원리 한 줄/, "잠깐 멈춤 is 강의형's, not every 풀링형");
-  assert.match(ai, /\[풀링형 정본\] §8\(강의형\)[\s\S]*?\[풀링형 정본\] §0~§7\(관점형\)/);
+  assert.match(ai, /「\[형식\] 풀링형」 §8\(강의형\)[\s\S]*?「\[형식\] 풀링형」 §0~§7\(관점형\)/);
 });
 
 test("키형 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 by default, 소개형 when picked; 키풀링형 pace and gates, the card points at the 키형 정본 part", async () => {
@@ -214,6 +215,6 @@ test("키형 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 by de
   assert.match(read("components/youtube-process-draft.tsx"), /\["key", "키형"\][\s\S]*?aria-label="키형 갈래"[\s\S]*?\["method", "방법형"\], \["intro", "소개형"\][\s\S]*?edit\(\{ keyStyle: value \}, true\)/);
   const job = read("lib/server/youtube-script-job.ts");
   assert.match(job, /key \? \[FORMAT_ROLE\.key, "키형"\]/, "found by its role, so its doc id is not in the code");
-  assert.match(job, /짜임은 \[키형 정본\] \$\{keyPart\}이 먼저이고/);
+  assert.match(job, /짜임은 「\[기록\] 키형 롱폼 정본」 \$\{keyPart\}이 먼저이고/);
   assert.match(job, /\$\{keyStyle \? `\\n\$\{await formatCanonRef\(supabase, false, true\)\}/);
 });
