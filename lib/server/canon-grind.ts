@@ -134,7 +134,7 @@ export async function readScriptCanon() {
   const unique = [...new Map(verdicts.sort((a, b) => a.at.localeCompare(b.at)).map(row => [row.projectId + "/" + row.bundle, row])).values()];
   const pd: PdVerdict[] = checks.filter(row => title.has(row.projectId) && row.check.lines !== "news").map(({ projectId, check }) =>
     ({ projectId, title: title.get(projectId)!, at: check.at, by: check.by, rows: check.rows, bundle: scriptBundle(check.bundle) }));
-  return { verdicts: unique, pd, excluded: eligible.length - verdicts.length, canon: { id: canon.id, version: canonVersion(String(canon.content_md ?? ""), Number(canon.current_version ?? 0)) } };
+  return { verdicts: unique, pd, excluded: eligible.length - verdicts.length, canon: { id: canon.id, title: canon.title, version: canonVersion(String(canon.content_md ?? ""), Number(canon.current_version ?? 0)) } };
 }
 
 export const grindKindSchema = z.enum(["card", "short", "threads", "column"]);
