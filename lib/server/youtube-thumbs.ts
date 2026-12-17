@@ -108,7 +108,7 @@ export async function keepThumbFeed(project: { id: string; team?: string | null;
 
 /** 참고 영상 관문 for the picture job: the plan's set and formulas when there are any, else the gated search and the same ladder. */
 const thumbRefsRule = (market?: PackagingMarket) => !market?.gate ? "" : `## 참고 영상 (패키징_절차 「참고 영상 관문과 대안 단계」)
-${market.shared ? SHARED_REFS_RULE : `- market.rows는 OS가 관문 1(조회수 ÷ 구독자 ${REF_GATE.times}배 이상 · ${REF_GATE.minViews / 10_000}만 회 이상 · 같은 형식)을 넘긴 영상입니다. 그 가운데 우리 시청자의 고민과 같은 고민을 다루는 영상만 근거(candidate.refs)로 씁니다.
+${market.shared ? SHARED_REFS_RULE : `- market.rows는 OS가 관문 1(조회수 ÷ 구독자 ${REF_GATE.times}배 이상 · ${REF_GATE.minViews / 10_000}만 회 이상 · 같은 형식)을 넘긴 영상입니다. 그 앞에서 다른 언어 제목과 게임 · 음악 · 스포츠 · 숏드라마는 뺐습니다. 그 가운데 우리 시청자의 고민과 같은 고민을 다루는 영상만 근거(candidate.refs)로 씁니다.
 - 같은 고민인 영상이 ${REF_GATE.need}편보다 적으면 action=search(job_id, lease, stage 1~4, queries 문장 1~4개)로 단계표대로 다시 찾습니다: 1 시청자 고민 문장 · 영어 문장 → 2 넓힌 말(상위어 · 일상어 · 반의어) → 3 같은 시청자층의 다른 주제(문장 구조만) → 4 우리 채널(queries 없이). 그래도 모자라면 fail에 「참고 영상 부족」과 이유를 적어 끝냅니다. 문구를 지어내지 않습니다.`}
 - 썸네일 이미지를 직접 열어 메인 · 서브 문구를 따로 읽고, 그 썸네일이 이미지 때문에 눌렸는지 문구 때문에 눌렸는지를 why에 한마디로 적습니다. 이미지가 이긴 영상의 문구는 근거로 약하게 셉니다.
 

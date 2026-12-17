@@ -27,7 +27,7 @@ export const discoverSchema = z.object({
   refresh: z.boolean().default(false),
 }).refine(input => Boolean(input.category) !== Boolean(input.q), "분류나 검색어 하나를 골라 주세요.");
 
-type Snippet = { title?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: { medium?: { url?: string }; high?: { url?: string } } };
+type Snippet = { title?: string; categoryId?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: { medium?: { url?: string }; high?: { url?: string } } };
 type Video = { id?: string; snippet?: Snippet; statistics?: { viewCount?: string; likeCount?: string }; contentDetails?: { duration?: string }; liveStreamingDetails?: unknown };
 type Channel = { id?: string; snippet?: { title?: string; customUrl?: string }; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
 export const seconds = (value = "") => { const match = value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/); return match ? Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0) : 0; };
@@ -73,7 +73,7 @@ export async function packagingReferences(query: string, short = false, order: "
   const subscribers = new Map(channels.map(row => [row.id, row.statistics?.hiddenSubscriberCount ? null : Number(row.statistics?.subscriberCount ?? 0) || null]));
   return rankPackagingRefs(videos.map(video => ({ id: video.id ?? "", title: decodeHtmlEntities(video.snippet?.title ?? "").normalize("NFC"), channel: decodeHtmlEntities(video.snippet?.channelTitle ?? ""),
     views: Number(video.statistics?.viewCount ?? 0), subscribers: subscribers.get(video.snippet?.channelId) ?? null, seconds: seconds(video.contentDetails?.duration),
-    live: (video.snippet?.liveBroadcastContent ?? "none") !== "none", likes: video.statistics?.likeCount === undefined ? null : Number(video.statistics.likeCount) })));
+    live: (video.snippet?.liveBroadcastContent ?? "none") !== "none", likes: video.statistics?.likeCount === undefined ? null : Number(video.statistics.likeCount), category: video.snippet?.categoryId })));
 }
 
 /** A channel's subscribers, normal views and breakouts from its last 50 uploads (2 quota units). */
