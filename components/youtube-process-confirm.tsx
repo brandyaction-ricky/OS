@@ -234,10 +234,10 @@ function ShortsScriptsDetail({ project, client }: { project: YpProject; client: 
     <ol className="yp-fl2">{clips.map(clip => { const parts = clipParts(clip.metadata); return <li key={clip.id}>
       <b>{clip.title}</b>{clip.metadata?.kind ? <span className="yp-tag" style={{ marginLeft: 6 }}>{String(clip.metadata.kind)}</span> : null}
       {clipConfirmed(project.yp.shortsConfirmed, clip) ? <span className="yp-tag yp-ok" style={{ marginLeft: 6 }}>확정</span> : project.yp.shortsConfirmed?.clips[clip.id] ? <span className="yp-tag yp-warn" style={{ marginLeft: 6 }}>확정 뒤 바뀜</span> : <span className="yp-tag" style={{ marginLeft: 6 }}>확정 전</span>}
-      <div className="yp-muted" style={{ fontSize: 13 }}>구간 {formatParts(parts)} · {Math.round(clipSeconds(parts))}초</div>
-      {clip.metadata?.hook ? <div style={{ fontSize: 13 }}>첫 3초: “{String(clip.metadata.hook)}”</div> : null}
-      {clip.metadata?.desc ? <div className="yp-muted" style={{ fontSize: 13, whiteSpace: "pre-line" }}>설명: {String(clip.metadata.desc)}</div> : null}
-      {clip.metadata?.reason ? <div className="yp-muted" style={{ fontSize: 12 }}>왜: {String(clip.metadata.reason)}</div> : null}
+      <div className="yp-muted" style={{ fontSize: 14 }}>구간 {formatParts(parts)} · {Math.round(clipSeconds(parts))}초</div>
+      {clip.metadata?.hook ? <div style={{ fontSize: 14 }}>첫 3초: “{String(clip.metadata.hook)}”</div> : null}
+      {clip.metadata?.desc ? <div className="yp-muted" style={{ fontSize: 14, whiteSpace: "pre-line" }}>설명: {String(clip.metadata.desc)}</div> : null}
+      {clip.metadata?.reason ? <div className="yp-muted" style={{ fontSize: 13 }}>왜: {String(clip.metadata.reason)}</div> : null}
     </li>; })}</ol>
   </div>;
 }

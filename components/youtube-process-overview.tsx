@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, Bot, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Eye, PauseCircle, UserRound } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { TOPIC_PLATFORMS, type TopicPlatform } from "@/lib/content-platforms";
-import { changedRows, elapsed, channelDay, channelNext, decisionsToday, MAP_CHANNELS, mapBranches, OV_STATES, overviewRows, type OvJob, type OvReport, type OvRow, type OvState, type OvThread } from "@/lib/youtube-process/overview";
+import { changedRows, channelDay, channelNext, decisionsToday, MAP_CHANNELS, mapBranches, OV_STATES, overviewRows, type OvJob, type OvReport, type OvRow, type OvState, type OvThread } from "@/lib/youtube-process/overview";
 import { nextAction } from "@/lib/youtube-process/next";
 import type { YpProject } from "@/lib/youtube-process/project";
 import { useSession } from "./session-provider";
@@ -13,6 +13,7 @@ import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
 import { PublishingDashboard } from "./youtube-process-publishing";
 import { OpenAiCreditCard } from "./openai-credit-panel";
 import { ConfirmActions } from "./youtube-process-confirm";
+import { StalledWork } from "./youtube-process-stalled";
 import { errorMessage, youtubeProcessClient, type YpMember } from "./youtube-process-data";
 
 const hhmm = (iso?: string | null) => { if (!iso) return ""; const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -160,7 +161,7 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
       <Link className="yp-pf yp-ov-s-done" href="/content/projects?filter=done"><CheckCircle2 size={18} aria-hidden="true" /><span><b>끝 {done}</b><small>내 영상 › 끝난 영상</small></span></Link>
     </div>
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
-    {rows.some(row => row.overdue) && <section className="yp-note yp-warn" aria-label="7일 초과"><div><b>멈춤 · 7일 넘은 작업</b>{rows.filter(row => row.overdue).map(row => <div key={row.id}><Link className="yp-lnk" href={row.href}>{row.title}</Link> · {who(row.assigneeId)} · {row.since && elapsed(row.since, clock)}</div>)}</div></section>}
+    {data ? <StalledWork rows={rows} projects={data.projects} who={who} clock={clock} client={client} reload={load} /> : null}
     <div className="yp-ov-grid">
       <div className="yp-ov-body">
         <div className="yp-ov-tools"><label><input type="checkbox" checked={includeTests} onChange={e => setIncludeTests(e.target.checked)} /> 시험 포함</label>{only ? <button type="button" className="yp-btn yp-sm" onClick={() => setOnly(null)}>전체 보기</button> : <span />}

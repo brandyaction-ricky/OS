@@ -923,3 +923,16 @@ export async function getMenuAccess(token: string | null, all = false) {
 export async function saveMenuAccess(token: string | null, input: { memberId: string; allowedMenus: string[] | null; expectedVersion: number }) {
   return apiRequest<{ policy: import("./menu-access").MenuAccessPolicy }>("/api/v1/members/menu-access", { token, method: "PATCH", body: JSON.stringify(input) });
 }
+
+// 대표 12-17 「페이지별 로딩 속도」: three parts of one page asked /me each; they now share one answer per sign-in.
+type Me = { canConfirm: boolean; approvers?: string[] };
+let meAsked: { token: string; result: Promise<Me> } | null = null;
+export function youtubeMe(token: string): Promise<Me> {
+  if (meAsked?.token !== token) {
+    const result = apiRequest<Me>("/api/v1/content/youtube/me", { token });
+    // A failed answer is not kept: the next caller asks again.
+    result.catch(() => { if (meAsked?.result === result) meAsked = null; });
+    meAsked = { token, result };
+  }
+  return meAsked.result;
+}

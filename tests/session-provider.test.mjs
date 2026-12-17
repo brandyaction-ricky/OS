@@ -71,6 +71,7 @@ function setup() {
     "@/lib/supabase/client": { getBrowserSupabase: () => client },
     "@/lib/knowledge/browser-cache": { clearWorkspaceCache: async () => {}, firstWorkspaceRead },
     "@/lib/api-client": { startEarlyRead: (path, token) => early.push({ path, token }), firstMetricRead: path => path === "/content/performance" ? "/api/v1/content/metrics?from=a&to=b" : null },
+    "@/lib/youtube-process/early-read": { firstProjectRead: () => null },
   };
   const mod = { exports: {} };
   runInNewContext(`(function(require, module, exports) { ${code}\n})`, {

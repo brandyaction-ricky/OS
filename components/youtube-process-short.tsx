@@ -77,7 +77,7 @@ export function ShortVideo({ page, final }: { page: YpPage; final: YpFinalView |
   const size = AD_SIZES.find(item => item.aspect === final.aspect), cls = size?.cls ?? "yp-vid9";
   return <div className="yp-short-out">
     {src ? <video className={cls} src={src} controls preload="metadata" /> : <div className={cls} />}
-    <div className="yp-row-btns"><span className="yp-muted" style={{ fontSize: 12 }}>v{final.v} · {size ? `${size.label} · ` : ""}{final.source === "short" ? "자동 제작" : final.name}{final.durationSeconds ? ` · ${final.durationSeconds}초` : ""}</span>
+    <div className="yp-row-btns"><span className="yp-muted" style={{ fontSize: 13 }}>v{final.v} · {size ? `${size.label} · ` : ""}{final.source === "short" ? "자동 제작" : final.name}{final.durationSeconds ? ` · ${final.durationSeconds}초` : ""}</span>
       <button type="button" className="yp-btn yp-sm" onClick={() => void download()}><Download size={14} /> MP4 내려받기</button></div>
   </div>;
 }
@@ -342,7 +342,7 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
       {view.aiScenes && editable ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>AI 장면이 왔어요.</b> 이미 쓴 장면이 있어 바로 넣지 않았어요.
         {ad && brief.adEditing === "dynamic" && <p>내용이나 구도가 바뀐 장면은 이미지를 다시 선택해 주세요. 같은 장면의 이미지는 유지합니다.</p>}
         <button type="button" className="yp-lnk" onClick={() => void save({ useAiScenes: true })}>이 초안으로 바꾸기</button>
-        <details><summary>초안 보기</summary><ol style={{ fontSize: 13 }}>{view.aiScenes.map((scene, index) => <li key={index}>{scene.seconds}초 · {scene.text}{scene.voice ? ` — “${scene.voice}”` : ""}</li>)}</ol></details></div></div> : null}
+        <details><summary>초안 보기</summary><ol style={{ fontSize: 14 }}>{view.aiScenes.map((scene, index) => <li key={index}>{scene.seconds}초 · {scene.text}{scene.voice ? ` — “${scene.voice}”` : ""}</li>)}</ol></details></div></div> : null}
       {scenes.map((scene, index) => <Fragment key={index}><SceneRow compact={ad} showEditor={manualScenes} index={index} scene={scene} last={index === scenes.length - 1} remain={Math.max(0, brief.duration - before)} count={scenes.length}
         diagramsEnabled={page.demo || process.env.NEXT_PUBLIC_SHORTFORM_DIAGRAMS_ENABLED === "true"} image={scene.assetId ? view.images[scene.assetId] : undefined} editable={editable} busy={busy === `img-${index}`}
         onChange={patch => editScenes(scenes.map((row, at) => at === index ? { ...row, ...patch } : row))} onUpload={file => void upload(index, file).catch(fail)}
@@ -368,7 +368,7 @@ export function ShortMake({ page, editable, n0 }: { page: YpPage; editable: bool
           <RenderTag render={view[size.key]} /></Fragment>)}</AdOptional> : null}
         {/* 로건 QA 10/30: one tag for three buttons read as one button's; it is the voice, paid once whichever size goes first. */}
         {hasVoice && editable ? <CostTag kind="paid" what="음성 · 처음 한 번" amount={voiceEstimate(scenes.map(scene => scene.voice.trim()).join("\n").trim(), voice).krw} /> : null}
-        {page.demo ? <span className="yp-muted" style={{ fontSize: 12 }}>데모에서는 영상을 만들지 않아요.</span> : null}</div>
+        {page.demo ? <span className="yp-muted" style={{ fontSize: 13 }}>데모에서는 영상을 만들지 않아요.</span> : null}</div>
       <div className="yp-row-btns" style={{ alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
         <ShortVideo page={page} final={made.vertical} />
         {ad ? <><ShortVideo page={page} final={made.square} /><ShortVideo page={page} final={made.portrait} /></> : null}</div>

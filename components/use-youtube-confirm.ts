@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, youtubeMe } from "@/lib/api-client";
 import type { overviewCounts } from "@/lib/youtube-process/overview";
 import type { YoutubeV1Mode } from "@/lib/youtube-process/gate";
 import { useSession } from "./session-provider";
@@ -15,7 +15,7 @@ export function useYoutubeCanConfirm(enabled: boolean, token: string | null, dem
     if (demo) { setCanConfirm(demoAdmin); return; }
     if (!token) return;
     let active = true;
-    apiRequest<{ canConfirm: boolean }>("/api/v1/content/youtube/me", { token })
+    youtubeMe(token)
       .then(result => { if (active) setCanConfirm(result.canConfirm); })
       .catch(() => { if (active) setCanConfirm(false); });
     return () => { active = false; };
@@ -23,17 +23,14 @@ export function useYoutubeCanConfirm(enabled: boolean, token: string | null, dem
   return enabled ? canConfirm : false;
 }
 
-// One question per page load: whether v1 is on for this person when it is rolled out to some people only.
-let accessAsked: { token: string; result: Promise<boolean> } | null = null;
 /** Whether 유튜브 공정 v1 is on for this person: off · on for all · on for the listed people (asked once; false while unknown). */
 export function useYoutubeV1Access(mode: YoutubeV1Mode) {
   const { accessToken, demo } = useSession();
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
     if (mode !== "some" || demo || !accessToken) return;
-    if (accessAsked?.token !== accessToken) accessAsked = { token: accessToken, result: apiRequest("/api/v1/content/youtube/me", { token: accessToken }).then(() => true, () => false) };
     let active = true;
-    void accessAsked.result.then(result => { if (active) setAllowed(result); });
+    void youtubeMe(accessToken).then(() => true, () => false).then(result => { if (active) setAllowed(result); });
     return () => { active = false; };
   }, [mode, demo, accessToken]);
   return mode === "all" || (mode === "some" && (demo || allowed));

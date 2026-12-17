@@ -366,12 +366,12 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {news ? null : <button type="button" className="yp-btn yp-sm yp-pri" disabled={view && !form.viewpoint?.confirmedAt}
             title={view && !form.viewpoint?.confirmedAt ? "6단계 관점 한 장을 대표가 확인하면 열려요" : undefined} onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button>}</> : null}</span>}>
           {news ? <p className="yp-hint">최신정보형 원고는 작업 세션이 「[형식] 최신정보형」대로 써서 여기에 붙여 넣어요. [클립] · [글] · [쪽지] · 원문 · 「↳ 자막」 줄은 낭독 검사와 길이에서 빠져요.</p> : null}
-          <div className="yp-est"><span className="yp-tag yp-acc"><Clock size={12} aria-hidden="true" /> 예상 길이 {estimate?.label}</span><span className="yp-muted" style={{ fontSize: 12 }} title={pulling ? "공백 · 제목 줄 · 사진 · 표를 빼고 한 글자 0.148초로 셈" : "공백 · 제목 줄 · 사진 · 표를 빼고 분당 390자로 셈"}>원고 {estimate?.chars.toLocaleString()}자</span>
+          <div className="yp-est"><span className="yp-tag yp-acc"><Clock size={12} aria-hidden="true" /> 예상 길이 {estimate?.label}</span><span className="yp-muted" style={{ fontSize: 13 }} title={pulling ? "공백 · 제목 줄 · 사진 · 표를 빼고 한 글자 0.148초로 셈" : "공백 · 제목 줄 · 사진 · 표를 빼고 분당 390자로 셈"}>원고 {estimate?.chars.toLocaleString()}자</span>
             {voiceSec ? <span className="yp-tag" title="영상 만드는 컴퓨터가 만든 음성의 실제 길이">실제 음성 {Math.floor(voiceSec / 60)}분 {Math.round(voiceSec % 60)}초</span> : null}
             {estimate?.verdict ? <span className={estimate.verdict.ok ? "yp-ok" : "yp-bad"}>{estimate.verdict.ok ? "✓" : "⚠"} {estimate.verdict.text}</span> : null}</div>
           {listen && paragraphs.length ? <ScriptListen texts={paragraphs.map(row => row.text)} onClose={() => setListen(false)} /> : null}
           {aiOpen ? <JobLine job={job} onRetry={() => setSend(true)} /> : null}
-          {form.versions.length ? <div className="yp-vstrip yp-vrel"><b style={{ fontSize: 12, color: "var(--muted)" }}>버전</b>
+          {form.versions.length ? <div className="yp-vstrip yp-vrel"><b style={{ fontSize: 13, color: "var(--muted)" }}>버전</b>
             <div className="yp-vrow2">{form.versions.map(version => <span key={version.v} className={`yp-vchip${version.v === current ? " yp-cur" : ""}${viewV === version.v ? " yp-view" : ""}`}>
               <button type="button" className="yp-vo" onClick={() => { setViewV(version.v === current ? null : version.v); setEditorKey(key => key + 1); }}>{version.v === current ? "● " : ""}v{version.v} {new Date(version.at).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}{WHY[version.why]}{version.v === current ? " 현재" : ""}</button></span>)}</div>
             {editable && !viewing ? <button type="button" className="yp-btn yp-sm" disabled={!form.script.trim()} onClick={() => saveNow({ saveVersion: true })}>버전 남기기</button> : null}</div>
@@ -380,7 +380,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             {editable ? <button type="button" className="yp-btn yp-sm" onClick={() => { setViewV(null); setEditorKey(key => key + 1); void save({ restore: viewing.v }, form); }}>이 버전을 최신으로</button> : null}
             <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => { setViewV(null); setEditorKey(key => key + 1); }}>보기 닫기</button></div> : null}
           {form.ai && form.versions.at(-1)?.why === "ai" && !viewing ? <p className="yp-hint" style={{ margin: "0 0 6px" }}><span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {form.ai.by}</span></p> : null}
-          {project.yp.topic.type === "live" && editable && !viewing ? <div className="yp-row-btns" style={{ margin: "0 0 6px" }}><span className="yp-muted" style={{ fontSize: 12 }}>촬영 표시</span>
+          {project.yp.topic.type === "live" && editable && !viewing ? <div className="yp-row-btns" style={{ margin: "0 0 6px" }}><span className="yp-muted" style={{ fontSize: 13 }}>촬영 표시</span>
             {(["샷", "B롤", "인서트"] as ShotKind[]).map(kind => <button key={kind} type="button" className="yp-btn yp-sm" title={`커서 자리에 [${kind}] 줄을 넣어요. 그 줄은 대사 · 길이 계산에서 빠지고 촬영 콘티에 모여요.`}
               onClick={() => editor.current?.insertMarkdown(` [${kind}] `)}>[{kind}]</button>)}</div> : null}
           {noteOn ? <div className="yp-note yp-gray yp-snote-mode" role="status"><MessageSquare size={16} className="yp-i" aria-hidden="true" /><div>
@@ -411,16 +411,16 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             {notesJob.status?.job?.status === "blocked" ? <JobLine job={notesJob} onRetry={() => setAskIds(notesJob.status?.job?.notes ?? [])} /> : null}
             <ScriptNotes notes={form.notes ?? []} script={form.script} editable={noting} busy={noteBusy} jobOpen={notesJob.open} inJob={notesJob.open ? notesJob.status?.job?.notes ?? [] : []}
               onState={(id, state) => void notePatch({ noteState: { id, state } })} onApply={applyNote} onAsk={setAskIds} onShow={showNote} projectId={project.id} format={ypFormat(plan)} /></> : null}
-          {project.yp.topic.type === "live" ? <details className="yp-card" style={{ marginTop: 8 }}><summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 13 }}>촬영 콘티 ({shots.length}개)</summary>
+          {project.yp.topic.type === "live" ? <details className="yp-card" style={{ marginTop: 8 }}><summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 14 }}>촬영 콘티 ({shots.length}개)</summary>
             {shots.length ? <><table className="yp-shots"><thead><tr><th>문단</th><th>종류</th><th>내용</th><th>대사</th></tr></thead>
               <tbody>{shots.map((row, index) => <tr key={index}><td>{row.n || "—"}</td><td><span className={`yp-tag yp-shot-${row.kind === "B롤" ? "b" : row.kind === "인서트" ? "i" : "s"}`}>{row.kind}</span></td><td>{row.text || "—"}</td><td className="yp-muted">{row.line || "시작 전"}</td></tr>)}</tbody></table>
               <div className="yp-row-btns" style={{ margin: "0 10px 10px" }}><button type="button" className="yp-btn yp-sm" onClick={downloadShots}>엑셀로 내려받기 (CSV)</button></div></>
               : <p className="yp-hint" style={{ margin: "0 10px 10px" }}>원고 줄 맨 앞에 [샷] · [B롤] · [인서트]를 쓰면 여기에 문단 번호와 함께 모여요. 그 줄은 대사 · 길이 계산에서 빠져요.</p>}</details> : null}
-          {paragraphs.length ? <details className="yp-card" style={{ marginTop: 8 }}><summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 13 }}>문단 번호 · {voiceSec && !viewing ? "음성 기준" : "예상"} 시각 ({paragraphs.length}문단)</summary>
+          {paragraphs.length ? <details className="yp-card" style={{ marginTop: 8 }}><summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 14 }}>문단 번호 · {voiceSec && !viewing ? "음성 기준" : "예상"} 시각 ({paragraphs.length}문단)</summary>
             <ol className="yp-paras">{paragraphs.map(row => <li key={row.n}><b>{row.n}</b><time>{String(Math.floor(row.at / 60)).padStart(2, "0")}:{String(Math.floor(row.at % 60)).padStart(2, "0")}</time><span>{row.text}</span></li>)}</ol>
             <p className="yp-hint" style={{ margin: "0 10px 10px" }}>{voiceSec && !viewing ? `만든 음성 ${minSec(voiceSec)}을 글자 수로 나눈 시각이에요.` : pulling ? "공백 빼고 한 글자 0.148초로 센 시각이에요." : "분당 390자로 센 시각이에요."} 최종 영상은 오프닝 · 쉼이 더해져 조금 늦어요.</p></details> : null}
           {checked.length && editable && !viewing ? <details className="yp-note yp-warn" role="status" style={{ display: "block" }}><summary style={{ cursor: "pointer" }}>원고 형식 검사에서 걸린 곳 {checked.length}건 — 고쳐야 제작·음성으로 넘어가요</summary>
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 13 }}>{checked.map(issue => <li key={issue}>{issue}</li>)}</ul></details> : null}
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 14 }}>{checked.map(issue => <li key={issue}>{issue}</li>)}</ul></details> : null}
           {!viewing ? <BracketLines lines={brackets} editable={editable} busy={noteBusy} replace={replaceLine} /> : null}
           {styled.length && editable && !viewing ? <details className="yp-note yp-warn yp-stylecheck" role="status" open><summary>말투 기계 검사에서 걸린 줄 {styled.length}개 — 고쳐야 제작·영상 만들기로 넘어가요</summary>
             <ul>{styled.map(hit => <li key={hit.line}>
@@ -435,8 +435,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}
           {!viewing && form.script.trim() && project ? <div className="yp-row-btns"><CanonFeedback projectId={project.id} format={ypFormat(plan)} label="원고 피드백을 정본에 반영" /></div> : null}
           {form.ai ? <details className="yp-card" open={notesOpen} onToggle={event => setNotesOpen((event.target as HTMLDetailsElement).open)} style={{ marginTop: 8 }}>
-            <summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 13 }}>AI 작업 기록 보기</summary>
-            {notesOpen ? <div style={{ padding: "0 12px 12px", fontSize: 13 }}>{([["자료", form.ai.materials], ["축", form.ai.axis], ["설계", form.ai.design], ["검토 기록", form.ai.review]] as const).map(([label, value]) =>
+            <summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 14 }}>AI 작업 기록 보기</summary>
+            {notesOpen ? <div style={{ padding: "0 12px 12px", fontSize: 14 }}>{([["자료", form.ai.materials], ["축", form.ai.axis], ["설계", form.ai.design], ["검토 기록", form.ai.review]] as const).map(([label, value]) =>
               <div key={label}><div className="yp-lbl">{label}</div><pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }}>{value}</pre></div>)}
               {form.ai.suggestions.length ? <><div className="yp-lbl">AI가 남긴 개선 제안</div><ul>{form.ai.suggestions.map(item => <li key={item}>{item}</li>)}</ul></> : null}</div> : null}
           </details> : null}
@@ -444,10 +444,10 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
       </div>
       <aside className="yp-rside"><section className="yp-card"><div className="yp-rtabs"><button type="button" className={tab === "flow" ? "yp-on" : ""} onClick={() => setTab("flow")}>기획안</button><button type="button" className={tab === "refs" ? "yp-on" : ""} onClick={() => setTab("refs")}>참고 영상</button></div>
         <div className="yp-card-b">{tab === "flow" ? <>
-          <div className="yp-muted" style={{ fontSize: 12, marginBottom: 6 }}>컨펌본 · 제목 A × 썸네일 A</div>
+          <div className="yp-muted" style={{ fontSize: 13, marginBottom: 6 }}>컨펌본 · 제목 A × 썸네일 A</div>
           <div className="yp-yt-pick"><YtLookPicker /></div>
           <YtCard page={page} thumb={confirmed?.A?.thumb} title={confirmed?.A?.title ?? ""} />
-          <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>{PLAN_FIELD.opening}</b>{plan?.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan?.closing || "—"}</li></ul>
+          <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>{PLAN_FIELD.opening}</b>{plan?.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan?.closing || "—"}</li></ul>
         </> : <ul className="yp-open-list">{[...project.yp.topic.refs, ...(plan?.extraRefs ?? [])].map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a></li>)}
           {!project.yp.topic.refs.length && !plan?.extraRefs.length ? <li className="yp-pempty">없음</li> : null}</ul>}</div></section></aside></div>
       <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10, role: purpose, roleLocked: view && Boolean(form.viewpoint?.role) }} />

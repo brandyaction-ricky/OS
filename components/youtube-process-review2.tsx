@@ -68,18 +68,18 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, on
   const blocked = !editable ? "구성안이 닫혀 있어요" : dirty ? "저장된 뒤에 검수할 수 있어요" : waiting ? "검수하는 중이에요" : data.state === "done" && !stale ? "원고가 그대로예요" : "";
   return <section className="yp-card" style={{ marginTop: 8 }} aria-label="GPT 두 번째 검수">
     <div className="yp-card-h">
-      <b style={{ fontSize: 13 }}>GPT 두 번째 검수</b>
+      <b style={{ fontSize: 14 }}>GPT 두 번째 검수</b>
       {waiting ? <span className="yp-tag">GPT가 읽는 중 · 3~6분</span>
         : data.state === "done" ? <span className={`yp-tag ${data.pass ? "yp-ok" : "yp-bad"}`}>{data.pass ? "✓ 통과" : `고칠 곳 ${issues}곳`}</span>
-        : data.state === "failed" ? <span className="yp-tag yp-bad">⚠ 끝내지 못했어요</span> : <span className="yp-muted" style={{ fontSize: 12 }}>아직 받지 않았어요</span>}
-      {data.state === "done" && !waiting ? <span className="yp-muted" style={{ fontSize: 12 }}>{modelName(data.model)}{data.source ? ` · ${data.source.origin === "ai" ? "AI 초안" : "사람 수정본"} · v${data.source.version}` : " · 원고 판 미기록"}{stale ? " · 옛 원고 기준" : ""}</span> : null}
+        : data.state === "failed" ? <span className="yp-tag yp-bad">⚠ 끝내지 못했어요</span> : <span className="yp-muted" style={{ fontSize: 13 }}>아직 받지 않았어요</span>}
+      {data.state === "done" && !waiting ? <span className="yp-muted" style={{ fontSize: 13 }}>{modelName(data.model)}{data.source ? ` · ${data.source.origin === "ai" ? "AI 초안" : "사람 수정본"} · v${data.source.version}` : " · 원고 판 미기록"}{stale ? " · 옛 원고 기준" : ""}</span> : null}
       <span className="yp-sp" />
       {editable ? <details><summary>더 보기</summary><select className="yp-in yp-sel1" aria-label="검수 모델" value={tier} disabled={Boolean(blocked)} onChange={event => setTier(event.target.value as GptTier)}>
         {(Object.keys(GPT_TIERS) as GptTier[]).map(key => <option key={key} value={key}>{GPT_TIERS[key].label} · {modelName(GPT_TIERS[key].model)}</option>)}</select></details> : null}
       {editable ? <button type="button" className="yp-btn yp-sm" disabled={Boolean(blocked)} title={blocked || undefined} onClick={() => void run()}>{label} <CostTag kind="paid" amount={tokenEstimate(GPT_TIERS[tier].model, 40_000 + outline.script.length, 20_000)} upTo /></button> : null}
     </div>
-    {data.state === "failed" && !waiting ? <div className="yp-card-b" style={{ fontSize: 13 }}>{data.error}</div> : null}
-    {data.state === "done" ? <div className="yp-card-b" style={{ fontSize: 13, display: "grid", gap: 6 }}>
+    {data.state === "failed" && !waiting ? <div className="yp-card-b" style={{ fontSize: 14 }}>{data.error}</div> : null}
+    {data.state === "done" ? <div className="yp-card-b" style={{ fontSize: 14, display: "grid", gap: 6 }}>
       <strong>검수 지적 결정 {decisions.length}/{total}</strong>
       {data.reviewedParagraphs && <span>바뀐 문단 {data.reviewedParagraphs.join(", ")}번 재검수</span>}
       {data.gates.filter(gate => gate.items.length).map(gate => <details key={gate.gate} open={!gate.pass}>

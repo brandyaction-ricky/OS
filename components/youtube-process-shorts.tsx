@@ -222,9 +222,9 @@ export function YoutubeShortsScreen({ header }: { header: ReactNode }) {
               {clip.metadata?.kind ? <span className="yp-tag" style={{ marginLeft: 6 }}>{String(clip.metadata.kind)}</span> : null}
               {clip.metadata?.selected !== false ? confirmedOf(clip) ? <span className="yp-tag yp-ok" style={{ marginLeft: 6 }}>확정</span>
                 : project?.yp.shortsConfirmed?.clips[clip.id] ? <span className="yp-tag yp-warn" style={{ marginLeft: 6 }}>확정 뒤 바뀜</span> : <span className="yp-tag" style={{ marginLeft: 6 }}>확정 전</span> : null}
-              {clip.metadata?.hook ? <><br /><span className="yp-muted" style={{ fontSize: 12 }}>첫 3초: {String(clip.metadata.hook)}</span></> : null}
+              {clip.metadata?.hook ? <><br /><span className="yp-muted" style={{ fontSize: 13 }}>첫 3초: {String(clip.metadata.hook)}</span></> : null}
               {clip.metadata?.generatedBy === "staff_ai" ? <span className="yp-aitag" style={{ marginLeft: 6 }}><Sparkles size={10} aria-hidden="true" /> AI 초안</span> : null}
-              {clip.metadata?.desc ? <><br /><span className="yp-muted" style={{ fontSize: 12, whiteSpace: "pre-line" }}>설명: {String(clip.metadata.desc)}</span></> : null}</span>
+              {clip.metadata?.desc ? <><br /><span className="yp-muted" style={{ fontSize: 13, whiteSpace: "pre-line" }}>설명: {String(clip.metadata.desc)}</span></> : null}</span>
             {clip.metadata?.selected !== false ? <ClipRender render={renders[clip.id]} busy={making === clip.id} demo={page.demo} confirmed={confirmedOf(clip)} onMake={() => void makeVertical(clip)}
               onWatch={renderId => void open(clip.id, renderId)} onDownload={renderId => void open(clip.id, renderId, true)} /> : null}
             {clip.metadata?.selected !== false ? <ClipPublish clip={clip} render={renders[clip.id]} longformUp={uploaded} confirmed={confirmedOf(clip)} sending={sending?.id === clip.id ? sending.step : sending ? "다른 쇼츠를 올리는 중" : ""}
@@ -248,7 +248,7 @@ export function YoutubeShortsScreen({ header }: { header: ReactNode }) {
       </div>
       <aside className="yp-rside"><section className="yp-card"><div className="yp-card-h">자막 <span className="yp-gq">누르면 그 시각으로 가요</span></div><div className="yp-card-b" style={{ maxHeight: 560, overflow: "auto" }}>
         {cues.length ? cues.map(cue => <button key={`${cue.start}-${cue.text}`} type="button" className="yp-sit" style={{ width: "100%", textAlign: "left", marginBottom: 4 }}
-          onClick={() => { if (video.current) video.current.currentTime = cue.start; setTime(cue.start); }}><span className="yp-tag">{fmt(cue.start)}</span><span style={{ flex: 1, minWidth: 0, fontSize: 13 }}>{cue.text}</span></button>)
+          onClick={() => { if (video.current) video.current.currentTime = cue.start; setTime(cue.start); }}><span className="yp-tag">{fmt(cue.start)}</span><span style={{ flex: 1, minWidth: 0, fontSize: 14 }}>{cue.text}</span></button>)
           : <p className="yp-hint">{last ? "자막을 불러오는 중이거나 자막이 없어요." : "최종본이 없어요."}</p>}
       </div></section></aside></div>
       <SendDialog page={page} task="shorts" open={send} onClose={() => setSend(false)} job={job} />

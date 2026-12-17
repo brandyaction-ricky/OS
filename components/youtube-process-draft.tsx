@@ -130,7 +130,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
       {form.aiDraft && project.yp.stage === "draft" ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>AI 기획안이 왔어요.</b> 이미 쓴 내용이 있어 바로 넣지 않았어요.
         <button type="button" className="yp-lnk" disabled={!can("titles")} onClick={() => { const draft = form.aiDraft!; editRev.current += 1; const next = { ...form, ...draft, aiDraft: undefined }; setForm(next); setDirty(true);
           if (page.client && project && plan) void page.client.saveStage(project.id, "plan", plan.version, { ...draft, aiDraft: null }).then(result => { page.setBundle(current => current ? { ...current, project: result.project, stages: { ...current.stages, plan: result.stage } } : current); setDirty(false); }, page.fail); }}>이 초안으로 바꾸기</button>
-        <details><summary>초안 보기</summary><div style={{ fontSize: 13 }}><b>제목</b><ol>{form.aiDraft.titles.map(title => <li key={title.id}>{title.text}</li>)}</ol>
+        <details><summary>초안 보기</summary><div style={{ fontSize: 14 }}><b>제목</b><ol>{form.aiDraft.titles.map(title => <li key={title.id}>{title.text}</li>)}</ol>
           <b>썸네일</b><ol>{form.aiDraft.thumbs.map(thumb => <li key={thumb.id}>{thumb.copy} — {thumb.screen}</li>)}</ol>
           <b>{PLAN_FIELD.opening}</b><p>{form.aiDraft.opening}</p><b>{PLAN_FIELD.body}</b><p style={{ whiteSpace: "pre-wrap" }}>{form.aiDraft.body}</p><b>{PLAN_FIELD.closing}</b><p>{form.aiDraft.closing}</p>
           {form.aiDraft.stats?.length ? <><b>공식 통계</b><ul>{form.aiDraft.stats.map(stat => <li key={stat.sourceUrl + stat.fact}>{stat.fact} ({stat.period})</li>)}</ul></> : null}</div></details></div></div> : null}
@@ -138,7 +138,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
         <YpSection n={1} title="제목 · 썸네일" gq="어떻게 클릭하게 만드나요?" need rev={rev("draft.tt")}>
           {form.ai?.lack ? <div className="yp-note yp-warn" role="status"><div><b>참고 영상 부족</b> — AI가 제목 · 썸네일 문구를 만들지 않았어요. 조회수가 구독자의 3배 이상이고 5만 회를 넘는 영상을, 같은 고민 → 넓힌 고민 → 같은 시청자의 다른 주제 → 우리 채널 순서로 찾았는데 모자랐어요.
             <div className="yp-muted">{form.ai.lack}</div>참고 영상 검색어를 바꿔 다시 맡기거나, 대표와 주제를 다시 상의해 주세요.</div></div> : null}
-          {form.ai?.patterns ? <details className="yp-card" style={{ padding: "8px 12px", marginBottom: 10 }}><summary style={{ cursor: "pointer", fontSize: 13 }}><Sparkles size={12} aria-hidden="true" /> AI가 뽑은 제목 · 썸네일 공식 보기 (시장 참고 영상에서 반복된 말)</summary>
+          {form.ai?.patterns ? <details className="yp-card" style={{ padding: "8px 12px", marginBottom: 10 }}><summary style={{ cursor: "pointer", fontSize: 14 }}><Sparkles size={12} aria-hidden="true" /> AI가 뽑은 제목 · 썸네일 공식 보기 (시장 참고 영상에서 반복된 말)</summary>
             <div style={{ marginTop: 6 }}><PatternsBox patterns={form.ai.patterns} /></div></details> : null}
           <div className="yp-field"><div className="yp-fld-h"><b>제목 후보</b></div>
             {form.titles.map((title, index) => <div key={title.id} className={`yp-tr3${index < 3 ? " yp-on" : ""}`}>
@@ -237,7 +237,7 @@ function ThumbCard({ page, thumb, index, can, busy, last, onChange, onMode, onMo
 }) {
   const input = useRef<HTMLInputElement>(null);
   return <div className={`yp-thc${index < 3 ? " yp-on" : ""}`}>
-    <div className="yp-thc-h"><span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><SlotTag index={index} /><span className="yp-muted" style={{ fontSize: 12 }}>후보 {index + 1}</span></span>
+    <div className="yp-thc-h"><span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><SlotTag index={index} /><span className="yp-muted" style={{ fontSize: 13 }}>후보 {index + 1}</span></span>
       {can ? <span className="yp-row-btns"><button type="button" className="yp-ib yp-xs" aria-label="앞으로" disabled={!index} onClick={() => onMove(index - 1)}><ArrowUp size={12} /></button>
         <button type="button" className="yp-ib yp-xs" aria-label="뒤로" disabled={last} onClick={() => onMove(index + 1)}><ArrowDown size={12} /></button>
         {onRemove ? <button type="button" className="yp-ib yp-xs" aria-label="후보 빼기" onClick={onRemove}><X size={12} /></button> : null}</span> : null}</div>

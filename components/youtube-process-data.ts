@@ -4,7 +4,7 @@ import { adCopyIssues, adDisposition, type AdDisposition } from "@/lib/ad-produc
 import { ctaPlan, type CtaVideo } from "@/lib/youtube-process/cta";
 import { applyScheduleEntryChange, type ScheduleEntry, type ScheduleEntryChange } from "@/lib/youtube-process/schedule-entries";
 import { rankAds, type AdHistoryRow, type AdResult } from "@/lib/youtube-process/ad-results";
-import { apiRequest, ApiRequestError, listMembers, listRecords, uploadContentMedia } from "@/lib/api-client";
+import { apiRequest, ApiRequestError, listMembers, listRecords, takeEarlyRead, uploadContentMedia, youtubeMe } from "@/lib/api-client";
 import { finalSceneMarks, voiceCues } from "@/lib/myin-parts";
 import { srtCues } from "@/lib/youtube-process/compare";
 import type { ChannelConnection } from "@/lib/channel-types";
@@ -177,8 +177,8 @@ function apiClient(token: string): YpClient {
     list: async include => (await apiRequest<{ projects: YpProject[] }>(include ? base + "?cardLibrary=1" : base, { token })).projects,
     overview: space => apiRequest("/api/v1/content/youtube/overview" + (space ? "?space=" + space : ""), { token }),
     adoptJob: async (jobId, action) => { await apiRequest("/api/v1/content/youtube/overview", { token, method: "POST", body: json({ jobId, action }) }); },
-    get: async id => (await apiRequest<YpBundle>(`${base}/${id}`, { token })).project,
-    bundle: id => apiRequest<YpBundle>(`${base}/${id}`, { token }),
+    get: async id => (await (takeEarlyRead<YpBundle>(`${base}/${id}`, token) ?? apiRequest<YpBundle>(`${base}/${id}`, { token }))).project,
+    bundle: id => takeEarlyRead<YpBundle>(`${base}/${id}`, token) ?? apiRequest<YpBundle>(`${base}/${id}`, { token }),
     create: async input => (await apiRequest<{ project: YpProject }>(base, { token, method: "POST", body: json(input) })).project,
     update: async (id, expectedVersion, patch) => (await apiRequest<{ project: YpProject }>(`${base}/${id}`, { token, method: "PATCH", body: json({ ...patch, expectedVersion }) })).project,
     topicGate: (id, action, expectedVersion, reply, to) => gate(id, "topic", action, expectedVersion, reply, to),
@@ -279,7 +279,7 @@ function apiClient(token: string): YpClient {
     members: async () => (await listMembers(token)).members
       .filter(member => member.is_active && !member.is_shared_account && member.member_kind !== "partner")
       .map(member => ({ id: member.id, name: member.display_name })),
-    approvers: async () => (await apiRequest<{ approvers?: string[] }>("/api/v1/content/youtube/me", { token })).approvers ?? [],
+    approvers: async () => (await youtubeMe(token)).approvers ?? [],
     channelName: async () => {
       const { connections } = await apiRequest<{ connections: ChannelConnection[] }>("/api/v1/channels", { token });
       const rows = connections.filter(row => row.platform === "youtube" && row.status === "connected");
@@ -316,10 +316,16 @@ const demoProjects = () => demoStore ??= [
   demoProject("demo-p10", "[예시] 일이 안 맞을 때 먼저 볼 4칸 (릴스)", "short", "upload", 1),
   demoProject("demo-p11", "[예시] 만나고 싶은데 쉬고도 싶다면", "short", "make", 0),
   demoProject("demo-p12", "[예시] 주말 약속 피곤함", "short", "topic", 0),
+  // 한눈에 보기 › 멈춘 일 정리 (대표 12-17): work left for weeks, a copy with the same title, a test-like title.
+  staleDemo(demoProject("demo-p15", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "anim", "outline", 35, "demo-logan"), 35),
+  staleDemo(demoProject("demo-p16", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "anim", "draft", 12, "demo-logan"), 12),
+  staleDemo(demoProject("demo-p17", "[QA테스트] 진단 광고 녹화용", "short", "make", 9), 9),
   { ...demoProject("demo-p13", "[예시] 월요일마다 무거운 사람의 공통점", "card", "draft", 0), yp: { ...demoProject("demo-p13", "", "card", "draft", 0).yp, cardFrom: { kind: "longform", id: "demo-p7", title: "[예시] 고객 인터뷰 질문 다섯 개" } } },
 ];
 // 숏폼 made from a confirmed 대본 (2026-10-28) in the demo; demo-p9 keeps the older scene editor (made before the 대본 step).
 const CONFIRMED_SHORT_DEMOS = ["demo-p10", "demo-p11"];
+/** Last touched `days` ago, so it shows under 멈춘 일 정리. */
+const staleDemo = (project: YpProject, days: number): YpProject => ({ ...project, yp: { ...project.yp, contentUpdatedAt: daysAgo(days) } });
 /** A 숏폼 made as an ad (주제 찾기 › 광고), so 내 영상 shows the 광고 tag. */
 const adDemo = (project: YpProject): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, purpose: "ad" } } });
 /** One example 쇼츠 확정 record with a 대표 comment, so 대표 메뉴 › 컨펌 › 쇼츠 확정 has something to show in the demo. */
@@ -356,6 +362,7 @@ function demoFilledStages(project: YpProject): YpStagesView {
   if (at >= 2) plan.confirmed = confirmPlan(plan, daysAgo(2));
   const outline = emptyStage("outline", kind);
   if (at >= 2) Object.assign(outline, withScriptVersion({ ...outline, spec: { ...outline.spec, runtimeMin: 9 } }, scriptFromPlan(plan), "리키", daysAgo(2), "manual"));
+  if (project.id === "demo-p14") outline.viewpoint = { md: "## 1. 약속\n이 영상을 보고 나면 **회사에 남을지 떠날지**를 감이 아니라 세 가지 기준으로 판단해요.\n## 2. 명제\n- 떠날 때는 지금 회사가 싫어서가 아니라 **다음에 할 일**이 보여서예요.\n## 3. 논점 차례\n1. 지금 배우는 것이 있나\n2. 내 일이 이 회사 밖에서도 값이 있나\n3. 1년 뒤 내 모습이 그려지나\n## 4. 맺음\n세 질문에 답이 둘 이상 「아니오」면 떠날 준비를 시작해요.", by: "리키", at: daysAgo(1), model: "예시" };
   const shortTopics = emptyStage("shortTopics", kind);
   if (at >= 2 && ["upload", "shorts", "done"].includes(project.yp.stage)) shortTopics.items = [
     { id: "st1", insight: "[예시] 지치는 건 일이 많아서가 아니라 고를 게 많아서", scene: "퇴근 뒤 소파에서 휴대폰만 보는 3년 차 마케터", paragraph: "본론 1 · 결정이 많다", why: "누구나 겪는 저녁 장면" },

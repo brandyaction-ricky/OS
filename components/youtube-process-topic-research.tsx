@@ -45,7 +45,7 @@ export function TopicRefSearch({ initial, refs, can, onAdd }: { initial: string;
     {busy ? <p className="yp-pempty" role="status">유튜브에서 찾고 채널마다 평소 조회수를 재는 중이에요…</p>
       : found ? found.length ? <><p className="yp-hint" style={{ marginBottom: 4 }}><b>찾은 영상</b> · 맞는 것만 [넣기]를 눌러요</p><ul className="yp-open-list">{found.map(video => <li key={video.id}>
         <span style={{ flex: 1, minWidth: 0 }}><a href={video.url} target="_blank" rel="noreferrer">{video.title}</a><br />
-          <span className="yp-muted" style={{ fontSize: 12 }}>{video.channelTitle} · 조회 {compactCount(video.viewCount)}</span>{" "}
+          <span className="yp-muted" style={{ fontSize: 13 }}>{video.channelTitle} · 조회 {compactCount(video.viewCount)}</span>{" "}
           {video.ratio !== null ? <span className={`yp-tag${isBreakout(video) ? " yp-ok" : ""}`}>평소의 {ratioLabel(video.ratio)}</span> : null}</span>
         {added.has(video.url) ? <span className="yp-tag yp-ok">넣었어요</span>
           : <button type="button" className="yp-btn yp-sm" onClick={() => onAdd({ url: video.url, videoId: video.id, title: `${video.title} · ${video.channelTitle}`.slice(0, 200) })}>넣기</button>}
@@ -74,16 +74,16 @@ export function TopicFormulas({ project, onPick }: { project: YpProject; onPick:
       {research ? <ul className="yp-hist">{research.topics.map(topic => {
         const formula = research.formulas.find(item => item.formula === topic.formula);
         return <li key={topic.title} style={{ alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <span style={{ flex: "1 1 260px", minWidth: 0 }}><b>{topic.title}</b><br /><span style={{ fontSize: 13 }}>{topic.insight}</span><br />
-            <span className="yp-muted" style={{ fontSize: 12 }}>공식: {topic.formula}{formula ? ` · 채널 ${formula.channels}곳` : ""}{topic.why ? ` · ${topic.why}` : ""}</span></span>
+          <span style={{ flex: "1 1 260px", minWidth: 0 }}><b>{topic.title}</b><br /><span style={{ fontSize: 14 }}>{topic.insight}</span><br />
+            <span className="yp-muted" style={{ fontSize: 13 }}>공식: {topic.formula}{formula ? ` · 채널 ${formula.channels}곳` : ""}{topic.why ? ` · ${topic.why}` : ""}</span></span>
           {topic.title === projectName(project) ? <span className="yp-tag yp-ok">고른 주제</span> : canPick && !job.open ? <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => onPick(topic, formula)}>이 주제로</button> : null}
         </li>;
       })}</ul> : null}
       {research?.formulas.length ? <details className="yp-more-fields"><summary>뽑은 제목 공식 {research.formulas.length}개</summary>
-        <ol style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>{research.formulas.map(item => <li key={item.formula} style={{ marginBottom: 6 }}>
+        <ol style={{ margin: "8px 0", paddingLeft: 18, fontSize: 14, lineHeight: 1.6 }}>{research.formulas.map(item => <li key={item.formula} style={{ marginBottom: 6 }}>
           <b>{item.formula}</b> <span className={`yp-tag${item.channels >= 3 ? " yp-ok" : ""}`}>채널 {item.channels}곳</span><br />{item.desire}<br />
           <span className="yp-muted">{item.refs.slice(0, 4).map(ref => ref.title).join(" · ")}</span></li>)}</ol></details> : null}
-      {research?.notes ? <details className="yp-more-fields"><summary>내 AI가 남긴 메모</summary><p style={{ whiteSpace: "pre-line", fontSize: 13 }}>{research.notes}</p></details> : null}
+      {research?.notes ? <details className="yp-more-fields"><summary>내 AI가 남긴 메모</summary><p style={{ whiteSpace: "pre-line", fontSize: 14 }}>{research.notes}</p></details> : null}
     </div>
     <SendDialog page={page} task="topic-formula" open={send} onClose={() => setSend(false)} job={job} queryDefault={topicKeywords(projectName(project), project.yp.topic.target)} />
   </YpSection>;

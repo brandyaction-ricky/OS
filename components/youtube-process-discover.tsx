@@ -283,7 +283,7 @@ function NicheBoard({ token, demo, profile, onCount }: { token: string | null; d
         <span className="yp-muted">서로 다른 채널 {niche.channels}곳 · 영상 {niche.videos.length}편</span></span>
       <span className="yp-muted">{niche.formula}</span></summary>
     <div className="yp-niche-b">
-      <dl className="yp-kv" style={{ gridTemplateColumns: "120px minmax(0,1fr)", fontSize: 13 }}><dt>제목 공식</dt><dd>{niche.formula}</dd><dt>시청자가 원하는 것</dt><dd>{niche.desire}</dd><dt>바꿔 쓰는 법</dt><dd>{niche.rule}</dd></dl>
+      <dl className="yp-kv" style={{ gridTemplateColumns: "120px minmax(0,1fr)", fontSize: 14 }}><dt>제목 공식</dt><dd>{niche.formula}</dd><dt>시청자가 원하는 것</dt><dd>{niche.desire}</dd><dt>바꿔 쓰는 법</dt><dd>{niche.rule}</dd></dl>
       <div className="yp-dch-v">{niche.videos.slice(0, 8).map((video: NicheVideo) => <a key={video.id} className="yp-ref-thumb" href={video.url} target="_blank" rel="noreferrer" title={`${video.title} · ${video.channelTitle}`}
         style={{ backgroundImage: `url(${video.thumbnail || `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`})` }} aria-label={`${video.title} 유튜브에서 보기`}>{video.ratio ? <span>{ratioLabel(video.ratio)}</span> : null}</a>)}</div>
       <ul className="yp-hist" style={{ margin: "8px 0" }}>{niche.videos.map(video => <li key={video.id}><span style={{ flex: 1, minWidth: 0 }}><a href={video.url} target="_blank" rel="noreferrer">{video.title}</a> <span className="yp-muted">— {video.channelTitle} · 조회 {compactCount(video.viewCount)}{video.ratio ? ` · 평소의 ${ratioLabel(video.ratio)}` : ""}</span></span></li>)}</ul>

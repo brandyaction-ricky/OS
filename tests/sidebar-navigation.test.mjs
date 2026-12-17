@@ -36,8 +36,8 @@ test("an old many-open preference migrates to the current location; explicit hom
   assert.deepEqual(restoreSidebarGroups([], "knowledge", {}), {});
 });
 
-test("opening another group closes the former, and the active group can be closed", () => {
+test("pressing a group opens it under the press without closing the others, and closes it again", () => {
   const opened = toggleSidebarGroup({ knowledge: true, finance: false }, "finance");
-  assert.deepEqual(opened, { knowledge: false, finance: true });
-  assert.deepEqual(toggleSidebarGroup(opened, "finance"), { knowledge: false, finance: false });
+  assert.deepEqual(opened, { knowledge: true, finance: true });
+  assert.deepEqual(toggleSidebarGroup(opened, "finance"), { knowledge: true, finance: false });
 });

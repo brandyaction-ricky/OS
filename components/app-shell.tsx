@@ -95,7 +95,16 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   const navStages = youtubeV1Enabled ? [...(canConfirm ? [YOUTUBE_V1_CEO_STAGE] : []), ...youtubeV1Stages(NAV_STAGES)] : NAV_STAGES;
   const [projectLocation, setProjectLocation] = useState<ProjectLocation | null>(null);
   const projectStep = youtubeV1Enabled && YOUTUBE_V1_STEP_PAGES.some(item => item.href === pathname);
-  const stepGroup = projectStep && projectLocation && projectLocation.id === params.get("project") ? `yt-${projectLocation.platform === "ad" ? "short" : projectLocation.platform}` : null;
+  // 대표 12-17: until the video loads the menu showed 「공통」; the kind each video last showed is kept in this tab so it is right from the start.
+  const projectId = params.get("project");
+  const [cachedLocation, setCachedLocation] = useState<ProjectLocation | null>(null);
+  useEffect(() => {
+    const platform = projectStep && projectId ? window.sessionStorage.getItem(`yp-loc:${projectId}`) : null;
+    setCachedLocation(platform && projectId ? { id: projectId, platform } as ProjectLocation : null);
+  }, [projectStep, projectId]);
+  useEffect(() => { if (projectLocation) window.sessionStorage.setItem(`yp-loc:${projectLocation.id}`, projectLocation.platform); }, [projectLocation]);
+  const knownLocation = [projectLocation, cachedLocation].find(location => location?.id === projectId) ?? null;
+  const stepGroup = projectStep && knownLocation ? `yt-${knownLocation.platform === "ad" ? "short" : knownLocation.platform}` : null;
   const activeStageId = stepGroup ?? (youtubeV1Enabled ? youtubeV1StageId(navStages, pathname, params, stage.id, (page.navHref ?? page.href).split("?")[0]) : stage.id);
   // Without 유튜브 공정 v1 the content group keeps the name it always showed.
   const groupLabel = (item: { id: string; label: string }) => !youtubeV1Enabled && item.id === "content" ? "유튜브 공정" : item.label;
@@ -246,6 +255,8 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
     const next = toggleSidebarGroup(openGroups, id);
     setOpenGroups(next);
     try { window.localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(next)); } catch { /* Current view still works without storage. */ }
+    // A group opened at the bottom edge would open out of sight: bring its list into the sidebar view.
+    if (next[id]) requestAnimationFrame(() => document.getElementById(`nav-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   };
   const toggleSidebar = () => {
     setCollapsed(!collapsed);
