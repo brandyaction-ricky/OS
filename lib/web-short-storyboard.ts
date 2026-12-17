@@ -55,6 +55,9 @@ export const WEB_SHORT_SCENES: Record<string, { name: string; use: string; f: Re
     f: { circles: list(3, 3, text(7)), overlaps: list(3, 3, text(4)), center: text(5), cta: text(18) } },
   checklist: { name: "사진 위 체크리스트", use: "사진 위 체크리스트 포맷(소리 없음). 사진 한 장(photo)이 화면을 채우고 천천히 다가갔다 돌아와요. 그 위에 흰 제목 띠 한 줄, 번호 붙은 검은 띠 항목(items — 번호는 렌더러가 붙여요), 아래 파란 버튼(cta)이 처음부터 끝까지 그대로예요.",
     f: { photo, items: list(5, 10, text(17)), cta: text(18) } },
+  // 광고 포맷 13 (대표 2026-12-17): a daily cut a few seconds long under the boxed captions; the first one carries the head copy
+  daily: { name: "일상 컷", use: "브이로그 자막 포맷. 일상 장면 한 컷이 화면을 채우고 손으로 찍은 듯 천천히 움직여요. 컷 하나에 자막 2~4줄(3~5초)이고 자막은 화면 가운데 흰 박스로 떠요. 첫 컷은 헤드 카피를 읽는 동안만 — 그 위에 헤드 카피가 크게 뜨고, tag(선택)는 그 위 작은 꼬리표(주인공의 처지 한마디, 「무스펙 ㅠㅠ」). screen: true = 서비스 화면을 둥근 카드로 보여 주는 컷(영상에 한 번, 서비스가 처음 나오는 줄).",
+    f: { photo, tag: text(12, true), screen: oneOf([true]) } },
   source: { name: "출처 카드", use: "(옛 기획표용 — 지금은 쓰지 않아요: 모든 포맷의 끝은 렌더러가 붙이는 긴 영상 안내 카드예요.) 레터박스 포맷의 마지막 장면(선택). 제목이 사라지고 검은 화면 위쪽에 인용 한 줄(quote, 이름 name은 노랗게), 가운데 표지 그림, 아래 「방금 내용은 <name>의 내용입니다」. at은 대본의 「방금 내용은」.",
     f: { quote: text(26, true), name: text(12), photo: photoOpt } },
   rule: { name: "규칙 한 장", use: "사진 컷 규칙 포맷(음악만). 어두운 사진 한 장 가운데에 큰 번호와 규칙 한 줄이 빨갛게 튀어나와요(첫 장은 title true인 제목 카드, 1.8초). 장면은 음악 박자에 맞춰 2.8초씩, 마지막 규칙은 음악이 터지는 순간에 노랗게. cut: hard(기본) · whip(휙 밀림) · zoom(마지막 장).",
@@ -189,6 +192,11 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     const c = scenes.findIndex((sc) => sc.type === "comment");
     if (c >= 0 && c < scenes.length - 1) issues.push("comment는 마지막 장면이에요.");
   }
+  if (format === "vlog") {   // the first cut is the head copy's, four to eight cuts, our screen once and never first
+    if (scenes.length < 4 || scenes.length > 8) issues.push(`브이로그 자막 포맷은 컷 4~8개예요(지금 ${scenes.length}개). 컷 하나에 자막 2~4줄이 들어가게 나눠요.`);
+    if (scenes.some((sc, n) => n > 0 && sc.tag !== undefined)) issues.push("tag(꼬리표)는 첫 컷에만 써요.");
+    if (scenes[0]?.screen || scenes.filter((sc) => sc.screen).length > 1) issues.push("screen(서비스 화면 카드)은 첫 컷이 아닌 컷 하나에만 써요.");
+  }
   if (format === "kinetic" && scenes.filter((sc) => sc.cut && sc.cut !== "hard").length > 2) issues.push("어두운 사진 명언 포맷에서 hard가 아닌 컷(flash · zoom · blur)은 두 번까지예요.");
   if (format === "rules" && (scenes[0]?.title !== true || scenes.length < 4 || scenes.length > 8)) issues.push("사진 컷 규칙은 제목 카드(title true) 하나로 시작하고 규칙 3~7장이 이어져요.");
   if ((format === "listloop" || format === "parable" || sheet) && scenes.length !== 1) issues.push(`${WEB_SHORT_FORMATS[format].name}는 장면 하나예요.`);
@@ -244,6 +252,11 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     if (start && to - from < SCENE_MIN_SECONDS && n < scenes.length - 1) issues.push(`${where} 장면이 ${round(to - from)}초뿐이에요 — 앞뒤 장면과 합치거나 시작 문구를 바꿔요.`);
     return { ...(timed(sc) as Record<string, unknown>), from: round(from), to: round(to) };
   });
+  if (format === "vlog" && out.length > 1) {   // the head copy alone on the first cut: it ends where the title's words end
+    const first = Number(out[1].from), cut = out.map((sc) => Number(sc.to) - Number(sc.from));
+    if (first > 6) issues.push(`[장면 1] 첫 컷은 헤드 카피를 읽는 동안만이에요(지금 ${round(first)}초) — 둘째 컷의 at을 헤드 카피 바로 다음 말로 써요.`);
+    if (cut.slice(1).some((sec) => sec > 7)) notes.push(`7초 넘는 컷이 있어요(${cut.map(round).join(" · ")}초) — 3~5초마다 컷이 바뀌면 덜 지루해요.`);
+  }
   if (issues.length) return { issues: issues.slice(0, 40), story: null, notes, fuzzy };
 
   // subtitles: each line's first letter in the script, carried over the script ↔ transcript alignment to the word it was read as
@@ -256,7 +269,7 @@ export function checkWebShort(value: unknown, input: { words: Words; script: str
     const a = i === 0 ? 0 : Math.max(subStarts[i], subStarts[i - 1] + 0.2), b = i + 1 < subs.length ? Math.max(a + 0.2, subStarts[i + 1] - 0.02) : input.durationSeconds;
     return (subAccents[i] ? [round(a), round(b), s, subAccents[i]] : [round(a), round(b), s]) as [number, number, string, string?];
   });
-  const quick = timedSubs.filter(([a, b]) => b - a < 0.5).map(([, , s]) => s);
+  const quick = timedSubs.filter(([a, b, s, word]) => b - a < 0.5 && !(format === "vlog" && word === s)).map(([, , s]) => s);   // vlog: a quick big word stays over the next line
   if (quick.length) notes.push(`0.5초 안에 지나가는 자막 ${quick.length}줄: ${quick.slice(0, 6).join(" · ")} — 읽기 어려우면 앞뒤 줄과 합쳐요.`);
 
   const titleLines = lines.map((line) => { const k = accent ? line.indexOf(accent) : -1; return k < 0 ? [{ text: line }]

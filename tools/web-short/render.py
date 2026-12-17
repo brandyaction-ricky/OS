@@ -37,6 +37,20 @@ if a.preview: FPS = FPS / 2
 FF = os.environ.get("FFMPEG", "ffmpeg")
 LUFS = float(((theme.get("looks") or {}).get(story.get("look") or "", {})).get("lufs", -14))   # the master level; kinetic kinds are mastered hotter like their references
 
+# 사진 칸 영상 클립 (13번 브이로그 자막): a daily cut's photo file that is a clip — told by its bytes, since 우리 이미지 keeps the storyboard's
+# file name for an uploaded mp4 · mov — is made again with every frame a key frame (Chrome then lands on the exact frame at each seek,
+# whatever the phone's codec was), at the frame's width, as long as its cut (+4 s: the last cut stays under the ending)
+story["clips"] = {}
+for sc in story.get("scenes") or []:
+    src = Path(a.photos) / str(sc.get("photo") or "-")
+    if sc.get("type") != "daily" or sc["photo"] in story["clips"] or not src.is_file(): continue
+    with open(src, "rb") as fh: kind = fh.read(12)[4:8]
+    if kind not in (b"ftyp", b"moov", b"mdat", b"wide", b"free"): continue
+    made = Path(a.out).resolve().parent / "clips" / f"{len(story['clips'])}.mp4"; made.parent.mkdir(exist_ok=True)
+    subprocess.run([FF, "-y", "-loglevel", "error", "-i", str(src), "-t", f"{sc['to'] - sc['from'] + 4:.2f}", "-an", "-vf", "scale='min(1080,iw)':-2,fps=30",
+                    "-c:v", "libx264", "-g", "1", "-crf", "18", "-pix_fmt", "yuv420p", str(made)], check=True)
+    story["clips"][sc["photo"]] = made.as_uri()
+
 
 def sfx_events():
     """(time, event) the look's sound effects play on: the timer's seconds, its end, each result, the comment, a lesson box, a counter."""

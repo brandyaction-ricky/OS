@@ -50,6 +50,7 @@
   const heroBox = mk("div", "layer", box, null, { zIndex: 45, pointerEvents: "none" });
   const subs = mk("div", "abs", box, null, { left: `${(T.frame.w - T.subtitle.width) / 2}px`, width: `${T.subtitle.width}px`, bottom: `${T.subtitle.bottom}px`, zIndex: 60, display: "flex", justifyContent: "center" });
   const tl = gsap.timeline({ paused: true });
+  const clips = [];   // the cuts that are clips (daily): { el, from, to } — __seek puts each at its own moment
   gsap.ticker.lagSmoothing(0);
 
   // a scene's photo: the whole frame under the title, drifting slowly; blurred behind a card
@@ -304,6 +305,8 @@
     stage.style.background = (L.styles[story.scenes[0]?.style ?? "paper"] ?? L.styles.paper).bg;
   } else if (look === "table" || look === "venn") {
     stage.style.background = L.ground;
+  } else if (look === "vlog") {
+    stage.style.background = "#000";
   }
 
   // the one-sheet ads (table · venn): the layer, a two-line title with one marked word, the button under the picture and words that shrink
@@ -633,6 +636,17 @@
             : { [d]: 12, duration: 0.4, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), immediateRender: false }, s.from + 0.7);
         return;
       }
+      if (look === "vlog") {   // ends on its last cut (대표 12-09 「끝 카드가 뜬금없다」): the cut dims a little, the lines come as its own boxed captions, the button under them
+        const dim = mk("div", "layer", bg, null, { background: "rgba(0,0,0,.4)", opacity: 0 });
+        const w = mk("div", "layer", vis, null, { opacity: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "20px" });
+        const ls = lines.map((l, i) => qa(mk("div", null, w, esc(l), { background: L.caption.bg, color: L.caption.color, borderRadius: `${L.caption.radius}px`, padding: "10px 34px 14px", fontWeight: i ? 700 : 900, fontSize: i ? "50px" : "74px", lineHeight: 1.25, maxWidth: "900px", textAlign: "center", wordBreak: "keep-all" }), l));
+        const btn = qa(mk("div", null, w, `${ad ? "" : icon}${esc(label)}`, { ...pill, padding: "0 56px", marginTop: "44px", ...(ad ? { background: L.accent, color: "#fff" } : {}) }), label);
+        tl.set(subs, { opacity: 0 }, s.from).to(dim, { opacity: 1, duration: 0.3, ease: "none" }, s.from).set(w, { opacity: 1 }, s.from)
+          .fromTo(ls, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.25, ease: "power2.out", stagger: 0.12 }, s.from + 0.1)
+          .fromTo(btn, { scale: 0.6, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.25, ease: "back.out(2.2)" }, s.from + 0.45)
+          .fromTo(btn, { scale: 1 }, { scale: 1.06, duration: 0.45, ease: "sine.inOut", yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from - 1.2) / 0.45)), immediateRender: false }, s.from + 0.9);
+        return;
+      }
       const [w0, w] = sheetOf(vis, { background: E.bg ?? "radial-gradient(circle at 50% 42%, #1B2B55 0%, #0A0F22 75%)", zIndex: 70 });
       tl.set(w0, { opacity: 1 }, s.from).set(w0, { opacity: 0 }, s.to + 0.05);
       if (ad) {   // an ad in a format without a frame (대표 12-09): the same closing card — the product, the one line, the button; no character, no arrow (the same size in every frame)
@@ -734,6 +748,39 @@
       s.items.forEach((it, i) => band(`${i + 1}. ${it}`, [140, L.listTop + i * L.pitch, L.pitch - 16, 22, L.bar, L.ink, L.item.size, 836]));
       band(s.cta, [140, L.listTop + n * L.pitch + 20, 94, 30, L.accent, "#fff", L.ctaSize, 800], L.ctaMark, true);
       afterFonts.push(() => { fits.forEach(([e, room, size]) => { let fs = size; while (e.offsetWidth > room && fs > 18) e.style.fontSize = `${--fs}px`; }); title.style.left = `${(T.frame.w - title.offsetWidth) / 2}px`; });
+    },
+    // ── 광고 포맷 13 (대표 2026-12-17, 완료본 「이력서」 · 「강점 찾는 법」: 9:16 · 22~26초 · 읽어 주는 목소리): daily cuts a few seconds each, a
+    // boxed caption a beat in the middle (the subtitles). The first cut shows the head copy instead of captions (tag: a small pill above
+    // it). screen: our own screen as a rounded card over its own blur, the caption above it. A cut whose file is a clip (우리 이미지 takes
+    // mp4 · mov; render.py finds them and hands each as story.clips[file]) plays from its start; a photo sways like a hand-held shot.
+    daily(s) {
+      const n = story.scenes.filter(x => x.type === "daily").indexOf(s), clip = story.clips?.[s.photo], moving = Boolean(clip), src = clip ?? `${story.photoBase || "photos/"}${s.photo}`;
+      const media = (parent, css) => {
+        if (!moving) return mk("div", "photo", parent, null, { backgroundImage: `url(${src})`, ...css });
+        const v = mk("video", "abs", parent, null, { left: 0, top: 0, width: "100%", height: "100%", objectFit: "cover", ...css });
+        v.muted = true; v.preload = "auto"; v.src = src; clips.push({ el: v, from: s.from, to: s.to }); return v;
+      };
+      const w = mk("div", "layer", bg, null, { opacity: 0, overflow: "hidden" });
+      const ph = media(w, s.screen ? { filter: "blur(28px) brightness(.72)", transform: "scale(1.15)" } : { filter: L.photoFilter });
+      const after = story.scenes[story.scenes.indexOf(s) + 1];
+      tl.set(w, { opacity: 1 }, s.from); if (after?.type !== "more") tl.set(w, { opacity: 0 }, s.to);   // the last cut stays under the ending
+      if (!moving && !s.screen) tl.fromTo(ph, { scale: L.push, x: n % 2 ? 18 : -18, y: 10 }, { scale: L.push + 0.03, x: n % 2 ? -18 : 18, y: -10, duration: s.to - s.from + 0.1, ease: "sine.inOut" }, s.from);
+      if (s.screen) {
+        const [x, y, cw, ch] = L.screen.card, c = mk("div", "abs", vis, null, { left: `${x}px`, top: `${y}px`, width: `${cw}px`, height: `${ch}px`, borderRadius: `${L.screen.radius}px`, overflow: "hidden", opacity: 0, boxShadow: "0 24px 70px rgba(0,0,0,.45)", border: "3px solid rgba(255,255,255,.85)" });
+        const inner = media(c, { backgroundPosition: "center top", objectPosition: "center top" });
+        if (!moving) tl.fromTo(inner, { scale: 1 }, { scale: 1.04, duration: s.to - s.from, ease: "none" }, s.from);
+        tl.set(c, { opacity: 1 }, s.from).fromTo(c, { y: 40, scale: 0.94 }, { y: 0, scale: 1, duration: 0.3, ease: "power2.out" }, s.from).set(c, { opacity: 0 }, s.to)
+          .set(subs, { bottom: `${1920 - L.screen.captionBottom}px` }, s.from).set(subs, { bottom: `${1920 - L.caption.bottom}px` }, s.to);
+      }
+      if (n) return;
+      const h = mk("div", "abs", vis, null, { left: "40px", right: "40px", top: `${L.hook.top}px`, display: "flex", flexDirection: "column", alignItems: "center", opacity: 0 });
+      const parts = [], lines = story.title?.lines ?? [];
+      if (s.tag) parts.push(qa(mk("div", null, h, esc(s.tag), { background: "#fff", color: "#111", border: "4px solid #111", borderRadius: "999px", padding: "10px 40px 14px", marginBottom: "26px", fontWeight: 700, fontSize: `${L.tag.size}px`, whiteSpace: "nowrap" }), s.tag));
+      lines.forEach((l, j) => parts.push(j && j === lines.length - 1
+        ? qa(mk("div", null, h, esc(l.map(p => p.text).join(" ")), { background: L.mark, color: "#111", padding: "6px 30px 10px", marginTop: "30px", fontWeight: 700, fontSize: `${L.hook.sub}px`, whiteSpace: "nowrap" }), l.map(p => p.text).join(" "), "title")
+        : qa(mk("div", null, h, titlePieces(l, L.mark), { fontWeight: 900, fontSize: `${L.hook.size}px`, lineHeight: 1.14, color: "#fff", maxWidth: "1010px", textAlign: "center", wordBreak: "keep-all", textWrap: "balance", letterSpacing: "-0.02em",
+          WebkitTextStroke: `${L.hook.stroke}px ${L.accent}`, paintOrder: "stroke fill", filter: "drop-shadow(0 6px 0 rgba(0,0,0,.3))" }), l.map(p => p.text).join(" "), "title")));
+      tl.set(h, { opacity: 1 }, s.from).fromTo(parts, { scale: 0.7, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: "back.out(2)", stagger: 0.08 }, s.from + 0.03).set(h, { opacity: 0 }, s.to);
     },
     // ── F2 list card: a title pill drops in, items slide in from the left at their sentences and stay (static = all from the first frame) ──
     sheet(s) {
@@ -983,7 +1030,7 @@
       tl.set([t, ar], { opacity: 1 }, s.from).fromTo(ar, { x: -40 }, { x: 0, duration: 0.4, yoyo: true, repeat: Math.max(1, Math.floor((s.to - s.from) / 0.4)), ease: "sine.inOut" }, s.from).set([t, ar], { opacity: 0 }, s.to);
     },
   };
-  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment", "source", "outro", "rule", "more"]);
+  const LOOK_ONLY = new Set(["panel", "sheet", "versus", "counter", "shot", "question", "result", "comment", "source", "outro", "rule", "more", "daily"]);
   for (const s of story.scenes) {
     if (!scenes[s.type]) throw new Error(`unknown scene type ${s.type}`);
     if (look === "classic" && LOOK_ONLY.has(s.type)) throw new Error(`scene ${s.type} belongs to a format (story.look)`);
@@ -994,13 +1041,14 @@
   // The formats draw them their own way: letterbox = stroked white in the image band (instant swap, accent word yellow), explainer = one
   // big word at a time with the measured pop, kinetic = the phrase builds word by word in the middle, quiz = the question header,
   // listcard = none (the list items are the words). A line's 4th value is its accent word.
-  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none", table: "none", venn: "none", checklist: "none" }[look] ?? "box";
+  const subEls = [], mode = { letterbox: "stroke", toon: "tbox", vlog: "tbox", explainer: "word", kinetic: "build", quiz: "header", listcard: "none", listloop: "none", parable: "none", rules: "none", table: "none", venn: "none", checklist: "none" }[look] ?? "box";
   const accentHtml = (text, word, color) => word && text.includes(word) ? esc(text).replace(esc(word), `<span style="color:${color}">${esc(word)}</span>`) : esc(text);
   if (mode === "stroke" || mode === "tbox") Object.assign(subs.style, { left: `${(1080 - L.caption.width) / 2}px`, width: `${L.caption.width}px`, bottom: `${1920 - L.caption.bottom}px` });
   if (mode === "header") Object.assign(subs.style, { left: `${L.header.left}px`, width: `${L.header.width}px`, bottom: "auto", top: "200px", height: "380px", alignItems: "center" });
   if (mode === "build") Object.assign(subs.style, { left: `${L.phrase.left}px`, width: `${L.phrase.width}px`, bottom: "auto", top: `${L.phrase.top}px`, justifyContent: "flex-start" });
   if (mode === "word") Object.assign(subs.style, { left: "60px", width: "960px", bottom: `${1920 - L.word.cy - L.word.size * 0.6}px` });
   (mode === "none" ? [] : story.subtitles ?? []).forEach(([a, b, text, accent], i, all) => {
+    if (look === "vlog" && a < (story.scenes[0]?.to ?? 0) - 0.05) return;   // the first cut's caption is the head copy itself
     const lead = (mode === "stroke" ? L.caption.lead : mode === "word" ? L.word.lead : null) ?? T.subtitle.lead;   // letterbox · explainer: ~0.1 s ahead of the word (CEO 12-09 「살짝 늦다」)
     const next = all[i + 1], on = Math.max(0, a - lead), off = next && next[0] - b < (mode === "box" ? 0.12 : 0.4) ? next[0] - (mode === "box" ? 0.05 : lead) : b + 0.1;
     if (mode === "stroke") {   // CEO 12-09: one line at a time. The OS has the AI cut letterbox lines to ≤ caption.chars letters, each timed by its
@@ -1021,9 +1069,15 @@
       // conclusion of its cuts — red serif on a dark strip, stamped in (the reference's red brush line)
       const punch = Boolean(accent) && accent.replace(/\s/g, "") === text.replace(/\s/g, ""), cap = punch ? L.punch : L.caption;
       const e = qa(mk("div", "sub", subs, punch ? esc(text) : accentHtml(text, accent, L.accent), { fontSize: `${cap.size}px`, fontWeight: cap.weight, lineHeight: 1.25, color: cap.color ?? "#fff",
-        background: cap.bg, padding: cap.pad, borderRadius: `${cap.radius ?? 0}px`, ...(punch ? { fontFamily: "S, serif", letterSpacing: "-0.02em" } : {}) }), text, "sub");
+        background: cap.bg, padding: cap.pad, borderRadius: `${cap.radius ?? 0}px`,
+        // vlog: the big word stands without a box, white with the accent outline
+        ...(punch ? cap.stroke ? { WebkitTextStroke: `${cap.stroke}px ${L.accent}`, paintOrder: "stroke fill", filter: "drop-shadow(0 5px 0 rgba(0,0,0,.3))", letterSpacing: "-0.02em", } : { fontFamily: "S, serif", letterSpacing: "-0.02em" } : {}) }), text, punch && cap.stroke ? "text" : "sub");
       subEls.push(e);
-      tl.set(e, { opacity: 1 }, on).set(e, { opacity: 0 }, off);
+      // vlog: a quick word (「드디어!」, said in under punch.quick s) sits above the box and stays while the next line is read under it, as in
+      // the finished ad; a longer one (「전면 대공사!!」) has its own time and stands alone where the box would be
+      const next = all[i + 1], stay = punch && cap.stroke && b - a < cap.quick && next && next[3]?.replace(/\s/g, "") !== next[2].replace(/\s/g, "") ? next[1] - 0.02 : off;
+      if (stay > off) e.style.bottom = `${cap.lift}px`;
+      tl.set(e, { opacity: 1 }, on).set(e, { opacity: 0 }, stay);
       if (punch) tl.fromTo(e, { scale: 1.12 }, { scale: 1, duration: 0.18, ease: "power2.out" }, on);
       return;
     }
@@ -1100,7 +1154,16 @@
     return out;
   };
   window.__qaAll = (step = 0.1) => { const all = []; for (let t = 0; t <= story.duration; t += step) all.push(...window.__qa(+t.toFixed(2))); return all; };
-  window.__seek = t => { tl.time(t); };
+  // a clip is put at its own moment and the frame waited for (render.py awaits this); a clip shorter than its cut holds its last frame
+  window.__seek = t => {
+    tl.time(t);
+    const on = clips.filter(c => t >= c.from - 0.04 && t < c.to + 0.04);
+    return on.length ? Promise.all(on.map(c => new Promise(done => {
+      const at = Math.max(0, Math.min(t - c.from, (c.el.duration || 0) - 0.05));
+      if (Math.abs(c.el.currentTime - at) < 0.001) return done();
+      c.el.addEventListener("seeked", () => requestAnimationFrame(() => requestAnimationFrame(done)), { once: true }); c.el.currentTime = at;
+    }))) : undefined;
+  };
   window.__duration = story.duration;
   // A long line (14 letters with its spaces) is wider than the room left of the Shorts buttons (11-21: 890–905 > safe.right):
   // that line alone gets a smaller type, measured once the fonts are in.
@@ -1112,5 +1175,5 @@
       e.style.fontSize = `${Math.floor(T.type.subtitle * (room - pad) / (e.offsetWidth - pad))}px`;
     }
   };
-  document.fonts.ready.then(() => Promise.all([...Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)), ...(T.fonts.serif ? [document.fonts.load("900 50px S")] : []), ...(window.__ASSETS.hand ? [document.fonts.load("400 50px H")] : [])])).then(() => Promise.all([...document.images].map(i => i.decode().catch(() => {})))).then(() => { fitSubs(); afterFonts.forEach(f => f()); tl.time(0); window.__ready = true; });
+  document.fonts.ready.then(() => Promise.all([...Object.keys(T.fonts.files).map(w => document.fonts.load(`${w} 50px ${T.fonts.family}`)), ...(T.fonts.serif ? [document.fonts.load("900 50px S")] : []), ...(window.__ASSETS.hand ? [document.fonts.load("400 50px H")] : [])])).then(() => Promise.all(clips.map(c => c.el.readyState >= 2 ? 0 : new Promise((ok, no) => { c.el.addEventListener("loadeddata", ok, { once: true }); c.el.addEventListener("error", () => { window.__error = `영상 클립을 읽지 못했어요: ${c.el.src.split("/").pop()}`; no(); }, { once: true }); })))).then(() => Promise.all([...document.images].map(i => i.decode().catch(() => {})))).then(() => { fitSubs(); afterFonts.forEach(f => f()); tl.time(0); window.__ready = true; });
 })();
