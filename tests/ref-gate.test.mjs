@@ -31,6 +31,14 @@ test("관문 앞 거르기: 다른 언어 · 게임 · 음악 · 스포츠 · �
   assert.equal(offTopic({ title: "[웹드라마] 회사에서 생긴 일 EP.1", category: "24" }), true);
   assert.equal(offTopic({ title: "착하고 순한데 기 센 사람들의 특징 7가지", category: "22" }), false);
   assert.equal(offTopic({ title: "퇴사 고민" }), false, "분야를 모르면 제목만 본다");
+  // 12-17 시험 편: 둘 다 인물·블로그(22)라 낱말로만 걸러진다
+  assert.equal(offTopic({ title: "하룻밤 뜻밖의 인연으로 얽힌 배달부, 사실은 천하를 호령하던 은둔 고수?!", channel: "각성 리버스 극장", category: "22" }), true, "극장 채널");
+  assert.equal(offTopic({ title: "최신 애니💥시즌1｜모두가 나를 무능한 아홉째 황자라고 비웃었지만", channel: "무한 애니", category: "22" }), true, "애니");
+  assert.equal(offTopic({ title: "매출 1등 찍는 직원이 주말에 다치고 오면 생기는 일 #shorts", channel: "1분드라마모음zip" }), true, "드라마 채널");
+  assert.equal(offTopic({ title: "Reborn with Power! But He's Hiding It | Supreme Alchemy", channel: "iQIYI Anime Asia" }), true, "anime");
+  assert.equal(offTopic({ title: "애니어그램 4번 유형의 특징", channel: "성격 연구소", category: "22" }), false, "애니어그램은 남는다");
+  assert.equal(offTopic({ title: "무시당하는 사람 특징 9가지", channel: "슈퍼썰", category: "22" }), false, "썰 채널은 남는다");
+  assert.equal(offTopic({ title: "드라마 미생으로 본 직장 생활", channel: "회사생활연구소", category: "22" }), false, "제목의 드라마 한 낱말은 남는다");
   const found = [{ ...ref("ko", 300_000, 50_000), title: "퇴사 고민" }, { ...ref("zh", 300_000, 50_000), title: "全集【短剧】" },
     { ...ref("game", 300_000, 50_000), title: "Every Racing Game", category: "20" }, { ...ref("weak", 60_000, 50_000), title: "직장 고민" }];
   const fit = fitRefs(found, "퇴사 고민");
