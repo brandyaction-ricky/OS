@@ -311,6 +311,17 @@
 .linear-shell .ui-v2.yp .yp-ask .yp-pdsel{height:40px;min-width:96px;font-size:15px}
 .linear-shell .ui-v2.yp .yp-chstyle .yp-chstyle-check{display:flex;gap:6px;align-items:center;font-size:14px;flex:0 0 auto}
 .linear-shell .ui-v2.yp .yp-chstyle-color{display:flex;gap:6px;align-items:center}
+/* 콜라주형 조립 설정 (대표 2026-12-17 2안): channel card, 기획안 「이 편만 바꾸기」, 다듬기 */
+.linear-shell .ui-v2.yp .yp-look{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 14px;align-items:end}
+.linear-shell .ui-v2.yp .yp-look .yp-lbl{display:grid;gap:4px;margin:0;font-size:13px}
+.linear-shell .ui-v2.yp .yp-look .yp-lbl .yp-gq{font-size:12px}
+.linear-shell .ui-v2.yp .yp-look .yp-in{width:100%}
+.linear-shell .ui-v2.yp .yp-look .yp-chstyle-check{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:600}
+.linear-shell .ui-v2.yp .yp-look-box{border:1px solid var(--line-soft);border-radius:10px;padding:8px 12px}
+.linear-shell .ui-v2.yp .yp-look-box>summary{cursor:pointer;font-size:14px;font-weight:600;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.linear-shell .ui-v2.yp .yp-look-box>summary .yp-hint{flex:1 1 220px;font-weight:400;margin:0}
+.linear-shell .ui-v2.yp .yp-look-box[open]>summary{margin-bottom:10px}
+.linear-shell .ui-v2.yp .yp-look-box .yp-row-btns{margin-top:8px}
 .linear-shell .ui-v2.yp .yp-chstyle-color input[type=color]{width:36px;height:32px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent}
 /* 할 일로 묶어 보기 (유쓰 요청 7/8) */
 .linear-shell .ui-v2.yp .yp-todo{margin:0 0 10px;padding:8px 10px;border:1px solid var(--line-soft);border-radius:10px;background:var(--card);font-size:14px}

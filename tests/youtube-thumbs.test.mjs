@@ -154,12 +154,12 @@ test("인물형 틀 (대표 확정 2026-11-24): photo over the frame, band · bl
   assert.deepEqual(cleanThumbEdit({ frame: "person", flip: true, size: 40 }, style), { frame: "person", flip: true, size: 56 });
   assert.ok(thumbSavedEditSchema.safeParse({ frame: "person", flip: true, copy: { text: "a\nb\nc" } }).success);
   const jobs = read("lib/server/youtube-ai-jobs.ts"), thumbs = read("lib/server/youtube-thumbs.ts");
-  assert.match(jobs, /frame: z\.enum\(THUMB_FRAMES\)\.optional\(\), query:/);
+  assert.match(jobs, /frame: z\.enum\(THUMB_FRAMES\)\.optional\(\), look: z\.lazy\(\(\) => thumbLookSchema\)\.optional\(\), query:/);
   assert.match(thumbs, /if \(frame === "person"\) return personThumbsCard\(/);
   assert.match(thumbs, /!ok && !\(frame && key === "white"\)/);
   // A job sent without the frame (an older screen) still takes person candidates: the AI marks them itself.
   assert.match(thumbs, /frame: z\.enum\(THUMB_FRAMES\)\.optional\(\), flip: z\.boolean\(\)\.optional\(\),/);
-  assert.match(thumbs, /const frame = jobFrame \?\? input\.frame;/);
+  assert.match(thumbs, /const frame = jobFrame \?\? input\.frame, look = frame === "collage" \? jobLook : undefined;/);
   assert.match(thumbs, /candidate에 "frame": "person"을 넣고/);
   assert.match(read("components/youtube-thumb-picker.tsx"), /setFrame\(current\?\.frame \?\? ""\); setFlip\(Boolean\(current\?\.flip\)\);/);
 });
@@ -314,10 +314,81 @@ test("역할별 배치 (썸네일 요청 2026-12-01, 대표 2026-12-06 D안 기�
   assert.doesNotMatch(read("lib/youtube-process/thumb-frame.tsx"), /silhouette/, "no OS silhouette over the photo");
   // The picker sets it on the shown candidate and the pick carries it into 제작's 다듬기.
   const picker = read("components/youtube-thumb-picker.tsx");
-  assert.match(picker, /const voice = frame === "collage" && style \? collageKickerAt\(current\?\.kicker, copy, style\) : frame === "spec" && style \? specKickerAt\(current\?\.kicker, copy, style\) : null;/);
+  assert.match(picker, /const voice = frame === "collage" && style && aiSpot \? collageKickerAt\(current\?\.kicker, copy, style\) : frame === "spec" && style \? specKickerAt\(current\?\.kicker, copy, style\) : null;/);
   assert.match(picker, /\.\.\.\(look\.kickerAt \? \{ kickerAt: look\.kickerAt \} : \{\}\)/);
   const { pickFrame } = await import("../lib/youtube-process/stages.ts");
   assert.deepEqual(pickFrame({ candidate: "c", frame: "collage", kickerAt: { x: 730, y: 108 } }), { frame: "collage", kickerAt: { x: 730, y: 108 } });
   assert.deepEqual(pickFrame({ candidate: "c", frame: "person", kickerAt: { x: 730, y: 108 } }), { frame: "person" });
-  assert.match(read("lib/server/youtube-process-stages.ts"), /extras: thumbEditSchema\.shape\.extras, kickerAt: thumbEditSchema\.shape\.kickerAt \}\)\.strict\(\)\.optional\(\)/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /extras: thumbEditSchema\.shape\.extras, kickerAt: thumbEditSchema\.shape\.kickerAt, look: thumbEditSchema\.shape\.look \}\)\.strict\(\)\.optional\(\)/);
+});
+
+// 콜라주형 조립 설정 (대표 2026-12-17 2안 「하나의 틀로 고정하지 말고, 유도리 있게」): channel default, this video only, and 다듬기.
+test("조립 설정: no look is D안 exactly; corner 속마음, letter limit and colours follow the look", async () => {
+  const { collageLook } = thumbStyle;
+  const three = { text: "'다 괜찮아 보이는데..'\n퇴사를 고민하고 있다면\n회사만 바꾸면 될까?", accent: "회사만" };
+  assert.deepEqual(thumbLayout(three, style, { frame: "collage", look: {} }), thumbLayout(three, style, { frame: "collage" }), "an empty look changes nothing");
+  const corner = thumbLayout(three, style, { frame: "collage", look: { kicker: "corner" } }).collage;
+  assert.equal(corner.kicker.top, THUMB_COLLAGE.kicker.cornerTop);
+  assert.ok(corner.kicker.left > 640 && corner.kicker.left < 1280 - THUMB_COLLAGE.right, "the 혼잣말 ends at the right margin");
+  assert.deepEqual(corner.sub, thumbLayout(three, style, { frame: "collage" }).collage.sub, "the two lines stay where D안 put them");
+  assert.equal(thumbLayout(three, style, { frame: "collage", look: { kicker: "corner" }, kickerAt: { x: 100, y: 90 } }).collage.kicker.left, 100, "a spot moved in 다듬기 wins");
+  const limited = thumbLayout(three, style, { frame: "collage", look: { maxChars: 11 } }).checks;
+  assert.ok(limited.some((c) => c.id === "limit" && !c.ok && c.text.includes("퇴사를 고민하고 있다면")), "12 letters over an 11 limit is refused");
+  assert.ok(thumbLayout(three, style, { frame: "collage", look: { maxChars: 12 } }).checks.every((c) => c.ok), "the 속마음 is not counted");
+  assert.deepEqual(cleanThumbEdit({ frame: "collage", look: { picture: "none" } }, style).look, { picture: "none" });
+  assert.equal(cleanThumbEdit({ frame: "spec", look: { picture: "none" } }, style).look, undefined, "only the 콜라주형 has a look");
+  assert.ok(thumbSavedEditSchema.safeParse({ frame: "collage", copy: { text: "a" }, look: { picture: "none", kicker: "above", colors: { kicker: "yellow" }, tone: "cool", maxChars: 11 } }).success);
+  assert.ok(!thumbSavedEditSchema.safeParse({ frame: "collage", copy: { text: "a" }, look: { colors: { kicker: "blue" } } }).success);
+  assert.equal(thumbStyle.thumbLookColor(style, "yellow", "#000"), THUMB_COLLAGE.main.accent);
+  assert.equal(thumbStyle.thumbLookColor({ ...style, channelAccent: "#123456" }, "yellow", "#000"), "#123456", "노랑 = the channel's accent");
+  assert.equal(thumbStyle.thumbLookColor(style, undefined, "#ABCDEF"), "#ABCDEF");
+  // The AI card: D안 word for word without a look; 사람 없음 takes the person out of the prompt the AI pastes into its image tool.
+  assert.equal(collageLook().prompt, THUMB_COLLAGE.prompt);
+  assert.equal(collageLook({ kicker: "spot", picture: "back" }).prompt, THUMB_COLLAGE.prompt);
+  const none = collageLook({ picture: "none", kicker: "above", colors: { kicker: "yellow" } });
+  assert.doesNotMatch(none.prompt, /뒤통수|머리를 짚은|사람과 물건이/);
+  assert.match(none.prompt, /사람은 넣지 않는다/);
+  assert.equal(none.spot, false);
+  assert.equal(none.kicker, "OS가 노랑 글자로 두 줄 바로 위에 얹어요.");
+  assert.match(collageLook({ kicker: "corner" }).prompt, /화면 오른쪽 위에는 짧은 한 줄/);
+  // 대표 2026-12-17: a face may show, never the channel's presenter — every picture's words keep the presenter out.
+  for (const picture of [undefined, "back", "face", "none", "hands"]) {
+    const words = collageLook(picture ? { picture } : undefined);
+    assert.match(words.prompt, /이 채널 출연자/, picture ?? "D안");
+    assert.match(words.ban, /이 채널 출연자/, picture ?? "D안");
+  }
+  const face = collageLook({ picture: "face" });
+  assert.match(face.prompt, /얼굴이 비스듬히 보여/);
+  assert.match(face.prompt, /참고 그림 속 인물의 얼굴은 따라 그리지 않는다/);
+  assert.doesNotMatch(face.prompt, /얼굴은 보이지 않고|정면 얼굴/);
+  assert.doesNotMatch(face.ban, /정면 얼굴/);
+  assert.equal(face.head, true);
+  assert.equal(face.where, "머리 옆");
+  assert.match(face.scene, /새 얼굴/);
+  assert.equal(collageLook({ picture: "none" }).head, false);
+  assert.match(collageLook({ maxChars: 11 }).limit, /11자까지/);
+  const { channelStyleInput } = await import("../lib/youtube-process/channel-style.ts");
+  const card = { id: crypto.randomUUID(), name: "a", channel: "", tone: null, ending: "talk", logo: false };
+  assert.deepEqual(channelStyleInput.parse({ ...card, thumbLook: { picture: "none" } }).thumbLook, { picture: "none" });
+  assert.equal(channelStyleInput.parse(card).thumbLook, undefined);
+  const { pickFrame } = await import("../lib/youtube-process/stages.ts");
+  assert.deepEqual(pickFrame({ candidate: "x", frame: "collage", look: { tone: "cool" } }).look, { tone: "cool" });
+  assert.equal(pickFrame({ candidate: "x", frame: "spec", look: { tone: "cool" } }).look, undefined);
+});
+
+test("조립 설정 reaches the job, the candidate, the picker, 다듬기 and the channel card", () => {
+  const jobs = read("lib/server/youtube-ai-jobs.ts"), thumbs = read("lib/server/youtube-thumbs.ts"), picker = read("components/youtube-thumb-picker.tsx");
+  assert.match(jobs, /frame: z\.enum\(THUMB_FRAMES\)\.optional\(\), look: z\.lazy\(\(\) => thumbLookSchema\)\.optional\(\)/);
+  assert.match(jobs, /input\.frame === "collage" && input\.look \? \{ thumbLook: input\.look \}/);
+  assert.match(jobs, /v1ThumbsCard\(state, minutes, thumbTool\(m\), m\.targetMinutes \?\? 6, m\.market, thumbFrame\(m\), thumbLook\(m\)\)/);
+  assert.match(jobs, /input\.candidate, thumbFrame\(m\), thumbLook\(m\)\);/);
+  assert.match(thumbs, /thumbLayout\(copy, style, frame \? \{ frame, \.\.\.\(look \? \{ look \} : \{\}\) \} : undefined\)/, "the AI's copies are checked against the look's letter limit");
+  assert.match(thumbs, /\.\.\.\(look \? \{ look \} : \{\}\),\n\s+n: Math\.max/);
+  assert.match(thumbs, /- 공통 블록: \$\{L\.prompt\}/);
+  assert.match(picker, /onMake\(tool, count, makeFrame \|\| undefined, makeFrame === "collage" \? thumbLook : undefined\)/);
+  assert.match(picker, /\.\.\.\(look\.look \? \{ look: look\.look \} : \{\}\)/);
+  assert.match(picker, /const voice = frame === "collage" && style && aiSpot \?/, "the AI's spot is used only when the look leaves the 속마음 to it");
+  assert.match(read("components/youtube-thumb-editor.tsx"), /"tune", "look"\] as const/);
+  assert.match(read("components/youtube-channel-styles.tsx"), /\.\.\.\(thumbLook \? \{ thumbLook \} : \{\}\)/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /kickerAt: thumbEditSchema\.shape\.kickerAt, look: thumbEditSchema\.shape\.look \}/);
 });
