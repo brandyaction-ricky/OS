@@ -58,6 +58,24 @@ function Initials({ name }: { name: string }) {
   return <span>{name.slice(0, 1).toUpperCase()}</span>;
 }
 
+type WorkCounts = Pick<NonNullable<ReturnType<typeof useContentOverviewCounts>>, "decide" | "result" | "ai">;
+
+function workDescription(work: WorkCounts | null) {
+  if (!work) return undefined;
+  return [work.decide && `내 승인 필요 ${work.decide}건`, work.result && `AI 결과 도착 ${work.result}건`,
+    work.ai && `AI 처리 중 ${work.ai}건`].filter(Boolean).join(" · ") || undefined;
+}
+
+function WorkBadges({ work, entry = false }: { work: WorkCounts | null; entry?: boolean }) {
+  if (!work || (!work.decide && !work.result && (entry || !work.ai))) return null;
+  const badge = entry ? "nav-entry-badge" : "nav-group-count";
+  return <span className={entry ? "nav-entry-work" : "nav-group-work"} aria-hidden="true">
+    {work.decide ? <span className={`${badge} is-alert`} title={`내 승인 필요 ${work.decide}건`}>승인 {work.decide}</span> : null}
+    {work.result ? <span className={`${badge} is-result`} title={`AI 결과 도착 ${work.result}건`}>결과 {work.result}</span> : null}
+    {!entry && work.ai ? <span className="nav-group-count is-ai" title={`AI 처리 중 ${work.ai}건`}>AI {work.ai}</span> : null}
+  </span>;
+}
+
 const PLATFORM_GROUP = { "yt-longform": "longform", "yt-short": "short", "yt-card": "card" } as const;
 // Set once per page load by the menu warm-up below.
 let warmStarted = false;
@@ -88,8 +106,9 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   const workOf = (id: string) => {
     if (!workCounts) return null;
     if (id === "content") return workCounts;
-    const own = workCounts.by[PLATFORM_GROUP[id as keyof typeof PLATFORM_GROUP]] ?? { decide: 0, ai: 0 }, ad = id === "yt-short" ? workCounts.by.ad : undefined;
-    return ad ? { decide: own.decide + ad.decide, ai: own.ai + ad.ai } : own;
+    const own = workCounts.by[PLATFORM_GROUP[id as keyof typeof PLATFORM_GROUP]] ?? { decide: 0, result: 0, ai: 0 };
+    const ad = id === "yt-short" ? workCounts.by.ad : undefined;
+    return ad ? { decide: own.decide + ad.decide, result: own.result + ad.result, ai: own.ai + ad.ai } : own;
   };
   // 유튜브 공정 v1: 대표 메뉴 on top, then the menu by what is made (owner 2026-10-29, A안); old screens stay reachable by address.
   const navStages = youtubeV1Enabled ? [...(canConfirm ? [YOUTUBE_V1_CEO_STAGE] : []), ...youtubeV1Stages(NAV_STAGES)] : NAV_STAGES;
@@ -370,13 +389,16 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
           {workspace.stages.map(item => {
             const Icon = item.icon;
             const active = pathname !== "/settings/account" && item.id === activeStageId;
+            const isWorkGroup = youtubeV1Enabled && (item.id === "content" || item.id.startsWith("yt-"));
+            const work = isWorkGroup ? workOf(item.id) : null;
             return <section className={`nav-section${active ? " active" : ""}`} data-stage={item.id} key={item.id}>
               <Link className={`compact-group${active ? " active" : ""}`} href={item.pages[0].href} aria-label={item.label} title={item.label}><Icon size={20} /><span>{item.label}</span></Link>
-              {item.id !== "home" ? <button className="nav-section-trigger nav-group" data-ui="nav-group" aria-label={groupLabel(item)} onClick={() => toggleGroup(item.id)} aria-expanded={groupOpen(item.id)} aria-controls={`nav-${item.id}`}>
+              {item.id !== "home" ? <button className="nav-section-trigger nav-group" data-ui="nav-group" aria-label={groupLabel(item)} aria-describedby={work ? `nav-work-${item.id}` : undefined} onClick={() => toggleGroup(item.id)} aria-expanded={groupOpen(item.id)} aria-controls={`nav-${item.id}`}>
                 <span className="nav-chevron" data-ui="nav-chevron" aria-hidden="true"><ChevronRight size={12} className={groupOpen(item.id) ? "expanded" : ""} /></span><span className="nav-icon"><Icon size={16} /></span><span className="nav-group-label">{groupLabel(item)}{item.id === "settings" && serverOk === false ? <small className="state-dot waiting" title="서버 확인 실패" aria-label="서버 확인 실패" /> : null}</span>{item.id === "ceo" ? <span className={`nav-group-count${confirmWaiting ? " is-alert" : ""}`} title={`컨펌 대기 ${confirmWaiting ?? 0}개`} aria-hidden="true">{confirmWaiting ?? ""}</span>
-                  : youtubeV1Enabled && (item.id === "content" || item.id.startsWith("yt-")) ? (() => { const work = workOf(item.id); return <span className="nav-group-work" title={work ? `사람의 확인이 필요한 작업 ${work.decide}건 · AI 처리 대기 및 진행 작업 ${work.ai}건` : undefined} aria-hidden="true">{work?.decide ? <span className="nav-group-count is-alert">확인 {work.decide}</span> : null}{work?.ai ? <span className="nav-group-count is-ai">AI {work.ai}</span> : null}</span>; })()
+                  : isWorkGroup ? <WorkBadges work={work} />
                   : <span className="nav-group-count" title={`하위 메뉴 ${item.pages.length}개`} aria-hidden="true">{item.pages.length}</span>}
               </button> : null}
+              {work ? <span id={`nav-work-${item.id}`} hidden>{workDescription(work)}</span> : null}
               <div id={`nav-${item.id}`} className="nav-section-pages" hidden={item.id !== "home" && !groupOpen(item.id)}>
                 {item.pages.map((entry, index) => {
                   const selected = entrySelected(entry.href) || Boolean(stepGroup && item.id === stepGroup && entry.href === activeStage.href);
@@ -385,8 +407,9 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
                   return <div key={entry.href}>
                     {entry.group && entry.group !== item.pages[index - 1]?.group ? <div className="temporary-nav-group">{entry.group}<small>임시 하위 메뉴</small></div> : null}
                     <div className="page-link-row">
-                      <Link href={entry.href} data-ui={selected ? "nav-item-active" : item.id === "home" ? "nav-home" : "nav-item"} className={`page-link${item.id === "home" ? " nav-home" : ""}${selected ? " active" : ""}${entry.group ? " temporary-child" : ""}`} aria-current={selected ? "page" : undefined} onClick={() => setMobileOpen(false)}>
-                        {entry.processNumber ? <span className="process-number nav-step-no" aria-hidden="true">{entry.processNumber}</span> : <PageIcon size={15} />}<span>{entry.label}</span>{hrShell.badges[entry.href] ? <small aria-label={`${hrShell.badges[entry.href]}건 확인 필요`} style={{marginLeft:"auto",color:"var(--danger)"}}>{hrShell.badges[entry.href]}</small> : null}{entry.href === OVERVIEW_PAGE.href && workCounts?.decide ? <small className="nav-entry-badge" aria-label={`확인 필요 ${workCounts.decide}개`}>확인 {workCounts.decide}</small> : null}
+                      <Link href={entry.href} data-ui={selected ? "nav-item-active" : item.id === "home" ? "nav-home" : "nav-item"} className={`page-link${item.id === "home" ? " nav-home" : ""}${selected ? " active" : ""}${entry.group ? " temporary-child" : ""}`} aria-current={selected ? "page" : undefined} aria-describedby={entry.href === OVERVIEW_PAGE.href && work ? `nav-work-${item.id}` : undefined} onClick={() => setMobileOpen(false)}>
+                        {entry.processNumber ? <span className="process-number nav-step-no" aria-hidden="true">{entry.processNumber}</span> : <PageIcon size={15} />}<span>{entry.label}</span>{hrShell.badges[entry.href] ? <small aria-label={`${hrShell.badges[entry.href]}건 확인 필요`} style={{marginLeft:"auto",color:"var(--danger)"}}>{hrShell.badges[entry.href]}</small> : null}
+                        {entry.href === OVERVIEW_PAGE.href ? <WorkBadges work={workCounts} entry /> : null}
                       </Link>
                       {entry.children?.length ? <button type="button" className="page-submenu-toggle" aria-label={`${entry.label} 하위 메뉴`} aria-expanded={submenuOpen} aria-controls={`submenu-${item.id}-${index}`} onClick={() => setOpenSubmenus(current => ({ ...current, [entry.href]: !submenuOpen }))}><ChevronRight size={14} className={submenuOpen ? "expanded" : ""} /></button> : null}
                     </div>

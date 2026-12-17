@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiErrorResponse, parseJson } from "@/lib/http";
+import { isContentReviewer } from "@/lib/server/content-automation-v07";
 import { isDesignatedApprover } from "@/lib/server/document-proposals";
 import { listYoutubeProjects, youtubeActor } from "@/lib/server/youtube-process";
 import { adoptStaffJob, openStaffJobsFor, resolveStoppedJob } from "@/lib/server/youtube-ai-jobs";
@@ -20,12 +21,16 @@ const headers = { "cache-control": "private, no-store" };
 async function personalThreads(actor: RequestActor): Promise<OvThread[] | null> {
   if (actor.type !== "user") return [];
   const { data, error } = await actor.supabase.from("os_records")
-    .select("id,owner_id,title,status,updated_at,test:metadata->>isTest,mock:metadata->>mockPublished,origin:metadata->>origin")
+    .select("id,owner_id,title,status,updated_at,shared:metadata->>shared,test:metadata->>isTest,mock:metadata->>mockPublished,origin:metadata->>origin")
     .eq("record_type", "content_publish").eq("owner_id", actor.ownerId)
     .eq("metadata->>space", "personal").eq("metadata->>channel", "threads").is("archived_at", null)
     .order("updated_at", { ascending: false }).order("id").limit(200);
   if (error || !data) return null;
+  // A writer can edit a shared draft without being its final reviewer.
+  const reviewer = data.some(row => row.shared === "team" && row.status === "review")
+    && await isContentReviewer(actor.ownerId).catch(() => false);
   return data.map(row => ({
+    canReview: row.shared !== "team" || reviewer,
     id: row.id, ownerId: row.owner_id, title: row.title, status: row.status, updatedAt: row.updated_at,
     isTest: row.test === "true" || row.mock === "true" || row.origin === "test",
   }));

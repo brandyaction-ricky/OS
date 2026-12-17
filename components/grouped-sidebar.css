@@ -36,7 +36,18 @@
 .os-app .os-sidebar .nav-section-pages .page-link.active svg { color: inherit; }
 .os-app .os-sidebar .page-link > span:last-child { flex: 1; white-space: normal; overflow-wrap: anywhere; }
 .os-app .os-sidebar .nav-section-trigger .nav-group-count { font-size: var(--os-text-caption); color: var(--os-nav-muted); }
-.os-app .os-sidebar .nav-group-work .nav-group-count { padding-inline: 4px; }
+/* Keep the menu label intact. Additional counts wrap between badges on narrow sidebars. */
+.os-app .os-sidebar .nav-section-trigger:has(.nav-group-work) .nav-group-label { min-width: max-content; }
+.os-app .os-sidebar .nav-section-trigger > .nav-group-work,
+.os-app .os-sidebar .page-link > .nav-entry-work:last-child {
+  margin-left: auto; display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 2px 4px;
+}
+.os-app .os-sidebar :is(.nav-group-work, .nav-entry-work) > :is(.nav-group-count, .nav-entry-badge) {
+  flex: none; margin: 0; padding-inline: 4px; font-size: max(12px, var(--os-text-caption)); font-weight: 700; border-radius: var(--os-radius-pill);
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.os-app .os-sidebar .nav-group-count.is-result { color: var(--os-nav-knowledge); background: color-mix(in srgb, var(--os-nav-knowledge) 12%, var(--os-nav-background)); }
+.os-app .os-sidebar .nav-entry-badge.is-result { color: var(--cyan); background: var(--cyan-soft); }
 .os-app .os-sidebar .nav-group-count.is-alert { color: color-mix(in srgb, var(--warning) 60%, var(--os-nav-text)); background: color-mix(in srgb, var(--warning) 15%, var(--os-nav-background)); }
 .os-app .os-sidebar .nav-group-count.is-ai { color: var(--os-nav-content); background: color-mix(in srgb, var(--purple) 15%, var(--os-nav-background)); }
 .os-app .os-sidebar .nav-step-no { background: var(--os-nav-hover); color: var(--os-nav-muted); }

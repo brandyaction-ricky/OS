@@ -14,7 +14,7 @@ function project(id, kind, stage, extra = {}) {
 const waiting = gate => ({ [gate]: { state: "wait", round: 1, requestedAt: ago(130) } });
 
 // 한눈에 보기 (리키 관제실 시안 P1, 2026-10-31): one list of open work, grouped by what it needs now.
-test("undirected requests belong to the responsible person, not every approver; blocked work stays separate", () => {
+test("undirected requests require both responsibility and approval rights; blocked work stays separate", () => {
   const projects = [
     project("a", "live", "topic", { gates: waiting("topic") }),
     project("b", "live", "outline"),
@@ -29,14 +29,14 @@ test("undirected requests belong to the responsible person, not every approver; 
   ];
   const staff = overviewRows(projects, jobs, { id: "me", canConfirm: false }, NOW);
   assert.equal(staff.done, 1);
-  assert.deepEqual(staff.rows.map(row => [row.id, row.state]), [["d", "decide"], ["b", "ai"], ["c", "blocked"], ["a", "wait"], ["e", "wait"]]);
+  assert.deepEqual(staff.rows.map(row => [row.id, row.state]), [["b", "ai"], ["c", "blocked"], ["a", "wait"], ["d", "wait"], ["e", "wait"]]);
   assert.equal(staff.rows.find(row => row.id === "b").now, "원고 · 4분째");
   assert.equal(staff.rows.find(row => row.id === "c").channel, "ad");
   assert.equal(staff.rows.find(row => row.id === "a").now, "주제 컨펌 대기 · 2시간째");
   assert.equal(staff.rows.find(row => row.id === "d").stage, "3/4 · 최종 검토");
   const approver = overviewRows(projects, jobs, { id: "boss", canConfirm: true }, NOW);
   assert.deepEqual(approver.rows.filter(row => row.state === "decide"), []);
-  assert.deepEqual(overviewCounts(approver.rows), { decide: 0, ai: 1, by: { longform: { decide: 0, ai: 1 } } });
+  assert.deepEqual(overviewCounts(approver.rows), { decide: 0, result: 0, ai: 1, by: { longform: { decide: 0, result: 0, ai: 1 } } });
   assert.deepEqual(approver.rows.filter(row => row.state === "wait").map(row => row.id), ["a", "d", "e"]);
 });
 
@@ -51,10 +51,12 @@ test("the named recipient takes precedence over the PD, creator and other approv
   assert.equal(view("reviewer", false)[0].state, "wait");
   assert.equal(overviewCounts(view("another")).decide, 0);
   delete ask.yp.gates.topic.requestedTo;
-  assert.equal(view("producer", false)[0].state, "decide");
+  assert.equal(view("producer", false)[0].state, "wait");
+  assert.equal(view("producer")[0].state, "decide");
   assert.equal(view("pd")[0].state, "wait");
   ask.assigneeId = null;
-  assert.equal(view("pd", false)[0].state, "decide");
+  assert.equal(view("pd", false)[0].state, "wait");
+  assert.equal(view("pd")[0].state, "decide");
 });
 
 test("only my active Threads decisions count; samples are opt-in and failures stay visible", () => {
@@ -64,22 +66,38 @@ test("only my active Threads decisions count; samples are opt-in and failures st
     item("test", "review", { isTest: true }), item("failed", "blocked")];
   const view = include => overviewRows([], [], { id: "me", canConfirm: true }, NOW, threads, include).rows;
   const rows = view(false);
-  assert.deepEqual(rows.filter(r => r.state === "decide").map(r => r.id), ["own", "fresh"]);
-  assert.deepEqual(overviewCounts(rows), { decide: 2, ai: 0, by: { threads: { decide: 2, ai: 0 } } });
+  assert.deepEqual(rows.filter(r => r.state === "decide").map(r => r.id), ["own"]);
+  assert.deepEqual(rows.filter(r => r.state === "result").map(r => r.id), ["fresh"]);
+  assert.deepEqual(overviewCounts(rows), { decide: 1, result: 1, ai: 0, by: { threads: { decide: 1, result: 1, ai: 0 } } });
   assert.equal(rows.find(r => r.id === "failed").state, "blocked");
-  assert.equal(overviewCounts(view(true)).decide, 4);
+  assert.equal(overviewCounts(view(true)).decide, 2);
+  assert.equal(overviewCounts(view(true)).result, 2);
   assert.ok(view(true).every(r => !["team", "gone", "paused"].includes(r.id)));
 });
 
-test("test and copy titles are opt-in for personal decisions while current failures stay visible", () => {
+test("a shared Threads post waits for a reviewer when its owner cannot approve it", () => {
+  const posts = ["review", "arrived"].map(status => ({ id: status, status, title: status, ownerId: "me", updatedAt: ago(30), canReview: false }));
+  const view = posts => overviewRows([], [], { id: "me", canConfirm: true }, NOW, posts).rows;
+  const rows = view(posts);
+  assert.deepEqual(rows.map(r => [r.id, r.state, r.href]), [
+    ["arrived", "result", "/automation/threads?sel=arrived"],
+    ["review", "wait", "/automation/threads?sel=review"],
+  ]);
+  assert.equal(overviewCounts(rows).decide, 0);
+  assert.equal(view([{ ...posts[0], canReview: true }])[0].state, "decide");
+  assert.deepEqual(view([{ ...posts[0], canReview: true, ownerId: "other" }]), []);
+});
+
+test("test and copy titles are opt-in for personal results while current failures stay visible", () => {
   const projects = ["[QA] 영상", "[원고 시험] 영상", "영상 (복사본)", "정식 영상", "보고서 없음", "[시험] 실패"].map((title, id) =>
     ({ ...project(String(id), "live", "outline"), title }));
   const jobs = projects.map(p => ({ id: "j" + p.id, sourceId: p.id, task: "원고", requestedAt: ago(7), doneAt: ago(2),
     status: p.id === "5" ? "blocked" : "done", report: p.id === "4" ? null : { conclusion: "확인", did: [], evidence: [] } }));
   const view = include => overviewRows(projects, jobs, { id: "pd", canConfirm: false }, NOW, [], include).rows;
-  assert.deepEqual(view(false).filter(r => r.state === "decide").map(r => r.id), ["3"]);
+  assert.deepEqual(view(false).filter(r => r.state === "result").map(r => r.id), ["3"]);
   assert.equal(view(false).find(r => r.id === "5").state, "blocked");
-  assert.equal(overviewCounts(view(true)).decide, 4);
+  assert.equal(overviewCounts(view(true)).result, 4);
+  assert.equal(overviewCounts(view(true)).decide, 0);
 });
 
 test("right-hand decision history filters by actual decider, whereas map history stays team-wide", () => {
@@ -117,7 +135,7 @@ test("오늘 내린 결정 lists today's decisions (Korean day), newest first", 
 });
 
 // 시안 P2 결론 먼저: a result that came with a report waits on whoever sent the job or the PD, until taken or moved past.
-test("an AI result with a report is the sender's or PD's decision and drops out once the video moves on", () => {
+test("an AI report is delivered to the sender or PD and drops out once the video moves on", () => {
   const report = { conclusion: "제목 후보 3개, A가 공식에 가장 가까워요", did: ["참고 영상 12개 읽음"], evidence: ["패키징 정본"] };
   const arrived = (sourceId, ownerId, doneAt = ago(30)) => ({ id: `job-${sourceId}`, ownerId, sourceId, task: "기획안", status: "done", requestedAt: ago(60), claimedAt: ago(50), failReason: null, doneAt, report });
   const projects = [
@@ -128,12 +146,29 @@ test("an AI result with a report is the sender's or PD's decision and drops out 
   const jobs = [arrived("p", "me"), arrived("q", "me"), arrived("r", "other"), { sourceId: "r", task: "원고", status: "active", requestedAt: ago(5), claimedAt: ago(3), failReason: null }];
   const mine = overviewRows(projects, jobs, { id: "me", canConfirm: true }, NOW).rows;
   // q's topic was decided after the result came, so it is old news; r's newer open job wins over its older result.
-  assert.deepEqual(mine.map(row => [row.id, row.state]), [["p", "decide"], ["r", "ai"], ["q", "human"]]);
+  assert.deepEqual(mine.map(row => [row.id, row.state]), [["p", "result"], ["r", "ai"], ["q", "human"]]);
+  assert.deepEqual(overviewCounts(mine), { decide: 0, result: 1, ai: 1, by: { longform: { decide: 0, result: 1, ai: 1 } } });
   assert.equal(mine[0].now, "AI 결과 도착 · 기획안");
   assert.equal(mine[0].job.report.conclusion, report.conclusion);
   const someone = overviewRows([projects[0]], [arrived("p", "other")], { id: "boss", canConfirm: true }, NOW).rows;
   assert.deepEqual(someone.map(row => [row.state, row.now]), [["human", "AI 결과 도착 · 기획안 · 담당자 확인 중"]]);
-  assert.equal(overviewRows([projects[0]], [arrived("p", "other")], { id: "pd", canConfirm: false }, NOW).rows[0].state, "decide");
+  assert.equal(overviewRows([projects[0]], [arrived("p", "other")], { id: "pd", canConfirm: false }, NOW).rows[0].state, "result");
+  assert.equal(overviewRows([projects[0]], [arrived("p", "me")], { id: "me", canConfirm: false }, NOW + 8 * 86_400_000).rows[0].overdue, true);
+});
+
+test("a pending approval wins over an AI report on the same item without double-counting", () => {
+  const request = project("ask", "live", "draft", { gates: waiting("draft") });
+  request.yp.gates.draft.requestedTo = "me";
+  const job = { id: "j1", ownerId: "me", sourceId: request.id, task: "기획안", status: "done", requestedAt: ago(60),
+    doneAt: ago(5), report: { conclusion: "완료", did: [], evidence: [] } };
+  const view = () => overviewRows([request], [job], { id: "me", canConfirm: true }, NOW).rows;
+  const rows = view();
+  assert.deepEqual(rows.map(row => row.state), ["decide"]);
+  assert.deepEqual(overviewCounts(rows), { decide: 1, result: 0, ai: 0, by: { longform: { decide: 1, result: 0, ai: 0 } } });
+  request.yp.gates.draft = { state: "none", round: 1 };
+  assert.deepEqual(view().map(row => row.state), ["result"]);
+  job.closedAt = ago(2);
+  assert.deepEqual(view().map(row => row.state), ["human"]);
 });
 
 // 시안 P3 지도 보기 · 채널 확대 · 지켜보기
