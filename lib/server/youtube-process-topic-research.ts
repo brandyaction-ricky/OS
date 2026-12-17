@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/http";
 import type { createServiceSupabase } from "@/lib/supabase/server";
 import { projectName, topicEditable } from "@/lib/youtube-process/project";
 import { splitRefTitle, topicFormulaRows } from "@/lib/youtube-process/topic-research";
-import type { YpTopicFormula } from "@/lib/youtube-process/stages";
+import { AI_NOTE_MAX, type YpTopicFormula } from "@/lib/youtube-process/stages";
 import { marketInput, packagingRefs, v1Stages, type PackagingMarket } from "./youtube-process-ai";
 import type { readPipeline } from "./content-pipeline";
 import { writeStage } from "./youtube-process-stages";
@@ -60,7 +60,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const resultSchema = z.object({
   formulas: z.array(z.object({ formula: text(200), desire: text(300), refs: z.array(z.string().trim()).min(1).max(20) }).strict()).min(1).max(5),
   topics: z.array(z.object({ title: text(80), insight: text(200), formula: text(200), why: z.string().trim().max(300).default("") }).strict()).length(3),
-  notes: z.string().trim().max(2000).default(""),
+  notes: z.string().trim().max(AI_NOTE_MAX).default(""),
 }).strict();
 
 /** The formulas and 주제 후보 wait on 주제 until the PD picks one; a new run replaces them. Videos must come from the given lists. */

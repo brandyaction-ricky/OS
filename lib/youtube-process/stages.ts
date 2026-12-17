@@ -28,6 +28,8 @@ export const STAGE_RECORD: Record<YpStageKind, { recordType: "content_package" |
   cards: { recordType: "content_package", key: "packageKind", value: "yp_cards", title: "카드뉴스" },
   topicResearch: { recordType: "content_package", key: "packageKind", value: "yp_topic_research", title: "롱폼 주제 후보" },
 };
+/** The AI's own note on a plan or 주제 찾기 result, and the plan's 전달 사항 it lands in (대표 2026-12-17: 「메모 2000자 제한 풀자」). */
+export const AI_NOTE_MAX = 20_000;
 export const SLOTS = ["A", "B", "C"] as const;
 export type YpSlot = (typeof SLOTS)[number];
 /** Row i of the title or thumbnail list: A · B · C, then 예비. */
