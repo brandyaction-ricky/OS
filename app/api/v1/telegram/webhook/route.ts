@@ -1,3 +1,4 @@
+import { contentLocations } from "@/lib/server/content-locations";
 import { NextResponse } from "next/server";
 import { OPENAI_ANSWER_MODEL } from "@/lib/config";
 import { apiErrorResponse, ApiError } from "@/lib/http";
@@ -157,14 +158,15 @@ async function saveCapture(supabase: ReturnType<typeof createServiceSupabase>, m
   if (existingError) throw new ApiError(500, "CAPTURE_RECEIPT_FAILED", "기존 저장 기록을 확인하지 못해 새 문서를 만들지 않았습니다. 잠시 뒤 다시 확인해 주세요.");
   if (existing) return existing.id as string;
   const content = [`# ${titleFrom(text, kind === "review" ? "상품 후기" : kind === "thumbnail" ? "썸네일 결정" : "아이디어")}`, "", text.replace(/^[/#]?\S+\s*/, "").trim(), extracted ? `\n## 이미지 기록\n${extracted}` : "", `\n---\n텔레그램 캡처: ${now.toISOString()} · 메시지 ${message.message_id} · ${receipt}`].filter(Boolean).join("\n");
+  const { folders } = await contentLocations();
   if (kind === "inbox") {
     const sourceRef = `inbox:${month}`; const { data: current, error: inboxReadError } = await supabase.from("os_documents").select("id,content_md,current_version").eq("source", "telegram_capture").eq("source_ref", sourceRef).eq("owner_id", owner).neq("status", "archived").maybeSingle();
     if (inboxReadError) throw new ApiError(500, "INBOX_READ_FAILED", "인박스를 읽지 못해 저장하지 않았습니다. 잠시 뒤 다시 보내 주세요.");
     if (current?.content_md?.includes(receipt)) return current.id as string;
     if (current) { const { error } = await supabase.from("os_documents").update({ content_md: `${current.content_md}\n\n${content}` }).eq("id", current.id).eq("current_version", current.current_version).select("id").single(); if (error) throw new ApiError(409, "INBOX_SAVE_CONFLICT", "인박스가 변경되어 저장하지 못했습니다. 다시 보내 주세요."); return current.id as string; }
-    const { data, error } = await supabase.from("os_documents").insert({ title: `${month} 아이디어 인박스`, content_md: content, folder: "01_Raw/아이디어인박스", status: "draft", source: "telegram_capture", source_ref: sourceRef, owner_id: owner, created_by: owner, brand: "", team: "", tags: ["telegram", "inbox"] }).select("id").single(); if (error) throw error; return data.id as string;
+    const { data, error } = await supabase.from("os_documents").insert({ title: `${month} 아이디어 인박스`, content_md: content, folder: folders.ideaInbox.path, status: "draft", source: "telegram_capture", source_ref: sourceRef, owner_id: owner, created_by: owner, brand: "", team: "", tags: ["telegram", "inbox"] }).select("id").single(); if (error) throw error; return data.id as string;
   }
-  const folder = kind === "review" ? "02_Wiki/상품후기" : kind === "thumbnail" ? "03_Content/썸네일결정로그" : kind === "summary" ? "01_Raw/개인인사이트" : "01_Raw/폰캡처";
+  const folder = (kind === "review" ? folders.productReviews : kind === "thumbnail" ? folders.thumbnailLog : kind === "summary" ? folders.insights : folders.phoneCaptures).path;
   const status = "draft"; // Captures are never automatically approved as company canon.
   const { data, error } = await supabase.from("os_documents").insert({ title: titleFrom(text, `${date} 폰 캡처`), content_md: content, folder, status, source: "telegram_capture", source_ref: `telegram:${message.chat.id}:${message.message_id}`, owner_id: owner, created_by: owner, brand: "", team: "", tags: ["telegram", kind] }).select("id").single();
   if (error) throw error; return data.id as string;

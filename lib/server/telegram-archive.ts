@@ -1,10 +1,11 @@
 // 텔레그램 아카이브 (수정 요청 2026-11-13): a message in one of the archive rooms becomes a reference document per link (or one per
 // image), filed in its topic folder. The same link again joins its document as 「추가 언급」. Saved = one reaction on the message (no
 // reply, so the room stays as it is); only a failure answers in words.
+import { archiveFolder } from "@/lib/server/content-locations";
 import { CLAUDE_FAST_MODEL } from "@/lib/config";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { ARCHIVE_FOLDER, ARCHIVE_SOURCES, ARCHIVE_TOPICS, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKey, messageLinks, normalizeLink, platformOf, safeComment, tagTopic, usefulFact, withMention,
+import { ARCHIVE_SOURCES, ARCHIVE_TOPICS, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKeys, messageLinks, normalizeLink, platformOf, safeComment, tagTopic, usefulFact, withMention,
   type ArchiveMention, type ArchiveTopic } from "@/lib/telegram-archive";
 import { generateContentText, hasClaudeKey } from "./content-model";
 import { instagramCardFacts, instagramReady } from "./instagram-reach";
@@ -151,7 +152,7 @@ async function keepPhoto(supabase: Service, message: ArchiveMessage) {
 export async function archiveTelegramMessage(supabase: Service, message: ArchiveMessage, owner: () => Promise<string>) {
   const text = (message.text ?? message.caption ?? "").trim();
   const links = messageLinks(text).map(normalizeLink);
-  if (!links.length && !message.photo?.length) return { saved: 0, merged: 0 };   // talk in the room is not kept
+  if (!links.length && !message.photo?.length) return { saved: 0, merged: 0, ambiguous: [] as string[] };   // talk in the room is not kept
   const receipt = `telegram:${message.chat.id}:${message.message_id}`;
   const mention: ArchiveMention = { at: new Date((message.date ?? Date.now() / 1000) * 1000).toISOString(), room: message.chat.title || String(message.chat.id),
     who: [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || message.from?.username || "알 수 없음",
@@ -159,11 +160,15 @@ export async function archiveTelegramMessage(supabase: Service, message: Archive
   const ownerId = await owner();
   const tagged = tagTopic(text);
   let saved = 0, merged = 0;
+  const ambiguous: string[] = [];
   for (const [index, link] of (links.length ? links : [null]).entries()) {
-    const key = link ? linkKey(link) : `img:${receipt}`;
-    const { data: existing, error: readError } = await supabase.from("os_documents").select("id,content_md,current_version").in("source", [...ARCHIVE_SOURCES])
-      .contains("tags", [key]).neq("status", "archived").limit(1).maybeSingle();
+    const keys = link ? linkKeys(link) : [`img:${receipt}`];
+    const { data: found, error: readError } = await supabase.from("os_documents").select("id,content_md,current_version").in("source", [...ARCHIVE_SOURCES])
+      .overlaps("tags", keys).neq("status", "archived").limit(2);
     if (readError) throw new ApiError(500, "ARCHIVE_READ_FAILED", "보관함을 확인하지 못했어요.");
+    // Two documents of the same source: which one the mention belongs to is a person's call, so neither is touched.
+    if ((found ?? []).length > 1) { ambiguous.push(link ?? ""); continue; }
+    const existing = found?.[0];
     if (existing) {
       const next = withMention(String(existing.content_md ?? ""), mention);
       if (next) {
@@ -180,18 +185,20 @@ export async function archiveTelegramMessage(supabase: Service, message: Archive
     const { topic, chatter } = tagged ? { topic: tagged, chatter: false }
       : await aiTopic({ comment: mention.comment, link, platform, format, title: facts.title, channel: facts.channel, room: mention.room, chatter: chatterAsk });
     const { title, content } = archiveDocument({ link, platform, format, topic, ...facts, image: photo.path, first: mention, chatter });
-    const { error } = await supabase.from("os_documents").insert({ title, content_md: content, folder: `${ARCHIVE_FOLDER}/${topic}`, status: "team", source: "telegram",
-      source_ref: links.length > 1 ? `${receipt}#${index + 1}` : receipt, owner_id: ownerId, created_by: ownerId, brand: "", team: "", tags: ["telegram", "reference", key] });
+    const { error } = await supabase.from("os_documents").insert({ title, content_md: content, folder: `${await archiveFolder()}/${topic}`, status: "team", source: "telegram",
+      source_ref: links.length > 1 ? `${receipt}#${index + 1}` : receipt, owner_id: ownerId, created_by: ownerId, brand: "", team: "", tags: ["telegram", "reference", ...keys] });
     if (error) throw new ApiError(500, "ARCHIVE_SAVE_FAILED", "레퍼런스 문서를 저장하지 못했어요.");
     saved += 1;
   }
-  return { saved, merged };
+  return { saved, merged, ambiguous };
 }
 
 /** The webhook's step for an archive room: keep the message, mark it with one reaction, and say so in words only when keeping failed. */
 export async function archiveInRoom(supabase: Service, message: ArchiveMessage, owner: () => Promise<string>) {
   try {
     const result = await archiveTelegramMessage(supabase, message, owner);
+    if (result.ambiguous.length)
+      await telegram("sendMessage", { chat_id: message.chat.id, text: `같은 자료 문서가 둘 이상 있어 합치지 않았어요. 아카이브에서 하나로 정리한 뒤 다시 올려 주세요: ${result.ambiguous.join(" ")}`, reply_parameters: { message_id: message.message_id } }).catch(() => undefined);
     if (result.saved || result.merged)
       await telegram("setMessageReaction", { chat_id: message.chat.id, message_id: message.message_id, reaction: [{ type: "emoji", emoji: "👍" }] }).catch(() => undefined);
     return result;

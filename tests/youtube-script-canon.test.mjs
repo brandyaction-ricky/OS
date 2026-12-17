@@ -16,7 +16,11 @@ const compiled = { exports: {} };
 let styleDoc = null;
 const serviceClient = { from: () => ({ select: () => ({ eq: () => ({ neq: () => ({ order: () => ({ limit: async () => ({ data: styleDoc ? [{ content_md: styleDoc }] : [], error: null }) }) }) }) }) }) };
 const modules = { "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/myin-script": myinScript, "@/lib/youtube-script-style": scriptStyle, "@/lib/youtube-script-steps": scriptSteps,
-  "@/lib/supabase/server": { createServiceSupabase: () => serviceClient } };
+  "@/lib/supabase/server": { createServiceSupabase: () => serviceClient },
+  // 콘텐츠 저장 위치: the four are read by their pinned ids once pinned (none pinned unless a test pins them).
+  "./content-locations": { fixedDocIds: async () => ({ ids: pinned }), fixedDocProblem: async () => "휴지통에 있어요" },
+  "@/lib/content-locations": { SCRIPT_CANON_KEYS: ["scriptProcess", "scriptStructure", "scriptTone", "scriptReview"] } };
+let pinned = {};
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { module: compiled, exports: compiled.exports, require: (name) => modules[name], process: { env: {} } });
 const { assertSpokenScript, SCRIPT_CANON } = compiled.exports;
@@ -72,4 +76,22 @@ test("〔 〕 잠금: a 낭독 line still holding 〔 〕 stops 제작 and the v
   styleDoc = null;
   await assert.rejects(assertSpokenScript(supabase(canon), script("그때 저는 〔석 달을 쉬었어요〕."), null),
     (error) => error.status === 422 && error.code === "SCRIPT_BRACKETS_OPEN" && /1개/.test(error.message));
+});
+
+test("pinned 원고 정본 are read by id: a renamed one still counts, a trashed one says why and never falls back to a same-named document", async () => {
+  pinned = { scriptProcess: "a", scriptStructure: "b", scriptTone: "c", scriptReview: "d" };
+  try {
+    const asked = [];
+    const byId = (docs) => ({ from: () => ({ select: () => ({ in: (column, values) => { asked.push([column, values]);
+      const result = Promise.resolve({ data: docs, error: null }); result.eq = result.neq = () => result; return result; } }) }) });
+    const renamed = canon.map((doc, i) => ({ ...doc, id: "abcd"[i], title: `${doc.title} (옮긴 뒤 새 이름)` }));
+    await assertSpokenScript(byId(renamed), script("", ""), null);
+    assert.deepEqual(asked.at(-1), ["id", ["a", "b", "c", "d"]]);
+    await assert.rejects(assertSpokenScript(byId(renamed.slice(1)), script(""), null), (error) => {
+      assert.equal(error.code, "SCRIPT_CANON_UNAVAILABLE");
+      assert.match(error.message, /「원고 공정 정본」 휴지통에 있어요/);
+      return true;
+    });
+    assert.ok(asked.every(([column]) => column === "id"));
+  } finally { pinned = {}; }
 });

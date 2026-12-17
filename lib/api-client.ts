@@ -160,6 +160,16 @@ export async function createDocument(
   });
 }
 
+/** 콘텐츠 저장 위치 (lib/content-locations.ts). */
+export async function getContentLocations(token: string | null) {
+  return apiRequest<{ locations: import("./content-locations").ContentLocations }>("/api/v1/content/locations", { token });
+}
+
+/** A folder moved or renamed: OS's own save locations under it follow. */
+export async function remapContentLocations(token: string | null, from: string, to: string) {
+  return apiRequest<{ changed: string[] }>("/api/v1/content/locations", { token, method: "POST", body: JSON.stringify({ from, to }) });
+}
+
 export async function updateDocument(
   token: string | null,
   input: {

@@ -1,26 +1,26 @@
 import type { RequestActor } from "./auth";
 import { parseInstagramAccounts, parsePublishingMap } from "../youtube-process/publishing-map.ts";
 
-const root = "02_Wiki/콘텐츠/채널운영";
-const youtube = "유튜브 채널 지도";
-const policy = "네 교실 유튜브 운영 기준 대조표와 영상 검토표";
-const instagram = "인스타그램 계정 지도";
+export type DirectoryIds = { youtubeMap?: string; instagramMap?: string; classroomPolicy?: string };
+const LABELS: Record<keyof DirectoryIds, string> = { youtubeMap: "유튜브 채널 지도", instagramMap: "인스타그램 계정 지도", classroomPolicy: "네 교실 공통 검토표" };
 
-// These maps include personal channels. Read them with the signed-in admin's
-// document permissions only. They can be drafts, so require a unique title
-// in the designated folder. No document text or staff assignment leaves here.
-export async function overviewDirectory(actor: RequestActor) {
-  if (actor.type !== "user" || actor.role !== "admin") return { map: [], instagram: [] };
-  const { data, error } = await actor.supabase.from("os_documents").select("title,folder,content_md")
-    .in("title", [youtube, policy, instagram]).in("folder", [root, root + "/인스타그램", "마케팅/콘텐츠"])
-    .neq("status", "archived").is("archived_at", null).limit(12);
-  if (error || !data || data.length === 12) throw new Error("채널 지도 조회 실패");
-  const unique = (title: string, folder: string) => {
-    const rows = data.filter(row => row.title === title && row.folder === folder);
-    return rows.length === 1 ? String(rows[0].content_md ?? "") : "";
+// The dashboard reads the channel documents by their id (lib/content-locations.ts), so moving or renaming their folder changes
+// nothing. Admin only, through the admin's own document scope. A pinned document that cannot be read gives a reason, never
+// another document of the same name; `problem` explains it (trash · no access · gone).
+export async function overviewDirectory(actor: RequestActor, ids: DirectoryIds = {}, problem?: (id: string) => Promise<string>) {
+  if (actor.type !== "user" || actor.role !== "admin") return { map: [], instagram: [], problems: [] as string[] };
+  const wanted = Object.values(ids).filter((id): id is string => Boolean(id));
+  const { data, error } = wanted.length ? await actor.supabase.from("os_documents").select("id,content_md")
+    .in("id", wanted).neq("status", "archived").is("archived_at", null).limit(3) : { data: [], error: null };
+  if (error || !data) throw new Error("채널 지도 조회 실패");
+  const problems: string[] = [];
+  const read = async (key: keyof DirectoryIds) => {
+    const id = ids[key];
+    if (!id) return "";
+    const row = data.find(item => item.id === id);
+    if (!row) problems.push(`${LABELS[key]}: ${problem ? await problem(id) : "열 수 없어요"}`);
+    return String(row?.content_md ?? "");
   };
-  return {
-    map: parsePublishingMap(unique(youtube, root), unique(policy, "마케팅/콘텐츠")),
-    instagram: parseInstagramAccounts(unique(instagram, root + "/인스타그램")),
-  };
+  const [youtube, policy, instagram] = await Promise.all([read("youtubeMap"), read("classroomPolicy"), read("instagramMap")]);
+  return { map: parsePublishingMap(youtube, policy), instagram: parseInstagramAccounts(instagram), problems };
 }

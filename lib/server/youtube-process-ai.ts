@@ -1,3 +1,4 @@
+import { fixedDocIds } from "./content-locations";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
 import { newsJobInserts, newsSpoken, newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { createHash, randomUUID } from "node:crypto";
@@ -350,7 +351,10 @@ export const refsWithThumbs = (refs: ReturnType<typeof v1Stages>["project"]["yp"
 export async function packagingRefs(supabase: RequestActor["supabase"], also: ("appeal_candidates" | "topic_plan")[] = []) {
   const lists = await Promise.all((["title_package", ...also] as const).map(action => procedureRefs(supabase, action).catch(() => [])));
   const docs = [...new Map(lists.flat().map(doc => [doc.id, doc])).values()];
-  return [...docs.filter(doc => doc.title.includes("패키징")), ...docs.filter(doc => !doc.title.includes("패키징"))].slice(0, 8);
+  // 패키징_절차 by its pinned id (a rename or move keeps it first); before it is pinned, by the word in the title.
+  const pinned = await fixedDocIds(null).then(({ ids }) => ids.packagingProcedure).catch(() => undefined);
+  const first = (doc: { id: string; title: string }) => pinned ? doc.id === pinned : doc.title.includes("패키징");
+  return [...docs.filter(first), ...docs.filter(doc => !first(doc))].slice(0, 8);
 }
 
 // ── 기획안 by the staff member's own AI (owner request 2026-10-21): stands in for the earlier screens' 소구점 · 기획 · 제목 AI ──
