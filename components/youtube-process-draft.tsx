@@ -184,9 +184,9 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               <button key={value} type="button" role="radio" aria-checked={ypPullStyle(form) === value} className={ypPullStyle(form) === value ? "yp-on" : ""} disabled={!can("pullStyle")} onClick={() => edit({ pullStyle: value }, true)}>{label}</button>)}</div> : null}
             {ypFormat(form) === "key" ? <div className="yp-seg2" role="radiogroup" aria-label="키형 갈래">{([["method", "방법형"], ["intro", "소개형"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypKeyStyle(form) === value} className={ypKeyStyle(form) === value ? "yp-on" : ""} disabled={!can("keyStyle")} onClick={() => edit({ keyStyle: value }, true)}>{label}</button>)}</div> : null}</>}
-            <p className="yp-hint">{ypPullStyle(form) === "basic" ? "베이직한 마케팅 이야기 채널의 형식이에요. 원고는 「베이직한 마케팅 이야기 — 관점형 원고 집필 정본」대로 써요. 말로 구독·판매를 권하지 않아요."
+            <p className="yp-hint">{ypPullStyle(form) === "basic" ? "베이직한 마케팅 이야기 채널의 형식이에요. 원고는 「[공통] 집필 — 관점형」과 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」대로 써요. 말로 구독·판매를 권하지 않아요."
               : ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
-              : ypPullStyle(form) === "news" ? "권위자 · 공식 인물의 말을 원어 클립과 번역 자막으로 보여 주고, 대표 관점으로 풀어요(8분 안팎, 브랜디액션 채널만). 원고는 「최신정보형 정본」대로 써요. 지금은 구성안까지 쓰고, 클립 화면이 준비되면 제작으로 넘어가요."
+              : ypPullStyle(form) === "news" ? "권위자 · 공식 인물의 말을 원어 클립과 번역 자막으로 보여 주고, 대표 관점으로 풀어요(8분 안팎, 브랜디액션 채널만). 원고는 「[형식] 최신정보형」대로 써요. 지금은 구성안까지 쓰고, 클립 화면이 준비되면 제작으로 넘어가요."
               : ypPullStyle(form) === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문, 진단은 마무리 앞 한 줄(15초)만. 쇼릴 없이, 말로 구독을 권하지 않아요."
               : ypKeyStyle(form) === "method" ? "「이 순서대로」처럼 방법을 단계로 알려 주고, 끝의 반전 자리에 진단을 한 번 걸어요(약 10분). 구독 요청 한 곳이 들어가요."
               : ypKeyStyle(form) === "intro" ? "진단 받는 순서(검사 → 무료 → 핵심 → 정밀)를 견본 인물 한 명과 따라가요(12~13분). 진단 화면은 실제 화면을 「우리 이미지」로 올려요."

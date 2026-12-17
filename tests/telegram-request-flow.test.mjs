@@ -535,11 +535,11 @@ test("a cadence question rejects generic content hits and sends the rare answer 
 
 test("a thumbnail how-to question retrieves the governing packaging procedure outside the broad candidate window", async () => {
   const analysis = { documentId: "analysis-doc", chunkId: 1, title: "분석_절차", folder: "02_Wiki/콘텐츠/제작기준/콘텐츠절차", heading: "Packaging 관련", text: "썸네일을 분석한다.", citation: { version: 1, chunkId: 1 }, score: 0.8 };
-  const procedure = { documentId: "procedure-doc", chunkId: 2, title: "패키징_절차", folder: "02_Wiki/콘텐츠/제작기준/콘텐츠절차", heading: "현행 적용 — 카피를 받쳐주는 인물 컷", text: "썸네일은 사람과 카피 중심으로 만든다.", citation: { version: 1, chunkId: 2 }, score: 0.5 };
-  const ctx = await setup("webhook", normalHandler, { searchResults: (input) => input.query === "패키징_절차 사람 카피" ? [procedure] : [analysis] });
+  const procedure = { documentId: "procedure-doc", chunkId: 2, title: "[공통] 제목·썸네일", folder: "02_Wiki/콘텐츠/제작기준/콘텐츠절차", heading: "현행 적용 — 카피를 받쳐주는 인물 컷", text: "썸네일은 사람과 카피 중심으로 만든다.", citation: { version: 1, chunkId: 2 }, score: 0.5 };
+  const ctx = await setup("webhook", normalHandler, { searchResults: (input) => input.query === "제목·썸네일 사람 카피" ? [procedure] : [analysis] });
   await ctx.api.POST(incoming({ text: "썸네일은 어떻게 만들어야 돼?" }));
   assert.equal(ctx.searchCalls.length, 2);
-  assert.equal(ctx.searchCalls[1].query, "패키징_절차 사람 카피");
+  assert.equal(ctx.searchCalls[1].query, "제목·썸네일 사람 카피");
   assert.equal(ctx.answeredWith[0][0].documentId, "procedure-doc");
 });
 

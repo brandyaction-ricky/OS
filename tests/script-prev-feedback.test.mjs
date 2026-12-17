@@ -25,7 +25,8 @@ test("원고 피드백 → 정본: a 정본 검토 proposal only (never a direct
   assert.match(server, /createCanonicalProposal\(actor,[\s\S]*\{ teamFromUser: true \}\)/, "always a proposal the 대표 approves");
   assert.doesNotMatch(server, /document\.commit|os_apply_document_proposal/, "no direct write to a 정본");
   assert.match(server, /targets\.some\(target => target\.id === input\.documentId\)/, "only the 원고 정본 family");
-  assert.match(server, /SCRIPT_CANON[\s\S]*FORMAT_CANON_PREFIX[\s\S]*SPEAKER_DOC_PREFIX/, "four 원고 정본 + 형식 정본 + 화자 설정집");
+  assert.match(server, /\["youtube\.writing", "공정"\][\s\S]*FORMAT_ROLE\.key, "키형"\], \[SPEAKER_ROLE, "화자"\]\]/, "four 원고 정본 + 형식 정본 + 화자 설정집, by role");
+  assert.match(server, /roleDocs\(createServiceSupabase\(\), TARGETS\.map/, "every target must exist; none is dropped quietly");
   assert.match(server, /\.eq\("base_version", doc\.current_version\)[\s\S]*FEEDBACK_NOTE_MARK[\s\S]*status: "withdrawn"/, "a second feedback joins the open one");
   const proposals = read("lib/server/document-proposals.ts");
   assert.match(proposals, /team && actor\.type !== "agent" && !options\.teamFromUser/, "a person may propose on a 형식 정본 still in 정본 요청 only through this flow");
@@ -51,6 +52,7 @@ test("원고 job card: 직전 편 원고 as context only, and the 화자 설정�
   // 화자 설정집: in the card for every 형식 (not behind the 풀링형 branch), and only to keep the speaker consistent.
   assert.match(job, /을 끝까지 읽습니다\.` : ""\}\$\{speaker \? `\\n\$\{speaker\}` : ""\}/);
   assert.match(job, /대표 1인칭 일화를 넣을지는 형식 정본이 정합니다/);
-  assert.match(read("lib/server/youtube-script-canon.ts"), /SPEAKER_DOC_PREFIX = "화자 설정집"/, "found by title, so its doc id is not in the code");
-  assert.match(job, /ilike\("title", `\$\{SPEAKER_DOC_PREFIX\}%`\)/);
+  assert.match(read("lib/server/youtube-script-canon.ts"), /SPEAKER_ROLE = "youtube\.speaker"/, "found by its role, so its doc id is not in the code");
+  assert.match(job, /const data = await roleDoc\(supabase, SPEAKER_ROLE\);/);
+  assert.match(job, /Promise\.all\(\[speakerRef\(supabase\),/, "a missing 화자 설정집 stops the card");
 });

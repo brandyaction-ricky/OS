@@ -2,14 +2,14 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
-import { channelCanonTitle } from "@/lib/youtube-process/channel-style";
 import { ypPullStyle, ypViewFamily } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
+import { channelCanonDoc, roleDoc, roleDocs, type RoleDoc } from "./canon-roles";
 import { projectCard } from "./channel-canon";
 import type { readPipeline } from "./content-pipeline";
 import { assertV1ScriptInputs, displayName, v1Stages } from "./youtube-process-ai";
 import { writeStage } from "./youtube-process-stages";
-import { BASIC_CANON_PREFIX, FORMAT_CANON_PREFIX, SPEAKER_DOC_PREFIX } from "./youtube-script-canon";
+import { BASIC_CANON_ROLE, FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 
 // 관점형 원고 (대표 2026-12-16, 관점형 정본 v0.5 머리말): a 낭독 원고 voiced by the owner — 베이직한 생각 · 베이직한 마케팅 이야기 ·
 // 브랜디액션 관점형 · 최신정보형, and B-roll 에세이형 — is written from the 관점형 정본 alone. The 형식 정본 gives only 화면 · 소리, the
@@ -18,37 +18,26 @@ import { BASIC_CANON_PREFIX, FORMAT_CANON_PREFIX, SPEAKER_DOC_PREFIX } from "./y
 
 type Pipeline = Awaited<ReturnType<typeof readPipeline>>;
 type Supabase = RequestActor["supabase"];
-type Doc = { id: string; title: string; current_version: number; status: string; owner_id: string | null; content_md?: string };
+type Doc = RoleDoc;
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-export const VIEW_CANON_PREFIX = "관점형 정본 ";
 
 export const isViewScript = (state: Pick<Pipeline, "source" | "records">) => ypViewFamily(v1Stages(state).plan.data);
 
-const latest = async (supabase: Supabase, title: string, prefix: boolean, body = false) => {
-  const query = supabase.from("os_documents").select(`id,title,current_version,status,owner_id${body ? ",content_md" : ""}`).neq("status", "archived");
-  const { data, error } = await (prefix ? query.like("title", `${title}%`) : query.eq("title", title)).order("updated_at", { ascending: false }).limit(1);
-  if (error) throw new ApiError(503, "VIEW_CANON_UNAVAILABLE", `「${title}」 문서를 열지 못했어요. 잠시 뒤 다시 해 주세요.`);
-  return (data?.[0] as unknown as Doc | undefined) ?? null;
-};
-
-/** The documents a 관점형 card opens, each with what part of it to read, newest version by title (the 관점형 정본 must exist). */
+/** The documents a 관점형 card opens, each with what part of it to read — by role, and the project's 채널 정본 by its card. All must exist. */
 export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "source" | "records">) {
   const { plan } = v1Stages(state);
   const style = ypPullStyle(plan.data), broll = !style;
   const { card } = await projectCard(state.source.id);
-  const [view, process, format, channel, basic, speaker] = await Promise.all([
-    latest(supabase, VIEW_CANON_PREFIX, true, true), latest(supabase, "원고 공정 정본", false),
-    style === "news" ? latest(supabase, "최신정보형 정본", true) : latest(supabase, broll ? FORMAT_CANON_PREFIX.broll : FORMAT_CANON_PREFIX.pulling, true),
-    card ? latest(supabase, channelCanonTitle(card.name), false) : null,
-    style === "basic" ? latest(supabase, BASIC_CANON_PREFIX, true) : null, latest(supabase, SPEAKER_DOC_PREFIX, true)]);
-  if (!view) throw new ApiError(409, "VIEW_CANON_MISSING", "관점형 정본 문서를 찾지 못했어요.");
+  const format = style === "news" ? FORMAT_ROLE.news : broll ? FORMAT_ROLE.broll : FORMAT_ROLE.pulling;
+  const [view, [process, formatDoc, speaker, basic = null], channel] = await Promise.all([roleDoc(supabase, VIEW_CANON_ROLE, true),
+    roleDocs(supabase, ["youtube.writing", format, SPEAKER_ROLE, ...(style === "basic" ? [BASIC_CANON_ROLE] : [])]), card ? channelCanonDoc(supabase, card) : null]);
   // 「원고를 쓸 때 읽는 붙임」: the newest 전체 판 linked at the foot of the body.
   const link = [...String(view.content_md ?? "").matchAll(/\[([^\]]+)\]\(knowledge-attachment:\?path=([^&)\s]+)/g)].at(-1);
   const full = link ? { name: link[1], path: decodeURIComponent(link[2]) } : null;
   const parts: { doc: Doc | null; read: string; sections?: string[] }[] = [
     { doc: view, read: "이 원고의 하나뿐인 정본입니다. 본문(0절 한 장 요약 · 1절 대표 확정)을 처음부터 끝까지 읽습니다. 다른 문서와 부딪히면 이 문서가 이깁니다." },
     { doc: process, read: "OS 제출 묶음 형식(§8-2)만 봅니다. 나머지 절과 원고 구조 · 말투 · 검수 정본은 이 원고에서 열지 않습니다.", sections: ["8."] },
-    { doc: format, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : "화면 · 소리만 봅니다. 대본 · 말투 규칙은 관점형 정본을 따릅니다. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다." },
+    { doc: formatDoc, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : "화면 · 소리만 봅니다. 대본 · 말투 규칙은 관점형 정본을 따릅니다. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다." },
     { doc: basic, read: "§5 「대표에게 보이는 한 장」과 §6 「이 채널에서 바꿔 읽는 곳」만 봅니다." },
     { doc: channel, read: "이 채널의 입구와 맺음의 권유 · 담당만 봅니다." },
     { doc: speaker, read: "재료입니다. [설정] 항목은 지어낸 것이라 사실로 쓰지 않고 〔 〕로 둡니다." },
@@ -152,6 +141,6 @@ ${page}
 
 ## 먼저 끝까지 열 문서
 ${list("2 · 4 · 6 · 7 · 8 · 9절(9-4 포함) · 11-5 · 12 · 17절")}
-이 원고에서 채널 정본은 입구와 맺음의 권유 · 담당만 봅니다(관점형 정본 v0.5 머리말).
+이 원고에서 채널 정본은 입구와 맺음의 권유 · 담당만 봅니다(「[공통] 집필 — 관점형」 머리말).
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다.`;
 }

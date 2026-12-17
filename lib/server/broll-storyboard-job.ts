@@ -5,6 +5,8 @@ import { BROLL_CARD_MAX, BROLL_DIAGRAM, BROLL_HAND, BROLL_HL, BROLL_LIST, BROLL_
 import { BROLL_AMBIENCE, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, BROLL_TRACKS, rankBrollClips, restingOrigins } from "@/lib/broll";
 import { brollVideoOf, usableBrollRows } from "./broll-clips";
 import { createServiceSupabase } from "@/lib/supabase/server";
+import { roleDoc } from "./canon-roles";
+import { FORMAT_ROLE } from "./youtube-script-canon";
 
 export const BROLL_STORYBOARD_SHAPE = `{"storyboard": {"scenes": [{"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "clip": "broll_search의 클립 id", "in": 0}, {"at": "…", "clip": "…", "in": 0, "sound": "amb_rain_window_1.mp3(선택)"}, {"at": "…", "clip": "…", "in": 0, "diagram": {"kind": "define", "items": [{"at": "항목이 그려지는 말", "text": "믿음"}, {"at": "…", "text": "맡기는 것"}]}}, {"at": "…", "black": ""}, {"at": "…", "black": "1. 소제목 한 줄"}], "hand": [{"at": "손글씨가 뜨는 말", "text": "손글씨 문장"}], "music": [{"at": "(첫 곡은 처음부터)", "track": "bgm_alt_dreamscape.mp3"}, {"at": "곡이 바뀌는 말", "track": "곡 파일 이름"}]}, "suggestions": ["로건, 유쓰에게 남길 말(선택)"]}`;
 
@@ -21,8 +23,8 @@ const gamsungRules = () => `
 
 /** The canon by title (a new version carries it in the title), like the 원고 card. */
 export async function brollCanon(service = createServiceSupabase()) {
-  const { data } = await service.from("os_documents").select("id,title").ilike("title", "B-roll 에세이형 롱폼%").neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
-  return data?.[0] ? { id: String(data[0].id), title: String(data[0].title) } : null;
+  const { id, title } = await roleDoc(service, FORMAT_ROLE.broll);
+  return { id, title };
 }
 
 export function brollStoryboardCard(input: { title: string; markdown: string; words: [number, number, string][]; durationSeconds: number; note?: string; leaseMinutes: number;

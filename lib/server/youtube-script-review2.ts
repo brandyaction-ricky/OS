@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { ApiError } from "@/lib/http";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import { scriptKey, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
+import { processBundle } from "@/lib/youtube-process/canon-trace";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
 import type { RequestActor } from "./auth";
@@ -29,7 +30,7 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   const version = outline.versions.at(-1);
   const isGenerated = version?.why === "ai" && version.md === script && (version.trace !== undefined || version.at === outline.ai?.at);
   const trace = isGenerated ? version.trace ?? (version.at === outline.ai?.at ? outline.ai.trace : undefined) : undefined;
-  const source: YpReview2["source"] = { version: version?.v ?? 0, origin: isGenerated ? "ai" : "human", by: version?.by ?? "", bundle: trace?.find(ref => ref.title === "원고 공정 정본")?.bundle, trace };
+  const source: YpReview2["source"] = { version: version?.v ?? 0, origin: isGenerated ? "ai" : "human", by: version?.by ?? "", bundle: processBundle(trace), trace };
   const sameSource = current.data.source?.origin === source.origin && current.data.source?.version === source.version;
   // 관점형 family (대표 2026-12-15) is judged on 관점형 정본's own gates; a judgement on the other gates is not reused or merged.
   const view = ypViewFamily(stages.plan.data);
@@ -50,11 +51,11 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   let data: YpReview2;
   try {
     // 관점형 is judged on 관점형 정본 alone: the four old 원고 정본 are not opened, so their state cannot stop it.
-    const canons: Record<string, string> = view ? {} : await scriptCanonDocs(who.supabase);
+    const canons = view ? null : await scriptCanonDocs(who.supabase);
     const pick = stages.plan.data.confirmed?.A;
     const channel = await channelContext(project.id);
     const { data: canon } = channel?.canon ? await who.supabase.from("os_documents").select("content_md").eq("id", channel.canon.id).maybeSingle() : { data: null };
-    const { prefix, prompt, paragraphs } = review2Prompt({ review: canons["원고 검수 정본"] ?? "", tone: canons["원고 말투 정본"] ?? "" },
+    const { prefix, prompt, paragraphs } = review2Prompt({ review: canons?.["youtube.editing"] ?? "", tone: canons?.["script.voice"] ?? "" },
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
       channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined,
       view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "관점형 정본 문서를 찾지 못했어요."))) : undefined);
