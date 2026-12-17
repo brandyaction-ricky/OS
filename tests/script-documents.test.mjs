@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as scripts from "../lib/script-documents.ts";
 import * as lineDiff from "../lib/line-diff.ts";
+import * as locations from "../lib/content-locations.ts";
 test("script stage chips classify actual filenames without assigning approval state",()=>{
   const row={title:"03_초안_v2.md",source_ref:"scripts/03_초안_v2.md"};
   assert.equal(scripts.matchesScriptStep(row,"all"),true);
@@ -71,6 +72,7 @@ function setup(overrides = {}, initialSession = {}) {
   const api = {
     listDocuments: async (_token, query) => { listCalls.push(new URLSearchParams(query)); return overrides.list?.(query) ?? { documents: [], total: 0 }; },
     listDocumentFolders: async () => ({ folders: [] }),
+    getContentLocations: async () => overrides.locations?.() ?? { locations: locations.withLocationDefaults(null) },
     getDocument: async (_token, id) => { readCalls.push(id); return overrides.read?.(id) ?? { document: documentRow(id, { content_md: `본문 ${id}` }) }; },
     createDocument: async (_token, input) => { createCalls.push(input); return overrides.create?.(input) ?? { document: documentRow("new", { ...input, content_md: input.content }) }; },
   };
@@ -103,7 +105,7 @@ function setup(overrides = {}, initialSession = {}) {
     "@/lib/content-generation-mode": { GENERATION_QUEUED_NOTICE: "구독 대기열에 저장했습니다." },
     react, "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "lucide-react": new Proxy({}, { get: (_target, name) => String(name) }),
-    "@/lib/api-client": api, "@/lib/script-documents": scripts, "@/lib/line-diff": lineDiff,
+    "@/lib/api-client": api, "@/lib/script-documents": scripts, "@/lib/line-diff": lineDiff, "@/lib/content-locations": locations,
     "./session-provider": { useSession: () => session },
     "./content-linked-scripts": { ContentLinkedScripts: "ContentLinkedScripts" },
   };
@@ -226,4 +228,22 @@ test("documents directly under the script root are not presented as video folder
   assert.match(source, /document\.folder !== root/);
   assert.match(source, /기준 폴더 바로 아래 문서/);
   assert.match(source, /지식 작업공간에서 관리합니다/);
+});
+
+test("while the company's draft folder moves, its old path is read too: each draft once, in its folder under the current path", async () => {
+  const moved = "콘텐츠/롱폼/초안";
+  const app = setup({
+    locations: () => ({ locations: locations.withLocationDefaults({ folders: { scriptDrafts: { path: moved, previous: [scripts.SCRIPT_DOCUMENT_ROOT] } } }) }),
+    list: (query) => {
+      const folder = new URLSearchParams(query).get("folder");
+      const rows = folder === moved ? [documentRow("both", { folder: `${moved}/영상` })]
+        : [documentRow("old"), documentRow("both")];
+      return { documents: rows, total: rows.length };
+    },
+  });
+  for (let i = 0; i < 4; i += 1) { app.render(); await settle(); }
+  assert.deepEqual(app.listCalls.slice(-2).map((query) => query.get("folder")), [moved, scripts.SCRIPT_DOCUMENT_ROOT]);
+  const files = app.render().filter((item) => item.type === "button" && /^\w+\.md$/.test(item.props.children)).map((item) => item.props.children);
+  assert.deepEqual(files.sort(), ["both.md", "old.md"]);
+  app.unmount();
 });

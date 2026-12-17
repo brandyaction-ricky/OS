@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { archiveChats, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKey, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
+import { archiveChats, archiveDocument, chatterCandidate, commentOf, formatOf, handleOf, linkKey, linkKeys, messageLinks, cardTitle, normalizeLink, platformOf, readArchive, safeComment, tagTopic, usefulFact, withArchiveChange, withMention } from "../lib/telegram-archive.ts";
 import { instagramEmbed, threadsLink, threadsPicture } from "../lib/instagram-embed.ts";
 
 // 텔레그램 아카이브 (수정 요청 2026-11-13): links dropped in the archive rooms become OS reference documents.
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+
+test("one YouTube video is found again as a watch, Shorts or youtu.be link or with a start time, and by the key its older document has", () => {
+  const forms = ["https://youtu.be/dQw4w9WgXcQ?si=abc", "https://www.youtube.com/shorts/dQw4w9WgXcQ", "https://m.youtube.com/watch?v=dQw4w9WgXcQ&t=30", "https://youtube.com/live/dQw4w9WgXcQ"];
+  for (const form of forms) {
+    const keys = linkKeys(normalizeLink(form));
+    assert.ok(keys.includes("yt:dQw4w9WgXcQ"), form);
+    assert.ok(keys.includes(linkKey("https://youtube.com/watch?v=dQw4w9WgXcQ")), form);   // what a watch-link document was tagged with
+    assert.ok(keys.includes(linkKey("https://youtube.com/shorts/dQw4w9WgXcQ")), form);   // what a Shorts-link document was tagged with
+  }
+  assert.deepEqual(linkKeys(normalizeLink("https://instagram.com/reel/ABC123")), [linkKey("https://instagram.com/reel/ABC123")]);
+  assert.deepEqual(linkKeys("https://youtube.com/watch?v=short"), [linkKey("https://youtube.com/watch?v=short")]);
+});
 
 test("the same link however it was shared is one key: tracking tails, www and youtu.be do not make a second card", () => {
   const a = normalizeLink("https://www.instagram.com/reel/ABC123/?igsh=xyz&img_index=2");

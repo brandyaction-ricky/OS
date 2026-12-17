@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { ARCHIVE_FOLDER, cardTitle, readArchive } from "@/lib/telegram-archive";
+import { cardTitle, readArchive } from "@/lib/telegram-archive";
+import { archiveRoots, folderUnder } from "@/lib/server/content-locations";
 import { gradeBounds } from "@/lib/archive-grade";
 import { DEFAULT_TOPIC_BAR, readCandidates, topicCards, TOPIC_BARS, TOPIC_DAYS, TOPIC_FORMATS, TOPIC_MAX, type TopicBar, type TopicCandidate, type TopicEvidence, type TopicFormat } from "@/lib/archive-topics";
 import type { ChannelStyle } from "@/lib/youtube-process/channel-style";
@@ -47,7 +48,7 @@ async function archiveCards(days: number) {
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const service = createServiceSupabase();
   const [{ data, error }, { data: setting }] = await Promise.all([
-    service.from("os_documents").select("id,title,content_md,created_at").like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").gte("created_at", since).limit(2_000),
+    service.from("os_documents").select("id,title,content_md,created_at").or(folderUnder(await archiveRoots())).neq("status", "archived").gte("created_at", since).limit(2_000),
     service.from("os_records").select("metadata").eq("id", GRADES_ID).maybeSingle()]);
   if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
   const cards = (data ?? []).map((doc) => ({ ...readArchive(String(doc.content_md ?? "")), id: String(doc.id), title: cardTitle(doc.title), createdAt: String(doc.created_at ?? "") }));

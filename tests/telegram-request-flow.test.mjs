@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as locations from "../lib/content-locations.ts";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
@@ -29,6 +30,7 @@ async function setup(file, handler, options = {}) {
     "@/lib/supabase/server": { createServiceSupabase: () => db },
     "@/lib/telegram-intents": intents,
     "@/lib/telegram-archive": await import("../lib/telegram-archive.ts"),
+    "@/lib/server/content-locations": { contentLocations: async () => locations.withLocationDefaults(options.locations ?? null) },
     "@/lib/server/telegram-archive": { archiveInRoom: options.archiveInRoom ?? (async () => ({ saved: 0, merged: 0 })) },
     "@/lib/search-relevance": await import("../lib/search-relevance.ts"),
     "@/lib/telegram-team": await import("../lib/telegram-team.ts"),
@@ -143,6 +145,12 @@ test("a Korean review command creates a draft, a receipt and a direct document l
   assert.equal(document.status, "draft"); assert.equal(document.folder, "02_Wiki/상품후기");
   assert.ok(ctx.inserts.some((insert) => insert.table === "os_channel_turns"));
   assert.match(ctx.sent[0].text, /knowledge\?document=saved-doc/);
+});
+
+test("a capture goes to its folder as the company setting has it now, after the folder moved (2026-12-16)", async () => {
+  const ctx = await setup("webhook", normalHandler, { locations: { folders: { productReviews: { path: "회사/상품후기", previous: ["02_Wiki/상품후기"] } } } });
+  await ctx.api.POST(incoming({ text: "/후기 좋은 강의였습니다" }));
+  assert.equal(ctx.inserts.find((insert) => insert.table === "os_documents").payload.folder, "회사/상품후기");
 });
 
 test("retrying a saved capture reuses the prior document without an extra insert", async () => {

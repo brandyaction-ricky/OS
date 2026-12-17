@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import { overviewDirectory } from "../lib/server/overview-directory.ts";
+import { pinCandidate } from "../lib/content-locations.ts";
 import { parseInstagramAccounts, parsePublishingMap, scopedProjects } from "../lib/youtube-process/publishing-map.ts";
 import { buildChannels, EMPTY_FEED } from "../lib/youtube-process/publishing.ts";
 
@@ -42,10 +43,8 @@ test("only the two active handles seed account rows, with or without posts", () 
   assert.equal(list.find(g => g.platform === "threads").items.length, 1);
 });
 
-test("admin's own document scope, exact folders and unique titles are required for private maps", async () => {
-  const root = "02_Wiki/콘텐츠/채널운영";
-  const ig = { title: "인스타그램 계정 지도", folder: root + "/인스타그램", content_md: instagram };
-  const docs = [ig, { ...ig, folder: root }, { title: "유튜브 채널 지도", folder: root, content_md: youtube }];
+test("the channel maps are read by their pinned ids through the admin's own scope; a missing one says why, never a same-named one", async () => {
+  const docs = [{ id: "ig", content_md: instagram }, { id: "yt", content_md: youtube }];
   let calls = 0;
   const supabase = createClient("https://demo.invalid", "local", { auth: { persistSession: false },
     global: { fetch: async (url, init) => {
@@ -54,18 +53,32 @@ test("admin's own document scope, exact folders and unique titles are required f
       const q = new URL(url).searchParams;
       assert.equal(q.get("archived_at"), "is.null");
       assert.equal(q.get("status"), "neq.archived");
-      assert.equal(q.get("select"), "title,folder,content_md");
-      return Response.json(docs);
+      assert.equal(q.get("select"), "id,content_md");
+      assert.equal(q.get("title"), null);
+      const ids = q.get("id").slice(4, -1).split(",");
+      return Response.json(docs.filter(doc => ids.includes(doc.id)));
     } },
   });
   const admin = { type: "user", role: "admin", supabase };
+  const ids = { youtubeMap: "yt", instagramMap: "ig" };
   for (const user of [{ ...admin, role: "member" }, { ...admin, type: "agent" }]) {
-    assert.deepEqual(await overviewDirectory(user), { map: [], instagram: [] });
+    assert.deepEqual(await overviewDirectory(user, ids), { map: [], instagram: [], problems: [] });
   }
   assert.equal(calls, 0);
-  assert.deepEqual(await overviewDirectory(admin), { map: directory, instagram: ["@studio", "@studio_j"] });
-  docs.push(ig);
-  assert.deepEqual((await overviewDirectory(admin)).instagram, []);
+  assert.deepEqual(await overviewDirectory(admin, ids), { map: directory, instagram: ["@studio", "@studio_j"], problems: [] });
+  docs.shift();
+  assert.deepEqual(await overviewDirectory(admin, ids, async () => "휴지통에 있어요"),
+    { map: directory, instagram: [], problems: ["인스타그램 계정 지도: 휴지통에 있어요"] });
+});
+
+test("a fixed document is pinned once only when one document clearly matches", () => {
+  const row = (id, folder, title = "인스타그램 계정 지도") => ({ id, folder, title });
+  const known = "02_Wiki/콘텐츠/채널운영/인스타그램";
+  assert.equal(pinCandidate("instagramMap", [row("a", known), row("b", "다른 곳")]), "a");
+  assert.equal(pinCandidate("instagramMap", [row("a", known), row("b", known)]), null);
+  assert.equal(pinCandidate("instagramMap", [row("b", "옮긴 곳")]), "b");
+  assert.equal(pinCandidate("instagramMap", [row("b", "옮긴 곳"), row("c", "또 다른 곳")]), null);
+  assert.equal(pinCandidate("instagramMap", [row("a", known, "유튜브 채널 지도")]), null);
 });
 
 test("without a daily policy, registry aliases, uploads and jobs stay in the same space", () => {

@@ -4,7 +4,6 @@
 import { createHash } from "node:crypto";
 import { reactionLine } from "./archive-grade.ts";
 
-export const ARCHIVE_FOLDER = "03_Content/레퍼런스";
 /** Where a card came from: a Telegram room, or 「새로 만들기」 on the archive screen (2026-12-08). The same link is one card either way. */
 export const ARCHIVE_SOURCES = ["telegram", "archive"] as const;
 export const ARCHIVE_PAGE_ROOM = "직접 작성";
@@ -41,6 +40,22 @@ export function normalizeLink(raw: string) {
 }
 /** The key a link is found again by (a tag on its document). */
 export const linkKey = (normalized: string) => `ref:${createHash("sha256").update(normalized).digest("hex").slice(0, 16)}`;
+/** The video id of a normalized YouTube watch · Shorts · live link (youtu.be is already a watch link), or "". */
+export function youtubeVideoId(normalized: string) {
+  try {
+    const url = new URL(normalized);
+    const id = url.hostname === "youtube.com" ? (url.pathname === "/watch" ? url.searchParams.get("v") : url.pathname.match(/^\/(?:shorts|live)\/([^/]+)/)?.[1]) : null;
+    return id && /^[\w-]{11}$/.test(id) ? id : "";
+  } catch { return ""; }
+}
+/**
+ * Every tag one source may already carry (2026-12-16 수정 요청): a YouTube video is one video whether it came as a watch, Shorts or
+ * youtu.be link or with a start time, so it is found by its id and by the keys its earlier documents were tagged with.
+ */
+export function linkKeys(normalized: string) {
+  const id = youtubeVideoId(normalized);
+  return id ? [...new Set([`yt:${id}`, linkKey(`https://youtube.com/watch?v=${id}`), linkKey(`https://youtube.com/shorts/${id}`), linkKey(normalized)])] : [linkKey(normalized)];
+}
 
 export function platformOf(url: string) {
   const host = (() => { try { return new URL(url).hostname.replace(/^(www|m)\./, ""); } catch { return ""; } })();

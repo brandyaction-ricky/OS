@@ -5,7 +5,7 @@ import { youtubeActor } from "@/lib/server/youtube-process";
 import { scheduleEntries } from "@/lib/server/content-schedule-entries";
 import { overviewPublications } from "@/lib/server/overview-meta";
 import { overviewYoutube } from "@/lib/server/overview-youtube";
-import { overviewDirectory } from "@/lib/server/overview-directory";
+import { directoryFor } from "@/lib/server/overview-directory-ids";
 import type { Feed, Plan } from "@/lib/youtube-process/publishing";
 
 export const dynamic = "force-dynamic";
@@ -41,11 +41,11 @@ async function plans(actor: RequestActor) {
 export async function GET(request: Request) {
   try {
     const actor = await youtubeActor(request);
-    const directory = overviewDirectory(actor).catch(() => ({ map: [], instagram: [] }));
+    const directory = directoryFor(actor).catch(() => ({ map: [], instagram: [], problems: [] as string[] }));
     const [yt, social, calendar, manual] = await Promise.allSettled([
       directory.then(({ map }) => overviewYoutube(actor, map)), overviewPublications(actor), plans(actor), scheduleEntries(),
     ]);
-    const { map, instagram } = await directory;
+    const { map, instagram, problems } = await directory;
     const feed: Feed = {
       directory: map, instagram,
       youtube: yt.status === "fulfilled" ? yt.value : { channels: [], videos: [], checks: [], uploads: [] },
@@ -55,7 +55,7 @@ export async function GET(request: Request) {
       plans: calendar.status === "fulfilled" ? calendar.value.plans : [],
       entries: manual.status === "fulfilled" ? manual.value.map(({ id, date, kind, title, assigneeId }) => ({ id, date, kind, title, assigneeId })) : [],
       warnings: [
-        ...(actor.role === "admin" && !map.length ? ["유튜브 채널 지도 미확인"] : []),
+        ...(actor.role === "admin" && !map.length && !problems.length ? ["유튜브 채널 지도 미확인"] : []), ...problems,
         ...(yt.status === "fulfilled" ? yt.value.warnings.filter(w => w !== yt.value.publicWarning) : ["유튜브 조회 실패"]),
         ...(calendar.status === "rejected" ? ["예약 조회 실패"] : calendar.value.capped ? ["최근 일정 기록 1,000건만 표시"] : []),
       ],
