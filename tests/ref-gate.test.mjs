@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { basisLine, basisOf, gateProblems, gateRefs, isOutlier, judged, lackProblems } from "../lib/youtube-process/ref-gate.ts";
+import { basisLine, basisOf, gateProblems, gateRefs, isOutlier, judged, lackProblems, sameLanguage } from "../lib/youtube-process/ref-gate.ts";
 
 const ref = (id, views, subscribers, seconds = 600) => ({ id, title: `제목 ${id}`, channel: "채널", views, subscribers, ratio: subscribers ? Math.round(views / subscribers * 10) / 10 : null,
   short: seconds < 60, seconds, thumbnail: "", url: "" });
@@ -13,6 +13,17 @@ test("관문 1: 3배 이상 · 5만 회 이상 · 구독자 확인 · 같은 형
   const found = [ref("long", 300_000, 50_000), ref("short", 300_000, 50_000, 45), ref("three-minute short", 300_000, 50_000, 170), ref("weak", 60_000, 50_000)];
   assert.deepEqual(gateRefs(found, false, 1, "고민 문장").map(r => [r.id, r.stage, r.query]), [["long", 1, "고민 문장"]]);
   assert.deepEqual(gateRefs(found, true, 2).map(r => r.id), ["short", "three-minute short"], "쇼츠는 3분까지 쇼츠로 따로 센다");
+});
+
+test("관문 1: 한글 제목이나 라틴 문자만 쓴 제목만 남는다", () => {
+  assert.equal(sameLanguage("착하고 순한데 진짜 기 센 사람들의 특징 7가지 | 심리학"), true);
+  assert.equal(sameLanguage("What Happened To Every Forgotten Racing Game? 🏎️"), true);
+  assert.equal(sameLanguage("人生 공부: 한자가 섞인 한국어 제목"), true, "한글이 있으면 한자가 섞여도 남긴다");
+  assert.equal(sameLanguage("多重身份七零女主，嫁給高冷科研大佬#系統#先婚後愛"), false);
+  assert.equal(sameLanguage("30 రోజుల్లో Respect సంపాదించు | Telugu Motivation"), false);
+  assert.equal(sameLanguage("退職したい人へ"), false);
+  const found = [{ ...ref("ko", 300_000, 50_000), title: "퇴사 고민" }, { ...ref("zh", 300_000, 50_000), title: "全集【短剧】" }];
+  assert.deepEqual(gateRefs(found, false, 1).map(r => r.id), ["ko"]);
 });
 
 test("단계: 1단계는 같은 고민 5편, 내려가도 차례로, 4단계는 우리 채널 영상", () => {

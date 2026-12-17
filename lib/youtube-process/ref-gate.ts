@@ -12,8 +12,11 @@ export type RefVerdict = { n: number; same: boolean; reason: string; pull?: "ima
 export const isOutlier = (ref: Pick<PackagingRef, "ratio" | "views">) => ref.ratio !== null && ref.ratio >= REF_GATE.times && ref.views >= REF_GATE.minViews;
 /** 롱폼과 쇼츠는 따로 센다: Shorts run up to three minutes, so the second count decides when the search kept it. */
 const sameFormat = (ref: PackagingRef, short: boolean) => (ref.seconds === undefined ? ref.short : ref.seconds <= REF_GATE.shortSeconds) === short;
+/** 같은 언어권 (live test 2026-12-17: Chinese drama compilations and a Telugu title passed): a title with Hangul, or one written only in Latin letters. */
+const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Hangul}\P{L}]/u;
+export const sameLanguage = (title: string) => /\p{Script=Hangul}/u.test(title) || !OTHER_SCRIPT.test(title);
 export const gateRefs = (refs: PackagingRef[], short: boolean, stage: RefStage, query?: string): GateRef[] =>
-  refs.filter(ref => isOutlier(ref) && sameFormat(ref, short)).map(ref => ({ ...ref, stage, ...(query ? { query } : {}) }));
+  refs.filter(ref => isOutlier(ref) && sameFormat(ref, short) && sameLanguage(ref.title)).map(ref => ({ ...ref, stage, ...(query ? { query } : {}) }));
 
 /** Refs with the AI's verdicts laid on (row n = position + 1); a row judged before keeps its verdict. */
 export const judged = (refs: GateRef[], verdicts: RefVerdict[]): GateRef[] => {

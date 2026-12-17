@@ -241,7 +241,7 @@ export async function saveV1Kit(supabase: RequestActor["supabase"], ownerId: str
 
 // ── 제목 · 썸네일 공식: the 패키징 정본 작업 순서 2 (2026-09-03) on the 기획실's market search. The 기획안's first titles and the 최종 썸네일
 // 다시 뽑기 read the same lines (owner request 2026-10-25). A formula is the words that repeat, in order, with slots — never a summary of meaning.
-export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가 유튜브에서 찾아 관문 1(아웃라이어)을 넘은 영상만 넣었습니다: 조회수 ÷ 구독자 ${REF_GATE.times}배 이상 · 조회수 ${REF_GATE.minViews / 10_000}만 회 이상 · 이 영상과 같은 형식(롱폼이면 롱폼) · 구독자 수가 확인된 영상. 이 관문은 어느 단계에서도 풀지 않습니다. 줄마다 n(번호)과 stage(몇 단계 검색에서 왔는지)가 있습니다. references는 PD가 직접 넣은 영상이라 함께 보지만 편수에는 세지 않습니다.
+export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가 유튜브에서 찾아 관문 1(아웃라이어)을 넘은 영상만 넣었습니다: 조회수 ÷ 구독자 ${REF_GATE.times}배 이상 · 조회수 ${REF_GATE.minViews / 10_000}만 회 이상 · 이 영상과 같은 형식(롱폼이면 롱폼) · 구독자 수가 확인된 영상 · 한글 제목이거나 라틴 문자(영어 등)로만 쓴 제목. 이 관문은 어느 단계에서도 풀지 않습니다. 줄마다 n(번호)과 stage(몇 단계 검색에서 왔는지)가 있습니다. references는 PD가 직접 넣은 영상이라 함께 보지만 편수에는 세지 않습니다.
    - 관문 2(주제): rows 한 줄마다 「우리 시청자가 들고 오는 고민과 같은 고민을 다루나」를 판정해 verdicts에 { n, same, reason }으로 적습니다. 낱말만 겹치고 고민이 다르면 same=false입니다. 이미 same · reason이 붙어 온 줄(기획안에서 판정한 묶음)은 다시 적지 않아도 됩니다.
    - 1단계 같은 고민: same=true가 ${REF_GATE.need}편 이상이면 그 영상들로 공식을 뽑습니다. 모자라면 action=search, stage=1로 더 찾습니다 — queries는 낱말 조각이 아니라 시청자가 들고 오는 고민 문장 여러 개와 그 영어 문장입니다.
    - 2단계 넓힌 고민(1단계가 ${REF_GATE.need}편 미만): 주제를 상위어 · 일상어 · 반의어, 「있을 때 생기는 이득 / 없을 때 생기는 문제」로 넓혀 stage=2로 찾습니다. 공식은 그대로 가져와 우리 주제 낱말로 바꿔 끼웁니다.
