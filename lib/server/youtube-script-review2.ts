@@ -49,11 +49,12 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   const running = await writeStage(who.supabase, who.id, who.team, project, "review2", current, { ...base, state: "running" } satisfies YpReview2);
   let data: YpReview2;
   try {
-    const canons = await scriptCanonDocs(who.supabase);
+    // 관점형 is judged on 관점형 정본 alone: the four old 원고 정본 are not opened, so their state cannot stop it.
+    const canons: Record<string, string> = view ? {} : await scriptCanonDocs(who.supabase);
     const pick = stages.plan.data.confirmed?.A;
     const channel = await channelContext(project.id);
     const { data: canon } = channel?.canon ? await who.supabase.from("os_documents").select("content_md").eq("id", channel.canon.id).maybeSingle() : { data: null };
-    const { prefix, prompt, paragraphs } = review2Prompt({ review: canons["원고 검수 정본"], tone: canons["원고 말투 정본"] },
+    const { prefix, prompt, paragraphs } = review2Prompt({ review: canons["원고 검수 정본"] ?? "", tone: canons["원고 말투 정본"] ?? "" },
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
       channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined,
       view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "관점형 정본 문서를 찾지 못했어요."))) : undefined);

@@ -17,11 +17,11 @@ export const BASIC_CANON_PREFIX = "베이직한 마케팅 이야기 — 관점�
 export const SPEAKER_DOC_PREFIX = "화자 설정집";
 export const canonIds = () => (process.env.YOUTUBE_SCRIPT_CANON_IDS ?? "").split(",").map((value) => value.trim()).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
 
-/** The four 원고 정본 (현재기준 is not one of them) by title. */
+/** The four 원고 정본 (현재기준 is not one of them) by title. Since 2026-12-16 they are team documents for 키풀링형 only, not canonical, so any status but archived counts. */
 export async function scriptCanonRows(supabase: RequestActor["supabase"]) {
   const ids = canonIds();
   const query = supabase.from("os_documents").select("id,title,content_md,current_version");
-  const { data, error } = await (ids.length ? query.in("id", ids).neq("status", "archived") : query.in("title", SCRIPT_CANON).eq("status", "canonical"));
+  const { data, error } = await (ids.length ? query.in("id", ids) : query.in("title", SCRIPT_CANON)).neq("status", "archived");
   const docs = (data ?? []).filter((doc) => SCRIPT_CANON.includes(doc.title as string));
   if (error || docs.length !== SCRIPT_CANON.length || new Set(docs.map((doc) => doc.title)).size < SCRIPT_CANON.length)
     throw new ApiError(409, "SCRIPT_CANON_UNAVAILABLE", "원고 정본 네 편을 열지 못해 관문 1(정본 겹침)을 셀 수 없습니다. 잠시 뒤 다시 해 주세요.");
