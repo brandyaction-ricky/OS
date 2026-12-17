@@ -1152,7 +1152,7 @@ export async function refSearchStep(agent: RequestActor, input: Extract<z.infer<
   const searches = used + (stage === 4 ? 0 : input.queries.length);
   const allDropped = (market.dropped ?? 0) + dropped;
   await saveJob(job, { metadata: { ...m, market: { ...market, refs: [...market.refs, ...fresh], searches, tried: [...new Set([...(market.tried ?? []), stage])], ...(allDropped ? { dropped: allDropped } : {}) } } });
-  return { stage, added: fresh.length, total: market.refs.length + fresh.length, searchesLeft: REF_GATE.searches - searches, dropped, rows: fresh.map((ref, index) => marketRow(ref, market.refs.length + index + 1)),
+  return { stage, added: fresh.length, total: market.refs.length + fresh.length, searchesLeft: REF_GATE.searches - searches, dropped, droppedTotal: allDropped, rows: fresh.map((ref, index) => marketRow(ref, market.refs.length + index + 1)),
     ...(fresh.length ? {} : { note: stage === 4 ? "우리 채널에서 클릭률 기록이 있는 영상을 찾지 못했어요." : "관문 1(조회수 ÷ 구독자 3배 · 5만 회 · 같은 형식)을 넘은 새 영상이 없어요. 문장을 바꾸거나 다음 단계로 내려가요." }) };
 }
 

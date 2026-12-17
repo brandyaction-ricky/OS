@@ -15,10 +15,12 @@ const sameFormat = (ref: PackagingRef, short: boolean) => (ref.seconds === undef
 /** 같은 언어 (대표 2026-12-17): a Korean query keeps titles with Hangul; any other query keeps titles written only in Latin letters. */
 const HANGUL = /\p{Script=Hangul}/u, NOT_LATIN = /[^\p{Script=Latin}\P{L}]/u;
 export const sameLanguage = (title: string, query: string) => HANGUL.test(query) ? HANGUL.test(title) : !NOT_LATIN.test(title);
-// ponytail: YouTube's 음악 · 스포츠 · 게임 categories and drama words in the title; widen the list when another kind keeps slipping through.
+// ponytail: YouTube's 음악 · 스포츠 · 게임 categories, drama · anime · 무협 words in the title, drama · 극장 · anime channels; widen the lists when another kind keeps slipping through.
+// Story dramas and anime recaps file under 인물·블로그 (22) like real references, so only words tell them apart. 애니어그램 stays.
 const OFF_CATEGORIES = new Set(["10", "17", "20"]);
-const DRAMA = /웹\s?드라마|숏\s?드라마|단편\s?드라마|short\s?drama|mini\s?drama|短剧|短劇|漫剧|#cdrama|#kdrama/i;
-export const offTopic = (ref: Pick<PackagingRef, "title" | "category">) => OFF_CATEGORIES.has(ref.category ?? "") || DRAMA.test(ref.title);
+const FAR_TITLE = /웹\s?드라마|숏\s?드라마|단편\s?드라마|short\s?drama|mini\s?drama|短剧|短劇|漫剧|#cdrama|#kdrama|애니(?!어그램)|anime|무협/i;
+const FAR_CHANNEL = /드라마|drama|극장|애니(?!어그램)|anime/i;
+export const offTopic = (ref: Pick<PackagingRef, "title" | "category"> & { channel?: string }) => OFF_CATEGORIES.has(ref.category ?? "") || FAR_TITLE.test(ref.title) || FAR_CHANNEL.test(ref.channel ?? "");
 /** 관문 앞 거르기 (대표 2026-12-17): other-language titles and far-off kinds go before 관문 1, counted apart from it. */
 export const fitRefs = (refs: PackagingRef[], query: string) => { const kept = refs.filter(ref => sameLanguage(ref.title, query) && !offTopic(ref)); return { kept, dropped: refs.length - kept.length }; };
 export const gateRefs = (refs: PackagingRef[], short: boolean, stage: RefStage, query?: string): GateRef[] =>
