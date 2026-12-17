@@ -25,7 +25,7 @@
 .linear-shell .ui-v2.yp .yp-pulse-icon[data-platform=instagram]{color:var(--platform-instagram)}
 .linear-shell .ui-v2.yp .yp-pulse-icon[data-platform=other]{color:var(--muted)}
 .linear-shell .ui-v2.yp .yp-pulse-warn{background:var(--warning-soft);color:var(--warning);padding:8px 12px;border-radius:8px;font-size:13px}
-.linear-shell .ui-v2.yp .yp-pulse-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.linear-shell .ui-v2.yp .yp-pulse-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .linear-shell .ui-v2.yp .yp-pulse-metrics button{background:var(--card);border:1px solid var(--line);padding:13px 18px;display:flex;flex-wrap:wrap;column-gap:10px;align-items:baseline;text-align:left;border-radius:12px}
 .linear-shell .ui-v2.yp .yp-pulse-metrics button[aria-pressed=true]{box-shadow:inset 0 0 0 1.5px var(--text)}
 .linear-shell .ui-v2.yp .yp-pulse-metrics span{font-weight:650;display:flex;align-items:center;gap:7px;width:100%;color:var(--text-2)}
@@ -33,6 +33,10 @@
 .linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=planned] svg{color:var(--cyan)}
 .linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=work] svg{color:var(--purple)}
 .linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=notice] svg{color:var(--warning)}
+.linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=errors] svg,
+.linear-shell .ui-v2.yp .yp-channel .yp-pulse-filters [data-task=errors] b{color:var(--danger)}
+.linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=errors][data-has-errors=true]{background:var(--danger-soft);color:var(--danger);border-color:currentColor}
+.linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=errors][data-has-errors=true] :is(span,small){color:inherit}
 .linear-shell .ui-v2.yp .yp-pulse-metrics strong{font-size:28px;line-height:1.3;font-weight:700;font-variant-numeric:tabular-nums}
 .linear-shell .ui-v2.yp .yp-pulse-metrics small{font-size:13px;color:var(--muted)}
 .linear-shell .ui-v2.yp .yp-pulse-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);align-items:start;gap:14px}
@@ -53,6 +57,25 @@
 .linear-shell .ui-v2.yp .yp-pulse-routine i[data-status=missed]{background:var(--danger)}
 .linear-shell .ui-v2.yp .yp-pulse-row{display:grid;grid-template-columns:minmax(132px,1.3fr) repeat(7,minmax(26px,.32fr)) minmax(68px,.5fr);align-items:center;column-gap:5px;border-bottom:1px solid var(--line-soft);min-height:40px;font-variant-numeric:tabular-nums}
 .linear-shell .ui-v2.yp .yp-pulse-row button{border-radius:6px;min-height:32px;font-size:13px;font-weight:600}
+.linear-shell .ui-v2.yp .yp-operation-cell{min-width:0;display:grid;gap:2px;padding:5px 0}
+.linear-shell .ui-v2.yp .yp-operation-cell .yp-pulse-name{width:100%;min-height:25px;line-height:1.5}
+.linear-shell .ui-v2.yp .yp-operation-controls{display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.linear-shell .ui-v2.yp .yp-operation{border-radius:7px;min-height:29px;padding:3px 7px;position:relative;display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;background:var(--panel-3);color:var(--text-2);line-height:1.5;white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-operation[data-operation=active]{color:var(--mint);background:var(--mint-soft)}
+.linear-shell .ui-v2.yp .yp-operation[data-operation=improving]{color:var(--purple);background:var(--purple-soft)}
+.linear-shell .ui-v2.yp .yp-operation[data-operation=preparing]{color:var(--cyan);background:var(--cyan-soft)}
+.linear-shell .ui-v2.yp .yp-operation-dot{display:block;border-radius:50%;background:currentColor;width:6px;height:6px}
+.linear-shell .ui-v2.yp .yp-operation[data-editable=true]:is(:hover,:focus-within){outline:1px solid currentColor;outline-offset:1px}
+.linear-shell .ui-v2.yp .yp-operation select{position:absolute;inset:0;width:100%;height:100%;min-width:0;opacity:0;cursor:pointer;padding:0}
+.linear-shell .ui-v2.yp .yp-operation select:disabled{cursor:wait}
+.linear-shell .ui-v2.yp .yp-channel .yp-channel-actions{flex-wrap:wrap}
+.linear-shell .ui-v2.yp .yp-channel .yp-operation{min-height:36px;padding:5px 10px;font-size:14px}
+.linear-shell .ui-v2.yp .yp-operation-controls button.yp-operation-issue{min-height:29px;display:inline-flex;align-items:center;gap:3px;color:var(--danger);font-size:12px;background:var(--danger-soft);padding:3px 6px}
+.linear-shell .ui-v2.yp .yp-operation-controls button.yp-operation-issue:hover{box-shadow:inset 0 0 0 1px currentColor}
+.linear-shell .ui-v2.yp .yp-operation-feedback{position:fixed;z-index:100;bottom:24px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);width:max-content;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:10px 14px;display:flex;align-items:center;gap:12px;line-height:1.5;font-size:14px;overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-operation-feedback[role=alert]{color:var(--danger);border-color:currentColor}
+.linear-shell .ui-v2.yp .yp-operation-feedback button{display:grid;place-items:center;flex:none;width:32px;height:32px;background:none;border:0;color:inherit}
+.linear-shell .ui-v2.yp .yp-pulse-piece[data-state=late] .yp-pulse-detail b{color:var(--warning);background:var(--warning-soft)}
 .linear-shell .ui-v2.yp .yp-pulse-days{color:var(--muted);font-size:12px;padding-bottom:5px}
 .linear-shell .ui-v2.yp .yp-pulse-days button:first-child{text-align:left;padding-left:5px}
 .linear-shell .ui-v2.yp .yp-pulse-days button:not(:first-child){display:grid;place-content:center;font-size:12px;padding:2px}
@@ -156,6 +179,13 @@
 .linear-shell .ui-v2.yp .yp-pulse-time{justify-content:space-between;width:100%}
 .linear-shell .ui-v2.yp .yp-pulse-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .linear-shell .ui-v2.yp .yp-pulse-metrics button{padding:8px 10px;column-gap:6px}
+.linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=errors]{grid-column:1/-1;display:flex;align-items:center;gap:8px}
+.linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=errors] span{width:auto}
+.linear-shell .ui-v2.yp .yp-pulse-metrics [data-kind=errors] small{margin-left:auto}
+.linear-shell .ui-v2.yp .yp-operation{min-height:36px}
+.linear-shell .ui-v2.yp .yp-operation-controls button.yp-operation-issue{min-height:35px}
+.linear-shell .ui-v2.yp .yp-operation-cell .yp-pulse-name{min-height:36px}
+.linear-shell .ui-v2.yp .yp-operation-controls .yp-operation{padding:3px 4px;gap:2px}
 .linear-shell .ui-v2.yp .yp-pulse-metrics strong{font-size:24px}
 .linear-shell .ui-v2.yp .yp-pulse-metrics small{font-size:12px}
 .linear-shell .ui-v2.yp .yp-pulse-platforms{gap:0 6px}

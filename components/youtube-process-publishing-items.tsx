@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, AtSign, ChartNoAxesCombined, Clapperboard, ExternalLink, Files, Instagram, Languages, Play, X, Youtube } from "lucide-react";
-import { day, kst, late, PLATFORMS, type Group, type Piece, type Platform } from "@/lib/youtube-process/publishing";
+import { day, kst, late, workError, PLATFORMS, type Group, type Piece, type Platform } from "@/lib/youtube-process/publishing";
 
 export const groupTitle = (g: Group) => g.name === "계정 미지정" ? PLATFORMS[g.platform] : g.name;
 export const md = (date: string) => date ? Number(date.slice(5, 7)) + "/" + Number(date.slice(8, 10)) : "";
@@ -35,9 +35,9 @@ export function Item({ item, now, demo, compact, onChannel }: { item: Piece; now
   const publicPost = item.state === "published";
   const date = kst(publicPost ? item.at : item.due || item.at);
   const delayed = late(item, now);
-  const status = delayed ? (item.state === "scheduled" ? "예약 시각 지남" : "예정일 지남") :
+  const status = workError(item) ? "작업 오류" : item.revision ? "수정 요청" : delayed ? (item.state === "scheduled" ? "예약 시각 지남" : "예정일 지남") :
     ({ published: "게시", planned: "예정", scheduled: "예약", review: "검토", blocked: "막힘", unverified: "미확인", held: "보류", work: "작업 중", ai: "AI 작업" })[item.state];
-  const state = delayed ? "blocked" : item.state;
+  const state = workError(item) ? "blocked" : delayed ? "late" : item.revision ? "review" : item.state;
   const step = /^(\d+)\/(\d+) · /.exec(item.stage);
   return <li className="yp-pulse-piece" data-state={state}>
     {item.url && publicPost ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={item.title + " 원문 열기"} tabIndex={-1}><Cover item={item} demo={demo} /></a> : <Cover item={item} demo={demo} />}

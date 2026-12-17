@@ -7,11 +7,13 @@ import { ArrowLeft, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Circl
 import { addDays } from "@/lib/youtube-channel-analytics";
 import { channelDetail, type ChannelDetail } from "@/lib/youtube-process/channel-detail";
 import { day, eventDate, kst, PLATFORMS, sevenDays, socialProblem, socialStatus, type Group, type Piece } from "@/lib/youtube-process/publishing";
+import { OperationPicker, type OperationControl } from "./youtube-process-operation";
 import { Item, Mark, labels, md, weekday } from "./youtube-process-publishing-items";
 import "./youtube-process-channel-detail.css";
 
 type Route = { channel: string; date: string; pane?: "tasks" };
 type ViewProps = {
+  control: OperationControl;
   classroom: boolean; route: Route; change: (route: Route) => void; close: () => void; groups: Group[];
   now: number; demo: boolean; ready: boolean; warning: ReactNode; sync: ReactNode;
 };
@@ -75,7 +77,7 @@ export function useChannelView(selectedDay: string) {
   return { route, open, change, close };
 }
 
-export function ChannelView({ classroom, route, groups, change, close, now, demo, ready, warning, sync }: ViewProps) {
+export function ChannelView({ control, classroom, route, groups, change, close, now, demo, ready, warning, sync }: ViewProps) {
   const group = groups.find(g => g.key === route.channel);
   const view = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -97,8 +99,10 @@ export function ChannelView({ classroom, route, groups, change, close, now, demo
             (group.check.empty ? "공개 영상 0편 · " : "공개 목록 확인 · ") + kst(group.check.at).replace("T", " ") + (group.check.truncated ? " · 최근 50편" : "")
             : group.check ? "공개 목록 조회 실패" : "공개 목록 미연결"
             : PLATFORMS[group.platform] + " · " + (group.socialCheck ? socialStatus(group.socialCheck) : "OS에 기록된 게시물 기준")}</p>
+          {group.operation && group.operation.status !== "active" && <p>발행 누락 알림을 쉬고 있어요. 작업 오류는 계속 표시합니다.</p>}
         </div>
         <div className="yp-channel-actions">
+          <OperationPicker group={group} control={control} />
           {group.check && !demo && <a href={"https://www.youtube.com/channel/" + group.check.channelId} target="_blank" rel="noopener noreferrer">유튜브 <ExternalLink size={14}/></a>}
           {group.socialCheck && socialProblem(group.socialCheck) && <Link href="/settings/account">계정 연결 확인</Link>}
           {group.platform === "instagram" && group.name.startsWith("@") && !demo &&
@@ -190,7 +194,7 @@ function Results({ items, now, demo, empty }: { items: Piece[]; now: number; dem
 }
 
 type Period = "published" | "weekly" | "history";
-type Task = "pending" | "notices" | "working" | "scheduled" | "held" | "dated";
+type Task = "errors" | "pending" | "notices" | "working" | "scheduled" | "held" | "dated";
 type Pane = "posts" | "tasks";
 function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; date: string; now: number; demo: boolean; mobile: Pane; pick: (d: string, pane?: Pane) => void }) {
   const today = day(now);
@@ -210,7 +214,7 @@ function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; d
   const selectPeriod = (value: Period) => { setPeriod(value); setQuery(""); setFormat(""); };
   const selectDay = (d: string) => { pick(d); selectPeriod("published"); if (task === "dated") setTask("pending"); };
   const periods = [["published", date === today ? "오늘" : md(date), records.length], ["weekly", "7일", facts.weekly.length], ["history", "불러온 기록", facts.history.length]] as const;
-  const tasks = [["pending", "전체"], ["notices", "확인 필요"], ["working", "제작 중"], ["scheduled", "예약·예정"], ["held", "보류"]] as const;
+  const tasks = [["pending", "전체"], ["errors", "작업 오류"], ["notices", "확인 필요"], ["working", "제작 중"], ["scheduled", "예약·예정"], ["held", "보류"]] as const;
   const activeTask = task === "dated" || (task === "held" && !facts.held.length) ? "pending" : task;
   const unverified = facts.selected.incomplete;
   const weekIncomplete = facts.week.some(d => d.incomplete);
@@ -228,7 +232,7 @@ function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; d
     <div className="yp-channel-mobile" role="group" aria-label="채널 상세 보기">
       <button type="button" aria-pressed={mobile === "posts"} onClick={() => setMobile("posts")}>발행 기록</button>
       <button type="button" aria-pressed={mobile === "tasks"} onClick={() => setMobile("tasks")}>진행 작업 {facts.pending.length}
-        {!!facts.notices.length && <b>확인 {facts.notices.length}</b>}</button>
+        {facts.errors.length ? <b>오류 {facts.errors.length}</b> : facts.notices.length ? <b>확인 {facts.notices.length}</b> : null}</button>
     </div>
     <div className="yp-channel-body" data-mobile={mobile}>
       <section className="yp-pulse-panel yp-channel-posts" aria-label="채널 발행 기록">
@@ -243,7 +247,7 @@ function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; d
             <option value="">모든 형식</option>{formats.map(f => <option key={f}>{f}</option>)}</select>}
         </div>
         {period === "published" && date <= today && dueOnDate.length > 0 && <div className="yp-channel-agenda">
-          <CalendarClock size={15} />{md(date)} 일정 {dueOnDate.length}건 · 게시 미확인
+          <CalendarClock size={15} />{md(date)} 일정 {dueOnDate.length}건{dueOnDate.some(i => !i.skipDeadline) ? " · 게시 미확인" : ""}
           <button type="button" onClick={() => { setTask("dated"); setMobile("tasks"); }}>작업 보기 <ChevronRight size={14}/></button>
         </div>}
         <Results key={period + date + key + format} items={matches} now={now} demo={demo} empty={query || format ?
@@ -261,7 +265,7 @@ function ChannelBody({ group, date, now, demo, mobile, pick }: { group: Group; d
         {next && !showDated && activeTask === "pending" && <button type="button" className="yp-channel-next" onClick={() => setTask("scheduled")}>
           <CalendarClock size={16}/><b>다음 일정</b><span>{md(eventDate(next))} {kst(next.due).slice(11)} · {next.title}</span><ChevronRight size={14} /></button>}
         <Results key={showDated ? "dated" : activeTask} items={selectedTasks} now={now} demo={demo} empty={<>
-          <b>{task === "notices" ? "확인이 필요한 작업이 없어요" : task === "scheduled" ? "예정된 발행이 없어요" : task === "working" ? "제작 중인 콘텐츠가 없어요" : "진행 중인 작업이 없어요"}</b>
+          <b>{task === "errors" ? "현재 작업 오류가 없어요" : task === "notices" ? "확인이 필요한 작업이 없어요" : task === "scheduled" ? "예정된 발행이 없어요" : task === "working" ? "제작 중인 콘텐츠가 없어요" : "진행 중인 작업이 없어요"}</b>
           {task !== "pending" && facts.pending.length ? <button type="button" onClick={() => setTask("pending")}>진행 작업 전체 보기</button> : <Link href="/content/schedule">일정 열기 <ChevronRight size={14} /></Link>}</>} />
       </section>
     </div>

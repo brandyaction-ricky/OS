@@ -19,10 +19,11 @@ export interface SocialItem {
   projectId?: string;
   author?: string;
   provider?: boolean;
+  revision?: boolean;
 }
 
 type Platform = SocialItem["platform"];
-type Progress = Pick<SocialItem, "state" | "stage">;
+type Progress = Pick<SocialItem, "state" | "stage" | "revision">;
 type Post = {
   id: string; title: string; owner_id: string; status: string; updated_at: string; starts_at: string | null;
   source_url: string | null; parent_id: string | null; space: string | null; shared: string | null;
@@ -100,7 +101,7 @@ function progress(post: Post, job: Job | undefined): Progress {
     case "ready": return { state: "planned", stage: "발행 준비" };
     case "review": return { state: "review", stage: "최종 확인 대기" };
     case "changes":
-    case "blocked": return { state: "blocked", stage: "수정 요청" };
+    case "blocked": return { state: "blocked", stage: "수정 요청", revision: true };
     case "hold": return { state: "held", stage: "보류" };
     case "arrived": return { state: "review", stage: "AI 결과 도착" };
     case "ai": return { state: "ai", stage: "AI 작업 중" };

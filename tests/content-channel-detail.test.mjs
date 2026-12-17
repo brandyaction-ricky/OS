@@ -57,7 +57,8 @@ test("upcoming and overdue work follows the live clock even when viewing a past 
   const detail = channelDetail(row, yesterday, days, now);
   assert.deepEqual(ids(detail.scheduled), ["now", "soon", "ordinary", "all-day", "later"]);
   assert.deepEqual(ids(detail.working), ["automation", "ordinary", "undated"]);
-  assert.deepEqual(ids(detail.notices), ["blocked", "past", "expired", "check", "review"]);
+  assert.deepEqual(ids(detail.notices), ["past", "expired", "check", "review"]);
+  assert.deepEqual(ids(detail.errors), ["blocked"]);
   assert.deepEqual(ids(detail.held), ["held"]);
   assert.equal(detail.pending.length, row.items.length - 2);
   assert.ok(detail.pending.every(i => !["published", "held"].includes(i.state)));

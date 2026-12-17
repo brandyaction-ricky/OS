@@ -3,6 +3,7 @@ import { apiErrorResponse } from "@/lib/http";
 import type { RequestActor } from "@/lib/server/auth";
 import { youtubeActor } from "@/lib/server/youtube-process";
 import { scheduleEntries } from "@/lib/server/content-schedule-entries";
+import { attachChannelOperations } from "@/lib/server/overview-operations";
 import { overviewPublications } from "@/lib/server/overview-meta";
 import { overviewYoutube } from "@/lib/server/overview-youtube";
 import { directoryFor } from "@/lib/server/overview-directory-ids";
@@ -70,6 +71,7 @@ export async function GET(request: Request) {
     const known = new Set([...feed.youtube.videos, ...feed.youtube.uploads].map(item => item.id));
     feed.plans = feed.plans.map(plan => plan.video && !known.has(plan.video)
       ? { id: plan.id, date: plan.date, intended: plan.intended } : plan);
+    await attachChannelOperations(actor, feed, yt.status === "rejected" || yt.value.catalogIncomplete);
     return NextResponse.json(feed, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return apiErrorResponse(error); }
 }

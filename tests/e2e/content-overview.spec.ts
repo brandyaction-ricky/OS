@@ -315,3 +315,101 @@ test("모바일에서 인스타그램 계정마다 게시와 예약이 분리되
   await expect(filter).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
 });
+
+test("내 결정 필요는 나에게 온 컨펌과 AI 결과만 모아 목록·보드·지도에서 같은 건수를 보여준다", async ({ page }) => {
+  await page.goto("/content/overview?view=list");
+  const mine = page.getByRole("button", { name: /^내 결정 필요 2/ });
+  const pane = page.getByRole("complementary", { name: "확인 필요" });
+  await mine.click();
+  await expect(page.getByRole("region", { name: "멈춘 일 정리" })).toHaveCount(0);
+  await expect(pane.getByRole("article")).toHaveCount(2);
+  await expect(pane.getByRole("article").first()).toContainText("내게 온 컨펌");
+  await expect(pane.getByRole("article").last()).toContainText("내가 요청한 결과");
+  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge')).toHaveText("확인 2");
+  await expect(pane).toContainText("오늘 내가 내린 결정");
+  await expect(page.locator(".yp-ov-row")).toHaveCount(2);
+  await expect(page.locator(".yp-ov-row[data-s=decide]")).toHaveCount(2);
+  await page.getByRole("button", { name: "보드" }).click();
+  await expect(page.locator(".yp-ov-card")).toHaveCount(2);
+  await page.getByRole("button", { name: "지도" }).click();
+  await expect(page.locator(".yp-map-leaf")).toHaveCount(2);
+  await expect(page.locator(".yp-map-root")).toContainText("진행 중 2");
+  await page.getByRole("button", { name: "목록" }).click();
+  await page.getByRole("button", { name: "전체 보기", exact: true }).click();
+  await expect(page.getByRole("region", { name: "막힘" })).toBeVisible();
+  await expect(pane.getByRole("article")).toHaveCount(2);
+});
+
+test("채널 상태를 직접 바꾸고 새로고침해도 작업 오류와 게시 기록은 남는다", async ({ page }) => {
+  await page.goto("/content/overview");
+  const matrix = page.getByRole("region", { name: "채널별 발행표" });
+  const first = matrix.locator(".yp-pulse-row").filter({ has: page.locator(".yp-operation-issue") }).first();
+  const select = first.getByRole("combobox");
+  await expect(select).toHaveValue("active");
+  const published = page.locator('[data-kind=published] strong');
+  const before = await published.textContent();
+  await select.selectOption("improving");
+  await expect(select).toHaveValue("improving");
+  await expect(page.getByRole("status").filter({hasText:"공정 개선 중"})).toBeVisible();
+  await page.reload();
+  await expect(select).toHaveValue("improving");
+  await expect(published).toHaveText(before!);
+  await expect(matrix.getByLabel("인스타그램 @sample.team 운영 상태")).toHaveValue("active");
+  await first.getByRole("button", { name: /작업 오류/ }).click();
+  const results = page.getByRole("region", { name: "콘텐츠 상세" });
+  await expect(results.locator(".yp-pulse-piece")).toHaveCount(1);
+  await expect(results.locator(".yp-pulse-piece")).toContainText("작업 오류");
+  await first.locator(".yp-pulse-name").click();
+  const detail = page.getByRole("region", { name: "채널 상세", exact: true });
+  await expect(detail).toContainText("발행 누락 알림을 쉬고");
+  await detail.getByRole("button", { name: /작업 오류/ }).click();
+  await expect(detail.getByRole("region",{ name:"채널 진행 작업" }).locator(".yp-pulse-piece")).toHaveCount(1);
+  await detail.getByLabel(/운영 상태/).selectOption("active");
+  await page.goBack();
+  await expect(select).toHaveValue("active");
+});
+
+test("공정 개선 기간은 목표 미달과 분모에서 빠지고 재개할 때 소급되지 않는다", async ({ page }) => {
+  await page.setViewportSize({width:390, height:844});
+  await page.goto("/content/overview?space=classroom");
+  const table = page.getByRole("region", { name: "채널별 발행표" });
+  const picker = table.getByLabel("유튜브 기초언어교실 운영 상태");
+  await expect(table).toContainText("2 / 4 달성");
+  const missed = table.getByRole("button", {name:/기초언어교실 .*목표 미달/});
+  await expect(missed).toBeVisible();
+  await picker.selectOption("improving");
+  await expect(missed).toHaveCount(0);
+  await expect(table).toContainText("1 / 3 달성");
+  await expect(table.getByRole("button", {name:/기초경제교실 .*미확인/}).first()).toBeVisible();
+  await table.getByRole("button", { name: "유튜브 기초언어교실 채널 상세" }).click();
+  const detail = page.getByRole("region", {name:"채널 상세",exact:true});
+  await expect(detail).not.toContainText("목표 미달");
+  await expect(detail).toContainText("발행 누락 알림을 쉬고");
+  await detail.getByLabel(/운영 상태/).selectOption("active");
+  await page.goBack();
+  await expect(missed).toHaveCount(0);
+  await expect(table).toContainText("2 / 4 달성");
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("인스타 계정별 독립 상태와 실패 시 기존 상태 유지", async ({ page }) => {
+  await page.goto("/content/overview");
+  const one = page.getByLabel("인스타그램 @sample.life 운영 상태");
+  const two = page.getByLabel("인스타그램 @sample.team 운영 상태");
+  await one.selectOption("preparing");
+  await two.selectOption("paused");
+  await page.reload();
+  await expect(one).toHaveValue("preparing");
+  await expect(two).toHaveValue("paused");
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.startsWith("yp-demo-operation-v1:")) throw new Error("Demo write unavailable");
+      return save.call(this, key, value);
+    };
+  });
+  await one.selectOption("active");
+  await expect(page.getByRole("alert").filter({ hasText: "저장하지 못했어요" })).toBeVisible();
+  await expect(one).toHaveValue("preparing");
+  await expect(two).toHaveValue("paused");
+});

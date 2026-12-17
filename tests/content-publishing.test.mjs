@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePublishingMap } from "../lib/youtube-process/publishing-map.ts";
 import { buildChannels, cell, day, EMPTY_FEED, incompleteDay, late, sevenDays, socialProblem, socialStatus } from "../lib/youtube-process/publishing.ts";
+import { overviewRows } from "../lib/youtube-process/overview.ts";
 import { newProjectMeta } from "../lib/youtube-process/project.ts";
 
 const now = Date.parse("2026-12-15T01:00:00Z"), today = day(now), yesterday = "2026-12-14";
@@ -163,4 +164,45 @@ test("a directly checked Instagram post supersedes an OS card link without addin
   const rows = groups({}, { socialChecks: [event], social: [post] }, [card]).filter(g => g.platform === "instagram");
   assert.deepEqual(rows.map(g => [g.name, g.items.length]), [["@studio", 1]]);
   assert.equal(rows[0].items[0].source, "인스타그램 직접 조회");
+});
+
+test("inactive operation periods mute missed days and deadlines only, with no retroactive debt on restart", async () => {
+  const { attention, workError, upcoming } = await import("../lib/youtube-process/publishing.ts");
+  const { channelDetail } = await import("../lib/youtube-process/channel-detail.ts");
+  const social = ["scheduled", "blocked", "review", "published"].map((state,index) => ({
+    id: String(index), platform:"youtube", format:"본편", state, account:name, at, due:upload.at, title:state, href:"",
+  }));
+  for (const status of ["improving","paused","preparing","active","unknown"]) {
+    const operations = { ["youtube:"+name]: { status, since: at, version: 2 } };
+    const scope = status === "unknown" ? { operationsUnavailable: true } : { operations };
+    const row = groups({videos:[video]}, {social,...scope}).find(g => g.name === name);
+    const detail = channelDetail(row,yesterday,[yesterday,today],now);
+    assert.equal(detail.selected.target,0);
+    assert.notEqual(detail.selected.status,"missed");
+    assert.equal(detail.week[1].target,status === "active" ? 1 : 0);
+    assert.equal(detail.week[1].count,1);
+    assert.deepEqual(detail.errors.map(p=>p.title),["blocked"]);
+    const task = detail.pending.find(p=>p.state==="scheduled");
+    assert.equal(late(task,now),false);
+    assert.equal(upcoming(task,now),false);
+    assert.equal(attention(task,now),false);
+    assert.equal(workError({...detail.errors[0],revision:true}),false);
+    assert.equal(detail.notices.some(p=>p.state==="review"),true);
+  }
+});
+
+test("a post-publication failure stays visible as work without duplicating the release or its deadline", () => {
+  const failed = { id:"f", sourceId:"p", task:"기사", status:"blocked", requestedAt:at };
+  const done = { id:"ok", sourceId:"p", task:"설명", ownerId:"me", report:{ conclusion:"완료" },
+    status:"done", requestedAt:"2026-12-14T16:00:00Z", doneAt:"2026-12-14T16:01:00Z" };
+  const view = jobs => overviewRows([project], jobs, {id:"me",canConfirm:false}, now).rows;
+  const rows = view([failed,done]);
+  assert.equal(rows[0].state, "decide");
+  assert.deepEqual(rows[0].failures, ["기사"]);
+  assert.equal(view([failed, {...done,task:"기사"}])[0].failures, undefined);
+  const row = groups({ uploads:[upload], videos:[video] }, {plans:[{id:"p",video:video.id,date:yesterday}]}, [project], rows).find(g => g.name === name);
+  assert.equal(cell(row,today,today).count,1);
+  assert.equal(row.items.filter(i=>i.state==="blocked").length,1);
+  assert.equal(row.items.find(i=>i.state==="blocked").due,undefined);
+  assert.match(row.items.find(i=>i.state==="blocked").stage,/기사/);
 });

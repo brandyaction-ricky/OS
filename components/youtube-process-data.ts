@@ -9,7 +9,7 @@ import { finalSceneMarks, voiceCues } from "@/lib/myin-parts";
 import { srtCues } from "@/lib/youtube-process/compare";
 import type { ChannelConnection } from "@/lib/channel-types";
 import type { OsRecord } from "@/lib/record-types";
-import type { OvJob } from "@/lib/youtube-process/overview";
+import type { OvJob, OvThread } from "@/lib/youtube-process/overview";
 import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpTrashed } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
 import { columnSignature, confirmPlan, draftMissing, emptyStage, outlineMissing, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
@@ -63,7 +63,7 @@ export type YpAssetKind = "plan_thumb" | "thumb" | "final" | "srt" | "column" | 
 export interface YpClient {
   list(includeCardSummary?: boolean): Promise<YpProject[]>;
   /** 한눈에 보기: the videos, the open staff-AI jobs on them, and whether I confirm. */
-  overview(space?: "main" | "classroom"): Promise<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean }>;
+  overview(space?: "main" | "classroom"): Promise<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean; threads?: OvThread[] | null }>;
   /** 채택 on 한눈에 보기: an AI result is taken and leaves the list. */
   adoptJob(jobId: string, action?: "retry" | "close"): Promise<void>;
   get(id: string): Promise<YpProject>;
@@ -341,7 +341,7 @@ function selfDemo(project: YpProject): YpProject {
 }
 /** One example waiting for the 대표 컨펌, so the confirm menu has something to show in the demo. */
 function waitingDemo(project: YpProject): YpProject {
-  return { ...project, yp: applyGateAction(project, "topic", "request", { actor: "demo-logan", now: daysAgo(1) }) };
+  return { ...project, yp: applyGateAction(project, "topic", "request", { actor: "demo-logan", to: DEMO_ME, now: daysAgo(1) }) };
 }
 /** Example step contents for the projects past 기획안, so each screen has something to show. */
 function demoFilledStages(project: YpProject): YpStagesView {

@@ -64,20 +64,17 @@ async function uploadRecords(actor: RequestActor, allowed: string[]) {
 }
 
 /** Read-only. The caller has passed youtubeActor. No channel IDs or URLs come from request parameters. */
-export async function overviewYoutube(actor: RequestActor, directory: { name: string; publicChannelId?: string }[] = []) {
+export async function overviewYoutubeCatalog(actor: RequestActor, directory: { name: string; publicChannelId?: string }[] = []) {
   if (actor.type !== "user") throw new ApiError(403, "USER_REQUIRED", "로그인한 구성원만 확인할 수 있습니다.");
   const admin = actor.role === "admin";
   const [registered, cards, connected] = await Promise.all([
     overviewRegistry(actor).catch(() => null), readChannelStyles().catch(() => null), overviewYoutubeConnections(actor).catch(() => null),
   ]);
   const registry = new Map((registered ?? []).map(row => [row.channelId, row.title]));
-  const records = await uploadRecords(actor, [...registry.keys()]).catch(() => null);
   const warnings: string[] = [];
   if (!registered) warnings.push("유튜브 채널 등록부를 확인하지 못했어요.");
   if (!connected) warnings.push("연결된 유튜브 채널을 확인하지 못했어요.");
   if (!cards) warnings.push("유튜브 채널 카드를 확인하지 못했어요.");
-  if (!records) warnings.push("OS의 유튜브 업로드 기록을 불러오지 못했어요.");
-  if (records?.length === MAX_UPLOADS) warnings.push("최근 유튜브 업로드 기록 500건을 확인했어요.");
 
   // A connection enables public history only. It never grants access to
   // additional workflow cards, upload receipts or personal registry rows.
@@ -96,6 +93,17 @@ export async function overviewYoutube(actor: RequestActor, directory: { name: st
       if (publicChannelId && CHANNEL_ID.test(publicChannelId) && name.trim()) targets.set(publicChannelId, name.trim());
     }
   }
+
+  return { registry, channels, targets, warnings };
+}
+
+export async function overviewYoutube(actor: RequestActor, directory: { name: string; publicChannelId?: string }[] = []) {
+  const { registry, channels, targets, warnings } = await overviewYoutubeCatalog(actor, directory);
+  const catalogIncomplete = warnings.length > 0;
+  const admin = actor.role === "admin";
+  const records = await uploadRecords(actor, [...registry.keys()]).catch(() => null);
+  if (!records) warnings.push("OS의 유튜브 업로드 기록을 불러오지 못했어요.");
+  if (records?.length === MAX_UPLOADS) warnings.push("최근 유튜브 업로드 기록 500건을 확인했어요.");
 
   const byId = new Map<string, Upload>();
   for (const row of records ?? []) {
@@ -132,5 +140,5 @@ export async function overviewYoutube(actor: RequestActor, directory: { name: st
     ? configured ? "일부 유튜브 채널의 공개 여부를 확인하지 못했어요." : "유튜브가 연결되지 않아 공개 여부를 확인할 수 없어요." : "";
   if (publicWarning) warnings.push(publicWarning);
   const videos = [...new Map(results.flatMap(row => row.videos).map(item => [item.id, item])).values()];
-  return { channels, videos, uploads, checks: results.map(row => row.check), warnings, publicWarning };
+  return { channels, videos, uploads, checks: results.map(row => row.check), warnings, publicWarning, catalogIncomplete };
 }

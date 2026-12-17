@@ -14,7 +14,7 @@ function project(id, kind, stage, extra = {}) {
 const waiting = gate => ({ [gate]: { state: "wait", round: 1, requestedAt: ago(130) } });
 
 // 한눈에 보기 (리키 관제실 시안 P1, 2026-10-31): one list of open work, grouped by what it needs now.
-test("a waiting step is my decision only as the approver or the video's PD; blocked work appears in its own group", () => {
+test("undirected requests belong to the responsible person, not every approver; blocked work stays separate", () => {
   const projects = [
     project("a", "live", "topic", { gates: waiting("topic") }),
     project("b", "live", "outline"),
@@ -35,8 +35,59 @@ test("a waiting step is my decision only as the approver or the video's PD; bloc
   assert.equal(staff.rows.find(row => row.id === "a").now, "주제 컨펌 대기 · 2시간째");
   assert.equal(staff.rows.find(row => row.id === "d").stage, "3/4 · 최종 검토");
   const approver = overviewRows(projects, jobs, { id: "boss", canConfirm: true }, NOW);
-  assert.deepEqual(approver.rows.filter(row => row.state === "decide").map(row => row.id), ["a", "d"]);
-  assert.deepEqual(overviewCounts(approver.rows), { decide: 2, ai: 1, by: { longform: { decide: 1, ai: 1 }, card: { decide: 1, ai: 0 } } });
+  assert.deepEqual(approver.rows.filter(row => row.state === "decide"), []);
+  assert.deepEqual(overviewCounts(approver.rows), { decide: 0, ai: 1, by: { longform: { decide: 0, ai: 1 } } });
+  assert.deepEqual(approver.rows.filter(row => row.state === "wait").map(row => row.id), ["a", "d", "e"]);
+});
+
+test("the named recipient takes precedence over the PD, creator and other approvers", () => {
+  const ask = project("ask", "anim", "topic", { gates: waiting("topic"), assigneeId: "producer" });
+  ask.yp.gates.topic.requestedTo = "reviewer";
+  ask.yp.gates.topic.requestedAt = ago(30 * 1440);
+  const view = (id, canConfirm = true) => overviewRows([ask], [], { id, canConfirm }, NOW).rows;
+  assert.equal(view("reviewer")[0].state, "decide");
+  assert.equal(view("reviewer")[0].overdue, true);
+  for (const id of ["pd", "producer", "another", ""]) assert.equal(view(id)[0].state, "wait");
+  assert.equal(view("reviewer", false)[0].state, "wait");
+  assert.equal(overviewCounts(view("another")).decide, 0);
+  delete ask.yp.gates.topic.requestedTo;
+  assert.equal(view("producer", false)[0].state, "decide");
+  assert.equal(view("pd")[0].state, "wait");
+  ask.assigneeId = null;
+  assert.equal(view("pd", false)[0].state, "decide");
+});
+
+test("only my active Threads decisions count; samples are opt-in and failures stay visible", () => {
+  const item = (id, status, extra = {}) => ({ id, ownerId: "me", title: id, status, updatedAt: ago(3), ...extra });
+  const threads = [item("own", "review"), item("fresh", "arrived"), item("team", "review", { ownerId: "other" }),
+    item("gone", "deleted"), item("paused", "cancelled"), item("sample", "arrived", { title: "[Aside 시범·발행 금지] 샘플" }),
+    item("test", "review", { isTest: true }), item("failed", "blocked")];
+  const view = include => overviewRows([], [], { id: "me", canConfirm: true }, NOW, threads, include).rows;
+  const rows = view(false);
+  assert.deepEqual(rows.filter(r => r.state === "decide").map(r => r.id), ["own", "fresh"]);
+  assert.deepEqual(overviewCounts(rows), { decide: 2, ai: 0, by: { threads: { decide: 2, ai: 0 } } });
+  assert.equal(rows.find(r => r.id === "failed").state, "blocked");
+  assert.equal(overviewCounts(view(true)).decide, 4);
+  assert.ok(view(true).every(r => !["team", "gone", "paused"].includes(r.id)));
+});
+
+test("test and copy titles are opt-in for personal decisions while current failures stay visible", () => {
+  const projects = ["[QA] 영상", "[원고 시험] 영상", "영상 (복사본)", "정식 영상", "보고서 없음", "[시험] 실패"].map((title, id) =>
+    ({ ...project(String(id), "live", "outline"), title }));
+  const jobs = projects.map(p => ({ id: "j" + p.id, sourceId: p.id, task: "원고", requestedAt: ago(7), doneAt: ago(2),
+    status: p.id === "5" ? "blocked" : "done", report: p.id === "4" ? null : { conclusion: "확인", did: [], evidence: [] } }));
+  const view = include => overviewRows(projects, jobs, { id: "pd", canConfirm: false }, NOW, [], include).rows;
+  assert.deepEqual(view(false).filter(r => r.state === "decide").map(r => r.id), ["3"]);
+  assert.equal(view(false).find(r => r.id === "5").state, "blocked");
+  assert.equal(overviewCounts(view(true)).decide, 4);
+});
+
+test("right-hand decision history filters by actual decider, whereas map history stays team-wide", () => {
+  const projects = ["me", "other", undefined].map((decidedBy, i) =>
+    project(String(i), "live", "draft", { gates: { topic: { state: "ok", decidedBy, decidedAt: ago(10) } } }));
+  assert.equal(decisionsToday(projects, NOW).length, 3);
+  assert.deepEqual(decisionsToday(projects, NOW, 0, false, "me").map(d => d.title), ["영상 0"]);
+  assert.deepEqual(decisionsToday(projects, NOW, 0, false, ""), []);
 });
 
 test("people's steps say what comes next, and a 수정 요청 shows the 대표's words", () => {
@@ -49,12 +100,12 @@ test("people's steps say what comes next, and a 수정 요청 shows the 대표's
 
 test("Threads posts join the list by status, and published ones only count as done", () => {
   const { rows, done } = overviewRows([], [], { id: "me", canConfirm: false }, NOW, [
-    { id: "t1", title: "글 하나", status: "review", updatedAt: ago(20) },
-    { id: "t2", title: "", status: "draft", updatedAt: ago(10) },
-    { id: "t3", title: "올린 글", status: "published", updatedAt: ago(5) },
+    { id: "t1", ownerId: "me", title: "글 하나", status: "review", updatedAt: ago(20) },
+    { id: "t2", ownerId: "me", title: "", status: "draft", updatedAt: ago(10) },
+    { id: "t3", ownerId: "me", title: "올린 글", status: "published", updatedAt: ago(5) },
   ]);
   assert.equal(done, 1);
-  assert.deepEqual(rows.map(row => [row.id, row.state, row.href]), [["t1", "decide", "/automation/review"], ["t2", "human", "/automation/threads"]]);
+  assert.deepEqual(rows.map(row => [row.id, row.state, row.href]), [["t1", "decide", "/automation/review?sel=t1"], ["t2", "human", "/automation/threads?sel=t2"]]);
   assert.equal(rows[1].title, "제목 없는 글");
 });
 

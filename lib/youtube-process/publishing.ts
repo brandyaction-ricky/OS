@@ -5,6 +5,7 @@ import { isCardTestProject } from "../cardnews/sources.ts";
 import { instagramPostId } from "../cardnews/cards.ts";
 import { addDays } from "../youtube-channel-analytics.ts";
 import { projectHref, projectName, type YpProject } from "./project.ts";
+import type { ChannelOperation } from "./operations.ts";
 import type { OvRow } from "./overview.ts";
 
 export interface Plan { id: string; date?: string; intended?: string; sent?: string; video?: string }
@@ -18,6 +19,9 @@ export interface SocialCheck {
   oldest?: string;
 }
 export interface Feed {
+  operations?: Record<string, ChannelOperation>;
+  canManageOperations?: boolean;
+  operationsUnavailable?: boolean;
   directory: ChannelPlan[];
   instagram?: string[];
   mainWarnings?: string[];
@@ -39,8 +43,8 @@ export interface Feed {
 
 export const PLATFORMS = { youtube: "유튜브", instagram: "인스타그램", threads: "Threads", x: "X", other: "기타" };
 export type Platform = keyof typeof PLATFORMS;
-export type Piece = SocialItem & { image?: string; source?: string; channel: string };
-export type Group = { classroom: boolean; key: string; platform: Platform; name: string; check?: Check; socialCheck?: SocialCheck; items: Piece[]; target: number; from?: string };
+export type Piece = SocialItem & { image?: string; source?: string; channel: string; skipDeadline?: boolean };
+export type Group = { operation?: ChannelOperation; classroom: boolean; key: string; platform: Platform; name: string; check?: Check; socialCheck?: SocialCheck; items: Piece[]; target: number; from?: string };
 export const EMPTY_FEED: Feed = { directory: [], youtube: { channels: [], checks: [], videos: [], uploads: [] }, social: [], entries: [], plans: [], warnings: [] };
 
 const videoId = /^[\w-]{11}$/;
@@ -52,10 +56,20 @@ export function kst(value: string | number | undefined) {
 }
 export const day = (at: Parameters<typeof kst>[0]) => kst(at).slice(0, 10);
 export const sevenDays = (end: string) => Array.from({ length: 7 }, (_, i) => addDays(end, i - 6));
-export function late(item: Piece, now: number) {
+// An alert is a projection of the current operation period. Never change dates,
+// scheduled actions or receipts, or backfill missed days after a restart.
+function skipWarnings(operation: ChannelOperation | undefined, due: string) {
+  if (!operation) return false;
+  if (operation.status !== "active") return true;
+  return !!operation.since && (due.length > 10 ? Date.parse(due) < Date.parse(operation.since) : due < day(operation.since));
+}
+export const workError = (item: Piece) => item.state === "blocked" && !item.revision;
+function elapsedDeadline(item: Piece, now: number) {
   if (!item.due || item.state === "published" || item.state === "held") return false;
   return item.state === "scheduled" && item.due.length > 10 ? Date.parse(item.due) < now : day(item.due) < day(now);
 }
+export const late = (item: Piece, now: number) => !item.skipDeadline && elapsedDeadline(item, now);
+export const upcoming = (item: Piece, now: number) => !!item.due && !["published", "held"].includes(item.state) && !elapsedDeadline(item, now);
 export const attention = (item: Piece, now: number) => ["blocked", "review", "unverified"].includes(item.state) || late(item, now);
 export function eventDate(item: Piece) {
   return day(item.state === "published" ? item.at : item.due);
@@ -136,7 +150,11 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
     const name = platform === "instagram" || platform === "threads" ? instagramHandle(account) || missing(platform) : plan?.name || account.trim() || missing(platform);
     const classroom = platform === "youtube" && (ambiguous.has(compact(name)) || classroomName(name, feed.directory));
     const key = platform + ":" + compact(name);
-    if (!groups.has(key)) groups.set(key, { name, key, platform, classroom, items: [], target: plan?.daily ?? 0, from: plan?.from });
+    if (!groups.has(key)) {
+      const operation = feed.operations?.[key];
+      groups.set(key, { name, key, platform, classroom, items: [], operation,
+        target: feed.operationsUnavailable ? 0 : plan?.daily ?? 0, from: plan?.from });
+    }
     return groups.get(key)!;
   }
   for (const handle of feed.instagram ?? []) if (instagramHandle(handle)) group("instagram", handle);
@@ -155,6 +173,7 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
     const dest = group(item.platform, item.account);
     const unconfirmed = item.state === "published" && (!day(item.at) || Date.parse(item.at) > now);
     dest.items.push({ ...item, id: key, account: dest.name, channel: dest.key, image, source,
+      ...(item.due && (feed.operationsUnavailable || skipWarnings(dest.operation, item.due)) ? { skipDeadline: true } : {}),
       ...(unconfirmed ? { state: "unverified", stage: "게시 시각 확인" } : {}) });
   }
   const linked = new Set<string>();
@@ -227,17 +246,20 @@ export function buildChannels(feed: Feed, projects: YpProject[], rows: OvRow[], 
       }
     }
     // A published longform can still have a separate clips/column task.
-    if (linked.has(p.id) && p.yp.stage !== "shorts") continue;
-    const follow = p.yp.stage === "shorts";
+    const failed = row?.state === "blocked" || !!row?.failures?.length;
+    if (linked.has(p.id) && p.yp.stage !== "shorts" && !failed) continue;
+    // Keep a failed follow-up visible even when its original video is already public.
+    const follow = p.yp.stage === "shorts" || linked.has(p.id);
     const booked = !follow && plan?.sent;
     const held = card?.status === "withheld";
-    const state = held ? "held" : booked ? "scheduled" : projectState(row);
+    const state = held ? "held" : failed ? "blocked" : booked ? "scheduled" : projectState(row);
+    const step = row?.failures?.length ? row.failures.join(" · ") : row?.now.replace(/^다음: /, "");
     const executor = row?.job?.executor || row?.job?.engine;
-    const engine = row?.job && (executor === "gpt" ? "GPT" : executor === "claude" ? "Claude" : "직원 AI");
+    const engine = row?.job && !(failed && row.state !== "blocked") && (executor === "gpt" ? "GPT" : executor === "claude" ? "Claude" : "직원 AI");
     if (ad && !row && !booked && !plan?.date && !plan?.intended) continue;
-    add({ ...base, id: "p:" + p.id, state, at: p.updatedAt, projectId: p.id, format: follow ? "쇼츠 · 칼럼" : format,
+    add({ ...base, id: "p:" + p.id, state, at: p.updatedAt, projectId: p.id, format: follow ? p.yp.stage === "shorts" ? "쇼츠 · 칼럼" : "후속 작업" : format,
       due: follow || held ? undefined : plan?.sent || plan?.intended || plan?.date,
-      stage: held ? "게시 보류" : booked ? "공개 예약" : row ? row.stage + " · " + row.now.replace(/^다음: /, "") : "제작 완료 · 게시 미확인",
+      stage: held ? "게시 보류" : state === "scheduled" ? "공개 예약" : row ? row.stage + " · " + step : "제작 완료 · 게시 미확인",
       author: [engine, base.author].filter(Boolean).join(" · "),
     });
   }
@@ -264,7 +286,7 @@ export function cell(group: Group, date: string, today: string) {
   const published = records.filter(i => i.state === "published");
   const shorts = published.filter(i => i.format === "쇼츠").length;
   const long = published.filter(i => i.format === "본편").length;
-  const target = group.from && date >= group.from ? group.target : 0;
+  const target = group.from && date >= group.from && !skipWarnings(group.operation, date) ? group.target : 0;
   const result = coverage(group, date, today);
   const verified = result === "verified", incomplete = result === "incomplete";
   const count = published.length;
