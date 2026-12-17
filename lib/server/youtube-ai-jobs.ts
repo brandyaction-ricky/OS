@@ -430,7 +430,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   // ponytail: one search (~102 units) per new job; cache by query like the 주제 찾기 search if the daily quota gets tight.
   const gate = marketFor?.gate ? { gate: 1 as const, short: marketFor.short } : null;
   const market: PackagingMarket | undefined = marketFor?.shared ?? (marketFor ? await packagingReferences(marketFor.query, marketFor.short)
-    .then(found => { const fit = gate ? fitRefs(found) : null;
+    .then(found => { const fit = gate ? fitRefs(found, marketFor!.query) : null;
       return { dropped: fit?.dropped ?? 0, refs: fit ? gateRefs(fit.kept, marketFor!.short, 1, marketFor!.query) : packagingPick(found, marketFor!.short).filter(ref => !marketFor!.short || refMatchesQuery(marketFor!.query, ref.title)) }; })
     // 로건 QA 10/30: the 롱폼 search shown against the topic's own words, so a PD sees 「검색어를 바꿔 보세요」 instead of 귤 · 아기 videos.
     // The OS's own opening search is not one of the AI's ten sentences (대표 2026-12-17: the card's 10 is the real budget).
@@ -1146,7 +1146,7 @@ export async function refSearchStep(agent: RequestActor, input: Extract<z.infer<
   if (stage < 4 && used + input.queries.length > REF_GATE.searches) throw new ApiError(409, "REF_SEARCH_LIMIT", `이 작업에서 찾을 수 있는 문장 ${REF_GATE.searches}개를 넘어요(지금 ${used}개 씀). 지금까지 모은 영상으로 판정해 주세요.`);
   let dropped = 0;
   const found = stage === 4 ? await ownChannelBest(short)
-    : (await Promise.all(input.queries.map(query => packagingReferences(query, short, "relevance", !KOREAN.test(query)).then(refs => { const fit = fitRefs(refs); dropped += fit.dropped; return gateRefs(fit.kept, short, stage, query); })))).flat();
+    : (await Promise.all(input.queries.map(query => packagingReferences(query, short, "relevance", !KOREAN.test(query)).then(refs => { const fit = fitRefs(refs, query); dropped += fit.dropped; return gateRefs(fit.kept, short, stage, query); })))).flat();
   const have = new Set(market.refs.map(ref => ref.id));
   const fresh = found.filter(ref => !have.has(ref.id) && Boolean(have.add(ref.id))).slice(0, Math.max(0, 120 - market.refs.length));
   const searches = used + (stage === 4 ? 0 : input.queries.length);

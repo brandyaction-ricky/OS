@@ -15,13 +15,15 @@ test("관문 1: 3배 이상 · 5만 회 이상 · 구독자 확인 · 같은 형
   assert.deepEqual(gateRefs(found, true, 2).map(r => r.id), ["short", "three-minute short"], "쇼츠는 3분까지 쇼츠로 따로 센다");
 });
 
-test("관문 1: 한글 제목이나 라틴 문자만 쓴 제목만 남는다", () => {
-  assert.equal(sameLanguage("착하고 순한데 진짜 기 센 사람들의 특징 7가지 | 심리학"), true);
-  assert.equal(sameLanguage("What Happened To Every Forgotten Racing Game? 🏎️"), true);
-  assert.equal(sameLanguage("人生 공부: 한자가 섞인 한국어 제목"), true, "한글이 있으면 한자가 섞여도 남긴다");
-  assert.equal(sameLanguage("多重身份七零女主，嫁給高冷科研大佬#系統#先婚後愛"), false);
-  assert.equal(sameLanguage("30 రోజుల్లో Respect సంపాదించు | Telugu Motivation"), false);
-  assert.equal(sameLanguage("退職したい人へ"), false);
+test("같은 언어: 한국어 문장은 한글 제목만, 영어 문장은 영어 제목만 남는다", () => {
+  assert.equal(sameLanguage("착하고 순한데 진짜 기 센 사람들의 특징 7가지 | 심리학", "기 센 사람 특징"), true);
+  assert.equal(sameLanguage("人生 공부: 한자가 섞인 한국어 제목", "인생 공부"), true, "한글이 있으면 한자가 섞여도 남긴다");
+  assert.equal(sameLanguage("5 Reasons Why People Ignore You", "무시당하는 이유"), false, "한국어 문장에 영어 제목은 뺀다");
+  assert.equal(sameLanguage("多重身份七零女主，嫁給高冷科研大佬", "결혼 고민"), false);
+  assert.equal(sameLanguage("5 Reasons Why People Ignore You 🤯", "why people ignore you"), true);
+  assert.equal(sameLanguage("무시당하는 이유 5가지", "why people ignore you"), false, "영어 문장에 한글 제목은 뺀다");
+  assert.equal(sameLanguage("30 రోజుల్లో Respect సంపాదించు | Telugu Motivation", "earn respect"), false);
+  assert.equal(sameLanguage("退職したい人へ", "quit job"), false);
 });
 
 test("관문 앞 거르기: 다른 언어 · 게임 · 음악 · 스포츠 · 숏드라마는 관문 1 전에 빠지고 따로 센다", () => {
@@ -31,7 +33,7 @@ test("관문 앞 거르기: 다른 언어 · 게임 · 음악 · 스포츠 · �
   assert.equal(offTopic({ title: "퇴사 고민" }), false, "분야를 모르면 제목만 본다");
   const found = [{ ...ref("ko", 300_000, 50_000), title: "퇴사 고민" }, { ...ref("zh", 300_000, 50_000), title: "全集【短剧】" },
     { ...ref("game", 300_000, 50_000), title: "Every Racing Game", category: "20" }, { ...ref("weak", 60_000, 50_000), title: "직장 고민" }];
-  const fit = fitRefs(found);
+  const fit = fitRefs(found, "퇴사 고민");
   assert.deepEqual([fit.kept.map(r => r.id), fit.dropped], [["ko", "weak"], 2], "관문 1에서 떨어질 영상은 여기서 세지 않는다");
   assert.deepEqual(gateRefs(fit.kept, false, 1).map(r => r.id), ["ko"]);
 });

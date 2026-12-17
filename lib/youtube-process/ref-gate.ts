@@ -12,15 +12,15 @@ export type RefVerdict = { n: number; same: boolean; reason: string; pull?: "ima
 export const isOutlier = (ref: Pick<PackagingRef, "ratio" | "views">) => ref.ratio !== null && ref.ratio >= REF_GATE.times && ref.views >= REF_GATE.minViews;
 /** 롱폼과 쇼츠는 따로 센다: Shorts run up to three minutes, so the second count decides when the search kept it. */
 const sameFormat = (ref: PackagingRef, short: boolean) => (ref.seconds === undefined ? ref.short : ref.seconds <= REF_GATE.shortSeconds) === short;
-/** 같은 언어권 (live test 2026-12-17: Chinese drama compilations and a Telugu title passed): a title with Hangul, or one written only in Latin letters. */
-const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Hangul}\P{L}]/u;
-export const sameLanguage = (title: string) => /\p{Script=Hangul}/u.test(title) || !OTHER_SCRIPT.test(title);
+/** 같은 언어 (대표 2026-12-17): a Korean query keeps titles with Hangul; any other query keeps titles written only in Latin letters. */
+const HANGUL = /\p{Script=Hangul}/u, NOT_LATIN = /[^\p{Script=Latin}\P{L}]/u;
+export const sameLanguage = (title: string, query: string) => HANGUL.test(query) ? HANGUL.test(title) : !NOT_LATIN.test(title);
 // ponytail: YouTube's 음악 · 스포츠 · 게임 categories and drama words in the title; widen the list when another kind keeps slipping through.
 const OFF_CATEGORIES = new Set(["10", "17", "20"]);
 const DRAMA = /웹\s?드라마|숏\s?드라마|단편\s?드라마|short\s?drama|mini\s?drama|短剧|短劇|漫剧|#cdrama|#kdrama/i;
 export const offTopic = (ref: Pick<PackagingRef, "title" | "category">) => OFF_CATEGORIES.has(ref.category ?? "") || DRAMA.test(ref.title);
 /** 관문 앞 거르기 (대표 2026-12-17): other-language titles and far-off kinds go before 관문 1, counted apart from it. */
-export const fitRefs = (refs: PackagingRef[]) => { const kept = refs.filter(ref => sameLanguage(ref.title) && !offTopic(ref)); return { kept, dropped: refs.length - kept.length }; };
+export const fitRefs = (refs: PackagingRef[], query: string) => { const kept = refs.filter(ref => sameLanguage(ref.title, query) && !offTopic(ref)); return { kept, dropped: refs.length - kept.length }; };
 export const gateRefs = (refs: PackagingRef[], short: boolean, stage: RefStage, query?: string): GateRef[] =>
   refs.filter(ref => isOutlier(ref) && sameFormat(ref, short)).map(ref => ({ ...ref, stage, ...(query ? { query } : {}) }));
 
