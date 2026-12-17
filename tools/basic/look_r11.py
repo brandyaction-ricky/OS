@@ -1,11 +1,12 @@
 """베마이 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15; OS 문서 「베이직한 마케팅 이야기 — 화면 스타일 정본」).
 
 The guide's scene numbers (S02 · S03 · S04 · S08 text, D01–D36 diagrams in diagram_r11.py, C01–C03 the v6 character screens until the
-designer's 원화 arrive; v6 itself is drawing.py, left as is for videos already made), drawn to the guide: a background by role
+designer's 원화 arrive; A01 · A02 the designer's situation pictures, art/<key>.png on the render PC; S48 the end screen; v6 itself is
+drawing.py, left as is for videos already made), drawn to the guide: a background by role
 (black · main red · white · light gray), 페이퍼로지 7Bold core line, Pretendard Medium situation line, a KoPubWorld 돋움 subtitle bar
 that never hides, fades and dissolves instead of cuts. Values not in the guide are marked 「가이드 밖」 for the owner to confirm."""
 from functools import lru_cache
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 from drawing import ASSETS, still
 
 FPS = 30
@@ -23,6 +24,11 @@ LOWER = 163                       # 가이드 밖: lines sit this much lower whe
 CORE = {"two": 103, "black": 112, "red": 105, "white": 105, "gray": 105}
 BAR_TOP, BAR_H, BAR_PAD = 925, 70, 30   # 자막 막대 70px, 아래 85px, 좌우 30px, 모서리 없음
 FADE, DISSOLVE, MARK = 11, 9, 9          # 등장 0.35초, 같은 배경 디졸브 0.3초, 강조 0.3초 (frames)
+# 원화 (가이드 10절): 단독은 삽화 레이어 1,840 → 1,380px(75%), 자막 위 가운데; 한쪽에 문장이 있으면 남은 공간에 통째로. The pictures come
+# on white, so they are multiplied onto the white or light-gray background (never cropped beyond their white margin).
+ALONE, ALONE_TOP, ALONE_BOTTOM = 1380, 60, 865
+HALF_X, SIDE = 560, (1000, 120, 1760, 865)   # A02 · S48: lines centred in x160–960; A02 picture in the right box
+END_BOX = (976, 247, 1760, 688)              # S48 다음 영상 자리 16:9 (784×441), 보조 면 #ECECEC
 
 
 @lru_cache(32)
@@ -92,6 +98,34 @@ def ease(t):
     return 1 - (1 - t) ** 3
 
 
+@lru_cache(16)
+def art(key, width, height):
+    """A designer picture, its white margin trimmed, fitted inside width × height."""
+    path = ASSETS / "art" / f"{key}.png"
+    if not path.is_file():
+        raise ValueError(f"원화 파일 없음: art/{key}.png — 영상 PC의 basic-assets/art에 넣어 주세요")
+    with Image.open(path) as src:
+        im = src.convert("RGB")
+    ink = ImageChops.invert(im.convert("L")).point(lambda v: 255 if v > 10 else 0).getbbox()
+    if ink:
+        im = im.crop(ink)
+    k = min(width / im.width, height / im.height)
+    return im.resize((round(im.width * k), round(im.height * k)), Image.Resampling.LANCZOS)
+
+
+def place_art(canvas, scene):
+    """Multiply the scene's picture onto the background (white stays the background)."""
+    if scene["part"] == "A01":
+        pic = art(scene["art"], ALONE, ALONE_BOTTOM - ALONE_TOP)
+        x, y = 960 - pic.width // 2, ALONE_TOP + (ALONE_BOTTOM - ALONE_TOP - pic.height) // 2
+    else:
+        x0, y0, x1, y1 = SIDE
+        pic = art(scene["art"], x1 - x0, y1 - y0)
+        x, y = x0 + (x1 - x0 - pic.width) // 2, y0 + (y1 - y0 - pic.height) // 2
+    box = (x, y, x + pic.width, y + pic.height)
+    canvas.paste(ImageChops.multiply(canvas.crop(box).convert("RGB"), pic), box)
+
+
 def person(scene):
     return scene["part"] in ("C01", "C02", "C03")
 
@@ -120,6 +154,23 @@ def body(scene, fr):
         return layer
     reveal = scene.get("reveal_frame")
     shown = 1.0 if reveal is None else ease((fr - reveal) / FADE)
+    if part == "A01":
+        return layer
+    if part == "S48":
+        # 엔드 화면 (P14): 왼쪽 핵심 문장 80px 메인 레드, 오른쪽 다음 영상 자리 16:9, 자막 없음
+        ImageDraw.Draw(layer).rectangle(END_BOX, fill="#ECECEC")
+        mid = (END_BOX[1] + END_BOX[3]) / 2
+        for k, line in enumerate(lines):
+            put(layer, text(line, "core", 80, "#A10D12", "#A10D12", 760), HALF_X, mid + (k - (len(lines) - 1) / 2) * 112)
+        return layer
+    if part == "A02":
+        # 원화와 문장: 왼쪽 반쪽에 가운데 정렬, 오른쪽은 원화
+        if len(lines) == 1:
+            put(layer, text(lines[0], "core", CORE["two"], ink, accent, 800), HALF_X, ONE)
+        else:
+            put(layer, text(lines[0].replace("*", ""), "situation", 46, situation, situation, 800), HALF_X, TWO[0])
+            put(layer, text(lines[1], "core", CORE["two"], ink, accent, 800), HALF_X, TWO[1], shown)
+        return layer
     low = LOWER if person(scene) else 0
     if person(scene):
         h = 244
@@ -156,6 +207,8 @@ def body(scene, fr):
 
 def still_frame(scene, fr):
     im = Image.new("RGBA", (1920, 1080), BG[scene.get("bg", "black")])
+    if scene["part"] in ("A01", "A02"):
+        place_art(im, scene)
     im.alpha_composite(body(scene, fr))
     return im
 
@@ -165,7 +218,7 @@ def render_frame(scene, prev, sub, fr):
     # 같은 배경끼리는 짧은 디졸브, 역할이 바뀌는 배경은 컷.
     if prev is not None and prev.get("bg", "black") == scene.get("bg", "black") and fr - scene["start"] < DISSOLVE:
         im = Image.blend(still_frame(prev, prev["end"] - 1), im, ease((fr - scene["start"] + 1) / DISSOLVE))
-    if sub:
+    if sub and scene["part"] != "S48":   # 엔드 화면에는 자막을 넣지 않는다 (가이드 4절)
         strip = bar(sub["display_text"], scene.get("bg", "black"))
         im.alpha_composite(strip, (960 - strip.width // 2, BAR_TOP))
     return im.convert("RGB")
