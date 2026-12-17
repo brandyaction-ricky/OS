@@ -22,7 +22,7 @@ runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Modul
 const { assertSpokenScript, SCRIPT_CANON } = compiled.exports;
 
 const canon = SCRIPT_CANON.map((title) => ({ title, content_md: "| ⑫ 정본 예문 흉내 | \"그래도 저는 이 연구가 좋습니다\" |" }));
-const supabase = (docs) => ({ from: () => ({ select: () => ({ in: () => { const result = Promise.resolve({ data: docs, error: null }); result.eq = () => result; return result; } }) }) });
+const supabase = (docs) => ({ from: () => ({ select: () => ({ in: () => { const result = Promise.resolve({ data: docs, error: null }); result.eq = result.neq = () => result; return result; } }) }) });
 const paragraph = (seed) => `${seed} 민지는 약속 시간이 밀릴 때마다 괜찮다고 말해요. 그런데 집에 와서는 오늘도 내 시간을 남이 정했다는 생각에 한참 앉아 있어요. 그래서 다음 약속부터는 시간을 바꾸기 전에 자기한테도 물어봐 달라고 먼저 말해 두기로 했어요.`;
 const script = (...extras) => ["# 내가 원하는 것", "", "## 도입", "", ...extras.map((extra, i) => `${paragraph(i)} ${extra}`.trim()).flatMap((line) => [line, ""]),
   "## 출처", "", "1 → 짧은 줄", ""].join("\n");
@@ -43,6 +43,14 @@ test("a hand edit that breaks 관문 1 is refused with the paragraphs to fix", a
 
 test("without the four 원고 정본 the count is not made up", async () => {
   await assert.rejects(assertSpokenScript(supabase(canon.slice(1)), script(""), null), (error) => error.code === "SCRIPT_CANON_UNAVAILABLE");
+});
+
+test("the four 원고 정본 still count as team documents: only archived ones are left out (2026-12-16)", async () => {
+  const filters = [];
+  const client = { from: () => ({ select: () => ({ in: () => { const result = Promise.resolve({ data: canon, error: null });
+    result.eq = (...args) => (filters.push(["eq", ...args]), result); result.neq = (...args) => (filters.push(["neq", ...args]), result); return result; } }) }) };
+  await assertSpokenScript(client, script("", ""), null);
+  assert.deepEqual(filters, [["neq", "status", "archived"]]);
 });
 
 test("말투 기계 검사: a line the rules document catches stops the gate until it is fixed or the owner keeps it", async () => {
