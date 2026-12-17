@@ -66,14 +66,14 @@ export const PULL_STYLE_NAME: Record<YpPullStyle, string> = { view: "관점형",
  *  「베이직한 마케팅 이야기 — 관점형 원고 집필 정본」이 앞서고, 관점형처럼 쇼릴 · 잠깐 멈춤이 없다. */
 export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpPullStyle | null =>
   ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" || plan?.pullStyle === "basic" || plan?.pullStyle === "news" ? plan.pullStyle : "view";
-/** 관점형 정본 v0.4를 따르는 원고 (대표 2026-12-15): 관점형·최신정보형·베마이형 풀링과 B-roll 에세이형. GPT 검수는 그 정본으로 본다. */
-export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) =>
-  ypFormat(plan) === "broll" || ["view", "news", "basic"].includes(ypPullStyle(plan) ?? "");
-/** 키형의 두 갈래 (키형 정본 v0.2, 대표 2026-12-05): 방법형 = 단계로 풀고 반전 자리에 진단 한 번(기본, 정본 §1),
- *  소개형 = 진단 받는 순서를 견본 인물 한 명과 따라감(정본 §2). null = 키형이 아님. PD가 고르지 않았으면 방법형. */
+/** 「[공통] 집필 — 관점형」으로 쓰는 원고: 2026-12-15에는 관점형·최신정보형·베마이형 풀링과 B-roll 에세이형이었고, 대표 2026-12-17
+ *  「관점형으로 바꾸기」부터 키풀링형 · 키형도 같다(정본 3절 「목적별 차이」만 목적에 따라 다름). 옛 풀링형 강의형만 남는다. */
+export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) => ypPullStyle(plan) !== "lecture";
+/** The 영상 목적 a send dialog starts on (정본 3절): 키형 → 키콘텐츠, 키풀링형 → 키풀링 콘텐츠, else 풀링 콘텐츠. The staff member may change it. */
+export const ypPurposeDefault = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) === "key" ? "판매형" : ypFormat(plan) === "keypulling" ? "전환형" : "유입형";
+/** 키형의 옛 두 갈래 (방법형 · 소개형, 2026-12-05): 2026-12-17부터 키형 원고는 관점형 정본 3절 「키 소개형」 하나라 고르지 않는다.
+ *  이미 저장된 기획안에 남은 값만 읽는다. */
 export type YpKeyStyle = "method" | "intro";
-export const ypKeyStyle = (plan: Pick<YpPlan, "format" | "keyStyle"> | null | undefined): YpKeyStyle | null =>
-  ypFormat(plan) !== "key" ? null : plan?.keyStyle === "intro" ? "intro" : "method";
 /** 영상 목소리 (대표 2026-12-07, 시안 C): 롱폼 어느 형식이든 B-roll 목소리 모델을 밝게 읽은 목소리를 고를 수 있다. 빠르기 · 쉼은 형식 그대로
  *  (풀링형 · 키형 · 키풀링형 = 낭독 D, B-roll 에세이형 = 1배 · 긴 쉼). null = 그 형식의 기본(B-roll 에세이형은 차분한 B-roll 목소리). */
 // m2 · l2 = 유튜브 공통 음성 로직 정본 (대표 2026-12-12): the B-roll model read a whole paragraph at once, picked by its transcript, nothing stretched.
@@ -120,7 +120,7 @@ export interface YpOutline {
   stepNotes?: ScriptStepNotes;
   /** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page before the 원고 — made by the AI or typed — and the owner's 확인,
    *  which opens 「내 AI로 원고 쓰기」 and goes with the job. Changing the page takes the 확인 off. */
-  viewpoint?: { md: string; by: string; at: string; model?: string; jobId?: string; trace?: CanonTrace[]; confirmedAt?: string; confirmedBy?: string };
+  viewpoint?: { md: string; by: string; at: string; model?: string; jobId?: string; trace?: CanonTrace[]; confirmedAt?: string; confirmedBy?: string; role?: string };
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
   ai?: { trace?: CanonTrace[]; jobId: string; model: string; at: string; by: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[]; head?: string };
 }

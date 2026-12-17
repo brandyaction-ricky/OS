@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { parseYoutubeRef, projectName, sameRef, topicKeywords } from "@/lib/youtube-process/project";
-import { draftMissing, PLAN_FIELD, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypKeyStyle, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { draftMissing, PLAN_FIELD, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -182,16 +182,14 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               <button key={value} type="button" role="radio" aria-checked={ypFormat(form) === value} className={ypFormat(form) === value ? "yp-on" : ""} disabled={!can("format")} onClick={() => edit({ format: value }, true)}>{label}</button>)}</div>
             {ypFormat(form) === "pulling" ? <div className="yp-seg2" role="radiogroup" aria-label="풀링형 갈래">{pullStyles.map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypPullStyle(form) === value} className={ypPullStyle(form) === value ? "yp-on" : ""} disabled={!can("pullStyle")} onClick={() => edit({ pullStyle: value }, true)}>{label}</button>)}</div> : null}
-            {ypFormat(form) === "key" ? <div className="yp-seg2" role="radiogroup" aria-label="키형 갈래">{([["method", "방법형"], ["intro", "소개형"]] as const).map(([value, label]) =>
-              <button key={value} type="button" role="radio" aria-checked={ypKeyStyle(form) === value} className={ypKeyStyle(form) === value ? "yp-on" : ""} disabled={!can("keyStyle")} onClick={() => edit({ keyStyle: value }, true)}>{label}</button>)}</div> : null}</>}
+            </>}
             <p className="yp-hint">{ypPullStyle(form) === "basic" ? "베이직한 마케팅 이야기 채널의 형식이에요. 원고는 「[공통] 집필 — 관점형」과 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」대로 써요. 말로 구독·판매를 권하지 않아요."
               : ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
               : ypPullStyle(form) === "news" ? "권위자 · 공식 인물의 말을 원어 클립과 번역 자막으로 보여 주고, 대표 관점으로 풀어요(8분 안팎, 브랜디액션 채널만). 원고는 「[형식] 최신정보형」대로 써요. 지금은 구성안까지 쓰고, 클립 화면이 준비되면 제작으로 넘어가요."
               : ypPullStyle(form) === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문, 진단은 마무리 앞 한 줄(15초)만. 쇼릴 없이, 말로 구독을 권하지 않아요."
-              : ypKeyStyle(form) === "method" ? "「이 순서대로」처럼 방법을 단계로 알려 주고, 끝의 반전 자리에 진단을 한 번 걸어요(약 10분). 구독 요청 한 곳이 들어가요."
-              : ypKeyStyle(form) === "intro" ? "진단 받는 순서(검사 → 무료 → 핵심 → 정밀)를 견본 인물 한 명과 따라가요(12~13분). 진단 화면은 실제 화면을 「우리 이미지」로 올려요."
+              : ypFormat(form) === "key" ? "채널 상품을 사게 하는 영상이에요. 견본 인물 한 명이 상품을 받는 순서를 따라가고, 말로 권하는 건 두 번까지예요. 무엇을 권할지는 채널 정본이 정하고, 원고는 「[공통] 집필 — 관점형」으로 써요."
               : ypFormat(form) === "broll" ? "처음부터 다르게 보는 사람의 시선으로, 답을 먼저 말하고 일상 장면과 쉬운 말로 담백하게 풀어요(13~16분). 화면은 클립 창고의 실사 영상 · 손글씨 문장이고, 말로 구독·진단을 권하지 않아요."
-              : "진단으로 이어지는 설명 영상이에요. 구독 요청 한 곳과 진단 안내가 들어가요."}</p>
+              : "설명으로 끌고 오다가 맨 끝에서 채널 상품을 한 번 말로 권하는 영상이에요. 무엇을 권할지는 채널 정본이 정하고, 원고는 「[공통] 집필 — 관점형」으로 써요."}</p>
             <p className="yp-hint">영상 목소리는 모든 형식이 같아요. 확신 있고 또렷한 목소리로 문단을 한 번에 읽혀, 원고와 똑같이 읽은 판을 고르고 쉼을 짧게 맞춰요. 음성은 영상 만드는 컴퓨터에서만 만들어요.</p></div> : null}
           <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.opening}</b><span className="yp-gq">제목 · 썸네일이 시청자에게 무엇을 약속하나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <textarea className="yp-in" rows={3} aria-label={PLAN_FIELD.opening} value={form.opening} readOnly={!can("opening")} placeholder="예) 회의에서 무시당해도 흔들리지 않는 사람은 무엇이 다른지 알려 준다" onChange={event => edit({ opening: event.target.value })} />

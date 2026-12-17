@@ -8,8 +8,8 @@ import { useSession } from "./session-provider";
 
 type Target = { id: string; title: string; kind: string };
 const API = "/api/v1/content/youtube/script-canon-feedback";
-/** The 정본 a feedback most often belongs to: the 형식 정본 when the video has one, else the 말투 정본. */
-const FIRST: Record<YpFormat, string> = { pulling: "풀링형", broll: "B-roll", key: "키형", keypulling: "말투" };
+/** The 정본 a feedback most often belongs to: the 형식 정본 when the video has one, else 「[공통] 집필 — 관점형」 (2026-12-17). */
+const FIRST: Record<YpFormat, string> = { pulling: "풀링형", broll: "B-roll", key: "관점형", keypulling: "관점형" };
 let targetsRead: Promise<Target[]> | null = null;
 
 /**

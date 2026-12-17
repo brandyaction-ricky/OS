@@ -6,7 +6,7 @@ import { apiRequest } from "@/lib/api-client";
 import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
 import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypPurposeDefault, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
 import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
@@ -175,6 +175,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const channelName = channelOf(useChannelCards(), project?.yp.topic.channel)?.name ?? "";
   // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 → 쓰기 → 검사 → 대표 확인, each step from its record; 〔 〕 left in a 낭독 line holds 제작.
   const view = spokenOnly && ypViewFamily(page.bundle?.stages.plan.data);
+  // 영상 목적 (관점형 정본 3절): the one the 관점 한 장 was made for, else the 형식's usual one.
+  const purpose = (view ? form?.viewpoint?.role : undefined) ?? ypPurposeDefault(page.bundle?.stages.plan.data);
   const brackets = useMemo(() => spokenOnly ? bracketLines(myinCleanScript(spoken(script)).spoken) : [], [spokenOnly, script, spoken]);
   const review2Now = page.bundle?.stages.review2.data, keyNow = scriptKey(script);
   const reviewed = Boolean(review2Now && ((review2Now.state === "done" && review2Now.key === keyNow) || review2Now.history?.some(item => item.key === keyNow)));
@@ -448,8 +450,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>{PLAN_FIELD.opening}</b>{plan?.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan?.closing || "—"}</li></ul>
         </> : <ul className="yp-open-list">{[...project.yp.topic.refs, ...(plan?.extraRefs ?? [])].map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a></li>)}
           {!project.yp.topic.refs.length && !plan?.extraRefs.length ? <li className="yp-pempty">없음</li> : null}</ul>}</div></section></aside></div>
-      <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10 }} />
-      <SendDialog page={page} task="viewpoint" open={askViewpoint} onClose={() => setAskViewpoint(false)} job={viewpointJob} />
+      <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10, role: purpose, roleLocked: view && Boolean(form.viewpoint?.role) }} />
+      <SendDialog page={page} task="viewpoint" open={askViewpoint} onClose={() => setAskViewpoint(false)} job={viewpointJob} defaults={{ role: purpose }} />
       <SendDialog page={page} task="script-notes" open={Boolean(askIds?.length)} onClose={() => setAskIds(null)} job={notesJob} extra={askIds?.length ? { notes: askIds } : undefined} />
     </> : null}
   </YpFrame>;

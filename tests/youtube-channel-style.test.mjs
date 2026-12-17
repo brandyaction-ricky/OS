@@ -200,7 +200,8 @@ test("every AI job and the second review read the channel; the 기본 채널 and
   assert.match(claim, /const instructions = head \? `\$\{head\}\\n\\n\$\{claimed\.instructions\}` : claimed\.instructions;/);
   // 정본 위계 (2026-12-16): every longform card opens with the same order, and the channel 정본 keeps only its 입구 · 권유 · 담당.
   assert.match(jobs, /const CANON_ORDER_TASKS = new Set\(\["topic-formula", "niche", "plan", "thumbs", "retitle", "viewpoint", "script", "script-notes", "kit"\]\);/);
-  assert.match(jobs, /6\. 키풀링 원고 정본 4편\(\$\{process\} · \$\{structure\} · \$\{tone\} · \$\{editing\}\) = 키풀링 콘텐츠/, "each canon named by its current title, read by role");
+  assert.match(jobs, /6\. \$\{process\} §8-2 = OS 제출 묶음 형식만\. 옛 키풀링 원고 정본 4편과 키형 정본은 \[기록\]이라 규칙으로 읽지 않습니다\./, "each canon named by its current title, read by role");
+  assert.match(jobs, /1\. 원고\(풀링 · 키풀링 · 키 — 어느 형식이든, 옛 풀링형 강의형만 빼고\)의 말투/, "every 원고 is written from the 관점형 정본 (대표 2026-12-17)");
   assert.match(claim, /return byGpt \? \{ \.\.\.claimed, instructions \} : \{ \.\.\.claimed, instructions: `\$\{instructions\}\\n\\n\$\{REPORT_NOTE\}` \};/, "staff AI and GPT both");
   assert.match(review, /const channel = await channelContext\(project\.id\);/);
   assert.match(review2, /=== \[이 영상의 채널\] ===/);

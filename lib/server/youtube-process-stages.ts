@@ -203,7 +203,7 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
     if (patch.viewpoint.confirm && actor.role !== "admin") throw new ApiError(403, "VIEWPOINT_ADMIN", "관점 한 장 확인은 대표만 할 수 있어요.");
     const old = outline.viewpoint, md = patch.viewpoint.md;
     // A changed page is a new page (by whoever changed it) and is not confirmed until the owner confirms it again.
-    const { confirmedAt: _at, confirmedBy: _by, ...page } = old?.md === md ? old : { md, by: actor.name, at: now };
+    const { confirmedAt: _at, confirmedBy: _by, ...page } = old?.md === md ? old : { md, by: actor.name, at: now, ...(old?.role ? { role: old.role } : {}) };
     outline = { ...outline, viewpoint: patch.viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: actor.name } : old?.md === md ? old : page };
   }
   if (patch.pdCheck) {
