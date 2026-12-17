@@ -35,7 +35,7 @@ export function brollStoryboardCard(input: { title: string; markdown: string; wo
 이 영상은 B-roll 에세이형입니다(기획안에서 PD가 고름). 원고의 말마다 대표가 직접 찍은 실사 클립 하나를 클립 창고에서 고르고, 손글씨 큰 문장과 검은 화면 문장을 정합니다. 무엇을 · 얼마나 자주 · 어떤 장면으로 쓰는지는 [B-roll 에세이형 정본] §2(화면)를 따릅니다.
 
 ## 먼저 끝까지 열 문서
-${input.canon ? `- ${input.canon.title} (doc_id: ${input.canon.id}) — §2 화면을 끝까지 읽습니다.` : "- B-roll 에세이형 정본: 제목이 「B-roll 에세이형 롱폼」으로 시작하는 문서를 search_knowledge로 찾아 엽니다."}
+${input.canon ? `- ${input.canon.title} (doc_id: ${input.canon.id}) — §2 화면을 끝까지 읽습니다.` : "- 「[형식] B-roll」: search_knowledge로 찾아 엽니다."}
 열지 못하면 쓰지 말고 fail로 끝냅니다.
 
 ## 클립 찾기

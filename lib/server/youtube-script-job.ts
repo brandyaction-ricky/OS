@@ -70,7 +70,7 @@ async function formatCanonRef(supabase: Client["supabase"], broll: boolean, key 
 /** 베마이 관점형 (대표 2026-12-14): the channel's own 집필 정본 comes before the 풀링형 정본's 관점형 part. */
 async function basicCanonRef(supabase: Client["supabase"]) {
   const data = await roleDoc(supabase, BASIC_CANON_ROLE);
-  return `- ${data.title} (doc_id: ${data.id}, 문서 v${data.current_version}) — 이 영상이 베마이 관점형이라 함께 엽니다. 풀링형 정본과 다르면 이 문서가 앞섭니다.`;
+  return `- ${data.title} (doc_id: ${data.id}, 문서 v${data.current_version}) — 이 영상이 베마이 관점형이라 함께 엽니다. 「[형식] 풀링형」과 다르면 이 문서가 앞섭니다.`;
 }
 
 /** 화자 설정집 for every 형식 (대표 2026-12-07): only to keep the speaker consistent — whether a 1인칭 일화 belongs is the 형식 정본's call. */
@@ -142,11 +142,11 @@ export async function scriptJobCard(supabase: Client["supabase"], state: Pipelin
   // so a canon edit never leaves this card behind (the old 「대표 실제 경험 금지 · 가상 인물로 완결」 line was 강의형's, and leaked into 관점형).
   const lecture = v1?.pullStyle === "lecture", basic = v1?.pullStyle === "basic";
   const part = broll ? "§1(대본)" : lecture ? "§8(강의형 — §8이 같다고 한 절 포함)" : "§0~§7(관점형)";
-  const checklist = broll ? "§4" : lecture ? "§8-3" : basic ? "§7과 [베마이 집필 정본] §6 「낭독 전 대조」" : "§7";
+  const checklist = broll ? "§4" : lecture ? "§8-3" : basic ? "§7과 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」 §6 「낭독 전 대조」" : "§7";
   // 키형 (키형 정본 v0.2, 대표 2026-12-05): the 원고형 공정 and gates as they are; the 갈래's part of the 키형 정본 leads the 짜임.
   const keyStyle = v1?.keyStyle ?? null;
   const keyName = keyStyle === "intro" ? "키형 소개형" : "키형 방법형", keyPart = keyStyle === "intro" ? "§0 · §2(소개형)" : "§0 · §1(방법형)";
-  const kind = broll ? "B-roll 에세이형" : basic ? "베마이 관점형(베이직한 마케팅 이야기 전용 — 풀링형 관점형 바탕)" : `풀링형 ${lecture ? "강의형" : "관점형"}`, canon = broll ? "B-roll 에세이형 정본" : "풀링형 정본";
+  const kind = broll ? "B-roll 에세이형" : basic ? "베마이 관점형(베이직한 마케팅 이야기 전용 — 풀링형 관점형 바탕)" : `풀링형 ${lecture ? "강의형" : "관점형"}`, canon = broll ? "「[형식] B-roll」" : "「[형식] 풀링형」";
   // 원고 공정 정본 v2.9 (대표 2026-11-24): 축 1개 + 대안 1개를 작성 AI가 직접 고르고, 관문 2~6은 독립 검수 한 번. 풀링형은
   // 풀링형 정본대로 쓰고 관문은 1(OS가 셈)과 6(말투)만 본다 — 3편 OS 제작이 키풀링 공정을 그대로 돌려 22분 · 후기 출처 바꿔 말하기가 났다.
   const [speaker, previous] = await Promise.all([speakerRef(supabase),
@@ -154,23 +154,23 @@ export async function scriptJobCard(supabase: Client["supabase"], state: Pipelin
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
 ${card.view ? viewScriptTask(card.view.page, card.view.list) : `## 할 일 — ② 원고
-${pulling ? `이 영상은 ${kind}입니다(기획안에서 PD가 고름). [${canon}] ${part}대로 원고를 써서 원고 공정 정본 §8-2 묶음으로 제출합니다. 대본 뼈대 · 말투 · 재료(1인칭 · 댓글 · 가상 예 · 근거)는 ${canon}의 그 자리를 따르고, 원고 형식 · 제출 묶음은 원고 공정 정본과 같습니다.
+${pulling ? `이 영상은 ${kind}입니다(기획안에서 PD가 고름). ${canon} ${part}대로 원고를 써서 「[공통] 집필 — 키풀링 ①공정」 §8-2 묶음으로 제출합니다. 대본 뼈대 · 말투 · 재료(1인칭 · 댓글 · 가상 예 · 근거)는 ${canon}의 그 자리를 따르고, 원고 형식 · 제출 묶음은 「[공통] 집필 — 키풀링 ①공정」과 같습니다.
 - 축: 원리 한 줄 하나와 대안 하나를 세워 작성 AI가 직접 고릅니다. 축 후보 여러 개를 따로 채점하지 않습니다.
 - 재료는 ${canon}이 가리키는 문서만 get_document로 엽니다. 그 밖의 재료를 찾으려고 OS를 넓게 검색하지 않습니다.
-- 검수: 관문 1(형식)은 OS가 제출 때 셉니다. 관문 6(말투)만 독립 검수 한 번으로 봅니다 — 작성 맥락을 넘기지 않은 별도 판정(원고 공정 정본 §12-3)에게 원고와 [원고 말투 정본]만 줍니다. 반려되면 그 문단만 고치고 관문 6만 다시 봅니다. 같은 관문에서 3번 반려되면 그 상태로 제출하고 걸린 문단을 review에 적습니다.
-- 제출 전에 ${canon} ${checklist} 검사표를 직접 확인해 review에 적습니다.` : `[원고 공정 정본]을 처음부터 끝까지 읽고 그 순서(단계 1 축 → 2 설계 → 3 초안 → 4 검수·재작성)대로 원고를 써서 §8-2 묶음으로 제출합니다.
+- 검수: 관문 1(형식)은 OS가 제출 때 셉니다. 관문 6(말투)만 독립 검수 한 번으로 봅니다 — 작성 맥락을 넘기지 않은 별도 판정(「[공통] 집필 — 키풀링 ①공정」 §12-3)에게 원고와 「[공통] 집필 — 키풀링 ③말투」만 줍니다. 반려되면 그 문단만 고치고 관문 6만 다시 봅니다. 같은 관문에서 3번 반려되면 그 상태로 제출하고 걸린 문단을 review에 적습니다.
+- 제출 전에 ${canon} ${checklist} 검사표를 직접 확인해 review에 적습니다.` : `「[공통] 집필 — 키풀링 ①공정」을 처음부터 끝까지 읽고 그 순서(단계 1 축 → 2 설계 → 3 초안 → 4 검수·재작성)대로 원고를 써서 §8-2 묶음으로 제출합니다.
 - 축: 축 1개 + 대안 1개를 세워 작성 AI가 채점표(§3)로 직접 고릅니다. 축 후보를 여러 개 두고 별도 판정에 채점시키지 않습니다.
-- 검수: 관문 1(형식)은 OS가 제출 때 셉니다. 관문 2~6은 독립 검수 한 번으로 한꺼번에 판정합니다(§6) — 작성 맥락 · 설계표 · 기대 답을 넘기지 않은 별도 판정(§12-3) 하나에게 원고와 [원고 검수 정본](관문 6에는 [원고 말투 정본]도)을 줍니다. 관문마다 판정자를 따로 세우지 않습니다.
+- 검수: 관문 1(형식)은 OS가 제출 때 셉니다. 관문 2~6은 독립 검수 한 번으로 한꺼번에 판정합니다(§6) — 작성 맥락 · 설계표 · 기대 답을 넘기지 않은 별도 판정(§12-3) 하나에게 원고와 「[공통] 집필 — 키풀링 ④검수」(관문 6에는 「[공통] 집필 — 키풀링 ③말투」도)을 줍니다. 관문마다 판정자를 따로 세우지 않습니다.
 - 반려되면 그 문단만 고치고 걸린 관문만 같은 방식으로 다시 봅니다. 같은 관문 2번 반려면 그 문단을 새 장면 · 새 문장으로 다시 쓰고(축으로 돌아가지 않음), 3번이면 그 상태로 제출하고 걸린 관문 · 문단을 review에 적어 담당 직원에게 넘깁니다.
-- 현재기준은 원고 공정 정본이 정한 범위만 읽습니다.${keyStyle ? `
-- 이 영상은 ${keyName}입니다(기획안에서 PD가 고름). 짜임은 [키형 정본] ${keyPart}이 먼저이고, 그 밖은 원고 구조 정본을 따릅니다. 독립 검수에도 원고 검수 정본과 함께 키형 정본 ${keyPart}을 주고, 둘이 부딪히면 키형 정본이 앞섭니다.` : ""}`}
+- 현재기준은 「[공통] 집필 — 키풀링 ①공정」이 정한 범위만 읽습니다.${keyStyle ? `
+- 이 영상은 ${keyName}입니다(기획안에서 PD가 고름). 짜임은 「[형식] 키형」 ${keyPart}이 먼저이고, 그 밖은 「[공통] 집필 — 키풀링 ②구조」를 따릅니다. 독립 검수에도 「[공통] 집필 — 키풀링 ④검수」와 함께 「[형식] 키형」 ${keyPart}을 주고, 둘이 부딪히면 「[형식] 키형」이 앞섭니다.` : ""}`}
 
 ## 먼저 끝까지 열 문서
 ${(card.trace ?? await scriptCanonTrace(supabase)).map(ref => `- ${ref.title} (doc_id: ${ref.id}, 문서 v${ref.version})`).join("\n")}
-${pulling ? `\n${await formatCanonRef(supabase, broll)}${basic ? `\n${await basicCanonRef(supabase)}` : ""}\n${broll ? "B-roll 에세이형" : "풀링형"}은 이 가운데 원고 공정 정본 · 원고 말투 정본 · ${canon}을 끝까지 읽고, 원고 검수 정본은 관문 1 · 6만 읽습니다. 원고 구조 정본과 현재기준은 열지 않습니다(${canon}이 짜임을 정합니다).${basic ? " 베마이 집필 정본은 끝까지 읽고, 그 문서가 가리키는 관점형 정본 · 화자 문서도 엽니다. 대본 뼈대 · 분량 · 말투가 풀링형 정본과 다르면 베마이 집필 정본을 따릅니다." : ""}` : ""}${keyStyle ? `\n${await formatCanonRef(supabase, false, true)}\n키형 정본은 ${keyPart}을 끝까지 읽습니다.` : ""}${speaker ? `\n${speaker}` : ""}
+${pulling ? `\n${await formatCanonRef(supabase, broll)}${basic ? `\n${await basicCanonRef(supabase)}` : ""}\n${broll ? "B-roll 에세이형" : "풀링형"}은 이 가운데 「[공통] 집필 — 키풀링 ①공정」 · 「[공통] 집필 — 키풀링 ③말투」 · ${canon}을 끝까지 읽고, 「[공통] 집필 — 키풀링 ④검수」는 관문 1 · 6만 읽습니다. 「[공통] 집필 — 키풀링 ②구조」와 현재기준은 열지 않습니다(${canon}이 짜임을 정합니다).${basic ? " 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」은 끝까지 읽고, 그 문서가 가리키는 「[공통] 집필 — 관점형」 · 화자 문서도 엽니다. 대본 뼈대 · 분량 · 말투가 「[형식] 풀링형」과 다르면 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」을 따릅니다." : ""}` : ""}${keyStyle ? `\n${await formatCanonRef(supabase, false, true)}\n「[형식] 키형」은 ${keyPart}을 끝까지 읽습니다.` : ""}${speaker ? `\n${speaker}` : ""}
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다(정본 §12-2).`}
 ${pulling ? "" : `
-## 재료 — 쓸 것만 찾습니다 (원고 공정 정본 §2-1)
+## 재료 — 쓸 것만 찾습니다 (「[공통] 집필 — 키풀링 ①공정」 §2-1)
 설계에 필요한 재료가 있을 때만 §2-1 지도의 자리를 search_knowledge로 찾고, 실제로 쓸 재료의 문서만 get_document로 원문을 엽니다. 재료를 채우려고 검색을 늘리거나 억지로 넣지 않습니다. 큰 모음 문서는 통째로 읽지 않고, 한 번 연 문서는 다시 열지 않습니다.
 - 우리 IP 용어(6대 욕구 · 세부 욕구 등)는 §2-1 기준 문서의 이름 · 정의와 대조하고, 독립 검수에는 원고에 나온 정의 부분만 발췌해 줍니다.
 - 재료 사용 이력에서 최근 3편에 쓴 재료는 피합니다.
@@ -184,14 +184,14 @@ ${JSON.stringify(inputs, null, 2)}
 ${v1 ? v1.planNote + (card.view ? "" : v1.formatNote) : "- plan은 ① 기획 승인 기록(OS 기록, recordId·version) 원문 그대로라 get_document로 따로 열지 않습니다. 이 칸이 정본 §2의 '① 기획 승인본'입니다."}
 - 영상 목적은 담당 직원이 보낼 때 고른 ${purposeName(role)}이고, 형식은 ${pulling ? `${kind}입니다(위 「할 일」)` : keyStyle ? `${keyName}입니다(위 「할 일」)` : "원고형입니다(자동 영상은 원고형 · 키형 · 풀링형 · B-roll 에세이형만 만듭니다)"}.
 - 중심 질문·우리 답은 ① 기획에 따로 칸이 없습니다. coreMessage가 비어 있으면 plan.adopted(제목·내러티브·썸네일 카피)와 summary에서 한 문장씩 세워 axis 맨 위에 "기획에서 세움"으로 적고 진행합니다. 이것만으로 fail하지 않습니다.
-- staffMaterials(② 자료 칸)와 staffAttachments(보낼 때 붙인 자료)는 담당 직원이 준 자료입니다. 있으면 그것부터 봅니다. 댓글 원문이 없거나 적어도 원고를 씁니다 — 타겟 장면으로 흔한 생각 · 바람을 세우고, 댓글이 없었다는 것을 materials에 적습니다(정본 §2). ${pulling && !lecture && !broll && !card.view ? "관점형에서 우리 채널 댓글을 쓸 때는 풀링형 정본이 말한 대로 찾아 씁니다(쓸 수 있는 댓글 수집 도구가 없으면 댓글 없이 씁니다)." : "댓글을 직접 채집하려고 우회하지 않습니다."}
+- staffMaterials(② 자료 칸)와 staffAttachments(보낼 때 붙인 자료)는 담당 직원이 준 자료입니다. 있으면 그것부터 봅니다. 댓글 원문이 없거나 적어도 원고를 씁니다 — 타겟 장면으로 흔한 생각 · 바람을 세우고, 댓글이 없었다는 것을 materials에 적습니다(정본 §2). ${pulling && !lecture && !broll && !card.view ? "관점형에서 우리 채널 댓글을 쓸 때는 「[형식] 풀링형」이 말한 대로 찾아 씁니다(쓸 수 있는 댓글 수집 도구가 없으면 댓글 없이 씁니다)." : "댓글을 직접 채집하려고 우회하지 않습니다."}
 ${previous && v1 ? previousEpisodePart(previous, v1.format) : ""}
 
 ## 제출
 process_youtube_ai_job에 action=complete, job_id, lease, model(지금 쓰는 모델 이름), result를 보냅니다.
 result = ${SCRIPT_RESULT_SHAPE}
-- review에는 ${card.view ? "위 「할 일」의 두 줄과 따로 검사 결과를" : pulling ? `관문 6 독립 검수 결과(반려 · 고친 문단)와 ${canon} ${checklist} 검사표 결과를` : `[원고 검수 정본] §7 끝 "검수 기록에 남길 것"을`} 모두 적습니다.
-- canonBundle은 ${card.view ? "빈 칸(\"\")으로 둡니다." : "열어 본 원고 공정 정본 맨 위 \"정본 묶음\" 값입니다."}
+- review에는 ${card.view ? "위 「할 일」의 두 줄과 따로 검사 결과를" : pulling ? `관문 6 독립 검수 결과(반려 · 고친 문단)와 ${canon} ${checklist} 검사표 결과를` : `「[공통] 집필 — 키풀링 ④검수」 §7 끝 "검수 기록에 남길 것"을`} 모두 적습니다.
+- canonBundle은 ${card.view ? "빈 칸(\"\")으로 둡니다." : "열어 본 「[공통] 집필 — 키풀링 ①공정」 맨 위 \"정본 묶음\" 값입니다."}
 - OS가 관문 1(형식)을 다시 세어 걸린 곳을 돌려주면 고쳐서 다시 complete 합니다. OS 결과가 내 셈과 다르면 OS 결과를 따릅니다.
 - ${leaseMinutes}분 안에 끝내지 못하면 list부터 다시 확인해 claim 합니다. 처리할 수 없으면 action=fail, reason="멈춘 단계 · 이유 · 빈 입력"으로 끝냅니다.`;
 }

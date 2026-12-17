@@ -17,9 +17,9 @@ export function numberedScript(md: string) {
   return { text: lines.join("\n\n"), paragraphs: n };
 }
 
-const RULES = `당신은 [원고 공정 정본] §12-3이 말하는 「별도 판정」입니다. 이 원고를 쓴 과정·설계표·기대 답·앞선 판정은 받지 않았고, 받은 것은 아래 판정 기준 문서 두 편과 원고뿐입니다.
+const RULES = `당신은 「[공통] 집필 — 키풀링 ①공정」 §12-3이 말하는 「별도 판정」입니다. 이 원고를 쓴 과정·설계표·기대 답·앞선 판정은 받지 않았고, 받은 것은 아래 판정 기준 문서 두 편과 원고뿐입니다.
 
-[원고 검수 정본]의 관문 2~6을 이 원고에 적용해 관문마다 통과/반려를 냅니다. 관문 6(청각 이해)은 [원고 말투 정본]도 기준으로 씁니다. 관문 1(형식)은 OS가 이미 코드로 셌으니 판정하지 않습니다.
+「[공통] 집필 — 키풀링 ④검수」의 관문 2~6을 이 원고에 적용해 관문마다 통과/반려를 냅니다. 관문 6(청각 이해)은 「[공통] 집필 — 키풀링 ③말투」도 기준으로 씁니다. 관문 1(형식)은 OS가 이미 코드로 셌으니 판정하지 않습니다.
 
 지킬 것
 - 지적마다 문단 번호(원고 앞의 [n])와 그 문단의 원문 문장을 그대로 붙입니다(quote). 교정안(fix)은 그 문장 하나에 대한 한 문장까지입니다. 문단을 다시 써 주지 않습니다.
@@ -32,9 +32,9 @@ const RULES = `당신은 [원고 공정 정본] §12-3이 말하는 「별도 �
 - 결함이 없으면 억지로 채우지 않습니다. 대신 doubts에 "맞아 보이는데 틀렸을 만한 것 / 빠진 것 / 확인 안 된 가정"을 하나씩 적습니다(검수 정본 §0-6). doubts는 많아야 5개, 가장 중요한 것부터 적습니다.
 - 모든 문장은 한국어로, 직원이 바로 읽고 고칠 수 있는 쉬운 말로 씁니다.`;
 
-const VIEW_RULES = `당신은 이 원고를 쓰지 않은 별도 판정자입니다. 받은 것은 아래 [관점형 정본]과 원고뿐입니다.
+const VIEW_RULES = `당신은 이 원고를 쓰지 않은 별도 판정자입니다. 받은 것은 아래 「[공통] 집필 — 관점형」과 원고뿐입니다.
 
-[관점형 정본]으로 이 원고를 세 관문에서 판정해 관문마다 통과/반려를 냅니다.
+「[공통] 집필 — 관점형」으로 이 원고를 세 관문에서 판정해 관문마다 통과/반려를 냅니다.
 - 관문 7 입말: 정본 1절의 입말 기준(대표가 고친 문장 쌍)에 비춰, 글말·설명체·딱딱한 문장이 남은 곳.
 - 관문 8 AI식 문어 꼴: 정본 9-4의 꼴 목록에 든 꼴, 또는 같은 종류의 꼴이 남은 곳.
 - 관문 9 점검표: 정본 12절 점검표(판별기·12-1 대표 귀 항목·12-2 꼴 점검)에서 걸리는 곳.
@@ -52,7 +52,7 @@ export function review2Prompt(canons: { review: string; tone: string }, video: {
   channel?: { text: string; title: string; content: string }, view?: string) {
   const numbered = numberedScript(video.script);
   return {
-    prefix: (view ? `${VIEW_RULES}\n\n=== [관점형 정본] ===\n${view}` : `${RULES}\n\n=== [원고 검수 정본] ===\n${canons.review}\n\n=== [원고 말투 정본] ===\n${canons.tone}`)
+    prefix: (view ? `${VIEW_RULES}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [공통] 집필 — 키풀링 ④검수 ===\n${canons.review}\n\n=== [공통] 집필 — 키풀링 ③말투 ===\n${canons.tone}`)
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
     prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
     paragraphs: numbered.paragraphs,

@@ -23,7 +23,7 @@ export function CardCanonContext({ source, focus }: { source?: YpCardSource; foc
       : <span>{error ? "정본 확인 실패" : info ? "정본을 찾을 수 없어요" : "정본 확인 중…"}</span>}
     {info?.design && <Link href={`/knowledge/doc/${info.design.id}`}>{info.design.title} · 문서 v{info.design.version}{info.design.status === "draft" ? " · 작업본" : ""}</Link>}
     {info?.voice ? <Link href={`/knowledge/doc/${info.voice.id}`}>{info.voice.title} · 문서 v{info.voice.version}</Link>
-      : <span>원고 말투 정본{demo ? " · 데모" : " · 미확인"}</span>}
+      : <span>[공통] 집필 — 키풀링 ③말투{demo ? " · 데모" : " · 미확인"}</span>}
     {source && <span>{source.kind === "none" ? "새 주제" : "원본"} · {source.title}</span>}
     {focus && <span>이 부분 위주로 · {focus}</span>}
   </section>;

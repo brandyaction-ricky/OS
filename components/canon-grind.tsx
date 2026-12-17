@@ -373,7 +373,7 @@ interface ScriptView { excluded?: number; verdicts: ScriptVerdict[]; pd?: PdVerd
 const DEMO_VERDICT = (projectId: string, title: string, at: string, bundle: string, failed: (2 | 3 | 4 | 5 | 6)[]): ScriptVerdict => ({ projectId, title, at, by: "[예시] 유쓰", bundle,
   pass: !failed.length, gates: ([2, 3, 4, 5, 6] as const).map(gate => ({ gate, pass: !failed.includes(gate),
     items: failed.includes(gate) ? [{ paragraph: gate * 3, quote: "[예시] 문장", grade: "상" as const, reason: `[예시] 관문 ${gate}에서 비었던 것`, fix: "" }] : [] })) });
-const DEMO_SCRIPT: ScriptView = { canon: { id: "demo", title: "원고 공정 정본", version: "v2.5" }, me: "demo", verdicts: [
+const DEMO_SCRIPT: ScriptView = { canon: { id: "demo", title: "[공통] 집필 — 키풀링 ①공정", version: "v2.5" }, me: "demo", verdicts: [
   DEMO_VERDICT("demo-1", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "2026-10-30T09:23:00Z", "v2.5", [4, 5]),
   DEMO_VERDICT("demo-2", "[예시] 해야 하는 걸 알면서도 실행을 못 하는 이유", "2026-10-30T04:58:00Z", "v2.5", [2, 5, 6]),
   DEMO_VERDICT("demo-3", "[예시] 내가 진짜 원하는 것을 알아내는 방법", "2026-10-27T05:00:00Z", "v2.4", []),
