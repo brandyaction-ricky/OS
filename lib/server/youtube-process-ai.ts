@@ -247,7 +247,7 @@ export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가
    - 2단계 넓힌 고민(1단계가 ${REF_GATE.need}편 미만): 주제를 상위어 · 일상어 · 반의어, 「있을 때 생기는 이득 / 없을 때 생기는 문제」로 넓혀 stage=2로 찾습니다. 공식은 그대로 가져와 우리 주제 낱말로 바꿔 끼웁니다.
    - 3단계 같은 시청자, 다른 주제(2단계도 모자람): 주제와 상관없이 이 채널 시청자층이 보는 분야를 stage=3으로 찾습니다. 문장 구조만 가져옵니다: 핵심 낱말을 A · B 칸으로 바꾸고 칸마다 어떤 뜻의 말이 들어가는지 skeleton에 적은 뒤 우리 낱말을 채웁니다(예: 「A가 알리지 말라던 B 공개합니다」 A=시청자가 권위를 느끼는 사람 · 장소, B=시청자가 간절히 원하는 결과).
    - 4단계 우리 채널(3단계도 모자람): action=search, stage=4(queries 없이)로 우리 채널에서 클릭률 · 시청 유지가 좋았던 영상을 받습니다. 그 제목 · 썸네일 아이디어를 그대로 쓰고 낱말 하나만 바꿉니다.
-   - search: process_youtube_ai_job에 action=search, job_id, lease, stage(1~4), queries(문장 1~4개). 한 작업에서 문장 ${REF_GATE.searches}개까지 찾을 수 있고, 돌려준 rows는 번호가 이어집니다. 단계는 차례로 내려갑니다.
+   - search: process_youtube_ai_job에 action=search, job_id, lease, stage(1~4), queries(문장 1~4개). OS가 처음 찾은 검색어도 1개로 세어 한 작업에서 문장 ${REF_GATE.searches}개까지 찾을 수 있습니다 — 남은 수는 market.searchesLeft이고, 4단계는 문장을 쓰지 않아 0개여도 부를 수 있습니다. 돌려준 rows는 번호가 이어집니다. 단계는 차례로 내려갑니다.
    - 한 단계에서 반복이 약하면(「공통 패턴 약함」) 그 단계의 공식을 내지 않고 다음 단계로 내려갑니다. 해석으로 문구를 짓지 않습니다.
    - refStage에 공식이 나온 단계(1~4)를 적습니다. OS가 그 단계까지 same=true인 편수(1~3단계 ${REF_GATE.need}편 이상, 4단계 1편 이상)와, 예시 제목 · 썸네일 번호가 그 영상들 것인지 대조합니다.
    - 4단계까지 모자라면 제목 · 문구를 만들지 않고 result = { "lack": "어디까지 찾았고 왜 모자란지", "verdicts": [...] }만 냅니다. 「참고 영상 부족」으로 담당자와 대표에게 올라갑니다.
@@ -446,7 +446,7 @@ export async function saveV1Plan(supabase: RequestActor["supabase"], ownerId: st
   const started = current.titles.some(title => title.text.trim()) || current.opening.trim() || current.body.trim() || current.closing.trim();
   const plan = started ? { ...current, ai, aiDraft: draft } : { ...current, ...draft, note: draft.note || current.note, ai, aiDraft: undefined };
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "plan", stages.plan, plan);
-  return { replaced: !started, titles: draft.titles.length };
+  return { replaced: !started, titles: draft.titles.length, patterns: ai.patterns };
 }
 
 // ── 쇼츠 구간 by the staff member's own AI (owner request 2026-10-21): the earlier 숏폼 screen's company-AI proposal ──

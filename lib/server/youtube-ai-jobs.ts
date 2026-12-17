@@ -1287,7 +1287,10 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   }
   if (m.task === "plan") {
     const state = await currentPlanInput(job);
-    const saved = await keepIssues(job, m, () => saveV1Plan(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name }, m.market));
+    const { patterns, ...saved } = await keepIssues(job, m, () => saveV1Plan(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name }, m.market));
+    // 썸네일 고르기 shows the plan's new 공식 근거 videos, not the market of an older picture job (live test 2026-12-17). No candidates yet: the picture job sets it.
+    const basis = sharedMarket(patterns, false, new Date().toISOString());
+    if (basis && await thumbsMadeCount(state.source.id).catch(() => 0)) await keepThumbFeed({ id: state.source.id, team: state.source.team, ownerId: state.source.owner_id ?? agent.ownerId }, basis).catch(() => undefined);
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, ...saved, next: "lack" in saved ? "「참고 영상 부족」으로 남겼습니다. 제목 · 문구는 만들지 않았고, 담당 PD가 기획안 화면에서 보고 대표와 주제를 다시 상의합니다."
       : "담당 PD가 유튜브 공정 › 기획안에서 다듬고 기획안 컨펌을 요청합니다." };
