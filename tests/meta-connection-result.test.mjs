@@ -165,6 +165,8 @@ test("callback redirects with a safe category and clears the state cookie on fai
   const logs=[],cleared=[];
   const response={cookies:{set:(...args)=>cleared.push(args)}};
   const route=await moduleOf("app/api/v1/meta/callback/route.ts",{
+    "@/lib/server/instagram-unified":{unifiedEnabled:()=>false},
+    "@/lib/server/instagram-unified-connections":{},
     "next/headers":{cookies:async()=>({get:()=>({value:"test-cookie"})})},
     "next/server":{NextResponse:{redirect:url=>{response.url=url;return response;}}},
     "@/lib/http":{ApiError},"@/lib/meta-connection-result":results,
@@ -175,4 +177,30 @@ test("callback redirects with a safe category and clears the state cookie on fai
   assert.equal(cleared[0][1],"");assert.equal(cleared[0][2].maxAge,0);
   assert.doesNotMatch(JSON.stringify(logs),/hidden-code|hidden-state|hidden-owner|secret/);
   assert.equal(logs[0][1].stage,"long_token");
+});
+
+test("unified callback uses the signed choice, rejects downgrades and never exchanges a denied code", async () => {
+  for (const [signed, configured, denied, expected] of [
+    [true, true, false, "connected"], [false, true, false, "request_expired"],
+    [true, false, false, "request_expired"], [true, true, true, "permission_not_granted"],
+  ]) {
+    const calls = [], logs = [], env = { OS_PUBLIC_URL: "https://os.example", META_TOKEN_ENCRYPTION_KEY: "test-only", META_MODE: "live" };
+    const oauth = await moduleOf("lib/server/meta-oauth.ts", {
+      "node:crypto": crypto, "@/lib/http": { ApiError }, "@/lib/supabase/server": {}, "./channel-access": {},
+    }, { process: { env } });
+    const state = oauth.createMetaState("owner", "instagram", signed);
+    const route = await moduleOf("app/api/v1/meta/callback/route.ts", {
+      "next/headers": { cookies: async () => ({ get: () => ({ value: state.cookie }) }) },
+      "next/server": { NextResponse: { redirect: url => ({ url, cookies: { set() {} }, headers: new Headers() }) } },
+      "@/lib/http": { ApiError }, "@/lib/meta-connection-result": results,
+      "@/lib/server/meta-oauth": { ...oauth, saveMetaConnection: () => calls.push("legacy") },
+      "@/lib/server/instagram-unified": { unifiedEnabled: () => configured },
+      "@/lib/server/instagram-unified-connections": { saveUnifiedConnections: async (...args) => calls.push(args) },
+    }, { process: { env }, console: { warn: (...args) => logs.push(args) } });
+    const response = await route.GET(new Request(env.OS_PUBLIC_URL + "/api/v1/meta/callback?code=hidden-code&state=" + state.nonce + (denied ? "&error=denied" : "")));
+    assert.equal(response.url, env.OS_PUBLIC_URL + "/settings/account?meta=" + expected);
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.deepEqual(calls, expected === "connected" ? [["owner", "hidden-code"]] : []);
+    assert.doesNotMatch(JSON.stringify(logs), /hidden-code|owner/);
+  }
 });

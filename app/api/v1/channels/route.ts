@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ApiError, apiErrorResponse } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
 import { canUseConnection } from "@/lib/server/channel-access";
+import { unifiedEnabled, unifiedReady } from "@/lib/server/instagram-unified";
 import { publicMetaConnection, metaMode, type MetaConnection } from "@/lib/server/meta-oauth";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { YOUTUBE_ANALYTICS_SCOPE, YOUTUBE_MANAGE_SCOPE } from "@/lib/server/youtube-oauth";
@@ -26,6 +27,9 @@ export async function GET(request: Request) {
       ...(youtube.data ?? []).filter(visible).map(row => ({ platform: "youtube", ownerId: row.owner_id, accountName: row.channel_title, accountType: "YOUTUBE", channelId: row.channel_id, analyticsConnected: String(row.scope ?? "").split(/\s+/).includes(YOUTUBE_ANALYTICS_SCOPE), manageConnected: String(row.scope ?? "").split(/\s+/).includes(YOUTUBE_MANAGE_SCOPE), teamShared: row.team_shared, status: "connected", connectedAt: row.connected_at, expiresAt: null, expiresSoon: false, lastSuccessAt: null, lastErrorCode: null, mock: false })),
       ...((meta.data ?? []) as MetaConnection[]).filter(visible).map(publicMetaConnection),
     ];
-    return NextResponse.json({ connections, mode: metaMode() }, { headers: { "Cache-Control": "no-store" } });
+    const instagramUnified = metaMode() === "live" && unifiedEnabled();
+    const instagramUnifiedAvailable = instagramUnified && actor.type === "user" && actor.role === "admin"
+      && !!process.env.META_TOKEN_ENCRYPTION_KEY?.trim() && unifiedReady((process.env.OS_PUBLIC_URL?.trim().replace(/\/$/, "") ?? "") + "/api/v1/meta/callback");
+    return NextResponse.json({ connections, mode: metaMode(), instagramUnified, instagramUnifiedAvailable }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return apiErrorResponse(error); }
 }

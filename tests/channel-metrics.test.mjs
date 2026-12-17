@@ -49,5 +49,14 @@ test("automatic metric IDs are stable per publication/snapshot/metric and writes
   assert.equal(id,api.channelMetricId("post","threads","d1","views"));assert.notEqual(id,api.channelMetricId("post","threads","d7","views"));assert.notEqual(id,api.channelMetricId("post","threads","d1","likes"));
   assert.match(source,/onConflict:"id",ignoreDuplicates:true/);assert.doesNotMatch(source,/\.update\(\{/);
   assert.equal((await api.collectPostMetrics({platform:"threads"},"post")).views,100);
+  const history={platform:"instagram",account_type:"INSTAGRAM_UNIFIED_READ"};
+  await assert.rejects(api.collectPostMetrics(history,"post"),deps["@/lib/http"].ApiError);
+  const post={metadata:{account:{ownerId:"owner",platform:"instagram"},publishedAt:"2026-10-01T00:00:00Z",externalIds:["post"]}};
+  const chain={select:()=>chain,eq:()=>chain,is:()=>chain,order:()=>chain,limit:async()=>({data:[post]})};
+  deps["@/lib/supabase/server"].createServiceSupabase=()=>({from:()=>chain});
+  deps["./meta-oauth"].loadMetaConnection=async()=>history;
+  const counts=await api.syncChannelMetrics(new Date("2026-10-02T00:00:00Z"));
+  assert.equal(counts.posts,0);
+  assert.equal(counts.failures,0);
   for(const file of ["app/api/v1/records/route.ts","app/api/v1/agent-records/route.ts"])assert.equal(((await read(file)).match(/METRIC_SNAPSHOT_READ_ONLY/g)??[]).length,3);
 });

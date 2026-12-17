@@ -3,8 +3,8 @@ import { z, ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { publicationSettingsSchema } from "@/lib/channel-publishing";
 import { authenticateRequest } from "@/lib/server/auth";
-import { authorizeMetaConnection, assertMetaModeMatches } from "@/lib/server/meta-oauth";
-import { assertPublicationApprovalForEnvironment, invalidatePublicationApprovalCheckpoint, publicationSignature, publicationSourceVersion, publishChannelRecord, readPublication, savePublication, signPublicationMedia, storePublicationApprovalCheckpoint, validatePublicationSettings } from "@/lib/server/channel-publication";
+import { authorizeMetaConnection } from "@/lib/server/meta-oauth";
+import { assertPublicationApprovalForEnvironment, assertPublicationConnection, invalidatePublicationApprovalCheckpoint, publicationSignature, publicationSourceVersion, publishChannelRecord, readPublication, savePublication, signPublicationMedia, storePublicationApprovalCheckpoint, validatePublicationSettings } from "@/lib/server/channel-publication";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export async function POST(request:Request){
     const settings=input.operation==="edit"?input.settings:previous.success?previous.data:undefined;
     if(!settings)throw new ApiError(400,"PUBLICATION_SETTINGS_REQUIRED","게시 계정과 문안을 먼저 저장해 주세요.");
     const connection=await authorizeMetaConnection(actor,settings.account.ownerId,settings.account.platform,"use",settings.account.accountKey);
-    assertMetaModeMatches(connection);
+    assertPublicationConnection(connection);
     if(input.operation==="publish"){
       if(input.confirm!==true)throw new ApiError(400,"HUMAN_CONFIRMATION_REQUIRED","사람이 게시 내용을 확인해야 합니다.");
       return NextResponse.json({record:await publishChannelRecord(actor,current)});

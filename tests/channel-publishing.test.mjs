@@ -59,6 +59,26 @@ test("live dispatch is locked before any record/storage/provider side effects",a
   const source=await read("lib/server/channel-publication.ts");assert.match(source,/actor\.supabase\.from\("os_records"\)\.update/);
   assert.doesNotMatch(source,/createServiceSupabase\(\)\.from\("os_records"\)\.update/);
 });
+test("history-only Instagram accounts cannot enter any publication operation or direct dispatch",async()=>{
+  const target={...settings,account:{...settings.account,platform:"instagram",accountKey:"a".repeat(24)},platformFormat:"ig_reel",parts:[]};
+  const row={id:settings.account.ownerId,version:1,status:"ready",metadata:target};
+  const oauth={authorizeMetaConnection:async()=>({account_type:"INSTAGRAM_UNIFIED_READ"}),assertMetaModeMatches:()=>{},metaMode:()=>"live"};
+  const publication=await moduleOf("lib/server/channel-publication.ts",{
+    "node:crypto":crypto,"@/lib/http":{ApiError},"@/lib/channel-publishing":publishing,"@/lib/supabase/server":{},
+    "./meta-oauth":oauth,"./meta-publishing":{},
+  },{process:{env:{}}});
+  const route=await moduleOf("app/api/v1/content/publish/route.ts",{
+    "next/server":{NextResponse:Response},zod:{z,ZodError:z.ZodError},"@/lib/channel-publishing":publishing,
+    "@/lib/http":{ApiError,parseJson:async request=>request,apiErrorResponse:error=>error},
+    "@/lib/server/auth":{authenticateRequest:async()=>({})},"@/lib/server/meta-oauth":oauth,
+    "@/lib/server/channel-publication":{...publication,readPublication:async()=>row},
+  });
+  for(const operation of ["edit","approve","schedule","reschedule","publish","manual_done"]){
+    const error=await route.POST({operation,id:row.id,expectedVersion:1,settings:target,confirm:true});
+    assert.equal(error.code,"META_HISTORY_ONLY",operation);
+  }
+  await assert.rejects(publication.publishChannelRecord({},row),{code:"META_HISTORY_ONLY"});
+});
 test("cron defaults off, authenticates first and only reminds instead of publishing",async()=>{
   let calls=0;const env={CRON_SECRET:"test-cron"};
   const route=await moduleOf("app/api/v1/content/channel-sync/route.ts",{"next/server":{NextResponse:Response},"@/lib/http":{ApiError,apiErrorResponse:error=>Response.json({code:error.code},{status:error.status??500})},"@/lib/server/auth":{safeSecretMatch:(a,b)=>a===b},"@/lib/server/channel-metrics":{syncChannelMetrics:async()=>({metrics:0})},"@/lib/server/channel-comments":{syncChannelComments:async()=>({comments:0})},"@/lib/server/channel-sync":{syncChannelReminders:async()=>{calls++;return{notifications:1};}},"@/lib/server/content-automation-settings":{readContentAutomationSettings:async()=>({settings:{autoCollect:true,enabledChannels:["youtube","instagram","threads"]}})}},{process:{env},Response});
@@ -71,7 +91,24 @@ test("cron defaults off, authenticates first and only reminds instead of publish
   const source=await read("lib/server/channel-sync.ts");assert.doesNotMatch(source,/publishChannelRecord|metaPublishProvider|\.from\([^)]*\)\.update\(/);assert.match(source,/external_chat_id\)===String\(row.external_user_id/);
 });
 test("sharing revoked routes due reminders only to the owner",async()=>{
-  const api=await moduleOf("lib/server/channel-sync.ts",{"node:crypto":crypto,"@/lib/http":{ApiError},"@/lib/supabase/server":{}});
+  const api=await moduleOf("lib/server/channel-sync.ts",{"node:crypto":crypto,"@/lib/http":{ApiError},"@/lib/supabase/server":{},"./meta-oauth":{}});
   const owner=settings.account.ownerId,other="00000000-0000-4000-8000-000000000002",row={metadata:{account:{ownerId:owner},scheduledBy:other}};
   assert.deepEqual(Array.from(api.channelReminderRecipients(row,false)),[owner]);assert.deepEqual(Array.from(api.channelReminderRecipients(row,true)),[owner,other]);
+});
+test("scheduled reminders match the selected account even when the owner also has a history-only connection",async()=>{
+  const owner=settings.account.ownerId, reminders=[];
+  const accounts=["BUSINESS","INSTAGRAM_UNIFIED_READ"].map(account_type=>({owner_id:owner,platform:"instagram",account_type}));
+  const posts=["BUSINESS","INSTAGRAM_UNIFIED_READ","missing",undefined].map(accountKey=>({
+    id:accountKey??"legacy",metadata:{account:{ownerId:owner,platform:"instagram",accountKey}},
+  }));
+  const db={from:table=>{
+    const chain={select:()=>chain,eq:()=>chain,is:()=>chain,lte:()=>chain,order:()=>chain,limit:async()=>({data:table==="os_records"?posts:accounts})};
+    return chain;
+  },rpc:async(_,args)=>{reminders.push(args.source_id);return{data:false};}};
+  const sync=await moduleOf("lib/server/channel-sync.ts",{
+    "node:crypto":crypto,"@/lib/http":{ApiError},"@/lib/supabase/server":{createServiceSupabase:()=>db},
+    "./meta-oauth":{metaAccountKey:row=>row.account_type},
+  });
+  await sync.syncChannelReminders();
+  assert.deepEqual(reminders,["BUSINESS","legacy"]);
 });

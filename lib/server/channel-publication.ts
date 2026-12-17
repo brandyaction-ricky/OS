@@ -4,7 +4,7 @@ import { executePublication, publicationProblems, publicationSettingsSchema, Pub
 import type { OsRecord } from "@/lib/record-types";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import type { RequestActor } from "./auth";
-import { authorizeMetaConnection, assertMetaModeMatches, metaMode } from "./meta-oauth";
+import { authorizeMetaConnection, assertMetaModeMatches, metaMode, type MetaConnection } from "./meta-oauth";
 import { metaPublishProvider } from "./meta-publishing";
 
 export function publicationSignature(record: Pick<OsRecord,"title"|"description"|"parent_id">, settings: PublicationSettings, sourceVersion: number) {
@@ -88,10 +88,15 @@ export async function signPublicationMedia(record: OsRecord, settings: Publicati
   return urls;
 }
 
+export function assertPublicationConnection(connection: MetaConnection) {
+  if(connection.account_type==="INSTAGRAM_UNIFIED_READ")throw new ApiError(409,"META_HISTORY_ONLY","발행 이력 조회 전용 계정에서는 게시를 진행할 수 없습니다.");
+  assertMetaModeMatches(connection);
+}
+
 export async function publishChannelRecord(actor: RequestActor, record: OsRecord) {
   const settings=publicationSettingsSchema.parse(record.metadata);
   const connection=await authorizeMetaConnection(actor,settings.account.ownerId,settings.account.platform,"use",settings.account.accountKey);
-  assertMetaModeMatches(connection);
+  assertPublicationConnection(connection);
   // Keep actor RLS writes; never elevate record updates to the service role.
   // Live dispatch is a separate environment gate even after checkpoints exist.
   if(metaMode()==="live"&&process.env.META_LIVE_PUBLISH_ENABLED!=="true")throw new ApiError(503,"LIVE_PUBLISH_NOT_RELEASED","실계정 게시는 아직 공개하지 않았습니다. 연결 계정 1건 검수 후 별도로 활성화합니다.");
