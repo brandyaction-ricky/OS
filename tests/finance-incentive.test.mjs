@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateIncentive, combineIncentive, incentiveConfigProblem, incentiveTotal, MAN } from "../lib/finance/incentive.ts";
+import { calculateIncentive, combineIncentive, incentiveConfigProblem, incentiveTotal, MAN, shiftMonth } from "../lib/finance/incentive.ts";
 
 // Synthetic names and rates only: the real list lives in the database.
 const people = [{ name: "가", rate: 35 }, { name: "나", rate: 35 }, { name: "다", rate: 30 }];
@@ -52,4 +52,11 @@ test("한 달 사람별 합계 adds each business's personal share and one team 
   assert.equal(paid, edu.total - edu.remainder + myin.total - myin.remainder);
   // 에듀 정산이 없는 달은 마이인만 더한다.
   assert.deepEqual(combineIncentive({ edu: null, myin }, team).map(row => row.edu), [0, 0, 0]);
+});
+
+test("급여 달에서 계산할 달 구하기 (지급 월 기준)", () => {
+  assert.equal(shiftMonth("2027-01", -1), "2026-12");
+  assert.equal(shiftMonth("2026-12", -1), "2026-11");
+  assert.equal(shiftMonth("2026-12", 1), "2027-01");
+  assert.equal(shiftMonth("2026-03", -14), "2025-01");
 });
