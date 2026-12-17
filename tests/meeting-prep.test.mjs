@@ -17,6 +17,7 @@ async function loadPrepareMeetingBrief(revenue, rounds = []) {
     "@/lib/performance-signals": await import("../lib/performance-signals.ts"),
     "@/lib/kpi": await import("../lib/kpi.ts"),
     "@/lib/kpi-runs": await import("../lib/kpi-runs.ts"),
+    "@/lib/team/meeting-merge": await import("../lib/team/meeting-merge.ts"),
     // No KPI-tab rows in these fixtures, so revenue is never read.
     "@/lib/server/kpi": { monthRevenue: async () => { if (!revenue) throw new Error("monthRevenue should not be called"); return revenue; },
       eduRounds: async () => rounds },
