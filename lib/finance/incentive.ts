@@ -25,15 +25,17 @@ export interface IncentiveResult {
 
 export const MAN = 10_000;
 export const TIER_LIMIT = 15_000 * MAN;
+/** 회사 확보 기준액 시작점 (대표 결정 2026-12-17: 5,000만원 → 3,000만원). */
+export const BASE = 3_000 * MAN;
 export const EMPTY_INCENTIVE_CONFIG: IncentiveConfig = { edu: [], myin: [], team: [] };
 
 /** 공통 구간표. N above 1억 5,000만원 is undecided, so it returns null instead of guessing. */
 export function incentiveTotal(n: number): { base: number; total: number } | null {
   if (!Number.isFinite(n) || n < 0) return null;
-  if (n <= 5_000 * MAN) return { base: 5_000 * MAN, total: 0 };
-  if (n <= 10_000 * MAN) return { base: 5_000 * MAN, total: (n - 5_000 * MAN) * 0.1 };
+  if (n <= BASE) return { base: BASE, total: 0 };
+  if (n <= 10_000 * MAN) return { base: BASE, total: (n - BASE) * 0.1 };
   if (n <= TIER_LIMIT) {
-    const base = 5_000 * MAN + (n - 10_000 * MAN) * 0.6;
+    const base = BASE + (n - 10_000 * MAN) * 0.6;
     return { base, total: (n - base) * 0.1 };
   }
   return null;
