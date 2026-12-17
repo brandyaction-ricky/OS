@@ -166,12 +166,12 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
       </YpSection>
       </>}
       {anim || short ? null : <YpSection n={++n} title="작업 자료"><div className="yp-mats">
-        <div className="yp-mat"><FileText size={16} aria-hidden="true" /><div className="yp-grow"><b>원고 (최신)</b><div className="yp-muted" style={{ fontSize: 12 }}>v{bundle.stages.outline.data.versions.at(-1)?.v ?? "—"}{bundle.stages.outline.data.versions.find(item => item.why === "make") ? ` · 제작 시작 원고 v${bundle.stages.outline.data.versions.filter(item => item.why === "make").at(-1)!.v}` : ""}</div></div><Link className="yp-btn yp-sm" href={stepHref(2, project.id)}>열기</Link></div>
-        <div className="yp-mat"><FileText size={16} aria-hidden="true" /><div className="yp-grow"><b>컨펌본 (제목 · 썸네일)</b><div className="yp-muted" style={{ fontSize: 12 }}>{SLOTS.filter(slot => confirmed?.[slot]?.title).map(slot => <div key={slot}>{slot}: {confirmed?.[slot]?.title}</div>)}</div></div></div>
+        <div className="yp-mat"><FileText size={16} aria-hidden="true" /><div className="yp-grow"><b>원고 (최신)</b><div className="yp-muted" style={{ fontSize: 13 }}>v{bundle.stages.outline.data.versions.at(-1)?.v ?? "—"}{bundle.stages.outline.data.versions.find(item => item.why === "make") ? ` · 제작 시작 원고 v${bundle.stages.outline.data.versions.filter(item => item.why === "make").at(-1)!.v}` : ""}</div></div><Link className="yp-btn yp-sm" href={stepHref(2, project.id)}>열기</Link></div>
+        <div className="yp-mat"><FileText size={16} aria-hidden="true" /><div className="yp-grow"><b>컨펌본 (제목 · 썸네일)</b><div className="yp-muted" style={{ fontSize: 13 }}>{SLOTS.filter(slot => confirmed?.[slot]?.title).map(slot => <div key={slot}>{slot}: {confirmed?.[slot]?.title}</div>)}</div></div></div>
       </div></YpSection>}
       {short && !auto ? <details className="yp-more-fields" open={finals.some(final => final.source === "upload")}><summary>직접 편집한 영상이 있으면 올려요 (선택)</summary>
-        {progress !== null ? <div className="yp-drop"><Upload size={22} aria-hidden="true" /><b>올리는 중</b><div className="yp-dprog"><i style={{ width: `${progress}%` }} /></div><span style={{ fontSize: 12 }}>{progress}%, 다 올라갈 때까지 화면을 닫지 마세요</span></div>
-          : canFinal ? <div className={`yp-row-btns${dragging ? " yp-drop-on" : ""}`} {...dropFinal}><button type="button" className="yp-btn yp-sm" onClick={() => finalInput.current?.click()}><Upload size={14} /> 파일 올리기</button><span className="yp-muted" style={{ fontSize: 12 }}>파일을 여기로 끌어다 놓아도 돼요 · 올린 파일이 최종 검토 새 버전이 돼요</span></div> : null}
+        {progress !== null ? <div className="yp-drop"><Upload size={22} aria-hidden="true" /><b>올리는 중</b><div className="yp-dprog"><i style={{ width: `${progress}%` }} /></div><span style={{ fontSize: 13 }}>{progress}%, 다 올라갈 때까지 화면을 닫지 마세요</span></div>
+          : canFinal ? <div className={`yp-row-btns${dragging ? " yp-drop-on" : ""}`} {...dropFinal}><button type="button" className="yp-btn yp-sm" onClick={() => finalInput.current?.click()}><Upload size={14} /> 파일 올리기</button><span className="yp-muted" style={{ fontSize: 13 }}>파일을 여기로 끌어다 놓아도 돼요 · 올린 파일이 최종 검토 새 버전이 돼요</span></div> : null}
         <input ref={finalInput} type="file" hidden accept="video/mp4,video/quicktime,video/x-m4v,video/webm" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadFinal(file); }} />
       </details> : <>
       <YpSection n={++n} title={auto ? "최종본 만들기" : "최종본 올리기"} gq={short ? "확정한 대본으로 자동으로 만들어요" : anim ? "원고로 영상을 자동으로 만들어요" : undefined} need>
@@ -183,13 +183,13 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
           voiceText={shortScript ? scriptLines(shortScript.text).map(line => line.text).join(" ") : myinCleanScript(ypPullStyle(bundle.stages.plan.data) === "news" ? newsVoiceMarkdown(bundle.stages.outline.data.script) : myinScriptMarkdown(null, narrationFromMarkdown(bundle.stages.outline.data.script))).spoken.join("\n")}
           finalNote={<p className="yt-note">최종본 v{finals.length || 1} 완성. {short ? "소리를 확인하고 [다음: 최종 검토]를 눌러요." : "소리를 확인하고 최종 썸네일 A · B를 올려요."}</p>} /> : null}
         {/* 로건 11-13 「제작 탭 = 편집 화면 하나」: a 롱폼's editor screen sits inside the panel (folded), above where the video is now. */}
-        {progress !== null ? <div className="yp-drop"><Upload size={22} aria-hidden="true" /><b>최종본 v{finals.length + 1} 올리는 중</b><div className="yp-dprog"><i style={{ width: `${progress}%` }} /></div><span style={{ fontSize: 12 }}>{progress}%, 다 올라갈 때까지 화면을 닫지 마세요</span></div>
+        {progress !== null ? <div className="yp-drop"><Upload size={22} aria-hidden="true" /><b>최종본 v{finals.length + 1} 올리는 중</b><div className="yp-dprog"><i style={{ width: `${progress}%` }} /></div><span style={{ fontSize: 13 }}>{progress}%, 다 올라갈 때까지 화면을 닫지 마세요</span></div>
           : canFinal ? <div className={`yp-drop${finals.length ? " yp-ok" : ""}${dragging ? " yp-drop-on" : ""}`} style={auto ? { marginTop: 10 } : undefined} {...dropFinal}>{finals.length ? <Check size={22} aria-hidden="true" /> : <Film size={22} aria-hidden="true" />}
             <b>{finals.length ? `최종본 v${finals.length} 저장됨` : auto ? "직접 만든 영상이 있으면 올려요" : "영상 파일을 올려 주세요"}</b>
-            <span style={{ fontSize: 12 }}>{dragging ? "놓으면 바로 올라가요" : "mp4 · mov · m4v · webm · 파일을 여기로 끌어다 놓아도 돼요"}</span>
+            <span style={{ fontSize: 13 }}>{dragging ? "놓으면 바로 올라가요" : "mp4 · mov · m4v · webm · 파일을 여기로 끌어다 놓아도 돼요"}</span>
             <div className="yp-row-btns" style={{ justifyContent: "center" }}><button type="button" className="yp-btn" onClick={() => finalInput.current?.click()}>{finals.length ? "새 버전 올리기" : "파일 올리기"}</button></div>
-            {late ? <span style={{ fontSize: 12 }}>최종 검토는 컨펌됐어요. 새 버전을 올리면 업로드 때 그 버전이 올라가요.</span> : null}
-            {finalError ? <p className="yp-unsaved" role="alert" style={{ fontSize: 12, margin: "8px 0 0" }}>{finalError}</p> : null}</div> : null}
+            {late ? <span style={{ fontSize: 13 }}>최종 검토는 컨펌됐어요. 새 버전을 올리면 업로드 때 그 버전이 올라가요.</span> : null}
+            {finalError ? <p className="yp-unsaved" role="alert" style={{ fontSize: 13, margin: "8px 0 0" }}>{finalError}</p> : null}</div> : null}
         <input ref={finalInput} type="file" hidden accept="video/mp4,video/quicktime,video/x-m4v,video/webm" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadFinal(file); }} />
       </YpSection>
       {short ? null : <YpSection n={++n} title="최종 썸네일" gq="A · B 필수, C 선택" need>
@@ -280,7 +280,7 @@ function PairPanel({ page, slot, make, job, saving, onClose, onSave, onRedo }: {
       <button type="button" className="yp-btn" onClick={onClose}>닫기</button></div>
     {job.status?.job?.slot === slot && onRedo ? <div style={{ marginTop: 8 }}><JobLine job={job} onRetry={() => onRedo(reason.trim())} /></div> : null}
     {redo ? <>
-      <div className="yp-muted" style={{ fontSize: 13, margin: "16px 0 8px" }}><Sparkles size={13} aria-hidden="true" /> {redo.by}의 Claude가 공식대로 뽑은 후보{redo.stage ? ` · 공식 근거: ${basisLine(redo.stage, redo.refs?.length ?? 0)}` : redo.market ? ` · 참고 영상: 「${redo.market.query}」 시장 영상 ${redo.market.count}편 (조회수 5만+ · 구독자 대비 조회수 순)` : ""} · 하나씩 눌러 위 칸에 넣어요{redo.market?.off ? <b className="yp-warn-t"> · 찾은 영상이 주제와 동떨어져 보여요. 검색어를 바꿔 다시 맡겨 보세요.</b> : null}</div>
+      <div className="yp-muted" style={{ fontSize: 14, margin: "16px 0 8px" }}><Sparkles size={13} aria-hidden="true" /> {redo.by}의 Claude가 공식대로 뽑은 후보{redo.stage ? ` · 공식 근거: ${basisLine(redo.stage, redo.refs?.length ?? 0)}` : redo.market ? ` · 참고 영상: 「${redo.market.query}」 시장 영상 ${redo.market.count}편 (조회수 5만+ · 구독자 대비 조회수 순)` : ""} · 하나씩 눌러 위 칸에 넣어요{redo.market?.off ? <b className="yp-warn-t"> · 찾은 영상이 주제와 동떨어져 보여요. 검색어를 바꿔 다시 맡겨 보세요.</b> : null}</div>
       <div className="yp-g2" style={{ gap: 16, alignItems: "start" }}>
         {([["title", "제목", redo.titles], ["copy", "썸네일 문구", redo.copies]] as const).map(([field, name, list]) => <div key={field}>
           <b style={{ fontSize: 15 }}>{name} 후보 {list.length}개</b>
@@ -290,7 +290,7 @@ function PairPanel({ page, slot, make, job, saving, onClose, onSave, onRedo }: {
           <div style={{ display: "grid", gap: 8 }}>{list.map((item, index) => { const value = item.sub ? `${item.sub} / ${item.text}` : item.text; const on = (field === "title" ? title : copy) === value;
             return <button key={index} type="button" className={`yp-way${on ? " yp-rec" : ""}`} style={{ width: "100%" }} aria-pressed={on}
               onClick={() => pick(field, value, `다시 뽑은 ${name} ${index + 1}번 · ${item.hook}`)}>
-              {item.sub ? <span style={{ fontSize: 12 }}>{item.sub}</span> : null}
+              {item.sub ? <span style={{ fontSize: 13 }}>{item.sub}</span> : null}
               <b style={{ fontSize: 15, lineHeight: 1.4 }}>{on ? <Check size={14} aria-hidden="true" /> : null} {field === "copy" ? `「${item.text}」` : item.text}</b>
               <span>{item.pattern ? <span className="yp-tag">공식 {item.pattern}</span> : null} <span className="yp-tag">{item.hook}</span> {item.why}</span></button>; })}</div></div>)}
       </div></> : <p className="yp-hint" style={{ marginTop: 12 }}>[공식대로 다시 뽑기]를 누르면 내 AI가 시장 영상에서 제목 공식과 문구 공식을 따로 뽑아 제목 8개 · 문구 8개를 보내요. 이유를 적으면 그 점을 고쳐요.</p>}

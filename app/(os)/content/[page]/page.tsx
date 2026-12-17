@@ -1,12 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { ContentProductionWorkspace } from "@/components/content-production-workspace";
-import { ContentStepWorkspace } from "@/components/content-step-workspace";
-import { ContentVideoWorkspace } from "@/components/content-video-workspace";
 import { PlaceholderPage } from "@/components/placeholder-page";
-import { PublishingCalendarWorkspace } from "@/components/publishing-calendar-workspace";
-import { ContentRadarWorkspace as ContentTopicsWorkspace } from "@/components/content-radar-workspace";
-import { ContentPerformanceDashboard as ContentPerformanceWorkspace } from "@/components/content-performance-dashboard";
+import { ContentPerformanceWorkspace, ContentProductionWorkspace, ContentStepWorkspace, ContentTopicsWorkspace, ContentVideoWorkspace, PublishingCalendarWorkspace } from "@/components/content-legacy-screens";
 import { YoutubeProcessWorkspace } from "@/components/youtube-process-workspace";
 import { YoutubeV1Switch } from "@/components/use-youtube-confirm";
 import { retiredRoute } from "@/lib/final-routes";

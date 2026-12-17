@@ -68,7 +68,7 @@ export function YoutubeColumnPanel({ page }: { page: YpPage }) {
             칼럼 {index + 1}{columnMeta(item.html).title ? ` · ${columnMeta(item.html).title.slice(0, 16)}` : ""}</button>)}</div>}
       {items.length ? <p className="yp-hint" style={{ marginTop: 0 }}>다시 쓰면 고친 칼럼은 남고 나머지는 새로 바뀌어요.</p> : null}
       {pasting !== null ? <div style={{ marginTop: 8 }}>
-        <textarea className="yp-in" rows={12} value={pasting} onChange={event => setPasting(event.target.value)} aria-label="새 칼럼 HTML" placeholder="다른 AI 창에서 쓴 칼럼 HTML을 붙여 넣어요" style={{ width: "100%", fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
+        <textarea className="yp-in" rows={12} value={pasting} onChange={event => setPasting(event.target.value)} aria-label="새 칼럼 HTML" placeholder="다른 AI 창에서 쓴 칼럼 HTML을 붙여 넣어요" style={{ width: "100%", fontFamily: "var(--mono, monospace)", fontSize: 13 }} />
         <div className="yp-savebar"><span className="yp-sp" /><button type="button" className="yp-btn yp-sm" onClick={() => setPasting(null)}>취소</button>
           <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy === "paste" || !pasting.trim()} onClick={() => void addPasted()}>새 칼럼으로 넣기</button></div>
       </div> : null}
@@ -148,7 +148,7 @@ function ColumnItemView({ page, item, index, videoUrl, heroPath: thumbPath, busy
       {flagged.length ? <div className="yp-errline" role="status">형식 점검: {flagged.length}곳 확인 필요 — {flagged.join(" / ")}</div>
         : <p className="yp-hint"><Check size={12} aria-hidden="true" /> 형식 점검 통과</p>}
       {editing !== null ? <div style={{ marginTop: 10 }}>
-        <textarea className="yp-in" rows={18} value={editing} onChange={event => setEditing(event.target.value)} aria-label="칼럼 HTML" style={{ width: "100%", fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
+        <textarea className="yp-in" rows={18} value={editing} onChange={event => setEditing(event.target.value)} aria-label="칼럼 HTML" style={{ width: "100%", fontFamily: "var(--mono, monospace)", fontSize: 13 }} />
         <div className="yp-savebar"><span className="yp-hint">디자인은 자동으로 입혀요.</span><span className="yp-sp" />
           <button type="button" className="yp-btn yp-sm" onClick={() => setEditing(null)}>취소</button>
           <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy === "html" || editing === html} onClick={async () => { if (await patch({ html: editing }, "html")) setEditing(null); }}>저장</button></div>
@@ -163,8 +163,8 @@ function ColumnItemView({ page, item, index, videoUrl, heroPath: thumbPath, busy
         const video = info.kind === "video";
         return <li key={info.slot} style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
           <span style={{ flex: "1 1 280px", minWidth: 0 }}><b>{slotName(info.slot)}</b> <span className="yp-muted">{info.caption}</span><br />
-            {video ? <span className="yp-muted" style={{ fontSize: 12 }}>{fill?.url ? `넣은 영상: ${fill.url}` : videoUrl ? `올린 영상이 들어가요: ${videoUrl}` : "유튜브에 올린 뒤 영상이 자동으로 들어가요. 다른 영상은 주소를 넣어요."}</span>
-              : <span className="yp-muted" style={{ fontSize: 12, wordBreak: "break-word" }}>{thumbHero ? "롱폼 최종 썸네일 A가 들어가요. 다른 이미지는 올리거나 주소를 넣어요." : info.from ? `롱폼 사진: ${info.from}` : info.prompt}</span>}
+            {video ? <span className="yp-muted" style={{ fontSize: 13 }}>{fill?.url ? `넣은 영상: ${fill.url}` : videoUrl ? `올린 영상이 들어가요: ${videoUrl}` : "유튜브에 올린 뒤 영상이 자동으로 들어가요. 다른 영상은 주소를 넣어요."}</span>
+              : <span className="yp-muted" style={{ fontSize: 13, wordBreak: "break-word" }}>{thumbHero ? "롱폼 최종 썸네일 A가 들어가요. 다른 이미지는 올리거나 주소를 넣어요." : info.from ? `롱폼 사진: ${info.from}` : info.prompt}</span>}
             {shown && !video ? <><br /><img src={shown} alt="" style={{ maxWidth: 220, maxHeight: 124, borderRadius: 8, marginTop: 6, objectFit: "cover" }} /></> : null}</span>
           <span className="yp-row-btns" style={{ flexWrap: "wrap" }}>
             {video ? null : <>

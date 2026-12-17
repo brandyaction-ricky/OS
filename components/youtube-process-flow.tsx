@@ -35,7 +35,7 @@ export function YoutubeFlow({ project, view, action: mainAction, mobileAction }:
       {ad && <li><button type="button" className="yp-fs yp-done" aria-expanded={productOpen} onClick={()=>setProductOpen(!productOpen)}>✓ 상품</button></li>}
       {flow.map(({ index, name: step }, at) => {
         const state = index < current ? "yp-done" : index === current ? "yp-now" : "";
-        const mark = <span className="yp-d" aria-hidden="true">{card ? at + 1 : index < current ? "✓" : ""}</span>;
+        const mark = <span className="yp-d" aria-hidden="true">{index < current && !card ? "✓" : at + (ad ? 2 : 1)}</span>;
         const cls = `yp-fs ${state}${index === view ? " yp-view" : ""}`;
         return <Fragment key={step}>
           {at ? <li className="yp-fl-sep" aria-hidden="true"><ChevronRight size={12} /></li> : null}

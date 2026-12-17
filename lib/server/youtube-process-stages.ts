@@ -50,10 +50,14 @@ export const ypUuid = (seed: string) => { const key = createHash("sha256").updat
 export const shortCardId = (projectId: string) => ypUuid(`yp-short:${projectId}`);
 
 /** The four step records of a project; a step nobody saved yet reads as its empty shape (id null, version 0). */
-export async function readStages(supabase: Supabase, project: YpProject): Promise<YpStages & { records: OsRecord[] }> {
-  const { data, error } = await supabase.from("os_records").select("*").eq("parent_id", project.id).in("record_type", STAGE_TYPES).is("archived_at", null).order("created_at", { ascending: false }).limit(50);
+/** A project's stage rows; needs only its id, so the bundle reads them beside the project. */
+export async function stageRows(supabase: Supabase, projectId: string): Promise<OsRecord[]> {
+  const { data, error } = await supabase.from("os_records").select("*").eq("parent_id", projectId).in("record_type", STAGE_TYPES).is("archived_at", null).order("created_at", { ascending: false }).limit(50);
   if (error) throw readFailed();
-  const records = (data ?? []) as OsRecord[];
+  return (data ?? []) as OsRecord[];
+}
+export async function readStages(supabase: Supabase, project: YpProject, rows?: Promise<OsRecord[]>): Promise<YpStages & { records: OsRecord[] }> {
+  const records = await (rows ?? stageRows(supabase, project.id));
   const pick = <K extends YpStageKind>(kind: K) => {
     const spec = STAGE_RECORD[kind];
     const record = records.find(row => row.record_type === spec.recordType && row.metadata?.[spec.key] === spec.value);
@@ -73,10 +77,16 @@ export async function readStages(supabase: Supabase, project: YpProject): Promis
 export interface YpFinal { v: number; at: string; source: "myin" | "short" | "upload"; name: string; bytes: number; durationSeconds: number | null; runId?: string; path?: string; aspect?: "1:1" | "4:5"; quick?: true }
 type RunFinal = { at: string; bytes: number; durationSeconds: number; quick?: true };
 /** Every final in time order: the OS-made 마이인 finals (from their runs), a 숏폼's MP4s from the render PC, and the files uploaded by hand. */
-export async function readFinals(supabase: Supabase, projectId: string, make: YpMake, kind?: YpKind | null): Promise<YpFinal[]> {
+type RunRow = { id: string; stage: string | null; metadata: Record<string, unknown> | null };
+/** The 마이인 runs of a project (its finals); needs only the id, so the bundle reads them beside the project. */
+export async function finalRunRows(supabase: Supabase, projectId: string): Promise<RunRow[]> {
   const { data, error } = await supabase.from("os_records").select("id,stage,metadata").eq("parent_id", projectId).eq("record_type", "ai_job")
     .eq("metadata->>kind", MYIN_RUN_KIND).is("archived_at", null).limit(50);
   if (error) throw readFailed();
+  return (data ?? []) as RunRow[];
+}
+export async function readFinals(supabase: Supabase, projectId: string, make: YpMake, kind?: YpKind | null, runRows?: Promise<RunRow[]>): Promise<YpFinal[]> {
+  const data = await (runRows ?? finalRunRows(supabase, projectId));
   // 숏폼 too since 2026-10-28: made from its confirmed 대본 by the vertical engine.
   // 완성본 후보 (유쓰 요청 2/8, 2026-11-02): every finished video a run made stays a version — the earlier ones too, and the last one
   // while the video is being made again.
@@ -103,9 +113,13 @@ export async function readFinals(supabase: Supabase, projectId: string, make: Yp
 }
 
 export async function youtubeProjectBundle(actor: RequestActor, id: string) {
+  // 대표 12-17 「페이지별 로딩 속도」: the stage and run rows need only the id, so they are read beside the project instead of after it.
+  // A project this person may not open still fails the whole answer (getYoutubeProject throws before anything is returned).
+  const rows = stageRows(actor.supabase, id), runs = finalRunRows(actor.supabase, id);
+  rows.catch(() => undefined); runs.catch(() => undefined);
   const project = await getYoutubeProject(actor, id);
-  const { plan, outline, make, upload, column, shortTopics, shortScript, review2, screenCheck, topicResearch, cards } = await readStages(actor.supabase, project);
-  return { project, stages: { plan, outline, make, upload, column, shortTopics, shortScript, review2, screenCheck, topicResearch, cards }, finals: await readFinals(actor.supabase, project.id, make.data, project.yp.topic.type),
+  const { plan, outline, make, upload, column, shortTopics, shortScript, review2, screenCheck, topicResearch, cards } = await readStages(actor.supabase, project, rows);
+  return { project, stages: { plan, outline, make, upload, column, shortTopics, shortScript, review2, screenCheck, topicResearch, cards }, finals: await readFinals(actor.supabase, project.id, make.data, project.yp.topic.type, runs),
     ...(project.yp.topic.type === "short" ? { formulas: await (await shortScriptModule()).readShortFormulas(createServiceSupabase()) } : {}) };
 }
 

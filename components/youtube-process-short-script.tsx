@@ -230,7 +230,7 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
           {form.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> {draftTag(form.ai.by, form.ai.model)}</span> : null}</div>) : null}
       {form.aiDraft && can ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>{isGptModel(form.ai?.model) ? "GPT 대본이 왔어요." : "AI 대본이 왔어요."}</b> 이미 쓴 내용이 있어 바로 넣지 않았어요.
         <button type="button" className="yp-lnk" onClick={() => void applyDraft()}>이 초안으로 바꾸기</button>
-        <details><summary>초안 보기</summary><p style={{ fontSize: 13, margin: "6px 0" }}><b>헤드 카피</b> {form.aiDraft.headCopy}<br /><b>핵심 한 줄</b> {form.aiDraft.insight}</p><div style={{ whiteSpace: "pre-wrap", fontSize: 13 }}>{form.aiDraft.text}</div></details></div></div> : null}
+        <details><summary>초안 보기</summary><p style={{ fontSize: 14, margin: "6px 0" }}><b>헤드 카피</b> {form.aiDraft.headCopy}<br /><b>핵심 한 줄</b> {form.aiDraft.insight}</p><div style={{ whiteSpace: "pre-wrap", fontSize: 14 }}>{form.aiDraft.text}</div></details></div></div> : null}
 
       {ad && started && <section className="ad-script-preview" aria-label="광고 대본 미리보기"><span className="ad-auto-label">확인하고 확정하면 제작으로 넘어가요</span><h2>{head}</h2><p className="ad-script-insight">{form.insight}</p><p>{form.text}</p></section>}
       <div className={ad ? "ad-script-layout" : "yp-wrap2"}><div>
@@ -238,7 +238,7 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
         {ad ? null : formats}
         <YpSection n={1} title="첫 화면" gq="넘기지 않게 할 첫 3초는?" need>
           <div className="yp-field"><div className="yp-fld-h"><b>헤드 카피</b><span className="yp-gq">화면 맨 위 큰 글자</span><span className="yp-sp" />
-            <span className={head.trim().length > SHORT_SCRIPT.head ? "yp-errline" : "yp-muted"} style={{ fontSize: 12, margin: 0 }}>{head.trim().length}/{SHORT_SCRIPT.head}</span></div>
+            <span className={head.trim().length > SHORT_SCRIPT.head ? "yp-errline" : "yp-muted"} style={{ fontSize: 13, margin: 0 }}>{head.trim().length}/{SHORT_SCRIPT.head}</span></div>
             <input className="yp-in" value={head} maxLength={40} readOnly={!can} placeholder="예) 일은 두 개뿐인데 왜 지칠까" onChange={event => edit({ headCopy: event.target.value })} aria-label="헤드 카피" /></div>
           {form.hooks.length ? <div className="yp-field"><div className="yp-fld-h"><b>첫 문장</b><span className="yp-gq">골라서 대본 첫 줄로</span></div>
             <div className="yp-chips">{form.hooks.map(hook => <button key={hook.kind} type="button" className={`yp-chip${firstLine === hook.text ? " yp-on" : ""}`} disabled={!can || firstLine === hook.text} onClick={() => pickHook(hook.text)}>
@@ -255,7 +255,7 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
               <b>{check.chars}자 · 약 {check.seconds}초{check.problems.length ? ` · 고칠 곳 ${check.problems.length}개` : " · 검사 통과"}</b>
               {check.problems.length ? <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{check.problems.map(problem => <li key={problem}>{problem}</li>)}</ul> : null}
               {check.notes.map(note => <div key={note}>{note}</div>)}</div></div> : null}</div>
-          {form.ai?.notes ? <details className="yp-more-fields"><summary>내 AI가 남긴 메모</summary><p style={{ whiteSpace: "pre-line", fontSize: 13 }}>{form.ai.notes}</p></details> : null}
+          {form.ai?.notes ? <details className="yp-more-fields"><summary>내 AI가 남긴 메모</summary><p style={{ whiteSpace: "pre-line", fontSize: 14 }}>{form.ai.notes}</p></details> : null}
           {form.confirmed ? <p className="yp-hint">제작은 확정한 대본으로 시작해요. <Link className="yp-lnk" href={stepHref(3, project.id)}>제작으로 →</Link></p> : null}
         </YpSection>
         <FormulaBox page={page} form={form} can={can} onChange={(formula, now) => edit({ formula }, now)} />
@@ -325,15 +325,15 @@ export function ShortTopicResearch({ project, onProject, onPick, onState, before
         {research ? <ul className={canonAd ? "ad-topic-options" : "yp-hist"}>{research.topics.map(topic => {
           const chosen = topic.title === projectName(project) && topic.formula === form.formula.trim();
           return <li key={topic.title} style={{ alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-            <span style={{ flex: "1 1 260px", minWidth: 0 }}><b>{topic.title}</b><br /><span style={{ fontSize: 13 }}>{topic.insight}</span><br />
-              <span className="yp-muted" style={{ fontSize: 12 }}>공식: {topic.formula}{topic.why ? ` · ${topic.why}` : ""}</span></span>
+            <span style={{ flex: "1 1 260px", minWidth: 0 }}><b>{topic.title}</b><br /><span style={{ fontSize: 14 }}>{topic.insight}</span><br />
+              <span className="yp-muted" style={{ fontSize: 13 }}>공식: {topic.formula}{topic.why ? ` · ${topic.why}` : ""}</span></span>
             {/* Not while a new run is open: a pick changes the 초안 주제 the run was asked with, and the run would be closed. */}
             {chosen ? <span className="yp-tag yp-ok">고른 주제</span> : canPick && !job.open ? <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => void pick(topic)}>이 주제로</button> : null}
           </li>;
         })}</ul> : null}
         {research?.formulas.length ? <details className="yp-more-fields"><summary>뽑은 공식 {research.formulas.length}개</summary>
-          <ol style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>{research.formulas.map(item => <li key={item.name} style={{ marginBottom: 6 }}><b>{item.name}</b><br />{formulaLines(item)}</li>)}</ol></details> : null}
-        {research?.notes ? <details className="yp-more-fields"><summary>내 AI가 남긴 메모</summary><p style={{ whiteSpace: "pre-line", fontSize: 13 }}>{research.notes}</p></details> : null}
+          <ol style={{ margin: "8px 0", paddingLeft: 18, fontSize: 14, lineHeight: 1.6 }}>{research.formulas.map(item => <li key={item.name} style={{ marginBottom: 6 }}><b>{item.name}</b><br />{formulaLines(item)}</li>)}</ol></details> : null}
+        {research?.notes ? <details className="yp-more-fields"><summary>내 AI가 남긴 메모</summary><p style={{ whiteSpace: "pre-line", fontSize: 14 }}>{research.notes}</p></details> : null}
         <AdOptional enabled={canonAd} title="구성 방식 직접 고르기"><FormulaBox page={page} form={form} can={canPick} drawn={false} label="공식 창고에서 직접 고르기" onChange={(value, now) => edit({ formula: value }, now)} /></AdOptional>
       </div>
     </YpSection>
@@ -355,13 +355,13 @@ function FormulaBox({ page, form, can, onChange, label = "쓴 공식", drawn = t
   const lines = (item: Parameters<typeof formulaLines>[0]) => formulaLines(ad ? { ...item, cover: undefined } : item);
   const mine: YpShortFormula[] = drawn ? drawnFormulas(form) : [];
   return <details className="yp-more-fields"><summary>{label}{form.formula ? ` · ${form.formula}` : ""}</summary>
-    {mine.length ? <ol style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13, lineHeight: 1.6 }}>{mine.map(item => <li key={item.name} style={{ marginBottom: 6 }}>
+    {mine.length ? <ol style={{ margin: "8px 0", paddingLeft: 18, fontSize: 14, lineHeight: 1.6 }}>{mine.map(item => <li key={item.name} style={{ marginBottom: 6 }}>
       <b>{item.name}</b>{item.name === form.formula ? <span className="yp-tag yp-ok" style={{ marginLeft: 6 }}>이 대본</span> : null}<br />{lines(item)}</li>)}</ol> : null}
     <input className="yp-in" list="yp-formulas" value={form.formula} maxLength={40} readOnly={!can} placeholder="공식 창고에서 고르기" onChange={event => onChange(event.target.value)} aria-label={label} style={{ marginTop: 8 }} />
     <datalist id="yp-formulas">{warehouse.map(item => <option key={item.name} value={item.name} />)}</datalist>
     {/* 로건 QA 10/30: clicking a formula did nothing — only typing its whole name picked it. */}
     {warehouse.length ? <ul className="yp-hist" style={{ maxHeight: 280, overflow: "auto", marginTop: 8 }}>{warehouse.slice(0, 50).map(item => <li key={item.name} style={{ alignItems: "flex-start" }}>
-      <span style={{ flex: 1, minWidth: 0, fontSize: 13 }}><b>{item.name}</b> <span className="yp-muted">· {item.uses}번 씀</span><br />{lines(item)}</span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 14 }}><b>{item.name}</b> <span className="yp-muted">· {item.uses}번 씀</span><br />{lines(item)}</span>
       {item.name === form.formula ? <span className="yp-tag yp-ok">고른 공식</span> : can ? <button type="button" className="yp-btn yp-sm" onClick={() => onChange(item.name, true)}>이 공식으로</button> : null}</li>)}</ul> : null}
   </details>;
 }
@@ -418,16 +418,16 @@ function ShortRefs({ page, form, can, refs, working, onFetch, onEdit }: {
           {/* Under the bar: only the picture fades; the words stay readable (readability audit 2026-10-28). */}
           {item.thumbUrl ? <img src={item.thumbUrl} alt="" style={{ width: "100%", aspectRatio: "9 / 16", objectFit: "cover", borderRadius: 6, opacity: reaction === "below" ? 0.45 : 1 }} />
             : <span style={{ width: "100%", aspectRatio: "9 / 16", borderRadius: 6, background: "var(--panel-2)", opacity: reaction === "below" ? 0.45 : 1 }} />}
-          <span className="yp-muted" style={{ fontSize: 12 }}>{refPlatform(item.url)}{item.source === "pd" ? " · 직접 넣음" : ""}</span>
-          <span style={{ fontSize: 13, lineHeight: 1.4 }}>{item.title || item.url}</span>
-          {refCountsLine(counts) ? <span className="yp-muted" style={{ fontSize: 12 }}>{refCountsLine(counts)}</span> : null}
+          <span className="yp-muted" style={{ fontSize: 13 }}>{refPlatform(item.url)}{item.source === "pd" ? " · 직접 넣음" : ""}</span>
+          <span style={{ fontSize: 14, lineHeight: 1.4 }}>{item.title || item.url}</span>
+          {refCountsLine(counts) ? <span className="yp-muted" style={{ fontSize: 13 }}>{refCountsLine(counts)}</span> : null}
           <span>{reaction === "pass" ? <span className="yp-tag yp-ok">반응 높음</span> : reaction === "below" ? <span className="yp-tag yp-warn">기준 아래 · AI에 안 넘김</span>
-            : <span className="yp-tag">숫자 없음</span>}{item.result && !item.result.ok ? <span className="yp-muted" style={{ fontSize: 12 }}> · 화면 못 받음</span> : null}</span>
+            : <span className="yp-tag">숫자 없음</span>}{item.result && !item.result.ok ? <span className="yp-muted" style={{ fontSize: 13 }}> · 화면 못 받음</span> : null}</span>
         </button>;
     })}</div> : !working && !form.refs.length ? <p className="yp-pempty" style={{ padding: "18px 8px" }}>{!can ? "찾은 참고 영상이 없어요" : ad ? "찾기 지시를 복사해 Aside에 붙여 넣거나, 광고 링크를 직접 넣어요" : "키워드로 찾거나 링크를 넣어요"}</p> : null}
     {/* The one opened: its first three seconds (the 헤드 카피) and its words, under the cards so the rows keep their places. */}
-    {items.filter(item => item.url === open).map(item => <div key={item.url} style={{ display: "grid", gap: 6, fontSize: 12, marginTop: 10 }}>
-          <b style={{ fontSize: 13 }}>{item.title || item.url}</b>
+    {items.filter(item => item.url === open).map(item => <div key={item.url} style={{ display: "grid", gap: 6, fontSize: 13, marginTop: 10 }}>
+          <b style={{ fontSize: 14 }}>{item.title || item.url}</b>
           {item.sheetUrl ? <><b>첫 3초 화면 (헤드 카피)</b><img src={item.sheetUrl} alt="첫 3초 화면" style={{ width: "100%", borderRadius: 6 }} /></> : null}
           {item.result?.transcript ? <div style={{ maxHeight: 200, overflow: "auto", lineHeight: 1.6 }}>{item.result.transcript.split("\n").map((line, at) => {
             const [, time, said] = line.match(/^(\d+(?:\.\d+)?) (.*)$/) ?? [null, null, line];
@@ -436,7 +436,7 @@ function ShortRefs({ page, form, can, refs, working, onFetch, onEdit }: {
           <a className="yp-lnk" href={item.url} target="_blank" rel="noreferrer">영상 열기 →</a></div>)}
     {form.refs.length ? <><div className="yp-fld-h" style={{ marginTop: 12 }}><b>직접 넣은 링크</b></div>
       <ul className="yp-open-list" style={{ marginTop: 4 }}>{form.refs.map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer" style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{refPlatform(ref.url)} · {ref.title || ref.url}</a>
-        {refCountsLine({ views: ref.views ?? null, followers: ref.followers ?? null, likes: ref.likes ?? null }) ? <span className="yp-muted" style={{ fontSize: 12, flex: "none" }}>{refCountsLine({ views: ref.views ?? null, followers: ref.followers ?? null, likes: ref.likes ?? null })}</span> : null}
+        {refCountsLine({ views: ref.views ?? null, followers: ref.followers ?? null, likes: ref.likes ?? null }) ? <span className="yp-muted" style={{ fontSize: 13, flex: "none" }}>{refCountsLine({ views: ref.views ?? null, followers: ref.followers ?? null, likes: ref.likes ?? null })}</span> : null}
         {can ? <button type="button" className="yp-ib" aria-label="빼기" onClick={() => onEdit({ refs: form.refs.filter((_, at) => at !== index) }, true)}><X size={14} /></button> : null}</li>)}</ul></> : null}
     {can ? adding ? <form style={{ display: "grid", gap: 6, marginTop: 10 }} onSubmit={event => { event.preventDefault(); add(); }}>
       <input className="yp-in" placeholder="영상 주소" aria-label="링크 주소" value={link.url} autoFocus onChange={event => setLink({ ...link, url: event.target.value })} />
@@ -479,7 +479,7 @@ export function ShortTopicsPanel({ page }: { page: YpPage }) {
       {job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => setSend(job.status?.job?.executor === "gpt" ? "gpt" : "queue")} /> : null}
       {items.length && topics.data.ai ? <p className="yp-hint" style={{ margin: "0 0 6px" }}><span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> {draftTag(topics.data.ai.by, topics.data.ai.model)}</span></p> : null}
       {items.length ? <ul className="yp-hist">{items.map(item => <li key={item.id} style={{ alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-        <span style={{ flex: "1 1 260px", minWidth: 0 }}><b>{item.insight}</b><br /><span className="yp-muted" style={{ fontSize: 13 }}>{item.scene}</span></span>
+        <span style={{ flex: "1 1 260px", minWidth: 0 }}><b>{item.insight}</b><br /><span className="yp-muted" style={{ fontSize: 14 }}>{item.scene}</span></span>
         {item.made ? <Link className="yp-btn yp-sm" href={stepHref(0, item.made.projectId)}>숏폼 열기 →</Link>
           : <button type="button" className="yp-btn yp-sm yp-pri" disabled={Boolean(making)} onClick={() => void make(item.id)}>{making === item.id ? "만드는 중…" : "숏폼 만들기"}</button>}
       </li>)}</ul>

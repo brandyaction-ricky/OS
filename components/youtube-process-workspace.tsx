@@ -1,28 +1,33 @@
 "use client";
 import "./youtube-process.css";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import type { YoutubeV1Screen } from "@/lib/youtube-process/navigation";
 import { useSession } from "./session-provider";
 import { useYoutubeCanConfirm } from "./use-youtube-confirm";
-import { YoutubeConfirmScreen } from "./youtube-process-confirm";
-import { YoutubePlanScreen } from "./youtube-process-plan";
-import { YoutubeProjectsScreen } from "./youtube-process-projects";
-import { YoutubeMakeScreen } from "./youtube-process-make";
-import { YoutubeFinalCheckScreen } from "./youtube-process-final";
-import { YoutubeUploadScreen } from "./youtube-process-upload";
-import { YoutubeScheduleScreen } from "./youtube-process-schedule";
-import { YoutubeShortsScreen } from "./youtube-process-shorts";
-import { ContentFormatPerformance } from "./content-format-performance";
-import { YoutubeLinksScreen } from "./youtube-process-links";
-import { YoutubeArchiveScreen } from "./youtube-process-archive";
-import { ProductionCanonScreen } from "./production-canon";
-import { CanonGrindScreen, ScriptCanonScreen } from "./canon-grind";
-import { YoutubeVoiceDictionaryScreen } from "./youtube-process-voice-dictionary";
-import { YoutubeBrollScreen } from "./youtube-process-broll";
-import { YoutubeFinderScreen } from "./youtube-process-finder";
-import { YoutubeOverviewScreen } from "./youtube-process-overview";
-import { YoutubeStyleBoardScreen } from "./youtube-style-board";
+
+// 대표 12-17 「페이지별 로딩 속도」: each screen is its own download, fetched when it opens (was one 331KB file for every screen).
+const loading = () => <p className="yp-hint" role="status">화면을 여는 중이에요…</p>;
+const YoutubeConfirmScreen = dynamic(() => import("./youtube-process-confirm").then(m => m.YoutubeConfirmScreen), { loading });
+const YoutubePlanScreen = dynamic(() => import("./youtube-process-plan").then(m => m.YoutubePlanScreen), { loading });
+const YoutubeProjectsScreen = dynamic(() => import("./youtube-process-projects").then(m => m.YoutubeProjectsScreen), { loading });
+const YoutubeMakeScreen = dynamic(() => import("./youtube-process-make").then(m => m.YoutubeMakeScreen), { loading });
+const YoutubeFinalCheckScreen = dynamic(() => import("./youtube-process-final").then(m => m.YoutubeFinalCheckScreen), { loading });
+const YoutubeUploadScreen = dynamic(() => import("./youtube-process-upload").then(m => m.YoutubeUploadScreen), { loading });
+const YoutubeScheduleScreen = dynamic(() => import("./youtube-process-schedule").then(m => m.YoutubeScheduleScreen), { loading });
+const YoutubeShortsScreen = dynamic(() => import("./youtube-process-shorts").then(m => m.YoutubeShortsScreen), { loading });
+const ContentFormatPerformance = dynamic(() => import("./content-format-performance").then(m => m.ContentFormatPerformance), { loading });
+const YoutubeLinksScreen = dynamic(() => import("./youtube-process-links").then(m => m.YoutubeLinksScreen), { loading });
+const YoutubeArchiveScreen = dynamic(() => import("./youtube-process-archive").then(m => m.YoutubeArchiveScreen), { loading });
+const ProductionCanonScreen = dynamic(() => import("./production-canon").then(m => m.ProductionCanonScreen), { loading });
+const CanonGrindScreen = dynamic(() => import("./canon-grind").then(m => m.CanonGrindScreen), { loading });
+const ScriptCanonScreen = dynamic(() => import("./canon-grind").then(m => m.ScriptCanonScreen), { loading });
+const YoutubeVoiceDictionaryScreen = dynamic(() => import("./youtube-process-voice-dictionary").then(m => m.YoutubeVoiceDictionaryScreen), { loading });
+const YoutubeBrollScreen = dynamic(() => import("./youtube-process-broll").then(m => m.YoutubeBrollScreen), { loading });
+const YoutubeFinderScreen = dynamic(() => import("./youtube-process-finder").then(m => m.YoutubeFinderScreen), { loading });
+const YoutubeOverviewScreen = dynamic(() => import("./youtube-process-overview").then(m => m.YoutubeOverviewScreen), { loading });
+const YoutubeStyleBoardScreen = dynamic(() => import("./youtube-style-board").then(m => m.YoutubeStyleBoardScreen), { loading });
 
 // The step screens show this header only while they load, so only 스케줄 · 컨펌 carry a line under the title.
 const SUB: Partial<Record<YoutubeV1Screen | "shorts", string>> = {

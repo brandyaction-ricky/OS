@@ -180,7 +180,7 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
     <div className="yp-modal-h"><span id={`yp-ai-${task}`}>{gptOk ? info.name : `내 AI로 보내기 · ${info.name}`}</span><span className="yp-sp" /><button type="button" className="yp-ib" aria-label="닫기" onClick={onClose}><X size={14} /></button></div>
     <div className="yp-modal-b">
       {waiting ? <div className="yp-note"><div>{byGpt ? "GPT가 곧 만들기 시작해요." : "이미 보낸 작업이 있어요. 내 AI가 다음에 확인할 때 가져가요."}</div></div> : null}
-      <dl className="yp-kv" style={{ gridTemplateColumns: "76px minmax(0,1fr)", fontSize: 13, marginBottom: 10 }}>
+      <dl className="yp-kv" style={{ gridTemplateColumns: "76px minmax(0,1fr)", fontSize: 14, marginBottom: 10 }}>
         <dt>결과</dt><dd>{info.result}</dd>
         <dt>비용</dt><dd>{tab === "gpt" ? <><CostTag kind="paid" /> GPT 크레딧에서 나가요 · {modelName(gptModel)} {task === "card" ? "1회 예상 약" : "최대 약"} {gptCost?.toLocaleString("ko-KR")}원</>
           : <><CostTag kind="ai" /> 내 AI 구독으로 처리돼요</>}{youtube ? <> <CostTag kind="youtube" /> 참고 영상은 유튜브에서 찾아요</> : null}</dd></dl>
@@ -200,11 +200,11 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
         <AdOptional enabled={Boolean(ad && gptOk)} title="사용할 AI 변경"><div className="yp-seg2 yp-aitabs" role="tablist">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{label}</button>)}</div></AdOptional>
         <div style={{ marginTop: 10 }}>
           {tab === "gpt" ? <div className="yp-kvbox"><b>GPT</b> <span className="yp-eta">3~6분</span><br />
-            <span className="yp-muted" style={{ fontSize: 12 }}>OS가 회사 GPT로 바로 만들어 이 칸에 넣어요. 내 AI 연결이 없어도 돼요.</span>
+            <span className="yp-muted" style={{ fontSize: 13 }}>OS가 회사 GPT로 바로 만들어 이 칸에 넣어요. 내 AI 연결이 없어도 돼요.</span>
             <AdOptional enabled={Boolean(ad)} title="모델 변경"><div style={{ marginTop: 8 }}><select className="yp-in yp-sel1" aria-label="GPT 모델" value={tier} onChange={event => setTier(event.target.value as GptTier)}>
               {(Object.keys(GPT_TIERS) as GptTier[]).map(key => <option key={key} value={key}>{GPT_TIERS[key].label} · {modelName(GPT_TIERS[key].model)}</option>)}</select></div></AdOptional></div> : null}
           {tab === "queue" ? <div className="yp-kvbox"><b>내 AI</b><br /><span className="yp-eta">{job.status?.myAi.lastUsedAt ? `마지막 확인 ${agoLabel(since(job.status.myAi.lastUsedAt)!)}` : "아직 연결되지 않았어요"}</span><br />
-            <span className="yp-muted" style={{ fontSize: 12 }}>내 AI가 다음에 확인할 때 가져가 쓰고, 끝나면 칸에 넣어요. 지금 바로 해야 하면 [바로 시키기]를 눌러요.</span>
+            <span className="yp-muted" style={{ fontSize: 13 }}>내 AI가 다음에 확인할 때 가져가 쓰고, 끝나면 칸에 넣어요. 지금 바로 해야 하면 [바로 시키기]를 눌러요.</span>
             {/* 로건 QA 10/30: a 내 AI last seen hours ago may be off; say so before the PD sends and waits. */}
             {(since(job.status?.myAi.lastUsedAt ?? null) ?? 0) > 60 ? <div className="yp-note yp-warn" role="status" style={{ marginTop: 8 }}><div>내 AI가 1시간 넘게 확인하지 않았어요. 컴퓨터의 Claude가 꺼져 있으면 보내도 가져가지 않아요. 지금 필요하면 {gptOk ? "[GPT로 바로]나 " : ""}[바로 시키기]로 해 주세요.</div></div> : null}</div> : null}
           {tab === "now" ? <><ol className="yp-nowsteps"><li>[보내고 문장 복사]를 눌러요</li><li>Claude(데스크톱 · 웹)에서 새 대화를 열고 붙여 넣어요</li><li>결과가 오면 이 칸에 들어가요. 그동안 대화는 열어 둬요</li></ol>
@@ -232,11 +232,11 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
 /** One formula: each pattern's skeleton (the repeated words with [slots]), how many references share it and which (패키징 정본 작업 순서 2). A one-sentence formula from before shows as it is. */
 export function FormulaNote({ name, patterns, fallback, basis }: { name: string; patterns?: YpPattern[]; fallback?: string; basis?: string }) {
   if (!patterns?.length && !fallback) return null;
-  return <div className="yp-note yp-gray" style={{ margin: "6px 0 8px", fontSize: 13, lineHeight: 1.5 }}><div style={{ width: "100%" }}><b>{name}</b>
+  return <div className="yp-note yp-gray" style={{ margin: "6px 0 8px", fontSize: 14, lineHeight: 1.5 }}><div style={{ width: "100%" }}><b>{name}</b>
     {patterns?.length ? <ol style={{ margin: "4px 0 0", paddingLeft: 18 }}>{patterns.map((pattern, index) => <li key={index} style={{ marginBottom: 4 }}>
       <b>{pattern.skeleton}</b> <span className="yp-muted">· {pattern.count}</span>
-      {pattern.examples?.length ? <div className="yp-muted" style={{ fontSize: 12 }}>예: {pattern.examples.slice(0, 3).map(example => `「${example}」`).join(" ")}</div> : null}
-      {pattern.thumbs?.length ? <div className="yp-muted" style={{ fontSize: 12 }}>썸네일 {pattern.thumbs.join(" · ")}번</div> : null}</li>)}</ol>
+      {pattern.examples?.length ? <div className="yp-muted" style={{ fontSize: 13 }}>예: {pattern.examples.slice(0, 3).map(example => `「${example}」`).join(" ")}</div> : null}
+      {pattern.thumbs?.length ? <div className="yp-muted" style={{ fontSize: 13 }}>썸네일 {pattern.thumbs.join(" · ")}번</div> : null}</li>)}</ol>
       : <> {fallback}{basis ? <details style={{ marginTop: 4 }}><summary style={{ cursor: "pointer" }}>근거 보기</summary>{basis}</details> : null}</>}</div></div>;
 }
 
@@ -254,7 +254,7 @@ export function RefBasis({ patterns }: { patterns?: Pick<YpPatterns, "stage" | "
 
 /** All the formulas behind an AI 기획안: title patterns, then main · sub copy patterns. */
 export function PatternsBox({ patterns }: { patterns: YpPatterns }) {
-  return <><RefBasis patterns={patterns} />{patterns.market && !patterns.stage ? <div className="yp-muted" style={{ fontSize: 12 }}>참고 영상: 「{patterns.market.query}」 시장 영상 {patterns.market.count}편 (조회수 5만+ · 구독자 대비 조회수 순){patterns.market.off ? <b className="yp-warn-t"> · 찾은 영상이 주제와 동떨어져 보여요. 검색어를 바꿔 다시 맡겨 보세요.</b> : null}</div> : null}
+  return <><RefBasis patterns={patterns} />{patterns.market && !patterns.stage ? <div className="yp-muted" style={{ fontSize: 13 }}>참고 영상: 「{patterns.market.query}」 시장 영상 {patterns.market.count}편 (조회수 5만+ · 구독자 대비 조회수 순){patterns.market.off ? <b className="yp-warn-t"> · 찾은 영상이 주제와 동떨어져 보여요. 검색어를 바꿔 다시 맡겨 보세요.</b> : null}</div> : null}
     <FormulaNote name="제목 공식" patterns={patterns.titlePatterns} />
     <FormulaNote name="썸네일 메인 카피 공식" patterns={patterns.copyPatterns.main} />
     <FormulaNote name="썸네일 서브 카피 공식" patterns={patterns.copyPatterns.sub} /></>;

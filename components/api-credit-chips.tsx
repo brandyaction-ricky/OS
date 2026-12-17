@@ -38,9 +38,10 @@ export function ApiCreditChips() {
     const read = <K extends keyof Credits>(name: K, get: (token: string | null) => Promise<Exclude<Credits[K], "error" | null>>) =>
       get(accessToken).then((value) => value as Credits[K], () => "error" as Credits[K]).then((value) => { if (live) setCredits((current) => ({ ...current, [name]: value })); });
     const load = () => { void read("gpt", getOpenAiCredit); void read("claude", getAnthropicCost); };
-    load();
+    // 대표 12-17 「페이지별 로딩 속도」: a side figure, so it waits until the screen's own data has had its turn.
+    const first = window.setTimeout(load, 3000);
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, 10 * 60_000);
-    return () => { live = false; window.clearInterval(timer); };
+    return () => { live = false; window.clearTimeout(first); window.clearInterval(timer); };
   }, [accessToken, demo, shown]);
   if (!shown) return null;
   return <Link className="sidebar-credits" href="/settings/connections" title="AI API 크레딧 자세히 보기">

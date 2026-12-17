@@ -4,13 +4,13 @@
    Follows the content-automation v0.7 style guide on top of the OS kit (components/os-ui.css): OS buttons, panels,
    status pills and tables first; only the step bar, banner and notes are new. Theme tokens only, text 11px and up,
    every rule scoped to .yt-steps. */
-.linear-shell .ui-v2 .yt-steps { display: grid; gap: 12px; min-width: 0; font-size: 13px; line-height: 1.5; }
+.linear-shell .ui-v2 .yt-steps { display: grid; gap: 12px; min-width: 0; font-size: 14px; line-height: 1.5; }
 .linear-shell .ui-v2 .yt-steps * { min-width: 0; }
 
 /* Step bar: where the four steps stand, as words and marks (style guide 5: stepbar). */
 .linear-shell .ui-v2 .yt-stepbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.linear-shell .ui-v2 .yt-stepbar-item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--muted); font-size: 12px; white-space: nowrap; text-decoration: none; }
-.linear-shell .ui-v2 .yt-stepbar-item b { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; font-size: 11px; }
+.linear-shell .ui-v2 .yt-stepbar-item { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--muted); font-size: 13px; white-space: nowrap; text-decoration: none; }
+.linear-shell .ui-v2 .yt-stepbar-item b { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; font-size: 12px; }
 .linear-shell .ui-v2 .yt-stepbar-item.yt-done { color: var(--mint); }
 .linear-shell .ui-v2 .yt-stepbar-item.yt-current { color: var(--accent-2); border-color: var(--accent-2); background: var(--accent-soft); font-weight: 700; }
 .linear-shell .ui-v2 .yt-stepbar-item:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
@@ -18,15 +18,15 @@
 .linear-shell .ui-v2 .yt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Banner under the step bar while something runs, is ready or failed (style guide 5: ai-banner). */
-.linear-shell .ui-v2 .yt-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--accent-2); border-radius: 10px; background: var(--accent-soft); color: var(--text-2); font-size: 12.5px; }
+.linear-shell .ui-v2 .yt-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--accent-2); border-radius: 10px; background: var(--accent-soft); color: var(--text-2); font-size: 14px; }
 .linear-shell .ui-v2 .yt-banner-ready { border-color: var(--mint); background: var(--mint-soft); }
 .linear-shell .ui-v2 .yt-banner-problem { border-color: var(--danger); background: var(--danger-soft); }
 .linear-shell .ui-v2 .yt-grow { flex: 1; min-width: 200px; }
 
 /* Step panels: OS .panel/.panel-header; the current one is outlined. */
 .linear-shell .ui-v2 .yt-step-current { border-color: var(--accent-2); }
-.linear-shell .ui-v2 .yt-step .panel-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
-.linear-shell .ui-v2 .yt-step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: 11px; font-weight: 700; }
+.linear-shell .ui-v2 .yt-step .panel-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
+.linear-shell .ui-v2 .yt-step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; color: var(--muted); font-size: 12px; font-weight: 700; }
 .linear-shell .ui-v2 .yt-step-done .yt-step-no { color: var(--mint); background: var(--mint-soft); }
 .linear-shell .ui-v2 .yt-step-current .yt-step-no { color: var(--accent-2); background: var(--accent-soft); }
 .linear-shell .ui-v2 .yt-step-body { display: grid; gap: 10px; }
@@ -43,27 +43,27 @@
 /* 장면 그림 바꾸기 (2026-11-22): one line per scene: number, photo and where it came from, then the buttons on the right. */
 .linear-shell .ui-v2 .yt-swap { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .linear-shell .ui-v2 .yt-swap > li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel); }
-.linear-shell .ui-v2 .yt-swap-no { color: var(--text); font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+.linear-shell .ui-v2 .yt-swap-no { color: var(--text); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 .linear-shell .ui-v2 .yt-swap-info { display: grid; gap: 2px; min-width: 0; }
-.linear-shell .ui-v2 .yt-swap-file { color: var(--text); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.linear-shell .ui-v2 .yt-swap-info .yt-check { font-size: 12px; }
+.linear-shell .ui-v2 .yt-swap-file { color: var(--text); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.linear-shell .ui-v2 .yt-swap-info .yt-check { font-size: 13px; }
 .linear-shell .ui-v2 .yt-swap-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .linear-shell .ui-v2 .yt-swap > li > .yt-find { grid-column: 1 / -1; }
 @media (max-width: 520px) { .linear-shell .ui-v2 .yt-swap > li { grid-template-columns: 44px minmax(0, 1fr); } .linear-shell .ui-v2 .yt-swap-actions { grid-column: 1 / -1; justify-content: flex-start; } }
 /* 메모 칸: the label on its own line, the box full width under it. */
-.linear-shell .ui-v2 .yt-memo { display: grid; gap: 6px; color: var(--text); font-size: 13px; font-weight: 600; }
+.linear-shell .ui-v2 .yt-memo { display: grid; gap: 6px; color: var(--text); font-size: 14px; font-weight: 600; }
 .linear-shell .ui-v2 .yt-memo small { margin-left: 4px; font-weight: 400; }
 .linear-shell .ui-v2 .yt-memo textarea { width: 100%; min-height: 72px; resize: vertical; font-weight: 400; }
-.linear-shell .ui-v2 .yt-step-fold > summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
+.linear-shell .ui-v2 .yt-step-fold > summary { cursor: pointer; color: var(--text-2); font-size: 14px; }
 .linear-shell .ui-v2 .yt-step-fold[open] > summary { margin-bottom: 10px; }
 .linear-shell .ui-v2 .yt-steps p { max-width: 760px; margin: 0; color: var(--text-2); word-break: keep-all; overflow-wrap: anywhere; }
-.linear-shell .ui-v2 .yt-steps small { color: var(--muted); font-size: 12px; }
+.linear-shell .ui-v2 .yt-steps small { color: var(--muted); font-size: 13px; }
 .linear-shell .ui-v2 .yt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .linear-shell .ui-v2 .yt-actions a { text-decoration: none; }
 .linear-shell .ui-v2 .yt-list { margin: 0; padding-left: 18px; color: var(--text-2); line-height: 1.6; }
 .linear-shell .ui-v2 .yt-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .linear-shell .ui-v2 .yt-summary strong { color: var(--text); }
-.linear-shell .ui-v2 .yt-chip { padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--text-2); font-size: 12px; }
+.linear-shell .ui-v2 .yt-chip { padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--text-2); font-size: 13px; }
 .linear-shell .ui-v2 .yt-details > summary { cursor: pointer; color: var(--text-2); font-weight: 600; }
 .linear-shell .ui-v2 .yt-details[open] > summary { margin-bottom: 8px; }
 .linear-shell .ui-v2 .yt-scroll-x { overflow-x: auto; }
@@ -74,26 +74,26 @@
 .linear-shell .ui-v2 .yt-table .cell-title { white-space: nowrap; }
 
 /* Notes (style guide 5: note / note.warn). */
-.linear-shell .ui-v2 .yt-note { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel-2); color: var(--text-2); font-size: 12px; }
+.linear-shell .ui-v2 .yt-note { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel-2); color: var(--text-2); font-size: 13px; }
 .linear-shell .ui-v2 .yt-stop { display: block; line-height: 1.6; }
 .linear-shell .ui-v2 .yt-note.yt-warn { border-color: transparent; background: var(--warning-soft); }
 /* 채널 모양 고르기 (유쓰 요청 5/8) */
-.linear-shell .ui-v2 .yt-style-pick { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.linear-shell .ui-v2 .yt-style-pick { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
 /* 자막 한꺼번에 고치기 (유쓰 요청 1/8) */
 .linear-shell .ui-v2 .yt-sub { display: grid; gap: 10px; }
 .linear-shell .ui-v2 .yt-sub-find { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .linear-shell .ui-v2 .yt-sub-find .yp-in { flex: 1 1 160px; }
-.linear-shell .ui-v2 .yt-sub-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; max-height: 360px; overflow: auto; }
+.linear-shell .ui-v2 .yt-sub-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; max-height: 360px; overflow: auto; }
 .linear-shell .ui-v2 .yt-sub-list li, .linear-shell .ui-v2 .yt-sub-list label { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .linear-shell .ui-v2 .yt-sub-at { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 52px; }
 .linear-shell .ui-v2 .yt-sub-ed { display: inline-flex; gap: 6px; flex: 1 1 220px; }
 .linear-shell .ui-v2 .yt-sub-ed .yp-in { flex: 1; }
 /* 만든 재료 · 설정 보기 (유쓰 요청 4/8) */
-.linear-shell .ui-v2 .yt-record { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; margin: 8px 0; font-size: 13px; }
+.linear-shell .ui-v2 .yt-record { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; margin: 8px 0; font-size: 14px; }
 .linear-shell .ui-v2 .yt-record dt { color: var(--muted); }
 .linear-shell .ui-v2 .yt-record dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .linear-shell .ui-v2 .yt-note.yt-warn > strong { color: var(--warning); }
-.linear-shell .ui-v2 .yt-check { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.linear-shell .ui-v2 .yt-check { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; }
 .linear-shell .ui-v2 .yt-check input { width: auto; padding: 0; }
 
 /* Run status, voice segments, video. */
@@ -109,7 +109,7 @@
 .linear-shell .ui-v2 .yt-now-video { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--media-bg); }
 .linear-shell .ui-v2 .yt-steps-fold > summary { font-weight: 600; }
 .linear-shell .ui-v2 .yt-steps-fold > .yt-steps { margin-top: 12px; }
-.linear-shell .ui-v2 .yt-choice { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; font-size: 13px; }
+.linear-shell .ui-v2 .yt-choice { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; font-size: 14px; }
 .linear-shell .ui-v2 .yt-choice legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 .linear-shell .ui-v2 .yt-choice label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .linear-shell .ui-v2 .yt-choice input { width: auto; padding: 0; }
@@ -132,10 +132,10 @@
 .linear-shell .ui-v2 .yt-scene-cell[data-row="1"] img { top: -100%; }
 .linear-shell .ui-v2 .yt-scene-cell[data-row="2"] img { top: -200%; }
 .linear-shell .ui-v2 .yt-scene-cell[data-row="3"] img { top: -300%; }
-.linear-shell .ui-v2 .yt-scene-btn { justify-self: start; padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--muted); font-size: 12px; cursor: pointer; }
+.linear-shell .ui-v2 .yt-scene-btn { justify-self: start; padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--muted); font-size: 13px; cursor: pointer; }
 .linear-shell .ui-v2 .yt-scene-btn.yt-has { border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); font-weight: 700; }
 .linear-shell .ui-v2 .yt-scene-notes, .linear-shell .ui-v2 .yt-scene-notes form { display: grid; gap: 6px; }
-.linear-shell .ui-v2 .yt-scene-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.linear-shell .ui-v2 .yt-scene-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
 .linear-shell .ui-v2 .yt-scene-list > li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .linear-shell .ui-v2 .yt-scene-list input { width: auto; padding: 0; }
 .linear-shell .ui-v2 .yt-scene-text { flex: 1 1 200px; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -147,8 +147,8 @@
 .linear-shell .ui-v2 .yt-scene-common { position: sticky; top: 8px; z-index: 2; border-color: var(--accent-2); }
 .linear-shell .ui-v2 .yt-scene-btn input { width: auto; padding: 0; margin: 0 4px 0 0; }
 .linear-shell .ui-v2 .yt-scene-more { flex: 1 1 100%; }
-.linear-shell .ui-v2 .yt-scene-more > summary { cursor: pointer; color: var(--muted); font-size: 12px; }
-.linear-shell .ui-v2 .yt-scene-proposal pre { max-height: 240px; overflow: auto; margin: 4px 0 0; font-size: 11px; white-space: pre-wrap; }
+.linear-shell .ui-v2 .yt-scene-more > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.linear-shell .ui-v2 .yt-scene-proposal pre { max-height: 240px; overflow: auto; margin: 4px 0 0; font-size: 12px; white-space: pre-wrap; }
 
 @media (max-width: 820px) {
   .linear-shell .ui-v2 .yt-scene-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -172,7 +172,7 @@
   /* 웹 숏폼 장면 글자 고치기 (2026-11-19) */
   .linear-shell .ui-v2 .yt-wse-scene {margin-top:8px}
   .linear-shell .ui-v2 .yt-wse-field {display:block;margin-top:6px}
-  .linear-shell .ui-v2 .yt-wse-count {margin-left:6px;font-size:12px}
+  .linear-shell .ui-v2 .yt-wse-count {margin-left:6px;font-size:13px}
   .linear-shell .ui-v2 .yt-wse-act {margin-top:6px}
   .linear-shell .ui-v2 .yt-wse-gap {margin-left:8px}
   .linear-shell .ui-v2 .yt-wse-empty {margin:4px 0}

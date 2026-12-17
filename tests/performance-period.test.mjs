@@ -62,3 +62,12 @@ test("the screen keeps the period and tab in the address and every tab reads the
   assert.match(read("lib/api-client.ts"), /return periodRange\(DEFAULT_PERIOD, kstDay\(new Date\(now\)\)\)!;/, "the early read asks for the period the screen opens on");
   assert.doesNotMatch(read("components/performance-daily-chart.tsx"), /style=\{\{/);
 });
+
+test("a 영상 step screen opened directly asks for its project beside the profile; other pages and odd ids do not", async () => {
+  const { firstProjectRead } = await import("../lib/youtube-process/early-read.ts");
+  assert.equal(firstProjectRead("/content/plan", "?project=9707bdae-3b72-4577-8aac-0f218d1edb35&view=outline"), "/api/v1/content/youtube/projects/9707bdae-3b72-4577-8aac-0f218d1edb35");
+  assert.equal(firstProjectRead("/content/final-check", "?project=demo-p5&tab=video"), "/api/v1/content/youtube/projects/demo-p5");
+  assert.equal(firstProjectRead("/content/projects", "?project=x"), null);
+  assert.equal(firstProjectRead("/content/plan", ""), null);
+  assert.equal(firstProjectRead("/content/plan", "?project=../../etc"), null);
+});

@@ -7,6 +7,7 @@ import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { SessionProfile } from "@/lib/types";
 import { clearWorkspaceCache, firstWorkspaceRead } from "@/lib/knowledge/browser-cache";
 import { firstMetricRead, startEarlyRead } from "@/lib/api-client";
+import { firstProjectRead } from "@/lib/youtube-process/early-read";
 
 interface SessionContextValue {
   loading: boolean;
@@ -109,7 +110,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       // coalesces auth events arriving together into one profile request.
       timer = setTimeout(() => {
         // A knowledge page or 영상 성과 opened directly asks for its first data now instead of after the profile arrives.
-        const early = earlyDone ? null : firstWorkspaceRead(window.location.pathname, nextSession.user.id) ?? firstMetricRead(window.location.pathname);
+        const early = earlyDone ? null : firstWorkspaceRead(window.location.pathname, nextSession.user.id) ?? firstMetricRead(window.location.pathname) ?? firstProjectRead(window.location.pathname, window.location.search);
         earlyDone = true;
         if (early) startEarlyRead(early, nextSession.access_token);
         void hydrate(nextSession, requestGeneration, controller);

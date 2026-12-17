@@ -34,6 +34,7 @@ export function restoreSidebarGroups(ids: string[], activeId: string, stored: un
   return Object.fromEntries(known.map(id => [id, id === openId]));
 }
 
+/** Only the pressed group changes: closing another group above it would pull the pressed one up (대표 12-17: 「누른 부분 아래로 열리게」). */
 export function toggleSidebarGroup(current: Record<string, boolean>, id: string): Record<string, boolean> {
-  return Object.fromEntries([...new Set([...Object.keys(current), id])].map(key => [key, key === id && !current[id]]));
+  return { ...current, [id]: !current[id] };
 }

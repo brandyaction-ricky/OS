@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Check, Sparkles } from "lucide-react";
+import { Check, PenLine, Sparkles } from "lucide-react";
 import type { YpOutline } from "@/lib/youtube-process/stages";
 import { JobLine, type useStaffJob } from "./youtube-process-ai";
 
@@ -14,7 +14,9 @@ export function ViewpointPanel({ viewpoint, planAt, owner, editable, busy, job, 
   save: (md: string, confirm: boolean) => void; ask: () => void;
 }) {
   const [draft, setDraft] = useState(viewpoint?.md ?? "");
-  useEffect(() => { setDraft(viewpoint?.md ?? ""); }, [viewpoint?.md]);
+  // 대표 12-17 「단계마다 가독성」: a saved page reads as a page (제목 · 줄 · 굵게), not as ## and ** marks; 「고쳐 적기」 opens the box.
+  const [writing, setWriting] = useState(false);
+  useEffect(() => { setDraft(viewpoint?.md ?? ""); setWriting(false); }, [viewpoint?.md]);
   const changed = draft.trim() !== (viewpoint?.md ?? "").trim();
   const running = job.open || job.status?.job?.status === "blocked";
   const stale = Boolean(viewpoint && planAt && viewpoint.at < planAt);
@@ -25,11 +27,12 @@ export function ViewpointPanel({ viewpoint, planAt, owner, editable, busy, job, 
         : viewpoint ? "대표 확인 전이에요. 대표가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."
         : "원고를 쓰기 전에 약속 · 명제 · 논점 차례 · 재료(〔 〕로 남길 곳) · 감정 재료 · 맺음 · 확인 범위를 한 장으로 정해요."}</p>
     {running ? <JobLine job={job} onRetry={ask} /> : null}
-    <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
+    {viewpoint && !writing && !changed ? <ViewpointPage md={viewpoint.md} /> : <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
       placeholder={"## 1. 약속\n## 2. 명제 한 문장과 개념어 쌍\n## 3. 논점 차례와 판정\n## 4. 재료 장부와 〔 〕\n## 5. 감정 재료 세 물음\n## 6. 맺음\n## 7. 확인 범위"}
-      onChange={event => setDraft(event.target.value)} />
+      onChange={event => setDraft(event.target.value)} />}
     {viewpoint && !changed ? <p className="yp-hint">{viewpoint.model ? `AI가 만든 한 장 · ${viewpoint.by} · ${viewpoint.model}` : `${viewpoint.by}가 적은 한 장`} · {when(viewpoint.at)}</p> : null}
     {editable ? <div className="yp-row-btns">
+      {viewpoint && !writing && !changed ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => setWriting(true)}><PenLine size={14} aria-hidden="true" /> 고쳐 적기</button> : null}
       <button type="button" className="yp-btn yp-sm" disabled={busy || running} onClick={ask}><Sparkles size={14} aria-hidden="true" /> {viewpoint ? "내 AI로 다시 만들기" : "내 AI로 관점 한 장 만들기"}</button>
       {changed ? <button type="button" className="yp-btn yp-sm" disabled={busy || !draft.trim()} onClick={() => save(draft, false)}>저장</button> : null}
       {owner ? <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || (Boolean(viewpoint?.confirmedAt) && !changed)}
@@ -37,6 +40,18 @@ export function ViewpointPanel({ viewpoint, planAt, owner, editable, busy, job, 
         : <span className="yp-muted yp-vp-who">확인은 대표만 해요</span>}
     </div> : null}
   </div>;
+}
+
+/** Headings, list lines and **굵게** of the 관점 한 장, read as a page. Anything else stays the line as written. */
+function ViewpointPage({ md }: { md: string }) {
+  const bold = (line: string) => line.split(/\*\*(.+?)\*\*/g).map((part, i) => i % 2 ? <b key={i}>{part}</b> : part);
+  return <div className="yp-vp-page">{md.split("\n").map((raw, i) => {
+    const line = raw.trim(); if (!line) return null;
+    const head = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (head) return head[1].length <= 2 ? <h4 key={i}>{bold(head[2])}</h4> : <h5 key={i}>{bold(head[2])}</h5>;
+    const item = /^[-*]\s+(.*)$/.exec(line);
+    return item ? <p key={i} className="yp-vp-li">{bold(item[1])}</p> : <p key={i}>{bold(line)}</p>;
+  })}</div>;
 }
 
 /** The editor writes markdown escapes (\[ \*) into the 원고; people read the line without them. */
