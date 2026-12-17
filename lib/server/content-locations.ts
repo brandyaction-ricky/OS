@@ -18,19 +18,17 @@ async function readRecord() {
 export async function contentLocations(): Promise<ContentLocations> { return (await readRecord().catch(() => null))?.locations ?? withLocationDefaults(null); }
 
 /** Applies a change on top of the latest saved locations; another save in between is read again (3 tries). */
-async function changeLocations(actorId: string | null, change: (current: ContentLocations) => ContentLocations | null) {
+async function changeLocations(actorId: string, change: (current: ContentLocations) => ContentLocations | null) {
   const service = createServiceSupabase();
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const current = await readRecord();
     const next = change(current?.locations ?? withLocationDefaults(null));
     if (!next) return current?.locations ?? withLocationDefaults(null);
-    if (!current && !actorId) return next;   // the setting is first saved by a person (a folder move or the admin's dashboard); until then nothing is kept
     const metadata = { settingKey: CONTENT_LOCATION_SETTING_KEY, schemaVersion: 1, ...next };
     const query = current
       ? service.from("os_records").update({ metadata, updated_by: actorId }).eq("id", RECORD_ID).eq("version", current.version)
-      : actorId && service.from("os_records").insert({ id: RECORD_ID, record_type: "company_setting", title: "콘텐츠 저장 위치", description: "OS가 스스로 저장하는 폴더와 AI가 읽는 고정 문서 (폴더 이동 시 자동 갱신)",
+      : service.from("os_records").insert({ id: RECORD_ID, record_type: "company_setting", title: "콘텐츠 저장 위치", description: "OS가 스스로 저장하는 폴더와 AI가 읽는 고정 문서 (폴더 이동 시 자동 갱신)",
           status: "active", priority: "normal", brand: "브랜디액션", team: "콘텐츠", tags: ["콘텐츠", "설정"], metadata, owner_id: actorId, created_by: actorId, updated_by: actorId });
-    if (!query) return next;
     const { data, error } = await query.select("id").maybeSingle();
     if (!error && data) return next;
   }
@@ -48,7 +46,7 @@ export async function remapContentLocations(actorId: string, from: string, to: s
  * The fixed documents' ids. One not pinned yet is pinned once, by its title in its known folders (else the single one anywhere);
  * with no single match it stays unpinned and says why, never guessing between same-named documents.
  */
-export async function fixedDocIds(actorId: string | null) {
+export async function fixedDocIds(actorId: string) {
   const current = await contentLocations();
   const missing = (Object.keys(FIXED_DOCS) as FixedDocKey[]).filter(key => !current.docs[key]);
   if (!missing.length) return { ids: current.docs, unpinned: [] as string[] };

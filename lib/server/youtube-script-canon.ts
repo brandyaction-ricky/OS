@@ -7,8 +7,6 @@ import { KNOWLEDGE_ATTACHMENT_BUCKET } from "@/lib/knowledge-attachments";
 import { bracketLines, bracketMissing, mdSection } from "@/lib/youtube-script-steps";
 import { checkScriptStyle, parseStyleRules, STYLE_RULES_TITLE, styleHitText, type StyleKeep } from "@/lib/youtube-script-style";
 import type { RequestActor } from "./auth";
-import { fixedDocIds, fixedDocProblem } from "./content-locations";
-import { SCRIPT_CANON_KEYS } from "@/lib/content-locations";
 
 export const SCRIPT_CANON = ["원고 공정 정본", "원고 구조 정본", "원고 말투 정본", "원고 검수 정본"];
 /** The format canon of each 롱폼 형식 is found by its title prefix, so a new version (the title carries it) needs no change here. */
@@ -19,26 +17,11 @@ export const BASIC_CANON_PREFIX = "베이직한 마케팅 이야기 — 관점�
 export const SPEAKER_DOC_PREFIX = "화자 설정집";
 export const canonIds = () => (process.env.YOUTUBE_SCRIPT_CANON_IDS ?? "").split(",").map((value) => value.trim()).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
 
-/**
- * The four 원고 정본 (현재기준 is not one of them). Since 2026-12-16 they are team documents for 키풀링형 only, not canonical, so any status
- * but archived counts. Read by their pinned ids (콘텐츠 저장 위치, 2026-12-16 수정 요청), so a move or rename changes nothing; each is
- * returned under its canonical name. A pinned one that cannot be read says why, never falling back to another document of that title.
- * Before the four are pinned, by title as before.
- */
+/** The four 원고 정본 (현재기준 is not one of them) by title. Since 2026-12-16 they are team documents for 키풀링형 only, not canonical, so any status but archived counts. */
 export async function scriptCanonRows(supabase: RequestActor["supabase"]) {
-  const env = canonIds();
-  const pinned = env.length ? env : await fixedDocIds(null).then(({ ids }) => SCRIPT_CANON_KEYS.map((key) => ids[key] ?? "")).catch(() => []);
-  const ids = pinned.length === SCRIPT_CANON.length && pinned.every(Boolean) ? pinned : [];
+  const ids = canonIds();
   const query = supabase.from("os_documents").select("id,title,content_md,current_version");
   const { data, error } = await (ids.length ? query.in("id", ids) : query.in("title", SCRIPT_CANON)).neq("status", "archived");
-  if (ids.length && !error) {
-    const missing = ids.flatMap((id, index) => (data ?? []).some((doc) => doc.id === id) ? [] : [[SCRIPT_CANON[index], id]]);
-    if (missing.length) {
-      const why = await Promise.all(missing.map(async ([title, id]) => `「${title}」 ${await fixedDocProblem(id).catch(() => "열 수 없어요")}`));
-      throw new ApiError(409, "SCRIPT_CANON_UNAVAILABLE", `원고 정본을 열지 못해 관문 1(정본 겹침)을 셀 수 없습니다: ${why.join(" · ")}`);
-    }
-    return ids.map((id, index) => ({ ...(data ?? []).find((doc) => doc.id === id)!, title: SCRIPT_CANON[index] }));
-  }
   const docs = (data ?? []).filter((doc) => SCRIPT_CANON.includes(doc.title as string));
   if (error || docs.length !== SCRIPT_CANON.length || new Set(docs.map((doc) => doc.title)).size < SCRIPT_CANON.length)
     throw new ApiError(409, "SCRIPT_CANON_UNAVAILABLE", "원고 정본 네 편을 열지 못해 관문 1(정본 겹침)을 셀 수 없습니다. 잠시 뒤 다시 해 주세요.");

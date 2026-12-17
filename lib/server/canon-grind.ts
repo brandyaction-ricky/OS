@@ -17,7 +17,6 @@ import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import { runSummary, scriptBundles } from "@/lib/canon-grind/grind";
 import { productRegistry } from "./production-canon";
-import { scriptCanonRows } from "./youtube-script-canon";
 import type { YpReview2 } from "@/lib/youtube-process/stages";
 import type { YpPdCheck } from "@/lib/youtube-process/pd-check";
 import { checkShortScript, headCopyProblem, SHORT_SCRIPT } from "@/lib/youtube-process/short-script";
@@ -105,8 +104,7 @@ export async function readScriptCanon() {
   const db = service();
   const [reviews, canon, outlines] = await Promise.all([
     db.from("os_records").select("parent_id,review:metadata->yp").eq("record_type", "content_package").eq("metadata->>packageKind", "yp_review2").is("archived_at", null).limit(500),
-    // The 원고 공정 정본 by its pinned id (team since 2026-12-16, so never status=canonical); unreadable = no current version shown.
-    scriptCanonRows(db).then(rows => ({ data: rows.filter(row => row.title === "원고 공정 정본"), error: null }), () => ({ data: [], error: null })),
+    db.from("os_documents").select("id,content_md,current_version").eq("title", "원고 공정 정본").eq("status", "canonical").limit(1),
     // PD 체크표 (PD 개발요청 2026-12-01): only the check is read from each 구성안, never its 원고.
     db.from("os_records").select("parent_id,pd:metadata->yp->pdCheck").eq("record_type", "content_script").eq("metadata->>scriptKind", "yp_outline").is("archived_at", null).order("updated_at", { ascending: false }).limit(1000),
   ]);

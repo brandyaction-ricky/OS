@@ -26,13 +26,7 @@ export const FIXED_DOCS = {
   youtubeMap: { title: "유튜브 채널 지도", label: "유튜브 채널 지도", folders: ["02_Wiki/콘텐츠/채널운영"] },
   instagramMap: { title: "인스타그램 계정 지도", label: "인스타그램 계정 지도", folders: ["02_Wiki/콘텐츠/채널운영/인스타그램"] },
   classroomPolicy: { title: "네 교실 유튜브 운영 기준 대조표와 영상 검토표", label: "네 교실 공통 검토표", folders: ["마케팅/콘텐츠"] },
-  scriptProcess: { title: "원고 공정 정본", label: "원고 공정 정본", folders: [] },
-  scriptStructure: { title: "원고 구조 정본", label: "원고 구조 정본", folders: [] },
-  scriptTone: { title: "원고 말투 정본", label: "원고 말투 정본", folders: [] },
-  scriptReview: { title: "원고 검수 정본", label: "원고 검수 정본", folders: [] },
 } as const;
-/** The four 원고 정본, in the order of SCRIPT_CANON. */
-export const SCRIPT_CANON_KEYS = ["scriptProcess", "scriptStructure", "scriptTone", "scriptReview"] as const satisfies readonly FixedDocKey[];
 
 /** The one document to pin the first time: the single one with the title in its known folders, else the single one anywhere. */
 export function pinCandidate(key: FixedDocKey, rows: Array<{ id: string; folder: string; title: string }>) {
