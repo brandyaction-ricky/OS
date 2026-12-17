@@ -59,10 +59,12 @@ import { assertScriptNotesInputs, saveScriptNotes, scriptNotesCard, scriptNotesI
 import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey, saveSceneNotes } from "./myin-scene-notes";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
+import { roleDocs } from "./canon-roles";
+import { SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 import { basicStoryboardCard, checkBasicResult } from "./basic-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
-import { assertCardJobOpen, cardCanon, cardDesignSource, cardRequiredProcedures, cardFormatsSchema, cardInputKey, cardJobCard, cardJobSource, checkCardResult, saveCardDrafts, MYIN_CANON_TITLES, VOICE_CANON_TITLE, WEBTOON_CAST_TITLE } from "./youtube-process-card-job";
+import { assertCardJobOpen, cardCanon, cardDesignSource, cardRequiredProcedures, cardFormatsSchema, cardInputKey, cardJobCard, cardJobSource, checkCardResult, saveCardDrafts, MYIN_CANON_TITLES, voiceCanon, WEBTOON_CAST_TITLE } from "./youtube-process-card-job";
 
 /** The name a job carries: the adopted title, or a v1 project's confirmed A. */
 const jobTitle = (state: Awaited<ReturnType<typeof readPipeline>>) => isYoutubeV1(state.source) ? v1Title(v1Stages(state)) : state.writing.packageTitle || state.source.title;
@@ -390,7 +392,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     assertScriptInputs(state);
     // 최신정보형 (대표 2026-12-14): its 원고 — clips, 원문, 자료 표 — is written by the writing session to the 최신정보형 정본 and pasted in.
     if (input.task === "script" && isYoutubeV1(state.source) && ypPullStyle(v1Stages(state).plan.data) === "news")
-      throw new ApiError(409, "NEWS_SCRIPT_BY_SESSION", "최신정보형 원고는 작업 세션이 「최신정보형 정본」대로 써서 원고 칸에 붙여 넣어요.");
+      throw new ApiError(409, "NEWS_SCRIPT_BY_SESSION", "최신정보형 원고는 작업 세션이 「[형식] 최신정보형」대로 써서 원고 칸에 붙여 넣어요.");
     // 관점형 원고 (대표 2026-12-16): the 관점 한 장 first, and the 원고 only once the owner has confirmed it; both read the 관점형 정본.
     const view = isYoutubeV1(state.source) && isViewScript(state);
     if (input.task === "viewpoint") assertViewpointInputs(state);
@@ -875,17 +877,22 @@ async function myinCardDocIds(docs = MYIN_CARD_DOCS) {
   return Object.fromEntries(rows.filter(row => rows.filter(other => other.title === row.title).length === 1).map(row => [row.title as string, row.id as string]));
 }
 
-/** 유튜브 롱폼 정본 위계 (대표 2026-12-16): the head of every longform AI card, so no step asks for rules another step does not. */
-const CANON_ORDER_TEXT = `## 정본 위계 (유튜브 롱폼 모든 작업 공통 — 문서끼리 부딪히면 위의 것이 이깁니다)
-1. 관점형 원고(풀링형 · 최신정보형 · B-roll 에세이형 · 베마이)의 말투 · 짜임 · 재료 · 맺음 · 검사 = 「관점형 정본」 본문과 끝의 붙임.
+/** 유튜브 롱폼 정본 위계 (대표 2026-12-16): the head of every longform AI card, so no step asks for rules another step does not.
+ *  Each canon is named by its current title, read by role when the job is taken, so a renamed canon is still named right (대표 2026-12-17). */
+async function canonOrderText() {
+  const roles = [VIEW_CANON_ROLE, SPEAKER_ROLE, "youtube.voice", ...SCRIPT_CANON_ROLES, "youtube.planning", "youtube.packaging"];
+  const [view, speaker, voice, process, structure, tone, editing, planning, packaging] = (await roleDocs(service(), roles)).map(doc => `「${doc.title}」`);
+  return `## 정본 위계 (유튜브 롱폼 모든 작업 공통 — 문서끼리 부딪히면 위의 것이 이깁니다)
+1. 관점형 원고(풀링형 · 최신정보형 · B-roll 에세이형 · 베마이)의 말투 · 짜임 · 재료 · 맺음 · 검사 = ${view} 본문과 끝의 붙임.
 2. 형식 정본(풀링형 · B-roll 에세이형 · 최신정보형 등) = 화면 · 소리 · 썸네일만. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.
 3. 채널 정본 = 그 채널의 입구(주제 범위) · 맺음의 권유 · 담당만.
-4. 화자 설정집 = 재료. [설정] 항목은 사실로 쓰지 않고 〔 〕로 둡니다.
-5. 음성 = 「유튜브 공통 음성 로직 정본」.
-6. 원고 공정 · 구조 · 말투 · 검수 정본 4편 = 키풀링 콘텐츠(키풀링형 · 키형) 원고에만. 관점형 원고에는 원고 공정 정본 §8-2 제출 형식만.
-7. 주제 · 제목 · 썸네일 = 「기획_절차」 → 「패키징_절차」. 단, 썸네일 속 사람의 표현(얼굴 · 뒷모습)은 3번 채널 정본의 「제목과 표지」 줄이 패키징_절차보다 앞섭니다.
+4. ${speaker} = 재료. [설정] 항목은 사실로 쓰지 않고 〔 〕로 둡니다.
+5. 음성 = ${voice}.
+6. 키풀링 원고 정본 4편(${process} · ${structure} · ${tone} · ${editing}) = 키풀링 콘텐츠(키풀링형 · 키형) 원고에만. 관점형 원고에는 ${process} §8-2 제출 형식만.
+7. 주제 · 제목 · 썸네일 = ${planning} → ${packaging}. 단, 썸네일 속 사람의 표현(얼굴 · 뒷모습)은 3번 채널 정본의 「제목과 표지」 줄이 ${packaging}보다 앞섭니다.
 - 원고 쓰는 순서는 관점 한 장 대표 확인 → 쓰기 → 검사 → 대표 확인입니다. 이 작업은 자기 몫만 정하고, 도입 꼴 · 개수 예고 · 번호 카드 · 맺음 요약 · 권유 여부처럼 원고 정본이 정할 것을 따로 정하지 않습니다.
 - 영상 목적은 풀링 콘텐츠 / 키풀링 콘텐츠 / 키콘텐츠로 부릅니다(옛 이름 유입형 · 전환형 · 판매형).`;
+}
 const CANON_ORDER_TASKS = new Set(["topic-formula", "niche", "plan", "thumbs", "retitle", "viewpoint", "script", "script-notes", "kit"]);
 
 export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = false) {
@@ -893,9 +900,10 @@ export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = 
   // its doc_id, like any document a card names). Read before the job is taken, so a read failure leaves it waiting.
   const job = await ownJob(agent, jobId);
   const longform = CANON_ORDER_TASKS.has(meta(job).task);
-  const channel = meta(job).task === "image-creative" ? null : await channelContext(job.parent_id, longform, ["plan", "thumbs", "retitle"].includes(meta(job).task));
+  const [channel, order] = await Promise.all([meta(job).task === "image-creative" ? null : channelContext(job.parent_id, longform, ["plan", "thumbs", "retitle"].includes(meta(job).task)),
+    longform ? canonOrderText() : ""]);
   const claimed = await claimJob(agent, jobId, byGpt);
-  const head = [channel?.text, longform ? CANON_ORDER_TEXT : ""].filter(Boolean).join("\n\n");
+  const head = [channel?.text, order].filter(Boolean).join("\n\n");
   const instructions = head ? `${head}\n\n${claimed.instructions}` : claimed.instructions;
   // GPT answers one strict JSON schema, so only a staff AI gets the report note.
   return byGpt ? { ...claimed, instructions } : { ...claimed, instructions: `${instructions}\n\n${REPORT_NOTE}` };
@@ -1010,11 +1018,12 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const { project, cards, canon, formats } = await currentCardInput(job);
     // GPT reads the 정본 pasted in from the card's doc_id; without it there is nothing to follow.
     if (!canon) throw new ApiError(409, "CARD_CANON_MISSING", "「카드뉴스 정본」을 찾지 못했어요.");
-    const titles = formats.includes("webtoon") ? [VOICE_CANON_TITLE, WEBTOON_CAST_TITLE] : [VOICE_CANON_TITLE];
+    const titles = formats.includes("webtoon") ? [WEBTOON_CAST_TITLE] : [];
     if (cards.production?.design?.startsWith("myin-")) titles.push(...MYIN_CANON_TITLES);
-    const [references, design] = await Promise.all([cardRequiredProcedures(service(), titles), cardDesignSource(service())]);
+    const [voiceDoc, named, design] = await Promise.all([voiceCanon(service()), titles.length ? cardRequiredProcedures(service(), titles) : [], cardDesignSource(service())]);
+    const references = [voiceDoc, ...named];
     if (design && !references.some(doc => doc.id === design.id)) references.push(design);
-    const voice = references.filter(doc => doc.title === VOICE_CANON_TITLE);
+    const voice = [voiceDoc];
     const cast = references.find(doc => doc.title === WEBTOON_CAST_TITLE);
     const lease = await take([{ id: canon.id, title: canon.title, version: canon.docVersion, bundle: canon.version }, ...references]);
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
@@ -1060,8 +1069,10 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   if (m.task === "script-notes") {
     const { state, notes } = await currentScriptNotesInput(job);
     const view = isYoutubeV1(state.source) && isViewScript(state) ? await viewCanonRefs(service(), state) : null;
+    // Read before the job is taken, so a missing document leaves it waiting.
+    const list = view ? view.list("1절 · 7~9절 · 12절") : (await roleDocs(service(), SCRIPT_CANON_ROLES)).map(doc => `- ${doc.title} (doc_id: ${doc.id})`).join("\n");
     const lease = await take(view?.trace);
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: scriptNotesCard(state, notes, minutes, view?.list("1절 · 7~9절 · 12절")) };
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: scriptNotesCard(state, notes, minutes, { list, view: Boolean(view) }) };
   }
   if (m.task === "retitle") {
     const state = await currentRetitleInput(job);

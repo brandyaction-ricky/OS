@@ -11,6 +11,7 @@ import { projectFromRecord, type YpProject } from "@/lib/youtube-process/project
 import type { YpCards } from "@/lib/youtube-process/stages";
 import type { OsRecord } from "@/lib/record-types";
 import type { RequestActor } from "./auth";
+import { procedureOf, roleDoc } from "./canon-roles";
 import { readStages, writeStage } from "./youtube-process-stages";
 
 type Supabase = RequestActor["supabase"];
@@ -44,7 +45,8 @@ export async function cardRequiredProcedures(supabase: RequestActor["supabase"],
     return doc ? [{ id: String(doc.id), title: String(doc.title), version: Number(doc.current_version) }] : [];
   });
 }
-export const VOICE_CANON_TITLE = "원고 말투 정본";
+/** 원고 말투 정본, by its role (대표 2026-12-17: canons are found by role, not title). */
+export const voiceCanon = async (db: RequestActor["supabase"]) => procedureOf(await roleDoc(db, "script.voice"));
 export const MYIN_CANON_TITLES = ["BRANDYACTION 핵심 컨텍스트", "카드뉴스 디자인 정본", "마이인 캐릭터 정본 · 2026-11-24"];
 /** 웹툰형's people: the three 동기, the 강점 낙서 and how one 화 runs. */
 export const WEBTOON_CAST_TITLE = "웹툰형 캐릭터 설정";

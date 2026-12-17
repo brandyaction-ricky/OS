@@ -8,13 +8,14 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import { ARCHIVE_FOLDER, cardTitle, readArchive } from "@/lib/telegram-archive";
 import { gradeBounds } from "@/lib/archive-grade";
 import { DEFAULT_TOPIC_BAR, readCandidates, topicCards, TOPIC_BARS, TOPIC_DAYS, TOPIC_FORMATS, TOPIC_MAX, type TopicBar, type TopicCandidate, type TopicEvidence, type TopicFormat } from "@/lib/archive-topics";
-import { channelCanonTitle, type ChannelStyle } from "@/lib/youtube-process/channel-style";
+import type { ChannelStyle } from "@/lib/youtube-process/channel-style";
 import { GPT_TIERS } from "@/lib/youtube-process/gpt-draft";
 import type { RequestActor } from "./auth";
 import { changeArchive, keepArchiveVideo } from "./content-archive";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
 import { readChannelStyles } from "./youtube-channel-styles";
+import { channelCanonDoc } from "./canon-roles";
 
 const STORE_ID = "a7c4e9d0-0000-4000-8000-000000000002";
 const GRADES_ID = "a7c4e9d0-0000-4000-8000-000000000001";
@@ -54,9 +55,7 @@ async function archiveCards(days: number) {
 }
 
 async function canonText(card: ChannelStyle) {
-  const { data } = await createServiceSupabase().from("os_documents").select("content_md").eq("title", channelCanonTitle(card.name)).neq("status", "archived")
-    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
-  return String(data?.content_md ?? "").slice(0, 12_000);
+  return String((await channelCanonDoc(createServiceSupabase(), card, true)).content_md ?? "").slice(0, 12_000);
 }
 
 const prompt = (card: ChannelStyle, canon: string, rows: string) => `당신은 「${card.name}」 채널의 콘텐츠 기획자입니다. 아래 아카이브 카드(최근 반응이 좋았던 레퍼런스)를 묶어 우리 채널이 다룰 주제 후보를 최대 ${TOPIC_MAX}개 만듭니다.

@@ -22,7 +22,7 @@ import { cardScreenPrompt, parseScreen, SCREEN_SCHEMA } from "@/lib/youtube-scre
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import type { RequestActor } from "./auth";
 import { namedProcedures } from "./content-generation";
-import { CARD_CANON_TITLE, VOICE_CANON_TITLE, MYIN_CANON_TITLES } from "./youtube-process-card-job";
+import { CARD_CANON_TITLE, MYIN_CANON_TITLES, voiceCanon } from "./youtube-process-card-job";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
 import { approverIds, assertChannel, getYoutubeProject, insertProject, listYoutubeProjects, notify, recordConfirmation } from "./youtube-process";
@@ -221,7 +221,8 @@ export async function rewriteCardSlide(actor: RequestActor, id: string, draftId:
   const targets = fieldKey ? spec.fields.filter(field => field.key === fieldKey) : spec.fields;
   if (!targets.length) throw new ApiError(400, "CARD_FIELD_INVALID", "이 포맷에 없는 문구예요.");
   const keys = targets.map(field => field.key);
-  const refs = await namedProcedures(actor.supabase, [CARD_CANON_TITLE, VOICE_CANON_TITLE, ...(draft.production?.design?.startsWith("myin-") ? MYIN_CANON_TITLES : [])], true);
+  const [named, voice] = await Promise.all([namedProcedures(actor.supabase, [CARD_CANON_TITLE, ...(draft.production?.design?.startsWith("myin-") ? MYIN_CANON_TITLES : [])], true), voiceCanon(actor.supabase)]);
+  const refs = [named[0], voice, ...named.slice(1)];
   const originals = await actor.supabase.from("os_documents").select("id,title,content_md,current_version").in("id", refs.map(ref => ref.id));
   if (originals.error || originals.data?.length !== refs.length || refs.some(ref => !originals.data?.some(doc => doc.id === ref.id && doc.current_version === ref.version))) throw new ApiError(409, "CARD_CANON_CHANGED", "정본 원문을 다시 확인한 뒤 시도해 주세요.");
   const text = await generateContentText({

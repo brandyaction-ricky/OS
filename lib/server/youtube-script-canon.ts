@@ -7,29 +7,26 @@ import { KNOWLEDGE_ATTACHMENT_BUCKET } from "@/lib/knowledge-attachments";
 import { bracketLines, bracketMissing, mdSection } from "@/lib/youtube-script-steps";
 import { checkScriptStyle, parseStyleRules, STYLE_RULES_TITLE, styleHitText, type StyleKeep } from "@/lib/youtube-script-style";
 import type { RequestActor } from "./auth";
+import { roleDoc, roleDocs } from "./canon-roles";
 
-export const SCRIPT_CANON = ["원고 공정 정본", "원고 구조 정본", "원고 말투 정본", "원고 검수 정본"];
-/** The format canon of each 롱폼 형식 is found by its title prefix, so a new version (the title carries it) needs no change here. */
-export const FORMAT_CANON_PREFIX = { pulling: "풀링형 롱폼", broll: "B-roll 에세이형 롱폼", key: "키형 롱폼" } as const;
-/** 베마이 관점형 (대표 2026-12-14): 베이직한 마케팅 이야기의 집필 정본, found by title like the 형식 정본. */
-export const BASIC_CANON_PREFIX = "베이직한 마케팅 이야기 — 관점형 원고 집필 정본";
-/** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. Found by title like the 형식 정본. */
-export const SPEAKER_DOC_PREFIX = "화자 설정집";
-export const canonIds = () => (process.env.YOUTUBE_SCRIPT_CANON_IDS ?? "").split(",").map((value) => value.trim()).filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+// Every canon here is found by its role in the 업무 라우팅·역할 색인 (lib/server/canon-roles.ts), never by title (대표 2026-12-17).
+/** The four 키풀링 원고 정본 — 공정 · 구조 · 말투 · 검수, in that order (현재기준 is not one of them). Team documents since 2026-12-16. */
+export const SCRIPT_CANON_ROLES = ["youtube.writing", "youtube.structure", "script.voice", "youtube.editing"] as const;
+/** The 형식 정본 of each 롱폼 형식. */
+export const FORMAT_ROLE = { pulling: "youtube.format.pulling", broll: "youtube.format.broll", key: "youtube.format.key", news: "youtube.format.news" } as const;
+/** 관점형 정본 — the one canon a 관점형 원고 is written from (대표 2026-12-16). */
+export const VIEW_CANON_ROLE = "youtube.writing-view";
+/** 베마이 관점형 (대표 2026-12-14): 베이직한 마케팅 이야기의 집필 보충. */
+export const BASIC_CANON_ROLE = "youtube.basic-writing";
+/** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. */
+export const SPEAKER_ROLE = "youtube.speaker";
 
-/** The four 원고 정본 (현재기준 is not one of them) by title. Since 2026-12-16 they are team documents for 키풀링형 only, not canonical, so any status but archived counts. */
-export async function scriptCanonRows(supabase: RequestActor["supabase"]) {
-  const ids = canonIds();
-  const query = supabase.from("os_documents").select("id,title,content_md,current_version");
-  const { data, error } = await (ids.length ? query.in("id", ids) : query.in("title", SCRIPT_CANON)).neq("status", "archived");
-  const docs = (data ?? []).filter((doc) => SCRIPT_CANON.includes(doc.title as string));
-  if (error || docs.length !== SCRIPT_CANON.length || new Set(docs.map((doc) => doc.title)).size < SCRIPT_CANON.length)
-    throw new ApiError(409, "SCRIPT_CANON_UNAVAILABLE", "원고 정본 네 편을 열지 못해 관문 1(정본 겹침)을 셀 수 없습니다. 잠시 뒤 다시 해 주세요.");
-  return docs;
-}
+/** The four 원고 정본 with their bodies, 공정 first. */
+export const scriptCanonRows = (supabase: RequestActor["supabase"]) => roleDocs(supabase, SCRIPT_CANON_ROLES, true);
+/** Each 원고 정본's body by its role. */
 export async function scriptCanonDocs(supabase: RequestActor["supabase"]) {
   const docs = await scriptCanonRows(supabase);
-  return Object.fromEntries(docs.map((doc) => [String(doc.title), String(doc.content_md ?? "")]));
+  return Object.fromEntries(SCRIPT_CANON_ROLES.map((role, at) => [role, String(docs[at].content_md ?? "")])) as Record<(typeof SCRIPT_CANON_ROLES)[number], string>;
 }
 /** The four 원고 정본 that the 관문 1 정본 겹침 count compares a script against. */
 export const scriptCanonText = async (supabase: RequestActor["supabase"]) => Object.values(await scriptCanonDocs(supabase)).join("\n");
@@ -72,7 +69,7 @@ export const scriptStepsText = () => docText("원고 쓰는 순서", true);
 
 /** 관점형 정본 for the GPT 검수: its body (0절 요약 · 1절 대표 확정) and, from the 전체 판 attached at its foot, 9-4 and 12절. */
 export async function viewCanonText() {
-  const body = await docText("관점형 정본 ", true);
+  const body = String((await roleDoc(createServiceSupabase(), VIEW_CANON_ROLE, true)).content_md ?? "");
   if (!body) return "";
   const link = [...body.matchAll(/knowledge-attachment:\?path=([^&)\s]+)/g)].at(-1)?.[1];
   if (!link) return body;

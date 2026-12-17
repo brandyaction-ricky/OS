@@ -1,4 +1,5 @@
 import { adCopyIssues, adDisposition, adDraftMissing } from "@/lib/ad-production";
+import { processBundle } from "@/lib/youtube-process/canon-trace";
 import { finishedCardPublication } from "@/lib/cardnews/cards";
 import { createHash, randomUUID } from "node:crypto";
 import { getSharp } from "next/dist/server/image-optimizer";
@@ -208,7 +209,7 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
   if (patch.pdCheck) {
     // The 정본 묶음 of the AI draft this 원고 grew from, so a PD's 정본 문제 lands beside the AI 검수 of the same 묶음.
     const ai = [...outline.versions].reverse().find(item => item.why === "ai");
-    const bundle = ai?.trace?.find(ref => ref.title === "원고 공정 정본")?.bundle ?? (ai && ai.at === outline.ai?.at ? outline.ai.canonBundle || undefined : undefined);
+    const bundle = processBundle(ai?.trace) ?? (ai && ai.at === outline.ai?.at ? outline.ai.canonBundle || undefined : undefined);
     outline = { ...outline, pdCheck: { ...patch.pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: actor.name, ...(bundle ? { bundle } : {}) } };
   }
   return outline;

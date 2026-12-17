@@ -12,7 +12,7 @@ test("the channel canon's 제목과 표지 line reaches plan, thumbnail and reti
   assert.equal(coverLine("- **입구** 없음"), "");
   const jobs = await readFile(new URL("../lib/server/youtube-ai-jobs.ts", import.meta.url), "utf8");
   assert.match(jobs, /channelContext\(job\.parent_id, longform, \["plan", "thumbs", "retitle"\]\.includes\(meta\(job\)\.task\)\)/);
-  assert.match(jobs, /썸네일 속 사람의 표현\(얼굴 · 뒷모습\)은 3번 채널 정본의 「제목과 표지」 줄이 패키징_절차보다 앞섭니다/);
+  assert.match(jobs, /썸네일 속 사람의 표현\(얼굴 · 뒷모습\)은 3번 채널 정본의 「제목과 표지」 줄이 \$\{packaging\}보다 앞섭니다/, "the packaging canon is named by its current title");
   const style = await readFile(new URL("../lib/youtube-process/channel-style.ts", import.meta.url), "utf8");
   assert.match(style, /cover \? `- 썸네일 속 사람의 표현/);
 });

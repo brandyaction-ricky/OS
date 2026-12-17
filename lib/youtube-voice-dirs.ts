@@ -2,8 +2,6 @@
 // in front of each sentence. The AI only picks one word from the canon's list per numbered sentence; the code splits and inserts, so
 // the 원고 letters never change.
 
-export const VOICE_CANON_ID = "64ef0770-507c-4661-8aee-ffbb28f5202b";
-
 /** The canon's 허용 목록: its `- 역할: 지시 · 지시` lines between 「허용 목록」 and the three-in-a-row rule. */
 export function allowedDirections(canon: string) {
   const start = canon.indexOf("허용 목록"), end = canon.indexOf("세 문장 연속", start);

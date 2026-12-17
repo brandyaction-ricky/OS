@@ -1,14 +1,16 @@
 import { CLAUDE_SMART_MODEL } from "@/lib/config";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { allowedDirections, noThreeInRow, splitSentences, VOICE_CANON_ID, type VoiceDirRows } from "@/lib/youtube-voice-dirs";
+import { allowedDirections, noThreeInRow, splitSentences, type VoiceDirRows } from "@/lib/youtube-voice-dirs";
+import { roleDoc } from "./canon-roles";
 import { generateContentText } from "./content-model";
 
 /** The AI picks one direction from the canon's list for each numbered sentence of the 원고 (one call per voice). */
 export async function pickVoiceDirs(spoken: string[]) {
-  const { data } = await createServiceSupabase().from("os_documents").select("current_version, content_md").eq("id", VOICE_CANON_ID).maybeSingle();
-  const allowed = allowedDirections(String(data?.content_md ?? ""));
-  if (allowed.length < 10) throw new ApiError(409, "VOICE_DIRS_CANON", "음성 로직 정본에서 문장별 연기 지시 목록을 찾지 못했어요. 정본 §2를 확인해 주세요.");
+  // 유튜브 공통 음성 로직 정본, by its role (대표 2026-12-17).
+  const data = await roleDoc(createServiceSupabase(), "youtube.voice", true);
+  const allowed = allowedDirections(String(data.content_md ?? ""));
+  if (allowed.length < 10) throw new ApiError(409, "VOICE_DIRS_CANON", `「${data.title}」에서 문장별 연기 지시 목록을 찾지 못했어요. 정본 §2를 확인해 주세요.`);
   const sentences = spoken.map((paragraph, p) => splitSentences(paragraph).map((text) => ({ p, text })));
   const flat = sentences.flat();
   let n = 0;
@@ -27,7 +29,7 @@ export async function pickVoiceDirs(spoken: string[]) {
     const picked = noThreeInRow(dirs);
     const rows: VoiceDirRows = {};
     flat.forEach(({ p, text }, i) => { (rows[`p${String(p).padStart(2, "0")}`] ??= []).push([picked[i], text]); });
-    return { canon: { id: VOICE_CANON_ID, version: Number(data?.current_version ?? 0) }, rows };
+    return { canon: { id: data.id, version: Number(data.current_version ?? 0) }, rows };
   }
   throw new ApiError(502, "VOICE_DIRS_FAILED", "문장별 연기 지시를 고르지 못했어요. 다시 시작하거나 연기 지시를 끄고 시작해 주세요.");
 }

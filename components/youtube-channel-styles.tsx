@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, X } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
-import { CHANNEL_COLUMN_LABEL, CHANNEL_COLUMNS, LONGFORM_FORMATS, LONGFORM_LABEL, CHANNEL_FORMAT_LABEL, CHANNEL_FORMATS, channelCanonTitle, channelFormats, channelOf, type ChannelColumn, type ChannelStyle, type ChannelStyleInput } from "@/lib/youtube-process/channel-style";
+import { CHANNEL_COLUMN_LABEL, CHANNEL_COLUMNS, LONGFORM_FORMATS, LONGFORM_LABEL, CHANNEL_FORMAT_LABEL, CHANNEL_FORMATS, channelFormats, channelOf, type ChannelColumn, type ChannelStyle, type ChannelStyleInput } from "@/lib/youtube-process/channel-style";
 import { DESC_TEMPLATE, type ChannelText } from "@/lib/youtube-process/stages";
 import type { ChannelConnection } from "@/lib/channel-types";
 import { useSession } from "./session-provider";
@@ -11,11 +11,11 @@ import { errorMessage } from "./youtube-process-data";
 
 const TONE = { base: "myin" as const, key: "#212CB0", ink: "#1E1D1D", page: "#FFFFFF" };
 const blank = (): ChannelStyleInput => ({ id: crypto.randomUUID(), name: "", channel: "", tone: null, ending: "talk", logo: false, purpose: "", concept: "", topics: "",
-  formats: [...CHANNEL_FORMATS], voice: "", youtube: "", desc: "", pinned: "", column: "none", thumbFrame: "spec", thumbAccent: "", longform: "", discover: "" });
+  formats: [...CHANNEL_FORMATS], voice: "", youtube: "", desc: "", pinned: "", column: "none", thumbFrame: "spec", thumbAccent: "", longform: "", discover: "", canonId: "" });
 type Loaded = { styles: ChannelStyle[]; version: number; channelCanons?: { id: string; title: string }[] };
 type Card = ChannelStyleInput & Partial<Pick<ChannelStyle, "version">>;
 const cardOf = (style: ChannelStyle): Card => ({ ...style, purpose: style.purpose ?? "", concept: style.concept ?? "", topics: style.topics ?? "", formats: channelFormats(style),
-  voice: style.voice ?? "", youtube: style.youtube ?? "", desc: style.desc ?? "", pinned: style.pinned ?? "", column: style.column ?? "myin", thumbFrame: style.thumbFrame ?? "spec", thumbAccent: style.thumbAccent ?? "", longform: style.longform ?? "", discover: style.discover ?? "" });
+  voice: style.voice ?? "", youtube: style.youtube ?? "", desc: style.desc ?? "", pinned: style.pinned ?? "", column: style.column ?? "myin", thumbFrame: style.thumbFrame ?? "spec", thumbAccent: style.thumbAccent ?? "", longform: style.longform ?? "", discover: style.discover ?? "", canonId: style.canonId ?? "" });
 const THUMB_FRAME_LABEL = { spec: "규격형", collage: "콜라주형", person: "인물형", basic: "베마이형", "": "기본형" } as const;
 
 // The 채널 카드 every screen picks from; read once per page and refreshed when the editor saves.
@@ -87,8 +87,8 @@ export function ChannelStyleEditor() {
     if (version === null || !accessToken) return;
     setBusy(true); setError("");
     try {
-      const body = { expectedVersion: version, styles: styles.map(({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover }) =>
-        ({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover })) };
+      const body = { expectedVersion: version, styles: styles.map(({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover, canonId }) =>
+        ({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover, canonId })) };
       const result = await apiRequest<Loaded>("/api/v1/content/youtube/channel-styles", { method: "PUT", token: accessToken, body: JSON.stringify(body) });
       setStyles(result.styles.map(cardOf)); setVersion(result.version); setOwn(result.channelCanons ?? []); setSaved(true); cards = Promise.resolve(result.styles);
     } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
@@ -99,14 +99,16 @@ export function ChannelStyleEditor() {
   return <form className="yp-chlist" onSubmit={event => { event.preventDefault(); void save(); }}>
     <p className="yp-hint">새 영상 · 카드뉴스는 채널을 골라 만들어요. 고르지 않으면 맨 위 기본 채널이에요.</p>
     {styles.map((style, index) => {
-      const mine = own.find(item => item.title === channelCanonTitle(style.name));
+      const mine = own.find(item => item.id === style.canonId);
       return <section key={style.id} className="yp-card">
         <div className="yp-card-h">{style.name || "새 채널"}{index === 0 ? <span className="yp-tag yp-acc">기본 채널</span> : null}{style.version ? <span className="yp-tag">v{style.version}</span> : null}<span className="yp-sp" />
           {index === 0 && style.version ? null : <button type="button" className="yp-ib" aria-label="이 채널 빼기" onClick={() => { setSaved(false); setStyles(list => list.filter((_, at) => at !== index)); }}><X size={14} /></button>}</div>
         <div className="yp-card-b yp-chstyle">
           <label><span>채널 이름 <span className="yp-hint">필수</span></span><input className="yp-in" maxLength={30} value={style.name} onChange={event => set(index, { name: event.target.value })} /></label>
-          <dl className="yp-kv"><dt>정본</dt><dd>{index === 0 ? "지금 쓰는 마이인 정본을 그대로 따라요" : mine ? <Link className="yp-lnk" href={`/knowledge?document=${mine.id}`}>「{mine.title}」</Link>
-            : <span className="yp-muted">「{channelCanonTitle(style.name || "채널 이름")}」 문서가 아직 없어요. 만들면 AI가 바로 읽어요.</span>}</dd></dl>
+          <label><span>채널 정본 <span className="yp-hint">필수 · 이 채널 영상의 AI가 먼저 읽는 문서</span></span><select className="yp-in" value={style.canonId} onChange={event => set(index, { canonId: event.target.value })}>
+            <option value="">고르지 않음 · 이 채널의 AI 작업이 멈춰요</option>{own.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+            {style.canonId && !mine ? <option value={style.canonId}>목록에 없는 문서</option> : null}</select></label>
+          {mine ? <Link className="yp-lnk" href={`/knowledge?document=${mine.id}`}>「{mine.title}」 열기</Link> : null}
           <label><span>올릴 유튜브 채널 <span className="yp-hint">내 계정에서 연결한 채널</span></span><select className="yp-in" value={style.youtube} onChange={event => set(index, { youtube: event.target.value })}>
             <option value="">이름으로 찾기 · 없으면 첫 연결</option>{youtube.map(item => <option key={item.channelId} value={item.channelId}>{item.accountName}</option>)}
             {style.youtube && !youtube.some(item => item.channelId === style.youtube) ? <option value={style.youtube}>연결이 끊긴 채널</option> : null}</select></label>
