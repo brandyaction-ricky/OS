@@ -8,6 +8,7 @@ import { DESC_TEMPLATE, type ChannelText } from "@/lib/youtube-process/stages";
 import type { ChannelConnection } from "@/lib/channel-types";
 import { useSession } from "./session-provider";
 import { errorMessage } from "./youtube-process-data";
+import { ThumbLookFields } from "./youtube-thumb-look";
 
 const TONE = { base: "myin" as const, key: "#212CB0", ink: "#1E1D1D", page: "#FFFFFF" };
 const blank = (): ChannelStyleInput => ({ id: crypto.randomUUID(), name: "", channel: "", tone: null, ending: "talk", logo: false, purpose: "", concept: "", topics: "",
@@ -87,8 +88,8 @@ export function ChannelStyleEditor() {
     if (version === null || !accessToken) return;
     setBusy(true); setError("");
     try {
-      const body = { expectedVersion: version, styles: styles.map(({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover, canonId }) =>
-        ({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, longform, discover, canonId })) };
+      const body = { expectedVersion: version, styles: styles.map(({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, thumbLook, longform, discover, canonId }) =>
+        ({ id, name, channel, tone, ending, logo, purpose, concept, topics, formats, voice, youtube, desc, pinned, column, thumbFrame, thumbAccent, ...(thumbLook ? { thumbLook } : {}), longform, discover, canonId })) };
       const result = await apiRequest<Loaded>("/api/v1/content/youtube/channel-styles", { method: "PUT", token: accessToken, body: JSON.stringify(body) });
       setStyles(result.styles.map(cardOf)); setVersion(result.version); setOwn(result.channelCanons ?? []); setSaved(true); cards = Promise.resolve(result.styles);
     } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
@@ -126,6 +127,8 @@ export function ChannelStyleEditor() {
             {(Object.keys(THUMB_FRAME_LABEL) as (keyof typeof THUMB_FRAME_LABEL)[]).map(key => <option key={key} value={key}>{THUMB_FRAME_LABEL[key]}</option>)}</select></label>
             <label><span>썸네일 강조색 <span className="yp-hint">비우면 틀의 기본색</span></span><span className="yp-chstyle-color"><input type="color" aria-label="썸네일 강조색 고르기" value={style.thumbAccent || "#212CB0"} onChange={event => set(index, { thumbAccent: event.target.value.toUpperCase() })} />
               <input className="yp-in" value={style.thumbAccent} maxLength={7} aria-label="썸네일 강조색" onChange={event => set(index, { thumbAccent: event.target.value })} /></span></label></div>
+          {style.thumbFrame === "collage" ? <details className="yp-look-box" open={Boolean(style.thumbLook)}><summary>콜라주형 조립 설정 <span className="yp-hint">선택 · 비우면 D안 그대로 · 영상마다 「이 편만 바꾸기」로 바꿀 수 있어요</span></summary>
+            <ThumbLookFields look={style.thumbLook} onChange={thumbLook => set(index, { thumbLook })} /></details> : null}
           <div className="yp-chstyle-row" role="group" aria-label="운영 형식"><span>운영 형식 <span className="yp-hint">필수</span></span>
             {CHANNEL_FORMATS.map(format => <label key={format} className="yp-chstyle-check"><input type="checkbox" checked={style.formats.includes(format)}
               onChange={event => set(index, { formats: event.target.checked ? CHANNEL_FORMATS.filter(item => item === format || style.formats.includes(item)) : style.formats.filter(item => item !== format) })} /> {CHANNEL_FORMAT_LABEL[format]}</label>)}</div>

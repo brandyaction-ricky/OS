@@ -2,7 +2,7 @@
 // server), so what the PD picks and edits is what goes up. Only styles next/og understands (flex, absolute positions, px sizes,
 // filter brightness, overflow hidden — checked on its renderer 2026-11-11). The picture's place is worked out in thumbLayout.
 import type { ReactNode } from "react";
-import { cleanThumbEdit, THUMB_BASIC, THUMB_COLLAGE, THUMB_PERSON, THUMB_SPEC, thumbAccentParts, thumbEndMark, thumbLayout, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
+import { cleanThumbEdit, THUMB_BASIC, THUMB_COLLAGE, THUMB_PERSON, THUMB_SPEC, thumbAccentParts, thumbEndMark, thumbLayout, thumbLookColor, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
 
 const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string; band?: string; edge?: string }> => ({
   ink: { color: style.title.ink }, accent: { color: style.title.accent }, red: { color: "#D92B2B" }, white: { color: "#FFFFFF", band: style.title.ink },
@@ -101,14 +101,19 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
     const [body, mark] = thumbEndMark(text), gap = tuneOf(key).endGap ?? 0;
     return mark && gap ? <><span>{render(body)}</span><span style={{ marginLeft: gap }}>{mark}</span></> : render(text);
   };
-  const kickerLine = kicker ? <div style={{ ...line("kicker", kicker.size, C.kicker.weight), color: C.kicker.color, WebkitTextStrokeWidth: C.kicker.strokePx, textShadow: C.kicker.shadow,
+  // 조립 설정 (2026-12-17): each line's colour and the photo's tone, from the channel or this video; nothing set = D안.
+  const look = edit.look, colors = look?.colors, cool = look?.tone === "cool";
+  const ink = { kicker: thumbLookColor(style, colors?.kicker, C.kicker.color), sub: thumbLookColor(style, colors?.sub, C.sub.color), main: thumbLookColor(style, colors?.main, C.main.color),
+    accent: thumbLookColor(style, colors?.accent, style.channelAccent ?? C.main.accent) };
+  const filter = [edit.photo ? `brightness(${edit.photo.brightness})` : "", cool ? C.cool.filter : ""].filter(Boolean).join(" ");
+  const kickerLine = kicker ? <div style={{ ...line("kicker", kicker.size, C.kicker.weight), color: ink.kicker, WebkitTextStrokeWidth: C.kicker.strokePx, textShadow: C.kicker.shadow,
     ...(kicker.left !== undefined ? { position: "absolute" as const, left: kicker.left, top: kicker.top } : { marginBottom: C.kicker.gap }) }}>{ending("kicker", kicker.text, (t) => t)}</div> : null;
   return (
     <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: "#15171C" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- the same element is drawn by next/og, which takes no Image component */}
       {image ? <img src={image} alt="" width={box.width} height={box.height}
-        style={{ position: "absolute", left: box.left, top: box.top, width: box.width, height: box.height, objectFit: "cover",
-          ...(edit.photo ? { filter: `brightness(${edit.photo.brightness})` } : {}) }} /> : null}
+        style={{ position: "absolute", left: box.left, top: box.top, width: box.width, height: box.height, objectFit: "cover", ...(filter ? { filter } : {}) }} /> : null}
+      {cool ? <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", background: C.cool.veil }} /> : null}
       <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: `url(${assets.noise})`,
         backgroundSize: `${C.noise.tile}px ${C.noise.tile}px`, backgroundRepeat: "repeat", maskImage: C.noise.mask }} />
       <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: C.shade }} />
@@ -116,9 +121,9 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
       {/* the block's left edge and its bottom (y down = lower); the right edge stays open so a big line is never squeezed or wrapped (the layout keeps it inside) */}
       <div style={{ position: "absolute", left: layout.collage!.left ?? C.left, bottom: C.bottom - (edit.block?.y ?? 0), display: "flex", flexDirection: "column", alignItems: "flex-start" }}>
         {kicker?.left === undefined ? kickerLine : null}
-        {sub ? <div style={{ ...line("sub", sub.size, C.sub.weight), color: C.sub.color, WebkitTextStrokeWidth: C.sub.strokePx, marginBottom: C.gap }}>{ending("sub", sub.text, (t) => t)}</div> : null}
-        <div style={{ ...line("main", main.size, C.main.weight), color: C.main.color, WebkitTextStrokeWidth: C.main.strokePx }}>
-          {ending("main", main.text, (body) => thumbAccentParts(body, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? style.channelAccent ?? C.main.accent : C.main.color }}>{part.text}</span>))}
+        {sub ? <div style={{ ...line("sub", sub.size, C.sub.weight), color: ink.sub, WebkitTextStrokeWidth: C.sub.strokePx, marginBottom: C.gap }}>{ending("sub", sub.text, (t) => t)}</div> : null}
+        <div style={{ ...line("main", main.size, C.main.weight), color: ink.main, WebkitTextStrokeWidth: C.main.strokePx }}>
+          {ending("main", main.text, (body) => thumbAccentParts(body, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? ink.accent : ink.main }}>{part.text}</span>))}
         </div>
       </div>
       {(edit.extras ?? []).map((extra) => (

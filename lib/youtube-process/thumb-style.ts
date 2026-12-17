@@ -69,9 +69,36 @@ export interface ThumbEdit {
   kickerAt?: { x: number; y: number };
   /** 콜라주형: each line's own size, weight, tracking, width and the gap before its closing mark. */
   tune?: Partial<Record<ThumbCollageLine, ThumbLineTune>>;
+  /** 콜라주형 조립 설정: the channel's (채널 카드) or this video's (「이 편만 바꾸기」 · 다듬기). */
+  look?: ThumbLook;
 }
 export type ThumbCollageLine = "kicker" | "sub" | "main";
 export interface ThumbLineTune { size?: number; weight?: ThumbWeight; tracking?: number; width?: number; endGap?: number }
+/**
+ * 조립 설정 (대표 2026-12-17 2안: 「썸네일은 너무 유동적이라서 하나의 틀로 고정하지 말고, 유도리 있게」): the 콜라주형 set per channel and
+ * per video — what the AI's picture shows, where the 속마음 goes, each line's colour, the photo's tone and a letter limit per line.
+ * Nothing set = D안 exactly.
+ */
+export interface ThumbLook {
+  /** 그림 — only the AI's picture changes: back = 실사 뒷모습 (D안), none = 사람 없이 장면만, hands = 물건 · 손만. */
+  picture?: ThumbLookPicture;
+  /** 속마음 자리: spot = the AI's spot (D안; none given = above), above = right above the two lines, corner = 오른쪽 위 혼잣말. */
+  kicker?: ThumbLookKicker;
+  colors?: Partial<Record<ThumbCollageLine | "accent", ThumbLookColor>>;
+  /** cool = 색을 뺀 차가운 푸른 회색 톤 (베이직한 생각 채널 정본 4절). */
+  tone?: "cool";
+  /** 한 줄 글자 수 한도 (공백 포함); unset = only the frame's width counts. */
+  maxChars?: number;
+}
+export const THUMB_LOOK_PICTURES = { back: "실사 뒷모습", none: "사람 없이 장면만", hands: "물건 · 손만" } as const;
+export type ThumbLookPicture = keyof typeof THUMB_LOOK_PICTURES;
+export const THUMB_LOOK_KICKERS = { spot: "AI가 고른 자리(머리 옆 · 물건 위)", above: "두 줄 바로 위", corner: "오른쪽 위 혼잣말" } as const;
+export type ThumbLookKicker = keyof typeof THUMB_LOOK_KICKERS;
+export const THUMB_LOOK_COLORS = { white: "흰색", yellow: "노랑(강조색)", red: "빨강" } as const;
+export type ThumbLookColor = keyof typeof THUMB_LOOK_COLORS;
+/** A line's colour: its look colour (노랑 = the channel's accent, as the 강조 어절), else the frame's own. */
+export const thumbLookColor = (style: ThumbStyle, color: ThumbLookColor | undefined, fallback: string) =>
+  color === "white" ? "#FFFFFF" : color === "yellow" ? style.channelAccent ?? THUMB_COLLAGE.main.accent : color === "red" ? "#FF4B4B" : fallback;
 /** The weights the PNG renderer has fonts for (lib/cardnews/fonts): the screen shows only these, so both match. */
 export const THUMB_WEIGHTS = { 300: "가늘게", 400: "보통", 500: "중간", 600: "약간 굵게", 900: "아주 굵게" } as const;
 export type ThumbWeight = 300 | 400 | 500 | 600 | 900;
@@ -101,7 +128,7 @@ export interface ThumbLayout { lines: string[]; size: number; titleTop: number; 
     main: { text: string; top: number; size: number } };
   /** 베마이형: the white band and the two lines, each a box whose centre sits at (cx, cy) and is turned, slanted and narrowed there. */
   basic?: { band: ThumbBox; lines: { text: string; size: number; top: number; cx: number; scaleX: number; skew: number; outline: number; fatten: number; onBand: boolean }[] } }
-export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "extras" | "inside"; ok: boolean; text: string }
+export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "limit" | "extras" | "inside"; ok: boolean; text: string }
 
 /** Glyph width in em (Pretendard Black): Hangul and wide symbols ≈ 1, Latin and digits narrower, spaces a third. */
 const glyph = (ch: string) => /\s/.test(ch) ? 0.3 : /[가-힣ㄱ-ㅎㅏ-ㅣ一-龥]/.test(ch) ? 1 : /[A-Z0-9%?!]/.test(ch) ? 0.66 : 0.56;
@@ -151,7 +178,9 @@ export const THUMB_COLLAGE = {
   sub: { weight: 300, minPx: 72, maxPx: 106, color: "#F8F8F5", strokePx: 3 },
   main: { weight: 900, minPx: 104, maxPx: 163, color: "#FFFDF7", accent: "#F9FF98", strokePx: 5 },
   // 속마음: white SemiBold with a soft dark shadow (D안), on its own spot (kicker) or, without one, right above the two lines.
-  kicker: { weight: 600, minPx: 36, maxPx: 53, color: "#FFFFFF", strokePx: 2, gap: 4, shadow: "0 2px 10px rgba(0,0,0,0.85)" },
+  kicker: { weight: 600, minPx: 36, maxPx: 53, color: "#FFFFFF", strokePx: 2, gap: 4, shadow: "0 2px 10px rgba(0,0,0,0.85)", cornerTop: 44 },
+  // 조립 설정 「차가운 회색 톤」: the photo's colour taken down and a blue-grey veil over it (no blend modes — next/og has none).
+  cool: { filter: "saturate(0.18) contrast(1.06)", veil: "rgba(56,76,100,0.28)" },
   /** Each line's look before 다듬기 changes it: D안's heavy line is 90 % wide with a 6 px gap before 「?」 (「람」과 「?」가 붙어 보였다). */
   lineDefault: { kicker: {}, sub: {}, main: { width: 0.91, endGap: 14 } } as Record<ThumbCollageLine, ThumbLineTune>,
   // The AI's 속마음 spot is kept in the top 55 % (the copy's dark zone starts below) and 24 px inside the frame.
@@ -171,6 +200,39 @@ export const THUMB_COLLAGE = {
     "필름 노이즈는 OS가 얹어요. 사람이 사진 안에 있으니 실루엣은 얹지 않아요.",
   ],
 } as const;
+/**
+ * 콜라주형 조립 설정 (대표 2026-12-17 2안) in the card's words: who is in the picture, where the 속마음 goes and each line's colour. No look
+ * (or 실사 뒷모습 · AI 자리 · 틀 색) = the D안 card word for word; the common block the AI pastes into its image tool changes with the picture.
+ */
+const COLOR_WORD = { white: "흰", yellow: "노랑", red: "빨강" } as const;
+const BACK_WHO = "어두운 방에서 고민하는 한국인 한 사람을 뒤나 비스듬한 뒤에서 본다 — 얼굴은 보이지 않고, 뒤통수 · 어깨 · 머리를 짚은 손이 화면 오른쪽 3분의 1에 크게 들어온다. 그 사람이 보고 있는 고민의 물건(아래 장면 문단의 것)이 화면 왼쪽과 가운데 위쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다.";
+const BACK_SPOT = "사람 머리 왼쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다.";
+export function collageLook(look?: ThumbLook) {
+  const C = THUMB_COLLAGE, picture = look?.picture ?? "back", place = look?.kicker ?? "spot", person = picture === "back";
+  const thing = "고민의 물건(예: 직무 고민 → 모니터 속 채용공고 목록과 「지원하기」 버튼, 퇴사 고민 → 사직서 파일이 열린 노트북)";
+  const who = { back: BACK_WHO,
+    none: "사람은 넣지 않는다 — 얼굴 · 손 · 팔 · 사람 그림자도 없이. 이 영상의 고민이 담긴 물건과 공간(아래 장면 문단의 것)이 화면 위쪽과 오른쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다.",
+    hands: "얼굴과 몸은 넣지 않고, 그 고민을 하는 사람의 손만 화면 가장자리에서 들어와 물건을 쥐거나 누른다. 그 손이 다루는 고민의 물건(아래 장면 문단의 것)이 화면 위쪽과 오른쪽을 넓게 차지하고, 그 물건의 빛이 장면을 밝힌다." }[picture];
+  const spot = place === "above" ? "" : place === "corner" ? "화면 오른쪽 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다." : person ? BACK_SPOT : "그 물건 바로 위에는 짧은 한 줄이 올라갈 빈 자리를 둔다.";
+  const prompt = C.prompt.replace(BACK_WHO, who).replace(` ${BACK_SPOT}`, spot ? ` ${spot}` : "").replace("정면 얼굴, 실존 인물", person ? "정면 얼굴, 실존 인물" : "사람 얼굴, 실존 인물")
+    .replace("사람과 물건이 한눈에", person ? "사람과 물건이 한눈에" : "물건이 한눈에");
+  const word = (key: "kicker" | "sub" | "main", fallback: string) => look?.colors?.[key] ? COLOR_WORD[look.colors[key]!] : fallback;
+  const accent = look?.colors?.accent ? { white: "흰색", yellow: "노랑", red: "빨강" }[look.colors.accent] : "노랑";
+  const where = place === "above" ? "두 줄 바로 위" : place === "corner" ? "오른쪽 위" : person ? "머리 옆" : "그 물건 위";
+  return {
+    prompt, spot: place === "spot", accent,
+    basis: person ? null : `기준(채널 조립 설정): ${picture === "none" ? "사람 없이 그 고민의 물건과 공간이" : "얼굴 없이 손과 그 손이 다루는 고민의 물건이"} 화면을 채우고, 문구가 왼쪽 아래에 크게 얹힌 썸네일입니다. 아래 예시 문구는 말투 참고로만 봅니다.`,
+    scene: person ? null : picture === "none"
+      ? `장면: 사람 없이 이 영상의 고민이 담긴 물건과 공간 하나 — ${thing}을 화면 위쪽 · 오른쪽에 크고 또렷하게 둡니다. 사람 · 손 · 사람 그림자는 넣지 않습니다. 후보끼리, 그리고 already와 장소 · 물건이 겹치지 않게 합니다.`
+      : `장면: 그 고민을 하는 사람의 손만 화면 가장자리에서 들어와 ${thing}을 다루는 순간 하나 — 얼굴 · 몸은 넣지 않습니다. 물건은 화면 위쪽 · 오른쪽에 크고 또렷하게 둡니다. 후보끼리, 그리고 already와 장소 · 물건이 겹치지 않게 합니다.`,
+    kicker: `OS가 ${word("kicker", "흰")} 글자로 ${where}에 얹어요.`, sub: `가는 ${word("sub", "흰")} 글자`, main: `굵은 ${word("main", "흰")} 글자`,
+    limit: look?.maxChars ? `   한 줄 글자 한도(이 채널): 첫 줄 · 둘째 줄은 공백 포함 ${look.maxChars}자까지입니다. 넘으면 OS가 받지 않아요.\n` : "",
+    rule: person ? C.rules[0] : picture === "none" ? "그림 = 사람 없이 그 고민의 물건과 공간이 함께 보이는 실제 장면 한 장(사람 · 손 · 그림자 없이)." : "그림 = 그 고민을 하는 사람의 손(얼굴 · 몸 없이)과 그 손이 다루는 고민의 물건이 함께 보이는 실제 장면 한 장.",
+    where,
+    roles: look ? `화면 아래 37%는 어둡게 이어지게(검정 띠 · 액자 · 카드 없이). 문구는 OS가 역할별 자리에 얹어요 — 속마음(작은따옴표 · ${word("kicker", "흰")} 글자)은 ${where}에, 두 줄(${word("sub", "흰")} 가는 첫 줄 · ${word("main", "흰")} 굵은 둘째 줄, ${accent} 한 어절)은 왼쪽 아래에 크게.` : C.rules[2],
+    noise: person ? C.rules[3] : "필름 노이즈는 OS가 얹어요. 실루엣은 얹지 않아요.",
+  };
+}
 /**
  * 규격형 (정본 「[MYIN] 유튜브 썸네일 글자 규격 정본 v1」 2026-12-08, 대표: 롱폼 썸네일의 새 기본 기준). 1280×720, 1 pt = 1 px, every number
  * from the canon. 2줄형 (어두운 사진): 윗줄 Paperlogy 5 Medium 85 white, 아랫줄 Paperlogy 7 Bold 140 all yellow, baselines y 516 and 665,
@@ -322,14 +384,18 @@ function collageLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): Th
   const mainTop = Math.round(style.height - C.bottom + by - size * C.lineHeight);
   const sub = subText ? { text: subText, size: subSize, top: Math.round(mainTop - C.gap - subSize * C.lineHeight) } : null;
   const fitKicker = kickerText ? Math.floor(room / Math.max(1, thumbLineEm(kickerText, C.tracking) * C.widthK)) : C.kicker.maxPx;
-  const kickerSize = tune.kicker.size ?? (kickerText ? Math.round(kickerPx(kickerText, style.width) * (edit?.kickerAt ? 1 : scale)) : 0);
-  const kicker = kickerText ? (edit?.kickerAt ? { text: kickerText, size: kickerSize, top: edit.kickerAt.y, left: edit.kickerAt.x }
-    : { text: kickerText, size: kickerSize, top: Math.round((sub?.top ?? mainTop) - C.kicker.gap - kickerSize * C.lineHeight) }) : null;
   // Every line inside the frame, read at its own tracking, width and closing-mark gap.
   const span = (line: ThumbCollageLine, text: string, px: number) => {
     const t = tune[line];
     return thumbLineEm(text, t.tracking ?? C.tracking) * px * C.widthK * (t.width ?? 1) + (thumbEndMark(text)[1] ? t.endGap ?? 0 : 0);
   };
+  // 조립 설정: the 속마음 at the top right (혼잣말) instead of above the two lines; a spot moved in 다듬기 still wins.
+  const corner = edit?.look?.kicker === "corner" && !edit.kickerAt;
+  const kickerSize = tune.kicker.size ?? (kickerText ? Math.round(kickerPx(kickerText, style.width) * (edit?.kickerAt || corner ? 1 : scale)) : 0);
+  const kicker = kickerText ? (edit?.kickerAt ? { text: kickerText, size: kickerSize, top: edit.kickerAt.y, left: edit.kickerAt.x }
+    : corner ? { text: kickerText, size: kickerSize, top: C.kicker.cornerTop, left: Math.round(style.width - C.right - span("kicker", kickerText, kickerSize)) }
+    : { text: kickerText, size: kickerSize, top: Math.round((sub?.top ?? mainTop) - C.kicker.gap - kickerSize * C.lineHeight) }) : null;
+  const max = edit?.look?.maxChars, long = max ? [subText, mainText].find((text) => text && [...text].length > max) : undefined;
   const left = C.left + bx;
   const rows: [string, number, number, number, number][] = [
     ...(kicker ? [["속마음 한마디", kicker.left ?? left, kicker.top, span("kicker", kicker.text, kicker.size), kicker.size] as [string, number, number, number, number]] : []),
@@ -343,6 +409,7 @@ function collageLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): Th
     { id: "chars", ok: fitMain >= C.main.minPx && fitSub >= C.sub.minPx && fitKicker >= C.kicker.minPx, text: fitMain < C.main.minPx ? "굵은 줄이 길어 화면에 다 안 들어가요 — 줄여 주세요"
       : fitSub < C.sub.minPx ? "가는 줄이 길어 화면에 다 안 들어가요 — 줄여 주세요" : fitKicker < C.kicker.minPx ? "속마음 한마디가 길어 화면에 다 안 들어가요 — 줄여 주세요" : `굵은 줄 ${size}px` },
     { id: "phone", ok: phonePx >= C.phoneMinPx, text: `휴대폰 피드 글자 ${Math.round(phonePx)}px (기준 ${C.phoneMinPx}px 이상)` },
+    ...(long ? [{ id: "limit" as const, ok: false, text: `「${long}」 ${[...long].length}자 — 이 채널은 한 줄 ${max}자까지(공백 포함)예요` }] : []),
     ...(outside.length ? [{ id: "inside" as const, ok: false, text: `화면 밖으로 나가는 줄: ${outside.join(" · ")} — 옮기거나 줄여 주세요` }] : []),
     ...(edit?.extras?.length ? [extrasCheck(edit.extras, style)] : []),
   ];
@@ -458,7 +525,7 @@ export function cleanThumbEdit(edit: ThumbEdit | undefined, style: ThumbStyle): 
   };
 }
 /** 콜라주형 다듬기: moves in whole px, sizes and gaps in range, weights the renderer has; empty settings left out. */
-function cleanCollageTune(edit: ThumbEdit): Pick<ThumbEdit, "block" | "kickerAt" | "tune"> {
+function cleanCollageTune(edit: ThumbEdit): Pick<ThumbEdit, "block" | "kickerAt" | "tune" | "look"> {
   const T = THUMB_TUNE_LIMITS, px = (value: number) => Math.round(clamp(value, T.move));
   const line = (t: ThumbLineTune | undefined) => {
     if (!t) return null;
@@ -473,6 +540,7 @@ function cleanCollageTune(edit: ThumbEdit): Pick<ThumbEdit, "block" | "kickerAt"
     ...(edit.block ? { block: { x: px(edit.block.x), y: px(edit.block.y), scale: Math.round(clamp(edit.block.scale, T.scale) * 100) / 100 } } : {}),
     ...(edit.kickerAt ? { kickerAt: { x: px(edit.kickerAt.x), y: px(edit.kickerAt.y) } } : {}),
     ...(Object.keys(tune).length ? { tune } : {}),
+    ...(edit.look && Object.keys(edit.look).length ? { look: edit.look } : {}),
   };
 }
 

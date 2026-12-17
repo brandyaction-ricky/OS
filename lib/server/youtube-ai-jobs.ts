@@ -58,6 +58,7 @@ import { readStages } from "./youtube-process-stages";
 import { assertScriptNotesInputs, saveScriptNotes, scriptNotesCard, scriptNotesInputKey } from "./youtube-script-notes";
 import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey, saveSceneNotes } from "./myin-scene-notes";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
+import { thumbLookSchema } from "@/lib/youtube-process/thumb-edit";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
 import { roleDocs } from "./canon-roles";
 import { SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
@@ -162,7 +163,7 @@ export const staffJobRequestSchema = z.discriminatedUnion("task", [
   z.object({ task: z.literal("topic-formula"), sourceId: z.string().uuid(), query: z.string().trim().max(60).optional() }).strict(),
   // 롱폼 애니메이션 썸네일 (2026-11-09): pictures made with the PD's own image tool from the 기획안's words; query = the 참고 영상 검색어.
   z.object({ task: z.literal("thumbs"), sourceId: z.string().uuid(), tool: z.enum(THUMB_TOOLS).default("flow"), count: z.number().int().min(1).max(12).default(6),
-    frame: z.enum(THUMB_FRAMES).optional(), query: z.string().trim().max(60).optional() }).strict(),
+    frame: z.enum(THUMB_FRAMES).optional(), look: z.lazy(() => thumbLookSchema).optional(), query: z.string().trim().max(60).optional() }).strict(),
 ]);
 export const staffJobWorkerSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("claim"), jobId: z.string().uuid() }).strict(),
@@ -306,7 +307,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     // One at a time: a second request while candidates are being made would cut the first off (the loop below cancels a changed job).
     for (const job of await openJobs(actor.id, input.sourceId, "thumbs"))
       if (job.status === "backlog" || leaseLive(meta(job).lease)) throw new ApiError(409, "THUMB_JOB_OPEN", "후보를 만드는 중이에요. 끝나면 더 만들 수 있어요.");
-    source = state.source; title = jobTitle(state); inputKey = v1ThumbsInputKey(state, input.tool, input.count, await thumbsMadeCount(input.sourceId), input.frame);
+    source = state.source; title = jobTitle(state); inputKey = v1ThumbsInputKey(state, input.tool, input.count, await thumbsMadeCount(input.sourceId), input.frame, input.look);
     const { project, plan } = v1Stages(state); const topic = topicKeywords(projectName(project), project.yp.topic.target);
     // The plan's reference set and formulas, unless the PD typed another 검색어 (기획안과 썸네일은 같은 묶음 · 같은 공식).
     marketFor = { query: input.query || topic, short: false, topic, gate: true, shared: input.query ? undefined : sharedMarket(plan.data.ai?.patterns, false, new Date().toISOString()) };
@@ -442,7 +443,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     requestedStage: source.record_type === "content_topic" ? projectFromRecord({ ...source, owner_id: source.owner_id ?? "" })?.yp.stage : undefined, ...(market ? { market } : {}),
     ...(input.task === "scene-plan" ? { templateVersion: YOUTUBE_VISUAL_TEMPLATE_VERSION } : input.task === "storyboard" ? { myinRunId }
       : { targetMinutes, role, ...(attachments ? { attachments } : {}), ...(slot ? { slot } : {}) }), ...(pool ? { pool } : {}),
-    ...(input.task === "card" ? { formats: input.formats, formatVersion: 1 } : {}), ...(input.task === "thumbs" ? { thumbTool: input.tool, ...(input.frame ? { thumbFrame: input.frame } : {}) } : {}),
+    ...(input.task === "card" ? { formats: input.formats, formatVersion: 1 } : {}), ...(input.task === "thumbs" ? { thumbTool: input.tool, ...(input.frame ? { thumbFrame: input.frame } : {}), ...(input.frame === "collage" && input.look ? { thumbLook: input.look } : {}) } : {}),
     ...(input.task === "script-notes" || input.task === "scene-notes" ? { noteIds: [...new Set(input.notes)] } : {}),
     ...(input.task === "scene-notes" ? { myinRunId } : {}),
     ...(input.task === "image-creative" ? { space: "personal", ...(imagePhase ? {imagePhase} : {}), proc:"image-creative", targetId:input.sourceId, sub:"phase" in input.request ? "formats" : "copy", imageRequest: input.request, ...(input.target ? {target:input.target} : {}) } : {}),
@@ -1058,7 +1059,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const state = await readPipeline({ supabase: service() }, m.sourceId);
     try { assertV1ThumbsInputs(state); } catch { await closeStale(job, m); }
     const lease = await take();
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: await v1ThumbsCard(state, minutes, thumbTool(m), m.targetMinutes ?? 6, m.market, thumbFrame(m)) };
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: await v1ThumbsCard(state, minutes, thumbTool(m), m.targetMinutes ?? 6, m.market, thumbFrame(m), thumbLook(m)) };
   }
   if (m.task === "scene-notes") {
     const { state, picked } = await currentSceneNotesInput(job);
@@ -1136,6 +1137,8 @@ async function keepIssues<T>(job: OsRecord, m: JobMeta, check: () => Promise<T> 
 }
 
 const thumbFrame = (m: JobMeta) => { const frame = (m as { thumbFrame?: unknown }).thumbFrame; return THUMB_FRAMES.find(known => known === frame); };
+/** 콜라주형 조립 설정 the job was sent with (대표 2026-12-17 2안); one that no longer reads is dropped, not trusted. */
+const thumbLook = (m: JobMeta) => { const look = thumbLookSchema.safeParse((m as { thumbLook?: unknown }).thumbLook); return look.success ? look.data : undefined; };
 const thumbTool = (m: JobMeta) => { const tool = (m as { thumbTool?: unknown }).thumbTool; return tool === "chatgpt" ? "chatgpt" as const : "flow" as const; };
 /** 썸네일 후보 올리기 · 등록, only while this AI holds the job. */
 export async function thumbJobStep(agent: RequestActor, input: Extract<z.infer<typeof staffJobWorkerSchema>, { action: "upload" | "add" }>) {
@@ -1144,7 +1147,7 @@ export async function thumbJobStep(agent: RequestActor, input: Extract<z.infer<t
   if (!leaseLive(m.lease)) throw new ApiError(409, "STAFF_AI_JOB_LEASE", "작업 시간이 지났어요. 목록에서 다시 가져와 주세요.");
   if (m.task !== "thumbs") throw new ApiError(400, "STAFF_AI_JOB_ACTION", "upload · add는 썸네일 후보 작업에서만 써요.");
   if (input.action === "upload") return thumbUploadUrl(job.parent_id!, input.mimeType, input.fileSize);
-  return addThumbCandidate(job, thumbTool(m), await displayName(service(), agent.ownerId, agent.name), input.candidate, thumbFrame(m));
+  return addThumbCandidate(job, thumbTool(m), await displayName(service(), agent.ownerId, agent.name), input.candidate, thumbFrame(m), thumbLook(m));
 }
 
 /** 참고 영상 더 찾기: the OS searches, keeps only what passes 관문 1 and adds it to the job's market, numbered on from the rows already there. */

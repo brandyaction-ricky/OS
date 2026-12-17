@@ -6,6 +6,7 @@ import { z } from "zod";
 import { WEB_SHORT_FORMATS, type WebShortFormat } from "../web-short-formats.ts";
 import { formatOfWebScope, WEB_KIT_SCOPES, webKitScope, type ThemeValue } from "../web-short-theme.ts";
 import { VIEW_BUNDLE } from "../myin-parts.ts";
+import { thumbLookSchema } from "./thumb-edit.ts";
 
 /** 롱폼 기본 형식 on a channel card: "" = 키풀링형 (what an unset 영상 형식 reads as). */
 export const LONGFORM_FORMATS = ["", "key", "pulling", "broll", "basic"] as const;
@@ -36,6 +37,8 @@ export const channelStyleInput = z.object({
   desc: z.string().max(3000).default(""), pinned: z.string().max(1000).default(""),
   column: z.enum(CHANNEL_COLUMNS).default("myin"),
   thumbFrame: z.enum(["", "person", "collage", "spec", "basic"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
+  // 콜라주형 조립 설정 (대표 2026-12-17 2안): this channel's picture · 속마음 자리 · line colours · tone · letter limit; a video may change it.
+  thumbLook: thumbLookSchema.optional(),
   // 채널별 롱폼 형식 (2026-12-14, 채널 정본 2절): a new longform on this channel starts in it; "" = 키풀링형, the 영상 형식's own default.
   longform: z.enum(LONGFORM_FORMATS).default(""),
   // 채널별 주제 찾기 (2026-12-14): its 분류, a line each 「이름: 검색어, 검색어」 (parseDiscoverCategories); empty on the 기본 채널 = A~L.
@@ -148,7 +151,7 @@ export const keepsDefault = (prev: Pick<ChannelStyle, "id">[], input: Pick<Chann
 export function nextStyles(prev: ChannelStyle[], input: ChannelStyleInput[], by: string, at: string): ChannelStyle[] {
   const look = (style: ChannelStyle | ChannelStyleInput) => JSON.stringify([style.name, style.channel, style.tone, style.ending, style.logo,
     style.purpose ?? "", style.concept ?? "", style.topics ?? "", channelFormats(style), style.voice ?? "", style.youtube ?? "",
-    style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? "", style.longform ?? "", style.discover ?? "", style.canonId ?? ""]);
+    style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? "", style.longform ?? "", style.discover ?? "", style.canonId ?? "", style.thumbLook ?? null]);
   return input.map((style) => {
     const before = prev.find((row) => row.id === style.id);
     // The board's bundles are saved by their own route; the card editor never sends them, so they carry over.

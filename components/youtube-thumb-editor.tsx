@@ -11,6 +11,7 @@ import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
 import type { YpPage } from "./youtube-process-frame";
 import { Scaled, SpecKickerFont } from "./youtube-thumb-picker";
+import { ThumbLookFields } from "./youtube-thumb-look";
 
 // 제작 「최종 썸네일」 다듬기 (썸네일 자동 제작 P2): the picked thumbnail opened in the same frame — 글자 · 사진 · 장치 — with drag,
 // undo, a phone-size view and the frame's checks. 저장 renders the PNG with the same frame and puts it in the slot.
@@ -19,7 +20,7 @@ const LINE_NAME: Record<ThumbCollageLine, string> = { kicker: "속마음", sub: 
 /** 휴대폰 피드에서 썸네일이 보이는 두 너비 (썸네일 요청 2026-12-01): 재생시간 배지를 얹어 마지막 글자 · 부호까지 보이는지 본다. */
 const FEED_WIDTHS = [168, 276] as const;
 const style = THUMB_STYLES.anim;
-const EDIT_KEYS = ["frame", "flip", "size", "photo", "extras", "block", "kickerAt", "tune"] as const;
+const EDIT_KEYS = ["frame", "flip", "size", "photo", "extras", "block", "kickerAt", "tune", "look"] as const;
 const editOf = (draft: ThumbSavedEdit): ThumbEdit => Object.fromEntries(EDIT_KEYS.filter((key) => draft[key] !== undefined).map((key) => [key, draft[key]]));
 const newId = () => crypto.randomUUID().slice(0, 8);
 
@@ -165,6 +166,8 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
             {thumbEndMark(lineText[shownLine]?.text ?? "")[1] ? <label className="yp-lbl">끝 부호 「{thumbEndMark(lineText[shownLine]?.text ?? "")[1]}」 앞 간격 {shown.endGap ?? 0}px
               <input type="range" min={-30} max={60} value={shown.endGap ?? 0} onChange={(event) => setTune({ endGap: Number(event.target.value) })} /></label> : null}
             {draft.tune?.[shownLine] ? <button type="button" className="yp-lnk" onClick={() => setTune(null)}>{LINE_NAME[shownLine]} 처음대로</button> : null}
+            <details className="yp-look-box" open={Boolean(draft.look)}><summary>조립 설정 <span className="yp-hint">줄 색 · 속마음 자리 · 톤 · 글자 한도</span></summary>
+              <ThumbLookFields look={draft.look} picture={false} onChange={(look) => change({ ...draft, look })} /></details>
           </> : basic ? <span className="yp-hint">크기 · 자리 · 기울기는 베마이 A안 그대로예요. 글자 수에 맞춰 OS가 줄을 칸에 맞춰요.</span> : spec ? <div className="yp-row-btns">{draft.kickerAt ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, kickerAt: undefined })}>소문구를 오른쪽 위 기본 자리로</button> : null}
             <span className="yp-hint">크기 · 자리는 정본 규격 그대로예요. 소문구만 미리보기에서 끌어 옮겨요.</span></div> : <>
           <label className="yp-lbl">크기 {draft.size ? `${draft.size}px` : "자동"}
