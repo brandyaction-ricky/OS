@@ -106,7 +106,7 @@ function projectState(row?: OvRow): Piece["state"] {
   if (!row) return "unverified";
   if (row.state === "blocked") return "blocked";
   if (row.state === "ai") return "ai";
-  if (row.state === "decide" || row.now.includes("컨펌 대기")) return "review";
+  if (row.state === "decide" || row.state === "result" || row.now.includes("컨펌 대기")) return "review";
   return row.now.includes("보류됨") ? "held" : "work";
 }
 

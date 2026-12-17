@@ -141,8 +141,9 @@ export const stagePatchSchemas = {
       start: z.number().min(0).max(36_000), end: z.number().min(0).max(36_000), label: text(80) }).strict()).max(30),
     // 구간 의견: write one, set one aside (or back), or put the AI's text for one into the 원고.
     note: z.object({ quote: z.string().trim().min(1).max(600), before: text(80), after: text(80), text: z.string().trim().min(1).max(1000),
-      decision: z.object({ key: z.string().regex(/^[a-f0-9]{8}$/), issue: z.string().regex(/^[a-f0-9]{8}$/), action: z.enum(["adopt", "revise", "ignore"]) }).strict().optional() }).strict(),
-    noteState: z.object({ id: text(40), state: z.enum(["open", "dismissed"]) }).strict(), applyNote: text(40),
+      decision: z.object({ key: z.string().regex(/^[a-f0-9]{8}$/), issue: z.string().regex(/^[a-f0-9]{8}$/), action: z.enum(["adopt", "revise", "ignore"]),
+        gate: z.number().int().min(1).max(20).optional(), reason: z.string().trim().max(1000).optional() }).strict().optional() }).strict(),
+    noteState: z.object({ id: text(40), state: z.enum(["open", "dismissed"]) }).strict(), applyNote: text(40), applyNotes: z.array(text(40)).min(1).max(20),
     // 말투 기계 검사: the owner keeps one caught 낭독 line as it is (a quote, a name); the record stays.
     styleKeep: z.object({ line: z.string().trim().min(1).max(1000) }).strict(),
     // 원고 쓰는 12단계: what 7단계 (읽은 절) and 10단계 (따로 검사) leave.
@@ -203,7 +204,7 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
     if (!version) throw new ApiError(404, "SCRIPT_VERSION_NOT_FOUND", "그 버전을 찾지 못했어요.");
     outline = withScriptVersion(outline, version.md, actor.name, now, "restore");
   } else if (patch.saveVersion) outline = withScriptVersion(outline, outline.script, actor.name, now, "manual");
-  if (patch.note || patch.noteState || patch.applyNote) {
+  if (patch.note || patch.noteState || patch.applyNote || patch.applyNotes) {
     try { outline = withNotePatch(outline, patch, actor.name, now, randomUUID().slice(0, 8)); }
     catch (error) { throw new ApiError(409, "NOTE_NOT_SAVED", error instanceof Error ? error.message : "의견을 저장하지 못했어요."); }
   }

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, Bot, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Eye, PauseCircle, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowUp, Bot, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Eye, Inbox, PauseCircle, UserRound } from "lucide-react";
 import { TOPIC_PLATFORMS, type TopicPlatform } from "@/lib/content-platforms";
 import { changedRows, channelDay, channelNext, decisionsToday, MAP_CHANNELS, mapBranches, OV_STATES, overviewRows, type OvReport, type OvRow, type OvState } from "@/lib/youtube-process/overview";
 import { nextAction } from "@/lib/youtube-process/next";
@@ -23,7 +23,7 @@ const startHref = (platform: TopicPlatform, text: string) => platform === "longf
   ? `/content/plan?project=new&view=topic${text ? `&title=${encodeURIComponent(text)}` : ""}`
   : `/content/projects?view=discover&platform=${platform}${text ? `&q=${encodeURIComponent(text)}` : ""}`;
 // The state cards use 주제 찾기's platform cards (owner 2026-10-31: the same button style as the other pages), coloured by state.
-const CARD_ICON = { decide: CircleAlert, ai: Bot, blocked: AlertTriangle, human: UserRound, wait: PauseCircle } as const;
+const CARD_ICON = { decide: CircleAlert, result: Inbox, ai: Bot, blocked: AlertTriangle, human: UserRound, wait: PauseCircle } as const;
 
 // Worker errors can carry local paths or credentials; the detail keeps the message and hides those.
 const redactFailure = (text: string) => text.replace(/(?:[A-Za-z]:\\|\/(?:Users|home|tmp|private)\/)[^\s]+/g, "[경로 숨김]").replace(/(?:Bearer\s+|(?:key|token|password|secret)\s*[:=]\s*)[^\s,;]+/gi, "[인증 정보 숨김]");
@@ -67,7 +67,24 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [includeTests, setIncludeTests] = useState(false);
-  const [only, setOnly] = useState<OvState | null>(null);
+  const filter = OV_STATES.find(group => group.state === params.get("queue"));
+  const only = filter?.state;
+  const personal = only === "decide" || only === "result";
+  const pane = useRef<HTMLElement>(null);
+  // Combine rapid queue and view changes against the most recent URL.
+  const updateFilters = (changes: Record<string, string | null>) => {
+    const query = new URLSearchParams(window.location.search);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) query.set(name, value);
+      else query.delete(name);
+    }
+    window.history.replaceState({}, "", "/content/overview?" + query);
+  };
+  const setOnly = (state: OvState | null) => {
+    setSelected(null);
+    if (pane.current) pane.current.scrollTop = 0;
+    updateFilters({ queue: state, ch: null });
+  };
   const [text, setText] = useState("");
   const [to, setTo] = useState<TopicPlatform>("longform");
   const [clock, setClock] = useState(() => Date.now());
@@ -98,7 +115,7 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
     return () => window.clearInterval(timer);
   }, [watch, load, dashboard]);
 
-  const me = demo ? "demo-ricky" : profile?.id ?? "";
+  const me = profile?.id ?? "";
   const { rows, done } = useMemo(() => data ? overviewRows(data.projects, data.jobs, { id: me, canConfirm: data.canConfirm }, clock, data.threads ?? [], includeTests) : { rows: [] as OvRow[], done: 0 }, [data, me, clock, includeTests]);
   const decided = useMemo(() => data ? decisionsToday(data.projects, clock, 0, includeTests, me) : [], [data, clock, includeTests, me]);
   // A leaf that is new or doing something else since the last look lights up for a few seconds while watching.
@@ -116,7 +133,25 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
   const count = (state: OvState) => rows.filter(row => row.state === state).length;
   const who = (id: string | null) => id ? members.find(member => member.id === id)?.name ?? "담당 미정" : "—";
   const projectOf = (id: string) => data?.projects.find(project => project.id === id);
-  const pick = selected ? rows.find(row => row.id === selected) ?? null : null;
+  const pick = selected ? rows.find(row => row.id === selected && (!only || row.state === only)) : undefined;
+  const showResults = only === "result" || pick?.state === "result";
+  const showChannelHistory = !personal && view === "map" && ch && !pick;
+  const results = rows.filter(row => row.state === "result" && (!ch || view !== "map" || row.channel === ch));
+  const approvals = rows.filter(row => row.state === "decide");
+  const activeRow = pick?.id ?? (showResults ? results[0]?.id : undefined);
+  const selectWork = (id: string) => {
+    setSelected(id);
+    requestAnimationFrame(() => {
+      if (!pane.current) return;
+      const current = pane.current.querySelector<HTMLElement>(".yp-ov-dc.yp-on") ?? pane.current;
+      if (window.matchMedia("(max-width: 1100px)").matches) {
+        pane.current.focus({ preventScroll: true });
+        current.scrollIntoView({ block: "start" });
+      } else {
+        pane.current.scrollTop = current === pane.current ? 0 : current.offsetTop - 12;
+      }
+    });
+  };
   const mapRows = only ? rows.filter(row => row.state === only) : rows;
   const groups = OV_STATES.filter(group => only ? group.state === only : view === "board" ? group.state === "decide" || count(group.state) : group.state !== "blocked" || count("blocked"));
   const adopt = async (jobId: string, action?: "retry" | "close") => {
@@ -128,10 +163,12 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
       else window.dispatchEvent(new Event(YP_CONFIRM_EVENT));
     } catch (reason) { setError(errorMessage(reason)); } finally { setAdopting(""); }
   };
-  const setChannel = (next: string | null) => { const query = new URLSearchParams(params.toString()); if (next) query.set("ch", next); else query.delete("ch"); setSelected(null); router.replace(`/content/overview?${query}`, { scroll: false }); };
-  const setView = (next: "list" | "board" | "map") => { const query = new URLSearchParams(params.toString()); query.set("view", next); if (next !== "map") query.delete("ch"); router.replace(`/content/overview${query.size ? `?${query}` : ""}`, { scroll: false }); };
+  const setChannel = (next: string | null) => { setSelected(null); updateFilters({ ch: next }); };
+  const setView = (next: "list" | "board" | "map") => {
+    updateFilters(next === "map" ? { view: next } : { view: next, ch: null });
+  };
 
-  const rowButton = (row: OvRow, card = false) => <button key={row.id} type="button" className={`${card ? "yp-ov-card" : "yp-ov-row"}${selected === row.id ? " yp-on" : ""}`} data-s={row.state} onClick={() => setSelected(row.id)}>
+  const rowButton = (row: OvRow, card = false) => <button key={row.id} type="button" className={`${card ? "yp-ov-card" : "yp-ov-row"}${activeRow === row.id ? " yp-on" : ""}`} data-s={row.state} onClick={() => selectWork(row.id)}>
     <span className="yp-ov-ch">{TOPIC_PLATFORMS[row.channel].label}</span>
     <span className="yp-ov-main"><b className="yp-ov-t">{row.title}</b><span className="yp-ov-stg">{row.stage}{card && row.assigneeId ? ` · ${who(row.assigneeId)}` : ""}</span></span>
     <span className="yp-ov-now"><Dot state={row.state} />{row.now}</span>
@@ -156,13 +193,13 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
     <div className="yp-pf-tabs yp-ov-tabs" role="group" aria-label="지금 상태">
       {OV_STATES.map(group => { const Icon = CARD_ICON[group.state];
         return <button key={group.state} type="button" className={`yp-pf yp-ov-s-${group.state}${only === group.state ? " yp-on" : ""}`} aria-pressed={only === group.state} disabled={!data}
-          onClick={() => { setOnly(only === group.state ? null : group.state); if (group.state === "decide") setSelected(null); }}>
+          onClick={() => setOnly(only === group.state ? null : group.state)}>
           <Icon size={18} aria-hidden="true" /><span><b>{group.label} {count(group.state)}</b><small>{group.sub}</small></span></button>; })}
       <Link className="yp-pf yp-ov-s-done" href="/content/projects?filter=done"><CheckCircle2 size={18} aria-hidden="true" /><span><b>끝 {done}</b><small>내 영상 › 끝난 영상</small></span></Link>
     </div>
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
     {data?.threads === null && <p className="yp-hint" role="status">내 스레드를 불러오지 못해 확인 건수에서 빠졌어요. <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></p>}
-    {data && only !== "decide" ? <StalledWork rows={rows} projects={data.projects} who={who} clock={clock} client={client} reload={load} /> : null}
+    {data && !personal ? <StalledWork rows={rows} projects={data.projects} who={who} clock={clock} client={client} reload={load} /> : null}
     <div className="yp-ov-grid">
       <div className="yp-ov-body">
         <div className="yp-ov-tools"><label><input type="checkbox" checked={includeTests} onChange={e => setIncludeTests(e.target.checked)} /> 시험 포함</label>{only ? <button type="button" className="yp-btn yp-sm" onClick={() => setOnly(null)}>전체 보기</button> : <span />}
@@ -181,11 +218,11 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
                 : <span className="yp-map-tip">가지를 누르면 그 채널만 크게, 잎을 누르면 그 일이 오른쪽에 보여요</span>}
                 <button type="button" className={`yp-btn yp-sm${watch ? " yp-on" : ""}`} aria-pressed={watch} onClick={() => setWatch(on => !on)}><Eye size={14} aria-hidden="true" />지켜보기</button></div>
               <div className="yp-map-tree">
-                <div className="yp-map-root"><b>{only === "decide" ? "내 결정 필요" : "우리 팀"}</b><small>진행 중 {mapRows.length}</small></div>
+                <div className="yp-map-root"><b>{filter?.label ?? "우리 팀"}</b><small>진행 중 {mapRows.length}</small></div>
                 <div className="yp-map-branches">{mapBranches(mapRows).filter(branch => !ch || branch.channel === ch).map(branch =>
                   <section key={branch.channel} className="yp-map-branch" aria-label={TOPIC_PLATFORMS[branch.channel].label}>
                     <button type="button" className="yp-map-ch" aria-pressed={ch === branch.channel} onClick={() => setChannel(ch === branch.channel ? null : branch.channel)}>{TOPIC_PLATFORMS[branch.channel].label}<span>{branch.rows.length}</span></button>
-                    <div className="yp-map-leaves">{branch.rows.length ? branch.rows.map(row => <button key={row.id} type="button" className={`yp-map-leaf${selected === row.id ? " yp-on" : ""}`} data-s={row.state} data-fresh={fresh.has(row.id) || undefined} onClick={() => setSelected(row.id)}>
+                    <div className="yp-map-leaves">{branch.rows.length ? branch.rows.map(row => <button key={row.id} type="button" className={`yp-map-leaf${activeRow === row.id ? " yp-on" : ""}`} data-s={row.state} data-fresh={fresh.has(row.id) || undefined} onClick={() => selectWork(row.id)}>
                         <Dot state={row.state} /><b>{row.title}</b><small>{row.now}</small>{ch ? <small>{row.stage}{row.assigneeId ? ` · ${who(row.assigneeId)}` : ""}</small> : null}{fresh.has(row.id) ? <em>방금 바뀜</em> : null}</button>)
                       : <span className="yp-map-none">없어요</span>}</div>
                   </section>)}</div>
@@ -200,9 +237,12 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
           <button type="submit" className="yp-btn yp-pri" aria-label="시작하기"><ArrowUp size={16} aria-hidden="true" />시작</button>
         </form>
       </div>
-      <aside className="yp-ov-pane" aria-label={pick && pick.state !== "decide" ? "고른 일" : "확인 필요"}>
-        {pick && pick.state !== "decide" ? <div className="yp-ov-detail">
-          <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setSelected(null)} aria-label="확인 필요로 돌아가기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{pick.title}</h3><small>{TOPIC_PLATFORMS[pick.channel].label} · {pick.stage}</small></div></div>
+      <aside className="yp-ov-pane" ref={pane} tabIndex={-1}
+        aria-label={showResults ? "AI 결과 도착" : pick && pick.state !== "decide" ? "고른 일" : showChannelHistory ? "채널 현황" : "내 승인 필요"}>
+        {showResults ? <ResultPane results={results} me={me} selected={selected} select={selectWork}
+          back={only === "result" ? undefined : () => setSelected(null)} loading={!data} busy={!!adopting} adopt={adopt} />
+        : pick && pick.state !== "decide" ? <div className="yp-ov-detail">
+          <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setSelected(null)} aria-label="상세 닫기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{pick.title}</h3><small>{TOPIC_PLATFORMS[pick.channel].label} · {pick.stage}</small></div></div>
           <div className="yp-ov-nowbox" data-s={pick.state}><span className="yp-ov-k">{OV_STATES.find(group => group.state === pick.state)?.label}</span><b>{pick.now}</b>
             {pick.job ? <ul className="yp-ov-log"><li>{hhmm(pick.job.requestedAt)} 맡김</li>{pick.job.claimedAt ? <li>{hhmm(pick.job.claimedAt)} AI가 가져감</li> : null}{pick.job.doneAt ? <li>{hhmm(pick.job.doneAt)} 결과 도착</li> : null}{pick.job.failReason ? <li><details><summary>오류 상세</summary><pre>{redactFailure(pick.job.failReason)}</pre></details></li> : null}</ul> : null}
             {pick.job?.report ? <Report report={pick.job.report} /> : null}</div>
@@ -212,33 +252,71 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
             <button type="button" className="yp-btn" disabled={Boolean(adopting)} onClick={() => void adopt(pick.job!.id!, "close")}>작업 닫기</button></div>}
           {pick.assigneeId ? <p className="yp-ov-meta">담당 {who(pick.assigneeId)}</p> : null}
           <div><Link className="yp-btn yp-pri" href={pick.href}>{pick.state === "blocked" ? "화면에서 다시 맡기기 →" : "화면 열기 →"}</Link></div>
-        </div> : view === "map" && ch && !pick ? <div className="yp-ov-detail">
+        </div> : showChannelHistory && ch ? <div className="yp-ov-detail">
           <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setChannel(null)} aria-label="지도 전체로 돌아가기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{TOPIC_PLATFORMS[ch].label}</h3><small>어제 · 오늘 · 다음</small></div></div>
-          {[["어제", 1], ["오늘", 0]].map(([label, ago]) => { const log = data ? channelDay(mapRows, decisionsToday(data.projects, clock, ago as number, includeTests, only === "decide" ? me : undefined), ch, clock, ago as number) : [];
+          {[["어제", 1], ["오늘", 0]].map(([label, ago]) => { const log = data ? channelDay(mapRows, decisionsToday(data.projects, clock, ago as number, includeTests), ch, clock, ago as number) : [];
             return <div key={label} className="yp-map-day"><span className="yp-ov-k">{label}</span>{log.length ? <ul>{log.slice(0, 6).map(item => <li key={`${item.at}-${item.what}`}><small>{hhmm(item.at)}</small><span><b>{item.title}</b> · {item.what}</span></li>)}</ul> : <p className="yp-ov-empty">기록 없음</p>}</div>; })}
-          <div className="yp-map-day"><span className="yp-ov-k">다음</span>{channelNext(mapRows, ch).length ? <ul>{channelNext(mapRows, ch).map(row => <li key={row.id}><Dot state={row.state} /><button type="button" className="yp-lnk" onClick={() => setSelected(row.id)}><b>{row.title}</b> · {row.now}</button></li>)}</ul> : <p className="yp-ov-empty">이어질 일이 없어요</p>}</div>
+          <div className="yp-map-day"><span className="yp-ov-k">다음</span>{channelNext(mapRows, ch).length ? <ul>{channelNext(mapRows, ch).map(row => <li key={row.id}><Dot state={row.state} /><button type="button" className="yp-lnk" onClick={() => selectWork(row.id)}><b>{row.title}</b> · {row.now}</button></li>)}</ul> : <p className="yp-ov-empty">이어질 일이 없어요</p>}</div>
         </div> : <>
-          <div className="yp-ov-ph"><div><h3>확인 필요 {count("decide")}</h3><small>내게 온 컨펌과 내 작업 결과만 모았어요. 다른 사람의 컨펌은 대기 · 보류에서 확인하세요.</small></div></div>
-          {rows.filter(row => row.state === "decide").map(row => { const arrived = row.job?.status === "done" ? row.job : null; const project = row.gate && !arrived ? projectOf(row.id) : undefined;
+          <div className="yp-ov-ph"><div><h3>내 승인 필요 {approvals.length}</h3>
+            <small>직접 컨펌할 요청만 표시합니다.</small></div></div>
+          {approvals.map(row => {
+            const project = row.gate ? projectOf(row.id) : undefined;
             const reason = project && row.gate && project.yp.gates[row.gate].requestedTo === me ? "내게 온 컨펌"
-              : arrived?.ownerId === me ? "내가 요청한 결과" : row.channel === "threads" ? "내 스레드" : "내 담당";
-            return <article key={row.id} className={`yp-ov-dc${selected === row.id ? " yp-on" : ""}`}>
+              : row.channel === "threads" ? "내 스레드 최종 검토" : "내 담당";
+            return <article key={row.id} className={`yp-ov-dc${activeRow === row.id ? " yp-on" : ""}`}>
               <span className="yp-ov-kd">{row.now.split(" · ")[0]}{row.now.includes(" · ") ? <span> · {row.now.split(" · ").slice(1).join(" · ")}</span> : null}</span><b className="yp-ov-dt">{row.title}</b><span className="yp-ov-meta">{reason} · {TOPIC_PLATFORMS[row.channel].label} · {row.stage}{row.assigneeId ? ` · 담당 ${who(row.assigneeId)}` : ""}</span>
               <PastJobs row={row} />
-              {arrived?.report ? <Report report={arrived.report} /> : <p className="yp-ov-hint">{project ? nextAction(project).text : "스레드 원고를 열어 확인해요"}</p>}
-              {arrived?.id ? <div className="yp-cf-opts" role="group" aria-label="AI 결과">
-                  <button type="button" className="yp-cf-opt" disabled={adopting === arrived.id} onClick={() => void adopt(arrived.id!)}><span aria-hidden="true">1</span>채택</button>
-                  <Link className="yp-cf-opt" href={row.href}><span aria-hidden="true">2</span>화면에서 고치거나 다시 맡기기</Link></div>
-                : project && row.gate && data?.canConfirm && client ? <ConfirmActions list project={project} gate={row.gate} client={client} onDone={() => void load()} />
-                : <div className="yp-cf-opts"><Link className="yp-cf-opt" href={row.href}><span aria-hidden="true">1</span>{row.channel === "threads" ? "스레드 확인하기" : "컨펌하러 가기"}</Link></div>}
-              {(project && data?.canConfirm) || arrived ? <Link className="yp-lnk yp-ov-open" href={row.href}>열어서 보기</Link> : null}
-            </article>; })}
-          {data && !count("decide") ? <p className="yp-ov-empty">지금 고를 것이 없어요</p> : null}
-          <div className="yp-ov-today"><span className="yp-ov-k">오늘 내가 내린 결정</span>
+              <p className="yp-ov-hint">{project ? nextAction(project).text : "스레드 원고를 열어 최종 확인해 주세요."}</p>
+              {project && row.gate && data?.canConfirm
+                ? <ConfirmActions list project={project} gate={row.gate} client={client} onDone={() => void load()} />
+                : <div className="yp-cf-opts"><Link className="yp-cf-opt" href={row.href}>{row.channel === "threads" ? "스레드 승인 화면 열기" : "컨펌하러 가기"}</Link></div>}
+              {project && data?.canConfirm ? <Link className="yp-lnk yp-ov-open" href={row.href}>열어서 보기</Link> : null}
+            </article>;
+          })}
+          {data && !approvals.length ? <p className="yp-ov-empty">지금 승인할 요청이 없습니다.</p> : null}
+          {!personal && <><div className="yp-ov-today"><span className="yp-ov-k">오늘 내가 내린 결정</span>
             {decided.length ? <ul>{decided.map(item => <li key={`${item.href}-${item.at}`}><span className="yp-ov-ok">✓</span><span><Link className="yp-lnk" href={item.href}>{item.title}</Link><small>{hhmm(item.at)} · {item.what}</small></span></li>)}</ul> : <p className="yp-ov-empty">아직 없어요</p>}</div>
-          <OpenAiCreditCard />
+          <OpenAiCreditCard /></>}
         </>}
       </aside>
     </div>
   </div>;
+}
+
+// Only the selected result gets an action card, even when a large batch arrives.
+function ResultPane({ results, me, selected, select, back, loading, busy, adopt }: {
+  results: OvRow[]; me: string; selected: string | null; select: (id: string) => void;
+  back?: () => void; loading: boolean; busy: boolean; adopt: (jobId: string) => Promise<void>;
+}) {
+  const index = Math.max(0, results.findIndex(row => row.id === selected));
+  const row = results[index];
+  const job = row?.job;
+  return <>
+    <div className="yp-ov-ph">
+      {back && <button type="button" className="yp-btn yp-sm yp-ghost" onClick={back} aria-label="결과 닫기"><ChevronLeft size={16} aria-hidden="true" /></button>}
+      <div><h3>AI 결과 도착 {results.length}</h3><small>내가 요청하거나 담당한 작업의 결과입니다.</small></div>
+    </div>
+    {results.length > 1 && <div className="yp-result-nav">
+      <button type="button" className="yp-btn yp-sm" disabled={!index} onClick={() => select(results[index - 1].id)}><ChevronLeft size={16} aria-hidden="true" />이전 결과</button>
+      <span aria-live="polite">{index + 1} / {results.length}</span>
+      <button type="button" className="yp-btn yp-sm" disabled={index + 1 === results.length} onClick={() => select(results[index + 1].id)}>다음 결과<ChevronRight size={16} aria-hidden="true" /></button>
+    </div>}
+    {!row ? <p className="yp-ov-empty">{loading ? "결과를 불러오는 중입니다." : "새로 도착한 AI 결과가 없습니다."}</p> :
+      <article key={row.id} className="yp-ov-dc yp-ov-result">
+        <span className="yp-ov-kd">{job?.ownerId === me ? "내가 요청한 결과" : row.channel === "threads" ? "내 스레드 초안" : "내 담당 작업 결과"}</span>
+        <b className="yp-ov-dt">{row.title}</b>
+        <span className="yp-ov-meta">{TOPIC_PLATFORMS[row.channel].label} · {row.stage}{job && " · " + job.task}</span>
+        {job?.report && <Report report={job.report} />}
+        <PastJobs row={row} />
+        {job?.id && job.report ? <>
+          <div className="yp-cf-opts" role="group" aria-label="AI 결과">
+            <button type="button" className="yp-cf-opt" disabled={busy} onClick={() => void adopt(job.id!)}><span aria-hidden="true">1</span>채택</button>
+            <Link className="yp-cf-opt" href={row.href}><span aria-hidden="true">2</span>화면에서 고치거나 다시 맡기기</Link>
+          </div>
+          <small className="yp-ov-meta">채택하면 함께 보는 결과 목록에서 사라집니다. 컨펌은 별도로 진행합니다.</small>
+          <Link className="yp-lnk yp-ov-open" href={row.href}>열어서 보기</Link>
+        </> : <Link className="yp-btn yp-pri" href={row.href}>스레드 초안 열기</Link>}
+      </article>}
+  </>;
 }

@@ -7,9 +7,10 @@ import { gateName } from "./confirm.ts";
 import { nextAction } from "./next.ts";
 import { YP_STAGE_INDEX, projectName, type YpGate, type YpProject } from "./project.ts";
 
-export type OvState = "decide" | "ai" | "blocked" | "human" | "wait";
+export type OvState = "decide" | "result" | "ai" | "blocked" | "human" | "wait";
 export const OV_STATES: { state: OvState; label: string; sub: string }[] = [
-  { state: "decide", label: "내 결정 필요", sub: "내 담당 · 직접 요청" },
+  { state: "decide", label: "내 승인 필요", sub: "내가 승인할 요청" },
+  { state: "result", label: "AI 결과 도착", sub: "초안·작업 결과" },
   { state: "ai", label: "AI 일하는 중", sub: "맡긴 일" },
   { state: "blocked", label: "막힘", sub: "다시 맡기거나 고쳐야 해요" },
   { state: "human", label: "사람 작업 중", sub: "담당자 차례" },
@@ -24,7 +25,7 @@ export interface OvJob {
   id?: string; ownerId?: string; doneAt?: string | null; report?: OvReport | null;
 }
 /** A Threads post from the content automation list (personal records). */
-export interface OvThread { id: string; ownerId: string; title: string; status: string; updatedAt: string; isTest?: boolean }
+export interface OvThread { id: string; ownerId: string; title: string; status: string; updatedAt: string; isTest?: boolean; canReview?: boolean }
 export interface OvRow {
   id: string; channel: TopicPlatform; title: string; stage: string; assigneeId: string | null; state: OvState;
   /** The one line under the title: what is happening now. */
@@ -105,14 +106,14 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
     const base = { id: project.id, channel: platformOf(project.yp.topic), title: projectName(project), stage: `${Math.min(next.step + 1, next.total)}/${next.total} · ${next.stepName}`,
       assigneeId: project.assigneeId, href: next.href, ...(gate ? { gate } : {}), ...(job ? { job } : {}), ...(failures.length ? { failures } : {}), ...(pastJobs.length ? { pastJobs } : {}) };
     if (gate && info?.state === "wait") {
-      // A named request belongs only to that approver. Shared approval rights still
-      // allow opening other requests deliberately from 대기 · 보류 or the team inbox.
-      const mine = actionable && (info.requestedTo ? info.requestedTo === me.id && me.canConfirm : responsible === me.id);
+      // A PD can optionally self-confirm elsewhere. This inbox is for the approver
+      // who can rule on a pending request, with a fallback for older unnamed requests.
+      const mine = actionable && me.canConfirm && (info.requestedTo ?? responsible) === me.id;
       rows.push({ ...base, state: mine ? "decide" : "wait", now: `${gateName(gate, project.yp.topic.type)}${mine ? "" : " 대기"} · ${info.requestedAt ? elapsed(info.requestedAt, now) : ""}`.replace(/ · $/, ""), since: info.requestedAt ?? null });
     }
     else if (job?.status === "done") {
       const mine = actionable && job.id && job.report && (job.ownerId === me.id || responsible === me.id);
-      rows.push({ ...base, state: mine ? "decide" : "human", now: `AI 결과 도착 · ${job.task}${mine ? "" : " · 담당자 확인 중"}`, since: job.doneAt ?? job.requestedAt });
+      rows.push({ ...base, state: mine ? "result" : "human", now: `AI 결과 도착 · ${job.task}${mine ? "" : " · 담당자 확인 중"}`, since: job.doneAt ?? job.requestedAt });
     }
     else if (job?.status === "blocked" || (job?.status === "active" && job.leaseLive === false)) {
       const since = job.claimedAt ?? job.requestedAt;
@@ -125,14 +126,21 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
   for (const item of threads) {
     if (!me.id || item.ownerId !== me.id || ["cancelled", "deleted"].includes(item.status) || (item.isTest && !includeTests)) continue;
     if (item.status === "published") { done += 1; continue; }
-    const decision = (item.status === "review" || item.status === "arrived") && (includeTests || !testTitle(item.title));
-    const state: OvState = decision ? "decide" : item.status === "blocked" ? "blocked" : item.status === "ai" ? "ai" : item.status === "ready" || item.status === "scheduled" ? "wait" : "human";
-    const now = { review: "최종 확인 · 다섯 가지 직접 확인", arrived: "AI 결과 도착", ai: "AI 작업 중", ready: "발행 준비", scheduled: "게시 예정", blocked: "고칠 것", changes: "고칠 것" }[item.status] ?? "다음: 스레드 쓰기";
+    const actionable = includeTests || !testTitle(item.title);
+    // A private post needs its owner's final review. A shared post may instead
+    // be waiting for a designated team reviewer, even when I wrote it.
+    const waitingForTeam = item.status === "review" && item.canReview === false;
+    const state: OvState = waitingForTeam ? "wait"
+      : item.status === "review" && actionable ? "decide"
+      : item.status === "arrived" && actionable ? "result"
+      : item.status === "blocked" ? "blocked" : item.status === "ai" ? "ai"
+      : item.status === "ready" || item.status === "scheduled" ? "wait" : "human";
+    const now = { review: waitingForTeam ? "팀 검토자 승인 대기" : "최종 확인 · 다섯 가지 직접 확인", arrived: "AI 결과 도착", ai: "AI 작업 중", ready: "발행 준비", scheduled: "게시 예정", blocked: "고칠 것", changes: "고칠 것" }[item.status] ?? "다음: 스레드 쓰기";
     rows.push({ id: item.id, channel: "threads", title: item.title || "제목 없는 글", stage: "스레드", assigneeId: item.ownerId, state, now, since: item.updatedAt,
-      href: `/automation/${item.status === "review" ? "review" : "threads"}?sel=${encodeURIComponent(item.id)}` });
+      href: `/automation/${item.status === "review" && !waitingForTeam ? "review" : "threads"}?sel=${encodeURIComponent(item.id)}` });
   }
   for (const row of rows) {
-    row.overdue = Boolean(row.since && (row.state === "decide" || row.state === "human" || (row.state === "wait" && row.gate && !row.job))
+    row.overdue = Boolean(row.since && (row.state === "decide" || row.state === "result" || row.state === "human" || (row.state === "wait" && row.gate && !row.job))
       && !row.now.startsWith("보류됨") && now - Date.parse(row.since) > 7 * 86_400_000);
   }
   // Oldest first inside a group: what has waited longest is read first.
@@ -184,15 +192,17 @@ export function changedRows(before: OvRow[], after: OvRow[]) {
   return after.filter(row => seen.get(row.id) !== doing(row)).map(row => row.id);
 }
 
-/** The side-menu badges: decisions and AI jobs per platform, nothing when there is no work. */
+/** Keep approvals, delivered results and running jobs distinct on every menu. */
 export function overviewCounts(rows: OvRow[]) {
-  const by: Partial<Record<TopicPlatform, { decide: number; ai: number }>> = {};
-  for (const row of rows) {
-    if (row.state !== "decide" && row.state !== "ai") continue;
-    const slot = by[row.channel] ??= { decide: 0, ai: 0 };
-    slot[row.state] += 1;
+  const total = { decide: 0, result: 0, ai: 0 };
+  const by: Partial<Record<TopicPlatform, typeof total>> = {};
+  for (const { state, channel } of rows) {
+    if (state !== "decide" && state !== "result" && state !== "ai") continue;
+    const slot = by[channel] ??= { decide: 0, result: 0, ai: 0 };
+    slot[state] += 1;
+    total[state] += 1;
   }
-  return { decide: rows.filter(row => row.state === "decide").length, ai: rows.filter(row => row.state === "ai").length, by };
+  return { ...total, by };
 }
 
 /**
