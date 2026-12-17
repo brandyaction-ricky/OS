@@ -25,8 +25,9 @@ test("영상 목적 shows the 12-14 names; stored values stay", () => {
 test("관점형 원고 cards drop the old format notes and 원고 고치기 opens the 관점형 정본", async () => {
   const [job, notes, jobs] = await Promise.all([read("../lib/server/youtube-script-job.ts"), read("../lib/server/youtube-script-notes.ts"), read("../lib/server/youtube-ai-jobs.ts")]);
   assert.match(job, /v1\.planNote \+ \(card\.view \? "" : v1\.formatNote\)/);
-  assert.match(notes, /\$\{viewDocs \?\? \(ids\.length/);
-  assert.match(jobs, /scriptNotesCard\(state, notes, minutes, view\?\.list\(/);
+  assert.match(notes, /\$\{docs\.list\}/);
+  assert.match(jobs, /const list = view \? view\.list\("1절 · 7~9절 · 12절"\) : \(await roleDocs\(service\(\), SCRIPT_CANON_ROLES\)\)/, "the four 원고 정본 by role, never a search");
+  assert.match(jobs, /scriptNotesCard\(state, notes, minutes, \{ list, view: Boolean\(view\) \}\)/);
 });
 
 test("관점형: the 관점 한 장 and the 원고 open only after the title, copy and finished thumbnail are confirmed (0절 1번)", async () => {

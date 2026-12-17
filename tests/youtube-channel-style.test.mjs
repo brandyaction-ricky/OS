@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { channelBriefText, channelCanonTitle, channelFormats, channelMismatch, channelOf, channelStyleInput, formatOfKind, keepsDefault, nextStyles, pinStyle } from "../lib/youtube-process/channel-style.ts";
+import { channelBriefText, channelFormats, channelMismatch, channelOf, channelStyleInput, formatOfKind, keepsDefault, nextStyles, pinStyle } from "../lib/youtube-process/channel-style.ts";
 import { descChecks, descTemplate, DESC_TEMPLATE, pinnedStart, ypPullStyle } from "../lib/youtube-process/stages.ts";
 import { frontBackIssues } from "../lib/myin-front-back.ts";
 
@@ -169,8 +169,7 @@ test("a YouTube connection is (person, channel): the key, every token, status an
 
 // 대표 2026-12-14: 베이직한 생각 · 베이직한 마케팅 이야기 run like 브랜디액션; a channel's AI work reads its own 「{이름} — 채널 정본」 first.
 test("a channel's brief names its card and its 채널 정본 by doc_id, and says the 정본 wins over the 마이인 ones", async () => {
-  assert.equal(channelCanonTitle(" 베이직한 생각 "), "베이직한 생각 — 채널 정본");
-  const canon = { id: "55555555-5555-4555-8555-555555555555", title: channelCanonTitle("베이직한 생각") };
+  const canon = { id: "55555555-5555-4555-8555-555555555555", title: "베이직한 생각 — 채널 정본" };
   const text = channelBriefText({ ...moonshot, name: "베이직한 생각", version: 1, updatedAt: "", by: "" }, canon);
   assert.match(text, /^## 이 영상의 채널 — 「베이직한 생각」 \(먼저 읽기\)/);
   assert.match(text, /- 채널 정본: 「베이직한 생각 — 채널 정본」 \(doc_id: 55555555-5555-4555-8555-555555555555\)/, "GPT pastes it in by this doc_id");
@@ -183,8 +182,9 @@ test("a channel's brief names its card and its 채널 정본 by doc_id, and says
   const none = channelBriefText({ ...moonshot, name: "새 채널", version: 1, updatedAt: "", by: "" }, null);
   assert.doesNotMatch(none, /채널 정본:|채널 정본이 이깁니다/, "a channel without its 정본 yet still gets the card");
   const server = await readFile(new URL("../lib/server/channel-canon.ts", import.meta.url), "utf8");
-  assert.match(server, /\.eq\("title", channelCanonTitle\(card\.name\)\)/);
-  assert.doesNotMatch(server, /CHANNEL_PURPOSE_MISSING|CHANNEL_CANON_MISSING/, "no 정본 is no longer an error");
+  // 대표 2026-12-17: the 정본 is the document picked on the card (canonId), never found by title; an unpicked one stops the job (canon-roles.ts).
+  assert.match(server, /const row = await channelCanonDoc\(createServiceSupabase\(\), card, true\);/);
+  assert.doesNotMatch(server, /\.eq\("title"/);
 });
 
 test("every AI job and the second review read the channel; the 기본 채널 and a channel without its 정본 are handled before the job is taken", async () => {
@@ -195,11 +195,12 @@ test("every AI job and the second review read the channel; the 기본 채널 and
   assert.doesNotMatch(jobs, /await channelContext\(input\.task === "niche"/, "a request is never held back for a missing 정본");
   const claim = jobs.slice(jobs.indexOf("export async function claimStaffJob"), jobs.indexOf("async function claimJob("));
   assert.ok(claim.indexOf("channelContext(") < claim.indexOf("await claimJob("), "read before the job is taken");
-  assert.match(claim, /const head = \[channel\?\.text, longform \? CANON_ORDER_TEXT : ""\]\.filter\(Boolean\)\.join\("\\n\\n"\);/);
+  assert.match(claim, /longform \? canonOrderText\(\) : ""\]\);/, "the order is read with the channel, before the job is taken");
+  assert.match(claim, /const head = \[channel\?\.text, order\]\.filter\(Boolean\)\.join\("\\n\\n"\);/);
   assert.match(claim, /const instructions = head \? `\$\{head\}\\n\\n\$\{claimed\.instructions\}` : claimed\.instructions;/);
   // 정본 위계 (2026-12-16): every longform card opens with the same order, and the channel 정본 keeps only its 입구 · 권유 · 담당.
   assert.match(jobs, /const CANON_ORDER_TASKS = new Set\(\["topic-formula", "niche", "plan", "thumbs", "retitle", "viewpoint", "script", "script-notes", "kit"\]\);/);
-  assert.match(jobs, /6\. 원고 공정 · 구조 · 말투 · 검수 정본 4편 = 키풀링 콘텐츠/);
+  assert.match(jobs, /6\. 키풀링 원고 정본 4편\(\$\{process\} · \$\{structure\} · \$\{tone\} · \$\{editing\}\) = 키풀링 콘텐츠/, "each canon named by its current title, read by role");
   assert.match(claim, /return byGpt \? \{ \.\.\.claimed, instructions \} : \{ \.\.\.claimed, instructions: `\$\{instructions\}\\n\\n\$\{REPORT_NOTE\}` \};/, "staff AI and GPT both");
   assert.match(review, /const channel = await channelContext\(project\.id\);/);
   assert.match(review2, /=== \[이 영상의 채널\] ===/);
@@ -240,14 +241,17 @@ test("the card shows its 채널 정본 and the per-channel 설명란 · 고정 �
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [editor, route] = await Promise.all([read("../components/youtube-channel-styles.tsx"), read("../app/api/v1/content/youtube/channel-styles/route.ts")]);
   assert.match(route, /channelCanons: await channelCanons\(\)/); assert.doesNotMatch(route, /purposeCanons/);
-  assert.match(editor, /index === 0 \? "지금 쓰는 마이인 정본을 그대로 따라요"/);
+  assert.doesNotMatch(editor, /index === 0 \? "지금 쓰는 마이인 정본을 그대로 따라요"/, "the 기본 채널 picks its 정본 too: its 기획안 reads it (2026-12-17)");
   for (const label of ["설명란 틀", "고정 댓글 틀", "SEO 칼럼 올릴 곳", "썸네일 기본 틀", "썸네일 강조색"]) assert.ok(editor.includes(label), label);
   assert.doesNotMatch(editor, /목소리 ID|<span>목적|컨셉|주제 축/);
   // same frame as the other 채널/링크 관리 tabs: a yp-card per channel, the look folded away, no inline style
   assert.match(editor, /<section key=\{style\.id\} className="yp-card">/); assert.match(editor, /<details className="yp-chstyle-more">/);
   assert.doesNotMatch(editor.slice(editor.indexOf("export function ChannelStyleEditor")), /style=\{\{/);
   const parsed = channelStyleInput.parse({ id: brandyaction.id, name: "브랜디액션", channel: "브랜디액션", tone: null, ending: "talk", logo: false });
-  assert.deepEqual([parsed.desc, parsed.pinned, parsed.column, parsed.thumbFrame, parsed.thumbAccent], ["", "", "myin", "spec", ""], "older cards keep 마이인 칼럼 · 규격형");
+  assert.deepEqual([parsed.desc, parsed.pinned, parsed.column, parsed.thumbFrame, parsed.thumbAccent, parsed.canonId], ["", "", "myin", "spec", "", ""], "older cards keep 마이인 칼럼 · 규격형, no 정본 picked yet");
+  assert.throws(() => channelStyleInput.parse({ ...parsed, canonId: "베이직한 생각 — 채널 정본" }), "the 정본 is a document id, not a title");
+  assert.match(editor, /<select className="yp-in" value=\{style\.canonId\}/);
+  assert.match(editor, /고르지 않음 · 이 채널의 AI 작업이 멈춰요/);
 });
 
 test("another channel's 설명란 · 고정 댓글 start from its own 틀, and the checks ask for no 마이인 진단 링크", () => {

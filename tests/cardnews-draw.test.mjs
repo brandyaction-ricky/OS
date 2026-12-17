@@ -49,7 +49,8 @@ test("the 웹툰형 job card sends the AI to the 캐릭터 설정 and explains t
   assert.match(job, /formats\.includes\("webtoon"\)/);
   assert.match(job, /panel: "scene은 PD가 「AI로 그리기」에 넣을 그림 설명/);
   const jobs = readFileSync("lib/server/youtube-ai-jobs.ts", "utf8");
-  assert.match(jobs, /formats\.includes\("webtoon"\) \? \[VOICE_CANON_TITLE, WEBTOON_CAST_TITLE\]/);
+  assert.match(jobs, /formats\.includes\("webtoon"\) \? \[WEBTOON_CAST_TITLE\] : \[\]/);
+  assert.match(jobs, /voiceCanon\(service\(\)\)/, "the 말투 정본 comes by its role");
   assert.match(jobs, /cast = references\.find\(doc => doc\.title === WEBTOON_CAST_TITLE\)/);
 });
 

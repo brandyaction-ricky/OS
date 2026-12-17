@@ -270,7 +270,7 @@ export const PACKAGING_FORMULA = `1. 레퍼런스는 market.rows입니다. OS가
    - "해결된다 · 사라진다 · 완치" 같은 소거 약속을 쓰지 않고, 방향을 가리키는 말로 씁니다.
    - 학술 용어 · 전문 용어 대신 30대 직장인이 바로 알아듣는 일상어로 씁니다.
    - 제목은 대략 15~40자, 썸네일 문구는 보통 2~7단어에 문장부호는 최소로 씁니다. 레퍼런스가 다르게 써서 성과를 냈으면 레퍼런스를 따릅니다.
-   - 「패키징_절차」 정본의 금지 언어 · 프레임과 채널별 적용을 지킵니다. 아래 문서 목록에 없으면 search_knowledge로 찾아 엽니다.`;
+   - 「[공통] 제목·썸네일」 정본의 금지 언어 · 프레임과 채널별 적용을 지킵니다. 아래 문서 목록에 없으면 search_knowledge로 찾아 엽니다.`;
 const skeletonText = z.string().trim().min(1).max(200);
 const titlePatternSchema = z.object({ skeleton: skeletonText, count: z.string().trim().min(1).max(60), examples: z.array(z.string().trim().min(1).max(200)).min(1).max(5) }).strict();
 const copyPatternSchema = z.object({ skeleton: skeletonText, count: z.string().trim().min(1).max(60), thumbs: z.array(z.number().int().min(1).max(120)).min(1).max(8) }).strict();

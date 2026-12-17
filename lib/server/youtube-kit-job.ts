@@ -5,10 +5,10 @@ import { pickedPackaging, pipelineArtifacts } from "@/lib/content-pipeline";
 import { assembleYoutubeKit, parseTimedTranscript } from "@/lib/content-input";
 import { PUBLIC_COPY_GUIDANCE, sanitizePublicCopyValue } from "@/lib/content-safety";
 import type { RequestActor } from "./auth";
-import { procedureRefs } from "./content-generation";
 import type { readPipeline } from "./content-pipeline";
 import { channelText } from "./channel-canon";
 import { assertV1KitInputs, isYoutubeV1, saveV1Kit, v1KitCardInputs, v1KitInputKey } from "./youtube-process-ai";
+import { roleDoc } from "./canon-roles";
 
 // ⑦ 발행키트 by the staff member's own AI (owner decision 2026-10-19): the same documents, shape and OS checks as the
 // company-API generation it replaces on screen, without the company's AI cost.
@@ -56,9 +56,8 @@ async function kitInputs(supabase: RequestActor["supabase"], state: Pipeline) {
 
 export async function kitJobCard(supabase: RequestActor["supabase"], state: Pipeline, leaseMinutes: number) {
   const { script, srt, myin, packaging } = await kitInputs(supabase, state);
-  // "유튜브" alone matches every canonical YouTube page; the kit procedure is the one whose title names the kit.
-  const all = await procedureRefs(supabase, "youtube_kit");
-  const docs = all.filter((doc) => /발행\s?키트/.test(doc.title)).length ? all.filter((doc) => /발행\s?키트/.test(doc.title)) : all;
+  // The kit procedure by its role (대표 2026-12-17), not by a title search.
+  const docs = [await roleDoc(supabase, "youtube.publish-kit")];
   const source = state.source;
   const text = (value: unknown) => String((value as { text?: unknown } | null)?.text ?? "").trim();
   const v1 = isYoutubeV1(source) ? v1KitCardInputs(state, await channelText(source.id)) : null;

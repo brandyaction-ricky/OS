@@ -11,7 +11,8 @@ import { assertExpectedVersion, readPipeline, saveMetadata, scriptReviewWorkflow
 import { assertV1ScriptInputs, isYoutubeV1, saveV1Script, v1ScriptCardInputs, v1ScriptInputKey } from "./youtube-process-ai";
 import { canonVersion } from "@/lib/canon-grind/grind";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
-import { BASIC_CANON_PREFIX, FORMAT_CANON_PREFIX, SPEAKER_DOC_PREFIX, scriptCanonRows, scriptCanonText } from "./youtube-script-canon";
+import { roleDoc } from "./canon-roles";
+import { BASIC_CANON_ROLE, FORMAT_ROLE, SPEAKER_ROLE, scriptCanonRows, scriptCanonText } from "./youtube-script-canon";
 import { viewScriptTask } from "./youtube-viewpoint";
 import { projectName, YP_STAGE_INDEX, type YpStage } from "@/lib/youtube-process/project";
 import { purposeName, ypFormat, type YpFormat } from "@/lib/youtube-process/stages";
@@ -55,27 +56,27 @@ export function scriptInputKey(state: Pipeline) {
 }
 
 export async function scriptCanonTrace(supabase: Client["supabase"]): Promise<CanonTrace[]> {
-  return (await scriptCanonRows(supabase)).map(doc => ({ id: String(doc.id), title: String(doc.title), version: Number(doc.current_version), bundle: canonVersion(String(doc.content_md), Number(doc.current_version)) }));
+  // Only the 공정 정본 (first) carries the 정본 묶음 a 검수 is grouped by (processBundle).
+  return (await scriptCanonRows(supabase)).map((doc, at) => ({ id: doc.id, title: doc.title, version: Number(doc.current_version), ...(at ? {} : { bundle: canonVersion(String(doc.content_md), Number(doc.current_version)) }) }));
 }
 
-/** 풀링형 정본 (원고 공정 정본 §10) · B-roll 에세이형 정본 (대표 2026-11-29) · 키형 정본 (대표 2026-12-05): found by title so a new version (the title carries it) needs no change here. */
+/** 풀링형 정본 · B-roll 에세이형 정본 (대표 2026-11-29) · 키형 정본 (대표 2026-12-05), by role. */
 async function formatCanonRef(supabase: Client["supabase"], broll: boolean, key = false) {
-  const [prefix, name] = key ? [FORMAT_CANON_PREFIX.key, "키형"] : broll ? [FORMAT_CANON_PREFIX.broll, "B-roll 에세이형"] : [FORMAT_CANON_PREFIX.pulling, "풀링형"];
-  const { data } = await supabase.from("os_documents").select("id,title").ilike("title", `${prefix}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1);
-  const doc = data?.[0];
-  return doc ? `- ${doc.title} (doc_id: ${doc.id}) — 이 영상이 ${name}이라 함께 엽니다.` : `- ${name} 정본: 제목이 「${prefix}」으로 시작하는 문서를 search_knowledge로 찾아 엽니다.`;
+  const [role, name] = key ? [FORMAT_ROLE.key, "키형"] : broll ? [FORMAT_ROLE.broll, "B-roll 에세이형"] : [FORMAT_ROLE.pulling, "풀링형"];
+  const doc = await roleDoc(supabase, role);
+  return `- ${doc.title} (doc_id: ${doc.id}) — 이 영상이 ${name}이라 함께 엽니다.`;
 }
 
 /** 베마이 관점형 (대표 2026-12-14): the channel's own 집필 정본 comes before the 풀링형 정본's 관점형 part. */
 async function basicCanonRef(supabase: Client["supabase"]) {
-  const { data } = await supabase.from("os_documents").select("id,title,current_version").ilike("title", `${BASIC_CANON_PREFIX}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1).maybeSingle();
-  return data ? `- ${data.title} (doc_id: ${data.id}, 문서 v${data.current_version}) — 이 영상이 베마이 관점형이라 함께 엽니다. 풀링형 정본과 다르면 이 문서가 앞섭니다.` : `- 베마이 집필 정본: 제목이 「${BASIC_CANON_PREFIX}」으로 시작하는 문서를 search_knowledge로 찾아 엽니다.`;
+  const data = await roleDoc(supabase, BASIC_CANON_ROLE);
+  return `- ${data.title} (doc_id: ${data.id}, 문서 v${data.current_version}) — 이 영상이 베마이 관점형이라 함께 엽니다. 풀링형 정본과 다르면 이 문서가 앞섭니다.`;
 }
 
 /** 화자 설정집 for every 형식 (대표 2026-12-07): only to keep the speaker consistent — whether a 1인칭 일화 belongs is the 형식 정본's call. */
 async function speakerRef(supabase: Client["supabase"]) {
-  const { data } = await supabase.from("os_documents").select("id,title,current_version").ilike("title", `${SPEAKER_DOC_PREFIX}%`).neq("status", "archived").order("updated_at", { ascending: false }).limit(1).maybeSingle();
-  return data ? `- ${data.title} (doc_id: ${data.id}, 문서 v${data.current_version}) — 화자(대표)의 사실 뼈대 · 기질 · 이미 쓴 일화예요. 화자의 말이 이것과 어긋나지 않게 확인하는 데 씁니다. 대표 1인칭 일화를 넣을지는 형식 정본이 정합니다.` : "";
+  const data = await roleDoc(supabase, SPEAKER_ROLE);
+  return `- ${data.title} (doc_id: ${data.id}, 문서 v${data.current_version}) — 화자(대표)의 사실 뼈대 · 기질 · 이미 쓴 일화예요. 화자의 말이 이것과 어긋나지 않게 확인하는 데 씁니다. 대표 1인칭 일화를 넣을지는 형식 정본이 정합니다.`;
 }
 
 const MADE: YpStage[] = (Object.keys(YP_STAGE_INDEX) as YpStage[]).filter(stage => YP_STAGE_INDEX[stage] >= YP_STAGE_INDEX.make);
@@ -148,7 +149,7 @@ export async function scriptJobCard(supabase: Client["supabase"], state: Pipelin
   const kind = broll ? "B-roll 에세이형" : basic ? "베마이 관점형(베이직한 마케팅 이야기 전용 — 풀링형 관점형 바탕)" : `풀링형 ${lecture ? "강의형" : "관점형"}`, canon = broll ? "B-roll 에세이형 정본" : "풀링형 정본";
   // 원고 공정 정본 v2.9 (대표 2026-11-24): 축 1개 + 대안 1개를 작성 AI가 직접 고르고, 관문 2~6은 독립 검수 한 번. 풀링형은
   // 풀링형 정본대로 쓰고 관문은 1(OS가 셈)과 6(말투)만 본다 — 3편 OS 제작이 키풀링 공정을 그대로 돌려 22분 · 후기 출처 바꿔 말하기가 났다.
-  const [speaker, previous] = await Promise.all([speakerRef(supabase).catch(() => ""),
+  const [speaker, previous] = await Promise.all([speakerRef(supabase),
     v1 ? previousEpisode(supabase, { id: source.id, created_at: source.created_at, title: source.title }, v1.format, basic).catch(() => null) : null]);
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 

@@ -91,7 +91,7 @@ function procedureAuthority(result: Pick<SearchResult, "title"> & Partial<Pick<S
   if (folder.includes("제작기준/콘텐츠절차")) score += 30;
   if (/현재기준|결정\s*로그/u.test(title)) score += 20;
   if (/썸네일/u.test(query)) {
-    if (title.includes("패키징_절차")) score += 100;
+    if (title.includes("[공통] 제목·썸네일")) score += 100;
     if (title.includes("썸네일 결정 로그")) score += 80;
   }
   return score;
@@ -106,7 +106,7 @@ export function rankTelegramEvidence<T extends Pick<SearchResult, "title" | "hea
 
 export function telegramAuthorityQueryText(value: string) {
   const procedural = /어떻게|어떡해|방법|절차|만들|해야|제작/u.test(value);
-  if (procedural && /썸네일/u.test(value)) return "패키징_절차 사람 카피";
+  if (procedural && /썸네일/u.test(value)) return "제목·썸네일 사람 카피";
   return "";
 }
 

@@ -22,10 +22,10 @@ import type { YpPdCheck } from "@/lib/youtube-process/pd-check";
 import { checkShortScript, headCopyProblem, SHORT_SCRIPT } from "@/lib/youtube-process/short-script";
 import type { RequestActor } from "./auth";
 import { getPersonalRecord } from "./content-automation-v07";
-import { namedProcedures } from "./content-generation";
 import { generateContentText } from "./content-model";
 import { readPipeline } from "./content-pipeline";
-import { cardJobCard, checkCardResult, VOICE_CANON_TITLE } from "./youtube-process-card-job";
+import { roleDoc } from "./canon-roles";
+import { cardJobCard, checkCardResult, voiceCanon } from "./youtube-process-card-job";
 import { cardDocs, PREFACE, unwrap } from "./youtube-gpt-jobs";
 import { getYoutubeProject } from "./youtube-process";
 import { canonText, scriptResultSchema, shortScriptCard } from "./youtube-process-short-script";
@@ -104,11 +104,11 @@ export async function readScriptCanon() {
   const db = service();
   const [reviews, canon, outlines] = await Promise.all([
     db.from("os_records").select("parent_id,review:metadata->yp").eq("record_type", "content_package").eq("metadata->>packageKind", "yp_review2").is("archived_at", null).limit(500),
-    db.from("os_documents").select("id,content_md,current_version").eq("title", "원고 공정 정본").eq("status", "canonical").limit(1),
+    roleDoc(db, "youtube.writing", true),
     // PD 체크표 (PD 개발요청 2026-12-01): only the check is read from each 구성안, never its 원고.
     db.from("os_records").select("parent_id,pd:metadata->yp->pdCheck").eq("record_type", "content_script").eq("metadata->>scriptKind", "yp_outline").is("archived_at", null).order("updated_at", { ascending: false }).limit(1000),
   ]);
-  if (reviews.error || canon.error || outlines.error) throw new ApiError(500, "SCRIPT_CANON_READ_FAILED", "원고 판정을 불러오지 못했어요.");
+  if (reviews.error || outlines.error) throw new ApiError(500, "SCRIPT_CANON_READ_FAILED", "원고 판정을 불러오지 못했어요.");
   const checks = (outlines.data ?? []).flatMap(row => {
     const check = row.pd as YpPdCheck | null;
     return row.parent_id && check?.rows ? [{ projectId: String(row.parent_id), check }] : [];
@@ -134,8 +134,7 @@ export async function readScriptCanon() {
   const unique = [...new Map(verdicts.sort((a, b) => a.at.localeCompare(b.at)).map(row => [row.projectId + "/" + row.bundle, row])).values()];
   const pd: PdVerdict[] = checks.filter(row => title.has(row.projectId) && row.check.lines !== "news").map(({ projectId, check }) =>
     ({ projectId, title: title.get(projectId)!, at: check.at, by: check.by, rows: check.rows, bundle: scriptBundle(check.bundle) }));
-  const doc = canon.data?.[0];
-  return { verdicts: unique, pd, excluded: eligible.length - verdicts.length, canon: doc ? { id: String(doc.id), version: canonVersion(String(doc.content_md ?? ""), Number(doc.current_version ?? 0)) } : null };
+  return { verdicts: unique, pd, excluded: eligible.length - verdicts.length, canon: { id: canon.id, title: canon.title, version: canonVersion(String(canon.content_md ?? ""), Number(canon.current_version ?? 0)) } };
 }
 
 export const grindKindSchema = z.enum(["card", "short", "threads", "column"]);
@@ -333,7 +332,7 @@ async function threadsDocs(card: string) {
 /** Every 시험 원본 drawn in parallel, then saved once. */
 async function drawRun(kind: GrindKind, runId: string, items: BenchItem[], formats: string[], tier: GptTier, canon: { id: string; version: string }, by: string, prompts: GrindPrompts) {
   const guidance = experimentPrompt(prompts);
-  const voice = kind === "card" ? await namedProcedures(service(), [VOICE_CANON_TITLE]) : [];
+  const voice = kind === "card" ? [await voiceCanon(service())] : [];
   const cardOf = (item: BenchItem) => kind !== "card" ? item.instructions ?? ""
     : cardJobCard({ project: { title: item.title, yp: { topic: { target: item.target, note: item.note } } } as unknown as Pick<YpProject, "title" | "yp">,
       cards: { source: item.source, focus: item.focus }, formats: formats as CardFormatId[], canon, voice, leaseMinutes: 30 });
