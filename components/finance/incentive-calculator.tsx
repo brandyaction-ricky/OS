@@ -92,7 +92,7 @@ export function IncentiveCalculator({ token, demo }: { token: string | null; dem
       .catch(reason => { if (!controller.signal.aborted) setLedgerError(reason instanceof Error ? reason.message : "매출을 불러오지 못했어요."); });
     return () => controller.abort();
   }, [demo, token]);
-  // 마이인 N = 그달 매출 그대로 (대표 결정 2026-12-14: 비용은 5,000만원 기준액에 들어 있고, 부가세는 따로 계산한다).
+  // 마이인 N = 그달 매출 그대로 (대표 결정 2026-12-14: 비용은 빼지 않고, 부가세는 따로 계산한다).
   const sales = useMemo(() => ledger && /^\d{4}-\d{2}$/.test(month) ? Math.max(0, Math.floor((overviewOf(ledger, month, "myin") as { netRevenue: number }).netRevenue)) : null, [ledger, month]);
   useEffect(() => { if (sales !== null) setMyinN(String(sales)); }, [sales]);
   const config = loaded?.config ?? EMPTY_INCENTIVE_CONFIG;
