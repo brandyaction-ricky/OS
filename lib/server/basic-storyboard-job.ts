@@ -2,14 +2,14 @@
 // what to say comes from the 원고, which followed the channel's 집필 정본. The check is lib/basic-storyboard.ts.
 import { ApiError } from "@/lib/http";
 import { BASIC, BASIC_PARTS, BASIC_POSES, checkBasic, type BasicLook } from "@/lib/basic-storyboard";
-import { BASIC_R11, BASIC_R11_BGS, BASIC_R11_POSES, BASIC_R11_TEXT } from "@/lib/basic-storyboard-r11";
+import { BASIC_R11, BASIC_R11_ART, BASIC_R11_BGS, BASIC_R11_HALF, BASIC_R11_POSES, BASIC_R11_TEXT } from "@/lib/basic-storyboard-r11";
 import { BASIC_DIAGRAMS } from "@/lib/basic-diagrams";
 
 export const BASIC_STORYBOARD_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 말", "part": "S01", "lines": ["마케팅을 처음부터 다시 배우면요,"]}, {"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "part": "S03", "pose": "point", "lines": ["같은 물건으로", "광고를 *두 번*"], "reveal": "둘째 줄이 뜨는 말(선택)"}, {"at": "…", "part": "S10", "pose": "worry", "bubble": "누구한테 쓴 거예요?", "lines": ["광고부터 써놓고", "*나중에* 정한 타깃"]}, {"at": "…", "part": "S11", "pose": "talk", "bubble": "다들 좋아할 만한 말은?", "lines": ["순하고 향이 좋아요"], "reveal": "간판이 뜨는 말"}, {"at": "…", "part": "D05", "labels": ["광고", "주문"], "lines": ["인스타에서 봤다", "*네이버에서* 샀다"], "reveal": "둘째 줄이 뜨는 말"}]}, "suggestions": ["담당자에게 남길 말(선택)"]}`;
 
 // 화면 스타일 r11 (디자이너 가이드 r11): the guide's scene numbers, the 36 diagrams and backgrounds by role. The guide is the OS document
 // 「베이직한 마케팅 이야기 — 화면 스타일 정본」; the check is lib/basic-storyboard-r11.ts.
-export const BASIC_R11_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 말", "part": "S03", "bg": "black", "lines": ["누구한테 *팔지?*"]}, {"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "part": "S02", "bg": "gray", "lines": ["옷이 몇 벌 없어도", "*손님*일까요?"], "reveal": "둘째 줄이 뜨는 말"}, {"at": "…", "part": "D07", "bg": "gray", "title": "이사 전에 더 급한 일은?", "items": ["제값 받기", "먼저 수거"], "reveal": ["오른쪽 원이 뜨는 말"], "focus": 1, "highlight": "강조가 켜지는 말"}, {"at": "…", "part": "C02", "bg": "black", "pose": "worry", "bubble": "누구한테 쓴 거예요?", "lines": ["광고부터 써놓고", "*나중에* 정한 타깃"]}, {"at": "…", "part": "S08", "bg": "red", "lines": ["두 번째 질문"]}]}, "suggestions": ["담당자에게 남길 말(선택)"]}`;
+export const BASIC_R11_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 말", "part": "S03", "bg": "black", "lines": ["누구한테 *팔지?*"]}, {"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "part": "S02", "bg": "gray", "lines": ["옷이 몇 벌 없어도", "*손님*일까요?"], "reveal": "둘째 줄이 뜨는 말"}, {"at": "…", "part": "D07", "bg": "gray", "title": "이사 전에 더 급한 일은?", "items": ["제값 받기", "먼저 수거"], "reveal": ["오른쪽 원이 뜨는 말"], "focus": 1, "highlight": "강조가 켜지는 말"}, {"at": "…", "part": "C02", "bg": "black", "pose": "worry", "bubble": "누구한테 쓴 거예요?", "lines": ["광고부터 써놓고", "*나중에* 정한 타깃"]}, {"at": "…", "part": "S08", "bg": "red", "lines": ["두 번째 질문"]}, {"at": "…", "part": "A01", "bg": "white", "art": "M05"}, {"at": "…", "part": "A02", "bg": "gray", "art": "B02", "lines": ["직접 *물어보기*"]}, {"at": "마지막 장면이 시작되는 말", "part": "S48", "bg": "white", "lines": ["마케팅은", "한 사람부터"]}]}, "suggestions": ["담당자에게 남길 말(선택)"]}`;
 
 function r11Card(input: { title: string; markdown: string; words: [number, number, string][]; durationSeconds: number; note?: string; leaseMinutes: number }) {
   const diagrams = Object.entries(BASIC_DIAGRAMS).map(([k, d]) => `- ${k} ${d.name} — ${d.use}. items ${d.items.length}개: ${d.items.map((t, i) => `${t}(${d.chars[i]}자)`).join(" · ")}. reveal ${d.groups.length - 1}개${d.focus.length ? `, focus ${d.focus.join("·")} 중 하나` : ", 강조 없음"}`);
@@ -32,7 +32,17 @@ ${Object.entries(BASIC_R11_BGS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
 ## 문장 화면 (part)
 ${Object.entries(BASIC_R11_TEXT).map(([k, v]) => `- ${k} ${v}`).join("\n")}
 - lines가 2줄이면 첫 줄은 「상황」(작은 회색 글자, ${BASIC_R11.situation}자까지), 둘째 줄은 「핵심」(크고 굵은 한 줄, ${BASIC_R11.core}자까지)입니다. 한 줄이면 핵심 ${BASIC_R11.core}자까지. S04는 두 줄 다 핵심입니다.
-- 인물(C01~C03) 자세(pose): ${Object.entries(BASIC_R11_POSES).map(([k, v]) => `${k}(${v})`).join(" · ")}. 말풍선(bubble) ${BASIC_R11.bubble}자, 간판 ${BASIC_R11.sign}자까지. 인물은 아직 검정 바탕용 그림만 있습니다.
+- 인물(C01~C03) 자세(pose): ${Object.entries(BASIC_R11_POSES).map(([k, v]) => `${k}(${v})`).join(" · ")}. 말풍선(bubble) ${BASIC_R11.bubble}자, 간판 ${BASIC_R11.sign}자까지. 인물(C01~C03)은 검정 바탕용 그림만 있습니다.
+
+## 원화 (part A01 · A02, art) — 디자이너가 그린 상황 그림
+${Object.entries(BASIC_R11_ART).map(([k, v]) => `- ${k} ${v}`).join("\n")}
+- 감정이나 상황이 핵심일 때만 씁니다(가이드 10절). 수치 · 근거 · 조건은 도식으로 설명하고 그림을 내립니다. 원화 장면은 3~6초가 알맞습니다.
+- 원고의 상황과 그림이 맞을 때만 고릅니다. 맞는 그림이 없으면 문장 화면이나 도식을 쓰고, suggestions에 「○번 장면: ○○ 원화가 있으면 좋겠음」을 적습니다.
+- A01은 글자 없이 그림만, A02는 왼쪽에 1~2줄(상황 ${BASIC_R11_HALF.situation}자 · 핵심 ${BASIC_R11_HALF.core}자까지)입니다. 바탕은 white 또는 gray.
+
+## 엔드 화면 (part S48) — 맨 마지막 장면 하나
+- 왼쪽에 메인 레드 1~2줄(줄마다 ${BASIC_R11_HALF.end}자까지, 강조 * 없음), 오른쪽은 다음 영상 자리로 비워 둡니다. 아래 자막은 저절로 빠집니다. bg는 white.
+- 쓰지 않아도 됩니다. 쓰면 영상 끝 8~10초에 둡니다.
 
 ## 도식 (part D01~D36) — title + items, 장면 하나에 도식 하나
 ${diagrams.join("\n")}
