@@ -191,13 +191,23 @@ test("inactive operation periods mute missed days and deadlines only, with no re
   }
 });
 
+test("an arrived AI result still asks for review in the publishing dashboard", () => {
+  const job = { id:"job", sourceId:"p", task:"원고", ownerId:"me", report:{ conclusion:"완료" },
+    status:"done", requestedAt:at, doneAt:"2026-12-14T16:01:00Z" };
+  const rows = overviewRows([project], [job], {id:"me",canConfirm:false}, now).rows;
+  assert.equal(rows[0].state, "result");
+  const [record] = items({}, {}, [project], rows);
+  assert.equal(record.state, "review");
+  assert.match(record.stage, /AI 결과 도착/);
+});
+
 test("a post-publication failure stays visible as work without duplicating the release or its deadline", () => {
   const failed = { id:"f", sourceId:"p", task:"기사", status:"blocked", requestedAt:at };
   const done = { id:"ok", sourceId:"p", task:"설명", ownerId:"me", report:{ conclusion:"완료" },
     status:"done", requestedAt:"2026-12-14T16:00:00Z", doneAt:"2026-12-14T16:01:00Z" };
   const view = jobs => overviewRows([project], jobs, {id:"me",canConfirm:false}, now).rows;
   const rows = view([failed,done]);
-  assert.equal(rows[0].state, "decide");
+  assert.equal(rows[0].state, "result");
   assert.deepEqual(rows[0].failures, ["기사"]);
   assert.equal(view([failed, {...done,task:"기사"}])[0].failures, undefined);
   const row = groups({ uploads:[upload], videos:[video] }, {plans:[{id:"p",video:video.id,date:yesterday}]}, [project], rows).find(g => g.name === name);

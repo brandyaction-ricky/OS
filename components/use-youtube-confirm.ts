@@ -69,30 +69,35 @@ export function useYoutubeConfirmWaiting(enabled: boolean, path: string) {
 }
 
 /**
- * 한눈에 보기 badges (리키 관제실 시안 P2: a menu number is work, not the count of pages under it): decisions and AI jobs per
+ * Overview badges count pending approvals, delivered results and running jobs per
  * platform. Asked every five minutes while the window is visible and after each decision, not on every page: each ask reads the
  * whole project list on the server, and a menu badge does not need to be fresher than that.
  */
 type OverviewCounts = ReturnType<typeof overviewCounts>;
 export function useContentOverviewCounts(enabled: boolean) {
-  const { accessToken, demo } = useSession();
-  const [counts, setCounts] = useState<OverviewCounts | null>(null);
+  const { accessToken, profile, demo } = useSession();
+  const viewer = profile?.id;
+  const [snapshot, setSnapshot] = useState<{ viewer: string; counts: OverviewCounts } | null>(null);
   useEffect(() => {
-    if (!enabled || (!demo && !accessToken)) return;
-    let active = true;
+    if (!enabled || !viewer || (!demo && !accessToken)) return;
+    let latest = 0;
     const load = () => {
       if (document.visibilityState !== "visible") return;
+      const version = ++latest;
       // The demo counts in the browser; both modules load only here so the shell bundle stays small.
       const next = demo ? Promise.all([import("./youtube-process-data"), import("@/lib/youtube-process/overview")]).then(async ([data, rules]) => {
-        const { projects, jobs, canConfirm } = await data.youtubeProcessClient(null, true)!.overview();
-        return rules.overviewCounts(rules.overviewRows(projects, jobs, { id: "demo-ricky", canConfirm }).rows);
-      }) : apiRequest<{ counts: OverviewCounts }>("/api/v1/content/youtube/overview?counts=1", { token: accessToken ?? "" }).then(result => result.counts);
-      next.then(value => { if (active) setCounts(value); }, () => undefined);
+        const { projects, jobs, canConfirm, threads } = await data.youtubeProcessClient(null, true)!.overview("main");
+        return rules.overviewCounts(rules.overviewRows(projects, jobs, { id: viewer, canConfirm }, Date.now(), threads ?? []).rows);
+      }) : apiRequest<{ counts?: OverviewCounts } | null>("/api/v1/content/youtube/overview?counts=1", { token: accessToken ?? "" }).then(result => result?.counts);
+      next.then(counts => {
+        // Earlier responses combined approvals with arrived results. Never show that total as approvals.
+        if (version === latest) setSnapshot(typeof counts?.result === "number" && counts.by ? { viewer, counts } : null);
+      }, () => undefined);
     };
     load();
     const timer = window.setInterval(load, 300_000);
     window.addEventListener(YP_CONFIRM_EVENT, load);
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener(YP_CONFIRM_EVENT, load); };
-  }, [enabled, accessToken, demo]);
-  return enabled ? counts : null;
+    return () => { latest++; window.clearInterval(timer); window.removeEventListener(YP_CONFIRM_EVENT, load); };
+  }, [enabled, accessToken, demo, viewer]);
+  return enabled && snapshot && snapshot.viewer === viewer ? snapshot.counts : null;
 }

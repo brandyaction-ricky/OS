@@ -165,8 +165,8 @@ test("모바일 어두운 테마에서 이전 영상과 진행 작업이 있는 
 test("한눈에 보기 groups open work, confirms from the panel and switches to the board", async ({ page }) => {
   await page.goto("/content/overview");
   await page.getByRole("button", { name: "작업·컨펌" }).click();
-  const pane = page.getByRole("complementary", { name: "확인 필요" });
-  await expect(pane.getByRole("heading", { name: "확인 필요 2" })).toBeVisible();
+  const pane = page.getByRole("complementary", { name: "내 승인 필요" });
+  await expect(pane.getByRole("heading", { name: "내 승인 필요 1" })).toBeVisible();
   await expect(page.getByRole("region", { name: "AI 일하는 중" })).toContainText("분째");
   const blocked = page.getByRole("region", { name: "막힘" });
   await expect(blocked).toContainText("다시 확인 필요");
@@ -174,7 +174,7 @@ test("한눈에 보기 groups open work, confirms from the panel and switches to
   await blocked.getByRole("button").first().click();
   await page.getByText("오류 상세", { exact: true }).click();
   await expect(page.getByRole("complementary", { name: "고른 일" })).toContainText("참고 영상 주소를 열지 못했어요");
-  await page.getByRole("button", { name: "확인 필요로 돌아가기" }).click();
+  await page.getByRole("button", { name: "상세 닫기" }).click();
   await expect(page.getByRole("link", { name: /한눈에 보기/ }).first()).toBeVisible();
   // The state cards are 주제 찾기's platform cards; one narrows the list to its group.
   await page.getByRole("button", { name: /^사람 작업 중/ }).click();
@@ -182,14 +182,21 @@ test("한눈에 보기 groups open work, confirms from the panel and switches to
   await page.getByRole("button", { name: "전체 보기" }).click();
 
   await pane.getByRole("button", { name: "컨펌", exact: true }).click();
-  await expect(pane.getByRole("heading", { name: "확인 필요 1" })).toBeVisible();
+  await expect(pane.getByRole("heading", { name: "내 승인 필요 0" })).toBeVisible();
   await expect(pane).toContainText("주제 컨펌 → 컨펌");
-  // 시안 P2 결론 먼저: an AI result shows its one line, what it did and the 정본 check before the screen is opened; 채택 takes it.
-  await expect(pane).toContainText("[예시] 초안 한 편 완성 · 고칠 곳 2군데만 보면 돼요");
-  await expect(pane).toContainText("정본 점검");
-  await expect(pane.getByRole("link", { name: /화면에서 고치거나 다시 맡기기/ })).toHaveAttribute("href", /project=/);
-  await pane.getByRole("button", { name: "채택", exact: true }).click();
-  await expect(pane.getByRole("heading", { name: "확인 필요 0" })).toBeVisible();
+  await expect(pane.getByRole("button", { name: "채택" })).toHaveCount(0);
+  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge.is-alert')).toHaveCount(0);
+  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge.is-result')).toHaveText("결과 1");
+  await page.getByRole("button", { name: /^AI 결과 도착 1/ }).click();
+  const results = page.getByRole("complementary", { name: "AI 결과 도착" });
+  await expect(results).toContainText("[예시] 초안 한 편 완성 · 고칠 곳 2군데만 보면 돼요");
+  await expect(results).toContainText("정본 점검");
+  await expect(results.getByRole("link", { name: /화면에서 고치거나 다시 맡기기/ })).toHaveAttribute("href", /project=/);
+  await results.getByRole("button", { name: "채택", exact: true }).click();
+  await expect(results.getByRole("heading", { name: "AI 결과 도착 0" })).toBeVisible();
+  await expect(results).toContainText("새로 도착한 AI 결과가 없습니다.");
+  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge')).toHaveCount(0);
+  await page.getByRole("button", { name: "전체 보기" }).click();
 
   await page.getByRole("button", { name: "보드" }).click();
   await expect(page).toHaveURL(/view=board/);
@@ -316,28 +323,53 @@ test("모바일에서 인스타그램 계정마다 게시와 예약이 분리되
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
-test("내 결정 필요는 나에게 온 컨펌과 AI 결과만 모아 목록·보드·지도에서 같은 건수를 보여준다", async ({ page }) => {
+test("내 승인과 도착한 결과는 각각 목록·보드·지도와 메뉴에서 별도로 집계한다", async ({ page }) => {
   await page.goto("/content/overview?view=list");
-  const mine = page.getByRole("button", { name: /^내 결정 필요 2/ });
-  const pane = page.getByRole("complementary", { name: "확인 필요" });
-  await mine.click();
-  await expect(page.getByRole("region", { name: "멈춘 일 정리" })).toHaveCount(0);
-  await expect(pane.getByRole("article")).toHaveCount(2);
-  await expect(pane.getByRole("article").first()).toContainText("내게 온 컨펌");
-  await expect(pane.getByRole("article").last()).toContainText("내가 요청한 결과");
-  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge')).toHaveText("확인 2");
-  await expect(pane).toContainText("오늘 내가 내린 결정");
-  await expect(page.locator(".yp-ov-row")).toHaveCount(2);
-  await expect(page.locator(".yp-ov-row[data-s=decide]")).toHaveCount(2);
-  await page.getByRole("button", { name: "보드" }).click();
-  await expect(page.locator(".yp-ov-card")).toHaveCount(2);
-  await page.getByRole("button", { name: "지도" }).click();
-  await expect(page.locator(".yp-map-leaf")).toHaveCount(2);
-  await expect(page.locator(".yp-map-root")).toContainText("진행 중 2");
-  await page.getByRole("button", { name: "목록" }).click();
-  await page.getByRole("button", { name: "전체 보기", exact: true }).click();
+  const menu = page.locator('a[href="/content/overview"]');
+  await expect(menu.locator(".nav-entry-badge.is-alert")).toHaveText("승인 1");
+  await expect(menu.locator(".nav-entry-badge.is-result")).toHaveText("결과 1");
+  for (const [queue, title] of [["decide", "내 승인 필요"], ["result", "AI 결과 도착"]]) {
+    const tab = page.getByRole("button", { name: new RegExp("^" + title + " 1") });
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(new RegExp("queue=" + queue));
+    await expect(page.getByRole("region", { name: "멈춘 일 정리" })).toHaveCount(0);
+    const pane = page.getByRole("complementary", { name: title });
+    await expect(pane.getByRole("article")).toHaveCount(1);
+    await expect(pane).not.toContainText("오늘 내가 내린 결정");
+    await expect(pane.getByRole("article")).toContainText(queue === "decide" ? "내게 온 컨펌" : "내가 요청한 결과");
+    await expect(pane.getByRole("button", { name: "컨펌", exact: true })).toHaveCount(queue === "decide" ? 1 : 0);
+    await expect(pane.getByRole("button", { name: "채택", exact: true })).toHaveCount(queue === "result" ? 1 : 0);
+    await expect(page.locator(".yp-ov-row")).toHaveCount(1);
+    await expect(page.locator(".yp-ov-row")).toHaveAttribute("data-s", queue);
+    await page.getByRole("button", { name: "보드", exact: true }).click();
+    await expect(page.locator(".yp-ov-card")).toHaveCount(1);
+    await expect(page.locator(".yp-ov-card")).toHaveAttribute("data-s", queue);
+    await page.getByRole("button", { name: "지도", exact: true }).click();
+    await expect(page.locator(".yp-map-leaf")).toHaveCount(1);
+    await expect(page.locator(".yp-map-root")).toContainText(title);
+    await expect(page.locator(".yp-map-root")).toContainText("진행 중 1");
+    await page.getByRole("button", { name: "목록", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "전체 보기" }).click();
   await expect(page.getByRole("region", { name: "막힘" })).toBeVisible();
-  await expect(pane.getByRole("article")).toHaveCount(2);
+  await expect(page.getByRole("complementary", { name: "내 승인 필요" })).toContainText("오늘 내가 내린 결정");
+});
+
+test("모바일에서 AI 결과를 채택해도 승인 요청이 그대로 남고 직접 링크가 유지된다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/content/overview?view=list&queue=result");
+  const pane = page.getByRole("complementary", { name: "AI 결과 도착" });
+  await expect(pane.getByRole("article")).toBeVisible();
+  await page.reload();
+  await expect(pane.getByRole("article")).toHaveCount(1);
+  await expect(pane.getByRole("button", { name: "컨펌" })).toHaveCount(0);
+  expect(await page.locator(".yp-ov").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await pane.getByRole("button", { name: "채택", exact: true }).click();
+  await expect(pane.getByRole("heading", { name: "AI 결과 도착 0" })).toBeVisible();
+  await page.getByRole("button", { name: /^내 승인 필요 1/ }).click();
+  await expect(page.locator(".yp-ov-row")).toHaveAttribute("data-s", "decide");
+  await expect(page.getByRole("complementary", { name: "내 승인 필요" }).getByRole("button", { name: "컨펌", exact: true })).toBeVisible();
 });
 
 test("채널 상태를 직접 바꾸고 새로고침해도 작업 오류와 게시 기록은 남는다", async ({ page }) => {
