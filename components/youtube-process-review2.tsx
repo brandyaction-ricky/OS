@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { quoteFromSelection, scriptKey, type YpReview2Item, type ReviewDecision, type YpOutline } from "@/lib/youtube-process/stages";
+import { passageBusy, quoteFromSelection, scriptKey, type YpReview2Item, type ReviewDecision, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { modelName } from "@/lib/cost";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { REVIEW2_GATE_NAME } from "@/lib/youtube-script-review2";
@@ -8,14 +8,15 @@ import { CostTag, tokenEstimate, useCostConfirm } from "./cost-notice";
 import type { useYpBundle } from "./youtube-process-frame";
 
 const WAIT_MS = 12 * 60_000;
+const bare = (text: string) => text.replace(/[\s*_~`]/g, "");
 
 /** 구성안 원고 칸: GPT's 두 번째 검수 (관문 2~6). It only informs; 다음: 제작 is not blocked by it. */
-export function ScriptReview2({ page, outline, editable, dirty, saveDecision, onRewrite }: { page: ReturnType<typeof useYpBundle>; outline: YpOutline; editable: boolean; dirty: boolean; saveDecision: (patch: Record<string, unknown>) => Promise<boolean>; onRewrite: (id: string) => void }) {
+/** onRewrite: the notes to send to 내 AI as one job (fresh: 「새로 받기」 over a 수정안 that came); inJob: notes a waiting job holds. */
+export function ScriptReview2({ page, outline, editable, dirty, saveDecision, inJob, onRewrite }: { page: ReturnType<typeof useYpBundle>; outline: YpOutline; editable: boolean; dirty: boolean; saveDecision: (patch: Record<string, unknown>) => Promise<boolean>; inJob: string[]; onRewrite: (ids: string[], fresh?: boolean) => void }) {
   const review = page.bundle?.stages.review2;
   const cost = useCostConfirm();
   const [editing, setEditing] = useState<{ issue: string; action: "ignore" | "revise" } | null>(null);
   const [memo, setMemo] = useState("");
-  const [queued, setQueued] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [tier, setTier] = useState<GptTier>("precise");
   const data = review?.data;
@@ -33,23 +34,42 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, on
     }, 15_000);
     return () => window.clearInterval(timer);
   }, [waiting, busy, projectId]);
-  useEffect(() => {
-    if (!queued || !data) return;
-    const note = outline.notes?.find(row => row.decision?.key === data.key && row.decision.issue === queued);
-    if (note) { setQueued(null); onRewrite(note.id); }
-  }, [queued, data, outline.notes, onRewrite]);
   if (!review || !data) return null;
   const stale = data.state === "done" && data.key !== scriptKey(outline.script);
   const issues = data.gates.reduce((sum, gate) => sum + gate.items.filter(item => item.grade !== "하").length, 0);
-  const decisions = (outline.notes ?? []).filter(note => note.decision?.key === data.key);
+  const notes = outline.notes ?? [];
   const total = data.gates.reduce((sum, gate) => sum + gate.items.length, 0);
-  const decide = async (item: YpReview2Item, issue: string, action: ReviewDecision["action"]) => {
+  // 같은 문장 (직원 요청 2026-12-17): a 지적 다시 검수 carries over unchanged keeps the decision made on it, found by its sentence and comment.
+  const noteFor = (item: YpReview2Item, issue: string): YpScriptNote | undefined => {
+    const hits = notes.filter(note => note.decision && (note.decision.key === data.key && note.decision.issue === issue
+      || note.decision.action !== "ignore" && note.text === (item.fix || item.reason) && bare(note.quote) === bare(item.quote)));
+    return hits.find(note => !note.past) ?? hits[0];
+  };
+  const rows = data.gates.flatMap(gate => gate.items.map((item, i) => ({ gate, item, issue: scriptKey(JSON.stringify([gate.gate, i, item])) })));
+  const decided = rows.map(row => noteFor(row.item, row.issue));
+  // 채택한 지적 한 번에 다시 쓰기: every 채택 · 수정 요청 still without a 수정안, as one job (each paragraph one passage).
+  const waiting2 = [...new Set(decided.filter((note): note is YpScriptNote => Boolean(note && note.state === "open" && note.decision?.action !== "ignore")))];
+  const sendable = waiting2.filter(note => !passageBusy(outline.script, notes, note.id, inJob)).map(note => note.id);
+  const decide = async (item: YpReview2Item, gate: number, issue: string, action: ReviewDecision["action"]) => {
     const anchor = action === "ignore" ? { quote: item.quote || "검수 지적", before: "", after: "" } : quoteFromSelection(outline.script, item.quote, "");
     if ("problem" in anchor) { page.fail(new Error(anchor.problem)); return; }
     const text = action === "adopt" ? item.fix || item.reason : memo.trim();
-    if (!text || !await saveDecision({ note: { ...anchor, text, decision: { key: data.key, issue, action } } })) return;
-    if (action === "adopt") setQueued(issue);
+    if (!text || !await saveDecision({ note: { ...anchor, text, decision: { key: data.key, issue, action, gate, reason: item.reason.slice(0, 1000) } } })) return;
     setEditing(null); setMemo("");
+  };
+  /** What a decided 지적's row offers: its rewrite, or why not (being written · a 수정안 already came · done). */
+  const next = (note: YpScriptNote) => {
+    if (note.state === "proposed") return <a className="yp-btn yp-sm" href={`#snote-${note.id}`}>수정안 보기</a>;
+    if (note.past) {
+      const to = notes.find(item => item.id === note.past), label = to?.members?.includes(note.id) ? "문단 묶음으로 보냄" : "지난 안";
+      return to && (to.state === "open" || to.state === "proposed") ? <a className="yp-btn yp-sm" href={`#snote-${to.id}`}>{label} · 보기</a> : <span className="yp-muted">{label}</span>;
+    }
+    if (note.state !== "open" || note.decision?.action === "ignore") return null;
+    const busy = passageBusy(outline.script, notes, note.id, inJob);
+    if (!busy) return <button className="yp-btn yp-sm" onClick={() => onRewrite([note.id])}>이 구간 다시 쓰기</button>;
+    if ("job" in busy) return <span className="yp-muted">내 AI가 이 문장을 고치는 중이에요</span>;
+    return <><span className="yp-muted">이 문장은 이미 수정안이 있어요</span> <a className="yp-btn yp-sm" href={`#snote-${busy.proposal.id}`}>수정안 보기</a>
+      <button className="yp-btn yp-sm" title="지금 수정안은 지난 안으로 접고 내 AI에게 다시 받아요" onClick={() => onRewrite([note.id], true)}>새로 받기</button></>;
   };
   const run = async () => {
     if (!projectId || !page.client) return;
@@ -80,21 +100,24 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, on
     </div>
     {data.state === "failed" && !waiting ? <div className="yp-card-b" style={{ fontSize: 14 }}>{data.error}</div> : null}
     {data.state === "done" ? <div className="yp-card-b" style={{ fontSize: 14, display: "grid", gap: 6 }}>
-      <strong>검수 지적 결정 {decisions.length}/{total}</strong>
+      <strong>검수 지적 결정 {decided.filter(Boolean).length}/{total}</strong>
+      {editable && !dirty && !stale && sendable.length > 1 ? <div className="yp-chips">
+        <button className="yp-btn yp-sm yp-pri" onClick={() => onRewrite(sendable.slice(0, 20))}>채택한 지적 한 번에 다시 쓰기 ({Math.min(sendable.length, 20)}곳)</button>
+        <span className="yp-muted">같은 문단 지적은 한 구간으로 묶어 보내요{waiting2.length > sendable.length ? ` · 수정안이 있거나 고치는 중인 ${waiting2.length - sendable.length}곳은 빼요` : ""}{sendable.length > 20 ? " · 한 번에 20곳까지" : ""}</span></div> : null}
       {data.reviewedParagraphs && <span>바뀐 문단 {data.reviewedParagraphs.join(", ")}번 재검수</span>}
       {data.gates.filter(gate => gate.items.length).map(gate => <details key={gate.gate} open={!gate.pass}>
         <summary style={{ cursor: "pointer" }}><b>{REVIEW2_GATE_NAME[gate.gate]}</b> · {gate.pass ? "통과" : "반려"} · {gate.items.length}곳</summary>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18, display: "grid", gap: 6 }}>{gate.items.map((item, i) => {
           const issue = scriptKey(JSON.stringify([gate.gate, i, item]));
-          const decision = decisions.find(note => note.decision?.issue === issue);
+          const decision = noteFor(item, issue);
           return <li key={i}>
           <span className={`yp-tag${item.grade === "상" ? " yp-bad" : ""}`}>{item.paragraph}번 문단 · {item.grade}</span> “{item.quote}”
           <div>{item.reason}</div>{item.fix ? <div className="yp-muted">→ {item.fix}</div> : null}
           {decision ? <div className="yp-chips"><b>{decision.decision?.action === "ignore" ? "무시" : decision.decision?.action === "revise" ? "수정 요청" : "채택"}</b> {decision.text}
-            {editable && !dirty && !stale && decision.state === "open" && <button className="yp-btn yp-sm" onClick={() => onRewrite(decision.id)}>이 구간 다시 쓰기</button>}</div>
-            : editable && !dirty && !stale && <div className="yp-chips"><button className="yp-btn yp-sm" onClick={() => void decide(item, issue, "adopt")}>채택</button>
+            {editable && !dirty && !stale && next(decision)}</div>
+            : editable && !dirty && !stale && <div className="yp-chips"><button className="yp-btn yp-sm" onClick={() => void decide(item, gate.gate, issue, "adopt")}>채택</button>
               {(["revise", "ignore"] as const).map(action => <button key={action} className="yp-btn yp-sm" onClick={() => { setEditing({ issue, action }); setMemo(""); }}>{action === "revise" ? "수정 요청" : "무시"}</button>)}
-              {editing?.issue === issue && <><input className="yp-in" aria-label="판단 이유" placeholder={editing.action === "ignore" ? "무시할 이유" : "수정할 방향"} maxLength={1000} value={memo} onChange={e => setMemo(e.target.value)} /><button className="yp-btn" disabled={!memo.trim()} onClick={() => void decide(item, issue, editing.action)}>결정 저장</button></>}</div>}
+              {editing?.issue === issue && <><input className="yp-in" aria-label="판단 이유" placeholder={editing.action === "ignore" ? "무시할 이유" : "수정할 방향"} maxLength={1000} value={memo} onChange={e => setMemo(e.target.value)} /><button className="yp-btn" disabled={!memo.trim()} onClick={() => void decide(item, gate.gate, issue, editing.action)}>결정 저장</button></>}</div>}
           </li>})}</ul></details>)}
       {data.gates.some(gate => gate.pass && !gate.items.length) ? <div className="yp-muted">통과: {data.gates.filter(gate => gate.pass && !gate.items.length).map(gate => REVIEW2_GATE_NAME[gate.gate]).join(" · ")}</div> : null}
       {data.doubts.length ? <details><summary style={{ cursor: "pointer" }}>확인해 볼 것 {data.doubts.length}</summary>

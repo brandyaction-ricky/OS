@@ -55,7 +55,7 @@ import { assertTopicFormulaInputs, saveTopicFormula, topicFormulaCard, topicForm
 import type { NicheVideo } from "@/lib/youtube-process/discover";
 import type { GptTier } from "@/lib/youtube-process/gpt-draft";
 import { readStages } from "./youtube-process-stages";
-import { assertScriptNotesInputs, saveScriptNotes, scriptNotesCard, scriptNotesInputKey } from "./youtube-script-notes";
+import { assertScriptNotesInputs, bundleScriptNotesFor, saveScriptNotes, scriptNotesCard, scriptNotesInputKey } from "./youtube-script-notes";
 import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey, saveSceneNotes } from "./myin-scene-notes";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
@@ -79,7 +79,7 @@ async function frontBack(projectId: string): Promise<FrontBack> {
 // MCP with a personal agent key, takes a job, does the text work on its own plan and submits; the OS only checks and stores.
 export const STAFF_AI_JOB_KIND = "youtube_staff_ai_v1";
 // ③ 화면 설계 is one pass; ② 원고 runs 축 → 설계 → 초안 → 검수 with separate reviews, so it holds the job longer.
-const LEASE_MINUTES = { viewpoint: 60, "scene-notes": 30, thumbs: 60, "scene-plan": 30, script: 120, storyboard: 90, kit: 30, plan: 45, shorts: 30, short: 30, niche: 30, column: 90, "short-copy": 20, retitle: 30, "short-topics": 30, "short-recycle": 45, "short-formula": 45, "short-script": 45, "topic-formula": 45, card: 30, "image-creative": 30, "script-notes": 30 } as const;
+const LEASE_MINUTES = { viewpoint: 60, "scene-notes": 30, thumbs: 60, "scene-plan": 30, script: 120, storyboard: 90, kit: 30, plan: 45, shorts: 30, short: 30, niche: 30, column: 90, "short-copy": 20, retitle: 30, "short-topics": 30, "short-recycle": 45, "short-formula": 45, "short-script": 45, "topic-formula": 45, card: 30, "image-creative": 30, "script-notes": 45 } as const;
 const TASK_NAME = { viewpoint: "관점 한 장", "scene-notes": "점검 시트 장면 의견 수정안", "script-notes": "원고 구간 의견 수정안", thumbs: "썸네일 후보(그림 · 문구)", "scene-plan": "화면 설계와 발음 검토", script: "원고(축 · 설계 · 초안 · 검수)", storyboard: "마이인 기획표(장면 · 비유 · 자료 후보)",
   kit: "유튜브 발행키트(제목 · 설명 · 태그 · 챕터 · 고정 댓글)", plan: "기획안(제목 · 썸네일 문구 · 이 영상이 말할 것)", shorts: "쇼츠 구간 제안", column: "SEO 칼럼(HTML)", short: "숏폼 장면(구매 이유 · 자막 · 내레이션 · 필요한 이미지)", "short-copy": "숏폼 제목 · 설명", niche: "틈새 묶기(같은 제목 공식)", retitle: "최종 썸네일 제목 · 문구 다시 뽑기",
   "short-topics": "숏폼 주제 후보(롱폼 원고에서)", "short-recycle": "롱폼에서 나온 숏폼 구간(롱폼 음성 그대로)", "short-formula": "숏폼 공식 · 주제 후보(참고 영상에서)", "topic-formula": "롱폼 제목 공식 · 주제 후보(참고 영상에서)", "short-script": "숏폼 대본(확정한 주제 · 공식으로)", card: "카드뉴스 초안(포맷별 카드 글 · 캡션)", "image-creative": "이미지 광고(포맷 · 소구 · 카피 · 이미지 시험)" } as const;
@@ -131,7 +131,7 @@ export const staffJobRequestSchema = z.discriminatedUnion("task", [
   // 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page the owner confirms before the 원고 is written.
   z.object({ task: z.literal("viewpoint"), sourceId: z.string().uuid(), role: z.enum(SCRIPT_ROLES).default("유입형"), attachments: z.string().trim().max(20_000).optional() }).strict(),
   // 구간 의견 → 수정안: the chosen comments on the 원고, one replacement each.
-  z.object({ task: z.literal("script-notes"), sourceId: z.string().uuid(), notes: z.array(z.string().min(1).max(40)).min(1).max(10) }).strict(),
+  z.object({ task: z.literal("script-notes"), sourceId: z.string().uuid(), notes: z.array(z.string().min(1).max(40)).min(1).max(20), fresh: z.boolean().optional() }).strict(),
   // ③ 점검 시트 장면 의견 → 수정안: the chosen notes (feedback item ids), one replacement scene each; several such jobs may wait in turn.
   z.object({ task: z.literal("scene-notes"), sourceId: z.string().uuid(), notes: z.array(z.string().uuid()).min(1).max(20) }).strict(),
   // ⑦ 유튜브 관리 발행키트, from the script approved at gate 2 (and the v13 final's subtitles for the chapters).
@@ -250,6 +250,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   let source: OsRecord; let title: string; let inputKey: string;
   let myinRunId: string | undefined;
   let sceneRows: OsRecord[] = [];
+  let noteIds: string[] = [];
   let imagePhase: JobMeta["imagePhase"];
   let imageJobs: OsRecord[] | undefined;
   let taskName: string = TASK_NAME[input.task];
@@ -318,8 +319,12 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   } else if (input.task === "script-notes") {
     const state = await readPipeline(actor, input.sourceId);
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
-    const notes = assertScriptNotesInputs(state, [...new Set(input.notes)]);
-    source = state.source; title = jobTitle(state); inputKey = scriptNotesInputKey(state, notes);
+    // 같은 문장 (2026-12-17): a passage a waiting job holds is not sent again; jobs on other passages wait in turn.
+    const inJob = (await openJobs(actor.id, input.sourceId, "script-notes")).flatMap(job => meta(job).noteIds ?? []);
+    const chosen = assertScriptNotesInputs(state, [...new Set(input.notes)], inJob, input.fresh === true);
+    const bundled = await bundleScriptNotesFor(actor.supabase, actor, state, chosen, input.fresh === true, () => randomUUID().slice(0, 8));
+    noteIds = bundled.ids;
+    source = state.source; title = jobTitle(state); inputKey = scriptNotesInputKey(state, bundled.notes);
   } else if (input.task === "retitle") {
     const state = await readPipeline(actor, input.sourceId);
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
@@ -409,7 +414,8 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
   const role = input.task === "script" || input.task === "viewpoint" ? input.role : undefined;
   const jobOwner = input.task === "image-creative" ? actor.ownerId : actor.id;
   for (const job of imageJobs ?? await openJobs(jobOwner, input.sourceId, input.task)) {
-    // 장면 의견: jobs wait in turn instead of replacing each other — a note already waiting in one is not sent twice.
+    // 구간 의견 (checked above) · 장면 의견: jobs wait in turn instead of replacing each other — a note already waiting in one is not sent twice.
+    if (input.task === "script-notes") continue;
     if (input.task === "scene-notes") {
       if ((meta(job).noteIds ?? []).some((id) => input.notes.includes(id))) throw new ApiError(409, "SCENE_NOTE_IN_JOB", "이미 내 AI에 보낸 의견이 들어 있어요. 그 수정안이 온 뒤에 다시 보내 주세요.");
       continue;
@@ -443,7 +449,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     ...(input.task === "scene-plan" ? { templateVersion: YOUTUBE_VISUAL_TEMPLATE_VERSION } : input.task === "storyboard" ? { myinRunId }
       : { targetMinutes, role, ...(attachments ? { attachments } : {}), ...(slot ? { slot } : {}) }), ...(pool ? { pool } : {}),
     ...(input.task === "card" ? { formats: input.formats, formatVersion: 1 } : {}), ...(input.task === "thumbs" ? { thumbTool: input.tool, ...(input.frame ? { thumbFrame: input.frame } : {}) } : {}),
-    ...(input.task === "script-notes" || input.task === "scene-notes" ? { noteIds: [...new Set(input.notes)] } : {}),
+    ...(input.task === "script-notes" ? { noteIds } : input.task === "scene-notes" ? { noteIds: [...new Set(input.notes)] } : {}),
     ...(input.task === "scene-notes" ? { myinRunId } : {}),
     ...(input.task === "image-creative" ? { space: "personal", ...(imagePhase ? {imagePhase} : {}), proc:"image-creative", targetId:input.sourceId, sub:"phase" in input.request ? "formats" : "copy", imageRequest: input.request, ...(input.target ? {target:input.target} : {}) } : {}),
     ...(gpt ? { executor: "gpt" as const, tier: gpt.tier, ...(gpt.handoff ? { handoff: true } : {}) } : {}), ...(auto ? { auto: true } : {}) };

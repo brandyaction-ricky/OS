@@ -163,6 +163,8 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
       await apiRequest("/api/v1/content/youtube-automation/ai-jobs", { method: "POST", token: page.accessToken, body: JSON.stringify(gpt ? { ...body, gpt } : body) });
       if (copy) { await navigator.clipboard.writeText(MY_AI_PROMPT).catch(() => undefined); setCopied(true); }
       await job.load();
+      // 구간 의견: the server may have bundled a paragraph's notes into one (a new note in the 원고), so the screen reads it back.
+      if (task === "script-notes") await page.reload?.();
       if (!copy) onClose();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "보내지 못했어요."); } finally { setBusy(false); }
   };

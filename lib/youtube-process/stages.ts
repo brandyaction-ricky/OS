@@ -96,7 +96,8 @@ export interface YpScriptVersion { v: number; at: string; by: string; md: string
  * 구간 의견 (수정 요청 2026-11-12): a passage of the 원고 with a comment on it, written in 의견 모드. The quote and a little text on
  * each side find the passage again; only 「반영」 changes the 원고, and only when the passage is found once.
  */
-export interface ReviewDecision { key: string; issue: string; action: "adopt" | "revise" | "ignore" }
+/** gate · reason: the GPT 검수 지적 the decision answers (2026-12-17), so 내 AI reads why, not only the suggestion. */
+export interface ReviewDecision { key: string; issue: string; action: "adopt" | "revise" | "ignore"; gate?: number; reason?: string }
 export interface YpScriptNote {
   decision?: ReviewDecision;
   id: string; quote: string; before: string; after: string; text: string;
@@ -105,6 +106,10 @@ export interface YpScriptNote {
   state: "open" | "proposed" | "applied" | "dismissed";
   proposal?: { text: string; why: string; by: string; model: string; at: string; jobId: string };
   appliedAt?: string;
+  /** 지난 안 (2026-12-17): set aside because this note's passage went to 내 AI or into the 원고 with another note (its id). */
+  past?: string;
+  /** A note made of several on one paragraph, sent to 내 AI as one passage. */
+  members?: string[];
 }
 export interface YpOutline {
   spec: { runtimeMin: number | null; res: string; fps: string; ratio: string };
@@ -533,11 +538,35 @@ export function quoteFromSelection(script: string, shown: string, shownBefore: s
   return { quote: script.slice(from, to), before: script.slice(Math.max(0, from - 40), from), after: script.slice(to, to + 40) };
 }
 /** Two notes whose passages overlap in the 원고 (sent together they could change the same words). */
+/** Where a note's passage sits in the 원고, or null when it cannot be found once. */
+export function noteSpan(script: string, note: Pick<YpScriptNote, "quote" | "before" | "after">) {
+  const spot = noteSpot(script, note);
+  return "at" in spot ? { from: spot.at, to: spot.at + note.quote.length } : null;
+}
+const spansMeet = (a: { from: number; to: number }, b: { from: number; to: number }) => a.from < b.to && b.from < a.to;
 export function notesOverlap(script: string, notes: YpScriptNote[]) {
-  const spans = notes.flatMap(note => { const spot = noteSpot(script, note); return "at" in spot ? [{ from: spot.at, to: spot.at + note.quote.length }] : []; }).sort((a, b) => a.from - b.from);
+  const spans = notes.flatMap(note => noteSpan(script, note) ?? []).sort((a, b) => a.from - b.from);
   return spans.some((span, index) => index > 0 && span.from < spans[index - 1].to);
 }
-export interface YpNotePatch { note?: Pick<YpScriptNote, "quote" | "before" | "after" | "text" | "decision">; noteState?: { id: string; state: "open" | "dismissed" }; applyNote?: string }
+/** 같은 문장 (직원 요청 2026-12-17): notes are the same passage by their words and place in the 원고, whatever id each 지적 got. */
+export function samePassage(script: string, a: YpScriptNote, b: YpScriptNote) {
+  const x = noteSpan(script, a), y = noteSpan(script, b);
+  return x && y ? spansMeet(x, y) : a.quote === b.quote;
+}
+const live = (note: YpScriptNote) => note.state === "open" || note.state === "proposed";
+/**
+ * Why this note's passage takes no new 내 AI 수정안 now: a job holding the passage is waiting or running, or a 수정안 for it
+ * came and is not in the 원고 yet (the note it sits on). 「새로 받기」 (fresh) asks again over an arrived one.
+ */
+export function passageBusy(script: string, notes: YpScriptNote[], id: string, inJob: string[], fresh = false): { job: true } | { proposal: YpScriptNote } | null {
+  const note = notes.find(item => item.id === id);
+  if (!note) return null;
+  const near = notes.filter(item => live(item) && samePassage(script, note, item));
+  if (near.some(item => inJob.includes(item.id))) return { job: true };
+  const proposal = fresh ? undefined : near.filter(item => item.state === "proposed").sort((a, b) => (b.proposal?.at ?? "").localeCompare(a.proposal?.at ?? ""))[0];
+  return proposal ? { proposal } : null;
+}
+export interface YpNotePatch { note?: Pick<YpScriptNote, "quote" | "before" | "after" | "text" | "decision">; noteState?: { id: string; state: "open" | "dismissed" }; applyNote?: string; applyNotes?: string[] }
 /** One 구간 의견 change (write · set aside or back · 반영), shared by the server and the demo; a refusal throws its reason. */
 export function withNotePatch(outline: YpOutline, patch: YpNotePatch, by: string, at: string, newId: string): YpOutline {
   const notes = outline.notes ?? [];
@@ -546,26 +575,92 @@ export function withNotePatch(outline: YpOutline, patch: YpNotePatch, by: string
     const decision = patch.note.decision;
     if (decision && decision.key !== scriptKey(outline.script)) throw new Error("원고가 바뀌었어요. 현재 원고를 검수한 뒤 결정해 주세요.");
     if (decision && notes.some(note => note.decision?.key === decision.key && note.decision.issue === decision.issue)) throw new Error("이미 결정한 지적이에요.");
+    // The same 지적 again after 다시 검수: one note per passage and comment.
+    if (notes.some(note => live(note) && note.quote === patch.note!.quote && note.text === patch.note!.text)) throw new Error("이 문장에 같은 의견이 이미 있어요. 구간 의견에서 그 의견을 이어 가 주세요.");
     outline = { ...outline, notes: [...notes, { id: newId, ...patch.note, v: outline.versions.at(-1)?.v ?? 0, by, at, state: decision?.action === "ignore" ? "dismissed" : "open" }] };
   }
   if (patch.noteState) {
     const { id, state } = patch.noteState, note = notes.find(item => item.id === id);
     if (!note) throw new Error("그 의견을 찾지 못했어요.");
     if (note.state === "applied") throw new Error("반영한 의견은 그대로 남겨요.");
-    outline = { ...outline, notes: (outline.notes ?? []).map(item => item.id === id ? { ...item, state: state === "open" && item.proposal ? "proposed" : state } : item) };
+    outline = { ...outline, notes: (outline.notes ?? []).map(item => item.id === id ? { ...item, past: undefined, state: state === "open" && item.proposal ? "proposed" : state } : item) };
   }
-  return patch.applyNote ? applyScriptNote(outline, patch.applyNote, by, at) : outline;
+  const apply = patch.applyNotes ?? (patch.applyNote ? [patch.applyNote] : []);
+  return apply.length ? applyScriptNotes(outline, apply, by, at) : outline;
 }
+const clipText = (text: string) => text.replace(/\s+/g, " ").trim();
+/** One line of a bundled passage's comment: which 검수 갈래, why, and what to do. */
+const commentLine = (note: YpScriptNote, gateName: (gate: number) => string) => {
+  const gate = note.decision?.gate ? gateName(note.decision.gate) : "";
+  const reason = note.decision?.reason && note.decision.reason !== note.text ? `${clipText(note.decision.reason)} → ` : "";
+  return `· ${gate ? `[${gate}] ` : ""}“${clipText(note.quote).slice(0, 80)}”: ${reason}${clipText(note.text)}`;
+};
+
+/**
+ * 채택한 지적 한 번에 다시 쓰기 (직원 요청 2026-12-17): notes on one paragraph become one passage — the whole paragraph, with every comment
+ * under it — so 내 AI writes the paragraph once instead of pieces that overlap. The notes it came from fold away as 지난 안 of it, and
+ * with 「새로 받기」 so does an earlier 수정안 on the same passage. Nothing in the 원고 changes here.
+ */
+export function bundleScriptNotes(outline: YpOutline, chosen: YpScriptNote[], fresh: boolean, newId: () => string, by: string, at: string, gateName: (gate: number) => string) {
+  const script = outline.script;
+  const paragraph = (span: { from: number; to: number }) => {
+    const start = script.lastIndexOf("\n\n", span.from - 1), end = script.indexOf("\n\n", span.to);
+    return { from: start < 0 ? 0 : start + 2, to: end < 0 ? script.length : end };
+  };
+  const groups: { from: number; to: number; notes: YpScriptNote[] }[] = [];
+  for (const { note, range } of chosen.map(note => ({ note, range: paragraph(noteSpan(script, note)!) })).sort((a, b) => a.range.from - b.range.from)) {
+    const last = groups.at(-1);
+    if (last && range.from < last.to) { last.to = Math.max(last.to, range.to); last.notes.push(note); }
+    else groups.push({ ...range, notes: [note] });
+  }
+  const v = outline.versions.at(-1)?.v ?? 0, past = new Map<string, string>(), made: YpScriptNote[] = [];
+  const ids = groups.map(group => {
+    const [one] = group.notes;
+    if (group.notes.length === 1 && one.state === "open") return one.id;
+    const id = newId();
+    // 새로 받기 on a note whose 수정안 came: a fresh copy goes to 내 AI and the one with the 수정안 stays as 지난 안.
+    if (group.notes.length === 1) made.push({ ...one, id, v, by, at, state: "open", proposal: undefined, past: undefined });
+    else made.push({ id, quote: script.slice(group.from, group.to), before: script.slice(Math.max(0, group.from - 80), group.from), after: script.slice(group.to, group.to + 80),
+      text: `이 문단에 걸린 의견 ${group.notes.length}개를 함께 반영해 주세요.\n${group.notes.map(note => commentLine(note, gateName)).join("\n")}`.slice(0, 4000),
+      v, by, at, state: "open", members: group.notes.map(note => note.id) });
+    for (const note of group.notes) past.set(note.id, id);
+    return id;
+  });
+  if (fresh) for (const note of outline.notes ?? []) {
+    const span = note.state === "proposed" && !ids.includes(note.id) ? noteSpan(script, note) : null;
+    const over = span && groups.find(group => span.from < group.to && group.from < span.to);
+    if (over) past.set(note.id, ids[groups.indexOf(over)]);
+  }
+  const notes = [...(outline.notes ?? []).map(note => past.has(note.id) ? { ...note, state: "dismissed" as const, past: past.get(note.id) } : note), ...made];
+  return { outline: { ...outline, notes }, ids, changed: made.length > 0 || past.size > 0 };
+}
+
 /** 「반영」: the AI's text replaces the passage, as a new version; anything uncertain is refused instead of guessed. */
-export function applyScriptNote(outline: YpOutline, id: string, by: string, at: string): YpOutline {
-  const notes = outline.notes ?? [], note = notes.find(item => item.id === id);
-  if (!note) throw new Error("그 의견을 찾지 못했어요.");
-  if (note.state !== "proposed" || !note.proposal) throw new Error("AI 수정안이 온 의견만 반영할 수 있어요.");
-  const spot = noteSpot(outline.script, note);
-  if ("problem" in spot) throw new Error(`${spot.problem}. 원고에서 직접 고치거나 의견을 다시 남겨 주세요.`);
-  const script = outline.script.slice(0, spot.at) + note.proposal.text + outline.script.slice(spot.at + note.quote.length);
-  const next = withScriptVersion(outline, script, by, at, "ai", note.proposal.model);
-  return { ...next, notes: notes.map(item => item.id === id ? { ...item, state: "applied" as const, appliedAt: at } : item) };
+export const applyScriptNote = (outline: YpOutline, id: string, by: string, at: string) => applyScriptNotes(outline, [id], by, at);
+/**
+ * 「전부 반영」 (직원 요청 2026-12-17) is one new version, so the 원고 changes once and 다시 검수 runs once. Other open notes on a replaced
+ * passage can no longer be found there: they fold away as 지난 안 of the note that went in.
+ */
+export function applyScriptNotes(outline: YpOutline, ids: string[], by: string, at: string): YpOutline {
+  const notes = outline.notes ?? [];
+  const picked = [...new Set(ids)].map(id => {
+    const note = notes.find(item => item.id === id);
+    if (!note) throw new Error("그 의견을 찾지 못했어요.");
+    if (note.state !== "proposed" || !note.proposal) throw new Error("AI 수정안이 온 의견만 반영할 수 있어요.");
+    const spot = noteSpot(outline.script, note);
+    if ("problem" in spot) throw new Error(`${spot.problem}. 원고에서 직접 고치거나 의견을 다시 남겨 주세요.`);
+    return { note, proposal: note.proposal, from: spot.at, to: spot.at + note.quote.length };
+  }).sort((a, b) => b.from - a.from);
+  if (picked.some((item, index) => index > 0 && item.to > picked[index - 1].from)) throw new Error("서로 겹치는 수정안은 하나씩 반영해 주세요.");
+  let script = outline.script;
+  for (const item of picked) script = script.slice(0, item.from) + item.proposal.text + script.slice(item.to);
+  const next = withScriptVersion(outline, script, by, at, "ai", picked[0].proposal.model);
+  const went = (note: YpScriptNote) => { const span = noteSpan(outline.script, note); return span ? picked.find(item => spansMeet(item, span)) : undefined; };
+  return { ...next, notes: notes.map(item => {
+    if (picked.some(p => p.note.id === item.id)) return { ...item, state: "applied" as const, appliedAt: at };
+    const by = live(item) ? went(item) : undefined;
+    return by ? { ...item, state: "dismissed" as const, past: by.note.id } : item;
+  }) };
 }
 
 // ── 제작 (S5) ──

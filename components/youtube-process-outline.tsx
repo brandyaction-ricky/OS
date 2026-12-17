@@ -76,7 +76,9 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const noteWrap = useRef<HTMLDivElement>(null);
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const noteRanges = useRef<{ id: string; range: Range }[]>([]);
-  const [askIds, setAskIds] = useState<string[] | null>(null);
+  // 구간 의견 → 내 AI: the notes to send, and 「새로 받기」 over a 수정안 that already came.
+  const [ask, setAsk] = useState<{ ids: string[]; fresh: boolean } | null>(null);
+  const askFor = (ids: string[], fresh = false) => setAsk({ ids, fresh });
   const [noteBusy, setNoteBusy] = useState(false);
   const editorBox = useRef<HTMLDivElement>(null);
   const editRev = useRef(0);
@@ -91,6 +93,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const job = useStaffJob(page, "script", reloadAll);
   // A 수정안 does not touch the 원고, so the editor stays as it is; only the notes come back.
   const notesJob = useStaffJob(page, "script-notes", () => void page.reload());
+  const inJob = notesJob.open ? notesJob.status?.job?.notes ?? [] : [];
   const viewpointJob = useStaffJob(page, "viewpoint", () => void page.reload());
   const [askViewpoint, setAskViewpoint] = useState(false);
   // Logan's test (A-5): once the voice exists, its real length sits next to the estimate.
@@ -302,9 +305,10 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const addNote = async () => {
     if (pick && pickNote.trim() && await notePatch({ note: { quote: pick.quote, before: pick.before, after: pick.after, text: pickNote.trim() } })) { setPick(null); setPickNote(""); window.getSelection()?.removeAllRanges(); }
   };
-  const applyNote = (note: YpScriptNote) => {
+  // 「전부 반영」 is one save: one new version, so 다시 검수 runs once.
+  const applyNotes = (ids: string[]) => {
     if (project?.yp.stage !== "outline" && anim && !window.confirm("원고를 고치면 바뀐 문단만 음성을 다시 만들어요(그 문단 음성 비용만 들어요). 장면 기획표는 이어받고 바뀐 장면만 다시 맞춰요. 그 뒤 미리보기 확인과 완성 영상은 다시 거쳐요. 이미 만든 최종본은 그대로 남아요. 반영할까요?")) return;
-    void notePatch({ applyNote: note.id }, true);
+    void notePatch(ids.length === 1 ? { applyNote: ids[0] } : { applyNotes: ids }, true);
   };
   // 모아 보기 → the passage in the editor, marked with the CSS highlight (the editor's own text is not touched).
   const showNote = (note: YpScriptNote) => {
@@ -408,9 +412,9 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           </div>
           <p className="yp-hint"><Info size={12} aria-hidden="true" /> 마지막 20초는 최종 화면 자리로 비워 둬요.</p>
           {!viewing && (noting || form.notes?.length) ? <>
-            {notesJob.status?.job?.status === "blocked" ? <JobLine job={notesJob} onRetry={() => setAskIds(notesJob.status?.job?.notes ?? [])} /> : null}
-            <ScriptNotes notes={form.notes ?? []} script={form.script} editable={noting} busy={noteBusy} jobOpen={notesJob.open} inJob={notesJob.open ? notesJob.status?.job?.notes ?? [] : []}
-              onState={(id, state) => void notePatch({ noteState: { id, state } })} onApply={applyNote} onAsk={setAskIds} onShow={showNote} projectId={project.id} format={ypFormat(plan)} /></> : null}
+            {notesJob.status?.job?.status === "blocked" ? <JobLine job={notesJob} onRetry={() => askFor(notesJob.status?.job?.notes ?? [])} /> : null}
+            <ScriptNotes notes={form.notes ?? []} script={form.script} editable={noting} busy={noteBusy} jobOpen={notesJob.open} inJob={inJob}
+              onState={(id, state) => void notePatch({ noteState: { id, state } })} onApply={note => applyNotes([note.id])} onApplyAll={applyNotes} onAsk={askFor} onShow={showNote} projectId={project.id} format={ypFormat(plan)} /></> : null}
           {project.yp.topic.type === "live" ? <details className="yp-card" style={{ marginTop: 8 }}><summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 14 }}>촬영 콘티 ({shots.length}개)</summary>
             {shots.length ? <><table className="yp-shots"><thead><tr><th>문단</th><th>종류</th><th>내용</th><th>대사</th></tr></thead>
               <tbody>{shots.map((row, index) => <tr key={index}><td>{row.n || "—"}</td><td><span className={`yp-tag yp-shot-${row.kind === "B롤" ? "b" : row.kind === "인서트" ? "i" : "s"}`}>{row.kind}</span></td><td>{row.text || "—"}</td><td className="yp-muted">{row.line || "시작 전"}</td></tr>)}</tbody></table>
@@ -430,7 +434,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             <p className="yp-hint">규칙은 OS 문서 「원고 말투 기계 검사 규칙」에 있어요. 통과해도 좋은 원고라는 뜻은 아니에요. PD 체크표는 그대로 봐요.</p></details> : null}
           {keeps?.length && !viewing ? <details className="yp-card yp-stylekeeps"><summary>말투 기계 검사에서 그대로 둔 줄 {keeps.length}개</summary>
             <ul>{keeps.map(keep => <li key={keep.line}>{keep.line} <span className="yp-muted">· {keep.by} {new Date(keep.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></li>)}</ul></details> : null}
-          {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty || noteBusy} saveDecision={notePatch} onRewrite={id => setAskIds([id])} /> : null}
+          {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty || noteBusy} saveDecision={notePatch} inJob={inJob} onRewrite={askFor} /> : null}
           {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} lines={news ? "news" : undefined} script={form.script} editable={editable} busy={noteBusy} save={notePatch} projectId={project.id} format={ypFormat(plan)}
             lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}
           {!viewing && form.script.trim() && project ? <div className="yp-row-btns"><CanonFeedback projectId={project.id} format={ypFormat(plan)} label="원고 피드백을 정본에 반영" /></div> : null}
@@ -452,7 +456,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {!project.yp.topic.refs.length && !plan?.extraRefs.length ? <li className="yp-pempty">없음</li> : null}</ul>}</div></section></aside></div>
       <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10, role: purpose, roleLocked: view && Boolean(form.viewpoint?.role) }} />
       <SendDialog page={page} task="viewpoint" open={askViewpoint} onClose={() => setAskViewpoint(false)} job={viewpointJob} defaults={{ role: purpose }} />
-      <SendDialog page={page} task="script-notes" open={Boolean(askIds?.length)} onClose={() => setAskIds(null)} job={notesJob} extra={askIds?.length ? { notes: askIds } : undefined} />
+      <SendDialog page={page} task="script-notes" open={Boolean(ask?.ids.length)} onClose={() => setAsk(null)} job={notesJob} extra={ask?.ids.length ? { notes: ask.ids, ...(ask.fresh ? { fresh: true } : {}) } : undefined} />
     </> : null}
   </YpFrame>;
 }
