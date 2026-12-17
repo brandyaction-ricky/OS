@@ -6,7 +6,7 @@ import { listYoutubeProjects, youtubeActor } from "@/lib/server/youtube-process"
 import { adoptStaffJob, openStaffJobsFor, resolveStoppedJob } from "@/lib/server/youtube-ai-jobs";
 import { readChannelStyles } from "@/lib/server/youtube-channel-styles";
 import { overviewRegistry } from "@/lib/server/overview-youtube";
-import { overviewDirectory } from "@/lib/server/overview-directory";
+import { directoryFor } from "@/lib/server/overview-directory-ids";
 import { scopedProjects } from "@/lib/youtube-process/publishing-map";
 import { overviewCounts, overviewRows } from "@/lib/youtube-process/overview";
 
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     let projects = all;
     if (space === "main" || space === "classroom") {
       const [cards, registry, directory] = await Promise.all([
-        readChannelStyles(), overviewRegistry(actor).catch(() => null), overviewDirectory(actor).catch(() => null),
+        readChannelStyles(), overviewRegistry(actor).catch(() => null), directoryFor(actor).catch(() => null),
       ]);
       projects = scopedProjects(all, cards.styles, registry ?? [], directory?.map ?? [], space === "classroom");
     }

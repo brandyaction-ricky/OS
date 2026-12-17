@@ -1,12 +1,13 @@
 // 아카이브 화면 (수정 요청 2026-11-13, 2단계): the reference documents the Telegram rooms fill (03_Content/레퍼런스/{주제}) as cards.
 // They are read with the member's own access (team documents); a 상태 or 주제 change is written by the server once the member can read
 // the card, with who changed it written into the document.
+import { archiveFolder, archiveRoots, folderUnder } from "@/lib/server/content-locations";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
 import { daysSince, gradeBounds, type GradeBounds } from "@/lib/archive-grade";
-import { ARCHIVE_FOLDER, ARCHIVE_HIDDEN_STATE, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, chatterCandidate, formatOf, linkKey, normalizeLink, platformOf, readArchive,
+import { ARCHIVE_HIDDEN_STATE, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, chatterCandidate, formatOf, linkKeys, normalizeLink, platformOf, readArchive,
   safeComment, withArchiveChange, withArchiveNumbers, withArchiveHeader, handleOf } from "@/lib/telegram-archive";
 import { parseYoutubeRef, projectName, sameRef, YP_KIND_LABEL } from "@/lib/youtube-process/project";
 import { teamV1Enabled } from "@/lib/team/gate";
@@ -22,7 +23,7 @@ const SIGN_SECONDS = 1_800;
 
 export async function listArchive(actor: RequestActor) {
   const { data, error } = await actor.supabase.from("os_documents").select("id,title,folder,content_md,current_version,created_at,updated_at")
-    .like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").order("created_at", { ascending: false }).limit(LIMIT);
+    .or(folderUnder(await archiveRoots())).neq("status", "archived").order("created_at", { ascending: false }).limit(LIMIT);
   if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
   const rows = (data ?? []).map((doc) => ({ doc, card: readArchive(String(doc.content_md ?? "")) }));
   // A picture kept from the room sits in the private media bucket: a short-lived address for the cards the member can read.
@@ -36,7 +37,7 @@ export async function listArchive(actor: RequestActor) {
   // The folder is the card's 주제 (a move changes it); the temporary collection's cards mostly have no 주제 line in their header.
   const topicOf = (folder: string, header: string) => (ARCHIVE_TOPICS as readonly string[]).includes(folder) ? folder : header;
   return { cards: rows.map(({ doc, card }, i) => {
-    const folderTopic = String(doc.folder ?? "").slice(ARCHIVE_FOLDER.length + 1);
+    const folderTopic = String(doc.folder ?? "").split("/").at(-1) ?? "";   // root/topic, under the current or an old root
     // The temporary collection kept no picture: a YouTube video shows its own thumbnail.
     const videoId = card.thumbnail ? "" : parseYoutubeRef(card.link)?.videoId;
     return { id: doc.id as string, version: doc.current_version as number, title: cardTitle(doc.title), folderTopic, createdAt: String(doc.created_at ?? ""),
@@ -71,7 +72,7 @@ export async function fillArchiveReach(actor: RequestActor) {
   if (actor.type !== "user" || actor.role !== "admin") throw new ApiError(403, "ARCHIVE_REACH_ADMIN", "관리자만 수치를 채울 수 있어요.");
   const service = createServiceSupabase();
   const { data, error } = await service.from("os_documents").select("id,content_md,current_version")
-    .like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").limit(LIMIT);
+    .or(folderUnder(await archiveRoots())).neq("status", "archived").limit(LIMIT);
   if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
   const cards = (data ?? []).flatMap((doc) => { const card = readArchive(String(doc.content_md ?? "")); const ref = card.format !== "채널" ? parseYoutubeRef(card.link) : null;
     return ref?.videoId ? [{ doc, id: ref.videoId }] : []; });
@@ -102,7 +103,7 @@ const IG_PAGES = 10;   // ponytail: 500 recent posts per account; an older post 
 export async function syncInstagramArchive(deadline: number) {
   const service = createServiceSupabase(), today = new Date().toISOString().slice(0, 10);
   const { data, error } = await service.from("os_documents").select("id,content_md,current_version")
-    .like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").limit(LIMIT);
+    .or(folderUnder(await archiveRoots())).neq("status", "archived").limit(LIMIT);
   if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
   const due = (data ?? []).flatMap((doc) => {
     const card = readArchive(String(doc.content_md ?? ""));
@@ -160,7 +161,7 @@ export const archiveChangeSchema = z.object({ id: z.string().uuid(), version: z.
 /** A card the member can read (their own access), as the archive screen shows it. */
 async function readCard(actor: RequestActor, id: string) {
   const { data, error } = await actor.supabase.from("os_documents").select("id,title,folder,content_md,current_version")
-    .eq("id", id).like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").maybeSingle();
+    .eq("id", id).or(folderUnder(await archiveRoots())).neq("status", "archived").maybeSingle();
   if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "카드를 읽지 못했어요.");
   if (!data) throw new ApiError(404, "ARCHIVE_CARD_NOT_FOUND", "볼 수 있는 아카이브 카드가 아니에요.");
   return { ...data, title: cardTitle(data.title) };
@@ -279,12 +280,12 @@ export async function addArchiveToPlan(actor: RequestActor, input: z.infer<typeo
 /** 상태 or 주제 (the folder moves with it — a person moving a card is the answer); stale versions are refused, never overwritten. */
 export async function changeArchive(actor: RequestActor, input: z.infer<typeof archiveChangeSchema>) {
   const { data: seen, error: seenError } = await actor.supabase.from("os_documents").select("id,folder,content_md,current_version")
-    .eq("id", input.id).like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").maybeSingle();
+    .eq("id", input.id).or(folderUnder(await archiveRoots())).neq("status", "archived").maybeSingle();
   if (seenError) throw new ApiError(500, "ARCHIVE_READ_FAILED", "카드를 읽지 못했어요.");
   if (!seen) throw new ApiError(404, "ARCHIVE_CARD_NOT_FOUND", "볼 수 있는 아카이브 카드가 아니에요.");
   if (seen.current_version !== input.version) throw new ApiError(409, "ARCHIVE_CARD_CHANGED", "다른 사람이 먼저 바꿨어요. 목록을 새로 불러왔어요.");
   const content = withArchiveChange(String(seen.content_md ?? ""), { state: input.state, topic: input.topic }, actor.name || "구성원", new Date().toISOString());
-  const { data, error } = await createServiceSupabase().from("os_documents").update({ content_md: content, ...(input.topic ? { folder: `${ARCHIVE_FOLDER}/${input.topic}` } : {}) })
+  const { data, error } = await createServiceSupabase().from("os_documents").update({ content_md: content, ...(input.topic ? { folder: `${await archiveFolder()}/${input.topic}` } : {}) })
     .eq("id", input.id).eq("current_version", input.version).select("id,current_version").maybeSingle();
   if (error || !data) throw new ApiError(409, "ARCHIVE_CARD_CHANGED", "다른 사람이 먼저 바꿨어요. 목록을 새로 불러왔어요.");
   return { id: data.id as string, version: data.current_version as number };
@@ -301,10 +302,10 @@ export async function createArchivePage(actor: RequestActor, input: z.infer<type
   const body = input.body.trim();
   if (safeComment(body) !== body) throw new ApiError(400, "ARCHIVE_PAGE_ACCOUNT", "아이디·비밀번호 같은 계정 정보는 아카이브에 넣을 수 없어요.");
   const link = input.link ? normalizeLink(input.link) : null;
-  const key = link ? linkKey(link) : "";
+  const keys = link ? linkKeys(link) : [];
   const service = createServiceSupabase();
-  if (key) {
-    const { data: same, error } = await service.from("os_documents").select("title").in("source", [...ARCHIVE_SOURCES]).contains("tags", [key]).neq("status", "archived").limit(1).maybeSingle();
+  if (keys.length) {
+    const { data: same, error } = await service.from("os_documents").select("title").in("source", [...ARCHIVE_SOURCES]).overlaps("tags", keys).neq("status", "archived").limit(1).maybeSingle();
     if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 확인하지 못했어요.");
     if (same) throw new ApiError(409, "ARCHIVE_PAGE_SAME_LINK", `이미 아카이브에 있는 링크예요: 「${cardTitle(same.title)}」. 찾기 칸에 링크를 넣으면 나와요.`);
   }
@@ -313,8 +314,8 @@ export async function createArchivePage(actor: RequestActor, input: z.infer<type
   const { title, content } = archiveDocument({ link, platform: link ? platformOf(link) : "직접 작성", format: link ? formatOf(link) : "메모", topic: input.topic,
     ...facts, image: "", title: input.title,
     first: { at: new Date().toISOString(), room: ARCHIVE_PAGE_ROOM, who: actor.name || "구성원", comment: body, receipt } }, "archive");
-  const { data, error } = await service.from("os_documents").insert({ title, content_md: content, folder: `${ARCHIVE_FOLDER}/${input.topic}`, status: "team", source: "archive",
-    source_ref: receipt, owner_id: actor.ownerId, created_by: actor.ownerId, brand: "", team: "", tags: ["reference", "archive", ...(key ? [key] : [])] }).select("id").single();
+  const { data, error } = await service.from("os_documents").insert({ title, content_md: content, folder: `${await archiveFolder()}/${input.topic}`, status: "team", source: "archive",
+    source_ref: receipt, owner_id: actor.ownerId, created_by: actor.ownerId, brand: "", team: "", tags: ["reference", "archive", ...keys] }).select("id").single();
   if (error) throw new ApiError(500, "ARCHIVE_PAGE_SAVE_FAILED", "페이지를 저장하지 못했어요.");
   return { id: data.id as string };
 }
@@ -335,7 +336,7 @@ export async function sweepArchiveChatter(actor: RequestActor, input: z.infer<ty
   if (actor.type !== "user" || actor.role !== "admin") throw new ApiError(403, "ARCHIVE_CHATTER_ADMIN", "관리자만 정리할 수 있어요.");
   const service = createServiceSupabase();
   const { data, error } = await service.from("os_documents").select("id,title,content_md,current_version")
-    .like("folder", `${ARCHIVE_FOLDER}/%`).neq("status", "archived").order("created_at", { ascending: false }).limit(LIMIT);
+    .or(folderUnder(await archiveRoots())).neq("status", "archived").order("created_at", { ascending: false }).limit(LIMIT);
   if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
   const targets = (data ?? []).flatMap((doc) => { const card = untouchedPhoto(String(doc.content_md ?? "")); return card ? [{ doc, card }] : []; });
   if (input.chatter === "apply") {

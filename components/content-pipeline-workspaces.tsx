@@ -6,7 +6,8 @@ import { PageTitle } from "./page-title";
 
 import { Check, CircleAlert, FileText, Plus, Search, Sparkles, Target, X } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createDocument, createRecord, generateContent, getDocument, listDocumentFolders, listDocuments, listRecords, updateRecord } from "@/lib/api-client";
+import { createDocument, createRecord, generateContent, getContentLocations, getDocument, listDocumentFolders, listDocuments, listRecords, updateRecord } from "@/lib/api-client";
+import { currentFolder, uniqueById } from "@/lib/content-locations";
 import { buildScriptDocumentInput, compareScriptDocuments, groupScriptVersions, isVisibleScript, matchesScriptStep, normalizeScriptRoot, scriptFileName, scriptProgress, SCRIPT_STEPS, SCRIPT_DOCUMENT_ROOT, SCRIPT_DOCUMENT_STATUSES, SCRIPT_FOLDER_NAME_LIMIT } from "@/lib/script-documents";
 import { diffMarkdownLines, type LineChange } from "@/lib/line-diff";
 import type { OsRecord } from "@/lib/record-types";
@@ -54,6 +55,8 @@ export function ContentTopicsWorkspace() {
 export function ContentScriptsWorkspace({ showPlanningHandoff = false, lockedSource }: { showPlanningHandoff?: boolean; lockedSource?:OsRecord } = {}) {
   const { accessToken, demo, profile } = useSession();
   const [root, setRoot] = useState(SCRIPT_DOCUMENT_ROOT);
+  // 콘텐츠 저장 위치: the company's draft folder (not a folder this person chose) is also read at its old paths while documents move.
+  const [oldRoots, setOldRoots] = useState<string[]>([]);
   const [folderOptions, setFolderOptions] = useState<string[]>([]);
   const [documents, setDocuments] = useState<Omit<KnowledgeDocument, "content_md">[]>([]);
   const [folder, setFolder] = useState("");
@@ -83,14 +86,21 @@ export function ContentScriptsWorkspace({ showPlanningHandoff = false, lockedSou
     setLoading(true);
     setError("");
     try {
-      const loaded: KnowledgeDocument[] = [];
-      for (let offset = 0; ; offset += 200) {
-        const result = await listDocuments(accessToken, `folder=${encodeURIComponent(root)}&statuses=${SCRIPT_DOCUMENT_STATUSES}&view=summary&limit=200&offset=${offset}`);
-        if (generation !== listGeneration.current) return;
-        loaded.push(...result.documents);
-        if (loaded.length >= result.total || !result.documents.length) break;
+      const fetched: KnowledgeDocument[] = [];
+      for (const path of [root, ...oldRoots]) {
+        const loaded: KnowledgeDocument[] = [];
+        for (let offset = 0; ; offset += 200) {
+          const result = await listDocuments(accessToken, `folder=${encodeURIComponent(path)}&statuses=${SCRIPT_DOCUMENT_STATUSES}&view=summary&limit=200&offset=${offset}`);
+          if (generation !== listGeneration.current) return;
+          loaded.push(...result.documents);
+          if (loaded.length >= result.total || !result.documents.length) break;
+        }
+        fetched.push(...loaded);
       }
-      const active = loaded.filter(isVisibleScript).sort(compareScriptDocuments);
+      // Each document once; one under an old path shows in its folder under the current path, so a video's versions stay one group.
+      const location = { path: root, previous: oldRoots };
+      const scripts = uniqueById(fetched).map((document) => ({ ...document, folder: currentFolder(location, document.folder) }));
+      const active = scripts.filter(isVisibleScript).sort(compareScriptDocuments);
       const grouped = active.filter((document) => document.folder !== root);
       setDocuments(active);
       const linked = lockedSource ? grouped.filter(document=>document.folder===lockedSource.metadata.scriptFolder || document.folder.split("/").at(-1)===lockedSource.title) : [];
@@ -108,11 +118,15 @@ export function ContentScriptsWorkspace({ showPlanningHandoff = false, lockedSou
     } finally {
       if (generation === listGeneration.current) setLoading(false);
     }
-  }, [accessToken, demo, root, lockedSource]);
+  }, [accessToken, demo, root, oldRoots, lockedSource]);
 
   useEffect(() => {
     const saved = typeof window === "undefined" ? null : window.localStorage.getItem("os-script-document-root");
-    if (saved) try { setRoot(normalizeScriptRoot(saved)); } catch { window.localStorage.removeItem("os-script-document-root"); }
+    let chosen = false;
+    if (saved) try { setRoot(normalizeScriptRoot(saved)); chosen = true; } catch { window.localStorage.removeItem("os-script-document-root"); }
+    if (!chosen && !demo && accessToken) void getContentLocations(accessToken).then(({ locations }) => {
+      try { const { path, previous } = locations.folders.scriptDrafts; setRoot(normalizeScriptRoot(path)); if (previous.length) setOldRoots(previous); } catch { /* keeps the default */ }
+    }).catch(() => undefined);
     if (!demo && accessToken) void listDocumentFolders(accessToken).then(({ folders }) => setFolderOptions(folders)).catch(() => setFolderOptions([]));
   }, [accessToken, demo]);
 
@@ -227,7 +241,7 @@ export function ContentScriptsWorkspace({ showPlanningHandoff = false, lockedSou
     <nav className="script-stage-filter" aria-label="원고 단계별 결과물"><span>단계</span>{["all", ...SCRIPT_STEPS].map(step => <button type="button" key={step} aria-pressed={stageFilter === step} onClick={() => { setStageFilter(step); setSelectedId(""); }}>{step === "all" ? "전체" : step === "축" ? "축 확정" : step}<b>{loading ? "…" : folderDocuments.filter(document => matchesScriptStep(document, step)).length}</b></button>)}<span>선택한 영상 폴더 · 파일명 기준, 승인 여부 별도</span></nav>
     <section className="script-layout scripts-document-layout">
       <aside className="panel source-list script-folder-list"><div className="panel-header"><div><h2>영상 폴더</h2><p>{folders.length}개 작업 묶음 · 묶음 안 문서 {groupedDocuments.length}개</p></div><button className="ghost-button" onClick={() => void load()} disabled={loading || demo || !accessToken}>새로고침</button></div>
-        <form className="script-root-picker" onSubmit={(event) => { event.preventDefault(); try { const next = normalizeScriptRoot(String(new FormData(event.currentTarget).get("root") ?? "")); window.localStorage.setItem("os-script-document-root", next); setError(""); setRoot(next); } catch (cause) { setError(cause instanceof Error ? cause.message : "기준 폴더를 확인해 주세요."); } }}>
+        <form className="script-root-picker" onSubmit={(event) => { event.preventDefault(); try { const next = normalizeScriptRoot(String(new FormData(event.currentTarget).get("root") ?? "")); window.localStorage.setItem("os-script-document-root", next); setError(""); setOldRoots([]); setRoot(next); } catch (cause) { setError(cause instanceof Error ? cause.message : "기준 폴더를 확인해 주세요."); } }}>
           <label><span>기준 폴더</span><input name="root" list="script-root-options" defaultValue={root} key={root} maxLength={160} aria-label="원고 기준 폴더" /></label>
           <datalist id="script-root-options">{folderOptions.map((option) => <option key={option} value={option} />)}</datalist>
           <button className="secondary-button">적용</button>

@@ -14,7 +14,8 @@ import { PerformanceDailyChart } from "./performance-daily-chart";
 import { VideoSalesPanel, useVideoSales } from "./video-sales-panel";
 import { ContentOriginFilter } from "./content-origin-filter";
 import { useSession } from "./session-provider";
-import { archiveRecord, createDocument, createRecord, listAllRecordsOfType, listMetricSummary, listMetricWindow, recentAllRecordsOfType, recentMetricSummary, updateRecord } from "@/lib/api-client";
+import { FOLDER_DEFAULTS } from "@/lib/content-locations";
+import { archiveRecord, createDocument, createRecord, getContentLocations, listAllRecordsOfType, listMetricSummary, listMetricWindow, recentAllRecordsOfType, recentMetricSummary, updateRecord } from "@/lib/api-client";
 import { summarizeDayRows, videoRows, viewsByDay, type MetricSummary, type SummaryDay } from "@/lib/content-metric-summary";
 import { dedupeMetricSnapshots, fixedWeek, groupMetricDimension, metricDisplay, metricValue, summarizeMetrics } from "@/lib/content-metrics";
 import { isYoutubeMetricPlatform } from "@/lib/channel-metrics";
@@ -189,7 +190,7 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
     await updateRecord(accessToken, { id: item.id, expectedVersion: item.version, status, metadata: { ...item.metadata, verifiedLearning: status === "adopted", verifiedAt: status === "adopted" ? new Date().toISOString() : null, verifiedBy: status === "adopted" ? profile?.id : null, decidedAt: new Date().toISOString(), decidedBy: profile?.id } });
   });
   const weeklyReport = () => perform(async () => {
-    const { document } = await createDocument(accessToken, { title: `콘텐츠 성과 검토 ${from} ~ ${to}`, folder: "콘텐츠/성과/주간리포트", tags: ["콘텐츠", "주간리포트"], content: `# 콘텐츠 성과 검토\n\n기간: ${from} ~ ${to} · 브랜드: ${brand} · 형식: ${format} · 위계: ${hierarchy}\n\n## 1. 확인한 사실\n표본 ${filtered.length}건. ${METRICS.map((item) => `${item.label}: ${metricDisplay(totals[item.key], item.suffix)}`).join(" · ")}\n\n## 2. 검토할 가설\n${hypotheses.filter((item) => item.status === "review").map((item) => `- ${item.description}`).join("\n") || "- 등록된 가설 없음"}\n\n## 3. 다음 주 실험\n- A/B 기간, 대상 영상, 변경 변수와 성공 기준을 사람이 입력\n\n## 4. 사람 판정\n- 채택 / 폐기 / 관찰 / 수정 결정 대기\n- 미연결 값은 0으로 해석하지 않음. 자동 정본 반영·외부 발행 없음.\n` }); setReportId(document.id);
+    const { document } = await createDocument(accessToken, { title: `콘텐츠 성과 검토 ${from} ~ ${to}`, folder: (await getContentLocations(accessToken).catch(() => null))?.locations.folders.performanceReports.path ?? FOLDER_DEFAULTS.performanceReports, tags: ["콘텐츠", "주간리포트"], content: `# 콘텐츠 성과 검토\n\n기간: ${from} ~ ${to} · 브랜드: ${brand} · 형식: ${format} · 위계: ${hierarchy}\n\n## 1. 확인한 사실\n표본 ${filtered.length}건. ${METRICS.map((item) => `${item.label}: ${metricDisplay(totals[item.key], item.suffix)}`).join(" · ")}\n\n## 2. 검토할 가설\n${hypotheses.filter((item) => item.status === "review").map((item) => `- ${item.description}`).join("\n") || "- 등록된 가설 없음"}\n\n## 3. 다음 주 실험\n- A/B 기간, 대상 영상, 변경 변수와 성공 기준을 사람이 입력\n\n## 4. 사람 판정\n- 채택 / 폐기 / 관찰 / 수정 결정 대기\n- 미연결 값은 0으로 해석하지 않음. 자동 정본 반영·외부 발행 없음.\n` }); setReportId(document.id);
   });
 
   const compareText = prev.days === 1 ? "전날보다" : `직전 ${prev.days}일보다`;

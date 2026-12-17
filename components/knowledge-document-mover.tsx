@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { X } from "lucide-react";
-import { getDocument, updateDocument } from "@/lib/api-client";
+import { getDocument, remapContentLocations, updateDocument } from "@/lib/api-client";
 import { executeFolderMoves, normalizeKnowledgeFolder, type FolderMove } from "@/lib/knowledge-folders";
 import { planVaultSelectionMove } from "@/lib/knowledge-vault-interactions";
 import type { KnowledgeDocument } from "@/lib/types";
@@ -46,7 +46,11 @@ export function KnowledgeDocumentMover({ documents, options, token, demo, onSave
       onSaved(updated, current); return updated;
     }, done => setProgress({done, total: plan.length}));
     setCompleted(count => count + result.succeeded.length); setFailed(result.failed); setBusy(false); onBusy(false);
-    if (!result.failed.length) targets.forEach(item => onFolderMoved?.(item.from, item.to));
+    if (!result.failed.length) {
+      // OS's own save folders under a moved folder follow it (the old path is still read if this fails).
+      if (!demo) await Promise.all(targets.map(item => remapContentLocations(token, item.from, item.to).catch(() => undefined)));
+      targets.forEach(item => onFolderMoved?.(item.from, item.to));
+    }
   };
   return <KnowledgeModal title="문서 위치 이동" onClose={onClose} busy={busy}><div className="form-modal folder-action-modal">
     <header><h2>문서 위치 이동</h2><button disabled={busy} aria-label="문서 이동 닫기" onClick={onClose}><X size={18} /></button></header>

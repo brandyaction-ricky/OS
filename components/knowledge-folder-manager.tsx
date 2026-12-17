@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { getDocument, listDocuments, updateDocument } from "@/lib/api-client";
+import { getDocument, listDocuments, remapContentLocations, updateDocument } from "@/lib/api-client";
 import { executeFolderMoves, knowledgeFolderOptions, normalizeKnowledgeFolder, planFolderMove, type FolderMove } from "@/lib/knowledge-folders";
 import type { KnowledgeDocument } from "@/lib/types";
 import { KnowledgeModal } from "./knowledge-modal";
@@ -39,7 +39,11 @@ export function KnowledgeFolderManager({ source: initialSource, initialParent, i
       onSaved(document, current); return document;
     }, setDone);
     setFailed(result.failed); setCompleted(count => count + result.succeeded.length); setExecuted(true); setWorking(false);
-    if (!result.failed.length) onFolderMoved?.(source, destination);
+    if (!result.failed.length) {
+      // OS's own save folders (원고 초안 · 레퍼런스 · 캡처) under the moved folder follow it; a failure here only leaves them at the old path, which is still read.
+      if (!demo) await remapContentLocations(token, source, destination).catch(() => undefined);
+      onFolderMoved?.(source, destination);
+    }
   };
   const preview = async (chosenParent = parent, executeImmediately = false) => {
     setWorking(true); setError(""); setFailed([]); setCompleted(0); setExecuted(false);
