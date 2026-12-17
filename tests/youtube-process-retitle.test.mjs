@@ -26,6 +26,8 @@ const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
     : Array.from({ length: 10 }, (_, index) => ({ id: `${action}-${index}`, title: `기획 문서 ${index}` })) },
   "./youtube-finder-titles": { structuresForAi: async () => ({}) },
+  "./youtube-stage-docs": { stageDocLines: async (_supabase, stage) => stage === "retitle" ? "- 패키징_절차 (doc_id: 1399076c) — 처음부터 끝까지 읽습니다."
+    : "- 기획_절차 (doc_id: ab3923df) — 본문을 읽습니다.\n- 패키징_절차 (doc_id: 1399076c) — 처음부터 끝까지 읽습니다." },
   "./youtube-process-stages": { assertColumnOpen: () => undefined, writeStage: async (_supabase, _actor, _team, _project, kind, current, data) => { written = { kind, current, data }; return { id: "make", version: current.version + 1 }; } } };
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { module: compiled, exports: compiled.exports, require: (name) => modules[name] });
@@ -138,11 +140,11 @@ test("the 다시 뽑기 card carries the search (thumbnails on the top 8 only), 
   assert.match(await ai.v1RetitleCard({}, state("make"), 30, "A", "", { query: "퇴사 고민", at: now, refs: [], error: "유튜브 검색을 하지 못했어요." }), /"error": "유튜브 검색을 하지 못했어요\."/);
 });
 
-test("the 기획안's first titles follow the same formula and search, return the patterns, and the 패키징 정본 comes first with no fixed 12 letters", async () => {
+test("the 기획안's first titles follow the same formula and search, return the patterns, list the stage documents as given, with no fixed 12 letters", async () => {
   const card = await ai.v1PlanCard({}, state("draft"), 45, market);
   assert.ok(card.includes(ai.PACKAGING_FORMULA));
   assert.doesNotMatch(card, /12자/);
-  assert.match(card, /먼저 끝까지 열 문서 \(doc_id로 엽니다\)\n- 패키징_절차 \(doc_id: 1399076c\)/);
+  assert.match(card, /먼저 끝까지 열 문서 \(doc_id로 엽니다\)\n- 기획_절차 \(doc_id: ab3923df\) — 본문을 읽습니다\.\n- 패키징_절차 \(doc_id: 1399076c\)/);
   assert.match(card, /"query": "퇴사 고민"/);
   assert.match(card, /https:\/\/i\.ytimg\.com\/vi\/dQw4w9WgXcQ\/hqdefault\.jpg/);
   assert.match(card, /"titlePatterns": \[\{ "skeleton"/);
