@@ -88,10 +88,10 @@ export function useContentOverviewCounts(enabled: boolean) {
       const next = demo ? Promise.all([import("./youtube-process-data"), import("@/lib/youtube-process/overview")]).then(async ([data, rules]) => {
         const { projects, jobs, canConfirm, threads } = await data.youtubeProcessClient(null, true)!.overview("main");
         return rules.overviewCounts(rules.overviewRows(projects, jobs, { id: viewer, canConfirm }, Date.now(), threads ?? []).rows);
-      }) : apiRequest<{ counts: OverviewCounts }>("/api/v1/content/youtube/overview?counts=1", { token: accessToken ?? "" }).then(result => result.counts);
+      }) : apiRequest<{ counts?: OverviewCounts } | null>("/api/v1/content/youtube/overview?counts=1", { token: accessToken ?? "" }).then(result => result?.counts);
       next.then(counts => {
         // Earlier responses combined approvals with arrived results. Never show that total as approvals.
-        if (version === latest) setSnapshot(typeof counts.result === "number" ? { viewer, counts } : null);
+        if (version === latest) setSnapshot(typeof counts?.result === "number" && counts.by ? { viewer, counts } : null);
       }, () => undefined);
     };
     load();
