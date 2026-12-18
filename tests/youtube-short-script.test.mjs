@@ -153,3 +153,17 @@ test("a market search is off when most found titles share no word with the topic
   assert.equal(marketOff("저녁 지치는 직장인", ["직장인이 저녁마다 지치는 진짜 이유", "퇴근하고 지치는 사람", "귤은 하루에 두 개만"]), false);
   assert.equal(marketOff("저녁 지치는 직장인", []), false);
 });
+
+// 운영 시험 2026-12-18 (광고 포맷 13): 184자가 13.8초로 읽혔고(화면은 「약 18초」), 「어?」 한 줄은 목소리가 읽지 않고 지나갔다
+test("브이로그 자막: seconds at its own voice's pace, and no one-letter line", async () => {
+  const { scriptSeconds } = await import("../lib/youtube-process/short-script.ts");
+  const lines = ["퇴근 후 내 탓하던 나의 점검법", "퇴근하면 제 탓만 했어요", "끈기가 없나, 실력이 없나", "잠깐!", "그 둘로 단정하긴 일렀어요", "강점 진단도 궁금했지만", "제가 했던 일부터 떠올렸어요",
+    "같은 일도 혼자 할 때와", "계속 불려 갈 때가 달랐어요", "제 탓만 할 게 아니었죠", "일하던 조건도 봐야 했어요", "그래서 일한 날을 적어 봤어요", "혼자 한 날은 덜 지쳤어요", "불려 다닌 날만 힘들었죠", "드디어!", "이유가 보이기 시작했어요", "진단 안내를 확인해 보세요"];
+  const ok = checkShortScript(lines.join("\n"), { format: "vlog" });
+  assert.deepEqual(ok.problems, []);
+  assert.equal(ok.seconds, Math.round(ok.chars / 13));
+  assert.equal(scriptSeconds(184, "vlog"), 14);   // measured 13.8
+  assert.equal(scriptSeconds(300), checkShortScript("가".repeat(300)).seconds);   // no format: the 숏폼 pace as before
+  assert.match(checkShortScript(lines.map((l) => l === "잠깐!" ? "어?" : l).join("\n"), { format: "vlog" }).problems.join(" "), /「어\?」은 한 글자라/);
+  assert.match(checkShortScript(lines.slice(0, 12).join("\n"), { format: "vlog" }).problems.join(" "), /190자 이상/);
+});

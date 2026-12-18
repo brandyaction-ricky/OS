@@ -14,7 +14,7 @@ import type { PackagingMarket } from "./youtube-process-ai";
 import { v1Stages } from "./youtube-process-ai";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
-import { AD_COPY_RULES } from "@/lib/ad-production";
+import { AD_COPY_RULES, adCopyIssues } from "@/lib/ad-production";
 import { IMAGE_PRODUCT_CANON_TITLES } from "@/lib/image-creative/products";
 import { namedProcedures } from "./content-generation";
 import { procedureOf, roleDoc } from "./canon-roles";
@@ -336,6 +336,12 @@ export async function saveShortScript(service: Service, ownerId: string, state: 
   const known = new Set([...result.formulas.map(item => item.name), ...(current.research?.formulas ?? []).map(item => item.name), ...(await readShortFormulas(service)).map(item => item.name)]);
   if (!known.has(result.use)) problems.push(`use 「${result.use}」가 formulas에도 창고에도 없어요`);
   problems.push(...checkShortScript(result.script, { refs: refTexts({ refs: current.refs, ai: { picked } as YpShortScript["ai"] }, fetched), canon: await canonText(service), format: current.shortFormat }).problems);
+  // 운영 시험 2026-12-18: the AI wrote 「무조건 …」 in an ad, which the 대본 확정 then refused with no word named. The same check as that gate, here,
+  // so the AI rewrites the line before the PD sees it.
+  if (stages.project.yp.topic.purpose === "ad") {
+    const { brief } = await (await import("./youtube-process-short")).shortJobInputs(service, stages.project);
+    problems.push(...adCopyIssues([result.headCopy, result.script].join("\n"), brief.evidence, true).map(issue => `광고 규칙: ${issue}`));
+  }
   if (problems.length) throw new ApiError(422, "SHORT_SCRIPT_CHECK", `대본 검사에서 걸린 곳 ${problems.length}건: ${problems.join(" / ")}`);
   const draft = { text: result.script, hooks: result.hooks, insight: result.insight, formula: result.use, headCopy: result.headCopy };
   // Untouched = empty, or still the AI's last text; then the new draft goes straight in.

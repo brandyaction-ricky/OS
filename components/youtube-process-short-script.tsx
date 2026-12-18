@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Copy, Plus, Search, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { projectName, stepHref, topicEditable, type YpProject } from "@/lib/youtube-process/project";
-import { checkShortScript, headCopyProblem, parseCount, refCounts, refCountsLine, refHostOk, refPlatform, refReaction, refTexts, SHORT_REF_BAR_TEXT, SHORT_SCRIPT, shortResearchOpen, shortScriptMissing, shortSeconds, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
+import { checkShortScript, headCopyProblem, parseCount, refCounts, refCountsLine, refHostOk, refPlatform, refReaction, refTexts, SHORT_REF_BAR_TEXT, SHORT_SCRIPT, shortResearchOpen, shortScriptMissing, scriptSeconds, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
 import type { YpShortFormula, YpShortRef, YpShortScript, YpShortTopicPick } from "@/lib/youtube-process/stages";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection, type YpPage } from "./youtube-process-frame";
 import { AdBrief } from "./youtube-process-short";
@@ -181,7 +181,9 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
   const done = shortRefs.done;
   const check = form ? checkShortScript(form.text, { refs: refTexts(form, done), format: form.shortFormat }) : null;
   const [adBrief,setAdBrief]=useState<{ evidence: string; product: string }>();
-  const adIssues=form && project?.yp.topic.purpose==="ad" ? adCopyIssues(form.headCopy+"\n"+form.text,adBrief?.evidence??project.yp.adSetup?.evidence??"") : [];
+  const adIssues=form && project?.yp.topic.purpose==="ad" ? adCopyIssues(form.headCopy+"\n"+form.text,adBrief?.evidence??project.yp.adSetup?.evidence??"",true) : [];
+  // The 대본 length asked for: the picked 포맷's own (and its seconds at that format's pace), else the 숏폼 기본.
+  const scriptRange: readonly [number, number] = form?.shortFormat && form.shortFormat !== "classic" ? WEB_SHORT_FORMATS[form.shortFormat].chars : [SHORT_SCRIPT.min, SHORT_SCRIPT.max];
   // A new ad needs its product (D3) and a 포맷 (D4) before the 대본 확정, like the server's gate.
   const adMissing = form && ad ? adDraftMissing(adBrief?.product ?? project?.yp.adSetup?.product ?? "", form.shortFormat) : "";
   const missing = !form ? "" : dirty ? "저장한 뒤에 확정해요" : adIssues[0] || adMissing || shortScriptMissing(form, done);
@@ -212,10 +214,10 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
   return <YpFrame page={page} view={1} action={action} header={header} title="대본"
     sub={gateSub(project, "draft", "첫 화면 문구와 대본을 쓰고 확정해요.", "대본을 확정했어요. 제작으로 넘어가요.")}
     savedAt={savedAt} onSave={can ? () => void save() : undefined} saveDisabled={!dirty}
-    todo={form && can ? [{ label: "헤드 카피", done: !headCopyProblem(head) }, { label: "핵심 한 줄", done: Boolean(form.insight.trim()) }, { label: "대본", done: Boolean(form.text.trim()) }, { label: "검사 통과", done: Boolean(form.text.trim() && check && !check.problems.length) }] : undefined}>
+    todo={form && can ? [{ label: "헤드 카피", done: !headCopyProblem(head) }, { label: "핵심 한 줄", done: Boolean(form.insight.trim()) }, { label: "대본", done: Boolean(form.text.trim()) }, { label: "검사 통과", done: Boolean(form.text.trim() && check && !check.problems.length && !adIssues.length) }] : undefined}>
     {page.bundle && form && project ? project.yp.stage === "topic" ? <LockedStep page={page} name="대본" /> : <div onBlur={() => { if (dirty && can) void save(); }}>
       <GateBanner page={page} gate="draft" />
-      <CanonRail refs={saved?.ai?.trace} check={check && form?.text.trim() ? (check.problems.length ? `자동 검사 · 수정 ${check.problems.length}건` : "자동 검사 통과") : undefined} pending={!started} />
+      <CanonRail refs={saved?.ai?.trace} check={check && form?.text.trim() ? (check.problems.length + adIssues.length ? `자동 검사 · 수정 ${check.problems.length + adIssues.length}건` : "자동 검사 통과") : undefined} pending={!started} />
       <Subject page={page} />
       {project.yp.topic.purpose === "ad" ? <><AdBrief page={page} editable={can} onBrief={setAdBrief}/>{adIssues.length>0 && <ul role="status" aria-label="광고 규칙 검사">{adIssues.map(issue=><li key={issue}>{issue}</li>)}</ul>}{formats}</> : null}
       {from ? <div className="yp-note yp-gray"><div><b>롱폼에서 온 주제</b> · <Link className="yp-lnk" href={`/content/shorts?project=${from.projectId}`}>{from.title}</Link> · {from.scene}</div></div> : null}
@@ -245,15 +247,16 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
               <b>{hook.kind}</b> {hook.text}</button>)}</div></div> : null}
         </YpSection>
 
-        <YpSection n={2} title="대본" gq={`${SHORT_SCRIPT.min}~${SHORT_SCRIPT.max}자 · 약 ${shortSeconds(SHORT_SCRIPT.min)}~${shortSeconds(SHORT_SCRIPT.max)}초 동안 무슨 말을 하나요?`} need>
+        <YpSection n={2} title="대본" gq={`${scriptRange[0]}~${scriptRange[1]}자 · 약 ${scriptSeconds(scriptRange[0], form.shortFormat)}~${scriptSeconds(scriptRange[1], form.shortFormat)}초 동안 무슨 말을 하나요?`} need>
           <div className="yp-field"><div className="yp-fld-h"><b>핵심 한 줄</b><span className="yp-gq">다 들은 사람이 기억할 한 문장</span></div>
             <input className="yp-in" value={form.insight} maxLength={120} readOnly={!can} placeholder="예) 지치는 건 일이 많아서가 아니라 고를 게 많아서예요" onChange={event => edit({ insight: event.target.value })} aria-label="핵심 한 줄" /></div>
           <div className="yp-field"><div className="yp-fld-h"><b>대본</b><span className="yp-gq">한 줄에 한 문장</span></div>
             <textarea className="yp-in" rows={16} value={form.text} maxLength={3000} readOnly={!can} aria-label="대본"
               placeholder={"퇴근하고 소파에 누워 휴대폰만 봐요\n할 일은 두 개뿐이었는데 말이죠\n[사람] 3년 차 마케터 지은 씨도 그랬어요\n[관계] 일한 시간보다 고른 횟수가 문제였어요\n…"} onChange={event => edit({ text: event.target.value })} />
-            {check && form.text.trim() ? <div className={`yp-note ${check.problems.length ? "yp-warn" : "yp-ok"}`} role="status" style={{ marginTop: 8 }}><div style={{ width: "100%" }}>
-              <b>{check.chars}자 · 약 {check.seconds}초{check.problems.length ? ` · 고칠 곳 ${check.problems.length}개` : " · 검사 통과"}</b>
-              {check.problems.length ? <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{check.problems.map(problem => <li key={problem}>{problem}</li>)}</ul> : null}
+            {check && form.text.trim() ? <div className={`yp-note ${check.problems.length + adIssues.length ? "yp-warn" : "yp-ok"}`} role="status" style={{ marginTop: 8 }}><div style={{ width: "100%" }}>
+              <b>{check.chars}자 · 약 {check.seconds}초{check.problems.length + adIssues.length ? ` · 고칠 곳 ${check.problems.length + adIssues.length}개` : " · 검사 통과"}</b>
+              {/* 운영 시험 2026-12-18: a 광고 규칙 hit (「무조건」) blocked the 확정 while this line said 「검사 통과」 */}
+              {check.problems.length + adIssues.length ? <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{[...adIssues.map(issue => `광고 규칙 · ${issue}`), ...check.problems].map(problem => <li key={problem}>{problem}</li>)}</ul> : null}
               {check.notes.map(note => <div key={note}>{note}</div>)}</div></div> : null}</div>
           {form.ai?.notes ? <details className="yp-more-fields"><summary>내 AI가 남긴 메모</summary><p style={{ whiteSpace: "pre-line", fontSize: 14 }}>{form.ai.notes}</p></details> : null}
           {form.confirmed ? <p className="yp-hint">제작은 확정한 대본으로 시작해요. <Link className="yp-lnk" href={stepHref(3, project.id)}>제작으로 →</Link></p> : null}
