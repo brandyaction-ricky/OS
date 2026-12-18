@@ -49,7 +49,10 @@ export const WEB_SHORT_FORMATS = {
   // 광고 포맷 13 (대표 2026-12-17 「영상 소재는 영상 광고 포맷으로 추가」 — 완료본 「이력서」 · 「강점 찾는 법」, 9:16 · 22~26초 · 읽어 주는 목소리)
   vlog: { name: "브이로그 자막 (일상 컷 · 읽어 주기)", desc: "일상 장면 컷이 3~5초마다 바뀌고 화면 가운데 흰 박스 자막이 말 한 박자마다 바뀌어요. 첫 컷에는 큰 제목, 감탄 한마디는 박스 없이 크게, 서비스 화면은 둥근 카드로 한 번 (18~30초, 컷마다 직접 찍은 영상을 올려 바꿀 수 있어요)", chars: [110, 260],
     script: "헤드 카피는 두 줄(윗줄은 누구의 이야기인지 「이력서만 100개 넘게 쓴」, 아랫줄은 얻을 것 「취뽀생의 팁」 꼴, 한 줄 띄어쓰기 포함 11자 안팎)이고 첫 문장은 그 제목을 소리 내어 읽는 말입니다. 이어서 겪은 사람이 자기 얘기를 하듯 1인칭 입말로 8~14줄(한 줄 띄어쓰기 빼고 14자 이하): 막혔던 때 2~3줄(「이력서만 광탈하다가」) → 알게 된 계기 2~3줄(서비스가 여기서 한 번 나옵니다, 「제 강점을 알려주는 곳을 알게 됐고」) → 달라진 것 2~3줄 → 마지막 줄은 보는 사람에게 건네는 한마디(「여러분도 시도해 보시길」). 감탄 한마디(「드디어!」 · 「해피엔딩」처럼 6자 이하)를 두세 번 따로 한 줄로 둡니다. 설명 · 목록 · 숫자 나열 없이 겪은 순서대로 씁니다.",
-    scenes: ["daily"] },
+    scenes: ["daily"],
+    // 목소리 (대표 2026-12-18 「작업기에 등록된 음성 말고, fish.ai 사이트에 있는 일반 여성용 음성」 → 「1번 내돈내산으로」): Fish 공개 음성
+    // 「20대 여자_내돈내산 쇼츠」. The run takes it as its voice, so the render PC, the OS-made lines and the staff-PC Fish relay all read in it.
+    voice: "46939387dd944a45a399bd92b8de52cb" },
 } as const;
 /** 끝 장면 (CEO 12-09 「CTA는 무조건 영상 보기가 아니라 영상 스타일에 맞게 댓글 유도나 영상 유도 선택」): the PD picks on the 대본 step (absent =
  *  auto); the script's last line carries the choice — a line that asks for a comment gets the comment card, any other the long-video card. */

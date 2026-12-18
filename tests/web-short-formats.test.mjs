@@ -256,6 +256,9 @@ test("vlog: the first cut is the head copy's, our screen comes once and never fi
   assert.deepEqual(ok.story.subtitles[3].slice(2), ["드디어!", "드디어!"], "a line that is all accent is the big word");
   assert.deepEqual((({ type, kind }) => [type, kind])(ok.story.scenes.at(-1)), ["more", "ad"]);
   assert.match(engine, /if \(look === "vlog"\) \{   \/\/ ends on its last cut/);
+  // its own voice goes with the run (the run's voice is what the render PC, the OS lines and the staff-PC relay read in)
+  assert.match(WEB_SHORT_FORMATS.vlog.voice, /^[A-Za-z0-9_-]{1,64}$/);
+  assert.match(readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /const channelVoice = \(input\.shortFormat && \(WEB_SHORT_FORMATS\[input\.shortFormat\] as \{ voice\?: string \}\)\.voice\) \|\| channel\?\.voice/);
   assert.match(board((c) => c.slice(0, 3)).issues.join("\n"), /컷 4~8개/);
   assert.match(board((c) => c.map((x, n) => ({ ...x, screen: n < 2 ? true : undefined }))).issues.join("\n"), /첫 컷이 아닌 컷 하나에만/);
   assert.match(board((c) => c.map((x) => ({ ...x, tag: "꼬리표" }))).issues.join("\n"), /첫 컷에만/);
