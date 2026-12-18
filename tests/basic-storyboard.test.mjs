@@ -46,28 +46,30 @@ test("베마이 장면표: what the renderer cannot draw comes back to the staff
   assert.match(text, /\[장면 3\] 1\.2초뿐이에요/);
 });
 
-test("베마이 화면 스타일 r11: the guide's numbers, a background by role, characters on black, no accent on red; a v6 run is unchanged", () => {
+test("베마이 화면 스타일 r11: the guide's numbers, a background by role, the person on a light background in a guide pose, no accent on red; a v6 run is unchanged", () => {
   const r11 = { scenes: [
     { at: "마케팅을 처음부터", part: "S03", bg: "black", lines: ["마케팅을 다시 배우면"] },
-    { at: "물건 하나", part: "C01", bg: "black", pose: "point", lines: ["같은 물건으로", "광고를 *두 번*"], reveal: "광고를 꼭" },
+    { at: "물건 하나", part: "C01", bg: "gray", pose: "flag", lines: ["같은 물건으로", "광고를 *두 번*"], reveal: "광고를 꼭" },
     { at: "누구한테 쓴", part: "S04", bg: "white", lines: ["누구한테 쓴 거예요?", "광고부터 써 놓은 것"], reveal: "이건 광고부터" },
     { at: "인스타에서 봤는데", part: "S02", bg: "gray", lines: ["인스타에서 봤는데", "*네이버에서* 샀다"] },
   ] };
   const ok = checkBasic(r11, { words, durationSeconds: duration, look: "r11" });
   assert.deepEqual(ok.issues, []);
   assert.equal(ok.story.look, "r11");
-  assert.deepEqual(ok.story.scenes.map((s) => [s.part, s.bg]), [["S03", "black"], ["C01", "black"], ["S04", "white"], ["S02", "gray"]]);
+  assert.deepEqual(ok.story.scenes.map((s) => [s.part, s.bg]), [["S03", "black"], ["C01", "gray"], ["S04", "white"], ["S02", "gray"]]);
+  assert.equal(ok.story.scenes[1].pose, "flag");
   assert.equal(ok.story.scenes[2].reveal, 9.6);
   assert.equal(checkBasic(good, { words, durationSeconds: duration }).story.look, undefined, "v6 stays v6");
   const bad = { scenes: [
     { at: "마케팅을 처음부터", part: "S01", lines: ["마케팅을 처음부터"] },
-    { at: "물건 하나", part: "C01", bg: "white", pose: "point", lines: ["같은 물건으로", "광고를 *두 번*"] },
+    { at: "물건 하나", part: "C01", bg: "black", pose: "point", lines: ["같은 물건으로", "광고를 *두 번*"] },
     { at: "누구한테 쓴", part: "S08", bg: "red", lines: ["*장 전환*"] },
     { at: "인스타에서 봤는데", part: "S04", bg: "gray", lines: ["열다섯 글자를 넘는 핵심 한 줄입니다", "답"] },
   ] };
   const text = checkBasic(bad, { words, durationSeconds: duration, look: "r11" }).issues.join("\n");
   assert.match(text, /\[장면 1\] part는 S02 · S03 · S04 · S08 · C01 · C02 · C03 · A01 · A02 · S48 · D01/);
-  assert.match(text, /\[장면 2\] C01의 bg\(배경\)는 black예요/);
+  assert.match(text, /\[장면 2\] C01의 bg\(배경\)는 white · gray 중 하나/);
+  assert.match(text, /\[장면 2\] pose는 ok · flag · hips · news · walk 중 하나/);
   assert.match(text, /\[장면 3\] 메인 레드 바탕에는 강조/);
   assert.match(text, /\[장면 4\] 1번째 줄은 15자까지/);
   assert.match(text, /\[장면 4\] S04는 답으로 바뀌는 말\(reveal\)이 필요해요/);
@@ -158,4 +160,5 @@ test("베마이 r11 원화: the OS art list and the renderer agree, the end scre
   assert.match(look, /ASSETS \/ "art" \/ f"\{key\}\.png"/);
   assert.match(look, /sub and scene\["part"\] != "S48"/);
   assert.match(look, /if scene\["part"\] in \("A01", "A02"\):\s+place_art/);
+  assert.match(look, /ASSETS \/ "pose" \/ f"\{key\}\.png"/);
 });

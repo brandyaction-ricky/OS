@@ -12,28 +12,31 @@ export const BASIC_R11_TEXT = {
   S03: "공감 한 줄 · 어두운 바탕 — 검정 바탕 가운데 핵심 한 줄. 첫 질문 · 감정",
   S04: "핵심 반전 · 문장 교체 — 질문 한 줄이 혼자 떠 있다가 reveal에서 같은 자리가 답 한 줄로 바뀜",
   S08: "챕터 전환 · 레드 — 메인 레드 바탕에 짧은 한 줄(강조 없음). 생각의 순서가 뒤집힐 때",
-  C01: "인물과 문구 — 위 인물 + 가운데 1~2줄. 화자의 판단 · 개념 · 질문 (검정 바탕만)",
-  C02: "인물과 말풍선 — 왼쪽 말풍선(bubble) + 오른쪽 인물 + 가운데 1~2줄. 속말 · 남의 조언 (검정 바탕만)",
-  C03: "말풍선과 간판 — 말풍선(bubble) · 인물 먼저, 간판 한 줄은 reveal에서. 질문에 실제 문구로 답할 때 (검정 바탕만)",
+  C01: "인물과 문구 — 위 인물 + 가운데 1~2줄. 화자의 판단 · 개념 · 질문 (흰색 · 밝은 회색 바탕만)",
+  C02: "인물과 말풍선 — 왼쪽 말풍선(bubble) + 오른쪽 인물 + 가운데 1~2줄. 속말 · 남의 조언 (흰색 · 밝은 회색 바탕만)",
+  C03: "말풍선과 간판 — 말풍선(bubble) · 인물 먼저, 간판 한 줄은 reveal에서. 질문에 실제 문구로 답할 때 (흰색 · 밝은 회색 바탕만)",
   A01: "원화 단독 — 상황 원화(art) 하나를 가운데 크게, 글자 없음. 감정 · 상황이 핵심일 때 3~6초 (흰색 · 밝은 회색 바탕만)",
   A02: "원화와 문장 — 왼쪽 1~2줄 + 오른쪽 상황 원화(art) (흰색 · 밝은 회색 바탕만)",
   S48: "엔드 화면 — 왼쪽 메인 레드 1~2줄 + 오른쪽 다음 영상 자리, 아래 자막 없음. 맨 마지막 장면에만 (흰색 바탕만)",
 } as const;
 export const BASIC_R11_BGS = { black: "검정 — 질문을 혼자 읽을 때", red: "메인 레드 — 장 전환(생각의 순서가 뒤집힐 때), 짧은 말만 · 강조 없음", white: "흰색 — 해 볼 방법(제안)", gray: "밝은 회색 — 정보 · 비교 · 과정" } as const;
-export const BASIC_R11_POSES = { talk: "설명", think: "생각 · 질문", point: "짚기 · 개념", worry: "의문 · 막힘" } as const;
+/** 가이드 10절 기본 포즈 5종 (전신, 검은 선 · 검은 바지라 밝은 바탕에만); the file is pose/<key>.png on the render PC. The first is the default. */
+export const BASIC_R11_POSES = { ok: "손으로 원 — 말을 건넬 때", flag: "깃발 — 시작을 알릴 때", hips: "허리에 손 — 써 보고 싶을 때", news: "신문 — 처음 알았을 때", walk: "걷기 — 거래하러 갈 때" } as const;
 /** 디자이너 원화 (가이드 10절): one whole picture a scene, never cropped; the file is art/<key>.png on the render PC. */
 export const BASIC_R11_ART = {
   M01: "핵심 고객 찾기 — 돋보기로 여러 사람 가운데 한 손님을 찾음", M02: "광고를 지나치는 사람들", M03: "새어 나가는 광고비",
   M04: "광고 소재 A/B 테스트", M05: "장바구니 이탈", M06: "친구에게 추천하는 고객",
   B01: "진열대에서 눈에 띄는 제품", B02: "고객 인터뷰", B03: "브랜드 심벌 디자인", B04: "간판과 패키지의 일관성",
   B05: "로고를 보고 떠올린 매장", B06: "재방문과 스탬프 적립",
+  L01: "주문 폭주 — 운송장을 뽑고 택배를 쌈", L02: "늦은 밤의 노트북 — 피곤한 심야 작업", L03: "돋보기와 그래프 — 매출이 떨어진 원인을 찾음",
+  L04: "전구와 메모 — 아이디어를 찾음", L05: "카메라와 마이크 — 유튜브 촬영", L06: "주문 알림 — 첫 주문을 축하함",
 } as const;
 /** Letters: 핵심 한 줄 (페이퍼로지 112px in x160–1760), 상황 (Pretendard 46px), 간판, 말풍선, 도식 제목 (페이퍼로지 80px); seconds a scene. */
 export const BASIC_R11 = { core: 15, situation: 30, sign: 15, bubble: 18, title: 18, min: 1.5, max: 15 } as const;
 /** A02 · S48 keep their lines to the left half (core 103px / end 80px in x160–960), so they are shorter. */
 export const BASIC_R11_HALF = { core: 8, situation: 18, end: 10 } as const;
 type Bg = keyof typeof BASIC_R11_BGS;
-const ONLY_BG: Record<string, Bg[]> = { S03: ["black"], S08: ["red"], C01: ["black"], C02: ["black"], C03: ["black"], A01: ["white", "gray"], A02: ["white", "gray"], S48: ["white"] };
+const ONLY_BG: Record<string, Bg[]> = { S03: ["black"], S08: ["red"], C01: ["white", "gray"], C02: ["white", "gray"], C03: ["white", "gray"], A01: ["white", "gray"], A02: ["white", "gray"], S48: ["white"] };
 const DIAGRAM_BG: Bg[] = ["gray", "white"];
 
 export interface BasicR11Scene { from: number; to: number; at: string; part: string; bg: Bg; lines?: string[]; pose?: string; bubble?: string; art?: string;
@@ -130,7 +133,7 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
       scene.bubble = bubble;
     }
     if (part.startsWith("C")) {
-      const pose = str(sc.pose) || "talk";
+      const pose = str(sc.pose) || "ok";
       if (!(pose in BASIC_R11_POSES)) issues.push(`${where} pose는 ${Object.keys(BASIC_R11_POSES).join(" · ")} 중 하나예요(지금 ${pose}).`);
       scene.pose = pose;
     }
