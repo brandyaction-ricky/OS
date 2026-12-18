@@ -545,7 +545,7 @@ export async function openStaffJobsFor(projectIds: Set<string>): Promise<OvJob[]
     const pageSize = 250;
     for (let offset = 0; ; offset += pageSize) {
       const { data, error } = await service().from("os_records")
-        .select("id,owner_id,parent_id,status,task:metadata->>task,executor:metadata->>executor,model:metadata->>model,closedAt:metadata->>closedAt,doneAt:metadata->>doneAt,requestedAt:metadata->>requestedAt,claimedAt:metadata->>claimedAt,requestedStage:metadata->>requestedStage,expiresAt:metadata->lease->>expiresAt,failReason:metadata->>failReason,adoptedAt:metadata->>adoptedAt,report:metadata->report")
+        .select("id,owner_id,parent_id,status,myinRunId:metadata->>myinRunId,task:metadata->>task,executor:metadata->>executor,model:metadata->>model,closedAt:metadata->>closedAt,doneAt:metadata->>doneAt,requestedAt:metadata->>requestedAt,claimedAt:metadata->>claimedAt,requestedStage:metadata->>requestedStage,expiresAt:metadata->lease->>expiresAt,failReason:metadata->>failReason,adoptedAt:metadata->>adoptedAt,report:metadata->report")
         .eq("record_type", "ai_job").eq("metadata->>kind", STAFF_AI_JOB_KIND).in("parent_id", sourceIds)
         .in("status", ["backlog", "active", "blocked", "done", "cancelled"]).is("archived_at", null)
         .order("created_at", { ascending: false }).order("id").range(offset, offset + pageSize - 1);
@@ -554,7 +554,7 @@ export async function openStaffJobsFor(projectIds: Set<string>): Promise<OvJob[]
         const parsed = row.report ? jobReportSchema.safeParse(row.report) : null;
         const report = parsed?.success ? parsed.data : null;
         const closedAt = row.closedAt || (row.status === "done" && (!report || row.adoptedAt) ? row.doneAt ?? row.requestedAt : undefined);
-        jobs.push({ id: row.id, ownerId: row.owner_id, sourceId: row.parent_id, taskKey: row.task,
+        jobs.push({ id: row.id, ownerId: row.owner_id, sourceId: row.parent_id, myinRunId: row.myinRunId ?? undefined, taskKey: row.task,
           task: TASK_NAME[row.task as JobMeta["task"]] ?? row.task, status: row.status, executor: row.executor ?? undefined,
           engine: /claude|anthropic/i.test(row.model ?? "") ? "claude" : /gpt|codex/i.test(row.model ?? "") ? "gpt" : undefined,
           requestedAt: row.requestedAt, requestedStage: row.requestedStage ?? undefined, leaseLive: Boolean(row.expiresAt && Date.parse(row.expiresAt) > Date.now()),

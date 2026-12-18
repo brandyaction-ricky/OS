@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, Bot, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Eye, Inbox, PauseCircle, UserRound } from "lucide-react";
 import { TOPIC_PLATFORMS, type TopicPlatform } from "@/lib/content-platforms";
 import { changedRows, channelDay, channelNext, decisionsToday, MAP_CHANNELS, mapBranches, OV_STATES, overviewRows, type OvReport, type OvRow, type OvState } from "@/lib/youtube-process/overview";
+import { resultInbox } from "@/lib/youtube-process/result-inbox";
+import { ResultInboxTools, WorkErrors, type ManageInbox } from "./youtube-result-inbox";
 import { nextAction } from "@/lib/youtube-process/next";
 import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
@@ -88,6 +90,8 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
   const [text, setText] = useState("");
   const [to, setTo] = useState<TopicPlatform>("longform");
   const [clock, setClock] = useState(() => Date.now());
+  const [managing, setManaging] = useState(false);
+  const [receipt, setReceipt] = useState("");
   const [adopting, setAdopting] = useState("");
   const [watch, setWatch] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
@@ -95,7 +99,9 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
     if (!client) return;
     try {
       const [next, people] = await Promise.all([client.overview(dashboard ? undefined : classroom ? "classroom" : "main"), client.members().catch(() => [] as YpMember[])]);
-      setData(next); setMembers(people); setError("");
+      setData(previous => previous?.inbox && next.inbox && previous.inbox.version > next.inbox.version
+        ? { ...next, inbox: previous.inbox } : next);
+      setMembers(people); setError("");
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setClock(Date.now()); }
   }, [client, dashboard, classroom]);
@@ -116,7 +122,11 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
   }, [watch, load, dashboard]);
 
   const me = profile?.id ?? "";
-  const { rows, done } = useMemo(() => data ? overviewRows(data.projects, data.jobs, { id: me, canConfirm: data.canConfirm }, clock, data.threads ?? [], includeTests) : { rows: [] as OvRow[], done: 0 }, [data, me, clock, includeTests]);
+  const { rows, done, archive } = useMemo(() => {
+    if (!data) return { rows: [] as OvRow[], done: 0, archive: [] };
+    const work = overviewRows(data.projects, data.jobs, { id: me, canConfirm: data.canConfirm }, clock, data.threads ?? [], includeTests);
+    return { ...resultInbox(work.rows, data), done: work.done };
+  }, [data, me, clock, includeTests]);
   const decided = useMemo(() => data ? decisionsToday(data.projects, clock, 0, includeTests, me) : [], [data, clock, includeTests, me]);
   // A leaf that is new or doing something else since the last look lights up for a few seconds while watching.
   const seen = useRef<OvRow[] | null>(null);
@@ -163,6 +173,23 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
       else window.dispatchEvent(new Event(YP_CONFIRM_EVENT));
     } catch (reason) { setError(errorMessage(reason)); } finally { setAdopting(""); }
   };
+  const manage: ManageInbox = async change => {
+    if (!client || !data?.inbox || managing || adopting) return false;
+    setManaging(true); setReceipt("");
+    try {
+      const inbox = await client.changeInbox(classroom ? "classroom" : "main", { version: data.inbox.version, ...change });
+      setData(current => current && (current.inbox?.version ?? 0) <= inbox.version ? { ...current, inbox } : current);
+      setSelected(null);
+      setReceipt(change.hide ? `${change.hide.length}건을 내 보관함으로 옮겼습니다.` : change.restore
+        ? "내 결과함에 복원했습니다." : inbox.automatic ? "내 결과함 자동 정리를 켰습니다." : "내 결과함 자동 정리를 껐습니다.");
+      window.dispatchEvent(new Event(YP_CONFIRM_EVENT));
+      return true;
+    } catch (reason) {
+      setReceipt(errorMessage(reason));
+      await load();
+      return false;
+    } finally { setManaging(false); }
+  };
   const setChannel = (next: string | null) => { setSelected(null); updateFilters({ ch: next }); };
   const setView = (next: "list" | "board" | "map") => {
     updateFilters(next === "map" ? { view: next } : { view: next, ch: null });
@@ -199,6 +226,11 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
     </div>
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
     {data?.threads === null && <p className="yp-hint" role="status">내 스레드를 불러오지 못해 확인 건수에서 빠졌어요. <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></p>}
+    {data && <WorkErrors rows={rows} incomplete={data.progress === null} />}
+    {data?.inbox === null && <p className="yp-hint" role="status">내 보관함을 불러오지 못해 보관한 결과가 다시 보일 수 있습니다. 새로고침해 주세요.</p>}
+    {only === "result" && data?.inbox && !includeTests && <ResultInboxTools inbox={data.inbox} results={results} archive={archive}
+      manage={manage} busy={managing || !!adopting} incomplete={data.progress === null} />}
+    {!!receipt && <p className="yp-inbox-status" role="status">{receipt}</p>}
     {data && !personal ? <StalledWork rows={rows} projects={data.projects} who={who} clock={clock} client={client} reload={load} /> : null}
     <div className="yp-ov-grid">
       <div className="yp-ov-body">
@@ -240,18 +272,19 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
       <aside className="yp-ov-pane" ref={pane} tabIndex={-1}
         aria-label={showResults ? "AI 결과 도착" : pick && pick.state !== "decide" ? "고른 일" : showChannelHistory ? "채널 현황" : "내 승인 필요"}>
         {showResults ? <ResultPane results={results} me={me} selected={selected} select={selectWork}
-          back={only === "result" ? undefined : () => setSelected(null)} loading={!data} busy={!!adopting} adopt={adopt} />
+          back={only === "result" ? undefined : () => setSelected(null)} loading={!data} busy={!!adopting || managing} adopt={adopt}
+          manage={data?.inbox && !includeTests ? manage : undefined} />
         : pick && pick.state !== "decide" ? <div className="yp-ov-detail">
           <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setSelected(null)} aria-label="상세 닫기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{pick.title}</h3><small>{TOPIC_PLATFORMS[pick.channel].label} · {pick.stage}</small></div></div>
           <div className="yp-ov-nowbox" data-s={pick.state}><span className="yp-ov-k">{OV_STATES.find(group => group.state === pick.state)?.label}</span><b>{pick.now}</b>
             {pick.job ? <ul className="yp-ov-log"><li>{hhmm(pick.job.requestedAt)} 맡김</li>{pick.job.claimedAt ? <li>{hhmm(pick.job.claimedAt)} AI가 가져감</li> : null}{pick.job.doneAt ? <li>{hhmm(pick.job.doneAt)} 결과 도착</li> : null}{pick.job.failReason ? <li><details><summary>오류 상세</summary><pre>{redactFailure(pick.job.failReason)}</pre></details></li> : null}</ul> : null}
             {pick.job?.report ? <Report report={pick.job.report} /> : null}</div>
           <PastJobs row={pick} />
-          {pick.state === "blocked" && pick.job?.id && (pick.job.ownerId === me || profile?.role === "admin") && <div className="yp-row-btns">
+          {pick.state === "blocked" && pick.job?.id && pick.job.status !== "done" && (pick.job.ownerId === me || profile?.role === "admin") && <div className="yp-row-btns">
             {!pick.job.executor && <button type="button" className="yp-btn yp-pri" disabled={Boolean(adopting)} onClick={() => void adopt(pick.job!.id!, "retry")}>다시 맡기기</button>}
             <button type="button" className="yp-btn" disabled={Boolean(adopting)} onClick={() => void adopt(pick.job!.id!, "close")}>작업 닫기</button></div>}
           {pick.assigneeId ? <p className="yp-ov-meta">담당 {who(pick.assigneeId)}</p> : null}
-          <div><Link className="yp-btn yp-pri" href={pick.href}>{pick.state === "blocked" ? "화면에서 다시 맡기기 →" : "화면 열기 →"}</Link></div>
+          <div><Link className="yp-btn yp-pri" href={pick.productionError ? "/content/make?project=" + encodeURIComponent(pick.id) : pick.href}>{pick.productionError ? "제작 화면 열기 →" : pick.state === "blocked" ? "화면에서 다시 맡기기 →" : "화면 열기 →"}</Link></div>
         </div> : showChannelHistory && ch ? <div className="yp-ov-detail">
           <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setChannel(null)} aria-label="지도 전체로 돌아가기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{TOPIC_PLATFORMS[ch].label}</h3><small>어제 · 오늘 · 다음</small></div></div>
           {[["어제", 1], ["오늘", 0]].map(([label, ago]) => { const log = data ? channelDay(mapRows, decisionsToday(data.projects, clock, ago as number, includeTests), ch, clock, ago as number) : [];
@@ -285,7 +318,8 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
 }
 
 // Only the selected result gets an action card, even when a large batch arrives.
-function ResultPane({ results, me, selected, select, back, loading, busy, adopt }: {
+function ResultPane({ results, me, selected, select, back, loading, busy, adopt, manage }: {
+  manage?: ManageInbox;
   results: OvRow[]; me: string; selected: string | null; select: (id: string) => void;
   back?: () => void; loading: boolean; busy: boolean; adopt: (jobId: string) => Promise<void>;
 }) {
@@ -310,6 +344,8 @@ function ResultPane({ results, me, selected, select, back, loading, busy, adopt 
         {job?.report && <Report report={job.report} />}
         <PastJobs row={row} />
         {job?.id && job.report ? <>
+          {manage && <button type="button" className="yp-btn yp-archive-one" disabled={busy}
+            onClick={() => void manage({ hide: [job.id!] })}>나만 보관</button>}
           <div className="yp-cf-opts" role="group" aria-label="AI 결과">
             <button type="button" className="yp-cf-opt" disabled={busy} onClick={() => void adopt(job.id!)}><span aria-hidden="true">1</span>채택</button>
             <Link className="yp-cf-opt" href={row.href}><span aria-hidden="true">2</span>화면에서 고치거나 다시 맡기기</Link>

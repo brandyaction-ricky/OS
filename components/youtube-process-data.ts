@@ -9,6 +9,8 @@ import { finalSceneMarks, voiceCues } from "@/lib/myin-parts";
 import { srtCues } from "@/lib/youtube-process/compare";
 import type { ChannelConnection } from "@/lib/channel-types";
 import type { OsRecord } from "@/lib/record-types";
+import { applyInboxChange, emptyInbox, type InboxChange, type OverviewInbox } from "@/lib/youtube-process/inbox";
+import type { InboxView } from "@/lib/youtube-process/result-inbox";
 import type { OvJob, OvThread } from "@/lib/youtube-process/overview";
 import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpTrashed } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
@@ -63,7 +65,8 @@ export type YpAssetKind = "plan_thumb" | "thumb" | "final" | "srt" | "column" | 
 export interface YpClient {
   list(includeCardSummary?: boolean): Promise<YpProject[]>;
   /** 한눈에 보기: the videos, the open staff-AI jobs on them, and whether I confirm. */
-  overview(space?: "main" | "classroom"): Promise<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean; threads?: OvThread[] | null }>;
+  overview(space?: "main" | "classroom"): Promise<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean; threads?: OvThread[] | null } & InboxView>;
+  changeInbox(space: "main" | "classroom", change: InboxChange): Promise<OverviewInbox>;
   /** 채택 on 한눈에 보기: an AI result is taken and leaves the list. */
   adoptJob(jobId: string, action?: "retry" | "close"): Promise<void>;
   get(id: string): Promise<YpProject>;
@@ -176,6 +179,9 @@ function apiClient(token: string): YpClient {
     demo: false,
     list: async include => (await apiRequest<{ projects: YpProject[] }>(include ? base + "?cardLibrary=1" : base, { token })).projects,
     overview: space => apiRequest("/api/v1/content/youtube/overview" + (space ? "?space=" + space : ""), { token }),
+    changeInbox: async (space, change) => (await apiRequest<{ inbox: OverviewInbox }>("/api/v1/content/youtube/overview", {
+      token, method: "PATCH", body: json({ space, ...change }),
+    })).inbox,
     adoptJob: async (jobId, action) => { await apiRequest("/api/v1/content/youtube/overview", { token, method: "POST", body: json({ jobId, action }) }); },
     get: async id => (await (takeEarlyRead<YpBundle>(`${base}/${id}`, token) ?? apiRequest<YpBundle>(`${base}/${id}`, { token }))).project,
     bundle: id => takeEarlyRead<YpBundle>(`${base}/${id}`, token) ?? apiRequest<YpBundle>(`${base}/${id}`, { token }),
@@ -418,6 +424,7 @@ const demoShorts = new Map<string, YpShortView>();
 const demoShort = (project: YpProject): YpShortView => demoShorts.get(project.id) ?? { id: `demo-short-${project.id}`, version: 1, scenes: [], aiScenes: null, appeals: [], ai: null, images: {}, render: null,
   brief: { purpose: project.yp.topic.purpose === "ad" ? "ad" : "organic", duration: 30, product: "", audience: project.yp.topic.target, goal: "", landingUrl: "", evidence: "", appeal: "", ...project.yp.adSetup } };
 const demoFinals = new Map<string, YpFinalView[]>();
+let demoInbox = emptyInbox();
 const demoAdopted = new Set<string>();
 const demoJobResolution = new Map<string, "retry" | "close">();
 const demoFeedback = new Map<string, YpFeedbackView[]>();
@@ -553,7 +560,11 @@ function demoClient(): YpClient {
         if (resolution === "retry") { job.status = "backlog"; job.claimedAt = null; job.failReason = null; }
         if (resolution === "close") job.closedAt = at(0);
       }
-      return { projects, jobs, canConfirm: true };
+      return { projects, jobs, canConfirm: true, inbox: demoInbox, progress: { reasons: {}, errors: {} } };
+    },
+    changeInbox: async (_space, change) => {
+      demoInbox = applyInboxChange(demoInbox, change);
+      return demoInbox;
     },
     adoptJob: async (jobId, action) => { if (action) demoJobResolution.set(jobId, action); else demoAdopted.add(jobId); },
     get: async id => structuredClone(find(id)),

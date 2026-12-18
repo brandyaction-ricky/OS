@@ -445,3 +445,30 @@ test("인스타 계정별 독립 상태와 실패 시 기존 상태 유지", asy
   await expect(one).toHaveValue("preparing");
   await expect(two).toHaveValue("paused");
 });
+
+test("AI 결과 개인 보관을 취소·확정·복원해도 승인과 오류는 그대로다", async ({ page }) => {
+  await page.goto("/content/overview?view=list&queue=result");
+  const tools = page.getByRole("region", { name: "내 결과함 관리" });
+  const toggle = tools.getByRole("switch", { name: "자동 정리" });
+  const batch = tools.getByRole("button", { name: "현재 1건 보관" });
+  const badge = page.locator('a[href="/content/overview"] .nav-entry-badge.is-result');
+  await expect(toggle).not.toBeChecked();
+  await batch.click();
+  await tools.getByRole("button", { name: "취소" }).click();
+  await expect(badge).toHaveText("결과 1");
+  await batch.click();
+  await tools.getByRole("button", { name: "나만 보관하기" }).click();
+  await expect(badge).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await tools.getByRole("button", { name: "내 보관함 1" }).click();
+  await expect(tools).toContainText("직접 보관");
+  await tools.getByRole("button", { name: "복원" }).click();
+  await expect(badge).toHaveText("결과 1");
+  await page.getByRole("button", { name: "나만 보관", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^AI 결과 도착 0/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^내 승인 필요 1/ })).toBeVisible();
+  const errors = page.getByRole("region", { name: "작업 오류" });
+  await errors.getByRole("button", { name: /작업 오류/ }).click();
+  await expect(errors.getByRole("link").first()).toBeVisible();
+});

@@ -22,14 +22,14 @@ export interface OvReport { conclusion: string; did: string[]; evidence: string[
 export interface OvJob {
   sourceId: string; task: string; status: "backlog" | "active" | "blocked" | "done" | "cancelled"; requestedAt: string; claimedAt: string | null; failReason: string | null;
   leaseLive?: boolean; requestedStage?: string; taskKey?: string; closedAt?: string; executor?: string; engine?: "gpt" | "claude";
-  id?: string; ownerId?: string; doneAt?: string | null; report?: OvReport | null;
+  id?: string; ownerId?: string; myinRunId?: string; doneAt?: string | null; report?: OvReport | null;
 }
 /** A Threads post from the content automation list (personal records). */
 export interface OvThread { id: string; ownerId: string; title: string; status: string; updatedAt: string; isTest?: boolean; canReview?: boolean }
 export interface OvRow {
   id: string; channel: TopicPlatform; title: string; stage: string; assigneeId: string | null; state: OvState;
   /** The one line under the title: what is happening now. */
-  now: string; since: string | null; href: string; gate?: YpGate; job?: OvJob; failures?: string[]; pastJobs?: OvJob[]; overdue?: boolean;
+  now: string; since: string | null; href: string; gate?: YpGate; job?: OvJob; failures?: string[]; productionError?: string; pastJobs?: OvJob[]; overdue?: boolean;
 }
 export interface OvDecision { at: string; title: string; what: string; href: string; channel: TopicPlatform }
 
