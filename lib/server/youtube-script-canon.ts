@@ -57,9 +57,10 @@ export async function styleRulesText() {
   return String(data?.[0]?.content_md ?? "");
 }
 
-const docText = async (title: string, prefix = false) => {
+// `part`: the title only has to hold these words, so a tag in front (「[지도] 원고 쓰는 순서」, renamed 12-17) still finds it.
+const docText = async (title: string, part = false) => {
   const query = createServiceSupabase().from("os_documents").select("content_md").neq("status", "archived");
-  const { data, error } = await (prefix ? query.like("title", `${title}%`) : query.eq("title", title)).order("updated_at", { ascending: false }).limit(1);
+  const { data, error } = await (part ? query.like("title", `%${title}%`) : query.eq("title", title)).order("updated_at", { ascending: false }).limit(1);
   if (error) throw new ApiError(503, "SCRIPT_CANON_UNAVAILABLE", `「${title}」 문서를 열지 못했어요. 잠시 뒤 다시 해 주세요.`);
   return String(data?.[0]?.content_md ?? "");
 };
