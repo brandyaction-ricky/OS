@@ -56,11 +56,19 @@ test("〔 〕가 남은 낭독 줄은 제작 · 음성을 막는다", () => {
   assert.equal(bracketMissing([]), "");
 });
 
-test("관점형 원고: 관점 한 장 대표 확인과 따로 검사 기록이 있어야 제작으로 간다", () => {
+test("관점형 원고: 관점 한 장 확인과 따로 검사 기록이 있어야 제작으로 간다", () => {
   assert.match(viewStepsMissing({}, true), /6단계/);
   assert.match(viewStepsMissing({ viewpoint: {} }, true), /6단계/);
   assert.match(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" } }, false), /8단계/);
   assert.match(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "  " } }, false), /8단계/);
   assert.equal(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "읽은 절: 2·4·6절" } }, false), "");
   assert.equal(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" } }, true), "");
+});
+
+test("관점 한 장 확인은 구성안을 고칠 수 있는 담당 PD도 한다 (요청 12-18)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const server = await readFile(new URL("../lib/server/youtube-process-stages.ts", import.meta.url), "utf8");
+  const panel = await readFile(new URL("../components/youtube-viewpoint.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(server, /VIEWPOINT_ADMIN/, "no admin-only check on the 관점 한 장 확인");
+  assert.doesNotMatch(panel, /확인은 대표만|owner \?/, "the 확인 button shows for whoever may edit");
 });

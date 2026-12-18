@@ -2012,7 +2012,6 @@
 .linear-shell .ui-v2.yp .yp-vp-text{width:100%;min-height:120px;font-size:15px;line-height:1.65;resize:vertical}
 .linear-shell .ui-v2.yp .yp-vp .yp-hint{margin:0}
 .linear-shell .ui-v2.yp .yp-vp .yp-row-btns{flex-wrap:wrap}
-.linear-shell .ui-v2.yp .yp-vp-who{font-size:13px;align-self:center}
 /* 6단계 관점 한 장, read as a page (대표 12-17 가독성) */
 .linear-shell .ui-v2.yp .yp-vp-page{display:grid;gap:6px;max-height:520px;overflow:auto;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);font-size:15px;line-height:1.7;color:var(--text)}
 .linear-shell .ui-v2.yp .yp-vp-page p{margin:0}

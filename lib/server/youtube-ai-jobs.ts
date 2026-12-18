@@ -129,7 +129,7 @@ export const staffJobRequestSchema = z.discriminatedUnion("task", [
     role: z.enum(SCRIPT_ROLES).default("유입형"), attachments: z.string().trim().max(20_000).optional() }).strict(),
   // 마이인 v13 ③ 기획표 after the render PC's transcription; a resend after Logan asked for changes carries his note.
   z.object({ task: z.literal("storyboard"), sourceId: z.string().uuid() }).strict(),
-  // 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page the owner confirms before the 원고 is written.
+  // 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page the PD (or 대표) confirms before the 원고 is written.
   z.object({ task: z.literal("viewpoint"), sourceId: z.string().uuid(), role: z.enum(SCRIPT_ROLES).default("유입형"), attachments: z.string().trim().max(20_000).optional() }).strict(),
   // 구간 의견 → 수정안: the chosen comments on the 원고, one replacement each.
   z.object({ task: z.literal("script-notes"), sourceId: z.string().uuid(), notes: z.array(z.string().min(1).max(40)).min(1).max(20), fresh: z.boolean().optional() }).strict(),
@@ -403,7 +403,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     const view = isYoutubeV1(state.source) && isViewScript(state);
     if (input.task === "viewpoint") assertViewpointInputs(state);
     else if (view) assertFinishedThumb(state);
-    if (input.task !== "viewpoint" && view && !v1Stages(state).outline.data.viewpoint?.confirmedAt) throw new ApiError(409, "VIEWPOINT_NOT_CONFIRMED", "6단계 관점 한 장을 대표가 확인한 뒤에 원고를 쓸 수 있어요.");
+    if (input.task !== "viewpoint" && view && !v1Stages(state).outline.data.viewpoint?.confirmedAt) throw new ApiError(409, "VIEWPOINT_NOT_CONFIRMED", "6단계 관점 한 장을 담당자가 확인한 뒤에 원고를 쓸 수 있어요.");
     if (view) assertViewDocsOpen(await viewCanonRefs(service(), state), actor);
     source = state.source; title = jobTitle(state); inputKey = input.task === "viewpoint" ? viewpointInputKey(state) : scriptInputKey(state);
   }
@@ -897,7 +897,7 @@ async function canonOrderText() {
 5. 음성 = ${voice}.
 6. ${process} §8-2 = OS 제출 묶음 형식만. 옛 키풀링 원고 정본 4편과 키형 정본은 [기록]이라 규칙으로 읽지 않습니다.
 7. 주제 · 제목 · 썸네일 = ${planning} → ${packaging}. 단, 썸네일 속 사람의 표현(얼굴 · 뒷모습)은 3번 채널 정본의 「제목과 표지」 줄이 ${packaging}보다 앞섭니다.
-- 원고 쓰는 순서는 관점 한 장 대표 확인 → 쓰기 → 검사 → 대표 확인입니다. 이 작업은 자기 몫만 정하고, 도입 꼴 · 개수 예고 · 번호 카드 · 맺음 요약 · 권유 여부처럼 원고 정본이 정할 것을 따로 정하지 않습니다.
+- 원고 쓰는 순서는 관점 한 장 담당자 확인 → 쓰기 → 검사 → 대표 확인입니다. 이 작업은 자기 몫만 정하고, 도입 꼴 · 개수 예고 · 번호 카드 · 맺음 요약 · 권유 여부처럼 원고 정본이 정할 것을 따로 정하지 않습니다.
 - 영상 목적은 풀링 콘텐츠 / 키풀링 콘텐츠 / 키콘텐츠로 부릅니다(옛 이름 유입형 · 전환형 · 판매형).`;
 }
 const CANON_ORDER_TASKS = new Set(["topic-formula", "niche", "plan", "thumbs", "retitle", "viewpoint", "script", "script-notes", "kit"]);
@@ -1188,7 +1188,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     const state = await currentViewpointInput(job);
     const saved = await keepIssues(job, m, () => saveViewpoint(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name, trace: m.canonTrace, role: m.role }));
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
-    return { done: true, ...saved, next: "대표가 ② 원고 화면의 관점 한 장을 읽고 고쳐 적거나 확인합니다. 확인된 뒤에 원고를 씁니다." };
+    return { done: true, ...saved, next: "담당자가 ② 원고 화면의 관점 한 장을 읽고 고쳐 적거나 확인합니다. 확인된 뒤에 원고를 씁니다." };
   }
   if (m.task === "image-creative") {
     if (!leaseLive(m.lease)) throw new ApiError(409, "STAFF_AI_JOB_LEASE", "작업 시간이 지났어요. 목록에서 다시 가져와 주세요.");

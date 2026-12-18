@@ -176,7 +176,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const readLines = useMemo(() => spokenOnly ? myinCleanScript(spoken(script)).spoken.filter(line => line.trim()).length : 0, [spokenOnly, script, spoken]);
   const notRead = spokenOnly && scriptChars(script) > 0 && !readLines;
   const channelName = channelOf(useChannelCards(), project?.yp.topic.channel)?.name ?? "";
-  // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 → 쓰기 → 검사 → 대표 확인, each step from its record; 〔 〕 left in a 낭독 line holds 제작.
+  // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 (담당자, 12-18) → 쓰기 → 검사 → 대표 확인, each step from its record; 〔 〕 left in a 낭독 line holds 제작.
   const view = spokenOnly && ypViewFamily(page.bundle?.stages.plan.data);
   // 영상 목적 (관점형 정본 3절): the one the 관점 한 장 was made for, else the 형식's usual one.
   const purpose = (view ? form?.viewpoint?.role : undefined) ?? ypPurposeDefault(page.bundle?.stages.plan.data);
@@ -328,7 +328,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
       {project.yp.stage !== "outline" && editable && anim ? <div className="yp-note yp-warn" role="status"><Info size={16} className="yp-i" aria-hidden="true" /><div>원고를 고치면 바뀐 문단만 음성을 다시 만들어요(그 문단 음성 비용만 들어요). 장면 기획표는 이어받고 바뀐 장면만 다시 맞춰요. 그 뒤 미리보기 확인과 완성 영상은 다시 거쳐요. 이미 만든 최종본은 그대로 남아요.</div></div> : null}
       <Subject page={page} />
       {spokenOnly && stepsDoc ? <ScriptSteps doc={stepsDoc} channel={channelName}
-        foot={view ? "6단계 관점 한 장 대표 확인, 8단계 기계 점검 0곳과 따로 검사 기록, 〔 〕 0개가 있어야 「다음: 제작」이 열려요." : "7단계 「읽은 절」과 8단계 「따로 검사」를 적어야 「다음: 제작」이 열려요."}
+        foot={view ? "6단계 관점 한 장 확인, 8단계 기계 점검 0곳과 따로 검사 기록, 〔 〕 0개가 있어야 「다음: 제작」이 열려요." : "7단계 「읽은 절」과 8단계 「따로 검사」를 적어야 「다음: 제작」이 열려요."}
         done={n => {
           const stage = project.yp.stage, hasScript = scriptChars(form.script) > 0, machine = hasScript && readLines > 0 && !styled.length && !checked.length;
           if (stage !== "outline") return n <= 9 || ["review", "upload", "shorts", "done"].includes(stage);
@@ -342,7 +342,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           if (!view) return n === 7 ? <StepNoteField label="읽은 절을 적어 주세요" hint="예: 원고 공정 정본 §8, [형식] 풀링형 2절" value={form.stepNotes?.read ?? ""} editable={steps} busy={noteBusy} save={text => void notePatch({ stepNotes: { read: text } })} />
             : n === 8 ? <><p className="yp-steps-check">{machineLine}</p><StepNoteField label="따로 검사 결과를 적어 주세요" hint="예: 지적 6곳 · 고친 곳 6곳 (검사한 사람)" value={form.stepNotes?.review ?? ""} editable={steps} busy={noteBusy} save={text => void notePatch({ stepNotes: { review: text } })} /></> : null;
           const readLine = form.ai?.review?.split("\n").find(line => line.includes("읽은 절"))?.trim();
-          return n === 6 ? <StepRecord rows={[[Boolean(form.viewpoint), form.viewpoint ? `관점 한 장 · ${form.viewpoint.by}` : "관점 한 장이 아직 없어요 (아래 「관점 한 장」)"], [Boolean(form.viewpoint?.confirmedAt), form.viewpoint?.confirmedAt ? `대표 확인 · ${form.viewpoint.confirmedBy}` : "대표 확인 전"]]} />
+          return n === 6 ? <StepRecord rows={[[Boolean(form.viewpoint), form.viewpoint ? `관점 한 장 · ${form.viewpoint.by}` : "관점 한 장이 아직 없어요 (아래 「관점 한 장」)"], [Boolean(form.viewpoint?.confirmedAt), form.viewpoint?.confirmedAt ? `확인 · ${form.viewpoint.confirmedBy}` : "확인 전 (담당자가 확인)"]]} />
             : n === 7 ? <StepRecord rows={[[Boolean(form.ai?.jobId), form.ai?.jobId ? `내 AI가 쓴 원고 · ${form.ai.by} · ${form.ai.model}` : "내 AI 쓰기 기록이 아직 없어요"], [Boolean(readLine), readLine ?? "읽은 절 보고가 없어요"]]} />
             : n === 8 ? <StepRecord rows={[[scriptChars(script) > 0 && readLines > 0 && !styled.length && !checked.length, machineLine], [reviewed || Boolean(form.ai?.review?.trim()), reviewed ? "따로 검사: 이 원고의 두 번째 검수 기록이 있어요" : form.ai?.review?.trim() ? "따로 검사: 내 AI의 검사 기록이 있어요 (아래 「AI 작업 기록 보기」)" : "따로 검사 기록이 없어요"]]} />
             : n === 9 ? <StepRecord rows={[[!brackets.length, brackets.length ? `〔 〕가 남은 낭독 줄 ${brackets.length}개` : "〔 〕 남은 줄 없음"], [project.yp.stage !== "outline", "대표가 읽고 「다음: 제작」을 누르면 끝나요"]]} />
@@ -361,14 +361,14 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
         </YpSection>
         {news ? <YpSection n={2} title="클립 준비" gq="원고의 [클립 n]마다 영상 주소 · 구간" need>
           <NewsClipPrep script={form.script} clips={form.clips} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
-        {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" gq="6단계 · 대표 확인 ②" need>
-          <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} owner={owner} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
+        {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" gq="6단계 · 담당자 확인" need>
+          <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
             ask={() => setAskViewpoint(true)} save={(md, confirm) => void notePatch({ viewpoint: { md, confirm } })} /></YpSection> : null}
         <YpSection n={(news ? 3 : 2) + (view ? 1 : 0)} title="원고" need extra={<span className="yp-sec-acts">
           {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}
           {editable && !viewing ? <><button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>
           {news ? null : <button type="button" className="yp-btn yp-sm yp-pri" disabled={view && !form.viewpoint?.confirmedAt}
-            title={view && !form.viewpoint?.confirmedAt ? "6단계 관점 한 장을 대표가 확인하면 열려요" : undefined} onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button>}</> : null}</span>}>
+            title={view && !form.viewpoint?.confirmedAt ? "6단계 관점 한 장을 담당자가 확인하면 열려요" : undefined} onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button>}</> : null}</span>}>
           {news ? <p className="yp-hint">최신정보형 원고는 작업 세션이 「[형식] 최신정보형」대로 써서 여기에 붙여 넣어요. [클립] · [글] · [쪽지] · 원문 · 「↳ 자막」 줄은 낭독 검사와 길이에서 빠져요.</p> : null}
           <div className="yp-est"><span className="yp-tag yp-acc"><Clock size={12} aria-hidden="true" /> 예상 길이 {estimate?.label}</span><span className="yp-muted" style={{ fontSize: 13 }} title={pulling ? "공백 · 제목 줄 · 사진 · 표를 빼고 한 글자 0.148초로 셈" : "공백 · 제목 줄 · 사진 · 표를 빼고 분당 390자로 셈"}>원고 {estimate?.chars.toLocaleString()}자</span>
             {voiceSec ? <span className="yp-tag" title="영상 만드는 컴퓨터가 만든 음성의 실제 길이">실제 음성 {Math.floor(voiceSec / 60)}분 {Math.round(voiceSec % 60)}초</span> : null}
