@@ -15,7 +15,7 @@ import { BASIC_CANON_ROLE, FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./
 // 브랜디액션 관점형 · 최신정보형, B-roll 에세이형, and since 2026-12-17 (대표 「관점형으로 바꾸기」) 키풀링형 · 키형 — is written from the
 // 관점형 정본 alone; only its 3절 「목적별 차이」 changes with the 영상 목적. The 형식 정본 gives only 화면 · 소리, the
 // 채널 정본 only its 입구 and 맺음의 권유, the old 원고 공정 정본 only its §8-2 submission shape. The order is the canon's own 0절
-// 「원고 쓰는 순서」: 관점 한 장 (담당자 확인, 12-18) → 쓰기 → 검사 → 대표 확인. The rules stay in the canon; these cards only point at it.
+// 「원고 쓰는 순서」: 관점 한 장 (담당자 확인) → 쓰기 → 검사 → 담당자 확인 (대표 2026-12-18). The rules stay in the canon; these cards only point at it.
 
 type Pipeline = Awaited<ReturnType<typeof readPipeline>>;
 type Supabase = RequestActor["supabase"];

@@ -167,7 +167,7 @@ export async function saveV1Script(client: { supabase: RequestActor["supabase"];
   const view = ypViewFamily(stages.plan.data);
   const check = checkManuscript(bundle.manuscript, { title, targetMinutes: author.targetMinutes, canon: view ? "" : canon, pulling: ypPace(stages.plan.data), view });
   if (check.issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사에서 걸린 곳 ${check.issues.length}건: ${check.issues.join(" / ")}`);
-  // 관점형 원고 (관점형 정본 0절 「원고 쓰는 순서」 3): the 말투 기계 검사 runs on what the AI hands in, so it fixes the lines before 대표 확인.
+  // 관점형 원고 (관점형 정본 0절 「원고 쓰는 순서」 3): the 말투 기계 검사 runs on what the AI hands in, so it fixes the lines before the 확인.
   if (view) {
     const hits = checkScriptStyle(myinCleanScript(ypPullStyle(stages.plan.data) === "news" ? newsSpoken(bundle.manuscript) : bundle.manuscript).spoken, parseStyleRules(await styleRulesText()));
     if (hits.length) throw new ApiError(422, "SCRIPT_STYLE_INVALID", `말투 기계 검사에서 걸린 줄 ${hits.length}개: ${hits.map(styleHitText).join(" / ")}`);
