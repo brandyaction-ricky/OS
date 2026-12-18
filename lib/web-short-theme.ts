@@ -33,6 +33,8 @@ const LOOK: Record<string, [string, Kind]> = {
   ground: ["배경색", "color"], blink: ["버튼 글자가 깜빡이는 시간(초)", "time"],
   flash: ["가운데 답이 켜졌다 꺼지는 시간(초)", "time"], "label.size": ["원 이름 글자 크기", "size"], "hand.size": ["손글씨 글자 크기", "size"], "answer.size": ["가운데 답 글자 크기", "size"],
   "item.size": ["항목 글자 크기", "size"], bar: ["항목 띠 색", "color"],
+  mark: ["제목 아랫줄 띠 색", "color"], "tag.size": ["첫 컷 말풍선 글자 크기", "size"], "hook.stroke": ["제목 테두리 굵기", "size"], "hook.sub": ["제목 아랫줄 글자 크기", "size"],
+  "punch.quick": ["큰 한마디가 다음 자막 위에 머무는 기준(초)", "time"], "punch.lift": ["큰 한마디 높이 (자막 위로)", "size"],
 };
 // 2 · 3번의 바탕 세 가지 (story가 하나를 고른다): the same four or five values under each
 const GROUND = { light: "밝은 바탕", dark: "어두운 바탕", paper: "종이 바탕", card: "흰 카드 바탕" } as const;

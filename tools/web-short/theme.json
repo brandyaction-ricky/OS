@@ -704,6 +704,66 @@
       "accent": "#00A1FF",
       "ctaSize": 41,
       "ctaMark": "👇🏻"
+    },
+    "vlog": {
+      "safe": {
+        "top": 160,
+        "bottom": 1600,
+        "right": 1000,
+        "rightFrom": 900
+      },
+      "fit": {
+        "top": 360,
+        "bottom": 1560
+      },
+      "accent": "#FF4F9A",
+      "mark": "#FFE14A",
+      "photoFilter": "saturate(1.04)",
+      "push": 1.08,
+      "hook": {
+        "size": 148,
+        "sub": 66,
+        "top": 470,
+        "stroke": 16
+      },
+      "tag": {
+        "size": 50
+      },
+      "caption": {
+        "size": 58,
+        "weight": 600,
+        "bottom": 1006,
+        "width": 980,
+        "bg": "#FFFFFF",
+        "color": "#111111",
+        "pad": "8px 28px 12px",
+        "radius": 8,
+        "lead": 0.1
+      },
+      "punch": {
+        "size": 104,
+        "weight": 900,
+        "color": "#FFFFFF",
+        "bg": "transparent",
+        "pad": "0 12px",
+        "stroke": 16,
+        "lift": 112,
+        "quick": 0.8
+      },
+      "screen": {
+        "card": [
+          200,
+          700,
+          680,
+          850
+        ],
+        "radius": 36,
+        "captionBottom": 660
+      },
+      "music": {
+        "file": "music_17_B_bright_empathy_on_the_beach.mp3",
+        "gain": -24
+      }
     }
   },
   "more": {

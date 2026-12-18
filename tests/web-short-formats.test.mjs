@@ -244,6 +244,26 @@ test("kinetic: the hook stands alone 1.3 s before the voice; the one-sheet list 
   assert.ok(!loop(5).story?.scenes.some((sc) => sc.type === "more"));
 });
 
+test("vlog: the first cut is the head copy's, our screen comes once and never first, the ad ends in its own cut", () => {
+  const lines = ["이력서만 100개 넘게 쓴", "취뽀생의 팁", "이력서만 광탈하다가", "*드디어!*", "그러던 중", "알게 됐고", "그 이후", "*해피엔딩*"];
+  const cuts = [["이력서만 100개", {}], ["이력서만 광탈하다가", {}], ["그러던 중", { screen: true }], ["그 이후", {}]];
+  const board = (edit = (c) => c) => checkWebShort({ title: { lines: ["이력서만 100개 넘게 쓴", "취뽀생의 팁"], accent: "취뽀생" },
+    scenes: edit(cuts.map(([at, more], n) => ({ type: "daily", at, photo: `${n}.jpg`, ...(n ? {} : { tag: "무스펙 ㅠㅠ" }), ...more }))), subtitles: lines },
+    { ...read(lines.map((l) => l.replaceAll("*", ""))), headCopy: "이력서만 100개 넘게 쓴 취뽀생의 팁", durationSeconds: 12, ad: true, adCard: { name: "마이인", line: "강점부터" }, format: "vlog" });
+  const ok = board();
+  assert.deepEqual(ok.issues, []);
+  assert.equal(ok.story.scenes[1].from, ok.story.subtitles[2][0], "the second cut opens on the line after the head copy");
+  assert.deepEqual(ok.story.subtitles[3].slice(2), ["드디어!", "드디어!"], "a line that is all accent is the big word");
+  assert.deepEqual((({ type, kind }) => [type, kind])(ok.story.scenes.at(-1)), ["more", "ad"]);
+  assert.match(engine, /if \(look === "vlog"\) \{   \/\/ ends on its last cut/);
+  // its own voice goes with the run (the run's voice is what the render PC, the OS lines and the staff-PC relay read in)
+  assert.match(WEB_SHORT_FORMATS.vlog.voice, /^[A-Za-z0-9_-]{1,64}$/);
+  assert.match(readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /const channelVoice = \(input\.shortFormat && \(WEB_SHORT_FORMATS\[input\.shortFormat\] as \{ voice\?: string \}\)\.voice\) \|\| channel\?\.voice/);
+  assert.match(board((c) => c.slice(0, 3)).issues.join("\n"), /컷 4~8개/);
+  assert.match(board((c) => c.map((x, n) => ({ ...x, screen: n < 2 ? true : undefined }))).issues.join("\n"), /첫 컷이 아닌 컷 하나에만/);
+  assert.match(board((c) => c.map((x) => ({ ...x, tag: "꼬리표" }))).issues.join("\n"), /첫 컷에만/);
+});
+
 test("the ending card asks for the long video or, when the script's last line asks for one, for a comment", () => {
   const board = (lines, extra = {}) => checkWebShort({ title: { lines: ["늦었다고", "느껴질 때"] }, scenes: [{ type: "shot", at: lines[0].split(" ")[0], photo: "a.jpg" }], subtitles: lines, ...extra },
     { ...read(lines), headCopy: "늦었다고 느껴질 때", durationSeconds: 5, ad: false, format: "kinetic" }).story?.scenes.at(-1);

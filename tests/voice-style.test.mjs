@@ -43,6 +43,8 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   assert.equal(worker.jobVoiceStyle({ renderer: "web", shortFormat: "letterbox" }), "short-letterbox");
   assert.equal(worker.jobVoiceStyle({ renderer: "web", shortFormat: "classic", voiceStyle: "bright" }), "bright", "classic keeps the run's style");
   assert.deepEqual([worker.VOICE_STYLES["short-quiz"].VOICE_SPEED, worker.VOICE_STYLES["short-quiz"].SENT_GAP_MIN], ["1.12", "0.12"]);
+  const vlog = worker.VOICE_STYLES["short-vlog"];   // 대표 2026-12-18: a public Fish voice the OS sends with the run, so the PC's B-roll model and its mic EQ stay out
+  assert.deepEqual([vlog.FISH_VOICE_ID, vlog.VOICE_REF, vlog.VOICE_EQ, vlog.VOICE_SPEED], [undefined, "1", "off", "1.15"]);
   const brollBright = worker.VOICE_STYLES["broll-bright"];
   assert.deepEqual([brollBright.VOICE_DIRECTION, brollBright.VOICE_TEMP], [bright.VOICE_DIRECTION, bright.VOICE_TEMP], "bright tone");
   assert.deepEqual([brollBright.SENT_GAP_MIN, brollBright.VOICE_PARA_GAP], ["0.8", "0.6"], "B-roll pauses (and 1.0: the tempo stays the run's)");
