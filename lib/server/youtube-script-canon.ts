@@ -41,7 +41,7 @@ export async function assertSpokenScript(supabase: RequestActor["supabase"], mar
   const spoken = myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken;
   // 0줄은 통과가 아니다 (대표 2026-12-15): a 원고 the check read no 낭독 line of is refused, not waved through.
   if (markdown.trim() && !spoken.some(line => line.trim())) throw new ApiError(422, "SCRIPT_NOT_READ", "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요.");
-  // 〔 〕 잠금 (대표 2026-12-16): a guess the owner has not settled never goes on to 제작 or the voice.
+  // 〔 〕 잠금 (대표 2026-12-16): a guess nobody has settled never goes on to 제작 or the voice.
   const open = bracketLines(spoken);
   if (open.length) throw new ApiError(422, "SCRIPT_BRACKETS_OPEN", `${bracketMissing(open)}: ${open.slice(0, 5).join(" / ")}`);
   const { issues } = checkScriptBody(spoken, targetMinutes, null, view ? "" : await scriptCanonText(supabase), false, news, view);

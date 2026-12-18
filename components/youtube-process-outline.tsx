@@ -176,7 +176,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const readLines = useMemo(() => spokenOnly ? myinCleanScript(spoken(script)).spoken.filter(line => line.trim()).length : 0, [spokenOnly, script, spoken]);
   const notRead = spokenOnly && scriptChars(script) > 0 && !readLines;
   const channelName = channelOf(useChannelCards(), project?.yp.topic.channel)?.name ?? "";
-  // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 (담당자, 12-18) → 쓰기 → 검사 → 대표 확인, each step from its record; 〔 〕 left in a 낭독 line holds 제작.
+  // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 → 쓰기 → 검사 → 확인 (all by the 담당자, 대표 2026-12-18), each step from its record; 〔 〕 left in a 낭독 line holds 제작.
   const view = spokenOnly && ypViewFamily(page.bundle?.stages.plan.data);
   // 영상 목적 (관점형 정본 3절): the one the 관점 한 장 was made for, else the 형식's usual one.
   const purpose = (view ? form?.viewpoint?.role : undefined) ?? ypPurposeDefault(page.bundle?.stages.plan.data);
@@ -185,7 +185,6 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const reviewed = Boolean(review2Now && ((review2Now.state === "done" && review2Now.key === keyNow) || review2Now.history?.some(item => item.key === keyNow)));
   const missing = form ? outlineMissing(form) || (notRead ? "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요" : "") || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
     || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || (view ? viewStepsMissing(form, reviewed) : stepNotesMissing(form.stepNotes)) : "") : "";
-  const owner = page.profile?.role === "admin";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
   const viewing = viewV && viewV !== current ? form?.versions.find(item => item.v === viewV) ?? null : null;
@@ -332,7 +331,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
         done={n => {
           const stage = project.yp.stage, hasScript = scriptChars(form.script) > 0, machine = hasScript && readLines > 0 && !styled.length && !checked.length;
           if (stage !== "outline") return n <= 9 || ["review", "upload", "shorts", "done"].includes(stage);
-          // 관점형 원고: each step from its record (대표 2026-12-16); 9단계 대표 확인 is 「다음: 제작」 itself.
+          // 관점형 원고: each step from its record (대표 2026-12-16); 9단계 확인 is 「다음: 제작」 itself, by the channel 담당자 (대표 2026-12-18).
           if (view) return n <= 5 || ({ 6: Boolean(form.viewpoint?.confirmedAt), 7: Boolean(form.ai?.jobId), 8: machine && (reviewed || Boolean(form.ai?.review?.trim())) } as Record<number, boolean>)[n] === true;
           return n <= 5 || ({ 6: hasScript, 7: hasScript && Boolean(form.stepNotes?.read?.trim()), 8: machine && Boolean(form.stepNotes?.review?.trim()) } as Record<number, boolean>)[n] === true;
         }}
@@ -345,7 +344,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           return n === 6 ? <StepRecord rows={[[Boolean(form.viewpoint), form.viewpoint ? `관점 한 장 · ${form.viewpoint.by}` : "관점 한 장이 아직 없어요 (아래 「관점 한 장」)"], [Boolean(form.viewpoint?.confirmedAt), form.viewpoint?.confirmedAt ? `확인 · ${form.viewpoint.confirmedBy}` : "확인 전 (담당자가 확인)"]]} />
             : n === 7 ? <StepRecord rows={[[Boolean(form.ai?.jobId), form.ai?.jobId ? `내 AI가 쓴 원고 · ${form.ai.by} · ${form.ai.model}` : "내 AI 쓰기 기록이 아직 없어요"], [Boolean(readLine), readLine ?? "읽은 절 보고가 없어요"]]} />
             : n === 8 ? <StepRecord rows={[[scriptChars(script) > 0 && readLines > 0 && !styled.length && !checked.length, machineLine], [reviewed || Boolean(form.ai?.review?.trim()), reviewed ? "따로 검사: 이 원고의 두 번째 검수 기록이 있어요" : form.ai?.review?.trim() ? "따로 검사: 내 AI의 검사 기록이 있어요 (아래 「AI 작업 기록 보기」)" : "따로 검사 기록이 없어요"]]} />
-            : n === 9 ? <StepRecord rows={[[!brackets.length, brackets.length ? `〔 〕가 남은 낭독 줄 ${brackets.length}개` : "〔 〕 남은 줄 없음"], [project.yp.stage !== "outline", "대표가 읽고 「다음: 제작」을 누르면 끝나요"]]} />
+            : n === 9 ? <StepRecord rows={[[!brackets.length, brackets.length ? `〔 〕가 남은 낭독 줄 ${brackets.length}개` : "〔 〕 남은 줄 없음"], [project.yp.stage !== "outline", "담당자가 읽고 「다음: 제작」을 누르면 끝나요"]]} />
             : null;
         }} /> : null}
       {form && <CanonRail refs={hasAiSource ? manuscriptVersion?.trace ?? legacySource?.trace : undefined} legacy={hasAiSource ? legacySource?.canonBundle : undefined} check={(viewing?.md ?? script).trim() ? (judgement ? (judgement.pass ? "두 번째 검수 통과" : "두 번째 검수 · 수정 필요") : "두 번째 검수 전") : undefined} pending={!form.script.trim()} />}
@@ -429,8 +428,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {styled.length && editable && !viewing ? <details className="yp-note yp-warn yp-stylecheck" role="status" open><summary>말투 기계 검사에서 걸린 줄 {styled.length}개 — 고쳐야 제작·영상 만들기로 넘어가요</summary>
             <ul>{styled.map(hit => <li key={hit.line}>
               <b>{hit.rules.join(" · ")}</b> <span className="yp-muted">({hit.found.join(", ")})</span><br />{hit.line}
-              {owner ? <> <button type="button" className="yp-btn yp-sm" disabled={noteBusy} title="인용 안의 말처럼 그대로 둘 줄이면 눌러요. 누른 사람과 시각이 남아요."
-                onClick={() => void notePatch({ styleKeep: { line: hit.line } })}>이 줄은 그대로 둠</button></> : null}</li>)}</ul>
+              {" "}<button type="button" className="yp-btn yp-sm" disabled={noteBusy} title="인용 안의 말처럼 그대로 둘 줄이면 눌러요. 누른 사람과 시각이 남아요."
+                onClick={() => void notePatch({ styleKeep: { line: hit.line } })}>이 줄은 그대로 둠</button></li>)}</ul>
             <p className="yp-hint">규칙은 OS 문서 「원고 말투 기계 검사 규칙」에 있어요. 통과해도 좋은 원고라는 뜻은 아니에요. PD 체크표는 그대로 봐요.</p></details> : null}
           {keeps?.length && !viewing ? <details className="yp-card yp-stylekeeps"><summary>말투 기계 검사에서 그대로 둔 줄 {keeps.length}개</summary>
             <ul>{keeps.map(keep => <li key={keep.line}>{keep.line} <span className="yp-muted">· {keep.by} {new Date(keep.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></li>)}</ul></details> : null}

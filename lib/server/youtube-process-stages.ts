@@ -209,7 +209,7 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
     catch (error) { throw new ApiError(409, "NOTE_NOT_SAVED", error instanceof Error ? error.message : "의견을 저장하지 못했어요."); }
   }
   if (patch.styleKeep) {
-    if (actor.role !== "admin") throw new ApiError(403, "STYLE_KEEP_ADMIN", "「이 줄은 그대로 둠」은 대표만 누를 수 있어요.");
+    // Whoever may save the 구성안 keeps a line, like the 확인 itself (대표 2026-12-18: 원고는 채널 담당자가 확인); who and when stay on the line.
     const line = patch.styleKeep.line;
     if (!(outline.styleKeeps ?? []).some(keep => keep.line === line)) outline = { ...outline, styleKeeps: [...(outline.styleKeeps ?? []), { line, by: actor.name, at: now }] };
   }

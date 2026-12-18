@@ -72,3 +72,12 @@ test("관점 한 장 확인은 구성안을 고칠 수 있는 담당 PD도 한�
   assert.doesNotMatch(server, /VIEWPOINT_ADMIN/, "no admin-only check on the 관점 한 장 확인");
   assert.doesNotMatch(panel, /확인은 대표만|owner \?/, "the 확인 button shows for whoever may edit");
 });
+
+test("원고 확인과 「이 줄은 그대로 둠」도 채널 담당자가 한다 (대표 12-18)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const server = await readFile(new URL("../lib/server/youtube-process-stages.ts", import.meta.url), "utf8");
+  const outline = await readFile(new URL("../components/youtube-process-outline.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(server, /STYLE_KEEP_ADMIN/, "no admin-only check on 「이 줄은 그대로 둠」");
+  assert.doesNotMatch(outline, /\{owner \?/, "the keep button shows for whoever may edit");
+  assert.doesNotMatch(outline, /대표가 읽고 「다음: 제작」/);
+});
