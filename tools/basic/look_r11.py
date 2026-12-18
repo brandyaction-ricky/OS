@@ -1,13 +1,14 @@
 """베마이 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15; OS 문서 「베이직한 마케팅 이야기 — 화면 스타일 정본」).
 
-The guide's scene numbers (S02 · S03 · S04 · S08 text, D01–D36 diagrams in diagram_r11.py, C01–C03 the v6 character screens until the
-designer's 원화 arrive; A01 · A02 the designer's situation pictures, art/<key>.png on the render PC; S48 the end screen; v6 itself is
+The guide's scene numbers (S02 · S03 · S04 · S08 text, D01–D36 diagrams in diagram_r11.py, C01–C03 a person in one of the guide's five
+basic poses, pose/<key>.png on the render PC (full body, black lines, so on white or light gray only); A01 · A02 the designer's situation
+pictures, art/<key>.png on the render PC; S48 the end screen; v6 itself is
 drawing.py, left as is for videos already made), drawn to the guide: a background by role
 (black · main red · white · light gray), 페이퍼로지 7Bold core line, Pretendard Medium situation line, a KoPubWorld 돋움 subtitle bar
 that never hides, fades and dissolves instead of cuts. Values not in the guide are marked 「가이드 밖」 for the owner to confirm."""
 from functools import lru_cache
 from PIL import Image, ImageChops, ImageDraw, ImageFont
-from drawing import ASSETS, still
+from drawing import ASSETS
 
 FPS = 30
 BG = {"black": "#000000", "red": "#A10D12", "white": "#FFFFFF", "gray": "#FAFAFA"}
@@ -21,6 +22,7 @@ NEED = [f"fonts/{name}" for name in FONTS.values()]
 WIDTH = 1600                      # 핵심 도식 · 문장 x160–1760
 TWO, ONE = (397, 519), 476        # 상황 · 핵심 세로 중심(가이드 4쪽); 한 줄은 기준 영상 00:14.6 실측
 LOWER = 163                       # 가이드 밖: lines sit this much lower when the character stands above them
+FIGURE, GAP = 400, 30             # 가이드 밖: a full-body pose this tall above the lines; bubble to figure 30px
 CORE = {"two": 103, "black": 112, "red": 105, "white": 105, "gray": 105}
 BAR_TOP, BAR_H, BAR_PAD = 925, 70, 30   # 자막 막대 70px, 아래 85px, 좌우 30px, 모서리 없음
 FADE, DISSOLVE, MARK = 11, 9, 9          # 등장 0.35초, 같은 배경 디졸브 0.3초, 강조 0.3초 (frames)
@@ -126,15 +128,27 @@ def place_art(canvas, scene):
     canvas.paste(ImageChops.multiply(canvas.crop(box).convert("RGB"), pic), box)
 
 
+@lru_cache(8)
+def pose(key, height):
+    """A basic pose (transparent PNG), trimmed to the figure, this tall."""
+    path = ASSETS / "pose" / f"{key}.png"
+    if not path.is_file():
+        raise ValueError(f"자세 그림 없음: pose/{key}.png — 영상 PC의 basic-assets/pose에 넣어 주세요")
+    with Image.open(path) as src:
+        im = src.convert("RGBA")
+    im = im.crop(im.getchannel("A").getbbox())
+    return im.resize((round(im.width * height / im.height), height), Image.Resampling.LANCZOS)
+
+
 def person(scene):
     return scene["part"] in ("C01", "C02", "C03")
 
 
-def bubble(layer, scene, bg, cx, cy):
-    """말풍선: v6 자리 그대로, 가이드 색(밝은 화면 보조 면 #ECECEC + 검정, 어두운 화면 진회색 #404040 + 흰색) · Pretendard Medium 46."""
+def bubble(layer, scene, bg, right, cy):
+    """말풍선: 인물 왼쪽, 가이드 색(밝은 화면 보조 면 #ECECEC + 검정, 어두운 화면 진회색 #404040 + 흰색) · Pretendard Medium 46."""
     light = bg in ("white", "gray")
     strip = text(scene["bubble"], "situation", 46, "#000000" if light else "#FFFFFF", "#000000" if light else "#FFFFFF", 900)
-    right, d = cx - 172, ImageDraw.Draw(layer)
+    d = ImageDraw.Draw(layer)
     fill = "#ECECEC" if light else "#404040"
     d.rectangle((right - strip.width - 80, cy - 140, right, cy - 30), fill=fill)
     d.polygon([(right - 55, cy - 31), (right + 14, cy - 9), (right - 4, cy - 72)], fill=fill)
@@ -173,16 +187,15 @@ def body(scene, fr):
         return layer
     low = LOWER if person(scene) else 0
     if person(scene):
-        h = 244
-        cx = 960
+        img = pose(scene.get("pose", "ok"), FIGURE)
+        cx, cy = 960, TWO[0] - 23 - 40 - FIGURE // 2 + low
         if part in ("C02", "C03"):
-            w = text(scene["bubble"], "situation", 46, "#000000", "#000000", 900).width
-            cx = round(960 + (w + 120) / 2)
-        cy = TWO[0] - 23 - 40 - h // 2 + low
-        img = still(scene.get("pose", "talk"), h)
+            # bubble + gap + figure, centred as one group
+            w = text(scene["bubble"], "situation", 46, "#000000", "#000000", 900).width + 80
+            cx = round(960 - (w + GAP + img.width) / 2 + w + GAP + img.width / 2)
         layer.alpha_composite(img, (cx - img.width // 2, cy - img.height // 2))
         if part in ("C02", "C03"):
-            bubble(layer, scene, bg, cx, cy)
+            bubble(layer, scene, bg, cx - img.width // 2 - GAP, cy - FIGURE // 2 + 150)
     plain = lambda s: s.replace("*", "")
     if part == "C03":
         if reveal is not None and fr >= reveal:
