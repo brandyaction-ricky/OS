@@ -766,11 +766,14 @@
       tl.set(w, { opacity: 1 }, s.from); if (after?.type !== "more") tl.set(w, { opacity: 0 }, s.to);   // the last cut stays under the ending
       if (!moving && !s.screen) tl.fromTo(ph, { scale: L.push, x: n % 2 ? 18 : -18, y: 10 }, { scale: L.push + 0.03, x: n % 2 ? -18 : 18, y: -10, duration: s.to - s.from + 0.1, ease: "sine.inOut" }, s.from);
       if (s.screen) {
-        const [x, y, cw, ch] = L.screen.card, c = mk("div", "abs", vis, null, { left: `${x}px`, top: `${y}px`, width: `${cw}px`, height: `${ch}px`, borderRadius: `${L.screen.radius}px`, overflow: "hidden", opacity: 0, boxShadow: "0 24px 70px rgba(0,0,0,.45)", border: "3px solid rgba(255,255,255,.85)" });
+        // a feed frame (1:1 · 4:5) shows the band L.fit only: the card and its caption sit higher there, so the card keeps a margin under it
+        // (운영 시험 2026-12-18: in 1:1 the card ran to 9 px from the frame's bottom)
+        const SC = vertical ? L.screen : { ...L.screen, ...L.screen.feed };
+        const [x, y, cw, ch] = SC.card, c = mk("div", "abs", vis, null, { left: `${x}px`, top: `${y}px`, width: `${cw}px`, height: `${ch}px`, borderRadius: `${L.screen.radius}px`, overflow: "hidden", opacity: 0, boxShadow: "0 24px 70px rgba(0,0,0,.45)", border: "3px solid rgba(255,255,255,.85)" });
         const inner = media(c, { backgroundPosition: "center top", objectPosition: "center top" });
         if (!moving) tl.fromTo(inner, { scale: 1 }, { scale: 1.04, duration: s.to - s.from, ease: "none" }, s.from);
         tl.set(c, { opacity: 1 }, s.from).fromTo(c, { y: 40, scale: 0.94 }, { y: 0, scale: 1, duration: 0.3, ease: "power2.out" }, s.from).set(c, { opacity: 0 }, s.to)
-          .set(subs, { bottom: `${1920 - L.screen.captionBottom}px` }, s.from).set(subs, { bottom: `${1920 - L.caption.bottom}px` }, s.to);
+          .set(subs, { bottom: `${1920 - SC.captionBottom}px` }, s.from).set(subs, { bottom: `${1920 - L.caption.bottom}px` }, s.to);
       }
       if (n) return;
       const h = mk("div", "abs", vis, null, { left: "40px", right: "40px", top: `${L.hook.top}px`, display: "flex", flexDirection: "column", alignItems: "center", opacity: 0 });

@@ -23,7 +23,7 @@ import { localBlocker, useLocalRender, type DraftPlace } from "./myin-local-rend
 import { localVoiceBlocker, VOICE_FALLBACK_MS } from "@/lib/myin-local";
 import { lastSettings, MyinMakeSettings, placeName, rememberSettings, SettingsLine, type MakeSettings, type RunSettings } from "./myin-make-settings";
 import { assToSrt } from "@/lib/subtitle-files";
-import { isVoicelessFormat, type WebShortFormat } from "@/lib/web-short-formats";
+import { hasOwnVoice, isVoicelessFormat, type WebShortFormat } from "@/lib/web-short-formats";
 import { myinRetryScope, myinStop } from "@/lib/myin-stop";
 import { MyinRunRecord } from "./myin-run-record";
 import { MyinSubtitleEdit } from "./myin-subtitle-edit";
@@ -143,12 +143,13 @@ const when = (iso: string) => new Intl.DateTimeFormat("ko-KR", { month: "numeric
  * storyboard and its confirmation, the drafts (2026-10-27: before the paid CTA voice and the sound pass), then the finished video and handouts. Where the pilot is closed
  * (production today) it says so instead.
  */
-export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, voiceText, title = "", short = false, channel, folded = false, finals = 0, recycled = false, pulling = false, broll = false, ad = false }: { sourceId: string; finalNote?: ReactNode; embedded?: boolean; onFinal?: () => void;
+export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, voiceText, title = "", short = false, channel, folded = false, finals = 0, recycled = false, pulling = false, broll = false, ad = false, format }: { sourceId: string; finalNote?: ReactNode; embedded?: boolean; onFinal?: () => void;
   /** 로건 11-13 「제작 탭 = 편집 화면 하나」: the editor screen in the page, where the video is now (with its one next action) and the five
    *  step cards folded under it; `finals` is how many finished versions 제작 lists. */ folded?: boolean; finals?: number;
   /** The project's 채널 카드 (다채널 1단계): its look is picked first; none means the 기본 채널, the first. */ channel?: string;
   /** 풀링형 (기획안 형식): no 구독 대사, so its voice is not counted in the start confirm. */ pulling?: boolean;
   /** The video name, for downloaded file names. */ title?: string;
+  /** The 포맷 picked in the 대본 step, known before the first run: a format with a voice of its own is not read in the 대표 목소리. */ format?: WebShortFormat;
   /** A short made as an ad (purpose "ad"): its steps say 「광고 영상」 and name no YouTube subtitle file (수정 요청 2026-12-15). */ ad?: boolean;
   /** The spoken paragraphs, for the company-money estimate shown before the voice is made (owner request 2026-10-25). */ voiceText?: string;
   /** 숏폼 (2026-10-28): drawn 9:16 by the render PC — no music, 구독 대사 or handouts, and its ④ goes straight on to the full video. */ short?: boolean;
@@ -460,7 +461,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     {nowCard}
     {allSteps(<>
     <Step index={0} state={step1} title="음성과 받아쓰기·자막" idBase="myin-step">
-      <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? "확정한 대본을 대표 목소리로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : "승인된 원고를 대표 목소리(drama-3)로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
+      <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? `확정한 대본을 ${hasOwnVoice(run?.shortFormat ?? format) ? "이 포맷의 목소리(회사 목소리가 아닌 포맷 전용 음성)" : "대표 목소리"}로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요.` : "승인된 원고를 대표 목소리(drama-3)로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
       {run?.scriptChanged ? <p className="yt-note yt-warn">{short ? "확정한 대본이 바뀌었어요. 아래 작업은 옛 대본으로 만든 것이라 더 진행되지 않아요. 새로 만들면 기획표와 미리보기 확인도 다시 거쳐요." : "구성안 원고가 바뀌었어요. 아래 작업은 옛 원고로 만든 것이라 더 진행되지 않아요. 새로 만들면 기획표와 미리보기 확인도 다시 거쳐요."}</p> : null}
       {!run || (run.status === "blocked" && !run.words) || run.scriptChanged ? <div className="yt-actions">
         <button type="button" className="primary-button" disabled={Boolean(busy)} onClick={() => void start()}>{busy === "start" ? "시작하는 중…" : run?.scriptChanged ? short ? "바뀐 대본으로 음성 다시 만들기" : "바뀐 원고로 v13 음성 다시 만들기" : run ? short ? "음성 다시 시작" : "v13 음성 다시 시작" : short ? "음성 만들기" : "v13 음성 만들기"}</button>

@@ -14,6 +14,8 @@ export const SHORT_VOICE_TEMPO = 1.25;
 // 숏폼 voice: the v13 pace (공백 포함 490자 = 1분) × its own 1.25 — not the longform's 낭독 D.
 const SHORT_CHARS_PER_MINUTE = 490;
 export const shortSeconds = (chars: number) => Math.round(chars / (SHORT_CHARS_PER_MINUTE * SHORT_VOICE_TEMPO) * 60);
+/** Seconds a 대본 of this length is read in: a format with a voice of its own (브이로그 자막) has that voice's measured pace. */
+export const scriptSeconds = (chars: number, format?: WebShortFormat) => { const pace = format ? (WEB_SHORT_FORMATS[format] as { pace?: number }).pace : undefined; return pace ? Math.round(chars / pace) : shortSeconds(chars); };
 const MARK = /^\s*\[(관계|사람)\]\s*/;
 /** One line = one sentence = one screen (§6 형식); a leading [관계] or [사람] is the screen hint (§7), not spoken. */
 export function scriptLines(text: string) {
@@ -51,13 +53,15 @@ export function checkShortScript(text: string, against: { refs?: string[]; canon
   const lines = scriptLines(text);
   const spoken = lines.map(line => line.text).join(" ");
   const chars = spoken.length, problems: string[] = [], notes: string[] = [];
-  const result = () => ({ chars, seconds: shortSeconds(chars), lines: lines.length, problems, notes });
+  const result = () => ({ chars, seconds: scriptSeconds(chars, against.format), lines: lines.length, problems, notes });
   if (!lines.length) { problems.push("대본을 써 주세요"); return result(); }
   if (chars < min) problems.push(`전체 ${chars}자예요 — ${min}자 이상으로 써요`);
-  else if (chars > most) problems.push(`전체 ${chars}자예요 — ${most}자(약 ${shortSeconds(most)}초)를 넘어요. 통찰이 하나인지 먼저 봐요`);
-  else if (most === SHORT_SCRIPT.max60 && chars > SHORT_SCRIPT.max) notes.push(`${chars}자라 기본(${SHORT_SCRIPT.max}자)보다 길어요 — 약 ${shortSeconds(chars)}초`);
+  else if (chars > most) problems.push(`전체 ${chars}자예요 — ${most}자(약 ${scriptSeconds(most, against.format)}초)를 넘어요. 통찰이 하나인지 먼저 봐요`);
+  else if (most === SHORT_SCRIPT.max60 && chars > SHORT_SCRIPT.max) notes.push(`${chars}자라 기본(${SHORT_SCRIPT.max}자)보다 길어요 — 약 ${scriptSeconds(chars, against.format)}초`);
   if (lines[0].text.length > SHORT_SCRIPT.first) problems.push(`첫 문장이 ${lines[0].text.length}자예요 — ${SHORT_SCRIPT.first}자 이하로 써요`);
   lines.forEach((line, index) => { if (line.text.length > SHORT_SCRIPT.hard) problems.push(`${index + 1}번째 줄이 ${line.text.length}자예요 — ${SHORT_SCRIPT.hard}자를 넘으면 둘로 나눠요 (긴 상품명은 줄여 불러요)`); });
+  // 운영 시험 2026-12-18: the 브이로그 자막 voice ran over a line of 「어?」 (not in the transcript, no room for it between its neighbours)
+  if (against.format === "vlog") lines.forEach((line, index) => { if (line.text.replace(/[^가-힣a-z0-9]/gi, "").length === 1) problems.push(`${index + 1}번째 줄 「${line.text}」은 한 글자라 목소리가 읽지 않고 지나가요 — 두 글자 이상으로 써요(「잠깐!」 · 「드디어!」)`); });
   const long = lines.filter(line => line.text.length > SHORT_SCRIPT.line).length;
   if (long > SHORT_SCRIPT.longLines) problems.push(`${SHORT_SCRIPT.line}자 넘는 줄이 ${long}개예요 — ${SHORT_SCRIPT.longLines}개까지`);
   for (const [pattern, name] of BANNED) lines.forEach((line, index) => { const hit = line.text.match(pattern)?.[0]; if (hit) problems.push(`${name} 「${hit}」 (${index + 1}번째 줄)`); });

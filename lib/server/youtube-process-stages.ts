@@ -561,7 +561,7 @@ async function gateMissing(actor: RequestActor, project: YpProject, gate: YpGate
   if (project.yp.topic.type === "card") return gate === "draft" ? (await cardsModule()).cardsMissing(stages.cards.data) : "";
   if (gate === "draft" && project.yp.topic.purpose === "ad") {
     const { brief } = await (await import("./youtube-process-short")).shortJobInputs(createServiceSupabase(), project);
-    const issue = adCopyIssues([stages.shortScript.data.headCopy, stages.shortScript.data.text].join("\n"), brief.evidence)[0];
+    const issue = adCopyIssues([stages.shortScript.data.headCopy, stages.shortScript.data.text].join("\n"), brief.evidence, true)[0];
     if (issue) return issue;
     const missing = adDraftMissing(brief.product, stages.shortScript.data.shortFormat);
     if (missing) return missing;

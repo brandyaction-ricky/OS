@@ -47,8 +47,9 @@ export const WEB_SHORT_FORMATS = {
     script: "헤드 카피는 한 줄(「나와 안 맞는 일을 하고 있다는 신호 10」처럼 숫자로 끝나는 목록 이름, 띄어쓰기 포함 22자 이하)이고 첫 문장은 그 제목입니다. 이어서 항목 한 줄씩 5~10개(10개가 기본 — 「경력은 쌓이는데 불안하다.」처럼 보는 사람이 자기 얘기라고 느낄 짧은 한 문장, 띄어쓰기 빼고 17자 이하, 번호는 쓰지 않습니다 — 화면이 붙입니다), 마지막 줄은 버튼 문구 한 줄(「지금 나랑 딱 맞는 일 찾는 검사 해보기」, 18자 이하). 읽어 주는 목소리 없이 화면 글자만 남습니다.",
     scenes: ["checklist"], voiceless: true },
   // 광고 포맷 13 (대표 2026-12-17 「영상 소재는 영상 광고 포맷으로 추가」 — 완료본 「이력서」 · 「강점 찾는 법」, 9:16 · 22~26초 · 읽어 주는 목소리)
-  vlog: { name: "브이로그 자막 (일상 컷 · 읽어 주기)", desc: "일상 장면 컷이 3~5초마다 바뀌고 화면 가운데 흰 박스 자막이 말 한 박자마다 바뀌어요. 첫 컷에는 큰 제목, 감탄 한마디는 박스 없이 크게, 서비스 화면은 둥근 카드로 한 번 (18~30초, 컷마다 직접 찍은 영상을 올려 바꿀 수 있어요)", chars: [110, 260],
-    script: "헤드 카피는 두 줄(윗줄은 누구의 이야기인지 「이력서만 100개 넘게 쓴」, 아랫줄은 얻을 것 「취뽀생의 팁」 꼴, 한 줄 띄어쓰기 포함 11자 안팎)이고 첫 문장은 그 제목을 소리 내어 읽는 말입니다. 이어서 겪은 사람이 자기 얘기를 하듯 1인칭 입말로 8~14줄(한 줄 띄어쓰기 빼고 14자 이하): 막혔던 때 2~3줄(「이력서만 광탈하다가」) → 알게 된 계기 2~3줄(서비스가 여기서 한 번 나옵니다, 「제 강점을 알려주는 곳을 알게 됐고」) → 달라진 것 2~3줄 → 마지막 줄은 보는 사람에게 건네는 한마디(「여러분도 시도해 보시길」). 감탄 한마디(「드디어!」 · 「해피엔딩」처럼 6자 이하)를 두세 번 따로 한 줄로 둡니다. 설명 · 목록 · 숫자 나열 없이 겪은 순서대로 씁니다.",
+  vlog: { name: "브이로그 자막 (일상 컷 · 읽어 주기)", desc: "일상 장면 컷이 3~5초마다 바뀌고 화면 가운데 흰 박스 자막이 말 한 박자마다 바뀌어요. 첫 컷에는 큰 제목, 감탄 한마디는 박스 없이 크게, 서비스 화면은 둥근 카드로 한 번 (18~25초, 컷마다 직접 찍은 영상을 올려 바꿀 수 있어요)", // 길이 (운영 시험 2026-12-18: 184자가 13.8초, 226자가 18.0초 — 이 포맷의 목소리는 1초에 13자쯤 읽는다): 190~290자 = 낭독 15~22초 + 끝 카드 3초
+    chars: [190, 290], pace: 13,
+    script: "헤드 카피는 두 줄(윗줄은 누구의 이야기인지 「이력서만 100개 넘게 쓴」, 아랫줄은 얻을 것 「취뽀생의 팁」 꼴, 한 줄 띄어쓰기 포함 11자 안팎)이고 첫 문장은 그 제목을 소리 내어 읽는 말입니다. 이어서 겪은 사람이 자기 얘기를 하듯 1인칭 입말로 14~20줄(한 줄 띄어쓰기 빼고 14자 이하): 막혔던 때 3~5줄(「이력서만 광탈하다가」) → 알게 된 계기 3~5줄(서비스가 여기서 한 번 나옵니다, 「제 강점을 알려주는 곳을 알게 됐고」) → 달라진 것 3~5줄 → 마지막 줄은 보는 사람에게 건네는 한마디(「여러분도 시도해 보시길」). 감탄 한마디(「드디어!」 · 「해피엔딩」처럼 2~6자)를 두세 번 따로 한 줄로 둡니다 — 「어?」 · 「아!」 같은 한 글자 소리는 목소리가 읽지 않고 지나가므로 쓰지 않습니다. 설명 · 목록 · 숫자 나열 없이 겪은 순서대로 씁니다.",
     scenes: ["daily"],
     // 목소리 (대표 2026-12-18 「작업기에 등록된 음성 말고, fish.ai 사이트에 있는 일반 여성용 음성」 → 「1번 내돈내산으로」): Fish 공개 음성
     // 「20대 여자_내돈내산 쇼츠」. The run takes it as its voice, so the render PC, the OS-made lines and the staff-PC Fish relay all read in it.
@@ -67,5 +68,7 @@ export type WebShortFormat = keyof typeof WEB_SHORT_FORMATS;
 /** Formats that close on their own button (the one-sheet loops): no ending card is added, in a short or in an ad. */
 export const endsOnOwnButton = (f: WebShortFormat | null | undefined) => f === "listloop" || f === "table" || f === "venn" || f === "checklist";
 export const isVoicelessFormat = (f: WebShortFormat) => "voiceless" in WEB_SHORT_FORMATS[f];
+/** Formats read in a voice of their own (브이로그 자막), not the channel's. */
+export const hasOwnVoice = (f: WebShortFormat | null | undefined) => Boolean(f && "voice" in WEB_SHORT_FORMATS[f]);
 export const WEB_SHORT_FORMAT_KEYS = Object.keys(WEB_SHORT_FORMATS) as [WebShortFormat, ...WebShortFormat[]];
 export const isWebShortFormat = (v: unknown): v is WebShortFormat => typeof v === "string" && v in WEB_SHORT_FORMATS;

@@ -7,7 +7,9 @@ test("six ad rules flag unverified claims and preserve checked facts",()=>{
   for (const [i,copy] of ["강점 12가지", "고민이 다 사라져요", "단 3일", "무료 진단 받기, 정밀 결과 구매하기", "결을 찾기", "당일 배송"].entries()) {
     assert.ok(adCopyIssues(copy,"").includes(AD_COPY_RULES[i]));
   }
-  assert.deepEqual(adCopyIssues("강점 30가지 중 1위를 확인해요","강점 30가지 중 1위 제공"),[]);
+  assert.deepEqual(adCopyIssues("강점 30가지 중 1위를 확인해요","강점 30가지 중 1위 제공"),[]);  // 운영 시험 2026-12-18: 「무조건 제 탓할 게 아니었죠」 stopped the 대본 확정 with no word named — detail names it (person and AI alike)
+  assert.deepEqual(adCopyIssues("무조건 제 탓할 게 아니었죠","",true),[AD_COPY_RULES[2]+" (걸린 말 「무조건」)"]);
+  assert.deepEqual(adCopyIssues("무조건 제 탓할 게 아니었죠",""),[AD_COPY_RULES[2]]);
 });
 test("a delivery receipt binds to a Meta library ID or a reason",()=>{
   const value="123456789012345678";

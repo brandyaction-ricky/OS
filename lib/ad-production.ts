@@ -55,7 +55,7 @@ export function adDraftMissing(product: string, format: string | undefined) {
   return !product.trim() ? "광고할 상품을 채워 주세요 (상품 정보 · 세부 설정 변경)" : !format ? "포맷을 골라 주세요" : "";
 }
 /** Match claims with units to avoid borrowing a price or a duration for an unrelated claim. */
-export function adCopyIssues(copy: string, evidence: string) {
+export function adCopyIssues(copy: string, evidence: string, detail = false) {
   const compact = (value: string) => value.normalize("NFKC").replace(/[\s,]/g, "");
   const units = /\d[\d,]*(?:\.\d+)?\s*(?:만\s*원|천\s*원|시간|가지|개월|원|일|초|분|위|배|명|개|%|회|건)?/g;
   const claims = (value: string) => (value.replace(/^\s*\d+[.)]\s+/gm, "").match(units) ?? []).map(compact);
@@ -66,28 +66,31 @@ export function adCopyIssues(copy: string, evidence: string) {
     (m) => m[1],
   );
   const issues: string[] = [];
-  if (unsupported.length || quotes.some((q) => !compact(evidence).includes(compact(q))))
-    issues.push(AD_COPY_RULES[0]);
-  if (/채워(?:진|져)|사라(?:진|져)|해결(?:된|돼)|비로소\s*만족|비교가?\s*없어/.test(copy))
-    issues.push(AD_COPY_RULES[1]);
-  if (/무조건|(?:수익|소득|결과|성공)\s*보장|마감\s*임박|선착순|단\s*\d+\s*일|몇\s*초\s*테스트/.test(copy))
-    issues.push(AD_COPY_RULES[2]);
+  // detail: the words that tripped the rule, for the person (or AI) who has to rewrite the line
+  const add = (rule: number, hit?: string | null) => issues.push(detail && hit ? `${AD_COPY_RULES[rule]} (걸린 말 「${hit.trim()}」)` : AD_COPY_RULES[rule]);
+  const loose = quotes.find((q) => !compact(evidence).includes(compact(q)));
+  if (unsupported.length || loose !== undefined) add(0, unsupported[0] ?? loose);
+  const gone = copy.match(/채워(?:진|져)|사라(?:진|져)|해결(?:된|돼)|비로소\s*만족|비교가?\s*없어/);
+  if (gone) add(1, gone[0]);
+  const push = copy.match(/무조건|(?:수익|소득|결과|성공)\s*보장|마감\s*임박|선착순|단\s*\d+\s*일|몇\s*초\s*테스트/);
+  if (push) add(2, push[0]);
   if (
     /(무료.{0,14}(?:시작|받기|신청|하기))/.test(copy) &&
     /(?:정밀|유료).{0,14}(?:구매|신청|받기|하기)/.test(copy)
   )
-    issues.push(AD_COPY_RULES[3]);
+    add(3);
   if (
     /(?:^|[^가-힣])결(?:[을은이가의로에]|$|[^가-힣])|강점\s*6가지|6가지\s*강점|욕구\s*30가지|30가지\s*욕구/.test(
       copy,
     )
   )
-    issues.push(AD_COPY_RULES[4]);
+    add(4);
   const promises =
     copy.match(
       /무료|당일\s*(?:제공|발송|배송)|즉시\s*(?:제공|발송|배송)|\d[\d,]*\s*(?:만\s*)?원|\d+\s*(?:일|시간)\s*(?:이내|내에)/g,
     ) ?? [];
-  if (promises.some((value) => !compact(evidence).includes(compact(value)))) issues.push(AD_COPY_RULES[5]);
+  const promised = promises.find((value) => !compact(evidence).includes(compact(value)));
+  if (promised !== undefined) add(5, promised);
   return issues;
 }
 

@@ -758,7 +758,16 @@
           850
         ],
         "radius": 36,
-        "captionBottom": 660
+        "captionBottom": 660,
+        "feed": {
+          "card": [
+            200,
+            600,
+            680,
+            850
+          ],
+          "captionBottom": 560
+        }
       },
       "music": {
         "file": "music_17_B_bright_empathy_on_the_beach.mp3",
