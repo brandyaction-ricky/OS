@@ -6,11 +6,11 @@ import { JobLine, type useStaffJob } from "./youtube-process-ai";
 
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-/** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the AI's page (or one typed here) waits for the owner, who fixes it and presses
- *  확인. Until then 「내 AI로 원고 쓰기」 stays shut; changing the page later takes the 확인 off. */
-export function ViewpointPanel({ viewpoint, planAt, owner, editable, busy, job, save, ask }: {
+/** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the AI's page (or one typed here) waits for a person (the PD or the 대표, 12-18),
+ *  who fixes it and presses 확인. Until then 「내 AI로 원고 쓰기」 stays shut; changing the page later takes the 확인 off. */
+export function ViewpointPanel({ viewpoint, planAt, editable, busy, job, save, ask }: {
   /** When the 기획안 was last confirmed: a page made before that was written for the earlier plan. */
-  viewpoint: YpOutline["viewpoint"]; planAt?: string; owner: boolean; editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
+  viewpoint: YpOutline["viewpoint"]; planAt?: string; editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
   save: (md: string, confirm: boolean) => void; ask: () => void;
 }) {
   const [draft, setDraft] = useState(viewpoint?.md ?? "");
@@ -23,8 +23,8 @@ export function ViewpointPanel({ viewpoint, planAt, owner, editable, busy, job, 
   return <div className="yp-vp">
     {stale ? <p className="yp-note yp-warn" role="status">기획안이 이 한 장을 만든 뒤에 다시 컨펌됐어요 ({when(planAt!)}). 이 한 장은 그 전 기획안으로 만든 것이라, 새 기획안으로 다시 만들거나 고쳐 적은 뒤 확인해 주세요.</p> : null}
     <p className={viewpoint?.confirmedAt && !changed ? "yp-vp-state yp-vp-ok" : "yp-vp-state"} role="status">
-      {viewpoint?.confirmedAt && !changed ? <><Check size={14} aria-hidden="true" /> 대표 확인 · {viewpoint.confirmedBy} {when(viewpoint.confirmedAt)} — 이 한 장으로 원고를 써요</>
-        : viewpoint ? "대표 확인 전이에요. 대표가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."
+      {viewpoint?.confirmedAt && !changed ? <><Check size={14} aria-hidden="true" /> 확인 · {viewpoint.confirmedBy} {when(viewpoint.confirmedAt)} — 이 한 장으로 원고를 써요</>
+        : viewpoint ? "확인 전이에요. 담당자가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."
         : "원고를 쓰기 전에 약속 · 명제 · 논점 차례 · 재료(〔 〕로 남길 곳) · 감정 재료 · 맺음 · 확인 범위를 한 장으로 정해요."}</p>
     {running ? <JobLine job={job} onRetry={ask} /> : null}
     {viewpoint && !writing && !changed ? <ViewpointPage md={viewpoint.md} /> : <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
@@ -35,9 +35,8 @@ export function ViewpointPanel({ viewpoint, planAt, owner, editable, busy, job, 
       {viewpoint && !writing && !changed ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => setWriting(true)}><PenLine size={14} aria-hidden="true" /> 고쳐 적기</button> : null}
       <button type="button" className="yp-btn yp-sm" disabled={busy || running} onClick={ask}><Sparkles size={14} aria-hidden="true" /> {viewpoint ? "내 AI로 다시 만들기" : "내 AI로 관점 한 장 만들기"}</button>
       {changed ? <button type="button" className="yp-btn yp-sm" disabled={busy || !draft.trim()} onClick={() => save(draft, false)}>저장</button> : null}
-      {owner ? <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || (Boolean(viewpoint?.confirmedAt) && !changed)}
+      <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || (Boolean(viewpoint?.confirmedAt) && !changed)}
         onClick={() => save(draft, true)}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
-        : <span className="yp-muted yp-vp-who">확인은 대표만 해요</span>}
     </div> : null}
   </div>;
 }

@@ -215,9 +215,9 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
   }
   if (patch.stepNotes) outline = { ...outline, stepNotes: { ...outline.stepNotes, ...patch.stepNotes } };
   if (patch.viewpoint) {
-    if (patch.viewpoint.confirm && actor.role !== "admin") throw new ApiError(403, "VIEWPOINT_ADMIN", "관점 한 장 확인은 대표만 할 수 있어요.");
     const old = outline.viewpoint, md = patch.viewpoint.md;
-    // A changed page is a new page (by whoever changed it) and is not confirmed until the owner confirms it again.
+    // A changed page is a new page (by whoever changed it) and is not confirmed until someone confirms it again.
+    // Whoever may save the 구성안 confirms it, as the PD confirms their own steps (요청 12-18: 사람이 확인하는 구간이라 담당자가 확인).
     const { confirmedAt: _at, confirmedBy: _by, ...page } = old?.md === md ? old : { md, by: actor.name, at: now, ...(old?.role ? { role: old.role } : {}) };
     outline = { ...outline, viewpoint: patch.viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: actor.name } : old?.md === md ? old : page };
   }
