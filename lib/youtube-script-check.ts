@@ -88,6 +88,13 @@ export function overlapWith(source: string) {
 // 원고 공정 정본 §8 (정본 묶음 v2.0, 2026-10-26): 공백 포함 490자 = 1분, measured on the v13 voice (6,669자 → 13분 40초).
 // 낭독 D (대표 2026-11-25: every longform 1.1× with short paragraph gaps, as 풀링형 364 → 405): 공백 포함 545자 = 1분. 숏폼 keeps 490.
 export const CHARS_PER_MINUTE = 545;
+/** 원고가 러닝타임의 절반도 안 되면 제작으로 못 간다 (대표 2026-12-20: 기획안 글 1,614자가 8분 자리에 녹음된 편). The 15% note stays a
+ *  note; half is the floor because every longform shipped since 11-05 was at 57% or more of its 러닝타임 (stale 러닝타임s, not short 원고s). */
+export function scriptTooShort(paragraphs: string[], targetMinutes: number | null) {
+  if (!targetMinutes) return "";
+  const chars = paragraphs.reduce((sum, paragraph) => sum + paragraph.length, 0), target = targetMinutes * CHARS_PER_MINUTE;
+  return chars * 2 < target ? `원고가 ${chars}자(약 ${Math.max(1, Math.round(chars / CHARS_PER_MINUTE))}분)라 러닝타임 ${targetMinutes}분(${target}자)의 절반도 안 돼요. 원고를 끝까지 쓰거나, 이 길이가 맞으면 러닝타임을 원고에 맞춰 고쳐 주세요` : "";
+}
 const PARTICLE = "(?:에서|에게|에|를|을|보다|와|과|으로|로|의|는|은|도|만|까지|부터|처럼|이랑|랑|하고|가|이)";
 /** A number ending in 2 with a particle right after it (「2에서」 「12를」), not a unit (「2단」 「2가지」) or a decimal part (「1.2」 stays as it is read). */
 export const TWO_PARTICLE = new RegExp(`(?<![0-9.,])[0-9]*2${PARTICLE}(?=$|[\\s,.!?」"')…])`, "g");

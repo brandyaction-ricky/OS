@@ -10,7 +10,7 @@ import type { useYpBundle } from "./youtube-process-frame";
 const WAIT_MS = 12 * 60_000;
 const bare = (text: string) => text.replace(/[\s*_~`]/g, "");
 
-/** 구성안 원고 칸: GPT's 두 번째 검수 (관문 2~6). It only informs; 다음: 제작 is not blocked by it. */
+/** 구성안 원고 칸: GPT's 두 번째 검수 (관문 2~6). Since 2026-12-20 다음: 제작 needs it passed for the current 원고. */
 /** onRewrite: the notes to send to 내 AI as one job (fresh: 「새로 받기」 over a 수정안 that came); inJob: notes a waiting job holds. */
 export function ScriptReview2({ page, outline, editable, dirty, saveDecision, inJob, onRewrite }: { page: ReturnType<typeof useYpBundle>; outline: YpOutline; editable: boolean; dirty: boolean; saveDecision: (patch: Record<string, unknown>) => Promise<boolean>; inJob: string[]; onRewrite: (ids: string[], fresh?: boolean) => void }) {
   const review = page.bundle?.stages.review2;

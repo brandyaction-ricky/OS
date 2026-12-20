@@ -7,7 +7,7 @@ import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-re
 import { myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
 import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypPurposeDefault, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
-import { checkScriptBody } from "@/lib/youtube-script-check";
+import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
 import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
 import { NewsClipPrep } from "./youtube-news-clips";
@@ -21,7 +21,7 @@ import { CanonFeedback } from "./canon-feedback";
 import { ScriptNotes } from "./youtube-script-notes";
 import { ScriptListen } from "./youtube-script-listen";
 import { ScriptSteps, StepNoteField, StepRecord } from "./youtube-script-steps";
-import { bracketLines, bracketMissing, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
+import { bracketLines, bracketMissing, review2For, review2Missing, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
 import { BracketLines, ViewpointPanel } from "./youtube-viewpoint";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
@@ -184,7 +184,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const review2Now = page.bundle?.stages.review2.data, keyNow = scriptKey(script);
   const reviewed = Boolean(review2Now && ((review2Now.state === "done" && review2Now.key === keyNow) || review2Now.history?.some(item => item.key === keyNow)));
   const missing = form ? outlineMissing(form) || (notRead ? "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요" : "") || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
-    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || (view ? viewStepsMissing(form, reviewed) : stepNotesMissing(form.stepNotes)) : "") : "";
+    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || (news ? "" : scriptTooShort(myinCleanScript(spoken(script)).spoken, runtime)) || (view ? viewStepsMissing(form, reviewed) : stepNotesMissing(form.stepNotes)) || review2Missing(review2For(review2Now, keyNow)) : "") : "";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
   const viewing = viewV && viewV !== current ? form?.versions.find(item => item.v === viewV) ?? null : null;
@@ -383,6 +383,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             {editable ? <button type="button" className="yp-btn yp-sm" onClick={() => { setViewV(null); setEditorKey(key => key + 1); void save({ restore: viewing.v }, form); }}>이 버전을 최신으로</button> : null}
             <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => { setViewV(null); setEditorKey(key => key + 1); }}>보기 닫기</button></div> : null}
           {form.ai && form.versions.at(-1)?.why === "ai" && !viewing ? <p className="yp-hint" style={{ margin: "0 0 6px" }}><span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {form.ai.by}</span></p> : null}
+          {spokenOnly && editable && !viewing && !scriptChars(form.script) ? <p className="yp-hint">원고 칸은 비어 있어요. 기획안 글은 원고가 아니라서 넣지 않아요. 「내 AI로 원고 쓰기」로 쓰거나 직접 써 주세요.</p> : null}
           {project.yp.topic.type === "live" && editable && !viewing ? <div className="yp-row-btns" style={{ margin: "0 0 6px" }}><span className="yp-muted" style={{ fontSize: 13 }}>촬영 표시</span>
             {(["샷", "B롤", "인서트"] as ShotKind[]).map(kind => <button key={kind} type="button" className="yp-btn yp-sm" title={`커서 자리에 [${kind}] 줄을 넣어요. 그 줄은 대사 · 길이 계산에서 빠지고 촬영 콘티에 모여요.`}
               onClick={() => editor.current?.insertMarkdown(` [${kind}] `)}>[{kind}]</button>)}</div> : null}
