@@ -22,7 +22,7 @@ import { GateError } from "@/lib/youtube-process/confirm";
 import { markReviewed, MAX_REVIEWERS, reviewerInput, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
-import { stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
+import { review2For, review2Missing, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
 import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
 import { projectCard } from "./channel-canon";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -69,8 +69,9 @@ export async function readStages(supabase: Supabase, project: YpProject, rows?: 
     const format = channelOf((await readChannelStyles()).styles, project.yp.topic.channel)?.longform;
     if (format) stages.plan.data = { ...stages.plan.data, ...(format === "basic" ? { format: "pulling", pullStyle: "basic" } : { format }) };
   }
-  // 4-5: the first 원고 starts from the 기획안 영상 흐름.
-  if (!stages.outline.id && stages.plan.data.opening) stages.outline.data = { ...stages.outline.data, script: scriptFromPlan(stages.plan.data) };
+  // 4-5: a 촬영 원고 starts from the 기획안 영상 흐름. 기획안 글은 원고가 아니다 (대표 2026-12-20): an 자동 영상's 원고 칸 starts
+  // empty, since the seeded 논점·재료 lines, turned into speech one sentence at a time, went to the voice as a 원고 nobody wrote.
+  if (!stages.outline.id && stages.plan.data.opening && project.yp.topic.type !== "anim") stages.outline.data = { ...stages.outline.data, script: scriptFromPlan(stages.plan.data) };
   return stages;
 }
 
@@ -508,6 +509,9 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
       const reviewed = (review.state === "done" && review.key === key) || Boolean(review.history?.some(item => item.key === key));
       const notes = ypViewFamily(stages.plan.data) ? viewStepsMissing(outline, reviewed) : stepNotesMissing(outline.stepNotes);
       need(!notes, notes);
+      // 두 번째 검수 통과 (대표 2026-12-20): a failed or missing GPT judgement of this 원고 stops 제작 too.
+      const judged = review2Missing(review2For(review, key));
+      need(!judged, judged);
     }
     if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news", stages.outline.data.styleKeeps, ypViewFamily(stages.plan.data));
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).

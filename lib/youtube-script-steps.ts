@@ -4,6 +4,19 @@
 export interface ScriptStep { n: number; title: string; owner: boolean; leak: boolean; open: string; task: string; leave: string; who: string }
 export interface ScriptStepNotes { read?: string; review?: string }
 
+type Judgement = { key: string; pass?: boolean; gates: { pass: boolean; items: { grade: string }[] }[] };
+/** The GPT 두 번째 검수 of this very 원고 (its key): the current judgement, else the latest kept one with that key. */
+export function review2For(review: (Judgement & { state: string; history?: Judgement[] }) | undefined, key: string) {
+  return review?.state === "done" && review.key === key ? review : (review?.history ?? []).filter(item => item.key === key).at(-1);
+}
+/** 두 번째 검수 통과 (대표 2026-12-20): the 원고 that goes to 제작 is one GPT judged and passed; 하 items never fail a judgement. */
+export function review2Missing(judged: Judgement | undefined) {
+  if (!judged) return "지금 원고로 받은 두 번째 검수가 없어요. 「GPT 검수 받기」나 「다시 검수」를 눌러 주세요";
+  if (judged.pass) return "";
+  const n = judged.gates.flatMap(gate => gate.pass ? [] : gate.items.filter(item => item.grade !== "하")).length;
+  return `두 번째 검수를 통과하지 못했어요. ${n ? `걸린 곳 ${n}개를 ` : ""}고치고 「다시 검수」를 눌러 주세요`;
+}
+
 /** The text under a heading that starts with `start` (e.g. "## 12.", "### 9-4."), up to the next heading of the same or a higher level. */
 export function mdSection(md: string, start: string) {
   const lines = md.split("\n");

@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/http";
 import { myinCleanScript } from "@/lib/myin-script";
-import { checkScriptBody } from "@/lib/youtube-script-check";
+import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { newsSpoken } from "@/lib/youtube-process/news-format";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { KNOWLEDGE_ATTACHMENT_BUCKET } from "@/lib/knowledge-attachments";
@@ -44,6 +44,8 @@ export async function assertSpokenScript(supabase: RequestActor["supabase"], mar
   // 〔 〕 잠금 (대표 2026-12-16): a guess nobody has settled never goes on to 제작 or the voice.
   const open = bracketLines(spoken);
   if (open.length) throw new ApiError(422, "SCRIPT_BRACKETS_OPEN", `${bracketMissing(open)}: ${open.slice(0, 5).join(" / ")}`);
+  const short = news ? "" : scriptTooShort(spoken, targetMinutes);
+  if (short) throw new ApiError(422, "SCRIPT_TOO_SHORT", short);
   const { issues } = checkScriptBody(spoken, targetMinutes, null, view ? "" : await scriptCanonText(supabase), false, news, view);
   if (issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사(관문 1)에서 걸린 곳 ${issues.length}건: ${issues.join(" / ")}`);
   const hits = checkScriptStyle(spoken, parseStyleRules(await styleRulesText()), keeps);

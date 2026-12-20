@@ -12,8 +12,8 @@ import { readStages, writeStage } from "./youtube-process-stages";
 import { scriptCanonDocs, viewCanonText } from "./youtube-script-canon";
 import { channelContext } from "./channel-canon";
 
-// 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when a staff AI's 원고 lands, and again from [다시 검수]. It only
-// shows its judgement; 다음: 제작 is not blocked until the owner decides so after it has been tried on her own live talks.
+// 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when a staff AI's 원고 lands, and again from [다시 검수].
+// Since 2026-12-20 (대표 「둘 다 막아」) 다음: 제작 needs a passing judgement of the current 원고 (review2Missing).
 const RUNNING_MS = 12 * 60_000;
 type Who = { supabase: RequestActor["supabase"]; id: string; team: string };
 
