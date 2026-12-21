@@ -70,7 +70,7 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
       view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "「[공통] 집필 — 관점형」 문서를 찾지 못했어요."))) : undefined,
       sale ? purposeName(purpose) : undefined,
       // B-roll 에세이형 (대표 2026-12-21): judged on its own 집필 정본, with 관점형 where that document points.
-      view && ypFormat(stages.plan.data) === "broll" ? await brollWritingText().then(text => text || Promise.reject(new ApiError(503, "BROLL_CANON_MISSING", "「[공통] 집필 — B-roll 에세이」 문서를 찾지 못했어요."))) : undefined,
+      view && ypFormat(stages.plan.data) === "broll" ? await brollWritingText().then(text => text || Promise.reject(new ApiError(503, "BROLL_CANON_MISSING", "「[공통] 집필 — 관점 전달형」 문서를 찾지 못했어요."))) : undefined,
       outline.viewpoint?.confirmedAt ? outline.viewpoint.md : undefined);
     const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요. 이 문단들은 담당자가 앞 검수의 교정안대로 고친 것일 수 있습니다. 교정안대로 고친 문장을 다른 이유로 다시 걸지 말고, 그 문장에는 상 등급 결함만 짚습니다.` : prompt;
     const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: review2Schema(want), maxTokens: 32_000, effort, timeoutMs,

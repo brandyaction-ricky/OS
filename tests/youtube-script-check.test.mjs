@@ -141,10 +141,10 @@ test("기획안 영상 형식: the PD picks 키풀링형 or 풀링형 and the �
   assert.match(read("lib/youtube-process/stages.ts"), /titles: "draft\.tt", format: "draft\.format"/);
   assert.match(read("components/youtube-process-draft.tsx"), /project\.yp\.topic\.type === "anim" \? <div className=\{`yp-field[\s\S]*?aria-label="영상 형식"/);
   const ai = read("lib/server/youtube-process-ai.ts");
-  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle === "basic" \? "베마이 관점형" : pullStyle \? "풀링형 · 관점형" : broll \? "B-roll 에세이형" : ypFormat\(plan\.data\) === "key" \? "키형" : "원고형"/);
+  assert.match(ai, /format: pullStyle === "lecture" \? "풀링형 · 강의형" : pullStyle === "basic" \? "베마이 관점형" : pullStyle \? "풀링형 · 관점형" : broll \? "관점 전달형" : ypFormat\(plan\.data\) === "key" \? "키형" : "원고형"/);
   assert.match(ai, /checkManuscript\(bundle\.manuscript, \{ title, targetMinutes: author\.targetMinutes, canon: view \? "" : canon, pulling: ypPace\(stages\.plan\.data\), view \}\)/);
   const job = read("lib/server/youtube-script-job.ts");
-  assert.match(job, /broll \? \[FORMAT_ROLE\.broll, "B-roll 에세이형"\] : \[FORMAT_ROLE\.pulling, "풀링형"\]/, "found by its role, so its doc id is not in the code");
+  assert.match(job, /broll \? \[FORMAT_ROLE\.broll, "관점 전달형"\] : \[FORMAT_ROLE\.pulling, "풀링형"\]/, "found by its role, so its doc id is not in the code");
   assert.match(read("lib/server/youtube-script-canon.ts"), /FORMAT_ROLE = \{ pulling: "youtube\.format\.pulling", broll: "youtube\.format\.broll", key: "youtube\.format\.key", news: "youtube\.format\.pulling-news" \}/);
   assert.match(job, /const doc = await roleDoc\(supabase, role\);/, "a missing format canon stops the card");
   assert.match(job, /card\.trace \?\? await scriptCanonTrace\(supabase\)/, "keeps the versioned canon trace");

@@ -144,7 +144,7 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     title: confirmed?.A?.title ?? projectName(project),
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
-      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "B-roll 에세이형" : ypFormat(plan.data) === "key" ? "키형" : "원고형",
+      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "관점 전달형" : ypFormat(plan.data) === "key" ? "키형" : "원고형",
       topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url), referencesWhy: project.yp.topic.refsWhy ?? "",
       plan: { opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing, note: [project.yp.topic.note, plan.data.note].filter(Boolean).join("\n") },
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
@@ -160,7 +160,7 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
       // 관점형 · 강의형 (풀링형 정본 v0.9): the rules themselves stay in the canon, so a canon edit never disagrees with this card.
       + (pullStyle === "basic" ? "\n- 이 영상은 베마이 관점형입니다(베이직한 마케팅 이야기 채널). 대본은 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」이 앞서고, 그 문서가 바탕으로 삼는 「[형식] 풀링형」 §0~§7(관점형)을 함께 따릅니다. 입력 · 축 · 관문 1 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다." : "")
       + (pullStyle && pullStyle !== "basic" ? `\n- 이 영상은 풀링형 ${pullStyle === "lecture" ? "강의형입니다(기획안에서 PD가 고름). 대본은 「[형식] 풀링형」 §8(강의형)" : "관점형입니다(기획안에서 PD가 고름). 대본은 「[형식] 풀링형」 §0~§7(관점형)"}대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다.` : "")
-      + (broll ? "\n- 이 영상은 B-roll 에세이형입니다(기획안에서 PD가 고름). 대본은 「[형식] B-roll」 §1대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다." : ""),
+      + (broll ? "\n- 이 영상은 관점 전달형입니다(기획안에서 PD가 고름). 대본은 「[형식] B-roll」 §1대로 쓰고, 입력 · 축 · 관문 1 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다." : ""),
   };
 }
 /** A submitted 원고 becomes the current 구성안 원고 (the previous one stays as a version). */

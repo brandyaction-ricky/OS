@@ -32,7 +32,7 @@ export function brollStoryboardCard(input: { title: string; markdown: string; wo
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
 ## 할 일 — B-roll 기획표
-이 영상은 B-roll 에세이형입니다(기획안에서 PD가 고름). 원고의 말마다 대표가 직접 찍은 실사 클립 하나를 클립 창고에서 고르고, 손글씨 큰 문장과 검은 화면 문장을 정합니다. 무엇을 · 얼마나 자주 · 어떤 장면으로 쓰는지는 [B-roll 에세이형 정본] §2(화면)를 따릅니다.
+이 영상은 관점 전달형입니다(기획안에서 PD가 고름). 원고의 말마다 대표가 직접 찍은 실사 클립 하나를 클립 창고에서 고르고, 손글씨 큰 문장과 검은 화면 문장을 정합니다. 무엇을 · 얼마나 자주 · 어떤 장면으로 쓰는지는 [관점 전달형 정본] §2(화면)를 따릅니다.
 
 ## 먼저 끝까지 열 문서
 ${input.canon ? `- ${input.canon.title} (doc_id: ${input.canon.id}) — §2 화면을 끝까지 읽습니다.` : "- 「[형식] B-roll」: search_knowledge로 찾아 엽니다."}
@@ -95,7 +95,7 @@ export async function checkBrollResult(value: unknown, input: { words: [number, 
   if (checked.issues.length || !checked.story) throw new ApiError(422, "MYIN_STORYBOARD_ISSUES", `기획표 검사에서 걸린 곳 ${checked.issues.length}개: ${checked.issues.join(" / ")}`);
   const suggestions = Array.isArray(result.suggestions) ? result.suggestions.map(String).filter(Boolean).slice(0, 20) : [];
   return { storyboard: checked.story as unknown as Record<string, unknown>, assets: [], fuzzy: checked.fuzzy,
-    reasons: { metaphors: "B-roll 에세이형은 비유 장면 대신 실사 클립이에요.", cta: "B-roll 에세이형은 말로 구독을 권하지 않아요.", summary: "B-roll 에세이형은 한 장 정리가 없어요." },
+    reasons: { metaphors: "관점 전달형은 비유 장면 대신 실사 클립이에요.", cta: "관점 전달형은 말로 구독을 권하지 않아요.", summary: "관점 전달형은 한 장 정리가 없어요." },
     notes: suggestions.map((s) => `제안: ${s}`) };
 }
 

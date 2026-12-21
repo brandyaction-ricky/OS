@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError } from "@/lib/http";
+import { BROLL_MIN_CHARS } from "@/lib/youtube-script-check";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
 import { purposeName, ypFormat, ypPullStyle, ypViewFamily } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
@@ -34,7 +35,7 @@ export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "s
   const { card } = await projectCard(state.source.id);
   // 키풀링형 · 키형 have no 형식 정본 to open: the old 키형 정본 became a [기록] (2026-12-17).
   const format = style === "news" ? FORMAT_ROLE.news : shape === "broll" ? FORMAT_ROLE.broll : shape === "pulling" ? FORMAT_ROLE.pulling : null;
-  // B-roll 에세이형 (대표 2026-12-21): its own 집필 정본 is the one canon; 관점형 is read only where that document's 1절 points.
+  // B-roll 에세이형 (대표 2026-12-21): its own 집필 정본 (「[공통] 집필 — 관점 전달형」) is the one canon; 관점형 is read only where that document's 9절 points.
   const broll = shape === "broll";
   const [view, docs, channel, brollDoc] = await Promise.all([roleDoc(supabase, VIEW_CANON_ROLE, true),
     roleDocs(supabase, ["youtube.writing", SPEAKER_ROLE, MATERIALS_ROLE, ...(format ? [format] : []), ...(style === "basic" ? [BASIC_CANON_ROLE] : [])]), card ? channelCanonDoc(supabase, card) : null,
@@ -44,8 +45,8 @@ export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "s
   const link = [...String(view.content_md ?? "").matchAll(/\[([^\]]+)\]\(knowledge-attachment:\?path=([^&)\s]+)/g)].at(-1);
   const full = link ? { name: link[1], path: decodeURIComponent(link[2]) } : null;
   const parts: { doc: Doc | null; read: string; sections?: string[] }[] = [
-    ...(brollDoc ? [{ doc: brollDoc, read: "이 원고의 하나뿐인 정본입니다. 처음부터 끝까지 읽습니다(7 · 9절 견본, 8절 말맛 포함). 다른 문서와 부딪히면 이 문서가 이깁니다." }] : []),
-    { doc: view, read: brollDoc ? "B-roll 집필 정본 1절에 적은 번호만 원문으로 읽고 따릅니다. 그 문서 2절에 적은 줄(판정을 세게 · 첫 1분 안에 답 · 덩이마다 명제 · 시청자 대변 · 기분을 말로 · 통일판 낭독)은 따르지 않습니다."
+    ...(brollDoc ? [{ doc: brollDoc, read: "이 원고의 하나뿐인 정본입니다. 처음부터 끝까지 읽습니다. 다른 문서와 부딪히면 이 문서가 이깁니다." }] : []),
+    { doc: view, read: brollDoc ? "「[공통] 집필 — 관점 전달형」 9절에 적은 번호만 원문으로 읽고 따릅니다."
       : "이 원고의 하나뿐인 정본입니다. 본문(0절 한 장 요약 · 1절 대표 확정 · 3절 목적별 차이)을 처음부터 끝까지 읽습니다. 다른 문서와 부딪히면 이 문서가 이깁니다." },
     { doc: process, read: "OS 제출 묶음 형식(§8-2)만 봅니다. 나머지 절과 원고 구조 · 말투 · 검수 정본은 이 원고에서 열지 않습니다.", sections: ["8."] },
     { doc: formatDoc, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : `화면 · 소리만 봅니다. 대본 · 말투 규칙은 「${(brollDoc ?? view).title}」을 따릅니다. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.` },
@@ -72,7 +73,8 @@ export function assertViewDocsOpen(refs: Awaited<ReturnType<typeof viewCanonRefs
 }
 
 // ── 6단계 관점 한 장 ──
-const PAGE_PARTS = ["약속", "명제", "논점", "재료", "감정", "맺음", "확인 범위"];
+// 관점 전달형 (대표 2026-12-21): its 5th box is 세태 · 판정, not the 감정 재료 questions (집필 정본 6절: the owner is asked nothing per video).
+const pageParts = (broll: boolean) => ["약속", "명제", "논점", "재료", broll ? "세태" : "감정", "맺음", "확인 범위"];
 
 /** 관점형 정본 0절 1번 (대표 2026-12-16 「썸네일을 완성하고 제목과 카피가 확정되면 원고를 쓴다」): the 기획안 confirmed A as a picture. */
 export const finishedThumb = (state: Pick<Pipeline, "source" | "records">) => {
@@ -98,12 +100,12 @@ export function viewpointCard(inputs: unknown, list: (fullRead: string) => strin
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다. 원고 본문은 쓰지 않습니다.
 
 ## 할 일 — 6단계 관점 한 장 (담당자 확인 전)
-「[공통] 집필 — 관점형」 0절 끝 「원고 쓰는 순서」 1을 따릅니다. 붙임 전체 판 4절 「쓰기 전에」 1~14를 밟아 아래 일곱 칸을 한 장으로 만듭니다. 대표가 이 한 장의 주장 · 차례 · 결론을 확인한 뒤에야 원고 본문을 씁니다(4절 10번).${broll ? "\n이 영상은 B-roll 에세이형이라 「[공통] 집필 — B-roll 에세이」 5절 「관점 한 장」을 따릅니다. 그 문서와 관점형이 다르면 B-roll 문서가 이깁니다." : ""}
+「[공통] 집필 — 관점형」 0절 끝 「원고 쓰는 순서」 1을 따릅니다. 붙임 전체 판 4절 「쓰기 전에」 1~14를 밟아 아래 일곱 칸을 한 장으로 만듭니다. 대표가 이 한 장의 주장 · 차례 · 결론을 확인한 뒤에야 원고 본문을 씁니다(4절 10번).${broll ? "\n이 영상은 관점 전달형이라 「[공통] 집필 — 관점 전달형」 5절(브랜딩 개념 고르기) · 6절(재료)도 따릅니다. 그 문서와 관점형이 다르면 관점 전달형 문서가 이깁니다." : ""}
 1. 약속 — 제목 · 썸네일이 약속한 것과 첫 문장이 바로 이어지는 본론
 2. 명제 한 문장과 개념어 쌍 보기 — 대표가 고를 수 있게 둘 이상
-3. ${broll ? "논점 차례와 대목마다 중심 장면 · 그 장면이 클립 창고에 있을지(덩이마다 화자의 판정 대신)" : "논점 차례와 덩이마다 화자의 판정"}
+3. ${broll ? "논점 차례와 덩이마다 화자의 판정 · 한 편을 끌고 갈 브랜딩 개념 하나와 그 대립쌍 이름" : "논점 차례와 덩이마다 화자의 판정"}
 4. 재료 장부와 〔 〕로 남길 곳 — 재료는 아래 「OS 인사이트 먼저」대로 대표 강의 · 칼럼과 「재료 은행」에서 찾아 doc_id와 함께 적습니다. 출처가 있는 재료만 사실로 적고, OS에 없는 대표 일화 · 「[재료] 화자 설정집」 [설정]처럼 확인 안 된 것만 〔 〕
-5. 감정 재료 세 물음 — 이 주제에서 제일 듣기 싫은 말 / 보면 화나는 장면 / 그때의 나한테 하고 싶은 말. 강의 · 칼럼 · 「재료 은행」에서 먼저 찾아 출처와 함께 적고, OS에 없는 물음만 〔 〕로 남깁니다. 지어내지 않습니다
+5. ${broll ? "세태 — 요즘 유행하는 말 · 현상 하나와 그에 대한 화자의 판정 한 문장(「[공통] 집필 — 관점 전달형」 6절: 대표에게 따로 묻지 않습니다)" : "감정 재료 세 물음 — 이 주제에서 제일 듣기 싫은 말 / 보면 화나는 장면 / 그때의 나한테 하고 싶은 말. 강의 · 칼럼 · 「재료 은행」에서 먼저 찾아 출처와 함께 적고, OS에 없는 물음만 〔 〕로 남깁니다. 지어내지 않습니다"}
 6. 맺음 — 본문 3절 「목적별 차이」에서 이 영상 목적의 줄대로. 무엇을 권할지는 채널 정본의 「맺음의 권유」가 정합니다
 7. 확인 범위 — 읽은 절 · 연 문서 · 확인하지 못한 것
 - 영상 목적은 담당 직원이 보낼 때 고른 ${purposeName(role)}입니다. 목적에 따라 달라지는 것은 본문 3절 「목적별 차이」뿐이고, 판매가 들어가는 편(키풀링 · 키)은 그 절의 지키는 선도 따릅니다.
@@ -132,9 +134,9 @@ const pageSchema = z.object({ page: z.string().trim().min(200).max(20_000) }).st
 export async function saveViewpoint(supabase: Supabase, ownerId: string, state: Pick<Pipeline, "source" | "records">, value: unknown, author: { model: string; jobId: string; name: string; trace?: CanonTrace[]; role?: string }) {
   const parsed = pageSchema.safeParse(value);
   if (!parsed.success) throw new ApiError(422, "VIEWPOINT_INVALID", `관점 한 장 형식을 확인해 주세요: ${parsed.error.issues.slice(0, 5).map(issue => `${issue.path.join(".") || "result"} ${issue.message}`).join(" / ")}`);
-  const missing = PAGE_PARTS.filter(part => !parsed.data.page.includes(part));
-  if (missing.length) throw new ApiError(422, "VIEWPOINT_PARTS", `관점 한 장에 빠진 칸이 있어요: ${missing.join(" · ")}`);
   const stages = v1Stages(state);
+  const missing = pageParts(ypFormat(stages.plan.data) === "broll").filter(part => !parsed.data.page.includes(part));
+  if (missing.length) throw new ApiError(422, "VIEWPOINT_PARTS", `관점 한 장에 빠진 칸이 있어요: ${missing.join(" · ")}`);
   const by = await displayName(supabase, ownerId, author.name);
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "outline", stages.outline, { ...stages.outline.data,
     viewpoint: { md: parsed.data.page, by, at: new Date().toISOString(), model: author.model, jobId: author.jobId, ...(author.trace ? { trace: author.trace } : {}), ...(author.role ? { role: author.role } : {}) } });
@@ -144,12 +146,12 @@ export async function saveViewpoint(supabase: Supabase, ownerId: string, state: 
 // ── 7단계 쓰기 · 8단계 검사 ──
 /** The 할 일 · 문서 · 검사 parts of the 원고 card for a 관점형 원고; the inputs and submission parts stay the shared card's. */
 export function viewScriptTask(page: string, list: (fullRead: string) => string, broll = false) {
-  const canon = broll ? "「[공통] 집필 — B-roll 에세이」" : "「[공통] 집필 — 관점형」";
+  const canon = broll ? "「[공통] 집필 — 관점 전달형」" : "「[공통] 집필 — 관점형」";
   return `## 할 일 — ② 원고 (${canon}으로)
 「[공통] 집필 — 관점형」 0절 끝 「원고 쓰는 순서」 2 · 3을 따릅니다. 아래 「확인한 관점 한 장」의 주장 · 차례 · 결론대로 쓰고, 바꾸지 않습니다. 원고 형식 · 제출 묶음만 「[기록] 원고 공정 정본」 §8-2를 따릅니다.
-- 쓰기: ${broll ? "「[공통] 집필 — B-roll 에세이」 3절 짜임 · 4절 말 · 8절 말맛대로, 7 · 9절 견본을 소리 내 읽고 말맛을 맞춰 씁니다. 재료는 10절대로 모읍니다. 관점형은 그 문서 1절에 적은 번호만 따릅니다." : "붙임 전체 판 6절 걸음대로 씁니다."} 숫자 · 영문이 있는 낭독 줄 아래에는 「↳ 자막:」 줄을 둡니다. 지어 채운 1인칭과 감정은 〔 〕로 둡니다(대표가 확정 문장을 적기 전에는 음성으로 넘어가지 않습니다).
-- 기계 점검: OS가 제출 때 제출 형식(첫 줄 제목 · 문단 안 줄바꿈 없음 · 숫자 2와 「네」 읽기)과 말투 기계 검사를 돌려 걸린 줄을 돌려줍니다. 0이 될 때까지 고쳐 다시 complete 합니다.
-- 따로 검사: 원고를 쓰지 않은 별도 판정(작성 맥락 · 관점 한 장을 넘기지 않은 새 호출) 하나에게 ${broll ? "원고와 「[공통] 집필 — B-roll 에세이」 4 · 5 · 8절 · 관점형 붙임 전체 판 9-4 목록 · 본문 1절 「입말」 쌍만" : "원고와 붙임 전체 판 9-4 목록 · 12절 점검표 · 본문 1절 「입말」 쌍만"} 주고 검사시킵니다. 쓴 작업자가 자기 원고를 검사한 것으로 갈음하지 않습니다. 지적을 고친 뒤 제출합니다.
+- 쓰기: ${broll ? "「[공통] 집필 — 관점 전달형」 7절 순서대로, 2절 열 걸음에 3절 문장 틀(3-1 포함)을 놓고 3-2절대로 화면에 맞춰 4절 말투로 씁니다. 브랜딩 개념은 5절대로 고르고, 재료는 6절대로 모읍니다. 관점형은 그 문서 9절에 적은 번호만 따릅니다." : "붙임 전체 판 6절 걸음대로 씁니다."} 숫자 · 영문이 있는 낭독 줄 아래에는 「↳ 자막:」 줄을 둡니다. 지어 채운 1인칭과 감정은 〔 〕로 둡니다(대표가 확정 문장을 적기 전에는 음성으로 넘어가지 않습니다).
+- 기계 점검: OS가 제출 때 제출 형식(첫 줄 제목 · 문단 안 줄바꿈 없음 · 숫자 2와 「네」 읽기${broll ? ` · 공백 빼고 ${BROLL_MIN_CHARS.toLocaleString()}자 이상` : ""})과 말투 기계 검사를 돌려 걸린 줄을 돌려줍니다. 0이 될 때까지 고쳐 다시 complete 합니다.
+- 따로 검사: 원고를 쓰지 않은 별도 판정(작성 맥락 · 관점 한 장을 넘기지 않은 새 호출) 하나에게 ${broll ? "원고와 「[공통] 집필 — 관점 전달형」 4절 말투 · 8절 점검표 · 관점형 붙임 전체 판 9-4 목록 · 본문 1절 「입말」 쌍만" : "원고와 붙임 전체 판 9-4 목록 · 12절 점검표 · 본문 1절 「입말」 쌍만"} 주고 검사시킵니다. 쓴 작업자가 자기 원고를 검사한 것으로 갈음하지 않습니다. 지적을 고친 뒤 제출합니다.
 - review 맨 위 두 줄은 「읽은 절: …」「점검: 기계 점검 걸린 곳 0 / 따로 검사 지적 n곳, 고친 곳 n곳」입니다. 그 아래 따로 검사의 지적과 고친 문단을 적습니다. 〔 〕로 둔 자리는 대표에게 물을 말로 suggestions에 적습니다.
 - axis에는 관점 한 장의 명제 한 문장을, design에는 논점 차례를 그대로 옮깁니다.
 
@@ -157,7 +159,7 @@ export function viewScriptTask(page: string, list: (fullRead: string) => string,
 ${page}
 
 ## 먼저 끝까지 열 문서
-${list(broll ? "B-roll 집필 정본 1절이 가리키는 절과 9-4" : "2 · 4 · 6 · 7 · 8 · 9절(9-4 포함) · 11-5 · 12 · 17절")}
+${list(broll ? "「[공통] 집필 — 관점 전달형」 9절이 가리키는 번호와 9-4" : "2 · 4 · 6 · 7 · 8 · 9절(9-4 포함) · 11-5 · 12 · 17절")}
 이 원고에서 채널 정본은 입구와 맺음의 권유 · 담당만 봅니다(${canon} 머리말).
 하나라도 열지 못하면 쓰지 말고 fail로 끝냅니다.
 
