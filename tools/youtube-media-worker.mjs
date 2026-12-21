@@ -765,6 +765,8 @@ export const VOICE_STYLES = {
   // picked by transcript, never stretched or sped up (no 낭독 D); L2 keeps the AI's pauses, M2 refits them to heard lengths.
   m2: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_SPEED: "1.04", VOICE_PARA_GAP: "0.6,0.75" },
   l2: { ...COMMON_VOICE, VOICE_LOGIC: "L2", VOICE_SPEED: "0.96", VOICE_PARA_GAP: "1.1,1.2" },
+  // 차분판 (대표 2026-12-21, 음성 정본 v17): B-roll 에세이형 on the 통일판 path and pauses, read calmly at 1.0.
+  calm: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_DIRECTION: "[담담하게, 혼잣말하듯, 낮고 차분하게]", VOICE_SPEED: "1.0", VOICE_PARA_GAP: "0.6,0.75" },
 };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
@@ -772,7 +774,7 @@ const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragra
 // style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
 export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
 /** The style a fresh voice is made in: B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
-export const jobVoiceStyle = (job) => job.voiceStyle === "m2" || job.voiceStyle === "l2" ? job.voiceStyle
+export const jobVoiceStyle = (job) => job.voiceStyle === "m2" || job.voiceStyle === "l2" || job.voiceStyle === "calm" ? job.voiceStyle
   : job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll"
   : Object.hasOwn(VOICE_STYLES, `short-${job.shortFormat}`) ? `short-${job.shortFormat}` : job.voiceStyle === "bright" ? "bright" : "";
 /** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */

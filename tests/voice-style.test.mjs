@@ -8,15 +8,16 @@ const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf
 
 test("영상 목소리 「밝은 B-roll 목소리」 (owner 2026-12-07, draft C): every longform format may pick it, carried into the voice input", async () => {
   const { ypVoiceStyle } = await import("../lib/youtube-process/stages.ts");
-  // 통일판 (owner 2026-12-13): every longform format reads in m2, whatever an older 기획안 picked
-  for (const format of ["pulling", "key", "keypulling", "broll"]) for (const voiceStyle of [undefined, "base", "bright", "l2", "m2"]) assert.equal(ypVoiceStyle({ format, voiceStyle }), "m2", format);
+  // 통일판 (owner 2026-12-13): every longform format reads in m2, whatever an older 기획안 picked — B-roll in 차분판 (owner 2026-12-21)
+  for (const format of ["pulling", "key", "keypulling", "broll"]) for (const voiceStyle of [undefined, "base", "bright", "l2", "m2"]) assert.equal(ypVoiceStyle({ format, voiceStyle }), format === "broll" ? "calm" : "m2", format);
+  assert.equal(ypVoiceStyle(null), "m2");
   const ai = read("lib/server/youtube-process-ai.ts");
   assert.match(ai, /digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(voiceStyle \? \[voiceStyle\] : \[\]\)\]\)/, "unset keeps every existing key; a switch asks for a new voice");
 });
 
 test("the OS keeps the style on the run, hands it only to a render PC with the B-roll model and never lends a voice across styles", () => {
   const run = read("lib/server/myin-run.ts");
-  assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2"\]\)\.optional\(\),/);
+  assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2", "calm"\]\)\.optional\(\),/);
   assert.match(run, /\.\.\.\(input\.voiceStyle \? \{ voiceStyle: input\.voiceStyle \} : \{\}\),/);
   assert.match(run, /const brollModel = \(run: Pick<MyinRun, "renderer" \| "voiceStyle">\) => run\.renderer === "broll" \|\| Boolean\(run\.voiceStyle\);/);
   assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && \(basic \|\| run\.renderer !== "basic"\) && voiceFilter\(owner\)\(run\)/);
@@ -61,6 +62,12 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
     assert.equal(worker.jobVoiceStyle({ voiceStyle: style, voiceTempo: "1.1" }), style);
     assert.equal(worker.jobVoiceStyle({ renderer: "broll", voiceStyle: style }), style, "베이직한 생각: B-roll format, L2 voice");
   }
+  // 차분판 (owner 2026-12-21, 음성 정본 v17): the 통일판 path and pauses, a calm direction, 1.0
+  const calm = worker.VOICE_STYLES.calm;
+  assert.deepEqual([calm.VOICE_DIRECTION, calm.VOICE_LOGIC, calm.VOICE_SPEED, calm.VOICE_PARA_GAP, calm.VOICE_TEMPO, calm.VOICE_TEMP, calm.VOICE_TOP_P],
+    ["[담담하게, 혼잣말하듯, 낮고 차분하게]", "M2", "1.0", "0.6,0.75", "1", "0.3", "0.45"]);
+  assert.deepEqual([calm.FISH_VOICE_ID, calm.VOICE_EQ], ["test-model", "volume=0.8"], "the B-roll model");
+  assert.equal(worker.jobVoiceStyle({ renderer: "broll", voiceStyle: "calm" }), "calm");
   const dir = mkdtempSync(path.join(os.tmpdir(), "voice-style-"));
   assert.equal(worker.voiceStyleOf(dir), "");
   writeFileSync(path.join(dir, "voice_style.txt"), "bright");

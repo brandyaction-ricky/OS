@@ -87,7 +87,7 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
             <label><input type="radio" name={`myin-voice-${sourceId}`} checked={value.voice === "local"} disabled={Boolean(localVoiceBlocker(localPc))} onChange={() => onChange({ ...value, voice: "local" })} />
               내 컴퓨터 <small>{localVoiceBlocker(localPc) ?? "음성 · 받아쓰기 · 자막을 이 컴퓨터에서 만들어요. 문장 고치기도 이 컴퓨터에서 해요."}</small></label></fieldset>
           <DraftPlacePicker label="만드는 곳 (미리보기 · 자료 준비 · 전체 영상)" value={value.place} onChange={(place) => onChange({ ...value, place })} status={localPc} ready token={token} onConnected={onLocalConnected} /></>}
-      {fresh && !short ? <label className="yt-check"><input type="checkbox" checked={Boolean(value.voiceDirs)} onChange={(event) => onChange({ ...value, voiceDirs: event.target.checked })} />
+      {fresh && !short && !broll ? <label className="yt-check"><input type="checkbox" checked={Boolean(value.voiceDirs)} onChange={(event) => onChange({ ...value, voiceDirs: event.target.checked })} />
         문장마다 연기 지시를 붙여 읽어요 <CostTag kind="paid" /> <small>AI가 문장마다 「설명하듯」「단호하게」 같은 지시를 하나씩 골라요. 원고 글자는 그대로예요. 켠 판과 끈 판은 따로 만들어져서 둘 다 들어 볼 수 있어요.</small></label> : null}
       <label className="yt-check"><input type="checkbox" checked={value.screenCheck} onChange={(event) => onChange({ ...value, screenCheck: event.target.checked })} />
         점검 시트가 나오면 GPT가 바로 화면을 검사해요 <CostTag kind="paid" /> <small>급하면 끄고 바로 편집으로 넘어가요. 빈 화면 · 그리기 오류 검사는 언제나 해요(무료).</small></label>
