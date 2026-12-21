@@ -42,7 +42,8 @@ const subtitleText = (line: string) => SUBTITLE_LINE.test(line.trim()) ? line.tr
  * them) and without 「↳ 자막:」 lines. A script with no manuscript (hand-pasted narration) is its paragraphs, one per line.
  */
 export function myinScriptMarkdown(manuscript: string | null, narration: string) {
-  return scriptSource(manuscript, narration).filter((line) => subtitleText(line) === null).join("\n").trim() + "\n";
+  // Every 「↳ …:」 line (자막, 화면) is a note under a 낭독 line, never read aloud.
+  return scriptSource(manuscript, narration).filter((line) => !line.trim().startsWith("↳")).join("\n").trim() + "\n";
 }
 
 const sentences = (text: string) => text.trim().split(/(?<=[.?!]["'”’)]*)\s+/).filter(Boolean);

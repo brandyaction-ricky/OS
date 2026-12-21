@@ -15,7 +15,7 @@ test("the second review judges a B-roll script on its own canon, with 관점형 
   const broll = review2Prompt({ review: "", tone: "" }, video, undefined, "VIEW-BODY", "키풀링 콘텐츠", "BROLL-BODY").prefix;
   assert.match(broll, /=== \[공통\] 집필 — 관점 전달형 ===\nBROLL-BODY\n\n=== \[공통\] 집필 — 관점형 \(관점 전달형 정본 9절에 적은 번호만\) ===\nVIEW-BODY/);
   assert.match(broll, /관문 9 점검표: 관점 전달형 정본 8절 점검표에서 걸리는 곳\. 「3,500자 이상」 줄은 OS가 제출 때 세므로 이 관문에서 보지 않습니다\./, "length is gate 1's (OS counts it)");
-  assert.match(broll, /관점 전달형 정본 4절\(말투\)에 비춰.*판정 자리의 센 낱말\(4절\)은 걸지 않습니다\./, "7판 4절: strong words at the 판정 stay");
+  assert.match(broll, /관점 전달형 정본 4절\(말투\)에 비춰.*판정 자리의 센 낱말 · 「~습니다」 말끝, 자문자답 · 짧은 조각 문장\(4절\)은 걸지 않습니다\./, "1.1판 4절: verdict words and endings, fragments stay");
   assert.doesNotMatch(broll, /B-roll 에세이 ===|1절에 적은 번호|감정 낱말로 터뜨리|쓴 뒤에/, "nothing points at the 6판 sections");
   assert.match(broll, /관점형 정본 3절 「목적별 차이」/, "판매 선 points at 관점형 3절");
   assert.equal(review2Prompt({ review: "R", tone: "T" }, video, undefined, undefined, undefined, "BROLL-BODY").prefix.includes("BROLL-BODY"), false, "no 관점형 family, no B-roll prompt");

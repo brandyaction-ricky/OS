@@ -21,6 +21,11 @@ test("「↳ 자막:」 lines are never read aloud, checked or timed", () => {
   assert.equal(myinCleanScript(MD).spoken.length, 3);
 });
 
+test("「↳ 화면:」 notes (관점 전달형 3-2절) stay out of the voice file too", () => {
+  const voice = myinScriptMarkdown("# 제목\n\n배달 앱을 열어요.\n↳ 화면: 배달 앱 메뉴판\n\n그게 끝이에요.", "");
+  assert.ok(!voice.includes("↳") && !voice.includes("메뉴판") && voice.includes("배달 앱을 열어요."));
+});
+
 test("the subtitle file shows each 낭독 line in its 자막 spelling; a shorter 자막 swaps only the sentence it matches", () => {
   const subs = myinSubtitleMarkdown(MD, "");
   assert.ok(subs.includes("신입이 27%였는데요. 지금은 절반이에요."));
