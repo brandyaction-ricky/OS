@@ -16,6 +16,10 @@ export const MYIN_STOPS: Record<string, Stop> = {
     next: "최종 썸네일 A · B를 올리고 [다음: 최종 검토]로 넘어가면 돼요. 자동 제작을 다시 쓰려면 새로 시작해 주세요." },
   NEWS_CLIP_MISSING: { why: "최신정보형 클립 중 영상 주소가 빈 것이 있어요.", again: false, next: "구성안의 클립 준비에서 클립마다 영상 주소와 구간을 넣은 뒤 다시 해 주세요." },
   WORKER_NEWS_FAILED: { why: "클립 · 글 화면을 영상에 넣다가 멈췄어요.", again: true },
+  // 풀링 r16 엔진 (2026-12-21)
+  R16_VOICE_MISMATCH: { why: "r16 엔진이 목소리를 원고 문장과 맞추지 못했어요(원고가 목소리를 만든 뒤 바뀌었을 수 있어요).", again: false, next: "원고를 확인하고 음성부터 다시 만들어 주세요." },
+  R16_NEWS_SCRIPT_MISSING: { why: "r16 엔진에 넘길 구성안 원고를 찾지 못했어요.", again: false },
+  WORKER_R16_FAILED: { why: "r16 엔진이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
   MYIN_PARAGRAPHS_MISMATCH: { why: "영상 만드는 컴퓨터가 읽은 문단이 OS 원고와 달라요.", again: false },
   MYIN_VOICE_KEY_MISSING: { why: "영상 만드는 컴퓨터에 목소리 설정이 없어요.", again: false },
   MYIN_VOICE_MISMATCH: { why: "내 컴퓨터가 받은 음성이 영상 만드는 컴퓨터의 것과 달라요. 영상 만드는 컴퓨터로 보내 주세요.", again: false },

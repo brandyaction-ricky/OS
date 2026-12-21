@@ -72,7 +72,8 @@ export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | 
  *  B-roll 에세이형은 2026-12-21부터 「[공통] 집필 — 관점 전달형」으로 쓰지만, 관점 한 장 · 〔 〕 잠금 · 검수 관문 7~10은 같다. */
 /** 풀링 r16 HTML 엔진 (2026-12-21, 브랜디액션 전용 · 시험): a 관점형 풀링 video drawn by the r16 engine on a render PC that has it.
  *  The 원고 is the same 관점형 원고; only the screen differs. */
-export const ypR16 = (plan: Pick<YpPlan, "format" | "pullStyle" | "engine"> | null | undefined) => ypPullStyle(plan) === "view" && plan?.engine === "r16";
+//  최신정보형 too (대표 2026-12-21 「정보형도 바로 진행」): its clips come from 클립 준비, the engine places them.
+export const ypR16 = (plan: Pick<YpPlan, "format" | "pullStyle" | "engine"> | null | undefined) => (ypPullStyle(plan) === "view" || ypPullStyle(plan) === "news") && plan?.engine === "r16";
 export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) => ypPullStyle(plan) !== "lecture";
 /** The 영상 목적 a send dialog starts on (정본 3절): 키형 → 키콘텐츠, 키풀링형 → 키풀링 콘텐츠, else 풀링 콘텐츠. The staff member may change it. */
 export const ypPurposeDefault = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) === "key" ? "판매형" : ypFormat(plan) === "keypulling" ? "전환형" : "유입형";

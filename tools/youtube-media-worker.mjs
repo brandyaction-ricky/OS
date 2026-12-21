@@ -935,7 +935,7 @@ export async function processMyinWords() {
     const subtitleScript = job.subtitleMarkdown ? path.join(voiceDir, "subtitles.md") : script;
     if (job.subtitleMarkdown) writeFileSync(subtitleScript, job.subtitleMarkdown);
     await runAsync(myinPython, ["stage_subs_myin.py", voiceJob, videoJob, subtitleScript], { cwd: myinDir, env: aligned ? { ...env, MYIN_WORDS: "script" } : env });
-    const r16Part = job.renderer === "r16" ? await r16Prepare(work) : null;
+    const r16Part = job.renderer === "r16" ? await r16Prepare(work, job.r16News) : null;
     const bundle = path.join(out, "myin-words.json");
     writeFileSync(bundle, JSON.stringify({ ...(r16Part ? { r16: r16Part } : {}), words: JSON.parse(readFileSync(path.join(out, "words.json"), "utf8")),
       subtitlesAss: readFileSync(path.join(out, "subs_myin.ass"), "utf8"), subtitleQc: readFileSync(path.join(out, "subs_qc.md"), "utf8"),
@@ -1141,11 +1141,13 @@ const r16Root = local ? "" : process.env.R16_ENGINE ?? "";
 const r16Claim = r16Root && existsSync(path.join(r16Root, "tools", "run.py")) ? { r16: true } : {};
 const r16Python = process.env.R16_PYTHON || path.join(r16Root, ".venv", "bin", "python3");
 const r16Script = path.join(path.dirname(fileURLToPath(import.meta.url)), "r16", "r16.py");
-const r16Fail = (code, what) => { throw Object.assign(new Error(`r16 ${what} exited with ${code}`), { code: code === 3 ? "R16_VOICE_MISMATCH" : "WORKER_R16_FAILED" }); };
+const r16Fail = (code, what) => { throw Object.assign(new Error(`r16 ${what} exited with ${code}`), { code: code === 3 ? "R16_VOICE_MISMATCH" : code > 40 && code <= 90 ? `NEWS_CLIP_FAILED_${code - 40}` : "WORKER_R16_FAILED" }); };
 /** After the voice: the engine's episode from the 원고 and the OS voice; its plan input and rules go up in the words bundle for the AI. */
-async function r16Prepare(work) {
-  const file = path.join(work, "r16-prepare.json");
-  const code = await runCode(r16Python, [r16Script, "prepare", work, "view", file], { env: process.env });
+/** news: 최신정보형 — the whole 원고 and its clips (address · part), taken into the episode before it is timed. */
+async function r16Prepare(work, news) {
+  const file = path.join(work, "r16-prepare.json"), newsFile = path.join(work, "r16-news.json");
+  if (news) writeFileSync(newsFile, JSON.stringify(news));
+  const code = await runCode(r16Python, [r16Script, "prepare", work, news ? "info" : "view", file, ...(news ? [newsFile] : [])], { env: process.env });
   if (code !== 0) r16Fail(code, "prepare");
   return JSON.parse(readFileSync(file, "utf8"));
 }
