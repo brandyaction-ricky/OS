@@ -10,7 +10,7 @@ const SAVED_KEY = "yp-x-bundles";
 type Post = { link: string; date: string; views: string; likes: string; marks: string; head: string; article: boolean; video: boolean; talk: string };
 const EMPTY: Post = { link: "", date: "", views: "", likes: "", marks: "", head: "", article: false, video: false, talk: "" };
 
-export function XPostSearch() {
+export function XPostSearch({ bundles = X_BUNDLES, channel }: { bundles?: typeof X_BUNDLES; channel?: string }) {
   const router = useRouter();
   const [words, setWords] = useState(bundleWords(X_BUNDLES[0], "all"));
   const [lang, setLang] = useState<XLang>("all");
@@ -31,7 +31,7 @@ export function XPostSearch() {
     const note = [`근거: X 글 ${found.url}`, `글쓴이 ${found.author}${post.date ? ` · 올린 날 ${post.date}` : ""}${numbers ? ` · ${numbers}` : ""}`,
       [post.article ? "장문" : "", post.video ? "영상 첨부" : ""].filter(Boolean).join(" · "), post.head && `첫머리: ${post.head}`, post.talk && `글쓴이 본인 영상: ${post.talk}`]
       .filter(Boolean).join("\n");
-    router.push(`/content/plan?project=new&view=topic&note=${encodeURIComponent(note.slice(0, 2000))}`);
+    router.push(`/content/plan?project=new&view=topic&note=${encodeURIComponent(note.slice(0, 2000))}${channel ? `&channel=${encodeURIComponent(channel)}` : ""}`);
   };
 
   return <>
@@ -39,7 +39,7 @@ export function XPostSearch() {
       <div className="yp-card-h"><b>X에서 글 찾기</b><span className="yp-gq">내 X 계정으로 로그인된 이 브라우저의 새 탭에서 열려요</span></div>
       <div className="yp-card-b">
       <div className="yp-chips" role="group" aria-label="검색어 묶음">
-        {X_BUNDLES.map(bundle => <button key={bundle.name} type="button" className={`yp-chip${words === bundleWords(bundle, lang) ? " yp-on" : ""}`} onClick={() => setWords(bundleWords(bundle, lang))}>{bundle.name}</button>)}
+        {bundles.map(bundle => <button key={bundle.name} type="button" className={`yp-chip${words === bundleWords(bundle, lang) ? " yp-on" : ""}`} onClick={() => setWords(bundleWords(bundle, lang))}>{bundle.name}</button>)}
         {saved.map(item => <span key={item} className="yp-xs-pair">
           <button type="button" className={`yp-chip${words === item ? " yp-on" : ""}`} onClick={() => setWords(item)}>{item.length > 24 ? `${item.slice(0, 24)}…` : item}</button>
           <button type="button" className="yp-chip" aria-label={`${item} 묶음 지우기`} onClick={() => keep(saved.filter(row => row !== item))}><X size={12} aria-hidden="true" /></button></span>)}

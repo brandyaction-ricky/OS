@@ -150,7 +150,7 @@ export const stagePatchSchemas = {
     // 원고 쓰는 12단계: what 7단계 (읽은 절) and 10단계 (따로 검사) leave.
     stepNotes: z.object({ read: text(1000), review: text(1000) }).partial().strict(),
     // 6단계 관점 한 장: the page as it is on screen; confirm = the owner's 확인 (only the owner may).
-    viewpoint: z.object({ md: z.string().trim().min(1).max(20_000), confirm: z.boolean() }).strict(),
+    viewpoint: z.object({ md: z.string().trim().min(1).max(20_000), confirm: z.boolean(), pair: z.string().trim().max(200).optional() }).strict(),
     // PD 체크표: the eleven lines (✓ · ✗ · 해당 없음, a ✗ with its reason), the length note and the tests this video carries.
     pdCheck: z.object({ rows: z.record(z.string().regex(/^(?:[1-9]|1[01])$/), z.object({ mark: z.enum(["ok", "bad", "na"]), why: z.enum(["script", "canon"]).optional(), memo: text(300).optional() }).strict()
       .refine(row => row.mark !== "bad" || row.why, "✗에는 사유(원고 문제 · 정본 문제)를 골라 주세요.")), length: text(300), tests: z.array(z.enum(PD_TESTS)).max(PD_TESTS.length), lines: z.literal("news").optional() }).strict() }).partial().strict(),
@@ -216,11 +216,14 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
   }
   if (patch.stepNotes) outline = { ...outline, stepNotes: { ...outline.stepNotes, ...patch.stepNotes } };
   if (patch.viewpoint) {
-    const old = outline.viewpoint, md = patch.viewpoint.md;
+    const old = outline.viewpoint, md = patch.viewpoint.md, pair = patch.viewpoint.pair ?? old?.pair ?? "";
     // A changed page is a new page (by whoever changed it) and is not confirmed until someone confirms it again.
     // Whoever may save the 구성안 confirms it, as the PD confirms their own steps (요청 12-18: 사람이 확인하는 구간이라 담당자가 확인).
-    const { confirmedAt: _at, confirmedBy: _by, ...page } = old?.md === md ? old : { md, by: actor.name, at: now, ...(old?.role ? { role: old.role } : {}) };
-    outline = { ...outline, viewpoint: patch.viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: actor.name } : old?.md === md ? old : page };
+    // A changed 개념어 쌍 also takes the 확인 off (영상 QA 5/7).
+    const same = old?.md === md && (old?.pair ?? "") === pair;
+    const { confirmedAt: _at, confirmedBy: _by, pair: _pair, ...rest } = old?.md === md ? old : { md, by: actor.name, at: now, ...(old?.role ? { role: old.role } : {}) };
+    const page = { ...rest, ...(pair ? { pair } : {}) };
+    outline = { ...outline, viewpoint: patch.viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: actor.name } : same ? old : page };
   }
   if (patch.pdCheck) {
     // The 정본 묶음 of the AI draft this 원고 grew from, so a PD's 정본 문제 lands beside the AI 검수 of the same 묶음.

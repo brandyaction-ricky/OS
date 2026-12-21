@@ -104,7 +104,9 @@ export async function thumbsMadeCount(projectId: string) { return (await readLab
 /** The feed neighbours are kept with the candidates when the job is asked for, so the picker shows the same market the AI read. */
 export async function keepThumbFeed(project: { id: string; team?: string | null; ownerId: string }, market?: PackagingMarket) {
   if (!market?.refs.length) return;
-  const feed = market.refs.filter(ref => !ref.short).slice(0, 12).map(ref => ({ id: ref.id, title: ref.title, channel: ref.channel, views: ref.views, thumbnail: ref.thumbnail }));
+  // 영상 QA 6/7: the 피드 비교 shows the videos judged the same worry; all found ones only when none is judged yet.
+  const pool = market.refs.filter(ref => !ref.short), same = pool.filter(ref => (ref as { same?: boolean }).same === true);
+  const feed = (same.length ? same : pool).slice(0, 12).map(ref => ({ id: ref.id, title: ref.title, channel: ref.channel, views: ref.views, thumbnail: ref.thumbnail }));
   await changeLab(createServiceSupabase(), project, lab => ({ ...lab, feed }));
 }
 

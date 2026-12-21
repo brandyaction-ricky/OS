@@ -4,7 +4,7 @@ import { ApiError } from "@/lib/http";
 import { decodeHtmlEntities } from "@/lib/html-entities";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import {
-  categoryQuery, channelNormal, discoverCategoriesOf, isBreakout, isLongform, KOREAN, NOT_A_TOPIC, matchesDiscoverScope, rankPackagingRefs,
+  categoryQuery, channelNormal, discoverCategoriesOf, discoverExcludesOf, isBreakout, isLongform, KOREAN, NOT_A_TOPIC, matchesDiscoverScope, rankPackagingRefs,
   type DiscoverChannel, type DiscoverVideo, type PackagingRef,
 } from "@/lib/youtube-process/discover";
 import type { RequestActor } from "./auth";
@@ -94,11 +94,11 @@ async function discoverChannel(channel?: string) {
   const { styles } = await readChannelStyles();
   const card = styles.find(style => style.id === channel) ?? styles[0];
   const home = !card || card.id === styles[0]?.id;
-  return { channel: home ? undefined : card.id, categories: discoverCategoriesOf(card, home) };
+  return { channel: home ? undefined : card.id, categories: discoverCategoriesOf(card, home), excludes: discoverExcludesOf(card) };
 }
 
 export async function discoverYoutube(actor: RequestActor, input: z.infer<typeof discoverSchema>, cacheOnly = false) {
-  const { channel, categories } = await discoverChannel(input.channel);
+  const { channel, categories, excludes } = await discoverChannel(input.channel);
   if (input.category && input.category !== "all" && !categories.some(([letter]) => letter === input.category)) throw new ApiError(400, "DISCOVER_CATEGORY_UNKNOWN", "이 채널에 없는 분류예요. 다시 골라 주세요.");
   if (input.category === "all" && !categories.length) throw new ApiError(400, "DISCOVER_NO_CATEGORIES", "이 채널은 아직 분류가 없어요. 키워드로 찾거나 채널 카드에 분류를 넣어 주세요.");
   // The 기본 채널's key is the one it always had; another channel's carries its id and its 분류 words (an edited 분류 searches again).
@@ -141,7 +141,7 @@ export async function discoverYoutube(actor: RequestActor, input: z.infer<typeof
   };
   const at = new Date().toISOString();
   // The search's 터진 영상 and each channel's best stay as 틈새 재료 after the 12-hour cache.
-  const inScope = (video: DiscoverVideo) => matchesDiscoverScope(video.title, input.category ?? "all", categories);
+  const inScope = (video: DiscoverVideo) => matchesDiscoverScope(video.title, input.category ?? "all", categories, excludes);
   // 틈새 is the 기본 채널's for now: another channel's finds stay out of its 재료.
   if (!channel) await keepFoundBreakouts(service, actor, [...kept.videos.filter(isBreakout), ...kept.channels.flatMap(channel => channel.top)].filter(inScope));
   // ponytail: one cache row per fresh search, never cleaned up; archive rows older than a week if they pile up.

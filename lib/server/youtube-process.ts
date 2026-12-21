@@ -30,6 +30,7 @@ const topicFields = {
   refs: z.array(ref).max(50),
   refsWhy: z.string().max(2000),
   purpose: z.enum(["ad"]).nullable(),
+  role: z.enum(["유입형", "전환형", "판매형"]).nullable(),
   /** The 채널 카드 (다채널 1단계); null puts it back on the 기본 채널. */
   channel: z.string().uuid().nullable(),
   assigneeId: z.string().uuid().nullable(),
@@ -153,7 +154,7 @@ export async function createYoutubeProject(actor: RequestActor, input: z.infer<t
   await assertAssignee(actor, input.assigneeId);
   await assertChannel(input.channel);
   const topic: YpTopic = { type: input.kind ?? null, target: input.target ?? "", note: input.note ?? "", refs: input.refs ?? [], ...(input.refsWhy ? { refsWhy: input.refsWhy } : {}),
-    ...(input.purpose ? { purpose: input.purpose } : {}), ...(input.channel ? { channel: input.channel } : {}) };
+    ...(input.purpose ? { purpose: input.purpose } : {}), ...(input.channel ? { channel: input.channel } : {}), ...(input.role ? { role: input.role } : {}) };
   // 4-2: no PD picked means the person who wrote the topic.
   const meta = newProjectMeta(topic, new Date().toISOString());
   if (input.adSetup) {
@@ -195,12 +196,12 @@ export async function updateYoutubeProject(actor: RequestActor, id: string, inpu
   await assertAssignee(actor, assigneeId);
   await assertChannel(fields.channel);
   const topic = project.yp.topic;
-  const purpose = fields.purpose !== undefined ? fields.purpose : topic.purpose, channel = fields.channel !== undefined ? fields.channel : topic.channel;
+  const purpose = fields.purpose !== undefined ? fields.purpose : topic.purpose, channel = fields.channel !== undefined ? fields.channel : topic.channel, role = fields.role !== undefined ? fields.role : topic.role;
   const yp: YpMeta | undefined = keys.length ? {
     ...project.yp,
     topic: { type: fields.kind !== undefined ? fields.kind : topic.type, target: fields.target ?? topic.target, note: fields.note ?? topic.note, refs: fields.refs ?? topic.refs,
       ...((fields.refsWhy ?? topic.refsWhy) ? { refsWhy: fields.refsWhy ?? topic.refsWhy } : {}),
-      ...(purpose ? { purpose } : {}), ...(channel ? { channel } : {}) },
+      ...(purpose ? { purpose } : {}), ...(channel ? { channel } : {}), ...(role ? { role } : {}) },
     contentUpdatedAt: new Date().toISOString(),
   } : undefined;
   // 「숏폼 쓰임: 광고」 picked on a 숏폼 with no product yet: the channel's 기본 상품 (D3). One chosen before is kept.

@@ -11,13 +11,18 @@ const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "nu
 export function ViewpointPanel({ viewpoint, planAt, editable, busy, job, save, ask }: {
   /** When the 기획안 was last confirmed: a page made before that was written for the earlier plan. */
   viewpoint: YpOutline["viewpoint"]; planAt?: string; editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
-  save: (md: string, confirm: boolean) => void; ask: () => void;
+  save: (md: string, confirm: boolean, pair: string) => void; ask: () => void;
 }) {
   const [draft, setDraft] = useState(viewpoint?.md ?? "");
+  // 영상 QA 5/7: the 개념어 쌍 the owner picks from the page's 보기 — the 원고 card gets only this one.
+  const [pair, setPair] = useState(viewpoint?.pair ?? "");
+  useEffect(() => { setPair(viewpoint?.pair ?? ""); }, [viewpoint?.pair]);
+  const pairChanged = pair.trim() !== (viewpoint?.pair ?? "");
   // 대표 12-17 「단계마다 가독성」: a saved page reads as a page (제목 · 줄 · 굵게), not as ## and ** marks; 「고쳐 적기」 opens the box.
   const [writing, setWriting] = useState(false);
   useEffect(() => { setDraft(viewpoint?.md ?? ""); setWriting(false); }, [viewpoint?.md]);
-  const changed = draft.trim() !== (viewpoint?.md ?? "").trim();
+  const changed = draft.trim() !== (viewpoint?.md ?? "").trim() || pairChanged;
+  const pageChanged = draft.trim() !== (viewpoint?.md ?? "").trim();
   const running = job.open || job.status?.job?.status === "blocked";
   const stale = Boolean(viewpoint && planAt && viewpoint.at < planAt);
   return <div className="yp-vp">
@@ -27,17 +32,21 @@ export function ViewpointPanel({ viewpoint, planAt, editable, busy, job, save, a
         : viewpoint ? "확인 전이에요. 담당자가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."
         : "원고를 쓰기 전에 약속 · 명제 · 논점 차례 · 재료(〔 〕로 남길 곳) · 감정 재료 · 맺음 · 확인 범위를 한 장으로 정해요."}</p>
     {running ? <JobLine job={job} onRetry={ask} /> : null}
-    {viewpoint && !writing && !changed ? <ViewpointPage md={viewpoint.md} /> : <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
+    {viewpoint && !writing && !pageChanged ? <ViewpointPage md={viewpoint.md} /> : <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
       placeholder={"## 1. 약속\n## 2. 명제 한 문장과 개념어 쌍\n## 3. 논점 차례와 판정\n## 4. 재료 장부와 〔 〕\n## 5. 감정 재료 세 물음\n## 6. 맺음\n## 7. 확인 범위"}
       onChange={event => setDraft(event.target.value)} />}
+    {viewpoint || draft.trim() ? <label className="yp-field"><span className="yp-fld-h"><b>고른 개념어 쌍</b> <span className="yp-gq">2절 보기 가운데 하나 · 원고에는 이것만 넘어가요</span></span>
+      <input className="yp-in" value={pair} readOnly={!editable} disabled={busy} placeholder="예) 로고 ↔ 약속" aria-label="고른 개념어 쌍" onChange={event => setPair(event.target.value)} /></label> : null}
     {viewpoint && !changed ? <p className="yp-hint">{viewpoint.model ? `AI가 만든 한 장 · ${viewpoint.by} · ${viewpoint.model}` : `${viewpoint.by}가 적은 한 장`} · {when(viewpoint.at)}</p> : null}
     {editable ? <div className="yp-row-btns">
-      {viewpoint && !writing && !changed ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => setWriting(true)}><PenLine size={14} aria-hidden="true" /> 고쳐 적기</button> : null}
+      {viewpoint && !writing && !pageChanged ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => setWriting(true)}><PenLine size={14} aria-hidden="true" /> 고쳐 적기</button> : null}
       <button type="button" className="yp-btn yp-sm" disabled={busy || running} onClick={ask}><Sparkles size={14} aria-hidden="true" /> {viewpoint ? "내 AI로 다시 만들기" : "내 AI로 관점 한 장 만들기"}</button>
-      {changed ? <button type="button" className="yp-btn yp-sm" disabled={busy || !draft.trim()} onClick={() => save(draft, false)}>저장</button> : null}
-      <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || (Boolean(viewpoint?.confirmedAt) && !changed)}
-        onClick={() => save(draft, true)}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
+      {changed ? <button type="button" className="yp-btn yp-sm" disabled={busy || !draft.trim()} onClick={() => save(draft, false, pair.trim())}>저장</button> : null}
+      <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || !pair.trim() || (Boolean(viewpoint?.confirmedAt) && !changed)}
+        title={pair.trim() ? undefined : "고른 개념어 쌍을 적어야 확인할 수 있어요"} onClick={() => save(draft, true, pair.trim())}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
     </div> : null}
+    {/* 영상 QA 5/7: whether the page on screen survives 「다시 만들기」 was not said. */}
+    {editable && viewpoint ? <p className="yp-hint">「내 AI로 다시 만들기」가 끝나면 지금 한 장은 새 한 장으로 바뀌고, 확인과 고른 개념어 쌍도 다시 해야 해요.</p> : null}
   </div>;
 }
 
