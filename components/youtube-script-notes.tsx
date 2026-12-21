@@ -46,7 +46,7 @@ export function ScriptNotes({ notes, script, editable, busy, inJob, jobOpen, onS
         <button type="button" className="yp-snote-q" onClick={() => onShow(note)} title="원고에서 이 구간 보기">“{note.quote.replace(/[*_~`]/g, "").replace(/\s+/g, " ")}”</button>
         <span className={`yp-tag${note.state === "proposed" ? " yp-acc" : ""}`}>{working ? "내 AI가 고치는 중" : stateLabel(note, notes)}</span>
       </div>
-      <p className="yp-snote-t">{note.text}</p>
+      <p className="yp-snote-t">{note.decision ? <b>{note.decision.action === "adopt" ? "GPT 검수 제안 · " : note.decision.action === "revise" ? "내 수정 방향 · " : "무시 이유 · "}</b> : null}{note.text}</p>
       <p className="yp-hint yp-snote-m">{note.by} · v{note.v || "–"}에서 · {day(note.at)}{note.appliedAt ? ` · ${day(note.appliedAt)} 반영` : ""}</p>
       {"problem" in spot && (note.state === "open" || note.state === "proposed") ? <p className="yp-errline">{spot.problem}. 반영하거나 내 AI에게 보낼 수 없어요. 직접 고치거나 의견을 다시 남겨 주세요.</p> : null}
       {note.proposal && note.state !== "dismissed" ? <div className="yp-snote-p">
