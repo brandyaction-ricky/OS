@@ -81,3 +81,21 @@ test("원고 확인과 「이 줄은 그대로 둠」도 채널 담당자가 한
   assert.doesNotMatch(outline, /\{owner \?/, "the keep button shows for whoever may edit");
   assert.doesNotMatch(outline, /대표가 읽고 「다음: 제작」/);
 });
+
+test("영상 QA 3/7: 내 AI로 다시 쓰기 carries the 원고 and the 지적 still open, and mends instead of writing anew", async () => {
+  const { scriptRevisionPart } = await import("../lib/youtube-script-steps.ts");
+  const script = "# 제목\n\n로고부터 만들면 안 돼요.\n\n같은 말을 또 해요. 같은 말을 또 해요.";
+  const review = { state: "done", key: "k1", pass: false, gates: [{ gate: 3, pass: false, items: [
+    { paragraph: 2, grade: "상", quote: "같은 말을 또 해요.", reason: "되풀이", fix: "한 번만" },
+    { paragraph: 1, grade: "하", quote: "로고부터", reason: "참고" },
+    { paragraph: 1, grade: "중", quote: "로고부터 만들면", reason: "무시함" }] }] };
+  const notes = [{ id: "n1", quote: "로고부터 만들면", text: "의도한 말", state: "dismissed", decision: { key: "k1", issue: "x", action: "ignore" } }];
+  assert.equal(scriptRevisionPart({ script, notes }, review), "", "no AI 원고 → the first-draft card alone");
+  const part = scriptRevisionPart({ ai: { at: "t" }, script, notes }, review);
+  assert.match(part, /## 고치는 판/);
+  assert.match(part, /1\. 2번 문단 · 상 · “같은 말을 또 해요\.” — 되풀이 → 제안: 한 번만/);
+  assert.doesNotMatch(part, /참고/, "하 is advice only");
+  assert.ok(part.includes("```text\n" + script + "\n```"), "the 원고 as it stands");
+  const none = scriptRevisionPart({ ai: { at: "t" }, script, notes }, { ...review, state: "none" });
+  assert.match(none, /남은 지적이 없습니다/);
+});
