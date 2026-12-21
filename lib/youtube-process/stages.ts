@@ -132,7 +132,9 @@ export interface YpOutline {
   stepNotes?: ScriptStepNotes;
   /** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page before the 원고 — made by the AI or typed — and the owner's 확인,
    *  which opens 「내 AI로 원고 쓰기」 and goes with the job. Changing the page takes the 확인 off. */
-  viewpoint?: { md: string; by: string; at: string; model?: string; jobId?: string; trace?: CanonTrace[]; confirmedAt?: string; confirmedBy?: string; role?: string };
+  viewpoint?: { md: string; by: string; at: string; model?: string; jobId?: string; trace?: CanonTrace[]; confirmedAt?: string; confirmedBy?: string; role?: string;
+    /** 영상 QA 5/7: the 개념어 쌍 the owner picked from the page's 보기; the 원고 card gets only this one. */
+    pair?: string };
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
   ai?: { trace?: CanonTrace[]; jobId: string; model: string; at: string; by: string; materials: string; axis: string; design: string; review: string; canonBundle: string; suggestions: string[]; head?: string };
 }
@@ -393,6 +395,8 @@ export const lateMakeOk = (stage: string, uploaded: boolean, patch: object) =>
 // 로건 QA 10/30: only looking at the 「이미지」 tab of a card already written turned it back to empty — either one fills it (the card
 // shows the words while it has no image).
 export const thumbFilled = (thumb?: YpThumb | null) => Boolean(thumb && ((thumb.mode === "img" && thumb.path) || thumb.copy?.trim() || thumb.screen?.trim()));
+/** 영상 QA 6/7: what the 기획안 컨펌 counts as a filled 썸네일 — a picture for 롱폼 애니메이션, else a picture or words — so the 점검표 and the button agree. */
+export const thumbReady = (thumb: YpThumb | null | undefined, kind?: YpKind | null) => kind === "anim" ? Boolean(thumb?.path && thumb.mode === "img") : thumbFilled(thumb);
 /** 기획안의 세 칸 (정본 위계, 대표 2026-12-16): 기획안은 약속 · 재료와 논점 후보 · 남길 한 문장까지만 정하고, 도입 꼴 · 개수 · 맺음 · 권유는 원고 정본이 정한다.
  * The stored keys stay opening / body / closing. */
 /** 영상 목적 (대표 2026-12-14 용어 통일, 유튜브 채널 지도): the stored values stay 유입형 · 전환형 · 판매형; staff and AI see these names. */
@@ -442,7 +446,9 @@ const secPerChar = (pace: YpPace) => pace === "broll" ? 60 / BROLL_CHARS_PER_MIN
 /** Spoken letters (no spaces, headings, tables or images) — the 예상 길이 count (3차 결정 12). */
 export function scriptChars(markdown: string) {
   // The editor writes [ ] as \[ \] — the backslashes are not letters anyone says.
-  return narrationFromMarkdown(withoutShots(markdown).replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\\(?=[[\]])/g, "")).replace(/\s/g, "").length;
+  // 영상 QA 5/7: 「↳ 자막:」 lines and <!-- --> notes are not spoken — the submit check leaves them out too (3,495 on screen vs 3,473 sent).
+  const spokenOnly = markdown.split("\n").filter(line => !/^\s*(↳|<!--)/.test(line)).join("\n");
+  return narrationFromMarkdown(withoutShots(spokenOnly).replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\\(?=[[\]])/g, "")).replace(/\s/g, "").length;
 }
 /**
  * 실사 촬영 콘티 (로건 QA 10/30): from [샷] · [B롤] · [인서트] to the end of its line is a shooting note, not something said; what comes
@@ -487,7 +493,7 @@ export function lengthEstimate(markdown: string, runtime: number | null, voiceSe
   if (!chars || !runtime || runtimeError(runtime)) return { chars, label, verdict: null as null | { ok: boolean; text: string } };
   const gap = (voiceSec ?? minutes * 60) - runtime * 60, what = voiceSec ? "실제 음성이 " : "";
   return { chars, label, verdict: Math.abs(gap) <= Math.max(30, runtime * 3) ? { ok: true, text: `${what}정한 러닝타임(${runtime}분)에 맞아요` }
-    : { ok: false, text: `${what}정한 러닝타임(${runtime}분)보다 ${minSec(Math.abs(gap))} ${gap < 0 ? "짧아요" : "길어요"} · 내용이 필요하면 러닝타임을 고쳐요` } };
+    : { ok: false, text: `${what}정한 러닝타임(${runtime}분)보다 ${minSec(Math.abs(gap))} ${gap < 0 ? "짧아요" : "길어요"} · 내용이 필요하면 담당 PD가 위 「러닝타임」 칸을 원고에 맞춰 고쳐요` } };
 }
 /** 원고 문단 번호 · 예상 시각 (로건 QA 10/30): each spoken paragraph's start, spread over the made voice's length when there is one. */
 export function paragraphTimes(spoken: string[], voiceSec?: number | null, pulling: YpPace = false) {

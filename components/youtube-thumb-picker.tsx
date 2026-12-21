@@ -90,14 +90,17 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   const style = data?.style ? withChannelAccent(THUMB_STYLES[data.style], channel?.thumbAccent) : null;
   const list = useMemo(() => data?.candidates ?? [], [data]);
   const current = list[Math.min(img, Math.max(0, list.length - 1))];
-  // 기획안 문구가 1번: the PD's own copies first, then this picture's three.
+  // 영상 QA 6/7: this picture's copies in the order the AI sent them, then the 기획안's (it put the 기획안 A first before).
   const copies = useMemo(() => {
     const seen = new Set<string>(), out: ThumbCopy[] = [];
-    for (const copy of [...planCopies, ...(current?.copies ?? [])]) if (copy.text.trim() && !seen.has(copy.text)) { seen.add(copy.text); out.push(copy); }
+    for (const copy of [...(current?.copies ?? []), ...planCopies]) if (copy.text.trim() && !seen.has(copy.text)) { seen.add(copy.text); out.push(copy); }
     return out;
   }, [planCopies, current]);
   const copy = pinned ?? copies[Math.min(cpy, Math.max(0, copies.length - 1))] ?? { text: title };
-  const turnImage = (step: number) => { if (!list.length) return; setImg((img + step + list.length) % list.length); if (!pinned) setCpy(0); };
+  // 영상 QA 6/7: turning the picture keeps the copy on screen when the next picture has it too (else its first).
+  const keep = useRef("");
+  const turnImage = (step: number) => { if (!list.length) return; keep.current = copy.text; setImg((img + step + list.length) % list.length); };
+  useEffect(() => { if (!keep.current) return; const at = copies.findIndex(row => row.text === keep.current); keep.current = ""; setCpy(Math.max(0, at)); }, [copies]);
   // A candidate opens in the frame it was made for (and mirror) — the PD can still switch.
   // The look as text: each 15 s poll brings new objects, and the PD's change here must not be undone by one.
   const madeLook = current?.look ? JSON.stringify(current.look) : "";

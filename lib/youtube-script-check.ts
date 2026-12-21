@@ -125,7 +125,7 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
   if (targetMinutes) {
     const target = targetMinutes * perMinute;
     if (Math.abs(chars - target) > target * 0.15)
-      notes.push(`총 ${spaces}${chars}자(약 ${Math.round(chars / perMinute)}분) — 목표 ${targetMinutes}분(${spaces}${target}자)과 15% 넘게 다릅니다. 내용에 필요한 길이면 러닝타임을 원고에 맞춰 고칩니다.`);
+      notes.push(`총 ${spaces}${chars}자(약 ${Math.round(chars / perMinute)}분) — 목표 ${targetMinutes}분(${spaces}${target}자)과 15% 넘게 다릅니다. 내용에 필요한 길이면 늘리거나 줄이지 말고 그대로 두고, review에 적습니다 — 러닝타임은 담당 PD가 구성안 「러닝타임」 칸에서 원고에 맞춰 고칩니다.`);
   }
   let subscribe = 0;
   const windows = canon ? canonWindows(canon) : null;

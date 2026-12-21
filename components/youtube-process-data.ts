@@ -12,7 +12,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { applyInboxChange, emptyInbox, type InboxChange, type OverviewInbox } from "@/lib/youtube-process/inbox";
 import type { InboxView } from "@/lib/youtube-process/result-inbox";
 import type { OvJob, OvThread } from "@/lib/youtube-process/overview";
-import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpTrashed } from "@/lib/youtube-process/project";
+import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpRole, type YpTrashed } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
 import { columnSignature, confirmPlan, draftMissing, emptyStage, outlineMissing, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
@@ -36,7 +36,7 @@ const demoCta: { videos: CtaVideo[]; history: CtaChangeView[] } = { history: [],
   { id: "demoVid0003", title: "[예시] 숏폼 · 다른 링크", publishedAt: "2026-10-28T09:00:00Z", description: "전체 영상 보기 ▶ https://youtu.be/demo" },
 ] };
 export interface YpMember { id: string; name: string }
-export interface YpTopicInput { cardCategory?: CardCategory | null; isTest?: boolean; title?: string; kind?: YpKind | null; target?: string; note?: string; refs?: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string | null; assigneeId?: string | null }
+export interface YpTopicInput { cardCategory?: CardCategory | null; isTest?: boolean; title?: string; kind?: YpKind | null; target?: string; note?: string; refs?: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string | null; role?: YpRole | null; assigneeId?: string | null }
 export interface YpStageView<K extends YpStageKind = YpStageKind> { id: string | null; version: number; data: YpStageData[K] }
 export type YpStagesView = { [K in YpStageKind]: YpStageView<K> };
 /** ④ 부품 번호: a storyboard scene in a finished video — its number, where it starts (s) and its r5 part ("" when r5 has none). */

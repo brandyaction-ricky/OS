@@ -22,9 +22,9 @@ test("기획안 needs titles A · B, thumbnails A · B and the 영상 흐름; th
 
 test("예상 길이: 3,500자 · 9분은 맞고 2,000자는 약 4분 짧다 (분당 390자, 낭독 D)", () => {
   assert.equal(lengthEstimate(`### 오프닝\n\n${"가".repeat(3500)}\n`, 9).verdict.ok, true);
-  assert.deepEqual(lengthEstimate("가".repeat(2000), 9).verdict, { ok: false, text: "정한 러닝타임(9분)보다 3분 52초 짧아요 · 내용이 필요하면 러닝타임을 고쳐요" });
+  assert.deepEqual(lengthEstimate("가".repeat(2000), 9).verdict, { ok: false, text: "정한 러닝타임(9분)보다 3분 52초 짧아요 · 내용이 필요하면 담당 PD가 위 「러닝타임」 칸을 원고에 맞춰 고쳐요" });
   // 로건 QA 10/30: a made voice of 13분 6초 is no longer 「맞아요」 for 12분; 20초 over still is.
-  assert.deepEqual(lengthEstimate("가".repeat(4200), 12, 786).verdict, { ok: false, text: "실제 음성이 정한 러닝타임(12분)보다 1분 6초 길어요 · 내용이 필요하면 러닝타임을 고쳐요" });
+  assert.deepEqual(lengthEstimate("가".repeat(4200), 12, 786).verdict, { ok: false, text: "실제 음성이 정한 러닝타임(12분)보다 1분 6초 길어요 · 내용이 필요하면 담당 PD가 위 「러닝타임」 칸을 원고에 맞춰 고쳐요" });
   assert.equal(lengthEstimate("가".repeat(4200), 12, 740).verdict.ok, true);
   assert.deepEqual(paragraphTimes(["가".repeat(10), "나".repeat(30)], 80).map(row => [row.n, row.at]), [[1, 0], [2, 20]]);
   assert.equal(oneArrow("돈 -> 의미 → 행동"), "돈 → 의미 → 행동");

@@ -32,20 +32,27 @@ const categoryTerms: Record<DiscoverLetter, string[]> = {
 // search word), lettered A, B, C… in order. The 기본 채널 without its own lines keeps the A~L above; another channel without them has none.
 export type DiscoverCategory = readonly [string, string, readonly string[]];
 export function parseDiscoverCategories(text: string): DiscoverCategory[] {
-  return text.split("\n").map(line => line.trim()).filter(Boolean).slice(0, 26).map((line, index) => {
+  return text.split("\n").map(line => line.trim()).filter(line => line && !EXCLUDE_LINE.test(line)).slice(0, 26).map((line, index) => {
     const [name, words = ""] = line.split(/[:：]/, 2).map(part => part.trim());
     const list = words.split(/[,，]/).map(word => word.trim()).filter(Boolean);
     return [String.fromCharCode(65 + index), name, list.length ? list : [name]] as const;
   });
 }
+// 영상 QA 7/7: a line 「제외: 자영업, 식당, 병원」 in the same 분류 box keeps videos with those words out of the channel's 찾은 영상
+// (베마이 = 온라인 마케팅, 오프라인 자영업 제외 — 대표 2026-12-21).
+const EXCLUDE_LINE = /^제외\s*[:：]/;
+export const discoverExcludesOf = (card: { discover?: string } | null | undefined): string[] =>
+  (card?.discover ?? "").split("\n").map(line => line.trim()).filter(line => EXCLUDE_LINE.test(line))
+    .flatMap(line => line.replace(EXCLUDE_LINE, "").split(/[,，]/).map(word => word.trim()).filter(Boolean));
 export const discoverCategoriesOf = (card: { discover?: string } | null | undefined, home: boolean): readonly DiscoverCategory[] =>
   card?.discover?.trim() ? parseDiscoverCategories(card.discover) : home ? DISCOVER_CATEGORIES : [];
 
 /** Category searches can also return unrelated popular videos. Use the visible title, not the search that returned it. */
-export function matchesDiscoverScope(title: string, category: string = "all", categories: readonly DiscoverCategory[] = DISCOVER_CATEGORIES) {
-  if (!categories.length) return true;
+export function matchesDiscoverScope(title: string, category: string = "all", categories: readonly DiscoverCategory[] = DISCOVER_CATEGORIES, excludes: readonly string[] = []) {
   const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, "");
   const text = normalize(title);
+  if (excludes.some(word => normalize(word).length >= 2 && text.includes(normalize(word)))) return false;
+  if (!categories.length) return true;
   return categories.some(([key, label, phrases]) =>
     (category === "all" || category === key) && [...label.split("·"), ...phrases, ...(categories === DISCOVER_CATEGORIES ? categoryTerms[key as DiscoverLetter] : [])]
       .some(word => normalize(word).length >= 2 && text.includes(normalize(word))));

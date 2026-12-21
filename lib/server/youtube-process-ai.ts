@@ -145,7 +145,9 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
       otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "관점 전달형" : ypFormat(plan.data) === "key" ? "키형" : "원고형",
-      topic: projectName(project), audience: project.yp.topic.target, references: project.yp.topic.refs.map(ref => ref.url), referencesWhy: project.yp.topic.refsWhy ?? "",
+      topic: projectName(project), audience: project.yp.topic.target, references: [...project.yp.topic.refs, ...(plan.data.extraRefs ?? [])].map(ref => ref.url), referencesWhy: project.yp.topic.refsWhy ?? "",
+      // 영상 QA 5/7: the videos the 기획안 AI judged the same worry (공식 근거) reach the 관점 한 장 and the 원고 too.
+      sameWorry: (plan.data.ai?.patterns?.refs ?? []).slice(0, 12).map(ref => ({ title: ref.title, url: ref.url, channel: ref.channel, reason: ref.reason })),
       plan: { opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing, note: [project.yp.topic.note, plan.data.note].filter(Boolean).join("\n") },
       staffAttachments: card.attachments ?? null, officialStats: plan.data.stats ?? [],
       // 관점형 정본 0절 1번: the writer checks that the title, the thumbnail copy and the finished thumbnail were confirmed.
@@ -155,6 +157,7 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     planNote: `- plan은 컨펌된 기획안(제목 A · B · C, opening = ${PLAN_FIELD.opening} · body = ${PLAN_FIELD.body} · closing = ${PLAN_FIELD.closing})입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다. 기획안은 무엇을 말할지까지만 정했고, 도입 꼴 · 짜임 · 맺음 · 권유는 원고 정본대로 씁니다.`
       + "\n- plan.body에서 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 사실로 쓰지 않습니다. 원문을 직접 찾아 확인한 것만 출처와 함께 쓰고, 못 찾으면 빼거나 〔 〕로 둡니다."
       + "\n- packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(「[공통] 집필 — 관점형」 0절 1번). 원고는 셋 다 기획안에서 컨펌된 뒤에만 이 작업이 열립니다(옛 풀링형 강의형만 빼고)."
+      + "\n- references는 담당 PD가 고른 레퍼런스 영상, sameWorry는 기획안 AI가 같은 고민이라고 판정한 영상(제목 · 이유)입니다. 시청자가 실제로 무엇을 궁금해하는지 읽는 자료로만 쓰고, 문장을 옮기지 않습니다."
       + "\n- officialStats는 담당 PD가 남긴 국가 공식 통계입니다. 원고에 숫자를 쓸 때는 이 값만, 기준 시점과 함께 씁니다.",
     formatNote: ""
       // 관점형 · 강의형 (풀링형 정본 v0.9): the rules themselves stay in the canon, so a canon edit never disagrees with this card.

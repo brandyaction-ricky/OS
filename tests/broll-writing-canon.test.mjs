@@ -33,7 +33,7 @@ test("cards, review and feedback find the B-roll writing canon by role", async (
   assert.match(review, /view && ypFormat\(stages\.plan\.data\) === "broll" \? await brollWritingText\(\)/);
   const jobs = await read("lib/server/youtube-ai-jobs.ts");
   assert.match(jobs, /viewpointCard\(inputs, refs\.list, minutes, role, refs\.broll, previous/);
-  assert.match(jobs, /view: \{ page, list: view\.list, broll: view\.broll \}/);
+  assert.match(jobs, /view: \{ page, list: view\.list, broll: view\.broll, pair: viewpoint\?\.pair \}/);
   assert.match(await read("components/canon-feedback.tsx"), /broll: "관점 전달형"/);
   assert.doesNotMatch(viewpoint, /B-roll 에세이」|1절에 적은 번호|클립 창고에 있을지/, "the cards name the 7판 title and sections");
   assert.match(viewpoint, /「\[공통\] 집필 — 관점 전달형」 4절 말투 · 8절 점검표/);

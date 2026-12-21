@@ -21,7 +21,7 @@ import { CanonFeedback } from "./canon-feedback";
 import { ScriptNotes } from "./youtube-script-notes";
 import { ScriptListen } from "./youtube-script-listen";
 import { ScriptSteps, StepNoteField, StepRecord } from "./youtube-script-steps";
-import { bracketLines, bracketMissing, review2Missing, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
+import { aiReviewed, bracketLines, bracketMissing, review2Missing, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
 import { BracketLines, ViewpointPanel } from "./youtube-viewpoint";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
@@ -179,7 +179,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 → 쓰기 → 검사 → 확인 (all by the 담당자, 대표 2026-12-18), each step from its record; 〔 〕 left in a 낭독 line holds 제작.
   const view = spokenOnly && ypViewFamily(page.bundle?.stages.plan.data);
   // 영상 목적 (관점형 정본 3절): the one the 관점 한 장 was made for, else the 형식's usual one.
-  const purpose = (view ? form?.viewpoint?.role : undefined) ?? ypPurposeDefault(page.bundle?.stages.plan.data);
+  const purpose = (view ? form?.viewpoint?.role : undefined) ?? project?.yp.topic.role ?? ypPurposeDefault(page.bundle?.stages.plan.data);
   const brackets = useMemo(() => spokenOnly ? bracketLines(myinCleanScript(spoken(script)).spoken) : [], [spokenOnly, script, spoken]);
   const review2Now = page.bundle?.stages.review2.data, keyNow = scriptKey(script);
   const reviewed = Boolean(review2Now && ((review2Now.state === "done" && review2Now.key === keyNow) || review2Now.history?.some(item => item.key === keyNow)));
@@ -332,7 +332,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           const stage = project.yp.stage, hasScript = scriptChars(form.script) > 0, machine = hasScript && readLines > 0 && !styled.length && !checked.length;
           if (stage !== "outline") return n <= 9 || ["review", "upload", "shorts", "done"].includes(stage);
           // 관점형 원고: each step from its record (대표 2026-12-16); 9단계 확인 is 「다음: 제작」 itself, by the channel 담당자 (대표 2026-12-18).
-          if (view) return n <= 5 || ({ 6: Boolean(form.viewpoint?.confirmedAt), 7: Boolean(form.ai?.jobId), 8: machine && (reviewed || Boolean(form.ai?.review?.trim())) } as Record<number, boolean>)[n] === true;
+          if (view) return n <= 5 || ({ 6: Boolean(form.viewpoint?.confirmedAt), 7: Boolean(form.ai?.jobId), 8: machine && (reviewed || aiReviewed(form.ai?.review)) } as Record<number, boolean>)[n] === true;
           return n <= 5 || ({ 6: hasScript, 7: hasScript && Boolean(form.stepNotes?.read?.trim()), 8: machine && Boolean(form.stepNotes?.review?.trim()) } as Record<number, boolean>)[n] === true;
         }}
         detail={n => {
@@ -343,7 +343,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           const readLine = form.ai?.review?.split("\n").find(line => line.includes("읽은 절"))?.trim();
           return n === 6 ? <StepRecord rows={[[Boolean(form.viewpoint), form.viewpoint ? `관점 한 장 · ${form.viewpoint.by}` : "관점 한 장이 아직 없어요 (아래 「관점 한 장」)"], [Boolean(form.viewpoint?.confirmedAt), form.viewpoint?.confirmedAt ? `확인 · ${form.viewpoint.confirmedBy}` : "확인 전 (담당자가 확인)"]]} />
             : n === 7 ? <StepRecord rows={[[Boolean(form.ai?.jobId), form.ai?.jobId ? `내 AI가 쓴 원고 · ${form.ai.by} · ${form.ai.model}` : "내 AI 쓰기 기록이 아직 없어요"], [Boolean(readLine), readLine ?? "읽은 절 보고가 없어요"]]} />
-            : n === 8 ? <StepRecord rows={[[scriptChars(script) > 0 && readLines > 0 && !styled.length && !checked.length, machineLine], [reviewed || Boolean(form.ai?.review?.trim()), reviewed ? "따로 검사: 이 원고의 두 번째 검수 기록이 있어요" : form.ai?.review?.trim() ? "따로 검사: 내 AI의 검사 기록이 있어요 (아래 「AI 작업 기록 보기」)" : "따로 검사 기록이 없어요"]]} />
+            : n === 8 ? <StepRecord rows={[[scriptChars(script) > 0 && readLines > 0 && !styled.length && !checked.length, machineLine], [reviewed || aiReviewed(form.ai?.review), reviewed ? "따로 검사: 이 원고의 두 번째 검수 기록이 있어요" : aiReviewed(form.ai?.review) ? "따로 검사: 내 AI의 검사 기록이 있어요 (아래 「AI 작업 기록 보기」)" : "따로 검사 기록이 없어요"]]} />
             : n === 9 ? <StepRecord rows={[[!brackets.length, brackets.length ? `〔 〕가 남은 낭독 줄 ${brackets.length}개` : "〔 〕 남은 줄 없음"], [project.yp.stage !== "outline", "담당자가 읽고 「다음: 제작」을 누르면 끝나요"]]} />
             : null;
         }} /> : null}
@@ -362,7 +362,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           <NewsClipPrep script={form.script} clips={form.clips} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
         {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" gq="6단계 · 담당자 확인" need>
           <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
-            ask={() => setAskViewpoint(true)} save={(md, confirm) => void notePatch({ viewpoint: { md, confirm } })} /></YpSection> : null}
+            ask={() => setAskViewpoint(true)} save={(md, confirm, pair) => void notePatch({ viewpoint: { md, confirm, ...(pair ? { pair } : {}) } })} /></YpSection> : null}
         <YpSection n={(news ? 3 : 2) + (view ? 1 : 0)} title="원고" need extra={<span className="yp-sec-acts">
           {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}
           {editable && !viewing ? <><button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>

@@ -7,13 +7,14 @@ import { apiRequest, archiveRecord, createRecord, listAllRecordsOfType, resolveY
 import { contentOrigin } from "@/lib/content-origin";
 import type { OsRecord } from "@/lib/record-types";
 import {
-  ageLabel, BREAKOUT, compactCount, discoverCategoriesOf, durationLabel, isBreakout, matchesDiscoverScope, keptVideoRecord, ratioLabel,
+  ageLabel, BREAKOUT, compactCount, discoverCategoriesOf, discoverExcludesOf, durationLabel, isBreakout, matchesDiscoverScope, keptVideoRecord, ratioLabel,
   type DiscoverCategory, type DiscoverChannel, type DiscoverVideo, type NicheCluster, type NicheDecision, type NicheVideo,
 } from "@/lib/youtube-process/discover";
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { CostTag } from "./cost-notice";
 import { useSession } from "./session-provider";
 import { XPostSearch } from "./youtube-process-x-search";
+import { channelBundles } from "@/lib/youtube-process/x-search";
 import { errorMessage } from "./youtube-process-data";
 import { useChannelCards } from "./youtube-channel-styles";
 
@@ -27,8 +28,9 @@ type Board = { boardId: string; clusters: NicheCluster[]; settled: NicheCluster[
 const meta = <T,>(record: OsRecord, key: string, fallback: T) => (record.metadata?.[key] ?? fallback) as T;
 const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value : null;
 /** A new video at 주제: one found video, or a 틈새's videos (up to 8) as its 참고 영상 with the 틈새's name and formula. */
-const newVideoHref = (videos: Pick<DiscoverVideo, "url" | "title" | "channelTitle">[], extra?: { title: string; note: string }) => `/content/plan?project=new&view=topic${videos.slice(0, 8)
-  .map(video => `&ref=${encodeURIComponent(video.url)}&refTitle=${encodeURIComponent(`${video.title} · ${video.channelTitle}`.slice(0, 120))}`).join("")}${extra ? `&title=${encodeURIComponent(extra.title)}&note=${encodeURIComponent(extra.note.slice(0, 600))}` : ""}`;
+// 영상 QA 5/7: the new video opens on the channel the screen shows; a found video's title stays out of the 주제 칸 (it is someone else's).
+const newVideoHref = (videos: Pick<DiscoverVideo, "url" | "title" | "channelTitle">[], extra: { title?: string; note: string; channel?: string }) => `/content/plan?project=new&view=topic${videos.slice(0, 8)
+  .map(video => `&ref=${encodeURIComponent(video.url)}&refTitle=${encodeURIComponent(`${video.title} · ${video.channelTitle}`.slice(0, 120))}`).join("")}${extra.title ? `&title=${encodeURIComponent(extra.title)}` : ""}&note=${encodeURIComponent(extra.note.slice(0, 600))}${extra.channel ? `&channel=${encodeURIComponent(extra.channel)}` : ""}`;
 /** A kept or channel-found video record in the shape of a search result; 매일 보는 채널's outliers keep their baseline. */
 const asVideo = (record: OsRecord): DiscoverVideo => {
   const baseline = meta<{ ratio?: unknown; medianViews?: unknown }>(record, "baseline", {}) ?? {};
@@ -66,7 +68,9 @@ const TAB_HINT: Record<Tab, string> = {
 export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   const { accessToken, demo, profile } = useSession();
   const [tab, setTab] = useState<Tab>("breakouts");
-  const [source, setSource] = useState<Source>("found");
+  // 영상 QA 7/7: 「② 터진 영상」 opens on 매일 보는 채널 when it has videos — the 찾은 영상 list is a search over everything.
+  // null = not picked yet (decided below from what 매일 보는 채널 holds).
+  const [picked, setSource] = useState<Source | null>(null);
   const [pick, setPick] = useState<Query>({ category: "all" });
   // 틈새 재료로 담기 failures stay on the video's own row: the screen-top error was out of sight (로건 피드백 A-1).
   const [keepFailed, setKeepFailed] = useState<Record<string, string>>({});
@@ -88,7 +92,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   const home = !card || card.id === cards[0]?.id;
   const ypChannel = home ? undefined : card.id;
   const categories = useMemo(() => discoverCategoriesOf(card, home), [card, home]);
-  const pickChannel = (id: string) => { setChannelId(id); setQuery(""); setSource("found"); setPick({ category: "all" }); };
+  const pickChannel = (id: string) => { setChannelId(id); setQuery(""); setSource(null); setPick({ category: "all" }); };
 
   const [run, setRun] = useState({ number: 0, key: "" });
   const params = (next: Query) => new URLSearchParams({ days, ...next, ...(ypChannel ? { channel: ypChannel } : {}) }).toString();
@@ -129,13 +133,17 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   // A record kept before channels (no ypChannel) is the 기본 채널's.
   const mine = (row: OsRecord) => (meta<string>(row, "ypChannel", "") || undefined) === ypChannel;
   const everyChannel = records.filter(row => kind(row) === "channel");
-  const channels = everyChannel.filter(mine);
+  // 영상 QA 7/7: one row per YouTube channel and per video — the same channel kept twice showed 6 for 4, and its videos 2~3 times.
+  const once = <T,>(rows: T[], id: (row: T) => string) => { const seen = new Set<string>(); return rows.filter(row => { const key = id(row); if (!key) return true; if (seen.has(key)) return false; seen.add(key); return true; }); };
+  const channels = once(everyChannel.filter(mine), row => meta<string>(row, "channelId", ""));
   const kept = records.filter(row => kind(row) === "outlier" && from(row) === "keyword" && mine(row));
   const watched = new Set(channels.map(row => meta<string>(row, "channelId", "")));
-  const tracked = records.filter(row => kind(row) === "outlier" && ["tracked_channel", "rising_channel"].includes(from(row)) && watched.has(meta<string>(row, "channelId", "")));
+  const tracked = once(records.filter(row => kind(row) === "outlier" && ["tracked_channel", "rising_channel"].includes(from(row)) && watched.has(meta<string>(row, "channelId", ""))), row => meta<string>(row, "youtubeId", ""));
+  const source: Source = picked ?? (tracked.length ? "tracked" : "found");
   const keptIds = new Set(kept.map(row => meta<string>(row, "youtubeId", "")));
   const trackedChannelIds = new Set(everyChannel.map(row => meta<string>(row, "channelId", "")));
-  const foundVideos = (found?.videos ?? []).filter(video => matchesDiscoverScope(video.title, "category" in pick ? pick.category : "all", categories));
+  const excludes = useMemo(() => discoverExcludesOf(card), [card]);
+  const foundVideos = (found?.videos ?? []).filter(video => matchesDiscoverScope(video.title, "category" in pick ? pick.category : "all", categories, excludes));
   const hiddenCount = (found?.videos.length ?? 0) - foundVideos.length;
   const foundChannelIds = new Set(foundVideos.map(video => video.channelId));
   const foundBreakouts = foundVideos.filter(isBreakout);
@@ -230,15 +238,15 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
             <div className="yp-row-btns">
               {source !== "kept" ? <button type="button" className="yp-btn yp-sm" disabled={demo || keptIds.has(video.id) || saving === video.id} onClick={() => void keep(video)}>{keptIds.has(video.id) ? "담았어요" : saving === video.id ? "담는 중…" : keepFailed[video.id] ? "다시 담기" : "틈새 재료로 담기"}</button> : null}
               {/* 로건 QA 10/30: the card's reason came over empty — the search words (or the video's title) start the 주제, its source the 메모. */}
-              <Link className="yp-btn yp-sm yp-pri" href={newVideoHref([video], { title: query.trim() || video.title, note: `참고 영상에서 시작: ${video.title} · ${video.channelTitle}` })}>새 영상으로 만들기</Link></div>
+              <Link className="yp-btn yp-sm yp-pri" href={newVideoHref([video], { note: `참고 영상에서 시작: ${video.title} · ${video.channelTitle}`, channel: card?.id })}>새 영상으로 만들기</Link></div>
             {keepFailed[video.id] ? <span className="yp-errline" role="alert">담지 못했어요: {keepFailed[video.id]}</span> : null}
           </div></article>)}</div>
         : <p className="yp-pempty">{source === "kept" ? "담아 둔 영상이 없어요. 찾은 영상에서 [틈새 재료로 담기]를 눌러요." : source === "tracked" ? "매일 보는 채널에서 평소보다 크게 나온 영상이 생기면 여기에 모여요. ① 채널 모으기에서 채널을 넣어요."
           : emptyCache ? "저장된 검색 결과가 없어요. 찾기를 눌러 첫 검색을 시작하세요." : onlyBreakouts && foundVideos.length ? `분류에 맞는 영상 ${foundVideos.length}개 중 평소의 ${BREAKOUT.ratio}배를 넘은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요.` : "찾은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요."}</p>}
     </> : null}
 
-    {tab === "x" ? <XPostSearch /> : null}
-    <div hidden={tab !== "niche"}><NicheBoard token={accessToken} demo={demo} profile={profile} onCount={setOpenNiches} /></div>
+    {tab === "x" ? <XPostSearch bundles={home ? undefined : channelBundles(categories)} channel={card?.id} /> : null}
+    <div hidden={tab !== "niche"}><NicheBoard token={accessToken} demo={demo} profile={profile} channel={card?.id} onCount={setOpenNiches} /></div>
   </>;
 }
 
@@ -247,7 +255,7 @@ const DECISION: Record<NicheDecision, string> = { plan: "새 영상으로 만듦
 const nicheNote = (niche: NicheCluster) => `틈새: ${niche.title}\n제목 공식: ${niche.formula}\n시청자가 원하는 것: ${niche.desire}\n바꿔 쓰는 법: ${niche.rule}\n근거: 서로 다른 채널 ${niche.channels}곳 · 영상 ${niche.videos.length}편`;
 
 /** ③ 틈새: the staff member's AI groups 터진 영상 by title formula; the team decides each group. */
-function NicheBoard({ token, demo, profile, onCount }: { token: string | null; demo: boolean; profile: ReturnType<typeof useSession>["profile"]; onCount: (count: number) => void }) {
+function NicheBoard({ token, demo, profile, channel, onCount }: { token: string | null; demo: boolean; profile: ReturnType<typeof useSession>["profile"]; channel?: string; onCount: (count: number) => void }) {
   const router = useRouter();
   const [board, setBoard] = useState<Board | null>(null);
   const [send, setSend] = useState(false);
@@ -266,7 +274,7 @@ function NicheBoard({ token, demo, profile, onCount }: { token: string | null; d
     setError("");
     if (decision === "plan" && niche.videos[0]) {
       if (!demo) { setBusy(niche.id); try { await apiRequest("/api/v1/content/youtube/niches", { method: "POST", token, body: JSON.stringify({ clusterId: niche.id, decision }) }); } catch (reason) { setError(errorMessage(reason)); setBusy(""); return; } }
-      router.push(newVideoHref(niche.videos, { title: niche.title, note: nicheNote(niche) })); return;
+      router.push(newVideoHref(niche.videos, { title: niche.title, note: nicheNote(niche), channel })); return;
     }
     if (demo) { setBoard(current => current && { ...current, clusters: current.clusters.map(row => row.id === niche.id ? { ...row, decision: decision ? { value: decision, at: new Date().toISOString(), by: "예시" } : undefined } : row) }); return; }
     setBusy(niche.id);
@@ -289,7 +297,7 @@ function NicheBoard({ token, demo, profile, onCount }: { token: string | null; d
       <ul className="yp-hist" style={{ margin: "8px 0" }}>{niche.videos.map(video => <li key={video.id}><span style={{ flex: 1, minWidth: 0 }}><a href={video.url} target="_blank" rel="noreferrer">{video.title}</a> <span className="yp-muted">— {video.channelTitle} · 조회 {compactCount(video.viewCount)}{video.ratio ? ` · 평소의 ${ratioLabel(video.ratio)}` : ""}</span></span></li>)}</ul>
       {niche.decision ? <div className="yp-row-btns"><span className="yp-muted">{niche.decision.by} · {ageLabel(niche.decision.at)} {DECISION[niche.decision.value]}</span>
         {board.clusters.some(row => row.id === niche.id) ? <button type="button" className="yp-btn yp-sm" disabled={busy === niche.id} onClick={() => void decide(niche, null)}>되돌리기</button> : null}
-        {niche.decision.value === "plan" && niche.videos[0] ? <Link className="yp-btn yp-sm" href={newVideoHref(niche.videos, { title: niche.title, note: nicheNote(niche) })}>하나 더 만들기</Link> : null}</div>
+        {niche.decision.value === "plan" && niche.videos[0] ? <Link className="yp-btn yp-sm" href={newVideoHref(niche.videos, { title: niche.title, note: nicheNote(niche), channel })}>하나 더 만들기</Link> : null}</div>
         : <div className="yp-row-btns"><button type="button" className="yp-btn yp-sm yp-pri" disabled={busy === niche.id} onClick={() => void decide(niche, "plan")}>새 영상으로 만들기</button>
           <button type="button" className="yp-btn yp-sm" disabled={busy === niche.id} onClick={() => void decide(niche, "watch")}>더 지켜보기</button>
           <button type="button" className="yp-btn yp-sm" disabled={busy === niche.id} onClick={() => void decide(niche, "drop")}>안 하기</button></div>}

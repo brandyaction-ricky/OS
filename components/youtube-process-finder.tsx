@@ -281,7 +281,9 @@ export function YoutubeFinderScreen() {
   const people = useMemo(() => [...new Set((collected ?? []).flatMap(row => (row.keeps ?? []).map(keep => keep.by)))].sort((a, b) => a.localeCompare(b, "ko")), [collected]);
   const risingCount = (collected ?? []).filter(row => row.rising).length;
   const mineIds = useMemo(() => new Set((collected ?? []).filter(row => (row.keeps ?? []).some(keep => keep.mine)).map(row => row.id)), [collected]);
-  const shown = useMemo(() => { const rows = visible.filter(row => matchesFilter(row, filter) && (!within.trim() || matchesText(row, within.trim()))); return sort.key ? sortRows(rows, sort.key, sort.desc) : rows; }, [visible, filter, sort, within]);
+  const shown = useMemo(() => { const rows = visible.filter(row => matchesFilter(row, filter) && (!within.trim() || matchesText(row, within.trim()))); const sorted = sort.key ? sortRows(rows, sort.key, sort.desc) : rows;
+    // 영상 QA 7/7: a Korean search lists Korean titles first, in the chosen order within each group.
+    return country === "KR" ? [...sorted.filter(row => /[가-힣]/.test(row.title)), ...sorted.filter(row => !/[가-힣]/.test(row.title))] : sorted; }, [visible, filter, sort, within, country]);
   const chosen = shown.filter(row => picked.has(row.id));
   const patchRows = (change: (row: FinderRow) => FinderRow) => { setResult(current => current && { ...current, rows: current.rows.map(change) }); setCollected(current => current && current.map(change));
     setAnalysis(current => current && { ...current, rows: current.rows.map(change) }); setHot(current => current && { ...current, rows: current.rows.map(change) }); };
