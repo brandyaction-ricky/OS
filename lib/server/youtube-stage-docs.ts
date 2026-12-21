@@ -14,7 +14,16 @@ const PLANNING: StageDoc[] = [
   { role: "youtube.metrics", read: "1 · 3 · 4 · 6절만 읽습니다. 6절은 인용하면 안 되는 기각된 기준입니다." },
   PACKAGING,
 ];
-export const STAGE_DOCS = { plan: PLANNING, "topic-formula": PLANNING, retitle: [PACKAGING] } satisfies Record<string, StageDoc[]>;
+// 영상 QA 4/7 (대표 2026-12-21): the 재료 은행 is where a 기획안's 재료 후보 come from, as the 관점 한 장 and the 원고 read it too.
+const MATERIALS: StageDoc = { role: "script.materials", read: "재료 후보를 고르는 창고입니다. 대표의 프레임 IP · 경험 장면 · 실제 발화예요. 여기 없는 대표 경험은 지어내지 않습니다." };
+export const STAGE_DOCS = { plan: [...PLANNING, MATERIALS], "topic-formula": PLANNING, retitle: [PACKAGING] } satisfies Record<string, StageDoc[]>;
+
+/** 영상 QA 4/7 (대표 2026-12-21): 기획안 · 관점 한 장 · 원고 take their 관점 and 재료 from the OS 인사이트, never by asking the 대표. */
+export const INSIGHT_FIRST = `## OS 인사이트 먼저 — 재료를 대표에게 묻지 않습니다
+대표 2026-12-21: 「브랜딩 강의와 이미 관점이 많아. 재료가 거기 다 있음. 나한테 재료를 물을 필요가 없고, 관점을 os에서 찾아서 써야 함.」
+- 주제 핵심어로 search_knowledge(include_my_drafts: false)를 한 번에 하나씩(동시에 부르면 검색이 실패해요) 불러, folder가 「02_Wiki/인사이트/」로 시작하는 대표 강의 · 칼럼(브랜딩커리큘럼_강의 · 스택업마케팅_강의 · 브랜딩기초 · 브랜딩칼럼 등)을 찾습니다. 주제에 맞는 폴더의 「… INDEX」 문서로 차례를 보고, 쓸 강의 · 칼럼은 get_document로 원문을 엽니다.
+- 관점(명제 · 개념어)과 재료는 이 인사이트와 「재료 은행」에서 고르고, 쓴 문서의 doc_id를 출처로 적습니다.
+- 재료를 대표에게 묻지 않습니다. OS를 다 찾아도 없는 대표 본인의 일화 · 감정만 〔 〕로 남기고, 어디까지 찾았는지 적습니다.`;
 
 /** The card's 「먼저 끝까지 열 문서」 lines: each role's document from the role table, then the project's 채널 정본. */
 export async function stageDocLines(supabase: RequestActor["supabase"], stage: keyof typeof STAGE_DOCS, projectId: string) {

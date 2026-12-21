@@ -180,10 +180,11 @@ export async function searchDocuments(actor: RequestActor, input: SearchInput): 
   if (!results.length) results = sharedKeyword;
   else {
     const seen = new Set(results.map((result) => result.documentId));
-    results = [...results, ...sharedKeyword.filter((result) => !seen.has(result.documentId))];
-    // The vector RPC deliberately excludes drafts. A full shared result page
-    // must not prevent an explicitly requested own draft from competing for rank.
-    if (includeAgentDrafts) results.sort((left, right) => right.score - left.score);
+    const extra = sharedKeyword.filter((result) => !seen.has(result.documentId));
+    // The vector RPC deliberately excludes drafts, so a full shared page must still leave room for an own draft. The two lists score
+    // on different scales (RPC ~0.03, keyword 0.2–0.88): sorting them together pushed every canonical hit out (영상 QA 4/7, 2026-12-21).
+    // Alternate them instead, shared first.
+    results = includeAgentDrafts ? [...results.flatMap((result, at) => extra[at] ? [result, extra[at]] : [result]), ...extra.slice(results.length)] : [...results, ...extra];
     results = results.slice(0, input.topK);
     results = await addVersions(sharedActor.supabase, results);
   }

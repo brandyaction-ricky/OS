@@ -11,7 +11,7 @@ import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, P
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
-import { stageDocLines } from "./youtube-stage-docs";
+import { INSIGHT_FIRST, stageDocLines } from "./youtube-stage-docs";
 import { assertColumnOpen, MEDIA_BUCKET, writeStage } from "./youtube-process-stages";
 import { myinCleanScript } from "@/lib/myin-script";
 import { styleRulesText } from "./youtube-script-canon";
@@ -399,8 +399,8 @@ ${PACKAGING_FORMULA}
 ${docs}
 하나도 열지 못하면 쓰지 말고 fail로 끝냅니다.
 
-## OS 인사이트 찾기
-정밀 타겟과 주제 핵심어로 search_knowledge를 5~8번, 한 번에 하나씩(동시에 부르면 검색이 실패해요) 찾아 우리 IP(6대 욕구 등) 정의 · 지난 영상 성과 · 고객 후기에서 근거를 고릅니다. 우리 IP 용어는 정본 이름 그대로 씁니다.
+${INSIGHT_FIRST}
+- 그다음 정밀 타겟으로 우리 IP(6대 욕구 등) 정의 · 지난 영상 성과 · 고객 후기에서도 근거를 고릅니다. 검색은 모두 합쳐 5~8번이고, 우리 IP 용어는 정본 이름 그대로 씁니다.
 
 ## 공식 통계 찾기 (KOSIS, 0~3개)
 query_statistics로 정밀 타겟 · 주제에 바로 닿는 국가 공식 수치를 찾습니다. search(핵심어 2~3개) → metadata(ITM · PRD · UNIT) → data 순서로, 한 번에 하나씩 부릅니다.

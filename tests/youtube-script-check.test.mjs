@@ -223,7 +223,7 @@ test("키풀링형 · 키형 원고는 관점형 정본으로 (대표 2026-12-17
   assert.match(view, /6\. 맺음 — 본문 3절 「목적별 차이」에서 이 영상 목적의 줄대로/);
   const jobs = read("lib/server/youtube-ai-jobs.ts");
   assert.match(jobs, /task: z\.literal\("viewpoint"\), sourceId: z\.string\(\)\.uuid\(\), role: z\.enum\(SCRIPT_ROLES\)/);
-  assert.match(jobs, /role: viewpoint\?\.role \?\? m\.role \?\? "유입형"/, "the 원고 keeps the 목적 the confirmed 관점 한 장 was made for");
+  assert.match(jobs, /const role = viewpoint\?\.role \?\? m\.role \?\? "유입형";[\s\S]*?\n        role, attachments/, "the 원고 keeps the 목적 the confirmed 관점 한 장 was made for");
   assert.match(jobs, /name: agent\.name, trace: m\.canonTrace, role: m\.role \}\)/, "the page keeps the 목적 it was made for");
   assert.match(read("lib/server/youtube-process-stages.ts"), /\{ md, by: actor\.name, at: now, \.\.\.\(old\?\.role \? \{ role: old\.role \} : \{\}\) \}/, "an owner edit keeps the 목적");
   assert.match(read("components/youtube-process-outline.tsx"), /defaults=\{\{ minutes: form\.spec\.runtimeMin \?\? 10, role: purpose, roleLocked: view && Boolean\(form\.viewpoint\?\.role\) \}\}/);

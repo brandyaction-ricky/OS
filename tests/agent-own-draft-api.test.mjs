@@ -192,13 +192,16 @@ test("MCP search finds own draft and never leaks another owner's draft or human 
   assert.deepEqual(JSON.parse(canonicalOnly.content[0].text).results, []);
 });
 test("own draft participates even when the shared vector result page is full; fallback stays private", async () => {
-  const shared = draft(11, { status: "canonical", owner_id: other, title: "shared", content_md: "needle" });
+  const shared = draft(11, { status: "canonical", owner_id: other, title: "shared", content_md: "needle", reader_scope: "all", source: "wiki" });
+  const second = draft(13, { status: "canonical", owner_id: other, title: "second", content_md: "other", reader_scope: "all", source: "wiki" });
   for (const rpcError of [undefined, { code: "57014", message: "timeout" }]) {
-    const f = await fixture([draft(10), shared, draft(12, { owner_id: other })], { rpcError,
-      rpcRows: [{ document_id: shared.id, title: shared.title, status: shared.status, chunk_text: "needle", score: 0.1 }],
+    const f = await fixture([draft(10), shared, second, draft(12, { owner_id: other })], { rpcError,
+      rpcRows: [shared, second].map(doc => ({ document_id: doc.id, title: doc.title, status: doc.status, chunk_text: "needle", score: 0.03 })),
     });
-    const result = await f.call("search_knowledge", { query: "needle", top_k: 1 });
-    assert.deepEqual(JSON.parse(result.content[0].text).results.map(row => row.documentId), [uuid(10)]);
+    const result = await f.call("search_knowledge", { query: "needle", top_k: 2 });
+    // 영상 QA 4/7: the RPC (~0.03) and keyword (0.2–0.88) scores are not one scale, so the lists alternate, shared first, instead of
+    // being sorted together — the sort pushed every canonical hit out.
+    assert.deepEqual(JSON.parse(result.content[0].text).results.map(row => row.documentId), rpcError ? [uuid(10), shared.id] : [shared.id, uuid(10)]);
     // A full vector page reads only the key owner's drafts, started before the RPC; shared documents are not re-read.
     if (!rpcError) {
       const statusReads = f.events.filter(event => event === "rpc" || event.startsWith("os_documents.status="));

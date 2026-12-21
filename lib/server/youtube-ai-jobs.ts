@@ -14,7 +14,7 @@ import { splitFishNarration } from "./fish-audio";
 import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { readPipeline } from "./content-pipeline";
 import { productJobFacts } from "./production-canon";
-import { assertScriptInputs, saveScriptBundle, scriptBundleSchema, scriptInputKey, scriptJobCard, scriptCanonTrace } from "./youtube-script-job";
+import { assertScriptInputs, previousEpisode, previousMaterialsPart, saveScriptBundle, scriptBundleSchema, scriptInputKey, scriptJobCard, scriptCanonTrace } from "./youtube-script-job";
 import { assertFinishedThumb, assertViewDocsOpen, assertViewpointInputs, isViewScript, saveViewpoint, viewCanonRefs, viewpointCard, viewpointInputKey } from "./youtube-viewpoint";
 import { checkScenePlan, SCENE_PLAN_JSON_SCHEMA, scenePlanPrompt, youtubeSceneRuleRefs } from "./youtube-scenes";
 import { checkPronunciation, pronunciationPrompt, PRONUNCIATION_JSON_SCHEMA } from "./youtube-voice-worker";
@@ -409,7 +409,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     source = state.source; title = jobTitle(state); inputKey = input.task === "viewpoint" ? viewpointInputKey(state) : scriptInputKey(state);
   }
   // targetMinutes also carries how many 쇼츠 대본 or 칼럼 the PD asked for.
-  if (input.task === "script" || input.task === "image-creative" || (["short-script", "short"].includes(input.task) && (source.metadata.yp as { topic?: { purpose?: string } } | undefined)?.topic?.purpose === "ad")) await productJobFacts();
+  if ((input.task === "script" && input.role !== "유입형") || input.task === "image-creative" || (["short-script", "short"].includes(input.task) && (source.metadata.yp as { topic?: { purpose?: string } } | undefined)?.topic?.purpose === "ad")) await productJobFacts();
   const targetMinutes = input.task === "script" ? input.targetMinutes : input.task === "shorts" || input.task === "column" || input.task === "short-topics" || input.task === "short-recycle" || input.task === "thumbs" ? input.count : undefined;
   const attachments = input.task === "script" || input.task === "viewpoint" ? input.attachments || undefined : input.task === "retitle" ? input.reason || undefined : undefined;
   const slot = input.task === "retitle" ? input.slot : undefined;
@@ -1111,21 +1111,25 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const refs = await viewCanonRefs(service(), state);
     const lease = await take(refs.trace);
     const role = m.role ?? "유입형";
-    const { inputs } = v1ScriptCardInputs(state, { targetMinutes: 10, role, attachments: m.attachments });
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes, role, refs.broll) };
+    // 영상 QA 4/7: one length — the 구성안 러닝타임 the 원고 send dialog also starts from (it was 10분 here and 12분 there).
+    const { inputs, format, pullStyle } = v1ScriptCardInputs(state, { targetMinutes: v1Stages(state).outline.data.spec.runtimeMin ?? 10, role, attachments: m.attachments });
+    const previous = await previousEpisode(service(), { id: state.source.id, created_at: state.source.created_at, title: state.source.title }, format, pullStyle === "basic").catch(() => null);
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes, role, refs.broll, previous ? previousMaterialsPart(previous, format) : "") };
   }
   if (m.task === "script") {
     const state = await currentScriptInput(job);
     // 관점형 원고: the 관점형 정본 and its 붙임 in place of the four 원고 정본, with the 관점 한 장 the owner confirmed.
     const viewpoint = isYoutubeV1(state.source) && isViewScript(state) ? v1Stages(state).outline.data.viewpoint : undefined, page = viewpoint?.md ?? "";
-    const [view, facts] = await Promise.all([page ? viewCanonRefs(service(), state) : null, productJobFacts()]);
+    // 영상 QA 4/7: a 풀링 편 (유입형) sells nothing (관점형 정본 3절), so it gets no 상품 사실 표.
+    const role = viewpoint?.role ?? m.role ?? "유입형";
+    const [view, facts] = await Promise.all([page ? viewCanonRefs(service(), state) : null, role === "유입형" ? null : productJobFacts()]);
     const scriptRefs = view?.trace ?? await scriptCanonTrace(service());
-    const trace = [...scriptRefs, facts.ref];
+    const trace = facts ? [...scriptRefs, facts.ref] : scriptRefs;
     const lease = await take(trace);
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
-      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: facts.text + "\n\n" + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes,
+      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: (facts ? facts.text + "\n\n" : "") + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes,
         // The 영상 목적 the confirmed 관점 한 장 was made for wins, so 맺음 and 권유 match the page (정본 3절).
-        role: viewpoint?.role ?? m.role ?? "유입형", attachments: m.attachments, ...(view ? { view: { page, list: view.list, broll: view.broll } } : {}) }) };
+        role, attachments: m.attachments, ...(view ? { view: { page, list: view.list, broll: view.broll } } : {}) }) };
   }
   const { automation, segments } = await currentInput(job);
   const lease = await take();

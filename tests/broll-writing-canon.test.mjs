@@ -31,7 +31,7 @@ test("cards, review and feedback find the B-roll writing canon by role", async (
   const review = await read("lib/server/youtube-script-review2.ts");
   assert.match(review, /view && ypFormat\(stages\.plan\.data\) === "broll" \? await brollWritingText\(\)/);
   const jobs = await read("lib/server/youtube-ai-jobs.ts");
-  assert.match(jobs, /viewpointCard\(inputs, refs\.list, minutes, role, refs\.broll\)/);
+  assert.match(jobs, /viewpointCard\(inputs, refs\.list, minutes, role, refs\.broll, previous/);
   assert.match(jobs, /view: \{ page, list: view\.list, broll: view\.broll \}/);
   assert.match(await read("components/canon-feedback.tsx"), /broll: "B-roll 집필"/);
 });

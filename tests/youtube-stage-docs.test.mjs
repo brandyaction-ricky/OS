@@ -21,8 +21,8 @@ const { stageDocLines } = await load("../lib/server/youtube-stage-docs.ts", { ".
 
 const id = (n) => `${String(n).repeat(8)}-0000-4000-8000-000000000000`;
 const row = (key, n) => `| \`${key}\` | \`${id(n)}\` | 범위 | |`;
-const table = ["youtube.planning", "content.entry-language", "youtube.metrics", "youtube.packaging"].map((key, n) => row(key, n + 1)).join("\n");
-const docs = [[1, "기획_절차"], [2, "입구 언어 사전"], [3, "현재기준"], [4, "[공통] 제목·썸네일"], [5, "[채널] 베이직한 생각"], [6, "옛 기획"]].map(([n, title]) => ({ id: id(n), title, status: "team" }));
+const table = [...["youtube.planning", "content.entry-language", "youtube.metrics", "youtube.packaging"].map((key, n) => row(key, n + 1)), row("script.materials", 7)].join("\n");
+const docs = [[1, "기획_절차"], [2, "입구 언어 사전"], [3, "현재기준"], [4, "[공통] 제목·썸네일"], [5, "[채널] 베이직한 생각"], [6, "옛 기획"], [7, "재료 은행"]].map(([n, title]) => ({ id: id(n), title, status: "team" }));
 card.canonId = id(5);
 /** Answers the registry read (each registry document's table), the documents by id, and one document by id. Archived rows are never returned. */
 const supabase = (rows = docs, tables = { [registry.ROUTING_DOCUMENT]: table }) => ({ from: () => ({ select: (cols) => ({
@@ -33,14 +33,15 @@ const supabase = (rows = docs, tables = { [registry.ROUTING_DOCUMENT]: table }) 
   eq: (_col, value) => ({ neq: () => ({ maybeSingle: async () => ({ data: rows.find(doc => doc.id === value && doc.status !== "archived") ?? null, error: null }) }) }),
 }) }) });
 
-test("the plan opens the four role documents with their parts, then the project's own 채널 정본", async () => {
+test("the plan opens the four role documents and the 재료 은행 with their parts, then the project's own 채널 정본", async () => {
   const lines = (await stageDocLines(supabase(), "plan", "project")).split("\n");
-  assert.equal(lines.length, 5);
+  assert.equal(lines.length, 6);
   assert.match(lines[0], /^- 기획_절차 \(doc_id: 11111111-.*\) — 본문을 읽습니다/);
   assert.match(lines[1], /입구 언어 사전 .* 1절\(제1원리\) · 4절\(검증된 제목 구조\) · 5절\(금지 목록\)만/);
   assert.match(lines[2], /현재기준 .* 1 · 3 · 4 · 6절만/);
   assert.match(lines[3], /\[공통\] 제목·썸네일 .* 처음부터 끝까지/);
-  assert.match(lines[4], /^- \[채널\] 베이직한 생각 \(doc_id: 55555555-/);
+  assert.match(lines[4], /^- 재료 은행 \(doc_id: 77777777-.*\) — 재료 후보를 고르는 창고/, "영상 QA 4/7: by its role");
+  assert.match(lines[5], /^- \[채널\] 베이직한 생각 \(doc_id: 55555555-/);
 });
 
 test("다시 뽑기 opens the packaging canon and the channel's 정본; a renamed document is listed under its new title", async () => {
