@@ -25,7 +25,7 @@ test("원고 피드백 → 정본: a 정본 검토 proposal only (never a direct
   assert.match(server, /createCanonicalProposal\(actor,[\s\S]*\{ teamFromUser: true \}\)/, "always a proposal the 대표 approves");
   assert.doesNotMatch(server, /document\.commit|os_apply_document_proposal/, "no direct write to a 정본");
   assert.match(server, /targets\.some\(target => target\.id === input\.documentId\)/, "only the 원고 정본 family");
-  assert.match(server, /const TARGETS: \[string, string\]\[\] = \[\[VIEW_CANON_ROLE, "관점형"\], \[BROLL_WRITING_ROLE, "B-roll 집필"\], \[FORMAT_ROLE\.pulling, "풀링형"\], \[FORMAT_ROLE\.broll, "B-roll"\], \[SPEAKER_ROLE, "화자"\]\];/, "관점형 정본 + 형식 정본 + 화자 설정집, by role; the [기록] 원고 정본 take no new rule (2026-12-17)");
+  assert.match(server, /const TARGETS: \[string, string\]\[\] = \[\[VIEW_CANON_ROLE, "관점형"\], \[BROLL_WRITING_ROLE, "관점 전달형"\], \[FORMAT_ROLE\.pulling, "풀링형"\], \[FORMAT_ROLE\.broll, "B-roll"\], \[SPEAKER_ROLE, "화자"\]\];/, "관점형 정본 + 형식 정본 + 화자 설정집, by role; the [기록] 원고 정본 take no new rule (2026-12-17)");
   assert.match(read("components/canon-feedback.tsx"), /key: "관점형", keypulling: "관점형"/, "a 키풀링형 · 키형 comment starts on the 관점형 정본");
   assert.match(server, /roleDocs\(createServiceSupabase\(\), TARGETS\.map/, "every target must exist; none is dropped quietly");
   assert.match(server, /\.eq\("base_version", doc\.current_version\)[\s\S]*FEEDBACK_NOTE_MARK[\s\S]*status: "withdrawn"/, "a second feedback joins the open one");
