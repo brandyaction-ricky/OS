@@ -500,7 +500,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {/* B-roll 에세이형: the staff AI picks from the clip warehouse; people keep a clip out there (빼 두기). */}
       {run?.renderer === "basic" ? <p className="yp-hint">이 영상은 베마이 관점형이라 내 AI가 장면마다 가운데 문장 · 캐릭터 자세 · 말풍선을 정해요. 화면은 검은 바탕에 빨간 자막 띠로 그려져요.</p> : null}
       {run?.renderer === "r16" ? <p className="yp-hint">이 영상은 풀링 r16 엔진(시험)이라 내 AI가 엔진 규칙대로 장면을 설계해요. 엔진 점검에 걸린 곳은 점검 시트 아래에 줄로 보여요.</p> : null}
-      {run?.renderer === "broll" ? <p className="yp-hint">이 영상은 B-roll 에세이형이라 내 AI가 대표의 실사 클립에서 장면을 골라요. <Link className="yp-lnk" href="/content/broll">클립 창고 보기 · 빼 두기 →</Link></p> : null}
+      {run?.renderer === "broll" ? <p className="yp-hint">이 영상은 관점 전달형이라 내 AI가 대표의 실사 클립에서 장면을 골라요. <Link className="yp-lnk" href="/content/broll">클립 창고 보기 · 빼 두기 →</Link></p> : null}
       {run?.stage === "words_ready" ? <>
         {run.review?.decision === "revise" ? <div className="yt-note yt-warn"><strong>{run.review.name === "렌더 전 관문" ? "렌더 전 관문 · 자동 수정 요청" : run.review.name === "원고 고친 곳" ? "원고를 고친 곳만 내 AI에게" : "로건, 유쓰 수정 요청"} · {when(run.review.at)}</strong><p>{run.review.note}</p>
           {run.review.name === "원고 고친 곳" ? <small>나머지 장면은 전 작업의 기획표를 그대로 써요. 새 받아쓰기에서 문구를 못 찾은 장면만 고쳐요.</small> : null}</div> : null}

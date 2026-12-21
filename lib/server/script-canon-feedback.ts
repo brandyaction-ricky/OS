@@ -17,8 +17,8 @@ import { BROLL_WRITING_ROLE, FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "
 export type FeedbackTarget = { id: string; title: string; kind: string };
 /** Every document a 원고 job reads as rules that a comment can go to, by role (대표 2026-12-17), each with the name the picker shows.
  *  The old four 원고 정본 and the 키형 정본 are [기록] since every 원고 is written from 「[공통] 집필 — 관점형」 (B-roll 에세이형 from its own
- *  「[공통] 집필 — B-roll 에세이」, 2026-12-21), so they take no new rule. */
-const TARGETS: [string, string][] = [[VIEW_CANON_ROLE, "관점형"], [BROLL_WRITING_ROLE, "B-roll 집필"], [FORMAT_ROLE.pulling, "풀링형"], [FORMAT_ROLE.broll, "B-roll"], [SPEAKER_ROLE, "화자"]];
+ *  「[공통] 집필 — 관점 전달형」, 2026-12-21), so they take no new rule. */
+const TARGETS: [string, string][] = [[VIEW_CANON_ROLE, "관점형"], [BROLL_WRITING_ROLE, "관점 전달형"], [FORMAT_ROLE.pulling, "풀링형"], [FORMAT_ROLE.broll, "B-roll"], [SPEAKER_ROLE, "화자"]];
 
 export async function scriptFeedbackTargets(): Promise<FeedbackTarget[]> {
   const docs = await roleDocs(createServiceSupabase(), TARGETS.map(([role]) => role));

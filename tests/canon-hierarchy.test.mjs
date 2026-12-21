@@ -41,7 +41,7 @@ test("관점형 원고: the format check keeps only the 제출 형식; the older
   const { checkManuscript, checkScriptBody } = await import("../lib/youtube-script-check.ts");
   const short = "짧은 문단이에요. 결핍과 욕구와 행동과 강점을 한 번에 말해 볼 수 있어요.";
   const script = `# 제목\n\n${short}\n↳ 자막: 2026년\n\n그 일은 2에서 끝났어요.`;
-  const view = checkManuscript(script, { title: "제목", targetMinutes: 10, pulling: "broll", view: true });
+  const view = checkManuscript(script, { title: "제목", targetMinutes: 10, pulling: true, view: true });
   assert.match(view.issues[0] ?? "", /^2번 문단 「2에서」/, "the voice reading rule stays");
   assert.equal(view.issues.length, 1, "no head block, section, 80~300자 or 사슬 rule");
   assert.equal(checkManuscript(script.replace("# 제목", "# 다른 제목"), { title: "제목", targetMinutes: 10, view: true }).issues[0], "첫 줄 제목이 채택 제목과 다릅니다: \"제목\"");

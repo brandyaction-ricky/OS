@@ -69,7 +69,7 @@ export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | 
   ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" || plan?.pullStyle === "basic" || plan?.pullStyle === "news" ? plan.pullStyle : "view";
 /** 「[공통] 집필 — 관점형」으로 쓰는 원고: 2026-12-15에는 관점형·최신정보형·베마이형 풀링과 B-roll 에세이형이었고, 대표 2026-12-17
  *  「관점형으로 바꾸기」부터 키풀링형 · 키형도 같다(정본 3절 「목적별 차이」만 목적에 따라 다름). 옛 풀링형 강의형만 남는다.
- *  B-roll 에세이형은 2026-12-21부터 「[공통] 집필 — B-roll 에세이」로 쓰지만, 관점 한 장 · 〔 〕 잠금 · 검수 관문 7~10은 같다. */
+ *  B-roll 에세이형은 2026-12-21부터 「[공통] 집필 — 관점 전달형」으로 쓰지만, 관점 한 장 · 〔 〕 잠금 · 검수 관문 7~10은 같다. */
 /** 풀링 r16 HTML 엔진 (2026-12-21, 브랜디액션 전용 · 시험): a 관점형 풀링 video drawn by the r16 engine on a render PC that has it.
  *  The 원고 is the same 관점형 원고; only the screen differs. */
 export const ypR16 = (plan: Pick<YpPlan, "format" | "pullStyle" | "engine"> | null | undefined) => ypPullStyle(plan) === "view" && plan?.engine === "r16";

@@ -6,7 +6,7 @@ import type { YpReview2 } from "./youtube-process/stages.ts";
 
 export const REVIEW2_GATES = [2, 3, 4, 5, 6] as const;
 /** 관점형 family (관점형·최신정보형·베마이·B-roll 에세이형, 대표 2026-12-15): judged by 관점형 정본 1절 입말 · 9-4 · 12절 instead.
- *  B-roll 에세이형 (대표 2026-12-21): the same gates on 「[공통] 집필 — B-roll 에세이」 4 · 5절, with 관점형 where it points. */
+ *  B-roll 에세이형 (대표 2026-12-21): the same gates on 「[공통] 집필 — 관점 전달형」 4 · 8절, with 관점형 where its 9절 points. */
 export const REVIEW2_VIEW_GATES = [7, 8, 9] as const;
 /** A 판매가 들어가는 편 (키풀링 · 키 콘텐츠, 대표 2026-12-17) is also judged on 정본 3절's 지키는 선 1~11 (0절 23번: the list is part of the check). */
 export const REVIEW2_SALE_GATES = [7, 8, 9, 10] as const;
@@ -43,12 +43,12 @@ const VIEW_HEAD = `당신은 이 원고를 쓰지 않은 별도 판정자입니�
 - 관문 7 입말: 정본 1절의 입말 기준(대표가 고친 문장 쌍)에 비춰, 글말·설명체·딱딱한 문장이 남은 곳.
 - 관문 8 AI식 문어 꼴: 정본 9-4의 꼴 목록에 든 꼴, 또는 같은 종류의 꼴이 남은 곳.
 - 관문 9 점검표: 정본 12절 점검표(판별기·12-1 대표 귀 항목·12-2 꼴 점검)에서 걸리는 곳.`;
-const BROLL_HEAD = `당신은 이 원고를 쓰지 않은 별도 판정자입니다. 받은 것은 아래 「[공통] 집필 — B-roll 에세이」, 그 문서가 가리키는 「[공통] 집필 — 관점형」, 원고뿐입니다.
+const BROLL_HEAD = `당신은 이 원고를 쓰지 않은 별도 판정자입니다. 받은 것은 아래 「[공통] 집필 — 관점 전달형」, 그 문서가 가리키는 「[공통] 집필 — 관점형」, 원고뿐입니다.
 
-이 원고는 B-roll 에세이형입니다. 「[공통] 집필 — B-roll 에세이」가 유일한 집필 정본이고, 관점형 정본은 그 문서 1절에 적은 번호만 따릅니다. 그 문서 2절에 적은 관점형 줄(판정을 세게 · 첫 1분 안에 답 · 덩이마다 명제 되풀이 · 시청자 대변 · 기분을 말로)은 이 원고에 걸지 않습니다. 아래 관문에서 판정해 관문마다 통과/반려를 냅니다.
-- 관문 7 입말: 관점형 정본 1절의 입말 기준(대표가 고친 문장 쌍)과 B-roll 정본 4절(말) · 8절(말맛)에 비춰, 글말·설명체·딱딱한 문장, 감정 낱말로 터뜨리거나 따지듯 소리를 높이는 문장이 남은 곳.
+이 원고는 B-roll 화면에 얹는 관점 전달형입니다. 「[공통] 집필 — 관점 전달형」이 유일한 집필 정본이고, 관점형 정본은 그 문서 9절에 적은 번호만 따릅니다. 아래 관문에서 판정해 관문마다 통과/반려를 냅니다.
+- 관문 7 입말: 관점형 정본 1절의 입말 기준(대표가 고친 문장 쌍)과 관점 전달형 정본 4절(말투)에 비춰, 글말·설명체·딱딱한 문장, 군말·반말 종결, 쿠션어·눅이는 말이 남은 곳. 판정 자리의 센 낱말 · 「~습니다」 말끝, 자문자답 · 짧은 조각 문장(4절)은 걸지 않습니다.
 - 관문 8 AI식 문어 꼴: 관점형 정본 9-4의 꼴 목록에 든 꼴, 또는 같은 종류의 꼴이 남은 곳.
-- 관문 9 점검표: B-roll 정본 5절 「쓴 뒤에」(관점형 12절 가운데 B-roll 정본 1절 목록에 든 줄과 그 아래 다섯 줄)에서 걸리는 곳.`;
+- 관문 9 점검표: 관점 전달형 정본 8절 점검표에서 걸리는 곳. 「3,500자 이상」 줄은 OS가 제출 때 세므로 이 관문에서 보지 않습니다.`;
 const VIEW_KEEP = `
 
 지킬 것
@@ -63,13 +63,13 @@ const VIEW_RULES = VIEW_HEAD + VIEW_KEEP, BROLL_RULES = BROLL_HEAD + VIEW_KEEP;
 
 /** The stable part first (rules and canons: OpenAI caches a repeated prefix), then this video's 제목 and 원고. */
 /** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ.
- *  sale: the 영상 목적's name when it is a 판매가 들어가는 편 (관문 10). broll: the B-roll 집필 정본's body, for a B-roll 에세이형 원고. */
+ *  sale: the 영상 목적's name when it is a 판매가 들어가는 편 (관문 10). broll: the 관점 전달형 집필 정본's body, for a B-roll 에세이형 원고. */
 export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
   channel?: { text: string; title: string; content: string }, view?: string, sale?: string, broll?: string, viewpoint?: string) {
   const numbered = numberedScript(video.script);
   const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale}입니다. 판매가 들어가는 편입니다. ${broll ? "관점형 " : ""}정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.` : "";
   return {
-    prefix: (view && broll ? `${BROLL_RULES}${saleGate}\n\n=== [공통] 집필 — B-roll 에세이 ===\n${broll}\n\n=== [공통] 집필 — 관점형 (B-roll 정본 1절에 적은 번호만) ===\n${view}`
+    prefix: (view && broll ? `${BROLL_RULES}${saleGate}\n\n=== [공통] 집필 — 관점 전달형 ===\n${broll}\n\n=== [공통] 집필 — 관점형 (관점 전달형 정본 9절에 적은 번호만) ===\n${view}`
       : view ? `${VIEW_RULES}${saleGate}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
     // 영상 QA 1/7: the 관점 한 장 the 대표 confirmed travels with the 원고, so the judgement keeps its words.
