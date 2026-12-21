@@ -234,3 +234,19 @@ test("an ambiguous send leaves a claim and cannot post twice", async () => {
   assert.equal(await f.publishProcesses(f.db, send, day), 0);
   assert.equal(attempts, 1);
 });
+
+test("a typo or duplicate name never clears the assigned member on reply", async () => {
+  const f = fixture(),
+    sender = { actor: "sender", author: "external", chat: "room" },
+    msg = { message_id: 6, reply_to_message: { message_id: 4 } };
+  f.tables.os_records = rows[0];
+  f.tables.os_profiles.push({ id: "b", display_name: "나래" }, { id: "c", display_name: "나래" });
+  for (const name of ["없는이", "나래"]) {
+    const result = await f.processMessage(f.db, sender, msg, "1번 담당 " + name);
+    assert.match(result.text, /기존 담당자를 유지/);
+  }
+  assert.equal(f.writes.length, 0);
+  f.tables.os_profiles.pop();
+  await f.processMessage(f.db, sender, msg, "1번 담당 나래");
+  assert.equal(f.writes[0].value.assignee_id, "b");
+});

@@ -133,9 +133,12 @@ export async function processMessage(db: SupabaseClient, sender: Sender, message
   if (!task || ["cancelled", "archived"].includes(task.status)) return { text: "업무 번호를 확인해 주세요." };
   if (actor !== plan.actor && profile.role !== "admin" && actor !== task.assignee_id)
     return { text: "담당자나 공정 등록자, 관리자만 수정할 수 있어요." };
+  const assignee = change.person ? uniqueMember(change.person, members) : null;
+  if (change.person && !assignee)
+    return { text: "담당자를 한 명으로 확인할 수 없어요. 기존 담당자를 유지했습니다. 공정판에서 선택해 주세요." };
   const patch = change.person
     ? {
-        assignee_id: uniqueMember(change.person, members),
+        assignee_id: assignee,
         metadata: { ...task.metadata, processPerson: change.person },
       }
     : change.due
