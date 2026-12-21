@@ -105,9 +105,11 @@ export async function summarizeMeetingText(transcript: string, meetingDate?: str
   const date = meetingDate && /^\d{4}-\d{2}-\d{2}$/.test(meetingDate) ? meetingDate : new Date().toISOString().slice(0, 10);
   if (hasClaudeKey()) {
     try {
-      const text = await generateContentText({ prompt: claudeMeetingPrompt(transcript, date, context), model: CLAUDE_SMART_MODEL, jsonSchema: SUMMARY_SCHEMA, maxTokens: 8000, timeoutMs: 170_000 });
+      const text = await generateContentText({ prompt: claudeMeetingPrompt(transcript, date, context), model: CLAUDE_SMART_MODEL, jsonSchema: SUMMARY_SCHEMA, maxTokens: 16000, timeoutMs: 170_000 });
       return { ...withMeetingTerms(normalize(JSON.parse(text), fallback, (context.carried ?? []).map(item => item.id)), context.terms), mode: "ai" };
     } catch (error) {
+      // 12-21 신고: a failed 자동 정리 left no trace. The reason code (never the transcript) goes to the server log.
+      console.warn("[meeting-summary] claude failed", error instanceof ApiError ? error.code : error instanceof Error ? error.name : "unknown", (context.carried ?? []).length, transcript.length);
       // The web asks for strict: a rule-based copy of the first sentences is worse than a clear retry.
       if (context.strict) throw error instanceof ApiError ? error : new ApiError(502, "MEETING_SUMMARY_FAILED", "AI 정리에 실패했습니다. 잠시 뒤 다시 눌러 주세요.");
     }

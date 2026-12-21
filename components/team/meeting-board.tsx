@@ -20,8 +20,8 @@ const clock = (value: string) => new Date(value).toLocaleTimeString("ko-KR", { t
 // What the team goes through in a meeting, next to the notes: the last meeting's open items, this
 // business's open tasks, its KPIs, and one-line notes from each attendee. Notes are append-only
 // events on the meeting, so several people can write at once without overwriting each other.
-export function MeetingBoard({ meeting, previous, carried, tasks, members, token, canEdit, notes, onNotesChanged, onCarry, onChanged }: {
-  meeting: Meeting; previous?: Meeting; carried: string[]; tasks: OsRecord[]; members: OsMember[]; token: string; canEdit: boolean;
+export function MeetingBoard({ meeting, previous, carried, held = [], tasks, members, token, canEdit, notes, onNotesChanged, onCarry, onChanged }: {
+  meeting: Meeting; previous?: Meeting; carried: string[]; held?: string[]; tasks: OsRecord[]; members: OsMember[]; token: string; canEdit: boolean;
   notes: MeetingNote[]; onNotesChanged: () => Promise<void>; onCarry: (text: string) => Promise<void>; onChanged: () => Promise<void>;
 }) {
   const [tab, setTab] = useState<BoardTab>("open"), [busy, setBusy] = useState(false), [error, setError] = useState(""), [note, setNote] = useState("");
@@ -29,6 +29,9 @@ export function MeetingBoard({ meeting, previous, carried, tasks, members, token
   const business = teamBusiness(meeting.brand ?? "")?.key, month = (meeting.starts_at ?? meeting.created_at ?? new Date().toISOString()).slice(0, 7);
   const name = (id?: string | null) => members.find(member => member.id === id)?.display_name ?? "담당 미정";
   const openItems = (previous?.metadata.items ?? []).filter(item => item.kind === "open" && item.state !== "discarded");
+  // 12-21 신고: the tab counted only the last meeting's 미결 (10) while the meeting already held 40. It now counts what this
+  // meeting carries plus the last meeting's ones not taken in yet, which keep their 「이번 회의로」.
+  const waitingOpen = openItems.filter(item => !carried.includes(item.text));
   // 해결한 미결 (2026-12-17): kept with its reason; 「다시 미결로」 brings one back if it was closed by mistake.
   const resolvedItems = (previous?.metadata.items ?? []).filter(item => item.kind === "open" && item.state === "discarded" && item.resolution === "resolved");
   const openTasks = tasks.filter(task => task.brand === meeting.brand && taskColumn(task.status) && taskColumn(task.status) !== "done")
@@ -48,16 +51,16 @@ export function MeetingBoard({ meeting, previous, carried, tasks, members, token
     setBusy(true); setError("");
     try { await work(); } catch (cause) { setError(cause instanceof Error ? cause.message : "저장하지 못했습니다."); } finally { setBusy(false); }
   }
-  const tabs: [BoardTab, string, number][] = [["open", "지난 미결", openItems.length], ["tasks", "업무", openTasks.length], ["kpi", "KPI", kpis?.length ?? 0], ["notes", "메모", notes.length]];
+  const tabs: [BoardTab, string, number][] = [["open", "지난 미결", held.length + waitingOpen.length], ["tasks", "업무", openTasks.length], ["kpi", "KPI", kpis?.length ?? 0], ["notes", "메모", notes.length]];
   return <section className="panel tm-board" aria-label="회의 보드">
     <div className="segmented tm-board-tabs">{tabs.map(([key, label, count]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label} <small>{count}</small></button>)}</div>
     {error ? <p className="tm-danger-text" role="alert">{error}</p> : null}
     {tab === "open" ? <div className="tm-board-list">
       {previous ? <small className="tm-muted">이전 회의 · <Link href={`/organization/meetings?meeting=${encodeURIComponent(previous.id)}`}>{previous.title}</Link></small> : null}
-      {openItems.length ? openItems.map(item => <div className="tm-board-row" key={item.id}><span>{item.text}</span>
-        {carried.includes(item.text) ? <small className="tm-muted">이번 후보에 있음</small>
-          : canEdit ? <button type="button" className="secondary-button compact" disabled={busy} onClick={() => void run(() => onCarry(item.text))}>이번 회의로</button> : null}</div>)
-        : <p className="tm-muted">{previous ? "남은 미결이 없습니다." : "이전 회의가 없습니다."}</p>}
+      {held.length ? <details><summary>이번 회의로 넘어온 지난 미결 {held.length}건 <small className="tm-muted">자동 정리 때 AI가 해결 · 업무로 · 다음 회의로를 제안하고, 확정할 때 반영돼요</small></summary>{held.map(text => <div className="tm-board-row" key={text}><span>{text}</span></div>)}</details> : null}
+      {waitingOpen.length ? waitingOpen.map(item => <div className="tm-board-row" key={item.id}><span>{item.text}</span>
+        {canEdit ? <button type="button" className="secondary-button compact" disabled={busy} onClick={() => void run(() => onCarry(item.text))}>이번 회의로</button> : null}</div>)
+        : held.length ? null : <p className="tm-muted">{previous ? "남은 미결이 없습니다." : "이전 회의가 없습니다."}</p>}
       {resolvedItems.length ? <details><summary>지난 회의에서 해결한 미결 {resolvedItems.length}건</summary>{resolvedItems.map(item => <div className="tm-board-row" key={item.id}><span>{item.text}{item.resolutionNote ? <small className="tm-muted"> · {item.resolutionNote}</small> : null}</span>
         {carried.includes(item.text) ? <small className="tm-muted">이번 후보에 있음</small>
           : canEdit ? <button type="button" className="secondary-button compact" disabled={busy} onClick={() => void run(() => onCarry(item.text))}>다시 미결로</button> : null}</div>)}</details> : null}
