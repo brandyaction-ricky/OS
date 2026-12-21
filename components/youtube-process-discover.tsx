@@ -180,8 +180,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
       <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{text}</button>)}</div>
     <p className="yp-hint" style={{ margin: "8px 0 12px" }}>{TAB_HINT[tab]}</p>
     {cards.length > 1 && tab !== "x" ? <div className="yp-disc-bar"><label className="yp-check">채널
-      <select className="yp-in yp-w-auto" aria-label="주제 찾기 채널" value={card?.id ?? ""} onChange={event => pickChannel(event.target.value)}>{cards.map((row, index) => <option key={row.id} value={row.id}>{row.name}{index === 0 ? " (기본)" : ""}</option>)}</select></label>
-      {tab === "niche" && !home ? <span className="yp-hint">틈새는 지금 기본 채널의 재료로만 묶어요.</span> : null}</div> : null}
+      <select className="yp-in yp-w-auto" aria-label="주제 찾기 채널" value={card?.id ?? ""} onChange={event => pickChannel(event.target.value)}>{cards.map((row, index) => <option key={row.id} value={row.id}>{row.name}{index === 0 ? " (기본)" : ""}</option>)}</select></label></div> : null}
     {searchable ? <>
       <form className="yp-disc-search" onSubmit={event => { event.preventDefault(); startSearch(); }}>
         <Search size={16} className="yp-i" aria-hidden="true" /><input className="yp-in" type="search" value={query} onChange={event => setQuery(event.target.value)} onFocus={event => event.currentTarget.select()} placeholder="키워드로 찾기 · 예) 직장인 강점 찾기" aria-label="키워드로 찾기" />
@@ -264,8 +263,9 @@ function NicheBoard({ token, demo, profile, channel, onCount }: { token: string 
   const load = useCallback(async () => {
     if (demo) { setBoard(DEMO_BOARD); return; }
     if (!token) return;
-    try { setBoard(await apiRequest<Board>("/api/v1/content/youtube/niches", { token })); } catch (reason) { setError(errorMessage(reason)); }
-  }, [token, demo]);
+    setBoard(null); setError("");
+    try { setBoard(await apiRequest<Board>(`/api/v1/content/youtube/niches${channel ? `?channel=${channel}` : ""}`, { token })); } catch (reason) { setError(errorMessage(reason)); }
+  }, [token, demo, channel]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { onCount(board?.clusters.filter(niche => !niche.decision && niche.stage !== "solo").length ?? 0); }, [board, onCount]);
   const page = useMemo(() => ({ demo, accessToken: token, profile, bundle: board ? { project: { id: board.boardId, version: 0 } } : null }), [demo, token, profile, board]);
@@ -273,12 +273,12 @@ function NicheBoard({ token, demo, profile, channel, onCount }: { token: string 
   const decide = async (niche: NicheCluster, decision: NicheDecision | null) => {
     setError("");
     if (decision === "plan" && niche.videos[0]) {
-      if (!demo) { setBusy(niche.id); try { await apiRequest("/api/v1/content/youtube/niches", { method: "POST", token, body: JSON.stringify({ clusterId: niche.id, decision }) }); } catch (reason) { setError(errorMessage(reason)); setBusy(""); return; } }
+      if (!demo) { setBusy(niche.id); try { await apiRequest("/api/v1/content/youtube/niches", { method: "POST", token, body: JSON.stringify({ clusterId: niche.id, decision, ...(channel ? { channel } : {}) }) }); } catch (reason) { setError(errorMessage(reason)); setBusy(""); return; } }
       router.push(newVideoHref(niche.videos, { title: niche.title, note: nicheNote(niche), channel })); return;
     }
     if (demo) { setBoard(current => current && { ...current, clusters: current.clusters.map(row => row.id === niche.id ? { ...row, decision: decision ? { value: decision, at: new Date().toISOString(), by: "예시" } : undefined } : row) }); return; }
     setBusy(niche.id);
-    try { const next = await apiRequest<Omit<Board, "pool">>("/api/v1/content/youtube/niches", { method: "POST", token, body: JSON.stringify({ clusterId: niche.id, decision }) }); setBoard(current => current && { ...current, ...next }); }
+    try { const next = await apiRequest<Omit<Board, "pool">>("/api/v1/content/youtube/niches", { method: "POST", token, body: JSON.stringify({ clusterId: niche.id, decision, ...(channel ? { channel } : {}) }) }); setBoard(current => current && { ...current, ...next }); }
     catch (reason) { setError(errorMessage(reason)); } finally { setBusy(""); }
   };
   if (!board) return error ? <div className="yp-note yp-warn" role="alert"><div>{error}</div></div> : <p className="yp-pempty" role="status">틈새 판을 불러오는 중이에요…</p>;
