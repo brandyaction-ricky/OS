@@ -7,7 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypNarrated, ypPace, ypPullStyle, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypNarrated, ypPace, ypPullStyle, ypR16, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -70,6 +70,7 @@ export function v1AutomationInput(state: Pipeline) {
   const open = ["make", "review"].includes(stages.project.yp.stage);
   const ready = Boolean(open && outline && scriptText);
   const voiceStyle = ypVoiceStyle(stages.plan.data);
+  const r16 = ypR16(stages.plan.data);
   const missing = !open ? ["구성안을 마치고 제작 단계로 넘어오기"] : !scriptText ? ["구성안 원고"] : [];
   return {
     state, scriptText: ready ? scriptText : null, title: v1Title(stages), thumbnailCopy: v1ThumbCopy(stages),
@@ -77,13 +78,15 @@ export function v1AutomationInput(state: Pipeline) {
     ...(ypFormat(stages.plan.data) === "broll" ? { renderer: "broll" as const } : {}),
     // 베마이 관점형 (2026-12-14): drawn by tools/basic (GPT 인계본: 검은 바탕 · 가운데 문장 · 캐릭터 · 빨간 자막 띠).
     ...(ypPullStyle(stages.plan.data) === "basic" ? { renderer: "basic" as const } : {}),
+    // 풀링 r16 HTML 엔진 (2026-12-21, 시험): drawn by the r16 engine on a render PC that has it (tools/r16).
+    ...(r16 ? { renderer: "r16" as const } : {}),
     ...(news ? { news: newsJobInserts(stages.outline.data.script, stages.outline.data.clips) } : {}),
     // 관점형 원고: the voice check keeps only the 제출 형식 rules (대표 2026-12-16).
     ...(ypViewFamily(stages.plan.data) ? { view: true as const } : {}),
     // 영상 목소리 (대표 2026-12-07): the voice is part of the input, so switching it asks for a new voice like a changed 원고 does.
     ...(voiceStyle ? { voiceStyle } : {}),
     plan: { format: "narrated_visual" as const, privacyStatus: "private" as const, judgmentMode: "advisory_only" as const, sourceId: stages.project.id,
-      inputKey: ready ? digest(["yp-v1-voice", stages.project.id, digest(markdown), ...(voiceStyle ? [voiceStyle] : [])]) : null, currentStage: ready ? "ready_for_voice" as const : "needs_input" as const,
+      inputKey: ready ? digest(["yp-v1-voice", stages.project.id, digest(markdown), ...(voiceStyle ? [voiceStyle] : []), ...(r16 ? ["r16"] : [])]) : null, currentStage: ready ? "ready_for_voice" as const : "needs_input" as const,
       missing, script: ready && outline ? { id: outline.id, version: outline.version } : null, packaging: null, kit: null },
   };
 }

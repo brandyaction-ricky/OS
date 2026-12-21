@@ -788,7 +788,7 @@ const ctaAtVoicePace = (speaker, work) => {
 
 export async function processMyinWords() {
   if (!myinPkg || (local && !localVoice())) return false;
-  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...pcField }) });
+  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -935,8 +935,9 @@ export async function processMyinWords() {
     const subtitleScript = job.subtitleMarkdown ? path.join(voiceDir, "subtitles.md") : script;
     if (job.subtitleMarkdown) writeFileSync(subtitleScript, job.subtitleMarkdown);
     await runAsync(myinPython, ["stage_subs_myin.py", voiceJob, videoJob, subtitleScript], { cwd: myinDir, env: aligned ? { ...env, MYIN_WORDS: "script" } : env });
+    const r16Part = job.renderer === "r16" ? await r16Prepare(work) : null;
     const bundle = path.join(out, "myin-words.json");
-    writeFileSync(bundle, JSON.stringify({ words: JSON.parse(readFileSync(path.join(out, "words.json"), "utf8")),
+    writeFileSync(bundle, JSON.stringify({ ...(r16Part ? { r16: r16Part } : {}), words: JSON.parse(readFileSync(path.join(out, "words.json"), "utf8")),
       subtitlesAss: readFileSync(path.join(out, "subs_myin.ass"), "utf8"), subtitleQc: readFileSync(path.join(out, "subs_qc.md"), "utf8"),
       speech, durationSeconds: seconds(path.join(voiceDir, "voice.wav")), wordsKind: aligned ? "script" : "heard", ...(Array.isArray(audit) ? { audit } : {}), ...(Array.isArray(misreads) ? { misreads } : {}), ...(Array.isArray(pauses) ? { pauses } : {}), ...(fixed.length ? { fixes: fixed } : {}),
       ...(readVoiceDictionaries(timing) ? { dictionary: readVoiceDictionaries(timing) } : {}) }));
@@ -1133,6 +1134,31 @@ export async function basic(job, work, videoDir, out, mode = []) {
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`basic renderer exited with ${code}`), { code: "WORKER_BASIC_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
 }
+// 풀링 r16 HTML 엔진 (2026-12-21, helper render PCs first): a 관점형 longform drawn by the r16 HTML engine
+// (tools/r16/r16.py) — only on a render PC whose R16_ENGINE folder holds it (fonts · sounds · media, never in git); it says `r16` when it
+// claims, voice too, since the engine's episode (work/r16) is made from the voice in that folder.
+const r16Root = local ? "" : process.env.R16_ENGINE ?? "";
+const r16Claim = r16Root && existsSync(path.join(r16Root, "tools", "run.py")) ? { r16: true } : {};
+const r16Python = process.env.R16_PYTHON || path.join(r16Root, ".venv", "bin", "python3");
+const r16Script = path.join(path.dirname(fileURLToPath(import.meta.url)), "r16", "r16.py");
+const r16Fail = (code, what) => { throw Object.assign(new Error(`r16 ${what} exited with ${code}`), { code: code === 3 ? "R16_VOICE_MISMATCH" : "WORKER_R16_FAILED" }); };
+/** After the voice: the engine's episode from the 원고 and the OS voice; its plan input and rules go up in the words bundle for the AI. */
+async function r16Prepare(work) {
+  const file = path.join(work, "r16-prepare.json");
+  const code = await runCode(r16Python, [r16Script, "prepare", work, "view", file], { env: process.env });
+  if (code !== 0) r16Fail(code, "prepare");
+  return JSON.parse(readFileSync(file, "utf8"));
+}
+/** mode: [] for the video, ["--preview"] for the ③ clip at 960×540, ["--sheets", dir] for the sheets; the plan is job.storyboard.
+ *  The engine draws a video only when its checks all pass; what they caught comes back as lines either way. */
+export async function r16(job, work, videoDir, out, mode = []) {
+  const plan = path.join(videoDir, "r16_plan.json");
+  writeFileSync(plan, JSON.stringify(job.storyboard));
+  const args = mode[0] === "--sheets" ? ["sheets", work, plan, mode[1]] : ["video", work, plan, out, ...(mode[0] === "--preview" ? ["--small"] : [])];
+  const code = await runCode(r16Python, [r16Script, ...args], { env: process.env });
+  if (code !== 0) r16Fail(code, args[0]);
+  try { return JSON.parse(readFileSync(mode[0] === "--sheets" ? path.join(mode[1], "check.qa.json") : out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+}
 /**
  * 최신정보형 (요청 2026-12-14): the 원고's clips · quotes · 쪽지 go into his finished video after their 낭독 lines (tools/news/splice.py).
  * Only the part of each clip is taken from its address and deleted after; a clip that cannot be taken stops here and says which.
@@ -1155,8 +1181,8 @@ export async function newsSplice(job, work, videoDir, video) {
 }
 /** The 1.3 s opening clip comes before the voice in a 베마이 video: its YouTube subtitles move by as much. */
 export const BASIC_OPENING_SECONDS = 1.3;
-const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? broll : webShort;
-const ownRenderer = (job) => job.renderer === "web" || job.renderer === "broll" || job.renderer === "basic";
+const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? broll : job.renderer === "r16" ? r16 : webShort;
+const ownRenderer = (job) => job.renderer === "web" || job.renderer === "broll" || job.renderer === "basic" || job.renderer === "r16";
 const srtTime = (s) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3_600_000)).padStart(2, "0")}:${String(Math.floor(ms / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`; };
 export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${i + 1}\n${srtTime(a)} --> ${srtTime(b)}\n${text}\n`).join("\n");
 
@@ -1167,7 +1193,7 @@ export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${
  */
 export async function processMyinPrep() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_prep_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...pcField }) });
+  const job = await call({ action: "myin_prep_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1327,7 +1353,7 @@ async function oldSheets(previous, videoDir, myinDir, style) {
 export async function processMyinRedraw() {
   if (!myinPkg || !existsSync(redrawScript)) return false;
   // An OS without this step (or one that fails to answer) never holds up the preparation after it; a changed engine still stops here.
-  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...pcField }) })
+  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }) })
     .catch((error) => { if (error.code === "MYIN_ENGINE_DIFFERENT") throw error; console.error(`myin sheets redraw claim: ${error.message}`); return { idle: true }; });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
@@ -1489,7 +1515,7 @@ async function drawStills(job, lease, { videoDir, myinDir }, drawEnv) {
 export async function processMyinClips() {
   if (!myinPkg) return false;
   const stills = stillsReady() ? { stills: true } : {};
-  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...pcField }), ...stills });
+  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }), ...stills });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1601,7 +1627,7 @@ async function patchFinal(job, work, videoDir) {
 
 export async function processMyinFinal() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...pcField }) });
+  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }) });
   if (job.idle) return false;
   stamp("claimed", job.runId);
   current = { step: "drawing", runId: job.runId };
@@ -1621,7 +1647,9 @@ export async function processMyinFinal() {
       // the picture and the voice (brought to −14 LUFS) in one pass; its subtitles are drawn in and also go to YouTube as SRT
       await drawerOf(job)(job, work, videoDir, video);
       const shift = job.renderer === "basic" ? BASIC_OPENING_SECONDS : 0;
-      writeFileSync(path.join(videoDir, "subs_youtube.srt"), webShortSrt((job.storyboard.subtitles ?? []).map(([a, b, text]) => [a + shift, b + shift, text])));
+      // r16: the engine's own subtitle timing (it joins the chapters with its own gap), written next to the video
+      if (job.renderer === "r16") renameSync(video.replace(/\.mp4$/, ".srt"), path.join(videoDir, "subs_youtube.srt"));
+      else writeFileSync(path.join(videoDir, "subs_youtube.srt"), webShortSrt((job.storyboard.subtitles ?? []).map(([a, b, text]) => [a + shift, b + shift, text])));
       // 피드용 1:1 · 4:5 (asked for on the OS): the same story drawn in each frame, with the same voice
       for (const size of Object.keys(job.sizeUploadUrls ?? {})) await webShort(job, work, videoDir, path.join(videoDir, `final_${size.replace(":", "x")}.mp4`), ["--format", size]);
     } else if (job.layout === "short") {

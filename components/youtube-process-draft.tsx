@@ -182,9 +182,12 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               <button key={value} type="button" role="radio" aria-checked={ypFormat(form) === value} className={ypFormat(form) === value ? "yp-on" : ""} disabled={!can("format")} onClick={() => edit({ format: value }, true)}>{label}</button>)}</div>
             {ypFormat(form) === "pulling" ? <div className="yp-seg2" role="radiogroup" aria-label="풀링형 갈래">{pullStyles.map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={ypPullStyle(form) === value} className={ypPullStyle(form) === value ? "yp-on" : ""} disabled={!can("pullStyle")} onClick={() => edit({ pullStyle: value }, true)}>{label}</button>)}</div> : null}
+            {/* 풀링 r16 HTML 엔진 (2026-12-21, 브랜디액션 전용 · 시험): the same 관점형 원고, drawn by the r16 engine. */}
+            {ypPullStyle(form) === "view" && homeChannel ? <div className="yp-seg2" role="radiogroup" aria-label="화면 엔진">{([["base", "기본 화면"], ["r16", "풀링 r16 엔진(시험)"]] as const).map(([value, label]) =>
+              <button key={value} type="button" role="radio" aria-checked={(form.engine ?? "base") === value} className={(form.engine ?? "base") === value ? "yp-on" : ""} disabled={!can("engine")} onClick={() => edit({ engine: value }, true)}>{label}</button>)}</div> : null}
             </>}
             <p className="yp-hint">{ypPullStyle(form) === "basic" ? "베이직한 마케팅 이야기 채널의 형식이에요. 원고는 「[공통] 집필 — 관점형」과 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」대로 써요. 말로 구독·판매를 권하지 않아요."
-              : ypPullStyle(form) === "view" ? "원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요."
+              : ypPullStyle(form) === "view" ? `원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요.${form.engine === "r16" ? " 화면은 풀링 r16 엔진이 그려요(시험): 내 AI가 엔진 규칙대로 장면을 설계하고, 엔진이 있는 영상 만드는 컴퓨터만 맡아요." : ""}`
               : ypPullStyle(form) === "news" ? "권위자 · 공식 인물의 말을 원어 클립과 번역 자막으로 보여 주고, 대표 관점으로 풀어요(8분 안팎, 브랜디액션 채널만). 원고는 「[형식] 최신정보형」대로 써요. 지금은 구성안까지 쓰고, 클립 화면이 준비되면 제작으로 넘어가요."
               : ypPullStyle(form) === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문, 진단은 마무리 앞 한 줄(15초)만. 쇼릴 없이, 말로 구독을 권하지 않아요."
               : ypFormat(form) === "key" ? "채널 상품을 사게 하는 영상이에요. 견본 인물 한 명이 상품을 받는 순서를 따라가고, 말로 권하는 건 두 번까지예요. 무엇을 권할지는 채널 정본이 정하고, 원고는 「[공통] 집필 — 관점형」으로 써요."

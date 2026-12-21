@@ -50,13 +50,13 @@ test("생산성 3번: a storyboard no AI took in 10 minutes goes to the company 
   assert.match(jobs, /export const STORYBOARD_HANDOFF_MINUTES = 10;/);
   assert.match(handoff, /\.eq\("status", "backlog"\)[\s\S]*\.lt\("created_at", new Date\(now - STORYBOARD_HANDOFF_MINUTES \* 60_000\)/);
   assert.match(handoff, /if \(m\.executor \|\| !job\.owner_id \|\| !job\.parent_id \|\| !m\.myinRunId\) continue;/);
-  assert.match(handoff, /if \(run\?\.stage !== "words_ready" \|\| run\.renderer === "broll" \|\| run\.renderer === "basic"\) continue;/, "B-roll clips need broll_search");
+  assert.match(handoff, /if \(run\?\.stage !== "words_ready" \|\| run\.renderer === "broll" \|\| run\.renderer === "basic" \|\| run\.renderer === "r16"\) continue;/, "B-roll clips need broll_search");
   assert.match(handoff, /const closed = await saveJob\(job, \{ status: "cancelled"[\s\S]*\.catch\(\(\) => null\);\n\s+if \(!closed\) continue;/, "a job an AI took meanwhile stays with it");
   assert.match(handoff, /requestGptStoryboard\(job\.parent_id, job\.owner_id, true\)/);
   assert.match(jobs, /if \(!last\?\.owner_id \|\| \(meta\(last\)\.executor && !meta\(last\)\.handoff\)\) return null;/);
   assert.match(read("lib/server/youtube-gpt-jobs.ts"), /\{ tier, handoff \}\);/);
   assert.match(read("app/api/v1/content/youtube-automation/media/route.ts"), /if \(input\.action === "heartbeat"\) after\(\(\) => import\("@\/lib\/server\/youtube-ai-jobs"\)\.then\(\(jobs\) => jobs\.handOffStaleStoryboards\(\)\)/);
-  assert.match(read("components/myin-v13-panel.tsx"), /handoff=\{recycled \|\| run\.renderer === "broll" \|\| run\.renderer === "basic" \? undefined : 10\}/);
+  assert.match(read("components/myin-v13-panel.tsx"), /handoff=\{recycled \|\| run\.renderer === "broll" \|\| run\.renderer === "basic" \|\| run\.renderer === "r16" \? undefined : 10\}/);
   assert.match(read("components/youtube-production-steps.tsx"), /분 넘게 안 가져가면 회사 GPT가 대신 써요/);
 });
 
