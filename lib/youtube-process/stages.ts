@@ -265,6 +265,8 @@ export interface YpReview2 {
   history?: Pick<YpReview2, "source" | "key" | "at" | "pass" | "gates">[];
   paragraphKeys?: string[];
   reviewedParagraphs?: number[];
+  /** 영상 QA 2/7: the project's billed GPT 검수 runs and their 원 so far; partial = runs from before this was kept, their 원 unknown. */
+  tally?: { runs: number; won: number; partial?: boolean };
   key: string; pass?: boolean; gates: { gate: number; pass: boolean; items: YpReview2Item[] }[]; doubts: string[]; error?: string;
 }
 /** 화면 자동 검사 (owner 2026-10-29, ④): GPT looks at the render PC's 점검 시트 (one frame per scene) for text past its box,
@@ -576,7 +578,8 @@ export function withNotePatch(outline: YpOutline, patch: YpNotePatch, by: string
   if (patch.note) {
     if (notes.length >= 200) throw new Error("구간 의견이 200개를 넘었어요. 끝난 의견을 정리한 뒤 남겨 주세요.");
     const decision = patch.note.decision;
-    if (decision && decision.key !== scriptKey(outline.script)) throw new Error("원고가 바뀌었어요. 현재 원고를 검수한 뒤 결정해 주세요.");
+    // 무시 (영상 QA 1/7, 대표 2026-12-21) can still settle a 지적 of the judgement before an edit; 채택 · 수정 요청 need the 원고 it read.
+    if (decision && decision.action !== "ignore" && decision.key !== scriptKey(outline.script)) throw new Error("원고가 바뀌었어요. 현재 원고를 검수한 뒤 결정해 주세요.");
     if (decision && notes.some(note => note.decision?.key === decision.key && note.decision.issue === decision.issue)) throw new Error("이미 결정한 지적이에요.");
     // The same 지적 again after 다시 검수: one note per passage and comment.
     if (notes.some(note => live(note) && note.quote === patch.note!.quote && note.text === patch.note!.text)) throw new Error("이 문장에 같은 의견이 이미 있어요. 구간 의견에서 그 의견을 이어 가 주세요.");

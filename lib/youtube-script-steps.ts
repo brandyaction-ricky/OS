@@ -1,20 +1,50 @@
 // 원고 쓰는 12단계 (대표 2026-12-15): the steps, what each opens and leaves come from the OS document 「원고 쓰는 순서 — 세 채널 한 장
 // 지도」 (its 1절 table, and the 2절 table for what differs per channel), so the screen follows the document when it changes.
 
+import { scriptKey } from "./youtube-process/stages.ts";
+
 export interface ScriptStep { n: number; title: string; owner: boolean; leak: boolean; open: string; task: string; leave: string; who: string }
 export interface ScriptStepNotes { read?: string; review?: string }
 
-type Judgement = { key: string; pass?: boolean; gates: { pass: boolean; items: { grade: string }[] }[] };
+type Item = { paragraph?: number; quote?: string; grade: string; reason?: string; fix?: string };
+type Judgement = { key: string; pass?: boolean; gates: { gate?: number; pass: boolean; items: Item[] }[] };
+type Review = Judgement & { state: string; history?: Judgement[] };
+type DecisionNote = { id?: string; quote: string; text: string; state: string; past?: string; decision?: { key: string; issue: string; action: string; reason?: string } };
 /** The GPT 두 번째 검수 of this very 원고 (its key): the current judgement, else the latest kept one with that key. */
-export function review2For(review: (Judgement & { state: string; history?: Judgement[] }) | undefined, key: string) {
+export function review2For(review: Review | undefined, key: string) {
   return review?.state === "done" && review.key === key ? review : (review?.history ?? []).filter(item => item.key === key).at(-1);
 }
-/** 두 번째 검수 통과 (대표 2026-12-20): the 원고 that goes to 제작 is one GPT judged and passed; 하 items never fail a judgement. */
-export function review2Missing(judged: Judgement | undefined) {
-  if (!judged) return "지금 원고로 받은 두 번째 검수가 없어요. 「GPT 검수 받기」나 「다시 검수」를 눌러 주세요";
-  if (judged.pass) return "";
-  const n = judged.gates.flatMap(gate => gate.pass ? [] : gate.items.filter(item => item.grade !== "하")).length;
-  return `두 번째 검수를 통과하지 못했어요. ${n ? `걸린 곳 ${n}개를 ` : ""}고치고 「다시 검수」를 눌러 주세요`;
+const bare = (text: string) => text.replace(/[\s*_~`]/g, "");
+/** A 지적's id inside its judgement (gate, place, content). */
+export const review2Issue = (gate: number, index: number, item: unknown) => scriptKey(JSON.stringify([gate, index, item]));
+/** The decision made on a 지적: by its judgement and place, else (carried over by 다시 검수 to another place) by its sentence and
+ *  comment — 무시 by the 지적's reason, 채택 · 수정 요청 by the text sent. */
+export function review2NoteFor<N extends DecisionNote>(notes: N[], key: string, issue: string, item: Item) {
+  const hits = notes.filter(note => note.decision && (note.decision.key === key && note.decision.issue === issue
+    || bare(note.quote) === bare(item.quote ?? "") && (note.decision.action === "ignore" ? note.decision.reason === (item.reason ?? "").slice(0, 1000) : note.text === (item.fix || item.reason))));
+  return hits.find(note => !note.past) ?? hits[0];
+}
+/** 상 · 중 지적 of failing gates nobody has settled (대표 2026-12-21, 영상 QA 1/7): 무시 with its reason settles one; 채택 · 수정 요청
+ *  settles it once it reached the 원고 (its 수정안 applied, alone or in a paragraph's bundle, or the sentence is no longer there). */
+export function review2Unsettled(judged: Judgement, notes: DecisionNote[], script: string) {
+  const text = bare(script);
+  return judged.gates.flatMap((gate, g) => gate.pass ? [] : gate.items.flatMap((item, i) => {
+    if (item.grade === "하") return [];
+    const note = review2NoteFor(notes, judged.key, review2Issue(gate.gate ?? g, i, item), item);
+    const settled = note && (note.decision?.action === "ignore" || note.state === "applied"
+      || notes.some(other => other.id === note.past && other.state === "applied") || !text.includes(bare(item.quote ?? "")));
+    return settled ? [] : [item];
+  }));
+}
+/** 두 번째 검수 (대표 2026-12-20 · 12-21): 제작 needs a GPT judgement; it opens when the latest one passed for this 원고, or when every
+ *  상 · 중 지적 in it is settled by the 담당자 (검수는 조언, 마지막 판단은 담당자). 하 never holds it. */
+export function review2Missing(review: Review | undefined, key: string, notes: DecisionNote[] = [], script = "") {
+  const exact = review2For(review, key);
+  if (exact?.pass) return "";
+  const judged = exact ?? (review?.state === "done" ? review : review?.history?.at(-1));
+  if (!judged) return "지금 원고로 받은 두 번째 검수가 없어요. 「GPT 검수 받기」를 눌러 주세요";
+  const left = review2Unsettled(judged, notes, script).length;
+  return left ? `두 번째 검수 지적 ${left}곳이 아직 정리되지 않았어요. 지적마다 「채택」해 원고에 반영하거나 「무시」와 이유를 적어 주세요` : "";
 }
 
 /** The text under a heading that starts with `start` (e.g. "## 12.", "### 9-4."), up to the next heading of the same or a higher level. */

@@ -8,6 +8,8 @@ export interface ContentModelRequest {
   jsonSchema?: Record<string, unknown>;
   maxTokens: number;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
+  /** GPT only: the tokens the answer was billed for, finished or not (영상 QA 2/7 shows what a project's 검수 cost). */
+  onUsage?: (usage: { input: number; output: number }) => void;
   timeoutMs?: number;
   /** Images shown with the prompt (the 화면 자동 검사's 점검 시트, B-roll clip strips): a URL the provider can fetch, or a data: URL. */
   images?: string[];
@@ -51,9 +53,9 @@ function postJson(url: string, headers: Record<string, string>, payload: unknown
   });
 }
 
-export async function generateContentText({ prompt, model, jsonSchema, maxTokens, effort, timeoutMs = 170_000, cachedPrefix, images }: ContentModelRequest) {
+export async function generateContentText({ prompt, model, jsonSchema, maxTokens, effort, timeoutMs = 170_000, cachedPrefix, images, onUsage }: ContentModelRequest) {
   if (model.startsWith("gpt-6")) return generateOpenAiContentText(   // gpt-6-astra · gpt-6-luna · gpt-6.1-sol · gpt-6.1-terra
-    { prompt: cachedPrefix ? `${cachedPrefix}\n\n${prompt}` : prompt, model, jsonSchema, maxTokens, effort, timeoutMs, images });
+    { prompt: cachedPrefix ? `${cachedPrefix}\n\n${prompt}` : prompt, model, jsonSchema, maxTokens, effort, timeoutMs, images, onUsage });
   const key = process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
   if (!key) throw new ApiError(503, "CLAUDE_NOT_CONFIGURED", "Claude API 키가 아직 연결되지 않았습니다.");
   const { ok, body } = await postJson("https://api.anthropic.com/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01" },
@@ -67,7 +69,7 @@ export async function generateContentText({ prompt, model, jsonSchema, maxTokens
   return outputText(body);
 }
 
-async function generateOpenAiContentText({ prompt, model, jsonSchema, maxTokens, effort, timeoutMs = 120_000, images }: ContentModelRequest) {
+async function generateOpenAiContentText({ prompt, model, jsonSchema, maxTokens, effort, timeoutMs = 120_000, images, onUsage }: ContentModelRequest) {
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) throw new ApiError(503, "OPENAI_NOT_CONFIGURED", "OpenAI API 키가 아직 연결되지 않았습니다.");
   const { ok, body } = await postJson("https://api.openai.com/v1/responses", { authorization: `Bearer ${key}` },
@@ -75,6 +77,8 @@ async function generateOpenAiContentText({ prompt, model, jsonSchema, maxTokens,
     { model, input: [{ role: "user", content: images?.length ? [{ type: "input_text", text: prompt }, ...images.map((url) => ({ type: "input_image", image_url: url, detail: "high" }))] : prompt }], max_output_tokens: maxTokens, ...(effort ? { reasoning: { effort } } : {}),
       text: { format: jsonSchema ? { type: "json_schema", name: "content_result", strict: true, schema: jsonSchema } : { type: "json_object" } }, store: false }, timeoutMs);
   if (!ok) throw new ApiError(502, "OPENAI_GENERATION_FAILED", "OpenAI 콘텐츠 생성 요청에 실패했습니다.");
+  const billed = body.usage as { input_tokens?: number; output_tokens?: number } | undefined;
+  if (billed) onUsage?.({ input: billed.input_tokens ?? 0, output: billed.output_tokens ?? 0 });
   if (body.status !== "completed") {
     // Say why and how much went to thinking, so the next unfinished run can be told apart from the 12-15 length cap.
     const reason = (body.incomplete_details as { reason?: string } | undefined)?.reason ?? String(body.status ?? "");
