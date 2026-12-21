@@ -1003,7 +1003,7 @@ export async function claimMyinWords(service: Service = createServiceSupabase(),
       ...(earlier.length ? { earlier } : {}), ...(run.recycle ? { recycle: run.recycle } : {}), ...(tempo !== "1" ? { voiceTempo: tempo, pulling: true } : {}),
       ...(preview ? { previewUploadUrl: preview.signedUrl } : {}), ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}),
       ...(run.shortFormat ? { shortFormat: run.shortFormat } : {}), ...(run.voiceStyle ? { voiceStyle: run.voiceStyle } : {}), ...(dictionary?.exists ? { dictionary: dictionaryFiles(dictionary.dictionary) } : {}),
-      ...(run.voiceDirs ? { sentDirs: run.voiceDirs.rows } : {}),
+      ...(run.voiceDirs ? { sentDirs: run.voiceDirs.rows } : {}), ...await r16NewsFor(service, run),
       ...(run.voicePatch && run.final && !owner ? { patch: { videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, finalFiles(record, run, lease.token).video) } } : {}),
       ...(run.voiceFixes?.length ? { fixes: run.voiceFixes.map(({ memo, say, read, video, take, pause }) => ({ memo, ...(say ? { say } : {}), ...(read ? { read } : {}), ...(video ? { video } : {}),
         ...(take ? { take } : {}), ...(pause ? { pause } : {}) })) } : {}) };
@@ -2399,6 +2399,17 @@ async function newsFor(service: Service, run: MyinRun) {
   const missing = input.news?.filter(item => item.kind === "clip" && !("url" in item && item.url)).map(item => item.n) ?? [];
   if (missing.length) throw new ApiError(409, "NEWS_CLIP_MISSING", `클립 ${missing.join(" · ")}번의 영상 주소가 없어요.`);
   return { news: input.news ?? [] };
+}
+
+/** 최신정보형 on the r16 engine (2026-12-21): the whole 원고 ([클립] · [글] · [쪽지] and its 자료 표, which the engine reads) and each clip's
+ *  address and part, for the episode the render PC makes right after the voice (the engine times the clips into the video). */
+async function r16NewsFor(service: Service, run: MyinRun) {
+  if (run.renderer !== "r16" || !run.news) return {};
+  const { data } = await service.from("os_records").select("metadata").eq("id", run.script.id).maybeSingle();
+  const script = (data?.metadata as { manuscript?: unknown } | undefined)?.manuscript;
+  if (typeof script !== "string" || !script.trim()) throw new ApiError(409, "R16_NEWS_SCRIPT_MISSING", "구성안 원고를 찾지 못했어요.");
+  const { news = [] } = await newsFor(service, run);
+  return { r16News: { script, clips: news.flatMap(item => item.kind === "clip" && "url" in item ? [{ n: item.n, url: item.url, start: item.start, end: item.end, label: item.label }] : []) } };
 }
 
 export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false, r16 = false) {

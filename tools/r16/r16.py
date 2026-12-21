@@ -3,12 +3,14 @@
 sheets and its video. The engine itself is not in git (fonts · sounds · media): R16_ENGINE is its folder, with its own python
 (R16_PYTHON, else <engine>/.venv/bin/python3), node with playwright, ffmpeg and Chrome (PW_EXE).
 
-  python3 r16.py prepare <work> <view|info> <out.json>   원고 + OS voice → episode <work>/r16, plan input + the engine's rules
+  python3 r16.py prepare <work> <view|info> <out.json> [news.json]   원고 + OS voice → episode <work>/r16, plan input + the engine's rules
   python3 r16.py sheets  <work> <plan.json> <dir>        the plan drawn and checked: one still per scene, twelve to a sheet
   python3 r16.py video   <work> <plan.json> <out.mp4>    the mp4 (the engine draws it only when every check passes)
 
 <work> is the run's clone: voice/os_voice/{script.md,voice.wav} and voice/os_myin/words.json from the OS voice stage.
 sheets and video leave <out>.qa.json {lines} with what the engine's checks caught. Exit 3: the voice does not match the 원고.
+news.json (최신정보형): {script: the whole 원고, clips: [{n, url, start, end, label}]} — each clip's part is taken from its address
+(tools/news/splice.py, as the 기본 화면 does) into the episode before it is timed. Exit 40+n: clip n could not be taken.
 """
 import json, os, re, shutil, subprocess, sys
 from difflib import SequenceMatcher
@@ -77,13 +79,47 @@ def caught(ep):
     return [" ".join(str(x) for x in row) if isinstance(row, list) else str(row) for row in rows]
 
 
-def prepare(work, fmt, out):
+def engine_markup(md):
+    """The OS 원고 as the engine reads it: the editor saves 「\\[클립 1]」 · 「\\>」 (unescaped as news-format.ts plain() does), the
+    engine wants 「**[클립 1]**」 for [낭독] · [클립 n] · [글 n] · [쪽지]."""
+    out = []
+    for line in md.replace("\r", "").split("\n"):
+        s = re.sub(r"\\([\\`*_{}\[\]()#+\-.!>|])", r"\1", line.strip())
+        m = re.match(r"^\[(낭독|클립\s*\d+|글\s*\d+|쪽지)\]\s*(.*)$", s)
+        out.append(f"**[{m.group(1)}]** {m.group(2)}".rstrip() if m else s)
+    return "\n".join(out) + "\n"
+
+
+def take_clips(ep, structure, clips):
+    """assets.json clips (as the engine's clips.py attach leaves them) from 클립 준비: the part only, the speaker's name from the 원고's
+    [클립 n] head, and the screen's source mark from its 자료 표 — or 클립 준비's label where the table has none."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "news"))
+    from splice import probe, take_clip
+    src = os.path.join(ep, "media", "src")
+    os.makedirs(src, exist_ok=True)
+    assets, sources = json.load(open(os.path.join(ep, "assets.json"), encoding="utf-8")), structure.setdefault("sources", {})
+    for b in (b for b in structure["blocks"] if b["type"] == "clip"):
+        item = next((c for c in clips if f"c{c['n']}" == b["id"]), None)
+        # half a second more than the part: the engine grabs the clip's last picture at exactly its length (12-21 시험)
+        got = take_clip(dict(item, end=item["end"] + 0.5), src) if item else None
+        if not got: print(f"r16: 클립 {b['id'][1:]}번을 받지 못했습니다", file=sys.stderr); sys.exit(40 + int(b["id"][1:]))
+        assets.setdefault("clips", {})[b["id"]] = {"src": got, "ss": 0, "d": round(min(probe(got)["dur"] - 0.3, item["end"] - item["start"]), 2),
+                                                   "name": b.get("name") or "", "role": ""}   # 최신정보형 heads are 매체 · 날짜 · 길이 (no speaker): the designer names them from the 원고
+        if not (sources.get(b["id"]) or {}).get("tag"): sources.setdefault(b["id"], {})["tag"] = item["label"]
+    json.dump(assets, open(os.path.join(ep, "assets.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    json.dump(structure, open(os.path.join(ep, "structure.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def prepare(work, fmt, out, news_file=""):
     ep = os.path.join(work, "r16")
     os.makedirs(os.path.join(ep, "voice"), exist_ok=True)
-    shutil.copyfile(os.path.join(work, "voice", "os_voice", "script.md"), os.path.join(ep, "원고.md"))
+    news = json.load(open(news_file, encoding="utf-8")) if news_file else None
+    if news: open(os.path.join(ep, "원고.md"), "w", encoding="utf-8").write(engine_markup(news["script"]))
+    else: shutil.copyfile(os.path.join(work, "voice", "os_voice", "script.md"), os.path.join(ep, "원고.md"))
     json.dump({"vtone": "bw", "format": fmt}, open(os.path.join(ep, "assets.json"), "w", encoding="utf-8"))
     if engine(ep, "parse"): sys.exit("r16: 원고 읽기에서 멈춤")
     structure = json.load(open(os.path.join(ep, "structure.json"), encoding="utf-8"))
+    if news: take_clips(ep, structure, news["clips"])
     words = json.load(open(os.path.join(work, "voice", "os_myin", "words.json"), encoding="utf-8"))
     try: voice = chapter_voice(structure, words, os.path.join(work, "voice", "os_voice", "voice.wav"), os.path.join(ep, "voice"))
     except ValueError as e: print(e, file=sys.stderr); sys.exit(3)

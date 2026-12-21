@@ -34,3 +34,35 @@ except ValueError as e: assert "p0s1" in str(e)
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
 });
+
+// 최신정보형 on r16 (대표 2026-12-21 「정보형도 바로 진행」): the OS editor's 「\[클립 1]」 marks reach the engine as 「**[클립 1]**」.
+test("r16 정보형: the OS 원고's escaped marks become the engine's markup; 낭독 lines and quotes are untouched", () => {
+  const script = `
+import sys; sys.path.insert(0, "tools/r16")
+from r16 import engine_markup
+md = "## 도입\\n\\n\\\\[클립 1] NBC · 약 6초\\n\\n\\\\> 원문: \\"So\\"\\n\\n> 자막: 신입 수준입니다.\\n\\n\\\\[낭독]\\n\\n방금 이 말을 한 사람은 사장입니다.\\n\\n↳ 자막: 27%\\n\\n\\\\[글 2] 보고서\\n\\n\\\\[쪽지] 첫 계단\\n\\n//"
+out = engine_markup(md).split("\\n")
+assert out[2] == "**[클립 1]** NBC · 약 6초", out
+assert out[4] == '> 원문: "So"' and out[6] == "> 자막: 신입 수준입니다." and out[8] == "**[낭독]**", out
+assert out[10] == "방금 이 말을 한 사람은 사장입니다." and out[12] == "↳ 자막: 27%", out
+assert out[14] == "**[글 2]** 보고서" and out[16] == "**[쪽지]** 첫 계단" and out[18] == "//", out
+`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test("r16 정보형: the plan offers the engine for 최신정보형 too; the voice claim brings the whole 원고 and its clips", async () => {
+  const { ypR16 } = await import("../lib/youtube-process/stages.ts");
+  assert.equal(ypR16({ format: "pulling", pullStyle: "news", engine: "r16" }), true);
+  assert.equal(ypR16({ format: "pulling", pullStyle: "view", engine: "r16" }), true);
+  assert.equal(ypR16({ format: "pulling", pullStyle: "lecture", engine: "r16" }), false);
+  assert.equal(ypR16({ format: "pulling", pullStyle: "news" }), false);
+  const { readFile } = await import("node:fs/promises");
+  const run = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.match(run, /if \(run\.renderer !== "r16" \|\| !run\.news\) return \{\};/);
+  assert.match(run, /\.\.\.await r16NewsFor\(service, run\),/, "words claim");
+  const worker = await readFile(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /r16Prepare\(work, job\.r16News\)/);
+  assert.match(worker, /news \? "info" : "view"/);
+  assert.match(worker, /code > 40 && code <= 90 \? `NEWS_CLIP_FAILED_\$\{code - 40\}`/, "a clip that cannot be taken stops with the 기본 화면's clip message");
+});
