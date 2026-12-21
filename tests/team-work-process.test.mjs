@@ -83,12 +83,45 @@ const rows = plan.lines.map((l) => ({
     processNext: l.next,
   },
 }));
-test("daily format reads live task state, removes completed and past due, keeps stable numbers", () => {
-  const view = work.processView([{ ...rows[0], status: "done" }, ...rows.slice(1)], [], "2026-12-22");
-  assert.deepEqual(
-    view.lines.map((l) => l.number),
-    [3],
-  );
+test("daily summary puts oldest overdue first, then today's work, then normal groups without duplicates", () => {
+  const view = work.processView([
+    ...rows,
+    { ...rows[0], due_date: null, metadata: { ...rows[0].metadata, processNumber: 4 } },
+  ], []);
+  const output = work.processSummary({ ...plan, lines: view.lines }, "2027-01-03");
+  assert.ok(output.startsWith("[01/03 9기 업무 공정]\n\n🚨 기한 초과 업무 · 2건\n#2 "));
+  assert.match(output, /#1 가온 : \[준비\] 안내글 → 12\/29 \(5일 지남\) → 나래: 연결\nㄴ 수정 확인/);
+  assert.match(output, /📌 오늘 마감 업무 · 1건\n#3 [^\n]+ → 01\/03\n\n📅 주요 일정/);
+  assert.match(output, /━━ 준비 ━━\n#4 .*기한 미정/);
+  assert.deepEqual(output.match(/#\d+/g), ["#2", "#1", "#3", "#4"]);
+  assert.doesNotMatch(output, /남은 업무가 없습니다|12\/31 광고 시작/);
+});
+
+test("KST midnight moves a task from today to overdue. Empty sections and closed work stay hidden", () => {
+  const lines = work.processView([
+    { ...rows[0], status: "done" },
+    { ...rows[0], status: "cancelled" },
+    { ...rows[0], status: "archived" },
+    { ...rows[0], archived_at: "2026-12-21T01:00:00Z" },
+    rows[1],
+  ], []);
+  const before = work.processSummary(lines, work.koreaDay(new Date("2026-12-21T14:59:59Z")));
+  const after = work.processSummary(lines, work.koreaDay(new Date("2026-12-21T15:00:00Z")));
+  assert.match(before, /📌 오늘 마감 업무 · 1건\n#2 /);
+  assert.doesNotMatch(before, /기한 초과|#1 |남은 업무가 없습니다/);
+  assert.match(after, /🚨 기한 초과 업무 · 1건\n#2 .*1일 지남/);
+  assert.doesNotMatch(after, /오늘 마감|#1 |남은 업무가 없습니다/);
+  assert.equal(work.processSummary({ ...lines, lines: [] }, today), "[12/21 9기 업무 공정]\n남은 업무가 없습니다.");
+});
+
+test("approval keeps input order while the daily post uses the updated deadline", () => {
+  const preview = work.processSummary(plan, today, true);
+  assert.deepEqual(preview.match(/#\d+/g), ["#1", "#2", "#3"]);
+  assert.doesNotMatch(preview, /🚨|📌|📅/);
+  const moved = work.processView([{ ...rows[1], due_date: "2026-12-28" }], []);
+  const output = work.processSummary(moved, "2026-12-22");
+  assert.doesNotMatch(output, /🚨|📌|📅/);
+  assert.match(output, /━━ 진행 ━━\n#2 .*12\/28/);
 });
 
 function fixture() {
@@ -199,10 +232,14 @@ test("KST 9am only, delivery is claimed once even for concurrent execution", asy
       return 42;
     };
   const day = new Date("2026-12-21T00:00:00Z");
+  f.tables.os_records = [rows[0], rows[1], { ...rows[2], due_date: "2026-12-19" }];
   assert.equal(await f.publishProcesses(f.db, send, new Date("2026-12-20T23:00Z")), 0);
   await Promise.all([f.publishProcesses(f.db, send, day), f.publishProcesses(f.db, send, day)]);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].chat, "room");
+  assert.match(sent[0].text, /🚨 기한 초과 업무 · 1건\n#3 .*2일 지남[\s\S]+📌 오늘 마감 업무 · 1건\n#2 /);
+  assert.deepEqual(sent[0].text.match(/#\d+/g), ["#3", "#2", "#1"]);
+  assert.match(sent[0].text, /2번 완료[\s\S]+공정판 보기/);
   assert.match(sent[0].text, /다음 회의로/);
   assert.equal(f.writes.filter((w) => w.value.message_id === 42).length, 1);
 });
