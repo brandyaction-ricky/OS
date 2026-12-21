@@ -47,7 +47,9 @@ export async function joinMeetingTodos(service: SupabaseClient, actorDb: Supabas
   const have = new Set(items.map(item => item.text?.trim()));
   const older = unresolvedOpenItems(sameBusiness as Array<{ starts_at: string | null; created_at: string | null; metadata: { items?: MeetingItem[] } }>)
     .filter(item => !have.has(item.text.trim())).slice(0, Math.max(0, 100 - items.length))
-    .map(item => ({ id: crypto.randomUUID(), kind: "open", text: item.text.trim(), state: "pending", source: item.source ?? "manual", carried: true }));
+    .map(item => ({ id: crypto.randomUUID(), kind: "open", text: item.text.trim(), state: "pending", source: item.source ?? "manual", carried: true,
+      // A choice made in a meeting nobody confirmed (12-18: AI 해결 제안) comes along as a proposal instead of vanishing (12-21 신고).
+      ...(item.resolution ? { resolution: item.resolution, resolutionNote: item.resolutionNote, resolutionBy: item.resolutionBy } : {}) }));
   for (const item of older) { items.push(item); have.add(item.text); }
   if (!queued?.length && !older.length && !(row?.metadata?.items ?? []).some((item: Item) => !item.carried)) return meeting.version;
   // meeting.save takes at most 100 items.

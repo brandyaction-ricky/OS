@@ -94,3 +94,16 @@ test("a new meeting also takes older 미결 no meeting took over, marked carried
   assert.equal(await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인"), 2);
   assert.equal(JSON.stringify(db.meeting.metadata.items.map(item => [item.text, item.carried])), JSON.stringify([["지난 미결", true], ["옛 미결", true]]));
 });
+
+test("an unconfirmed meeting's 해결 proposal comes along with the carried 미결 (12-21 신고)", async () => {
+  const { joinMeetingTodos } = await load();
+  const meetings = [
+    { id: "m1", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-18T01:00:00Z", metadata: { items: [{ id: "a", kind: "open", text: "AI가 해결이라 본 미결", state: "pending", carried: true, resolution: "resolved", resolutionNote: "결론 남", resolutionBy: "ai" }, { id: "b", kind: "open", text: "그냥 미결", state: "pending" }] } },
+  ];
+  const db = fakeDb({ meetings, meeting: { id: "new", version: 1, metadata: { items: [] } } });
+  await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인");
+  const byText = Object.fromEntries(db.meeting.metadata.items.map(item => [item.text, item]));
+  assert.equal(byText["AI가 해결이라 본 미결"].resolution, "resolved");
+  assert.equal(byText["AI가 해결이라 본 미결"].resolutionBy, "ai");
+  assert.equal(byText["그냥 미결"].resolution, undefined);
+});
