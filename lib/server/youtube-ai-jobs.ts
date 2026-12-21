@@ -16,6 +16,7 @@ import { readPipeline } from "./content-pipeline";
 import { productJobFacts } from "./production-canon";
 import { assertScriptInputs, previousEpisode, previousMaterialsPart, saveScriptBundle, scriptBundleSchema, scriptInputKey, scriptJobCard, scriptCanonTrace } from "./youtube-script-job";
 import { assertFinishedThumb, assertViewDocsOpen, assertViewpointInputs, isViewScript, saveViewpoint, viewCanonRefs, viewpointCard, viewpointInputKey } from "./youtube-viewpoint";
+import { scriptRevisionPart } from "@/lib/youtube-script-steps";
 import { checkScenePlan, SCENE_PLAN_JSON_SCHEMA, scenePlanPrompt, youtubeSceneRuleRefs } from "./youtube-scenes";
 import { checkPronunciation, pronunciationPrompt, PRONUNCIATION_JSON_SCHEMA } from "./youtube-voice-worker";
 import { YOUTUBE_VISUAL_TEMPLATE_VERSION } from "@/lib/youtube-visual-template";
@@ -1126,8 +1127,10 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const scriptRefs = view?.trace ?? await scriptCanonTrace(service());
     const trace = facts ? [...scriptRefs, facts.ref] : scriptRefs;
     const lease = await take(trace);
+    // 영상 QA 3/7: a 다시 쓰기 mends the 원고 there with the 지적 left, instead of the first-draft card alone.
+    const stages = isYoutubeV1(state.source) ? v1Stages(state) : null, fix = stages ? scriptRevisionPart(stages.outline.data, stages.review2.data) : "";
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
-      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: (facts ? facts.text + "\n\n" : "") + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes,
+      ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: (facts ? facts.text + "\n\n" : "") + (fix && fix + "\n") + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes,
         // The 영상 목적 the confirmed 관점 한 장 was made for wins, so 맺음 and 권유 match the page (정본 3절).
         role, attachments: m.attachments, ...(view ? { view: { page, list: view.list, broll: view.broll, pair: viewpoint?.pair } } : {}) }) };
   }
