@@ -16,6 +16,8 @@ export const SCRIPT_CANON_ROLES = ["youtube.writing", "youtube.structure", "scri
 export const FORMAT_ROLE = { pulling: "youtube.format.pulling", broll: "youtube.format.broll", key: "youtube.format.key", news: "youtube.format.pulling-news" } as const;
 /** 관점형 정본 — the one canon a 관점형 원고 is written from (대표 2026-12-16). */
 export const VIEW_CANON_ROLE = "youtube.writing-view";
+/** B-roll 집필 정본 (대표 2026-12-21 「추천대로 진행」): a B-roll 에세이형 원고 is written from it; 관점형 only where its 1절 points. */
+export const BROLL_WRITING_ROLE = "youtube.writing-broll";
 /** 베마이 관점형 (대표 2026-12-14): 베이직한 마케팅 이야기의 집필 보충. */
 export const BASIC_CANON_ROLE = "youtube.basic-writing";
 /** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. */
@@ -69,6 +71,9 @@ const docText = async (title: string, part = false) => {
 
 /** 원고 쓰는 순서 (대표 2026-12-15): the one-page map whose step table the 구성안 screen shows as its step bar. */
 export const scriptStepsText = () => docText("원고 쓰는 순서", true);
+
+/** B-roll 집필 정본's body, for the GPT 검수 of a B-roll 에세이형 원고. */
+export const brollWritingText = async () => String((await roleDoc(createServiceSupabase(), BROLL_WRITING_ROLE, true)).content_md ?? "");
 
 /** 관점형 정본 for the GPT 검수: its body (0절 요약 · 1절 대표 확정) and, from the 전체 판 attached at its foot, 9-4 and 12절. */
 export async function viewCanonText() {

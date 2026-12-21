@@ -61,7 +61,7 @@ import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
 import { thumbLookSchema } from "@/lib/youtube-process/thumb-edit";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
 import { roleDocs } from "./canon-roles";
-import { SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
+import { BROLL_WRITING_ROLE, SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 import { basicStoryboardCard, checkBasicResult } from "./basic-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
@@ -887,10 +887,11 @@ async function myinCardDocIds(docs = MYIN_CARD_DOCS) {
 /** 유튜브 롱폼 정본 위계 (대표 2026-12-16): the head of every longform AI card, so no step asks for rules another step does not.
  *  Each canon is named by its current title, read by role when the job is taken, so a renamed canon is still named right (대표 2026-12-17). */
 async function canonOrderText() {
-  const roles = [VIEW_CANON_ROLE, SPEAKER_ROLE, "youtube.voice", ...SCRIPT_CANON_ROLES, "youtube.planning", "youtube.packaging"];
-  const [view, speaker, voice, process, , , , planning, packaging] = (await roleDocs(service(), roles)).map(doc => `「${doc.title}」`);
+  const roles = [VIEW_CANON_ROLE, SPEAKER_ROLE, "youtube.voice", ...SCRIPT_CANON_ROLES, "youtube.planning", "youtube.packaging", BROLL_WRITING_ROLE];
+  const [view, speaker, voice, process, , , , planning, packaging, broll] = (await roleDocs(service(), roles)).map(doc => `「${doc.title}」`);
   return `## 정본 위계 (유튜브 롱폼 모든 작업 공통 — 문서끼리 부딪히면 위의 것이 이깁니다)
-1. 원고(풀링 · 키풀링 · 키 — 어느 형식이든, 옛 풀링형 강의형만 빼고)의 말투 · 짜임 · 재료 · 맺음 · 검사 = ${view} 본문과 끝의 붙임. 영상 목적에 따라 달라지는 것은 그 본문 3절 「목적별 차이」뿐입니다.
+1. 원고(풀링 · 키풀링 · 키 — 어느 형식이든, 옛 풀링형 강의형과 B-roll 에세이형만 빼고)의 말투 · 짜임 · 재료 · 맺음 · 검사 = ${view} 본문과 끝의 붙임. 영상 목적에 따라 달라지는 것은 그 본문 3절 「목적별 차이」뿐입니다.
+   B-roll 에세이형 원고의 말투 · 짜임 · 낭독 · 검사 = ${broll}. ${view}는 그 문서 1절에 적은 번호만 따릅니다(대표 2026-12-21).
 2. 형식 정본(풀링형 · B-roll 에세이형 · 최신정보형 등) = 화면 · 소리 · 썸네일만. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.
 3. 채널 정본 = 그 채널의 입구(주제 범위) · 맺음의 권유 · 담당만.
 4. ${speaker} = 재료. [설정] 항목은 사실로 쓰지 않고 〔 〕로 둡니다.
@@ -1102,7 +1103,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const lease = await take(refs.trace);
     const role = m.role ?? "유입형";
     const { inputs } = v1ScriptCardInputs(state, { targetMinutes: 10, role, attachments: m.attachments });
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes, role) };
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes, role, refs.broll) };
   }
   if (m.task === "script") {
     const state = await currentScriptInput(job);
@@ -1115,7 +1116,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: facts.text + "\n\n" + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes,
         // The 영상 목적 the confirmed 관점 한 장 was made for wins, so 맺음 and 권유 match the page (정본 3절).
-        role: viewpoint?.role ?? m.role ?? "유입형", attachments: m.attachments, ...(view ? { view: { page, list: view.list } } : {}) }) };
+        role: viewpoint?.role ?? m.role ?? "유입형", attachments: m.attachments, ...(view ? { view: { page, list: view.list, broll: view.broll } } : {}) }) };
   }
   const { automation, segments } = await currentInput(job);
   const lease = await take();

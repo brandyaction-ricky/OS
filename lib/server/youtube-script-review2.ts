@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { ApiError } from "@/lib/http";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
-import { purposeName, scriptKey, ypPurposeDefault, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
+import { purposeName, scriptKey, ypFormat, ypPurposeDefault, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
 import { processBundle } from "@/lib/youtube-process/canon-trace";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_SALE_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
@@ -9,7 +9,7 @@ import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
 import { readStages, writeStage } from "./youtube-process-stages";
-import { scriptCanonDocs, viewCanonText } from "./youtube-script-canon";
+import { brollWritingText, scriptCanonDocs, viewCanonText } from "./youtube-script-canon";
 import { channelContext } from "./channel-canon";
 
 // 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when a staff AI's 원고 lands, and again from [다시 검수].
@@ -61,7 +61,9 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
       channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined,
       view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "「[공통] 집필 — 관점형」 문서를 찾지 못했어요."))) : undefined,
-      sale ? purposeName(purpose) : undefined);
+      sale ? purposeName(purpose) : undefined,
+      // B-roll 에세이형 (대표 2026-12-21): judged on its own 집필 정본, with 관점형 where that document points.
+      view && ypFormat(stages.plan.data) === "broll" ? await brollWritingText().then(text => text || Promise.reject(new ApiError(503, "BROLL_CANON_MISSING", "「[공통] 집필 — B-roll 에세이」 문서를 찾지 못했어요."))) : undefined);
     const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요.` : prompt;
     const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: review2Schema(want), maxTokens: 32_000, effort, timeoutMs });
     const result = parseReview2(text, paragraphs, want);
