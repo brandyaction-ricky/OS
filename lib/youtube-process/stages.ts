@@ -83,11 +83,12 @@ export type YpKeyStyle = "method" | "intro";
 /** 영상 목소리 (대표 2026-12-07, 시안 C): 롱폼 어느 형식이든 B-roll 목소리 모델을 밝게 읽은 목소리를 고를 수 있다. 빠르기 · 쉼은 형식 그대로
  *  (풀링형 · 키형 · 키풀링형 = 낭독 D, B-roll 에세이형 = 1배 · 긴 쉼). null = 그 형식의 기본(B-roll 에세이형은 차분한 B-roll 목소리). */
 // m2 · l2 = 유튜브 공통 음성 로직 정본 (대표 2026-12-12): the B-roll model read a whole paragraph at once, picked by its transcript, nothing stretched.
-export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm";
+export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm" | "plain";
 /** 통일판 (대표 2026-12-13 「풀링 키풀링 할 거 없이 이 버전으로 음성 통일하자」): every longform reads in m2, whatever an older 기획안 picked —
- *  except B-roll 에세이형, which reads in 차분판 (대표 2026-12-21 「추천대로 진행」, 음성 정본 v17: 담담하게 · 혼잣말하듯 · 낮고 차분하게, 1.0배,
- *  쉼은 통일판과 같음, 문장별 연기 지시 없음). A voice already made keeps its own style (the render PC's voice_style.txt). */
-export const ypVoiceStyle = (plan: Pick<YpPlan, "format"> | null | undefined): "m2" | "calm" => ypFormat(plan) === "broll" ? "calm" : "m2";
+ *  except B-roll 에세이형, which reads in 담백판 (대표 2026-12-21: 차분판 「음성이 너무 차분한 것 같애」 → 견본 B 「B안으로 하되 속도는 지금 차분판
+ *  속도 그대로」: 할 말은 하는 사람처럼 담백하고 또렷하게 · 화내지 않고, 1.0배, 쉼은 통일판과 같음, 문장별 연기 지시 없음). A new style name, so
+ *  no 차분판 paragraph is lent to it (voiceDonors). A voice already made keeps its own style (the render PC's voice_style.txt). */
+export const ypVoiceStyle = (plan: Pick<YpPlan, "format"> | null | undefined): "m2" | "plain" => ypFormat(plan) === "broll" ? "plain" : "m2";
 export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
   opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle; engine?: "base" | "r16";
