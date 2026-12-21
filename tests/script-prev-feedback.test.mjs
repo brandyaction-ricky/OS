@@ -85,3 +85,11 @@ test("영상 QA 4/7 (대표 2026-12-21): 기획안 · 관점 한 장 · 원고 r
     assert.doesNotMatch(previousMaterialsPart({ title: "1편", day: "2026-12-20", materials: "" }, "pulling"), /```/);
   }
 });
+
+test("베마이 관점형 opens the 베이직 화자 · 페르소나 by its role, beside the 화자 설정집 (대표 2026-12-21 「추천대로해」)", () => {
+  assert.match(read("lib/server/youtube-script-canon.ts"), /BASIC_SPEAKER_ROLE = "youtube\.basic-speaker"/);
+  const view = read("lib/server/youtube-viewpoint.ts");
+  assert.match(view, /style === "basic" \? \[BASIC_CANON_ROLE, BASIC_SPEAKER_ROLE\] : \[\]/, "only a 베마이 관점형 opens it");
+  assert.match(view, /\[basic, basicSpeaker\] = style === "basic" \? docs\.slice\(-2\) : \[null, null\]/);
+  assert.match(view, /\{ doc: basicSpeaker, read: "이 채널의 화자 베이직입니다\./);
+});
