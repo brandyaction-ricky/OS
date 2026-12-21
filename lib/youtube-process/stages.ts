@@ -68,7 +68,8 @@ export const PULL_STYLE_NAME: Record<YpPullStyle, string> = { view: "관점형",
 export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpPullStyle | null =>
   ypFormat(plan) !== "pulling" ? null : plan?.pullStyle === "lecture" || plan?.pullStyle === "basic" || plan?.pullStyle === "news" ? plan.pullStyle : "view";
 /** 「[공통] 집필 — 관점형」으로 쓰는 원고: 2026-12-15에는 관점형·최신정보형·베마이형 풀링과 B-roll 에세이형이었고, 대표 2026-12-17
- *  「관점형으로 바꾸기」부터 키풀링형 · 키형도 같다(정본 3절 「목적별 차이」만 목적에 따라 다름). 옛 풀링형 강의형만 남는다. */
+ *  「관점형으로 바꾸기」부터 키풀링형 · 키형도 같다(정본 3절 「목적별 차이」만 목적에 따라 다름). 옛 풀링형 강의형만 남는다.
+ *  B-roll 에세이형은 2026-12-21부터 「[공통] 집필 — B-roll 에세이」로 쓰지만, 관점 한 장 · 〔 〕 잠금 · 검수 관문 7~10은 같다. */
 export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) => ypPullStyle(plan) !== "lecture";
 /** The 영상 목적 a send dialog starts on (정본 3절): 키형 → 키콘텐츠, 키풀링형 → 키풀링 콘텐츠, else 풀링 콘텐츠. The staff member may change it. */
 export const ypPurposeDefault = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) === "key" ? "판매형" : ypFormat(plan) === "keypulling" ? "전환형" : "유입형";

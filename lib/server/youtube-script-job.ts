@@ -119,7 +119,7 @@ ${episode.script.replace(/```/g, "ˋˋˋ")}
 `;
 
 /** The job card: where the inputs are and what to submit. The canon itself is read by the AI, not pasted here. */
-export async function scriptJobCard(supabase: Client["supabase"], state: Pipeline, card: { targetMinutes: number; leaseMinutes: number; role: string; attachments?: string; trace?: CanonTrace[]; view?: { page: string; list: (fullRead: string) => string } }) {
+export async function scriptJobCard(supabase: Client["supabase"], state: Pipeline, card: { targetMinutes: number; leaseMinutes: number; role: string; attachments?: string; trace?: CanonTrace[]; view?: { page: string; list: (fullRead: string) => string; broll?: boolean } }) {
   const { targetMinutes, leaseMinutes, role } = card;
   const source = state.source;
   const plan = pipelineArtifacts(state.records).research;
@@ -150,7 +150,7 @@ export async function scriptJobCard(supabase: Client["supabase"], state: Pipelin
     v1 ? previousEpisode(supabase, { id: source.id, created_at: source.created_at, title: source.title }, v1.format, basic).catch(() => null) : null]);
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
-${card.view ? viewScriptTask(card.view.page, card.view.list) : `## 할 일 — ② 원고
+${card.view ? viewScriptTask(card.view.page, card.view.list, card.view.broll) : `## 할 일 — ② 원고
 ${pulling ? `이 영상은 ${kind}입니다(기획안에서 PD가 고름). ${canon} ${part}대로 원고를 써서 「[기록] 원고 공정 정본」 §8-2 묶음으로 제출합니다. 대본 뼈대 · 말투 · 재료(1인칭 · 댓글 · 가상 예 · 근거)는 ${canon}의 그 자리를 따르고, 원고 형식 · 제출 묶음은 「[기록] 원고 공정 정본」과 같습니다.
 - 축: 원리 한 줄 하나와 대안 하나를 세워 작성 AI가 직접 고릅니다. 축 후보 여러 개를 따로 채점하지 않습니다.
 - 재료는 ${canon}이 가리키는 문서만 get_document로 엽니다. 그 밖의 재료를 찾으려고 OS를 넓게 검색하지 않습니다.
