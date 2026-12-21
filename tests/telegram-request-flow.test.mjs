@@ -29,6 +29,7 @@ async function setup(file, handler, options = {}) {
     "@/lib/server/auth": { authenticateRequest: async () => options.actor ?? actor, safeSecretMatch: (a, b) => a === b },
     "@/lib/supabase/server": { createServiceSupabase: () => db },
     "@/lib/telegram-intents": intents,
+    "@/lib/server/work-process": { processMessage: options.processMessage ?? (async () => null), confirmProcess: options.confirmProcess ?? (async () => { throw new Error("unexpected approval"); }) },
     "@/lib/telegram-archive": await import("../lib/telegram-archive.ts"),
     "@/lib/server/content-locations": { contentLocations: async () => locations.withLocationDefaults(options.locations ?? null) },
     "@/lib/server/telegram-archive": { archiveInRoom: options.archiveInRoom ?? (async () => ({ saved: 0, merged: 0 })) },
@@ -627,4 +628,19 @@ test("「할일」 without a mention or reply is ignored", async () => {
   const body = await (await ctx.api.POST(roomMessage("할일 랜딩 문구 점검"))).json();
   assert.equal(body.ignored, true);
   assert.equal(ctx.sent.length, 0);
+});
+
+test("a mentioned task plan gets a preview without the meeting or knowledge handlers", async () => {
+  const ctx = await setup("webhook", todoHandler("edu"), {
+    processMessage: async (_db, sender, msg, text) => {
+      assert.equal(sender.actor, "member-profile");
+      assert.equal(sender.chat, String(msg.chat.id));
+      assert.equal(text, "공정 등록");
+      return { text: "등록 전 확인", keyboard: { inline_keyboard: [] } };
+    },
+  });
+  const result = await (await ctx.api.POST(roomMessage("@our_bot 공정 등록"))).json();
+  assert.equal(result.process, true);
+  assert.equal(ctx.sent[0].text, "등록 전 확인");
+  assert.equal(ctx.searchCalls.length, 0);
 });
