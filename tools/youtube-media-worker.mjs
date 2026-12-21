@@ -767,14 +767,17 @@ export const VOICE_STYLES = {
   l2: { ...COMMON_VOICE, VOICE_LOGIC: "L2", VOICE_SPEED: "0.96", VOICE_PARA_GAP: "1.1,1.2" },
   // 차분판 (대표 2026-12-21, 음성 정본 v17): B-roll 에세이형 on the 통일판 path and pauses, read calmly at 1.0.
   calm: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_DIRECTION: "[담담하게, 혼잣말하듯, 낮고 차분하게]", VOICE_SPEED: "1.0", VOICE_PARA_GAP: "0.6,0.75" },
+  // 담백판 (대표 2026-12-21 「음성이 너무 차분한 것 같애」 → sample B 「B안으로 하되 속도는 지금 차분판 속도 그대로」): 차분판's path, pauses and
+  // 1.0 with a plainer, clearer direction. New B-roll voices read in it; calm stays for voices already made in it (voice_style.txt).
+  plain: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_DIRECTION: "[할 말은 하는 사람처럼 담백하고 또렷하게, 화내지 않고]", VOICE_SPEED: "1.0", VOICE_PARA_GAP: "0.6,0.75" },
 };
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
 // A voice folder made in a style says which (voice_style.txt), so a later 「이 문장 다시」 take, a CTA line or a voice fix speaks in the same
 // style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
 export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
-/** The style a fresh voice is made in: B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
-export const jobVoiceStyle = (job) => job.voiceStyle === "m2" || job.voiceStyle === "l2" || job.voiceStyle === "calm" ? job.voiceStyle
+/** The style a fresh voice is made in: the OS's longform style (m2 · l2 · calm · plain), else B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
+export const jobVoiceStyle = (job) => ["m2", "l2", "calm", "plain"].includes(job.voiceStyle) ? job.voiceStyle
   : job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll"
   : Object.hasOwn(VOICE_STYLES, `short-${job.shortFormat}`) ? `short-${job.shortFormat}` : job.voiceStyle === "bright" ? "bright" : "";
 /** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */
