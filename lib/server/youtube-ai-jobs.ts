@@ -62,6 +62,7 @@ import { thumbLookSchema } from "@/lib/youtube-process/thumb-edit";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
 import { roleDocs } from "./canon-roles";
 import { BROLL_WRITING_ROLE, SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
+import { checkR16Result, r16StoryboardCard, type R16Part } from "@/lib/server/r16-storyboard-job";
 import { basicStoryboardCard, checkBasicResult } from "./basic-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
@@ -506,7 +507,7 @@ export async function handOffStaleStoryboards(now = Date.now()) {
     const m = meta(job);
     if (m.executor || !job.owner_id || !job.parent_id || !m.myinRunId) continue;
     const { data: run } = await service().from("os_records").select("stage,renderer:metadata->>renderer").eq("id", m.myinRunId).is("archived_at", null).maybeSingle();
-    if (run?.stage !== "words_ready" || run.renderer === "broll" || run.renderer === "basic") continue;
+    if (run?.stage !== "words_ready" || run.renderer === "broll" || run.renderer === "basic" || run.renderer === "r16") continue;
     // The version check keeps a job an AI took in the meantime with that AI.
     const closed = await saveJob(job, { status: "cancelled", metadata: { ...m, failReason: `${STORYBOARD_HANDOFF_MINUTES}분 동안 가져간 AI가 없어 회사 GPT가 대신 써요.` } }).catch(() => null);
     if (!closed) continue;
@@ -691,6 +692,11 @@ async function currentInput(job: OsRecord) {
 }
 
 /** The v13 run and its frozen transcription for a storyboard job; closed when the run moved on (new voice, or a storyboard already in review). */
+/** The r16 run's plan input and rules from its words bundle (a voice made before the render PC had the engine has none: make it again). */
+const r16Of = (myin: { r16?: R16Part }) => {
+  if (!myin.r16) throw new ApiError(409, "R16_INPUT_MISSING", "이 목소리에는 r16 엔진 설계 입력이 없어요. 목소리를 다시 만들어 주세요.");
+  return myin.r16;
+};
 async function currentStoryboardInput(job: OsRecord) {
   const m = meta(job);
   const myin = await myinRunWithWords(service(), m.sourceId).catch(() => null);
@@ -941,6 +947,9 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     // 채널 스타일 보드: the channel bundle the video pinned at its voice (none → each card as before).
     const kit = myin.run.kit && !myin.run.kit.scope.startsWith("web_") ? kitForCard(myin.run.kit) : null;   // a web short format's bundle keeps design values, not parts
     const kitSection = kit ? `${myinPartsCardSection(null, diagramCatalogTypes(await readDiagramCatalog()), kit).trim()}\n\n` : "";
+    // 풀링 r16 엔진: the engine's own plan input and rules, made by the render PC with the voice (the words bundle's r16).
+    if (myin.run.renderer === "r16") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
+      instructions: r16StoryboardCard({ r16: r16Of(myin), note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes }) };
     if (myin.run.renderer === "basic") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: basicStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, look: myin.run.basicLook }) };
@@ -1337,7 +1346,9 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     // 롱폼에서 나온 숏폼: photos GPT asked for by search words are found now (OS search), then checked like any other.
     const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
-    const checked = await keepIssues(job, m, async () => myin.run.renderer === "basic"
+    const checked = await keepIssues(job, m, async () => myin.run.renderer === "r16"
+      ? checkR16Result(input.result, r16Of(myin))
+      : myin.run.renderer === "basic"
       ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, look: myin.run.basicLook })
       : myin.run.renderer === "broll"
       ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look })

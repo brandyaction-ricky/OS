@@ -1,0 +1,158 @@
+# -*- coding: utf-8 -*-
+"""풀링 r16 HTML 엔진 (2026-12-21) on a render PC: the OS's voice in, the engine's plan input out, then its
+sheets and its video. The engine itself is not in git (fonts · sounds · media): R16_ENGINE is its folder, with its own python
+(R16_PYTHON, else <engine>/.venv/bin/python3), node with playwright, ffmpeg and Chrome (PW_EXE).
+
+  python3 r16.py prepare <work> <view|info> <out.json>   원고 + OS voice → episode <work>/r16, plan input + the engine's rules
+  python3 r16.py sheets  <work> <plan.json> <dir>        the plan drawn and checked: one still per scene, twelve to a sheet
+  python3 r16.py video   <work> <plan.json> <out.mp4>    the mp4 (the engine draws it only when every check passes)
+
+<work> is the run's clone: voice/os_voice/{script.md,voice.wav} and voice/os_myin/words.json from the OS voice stage.
+sheets and video leave <out>.qa.json {lines} with what the engine's checks caught. Exit 3: the voice does not match the 원고.
+"""
+import json, os, re, shutil, subprocess, sys
+from difflib import SequenceMatcher
+
+ENGINE = os.environ.get("R16_ENGINE", "")
+RULES = ["plan_prompt.md", "장면_설계_규칙.md", "plan_examples.json", "free_prompt.md"]
+norm = lambda s: re.sub(r"[^0-9A-Za-z가-힣]", "", s).lower()
+MIN_MATCH = 0.6   # share of a sentence's letters found in the voice; below it the 원고 and the voice differ
+
+
+def voice_items(structure, words):
+    """Each engine sentence (pNsM) with the OS words its letters line up with (difflib: the words may be the 원고's spelling or as
+    heard — 「초환이」 for 초안이). Returns [(sentence, words)] in order; ValueError names the first sentence that does not line up."""
+    sents = [s for b in structure["blocks"] if b["type"] == "par" for s in b["sents"]]
+    owner = [i for i, w in enumerate(words) for _ in norm(w[2])]          # word index of each voice letter
+    script = "".join(norm(s["text"]) for s in sents)
+    at = {}                                                             # script letter → voice letter
+    for a, b, n in SequenceMatcher(None, script, "".join(norm(w[2]) for w in words), autojunk=False).get_matching_blocks():
+        at.update((a + k, b + k) for k in range(n))
+    out, pos, last = [], 0, 0
+    for s in sents:
+        span = range(pos, pos + len(norm(s["text"]))); pos = span.stop
+        hit = [owner[at[k]] for k in span if k in at]
+        if not span or len(hit) < MIN_MATCH * len(span) or hit[0] < last:
+            raise ValueError(f"{s['id']}: 목소리가 원고 문장과 맞지 않습니다 — 「{s['text'][:40]}」")
+        out.append((s, words[hit[0]:hit[-1] + 1])); last = hit[-1]
+    return out
+
+
+def chapter_voice(structure, words, wav, voice_dir):
+    """voice.json with one sound file per chapter, cut from the OS voice: inside a chapter the voice keeps its own gaps, between
+    chapters the engine puts its paragraph gap (the OS voice's 1.25 s section pause is its 「말 끊김」, 2026-12-21 시험)."""
+    chapter = {s["id"]: b.get("chapter", "") for b in structure["blocks"] if b["type"] == "par" for s in b["sents"]}
+    rows, groups = voice_items(structure, words), []
+    for s, ws in rows:
+        if not groups or chapter[s["id"]] != chapter[groups[-1][0][0]["id"]]: groups.append([])
+        groups[-1].append((s, ws))
+    items = []
+    for n, group in enumerate(groups):
+        a, b = max(0.0, group[0][1][0][0] - 0.05), group[-1][1][-1][1] + 0.15
+        name = f"ch{n:02d}.wav"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", wav, "-c:a", "pcm_s16le", os.path.join(voice_dir, name)], check=True)
+        items += [{"id": s["id"], "text": s["text"], "file": name, "start": round(ws[0][0] - a, 3), "end": round(ws[-1][1] - a, 3),
+                   "words": [[w[2], round(w[0] - a, 3)] for w in ws]} for s, ws in group]
+    return {"version": 1, "source": "brandy-os", "tempo": 1.0, "items": items}
+
+
+def browser_env():
+    """The render PCs' Chrome (CHROME_PATH) as the engine's browser, unless PW_EXE names one; its playwright for the scripts it copies
+    into an episode outside its folder (build/render.js)."""
+    return {**os.environ, "NODE_PATH": os.path.join(ENGINE, "node_modules"),
+            **({"PW_EXE": os.environ["CHROME_PATH"]} if os.environ.get("CHROME_PATH") and not os.environ.get("PW_EXE") else {})}
+
+
+def engine(ep, *steps):
+    py = os.environ.get("R16_PYTHON") or os.path.join(ENGINE, ".venv", "bin", "python3")
+    return subprocess.run([py, "-X", "utf8", os.path.join(ENGINE, "tools", "run.py"), ep, *steps], cwd=ENGINE, env=browser_env()).returncode
+
+
+def caught(ep):
+    """What the engine's checks caught: check.json bad rows and the screen check's (look.json)."""
+    rows = []
+    for name in ("check.json", os.path.join("look", "look.json")):
+        try: rows += json.load(open(os.path.join(ep, "build", name), encoding="utf-8")).get("bad", [])
+        except (OSError, ValueError): pass
+    return [" ".join(str(x) for x in row) if isinstance(row, list) else str(row) for row in rows]
+
+
+def prepare(work, fmt, out):
+    ep = os.path.join(work, "r16")
+    os.makedirs(os.path.join(ep, "voice"), exist_ok=True)
+    shutil.copyfile(os.path.join(work, "voice", "os_voice", "script.md"), os.path.join(ep, "원고.md"))
+    json.dump({"vtone": "bw", "format": fmt}, open(os.path.join(ep, "assets.json"), "w", encoding="utf-8"))
+    if engine(ep, "parse"): sys.exit("r16: 원고 읽기에서 멈춤")
+    structure = json.load(open(os.path.join(ep, "structure.json"), encoding="utf-8"))
+    words = json.load(open(os.path.join(work, "voice", "os_myin", "words.json"), encoding="utf-8"))
+    try: voice = chapter_voice(structure, words, os.path.join(work, "voice", "os_voice", "voice.wav"), os.path.join(ep, "voice"))
+    except ValueError as e: print(e, file=sys.stderr); sys.exit(3)
+    json.dump(voice, open(os.path.join(ep, "voice", "voice.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    plan = os.path.join(ep, "build", "plan.json")
+    if os.path.exists(plan): os.remove(plan)            # the plan step writes plan_input only when there is no plan yet
+    if engine(ep, "voice", "time", "plan"): sys.exit("r16: 시각표에서 멈춤")
+    rules = {name: open(os.path.join(ENGINE, "rules", name), encoding="utf-8").read() for name in RULES}
+    json.dump({"input": json.load(open(os.path.join(ep, "build", "plan_input.json"), encoding="utf-8")), "rules": rules},
+              open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+
+
+def put_plan(work, plan_file):
+    ep = os.path.join(work, "r16")
+    shutil.copyfile(plan_file, os.path.join(ep, "build", "plan.json"))
+    return ep
+
+
+def qa(out, lines):
+    json.dump({"lines": lines}, open(re.sub(r"\.[^.]+$", ".qa.json", out), "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def sheets(work, plan_file, out_dir):
+    from PIL import Image, ImageDraw, ImageFont
+    ep = put_plan(work, plan_file)
+    code = engine(ep, "scenes", "sound", "check", "page", "look")
+    # the look step's stills have their letters taken out (it judges the background); the sheets are the engine's own shots
+    # (tools/shots.js: each scene just before it ends, everything on screen)
+    shot_dir = os.path.join(out_dir, "shots")
+    os.makedirs(shot_dir, exist_ok=True)
+    scenes = json.load(open(os.path.join(ep, "build", "plan.json"), encoding="utf-8"))["scenes"]
+    subprocess.run(["node", os.path.join(ENGINE, "tools", "shots.js"), os.path.join(ep, "build"), shot_dir, *[s["id"] for s in scenes]],
+                   cwd=ENGINE, env=browser_env())
+    shots = [f"{s['id']}_{s['type']}.jpg" for s in scenes]
+    shots = [f for f in shots if os.path.exists(os.path.join(shot_dir, f))]
+    names = []
+    for k in range(0, len(shots), 12):
+        sheet = Image.new("RGB", (4 * 480, 3 * 270), "#444444")
+        for i, f in enumerate(shots[k:k + 12]):
+            tile = Image.open(os.path.join(shot_dir, f)).convert("RGB").resize((476, 268))
+            ImageDraw.Draw(tile).text((8, 4), str(k + i + 1), fill="yellow", font=ImageFont.load_default(28), stroke_width=2, stroke_fill="black")
+            sheet.paste(tile, ((i % 4) * 480, (i // 4) * 270))
+        names.append(f"preview_{k // 12 + 1:02d}.png"); sheet.save(os.path.join(out_dir, names[-1]))
+    json.dump({"sheets": names, "cells": list(range(1, len(shots) + 1)), "scenes": len(shots)}, open(os.path.join(out_dir, "sheets.json"), "w"))
+    qa(os.path.join(out_dir, "check.mp4"), caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
+
+
+def srt(ep, out):
+    """The engine's own subtitle chunks (timeline.js TL.subs) as SRT for YouTube: its timeline, not the OS voice's, since the chapters
+    were joined with the engine's gap."""
+    tl = open(os.path.join(ep, "build", "timeline.js"), encoding="utf-8").read()
+    subs = json.loads(tl[tl.index("{"):tl.rindex("}") + 1])["subs"]
+    stamp = lambda t: "%02d:%02d:%02d,%03d" % (t // 3600, t // 60 % 60, t % 60, round(t * 1000) % 1000)
+    open(out, "w", encoding="utf-8").write("\n".join(f"{i}\n{stamp(x['s'])} --> {stamp(x['e'])}\n{x['t']}\n" for i, x in enumerate(subs, 1)))
+
+
+def video(work, plan_file, out, small=""):
+    """small = "--small": the ③ preview clip at 960×540 (the engine has one quality; ④ draws the full video anew)."""
+    ep = put_plan(work, plan_file)
+    code = engine(ep, "scenes", "sound", "check", "page", "look", "mp4")
+    made = os.path.join(ep, "build", "r16.mp4")
+    qa(out, caught(ep))
+    if code or not os.path.exists(made): sys.exit("r16: 영상을 만들지 못했습니다(점검에 걸렸거나 렌더가 멈춤 — 위 엔진 로그)")
+    if small: subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", made, "-vf", "scale=960:540", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                              "-c:a", "copy", "-movflags", "+faststart", out], check=True)
+    else: shutil.move(made, out)
+    srt(ep, re.sub(r"\.[^.]+$", ".srt", out))
+
+
+if __name__ == "__main__":
+    cmd, *rest = sys.argv[1:]
+    {"prepare": prepare, "sheets": sheets, "video": video}[cmd](*rest)

@@ -12,7 +12,7 @@ test("영상 목소리 「밝은 B-roll 목소리」 (owner 2026-12-07, draft C)
   for (const format of ["pulling", "key", "keypulling", "broll"]) for (const voiceStyle of [undefined, "base", "bright", "l2", "m2"]) assert.equal(ypVoiceStyle({ format, voiceStyle }), format === "broll" ? "calm" : "m2", format);
   assert.equal(ypVoiceStyle(null), "m2");
   const ai = read("lib/server/youtube-process-ai.ts");
-  assert.match(ai, /digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(voiceStyle \? \[voiceStyle\] : \[\]\)\]\)/, "unset keeps every existing key; a switch asks for a new voice");
+  assert.match(ai, /digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(voiceStyle \? \[voiceStyle\] : \[\]\), \.\.\.\(r16 \? \["r16"\] : \[\]\)\]\)/, "unset keeps every existing key; a switch asks for a new voice");
 });
 
 test("the OS keeps the style on the run, hands it only to a render PC with the B-roll model and never lends a voice across styles", () => {
@@ -20,7 +20,7 @@ test("the OS keeps the style on the run, hands it only to a render PC with the B
   assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2", "calm"\]\)\.optional\(\),/);
   assert.match(run, /\.\.\.\(input\.voiceStyle \? \{ voiceStyle: input\.voiceStyle \} : \{\}\),/);
   assert.match(run, /const brollModel = \(run: Pick<MyinRun, "renderer" \| "voiceStyle">\) => run\.renderer === "broll" \|\| Boolean\(run\.voiceStyle\);/);
-  assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && \(basic \|\| run\.renderer !== "basic"\) && voiceFilter\(owner\)\(run\)/);
+  assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && \(basic \|\| run\.renderer !== "basic"\) && \(r16 \|\| run\.renderer !== "r16"\) && voiceFilter\(owner\)\(run\)/);
   assert.match(run, /\.\.\.\(run\.voiceStyle \? \{ voiceStyle: run\.voiceStyle \} : \{\}\), \.\.\.\(dictionary\?\.exists/);
   assert.match(run, /\(m\.voiceStyle \?\? null\) === \(like\.voiceStyle \?\? null\) && Boolean\(m\.voiceDirs\) === Boolean\(like\.voiceDirs\)\);/);
   assert.match(run, /\.\.\.\(!brollModel\(input\) && await voiceHere\(/, "never given to a member's computer at the start");

@@ -70,6 +70,9 @@ export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | 
 /** 「[공통] 집필 — 관점형」으로 쓰는 원고: 2026-12-15에는 관점형·최신정보형·베마이형 풀링과 B-roll 에세이형이었고, 대표 2026-12-17
  *  「관점형으로 바꾸기」부터 키풀링형 · 키형도 같다(정본 3절 「목적별 차이」만 목적에 따라 다름). 옛 풀링형 강의형만 남는다.
  *  B-roll 에세이형은 2026-12-21부터 「[공통] 집필 — B-roll 에세이」로 쓰지만, 관점 한 장 · 〔 〕 잠금 · 검수 관문 7~10은 같다. */
+/** 풀링 r16 HTML 엔진 (2026-12-21, 브랜디액션 전용 · 시험): a 관점형 풀링 video drawn by the r16 engine on a render PC that has it.
+ *  The 원고 is the same 관점형 원고; only the screen differs. */
+export const ypR16 = (plan: Pick<YpPlan, "format" | "pullStyle" | "engine"> | null | undefined) => ypPullStyle(plan) === "view" && plan?.engine === "r16";
 export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) => ypPullStyle(plan) !== "lecture";
 /** The 영상 목적 a send dialog starts on (정본 3절): 키형 → 키콘텐츠, 키풀링형 → 키풀링 콘텐츠, else 풀링 콘텐츠. The staff member may change it. */
 export const ypPurposeDefault = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) === "key" ? "판매형" : ypFormat(plan) === "keypulling" ? "전환형" : "유입형";
@@ -86,7 +89,7 @@ export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm";
 export const ypVoiceStyle = (plan: Pick<YpPlan, "format"> | null | undefined): "m2" | "calm" => ypFormat(plan) === "broll" ? "calm" : "m2";
 export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
-  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle;
+  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle; engine?: "base" | "r16";
   /** The staff AI's last draft: who made it, and (when the PD had already written) the draft waiting beside the fields. */
   /** lack: 「참고 영상 부족」 — every stage was searched and too few videos passed, so the AI made no title or copy. */
   ai?: { by: string; model: string; at: string; jobId: string; patterns?: YpPatterns; lack?: string };
@@ -423,8 +426,8 @@ export function confirmPlan(plan: YpPlan, at: string): NonNullable<YpPlan["confi
   return confirmed;
 }
 /** Plan fields → the keys the approver ticks in 수정 요청 (GATE_FIELDS.draft). */
-export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "keyStyle" | "voiceStyle" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
-  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", keyStyle: "draft.format", voiceStyle: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
+export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "keyStyle" | "voiceStyle" | "engine" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
+  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", keyStyle: "draft.format", voiceStyle: "draft.format", engine: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
 };
 
 // ── 구성안 (S4) ──
