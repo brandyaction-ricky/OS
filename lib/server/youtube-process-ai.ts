@@ -69,7 +69,7 @@ export function v1AutomationInput(state: Pipeline) {
   const scriptText = narrationFromMarkdown(markdown);
   const open = ["make", "review"].includes(stages.project.yp.stage);
   const ready = Boolean(open && outline && scriptText);
-  const voiceStyle = ypVoiceStyle();
+  const voiceStyle = ypVoiceStyle(stages.plan.data);
   const missing = !open ? ["구성안을 마치고 제작 단계로 넘어오기"] : !scriptText ? ["구성안 원고"] : [];
   return {
     state, scriptText: ready ? scriptText : null, title: v1Title(stages), thumbnailCopy: v1ThumbCopy(stages),
