@@ -46,6 +46,6 @@ test("자동 정리가 멈춘 회의는 화면이 알려 준다 (12-21 신고)",
   assert.match(actions, /받아쓰기에 실패한 구간이 있어 자동 정리를 멈췄어요/);
   assert.doesNotMatch(actions, /if \(!recorder\.segments\.some\(segment => segment\.state === "failed"\)\) void extract\(\);/);
   assert.match(board, /held\.length \+ waitingOpen\.length/);
-  assert.match(summary, /maxTokens: 16000/);
+  assert.match(summary, /maxTokens: 32000, effort: "low"/);
   assert.match(summary, /\[meeting-summary\] claude failed/);
 });
