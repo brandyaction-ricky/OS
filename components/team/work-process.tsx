@@ -36,7 +36,7 @@ export function WorkProcess({
   const date = new Date(today);
   date.setUTCDate(date.getUTCDate() + 6 - ((date.getUTCDay() + 6) % 7));
   const sunday = date.toISOString().slice(0, 10);
-  const plan = processView(group, members, today);
+  const plan = processView(group, members);
   const lines = group
     .map((task) => ({ task, line: lineFromTask(task, members) }))
     .sort((a, b) => a.line.number - b.line.number);
@@ -51,8 +51,8 @@ export function WorkProcess({
   });
   async function copy() {
     try {
-      await navigator.clipboard.writeText(processSummary(plan, today));
-      setNotice("전체 공정을 복사했어요. 완료하거나 기한이 지난 일은 제외했어요.");
+      await navigator.clipboard.writeText(processSummary(plan, koreaDay()));
+      setNotice("미완료 업무를 텔레그램 형식으로 복사했어요.");
     } catch {
       setNotice("클립보드 권한을 확인해 주세요.");
     }

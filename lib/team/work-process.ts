@@ -146,12 +146,43 @@ export function lineFromTask(task: OsRecord, members: Member[]): WorkLine {
     review: m.processReview === true,
   };
 }
+function taskText(line: WorkLine, today: string, priority = false) {
+  const date = line.due?.slice(5).replace("-", "/") || "기한 미정";
+  const late = priority && line.due && line.due < today
+    ? " (" + (Date.parse(today) - Date.parse(line.due)) / 86400000 + "일 지남)"
+    : "";
+  return (
+    "#" + line.number + " " + line.person + " : " +
+    (priority ? "[" + line.group + "] " : "") + line.title + " → " + date + late +
+    (line.review ? " (첫 날짜·확인 필요)" : "") +
+    (line.next ? " → " + line.next : "") +
+    (line.note ? "\nㄴ " + line.note.replaceAll("\n", "\nㄴ ") : "")
+  );
+}
+
 export function processSummary(plan: ProcessPlan, today: string, preview = false) {
   const rows = [
     preview
       ? "등록 전 확인 · " + plan.cohort + " · " + plan.lines.length + "건"
       : "[" + today.slice(5).replace("-", "/") + " " + plan.cohort + " 업무 공정]",
   ];
+  // Keep the approval preview in the author's order. Daily posts and copies use live due dates.
+  const overdue: WorkLine[] = [], dueToday: WorkLine[] = [], remaining: WorkLine[] = [];
+  for (const line of plan.lines) {
+    if (!preview && line.due && line.due < today) overdue.push(line);
+    else if (!preview && line.due === today) dueToday.push(line);
+    else remaining.push(line);
+  }
+  overdue.sort((a, b) => a.due!.localeCompare(b.due!));
+  function prioritySection(title: string, lines: WorkLine[]) {
+    if (!lines.length) return;
+    rows.push("", title + " · " + lines.length + "건");
+    for (const line of lines) rows.push(taskText(line, today, true));
+  }
+  prioritySection("🚨 기한 초과 업무", overdue);
+  prioritySection("📌 오늘 마감 업무", dueToday);
+  if ((overdue.length || dueToday.length) && plan.milestones.some((item) => item.day >= today))
+    rows.push("", "📅 주요 일정");
   for (const item of plan.milestones) {
     const distance = (Date.parse(item.day) - Date.parse(today)) / 86400000;
     if (preview || distance >= 0)
@@ -163,31 +194,19 @@ export function processSummary(plan: ProcessPlan, today: string, preview = false
       );
   }
   let group = "";
-  for (const line of plan.lines) {
+  for (const line of remaining) {
     if (line.group !== group) {
       group = line.group;
       rows.push("", "━━ " + group + " ━━");
     }
-    rows.push(
-      "#" +
-        line.number +
-        " " +
-        line.person +
-        " : " +
-        line.title +
-        " → " +
-        (line.due?.slice(5).replace("-", "/") || "기한 미정") +
-        (line.review ? " (첫 날짜·확인 필요)" : "") +
-        (line.next ? " → " + line.next : ""),
-    );
-    if (line.note) rows.push(...line.note.split("\n").map((n) => "ㄴ " + n));
+    rows.push(taskText(line, today));
   }
   if (!plan.lines.length) rows.push("남은 업무가 없습니다.");
   if (plan.agenda.length) rows.push("", "━━ 다음 회의로 ━━", ...plan.agenda.map((a) => "- " + a));
   return rows.join("\n");
 }
 
-export function processView(tasks: OsRecord[], members: Member[], today: string): ProcessPlan {
+export function processView(tasks: OsRecord[], members: Member[]): ProcessPlan {
   const meta = tasks[0]?.metadata || {};
   return {
     cohort: String(meta.processCohort || ""),
@@ -196,7 +215,7 @@ export function processView(tasks: OsRecord[], members: Member[], today: string)
       : [],
     agenda: Array.isArray(meta.processAgenda) ? meta.processAgenda.filter((v) => typeof v === "string") : [],
     lines: tasks
-      .filter((t) => !["done", "cancelled", "archived"].includes(t.status) && (!t.due_date || t.due_date >= today))
+      .filter((t) => !t.archived_at && !["done", "cancelled", "archived"].includes(t.status))
       .map((t) => lineFromTask(t, members))
       .sort((a, b) => a.number - b.number),
   };

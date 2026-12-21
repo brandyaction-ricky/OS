@@ -209,7 +209,7 @@ export async function publishProcesses(
       .is("archived_at", null);
     if (readError) throw readError;
     if (!data.length) continue;
-    const view = processView(data as OsRecord[], await staff(db), day);
+    const view = processView(data as OsRecord[], await staff(db));
     // Only an approved plan can provide the header or agenda for a post.
     const body = processSummary(
       { ...view, cohort: p.cohort, milestones: p.plan.milestones, agenda: p.plan.agenda },
