@@ -14,6 +14,7 @@ import { LegacyMerge } from "@/components/team/legacy-merge";
 import { teamDecisions } from "@/lib/team/decisions";
 import { teamBusiness } from "@/lib/team/business";
 import { TEAM_BUSINESSES } from "@/lib/team/business";
+import { WorkProcess, processStatus } from "./work-process";
 import { taskSource } from "@/lib/team/source";
 import { listTeamRange, teamCommand } from "@/lib/team/client";
 import type { TeamAbsence } from "@/lib/team/absence";
@@ -110,12 +111,13 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
   const [guideClosed, setGuideClosed] = useState(false);
   // Selection, tabs and client-side filters reuse the loaded workspace.
   const scheduleWeek = section === "schedule" ? params.get("week") : null;
+  const processCalendar = section === "schedule" && Boolean(params.get("cohort"));
   const scheduleMonth = section === "schedule" && params.get("view") === "month";
   // A token refresh (about hourly) is not a new scope: reloading on it emptied the screen and dropped a meeting's
   // unsaved notes and transcripts mid-recording. Requests read the latest token from a ref instead.
   const tokenRef = useRef(accessToken); tokenRef.current = accessToken;
   const signedIn = Boolean(accessToken);
-  const loadKey = JSON.stringify([signedIn, demo, sessionLoading, profile?.id, profile?.role, profile?.memberKind, profile?.isActive, profile?.team, profile?.personKind, profile?.isSharedAccount, section, scheduleWeek, scheduleMonth]);
+  const loadKey = JSON.stringify([signedIn, demo, sessionLoading, profile?.id, profile?.role, profile?.memberKind, profile?.isActive, profile?.team, profile?.personKind, profile?.isSharedAccount, section, scheduleWeek, scheduleMonth, processCalendar]);
   const currentLoadKey = useRef(loadKey); currentLoadKey.current = loadKey;
   const generation = useRef(0);
   const absenceGeneration = useRef(0);
@@ -174,8 +176,8 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
       } else {
         const { from, to } = workspaceRange(section, scheduleWeek, scheduleMonth);
         const [tasks, members, meetings, publishes, projects] = await Promise.all([
-          section === "schedule" ? listTeamRange(accessToken, "task", from, to) : listAllRecordsOfType(accessToken, "task"),
-          section === "people" || section === "tasks" ? listMembers(accessToken).then(result => result.members) : Promise.resolve([]),
+          section === "schedule" && !processCalendar ? listTeamRange(accessToken, "task", from, to) : listAllRecordsOfType(accessToken, "task"),
+          section === "people" || section === "tasks" || processCalendar ? listMembers(accessToken).then(result => result.members) : Promise.resolve([]),
           section === "schedule" || section === "tasks" ? apiRequest<{meetings: Meeting[]}>("/api/v1/team/meetings", { token: accessToken }).then(result => result.meetings) : Promise.resolve([]),
           section === "schedule" ? listTeamRange(accessToken, "content_publish", from, to) : Promise.resolve([]),
           section === "tasks" ? listAllRecordsOfType(accessToken, "project") : Promise.resolve([]),
@@ -191,7 +193,7 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
       setSnapshot(previous => previous?.key === loadKey ? previous : null);
       setLoadStatus({ key: loadKey, loading: false, error: message });
     }
-  }, [demo, sessionLoading, profile?.id, profile?.isActive, section, scheduleWeek, scheduleMonth, loadKey, loadAbsences]);
+  }, [demo, sessionLoading, profile?.id, profile?.isActive, section, scheduleWeek, scheduleMonth, processCalendar, loadKey, loadAbsences]);
   useEffect(() => { void load(); const requests = generation, absenceRequests = absenceGeneration; return () => { requests.current++; absenceRequests.current++; }; }, [load]);
 
   const activeTab = params.get("tab") ?? "records";
@@ -222,6 +224,7 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
     ]) : null}
     {section === "tasks" ? sectionTabs("업무 화면 탭", [
       { label: "내 업무", href: "/organization/tasks?view=my", active: view === "my" },
+      { label: "기수 공정", href: "/organization/tasks?view=process", active: view === "process" },
       { label: "팀 보드", href: "/organization/tasks?view=board", active: view === "board" },
       { label: "분류함", href: "/organization/tasks?view=inbox", active: view === "inbox", count: data.tasks.filter(task => !task.assignee_id).length },
     ]) : null}
@@ -235,10 +238,10 @@ export function TeamWorkspaceV1({ section }: { section: Section }) {
       </> : null}
       {section === "tasks" ? <>
         <label className="os-search"><Search size={15} /><input aria-label="업무 검색" placeholder="업무 검색" value={search} onChange={event => setSearch(event.target.value)} /></label>
-        {view === "board" ? <TaskBoard tasks={tasks} members={data.members} owner={params.get("owner")} token={accessToken} onChanged={load} /> : view === "inbox" && accessToken ? <TeamTaskInbox tasks={tasks.filter(task => !task.assignee_id && !["done", "cancelled"].includes(task.status))} allTasks={tasks} meetings={data.meetings} members={data.members} userId={profile?.id} admin={profile?.role === "admin"} token={accessToken} onChanged={load} /> : <MyTasks tasks={tasks} members={data.members} userId={profile?.id} requested={params.get("mine") === "requested"} token={accessToken} onChanged={load} />}
+        {view === "process" ? <WorkProcess key={params.get("cohort")} cohort={params.get("cohort")} tasks={data.tasks} members={data.members} search={search}/> : view === "board" ? <TaskBoard tasks={tasks} members={data.members} owner={params.get("owner")} token={accessToken} onChanged={load} /> : view === "inbox" && accessToken ? <TeamTaskInbox tasks={tasks.filter(task => !task.assignee_id && !["done", "cancelled"].includes(task.status))} allTasks={tasks} meetings={data.meetings} members={data.members} userId={profile?.id} admin={profile?.role === "admin"} token={accessToken} onChanged={load} /> : <MyTasks tasks={tasks} members={data.members} userId={profile?.id} requested={params.get("mine") === "requested"} token={accessToken} onChanged={load} />}
         {selectedTask && accessToken ? <EditableTaskDrawer key={`${selectedTask.id}:${selectedTask.version}`} task={selectedTask} members={data.members} projects={data.projects} token={accessToken} onChanged={load} /> : null}
       </> : null}
-      {section === "schedule" ? <ScheduleView meetings={data.meetings} tasks={data.tasks} publishes={data.publishes} absences={absences} absenceNotice={absenceNotice} weekStart={weekStart} view={view === "month" ? "month" : "week"} /> : null}
+      {section === "schedule" ? <ScheduleView cohort={params.get("cohort")} members={data.members} meetings={processCalendar ? [] : data.meetings} tasks={data.tasks} publishes={processCalendar ? [] : data.publishes} absences={absences} absenceNotice={absenceNotice} weekStart={weekStart} view={view === "month" ? "month" : "week"} /> : null}
       {section === "people" ? <PeopleView members={data.members} tasks={data.tasks} absences={absences} absenceNotice={absenceNotice} /> : null}
     </WorkspaceLoadState>
   </div>;
@@ -340,7 +343,10 @@ function TaskBoard({ tasks, members, owner, token, onChanged }: { tasks: OsRecor
   }
   return <><div className="os-toolbar"><span className="tm-muted">사업</span><button className="os-chip" aria-pressed={business === "all"} onClick={() => setBusiness("all")}>전체</button>{TEAM_BUSINESSES.map(item => <button className="os-chip" aria-pressed={business === item.key} onClick={() => setBusiness(item.key)} key={item.key}>{item.label}</button>)}<span className="tm-muted">담당</span><Link className="os-chip" aria-current={!owner ? "page" : undefined} href="/organization/tasks?view=board">전체</Link>{members.map(member => <Link className="os-chip" aria-current={owner===member.id?"page":undefined} href={`/organization/tasks?view=board&owner=${encodeURIComponent(member.id)}`} key={member.id}>{member.display_name}</Link>)}<select aria-label="업무 출처" value={source} onChange={event => setSource(event.target.value)}><option value="all">전체 출처</option><option value="meeting">회의</option><option value="direct">직접 요청</option><option value="planning">기획안</option><option value="telegram">텔레그램 피드백</option></select><button className="os-chip" onClick={() => {setBusiness("all");setSource("all");}}>필터 지우기</button><span className="os-spacer"/><button className="os-chip" aria-pressed={layout === "board"} onClick={() => setLayout("board")}>보드</button><button className="os-chip" aria-pressed={layout === "list"} onClick={() => setLayout("list")}>목록</button></div>{moveError ? <p role="alert" className="tm-danger-text">{moveError}</p> : null}{layout === "list" ? <div className="panel tm-table-wrap"><table className="data-table"><thead><tr><th>업무</th><th>상태</th><th>사업</th><th>담당</th><th>기한</th></tr></thead><tbody>{visible.slice().sort((a,b) => TASK_COLUMNS.findIndex(col => col.statuses.includes(a.status as never)) - TASK_COLUMNS.findIndex(col => col.statuses.includes(b.status as never)) || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999")).map(task => <tr key={task.id}><td className="cell-title"><Link href={`/organization/tasks?view=board&task=${encodeURIComponent(task.id)}`}>{task.title}</Link></td><td>{statusLabel(task.status)}</td><td>{businessLabel(task.brand)}</td><td>{personName(members,task.assignee_id)}</td><td>{dateLabel(task.due_date)}</td></tr>)}</tbody></table></div> : <div className="task-board">{TASK_COLUMNS.map(column => { const rows = visible.filter(task => (column.statuses as readonly string[]).includes(task.status)); return <section className="tm-column" key={column.key} data-drop-target={dropTarget===column.key} onDragOver={event => {event.preventDefault();setDropTarget(column.key);}} onDragLeave={() => setDropTarget(null)} onDrop={event => void drop(event,column)}><header><span className="tm-col-dot" data-status={column.key} />{column.label}<span className="os-count">{rows.length}</span></header>{rows.map(task => <Link className="tm-task-card" draggable href={`/organization/tasks?view=board${owner?`&owner=${encodeURIComponent(owner)}`:""}&task=${encodeURIComponent(task.id)}`} onDragStart={event => event.dataTransfer.setData("text/plain",task.id)} key={task.id}><span className="tm-task-card-title">{task.title}</span>{task.status === "blocked" && task.metadata.blockedReason ? <small className="tm-danger-text">{String(task.metadata.blockedReason)}</small> : null}<span className="tm-task-card-meta"><span className="os-biz" data-biz={businessTone(task.brand)}>{businessLabel(task.brand)}</span><span className="os-avatar" title={personName(members,task.assignee_id)}>{personName(members,task.assignee_id).slice(0,1)}</span></span><span className="os-due">{dateLabel(task.due_date)}</span></Link>)}</section>; })}</div>}</>;
 }
-function ScheduleView({ meetings, tasks, publishes, absences, absenceNotice, weekStart, view }: { meetings: Meeting[]; tasks: OsRecord[]; publishes: OsRecord[]; absences: TeamAbsence[]; absenceNotice: string; weekStart: Date; view: "week" | "month" }) {
+function ScheduleView({ meetings, tasks: allTasks, cohort, members, publishes, absences, absenceNotice, weekStart, view }: { cohort: string | null; members: OsMember[]; meetings: Meeting[]; tasks: OsRecord[]; publishes: OsRecord[]; absences: TeamAbsence[]; absenceNotice: string; weekStart: Date; view: "week" | "month" }) {
+  const tasks = cohort ? allTasks.filter(t => t.metadata?.source==="telegram_process" && t.metadata.processCohort===cohort) : allTasks;
+  const dates = cohort && Array.isArray(tasks[0]?.metadata?.processDates) ? tasks[0].metadata.processDates : [];
+  const suffix = cohort ? "&cohort="+encodeURIComponent(cohort) : "";
   const [layers, setLayers] = useState({ meeting: true, due: true, absence: true, publish: true });
   const [expandedDay, setExpandedDay] = useState<string | null>(null);
   const start = view === "month" ? monday(new Date(weekStart.getFullYear(),weekStart.getMonth(),1)) : weekStart;
@@ -351,11 +357,22 @@ function ScheduleView({ meetings, tasks, publishes, absences, absenceNotice, wee
   const next = view === "month" ? new Date(weekStart.getFullYear(),weekStart.getMonth()+1,1) : addDays(weekStart,7);
   const monthLabel = new Intl.DateTimeFormat("ko-KR", {year:"numeric",month:"long"}).format(weekStart);
   const rangeLabel = view === "month" ? monthLabel : `${dateLabel(weekStart)} ~ ${dateLabel(addDays(weekStart,6))}`;
-  const href = (date: Date) => `/organization/schedule?view=${view}&week=${dayKey(date)}`;
-  return <><div className="tm-stats"><div className="metric"><div className="metric-label">회의</div><div className="metric-value">{meetings.filter(meeting=>days.some(date=>dayKey(date)===dayKey(meeting.starts_at))).length}</div></div><div className="metric"><div className="metric-label">업무 마감</div><div className="metric-value">{tasks.filter(task=>days.some(date=>dayKey(date)===dayKey(task.due_date))).length}</div></div><div className="metric"><div className="metric-label">부재 인원</div><div className="metric-value">{absenceNotice || new Set(absences.filter(absence=>days.some(date=>dayKey(date)>=absence.start&&dayKey(date)<=absence.end)).map(absence=>absence.name)).size}</div></div><div className="metric"><div className="metric-label">발행</div><div className="metric-value">{publishes.filter(item=>days.some(date=>dayKey(date)===dayKey(item.starts_at))).length}</div></div></div><div className="os-toolbar"><Link className="secondary-button compact" aria-label="이전 기간" href={href(previous)}><ChevronLeft size={16}/></Link><Link className="secondary-button compact" href={`/organization/schedule?view=${view}`}>오늘</Link><strong className="tm-range">{rangeLabel}</strong><Link className="secondary-button compact" aria-label="다음 기간" href={href(next)}><ChevronRight size={16}/></Link><span className="os-spacer"/><Link className="os-chip" aria-current={view==="week"?"page":undefined} href={`/organization/schedule?view=week&week=${dayKey(weekStart)}`}>주</Link><Link className="os-chip" aria-current={view==="month"?"page":undefined} href={`/organization/schedule?view=month&week=${dayKey(weekStart)}`}>월</Link></div><div className="os-toolbar">{([{key:"meeting",label:"회의"},{key:"due",label:"업무 마감"},{key:"absence",label:"부재"},{key:"publish",label:"발행"}] as const).map(layer=><button type="button" className="tm-layer" data-kind={layer.key} disabled={layer.key === "absence" && Boolean(absenceNotice)} aria-pressed={layers[layer.key]} key={layer.key} onClick={()=>setLayers(current=>({...current,[layer.key]:!current[layer.key]}))}>{layer.label}</button>)}</div><div className={view==="month"?"tm-month":"tm-week"}>{view==="month"?WEEKDAYS.map(day=><div className="tm-month-head" key={day}>{day}</div>):null}{days.map(date=>{const key=dayKey(date);const dayMeetings=layers.meeting?meetings.filter(meeting=>dayKey(meeting.starts_at)===key):[];const dayTasks=layers.due?tasks.filter(task=>dayKey(task.due_date)===key):[];const dayAbsences=layers.absence?absences.filter(absence=>key>=absence.start&&key<=absence.end):[];const dayPublishes=layers.publish?publishes.filter(item=>dayKey(item.starts_at)===key):[];
+  const href = (date: Date) => `/organization/schedule?view=${view}&week=${dayKey(date)}${suffix}`;
+  return <><div className="tm-row"><Link className="tm-link" href={"/organization/tasks?view=process"+suffix}>{cohort || "기수"} 공정 보기</Link>{cohort && <Link className="tm-link" href="/organization/schedule">전체 일정 보기</Link>}</div><div className="tm-stats"><div className="metric"><div className="metric-label">{cohort ? "기준 일정" : "회의"}</div><div className="metric-value">{cohort ? dates.filter(d=>days.some(day=>dayKey(day)===d?.day)).length : meetings.filter(meeting=>days.some(date=>dayKey(date)===dayKey(meeting.starts_at))).length}</div></div><div className="metric"><div className="metric-label">업무 마감</div><div className="metric-value">{tasks.filter(task=>days.some(date=>dayKey(date)===dayKey(task.due_date))).length}</div></div><div className="metric"><div className="metric-label">부재 인원</div><div className="metric-value">{absenceNotice || new Set(absences.filter(absence=>days.some(date=>dayKey(date)>=absence.start&&dayKey(date)<=absence.end)).map(absence=>absence.name)).size}</div></div><div className="metric"><div className="metric-label">발행</div><div className="metric-value">{publishes.filter(item=>days.some(date=>dayKey(date)===dayKey(item.starts_at))).length}</div></div></div><div className="os-toolbar"><Link className="secondary-button compact" aria-label="이전 기간" href={href(previous)}><ChevronLeft size={16}/></Link><Link className="secondary-button compact" href={`/organization/schedule?view=${view}${suffix}`}>오늘</Link><strong className="tm-range">{rangeLabel}</strong><Link className="secondary-button compact" aria-label="다음 기간" href={href(next)}><ChevronRight size={16}/></Link><span className="os-spacer"/><Link className="os-chip" aria-current={view==="week"?"page":undefined} href={`/organization/schedule?view=week&week=${dayKey(weekStart)}${suffix}`}>주</Link><Link className="os-chip" aria-current={view==="month"?"page":undefined} href={`/organization/schedule?view=month&week=${dayKey(weekStart)}${suffix}`}>월</Link></div><div className="os-toolbar">{([{key:"meeting",label:cohort?"기준 일정":"회의"},{key:"due",label:"업무 마감"},{key:"absence",label:"부재"},{key:"publish",label:"발행"}] as const).map(layer=><button type="button" className="tm-layer" data-kind={layer.key} disabled={layer.key === "absence" && Boolean(absenceNotice)} aria-pressed={layers[layer.key]} key={layer.key} onClick={()=>setLayers(current=>({...current,[layer.key]:!current[layer.key]}))}>{layer.label}</button>)}</div><div className={view==="month"?"tm-month":"tm-week"}>{view==="month"?WEEKDAYS.map(day=><div className="tm-month-head" key={day}>{day}</div>):null}{days.map(date=>{const key=dayKey(date);const dayMeetings=layers.meeting?meetings.filter(meeting=>dayKey(meeting.starts_at)===key):[];const dayTasks=layers.due?tasks.filter(task=>dayKey(task.due_date)===key):[];const dayAbsences=layers.absence?absences.filter(absence=>key>=absence.start&&key<=absence.end):[];const dayPublishes=layers.publish?publishes.filter(item=>dayKey(item.starts_at)===key):[];
     const events = [
+      ...dates.filter(d=>layers.meeting && d?.day===key && typeof d.label==="string").map((d,i)=><strong key={"key"+i} className="tm-event" data-kind="meeting">{d.label}</strong>),
       ...dayMeetings.map(meeting=><Link key={`m:${meeting.id}`} className="tm-event" data-kind="meeting" href={`/organization/meetings?meeting=${encodeURIComponent(meeting.id)}`}>{meeting.title}</Link>),
-      ...dayTasks.map(task=><Link key={`t:${task.id}`} className="tm-event" data-kind="due" href={`/organization/tasks?task=${encodeURIComponent(task.id)}`}>{task.title}</Link>),
+      ...dayTasks.map(task => {
+        const processTask = task.metadata?.source === "telegram_process";
+        const owner = members.find(m => m.id === task.assignee_id)?.display_name || String(task.metadata?.processPerson || "미정");
+        const tone = processTask ? [...owner].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 4 : undefined;
+        const target = cohort ? "view=process" + suffix + "&" : "";
+        return <Link key={`t:${task.id}`} className="tm-event" data-kind="due" data-owner-tone={tone}
+          href={`/organization/tasks?${target}task=${encodeURIComponent(task.id)}`}>
+          {processTask && <small>{String(task.metadata.processCohort)} · {owner} · {processStatus[task.status] || "할 일"}</small>}
+          {task.title}
+        </Link>;
+      }),
       ...dayAbsences.map((absence,index)=><span key={`a:${absence.name}:${index}`} className="tm-event" data-kind="absence" title="인사에서 관리하는 부재">{absence.name} 부재{absence.part==="am"?" · 오전":absence.part==="pm"?" · 오후":""}</span>),
       ...dayPublishes.map(item=><Link key={`p:${item.id}`} className="tm-event" data-kind="publish" href="/automation/calendar">{item.title}</Link>),
     ];

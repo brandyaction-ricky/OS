@@ -1278,6 +1278,16 @@
       "productionApprovedAt": "2026-12-16",
       "appliedEnvironments": [],
       "notes": "Additive: two nullable columns, one partial index, one function executable by the service role only. Rollback: supabase/rollback/20261216220000_youtube_finder_thumbs.down.sql."
+    },
+    {
+      "file": "20261221120000_team_work_process.sql",
+      "sha256": "b1c12ca8f7c10d57dcfeaabb5aebcf9ad772c5aff13d3ef3920df36e4d6a60e1",
+      "purpose": "Team process previews, atomic registration and daily Telegram publication receipts.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Server-only. Disable TELEGRAM_PROCESS_CHAT_ID before rollback. Retain published tasks and receipts."
     }
   ],
   "legacyMigrations": [

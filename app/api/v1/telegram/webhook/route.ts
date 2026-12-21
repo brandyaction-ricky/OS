@@ -18,6 +18,7 @@ import { synthesizeOperatingBaseline } from "@/lib/server/operating-baseline";
 import { archiveChats } from "@/lib/telegram-archive";
 import { archiveInRoom } from "@/lib/server/telegram-archive";
 import { addMeetingTodo } from "@/lib/server/meeting-todo";
+import { confirmProcess, processMessage } from "@/lib/server/work-process";
 import { parseTodoCommand, telegramMessageLink, todoAgendaKey, todoAgendaLine, TODO_BUSINESSES } from "@/lib/telegram-todo";
 
 export const runtime = "nodejs";
@@ -230,6 +231,13 @@ async function handleCallback(supabase: ReturnType<typeof createServiceSupabase>
     return { blocked: true };
   }
 
+  const processAction = data.match(/^process:([a-f0-9-]{36}):(yes|no)$/);
+  if (processAction) {
+    const result = await confirmProcess(supabase, { chat: chatId, author: userId, actor: user.profile_id }, processAction[1], processAction[2] === "yes");
+    await callbackNotice(callback, result.text);
+    if (result.replace) await editCallbackMessage(callback, result.text);
+    return { process: true };
+  }
   const feedback = data.match(/^fb:(\d+):(ok|stale|wrong|canonical)$/);
   if (feedback) {
     const turnId = Number(feedback[1]); const kind = feedback[2];
@@ -609,6 +617,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, blocked: true, registrationPending: true });
     }
     await supabase.from("os_telegram_chats").upsert({ external_chat_id: String(message.chat.id), chat_type: message.chat.type, title: message.chat.title ?? "", updated_at: new Date().toISOString() }, { onConflict: "external_chat_id" });
+    if (message.chat.type !== "private") {
+      const actor = registered?.status === "approved" ? registered.profile_id || "" : "";
+      const result = await processMessage(supabase, { chat: String(message.chat.id), author: externalUserId, actor }, message, text);
+      if (result) {
+        await sendTelegram(message.chat.id, result.text, message.message_id, result.keyboard);
+        return NextResponse.json({ ok: true, process: true });
+      }
+    }
     if (isTelegramHelpRequest(text)) {
       const help = await telegramHelp(supabase);
       await sendTelegram(message.chat.id, help.answer, message.message_id);
