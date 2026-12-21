@@ -83,8 +83,10 @@ export const bracketMissing = (lines: string[]) => lines.length ? `〔 〕가 �
 
 /** 관점형 원고 (대표 2026-12-16): 6단계 관점 한 장 confirmed (by the 담당자) and 8단계 따로 검사 on record (the writing AI's own
  *  separate check, or the GPT 두 번째 검수 of this 원고) — a note typed in a box no longer opens 다음: 제작. */
+/** 영상 QA 5/7: the AI's review counts as a 따로 검사 only with something under its two fixed top lines (읽은 절 · 점검). */
+export const aiReviewed = (review?: string) => (review ?? "").split("\n").some(line => line.trim() && !/^\s*(읽은 절|점검)\s*[:：]/.test(line));
 export function viewStepsMissing(outline: { viewpoint?: { confirmedAt?: string }; ai?: { review?: string } }, reviewed: boolean) {
   if (!outline.viewpoint?.confirmedAt) return "6단계 관점 한 장을 담당자가 확인해야 해요";
-  if (!reviewed && !outline.ai?.review?.trim()) return "8단계 따로 검사 기록이 없어요. 내 AI로 원고를 쓰거나 두 번째 검수를 돌려 주세요";
+  if (!reviewed && !aiReviewed(outline.ai?.review)) return "8단계 따로 검사 기록이 없어요. 내 AI로 원고를 쓰거나 두 번째 검수를 돌려 주세요";
   return "";
 }

@@ -61,7 +61,9 @@ test("관점형 원고: 관점 한 장 확인과 따로 검사 기록이 있어�
   assert.match(viewStepsMissing({ viewpoint: {} }, true), /6단계/);
   assert.match(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" } }, false), /8단계/);
   assert.match(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "  " } }, false), /8단계/);
-  assert.equal(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "읽은 절: 2·4·6절" } }, false), "");
+  // 영상 QA 5/7: the fixed top lines alone are not a 따로 검사.
+  assert.match(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "읽은 절: 2·4·6절" } }, false), /8단계/);
+  assert.equal(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" }, ai: { review: "읽은 절: 2·4·6절\n- 3문단 지적, 고침" } }, false), "");
   assert.equal(viewStepsMissing({ viewpoint: { confirmedAt: "2026-12-16" } }, true), "");
 });
 

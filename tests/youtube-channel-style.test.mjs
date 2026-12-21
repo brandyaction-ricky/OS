@@ -96,7 +96,7 @@ test("every way a project is made carries its channel; the save keeps the 기본
   const read = (file) => readFile(new URL(`../lib/server/${file}`, import.meta.url), "utf8");
   const [process, cards, short, styles] = await Promise.all([read("youtube-process.ts"), read("youtube-process-cards.ts"), read("youtube-process-short-script.ts"), read("youtube-channel-styles.ts")]);
   assert.match(process, /\.\.\.\(input\.channel \? \{ channel: input\.channel \} : \{\}\)/, "a new project keeps the channel picked");
-  assert.match(process, /\.\.\.\(channel \? \{ channel \} : \{\}\) \}/, "an edit keeps or changes it");
+  assert.match(process, /\.\.\.\(channel \? \{ channel \} : \{\}\)/, "an edit keeps or changes it");
   assert.equal(process.match(/await assertChannel\(/g)?.length, 2, "create and edit check the channel exists");
   assert.match(short, /channel: longform\.yp\.topic\.channel \?\? null/, "a 숏폼 from a longform takes the longform's channel");
   assert.match(cards, /channel: project\.yp\.topic\.channel \}/, "a 카드뉴스 from a video takes the video's channel");

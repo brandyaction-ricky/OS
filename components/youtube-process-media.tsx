@@ -2,9 +2,11 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { YpThumb } from "@/lib/youtube-process/stages";
 import type { YpClient } from "./youtube-process-data";
+import { channelOf } from "@/lib/youtube-process/channel-style";
+import { useChannelCards } from "./youtube-channel-styles";
 
 /** What a thumbnail needs to sign its file: the screen's client and project (a step screen's page, or the confirm menu). */
-export interface YpMediaSource { client: YpClient | null; bundle: { project: { id: string } } | null }
+export interface YpMediaSource { client: YpClient | null; bundle: { project: { id: string; yp?: { topic: { channel?: string } } } } | null }
 
 /** A one-hour link for a project file (thumbnail images live in private storage). */
 export function useAssetUrl(page: YpMediaSource, path?: string | null) {
@@ -65,7 +67,9 @@ function useChannelName(client: YpClient | null) {
 export function YtCard({ page, thumb, path, title, channel }: { page: YpMediaSource; thumb?: YpThumb | null; path?: string | null; title: string; channel?: string | null }) {
   const current = useLook();
   const connected = useChannelName(page.client);
-  const name = channel ?? connected ?? "내 채널";
+  // 영상 QA 5/7: the video's own channel card first — the connected account showed 「아들의언어교실」 on a 베마이 video.
+  const own = channelOf(useChannelCards(), page.bundle?.project.yp?.topic.channel)?.name;
+  const name = channel ?? own ?? connected ?? "내 채널";
   const text = <div className="yp-yt-t">{title.trim() || <span style={{ color: "var(--muted)" }}>제목을 골라 주세요</span>}</div>;
   const art = <ThumbView page={page} thumb={thumb} path={path} alt={`${title} 썸네일`} />;
   if (current === "search" || current === "side") return <div className={`yp-yt yp-yt-${current}`}>{art}

@@ -15,7 +15,9 @@ export interface YpRef { url: string; videoId?: string; title?: string }
  * channel: the 채널 카드 it is made for (다채널 1단계, 2026-11-07); none means the 기본 채널 (channelOf).
  */
 /** refsWhy: 레퍼런스 선정 이유 (직원 요청 2026-12-14) — per video: why it was picked, what we take and what we leave. */
-export interface YpTopic { type: YpKind | null; target: string; note: string; refs: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string }
+/** role: 영상 목적 (영상 QA 5/7) picked on the 주제 screen — 풀링 · 키풀링 · 키 콘텐츠, stored as 유입형 · 전환형 · 판매형. */
+export type YpRole = "유입형" | "전환형" | "판매형";
+export interface YpTopic { type: YpKind | null; target: string; note: string; refs: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string; role?: YpRole }
 export interface YpMeta {
   v: 1; stage: YpStage; topic: YpTopic; gates: Record<YpGate, YpGateInfo>; contentUpdatedAt: string; multiFrom?: string; copiedFrom?: string;
   isTest?: boolean;
@@ -124,7 +126,9 @@ export const projectName = (project: Pick<YpProject, "title">) => topicLines(pro
 const PLAIN = new Set(["하루", "오늘", "매일", "자꾸", "계속", "정말", "너무", "진짜", "그냥", "아주", "가장", "제일", "요즘", "이런", "그런", "저런", "어떤", "무엇",
   "해야", "하는", "있는", "없는", "되는", "같은", "같은데", "같다", "이유", "방법", "때문", "우리", "사람", "모든", "다른", "지금", "이제", "바로", "먼저", "아직", "많이",
   "조금", "없이", "위해", "대한", "하고", "하면", "해도", "아니라", "아닌", "아니다", "사이", "싶은", "싶은데", "싶을", "싶다", "할까", "할지", "좋은", "좋다",
-  "아니에요", "아니야", "뭔지", "모를", "모르는", "이렇게", "어떻게", "일이", "일을", "일은", "일도", "일에"]);
+  "아니에요", "아니야", "뭔지", "모를", "모르는", "이렇게", "어떻게", "일이", "일을", "일은", "일도", "일에",
+  // 영상 QA 5/7: a 정밀 타겟 ending 「업종 무관」 made 「브랜드 만드는 무관」.
+  "무관", "상관없이", "관계없이", "포함", "전반", "누구나", "등등"]);
 const TAIL = /(을|를|이|가|의|에|에서|에게|한테|으로|로|도|만|마다|까지|부터|와|과|랑|이랑|처럼|보다|뿐인데|인데|뿐)$/u;
 const DOING = /(하는|해야|해서|하고|하면|하기|하며|하던|했던|한다|해요|할|한|해)$/u; // 고민하는 → 고민, 이직해야 → 이직
 const VERB = /(고|은|을|다|면|서|게|까|데|요|며|도록|던)$/u;
@@ -154,7 +158,7 @@ export function topicEditable(project: Pick<YpProject, "yp">) {
   return fields === "all" || fields.length > 0;
 }
 /** Topic edit keys (API and form) and the field keys the approver ticks. */
-export const TOPIC_FIELD_OF = { title: "topic.title", kind: "topic.type", target: "topic.target", refs: "topic.refs", refsWhy: "topic.refs", note: "topic.note", purpose: "topic.type", channel: "topic.type" } as const;
+export const TOPIC_FIELD_OF = { title: "topic.title", kind: "topic.type", target: "topic.target", refs: "topic.refs", refsWhy: "topic.refs", note: "topic.note", purpose: "topic.type", channel: "topic.type", role: "topic.type" } as const;
 export function topicFieldEditable(project: Pick<YpProject, "yp">, key: keyof typeof TOPIC_FIELD_OF) {
   if (project.yp.topic.type === "card" && project.yp.stage === "draft" && project.yp.gates.draft.state === "none" && (key === "title" || key === "target")) return true;
   const fields = editableFields(project, "topic");
@@ -178,13 +182,16 @@ const COMMON = new Set(["이유", "방법", "가지", "하는", "하기", "하�
 const words = (text: string) => new Set(text.replace(/\[[^\]]*\]/g, " ").toLocaleLowerCase("ko-KR").split(/[^\p{L}\p{N}]+/u)
   .filter(word => word.length >= 2 && !COMMON.has(word) && !/^\d/.test(word)));
 /** Earlier projects sharing words with the topic's first line (keyword match, not AI). Most shared words first. */
+// 영상 QA 7/7: one shared word (먼저 · 잘하고) pointed at unrelated topics — words are stemmed like the search words, and two must match.
+const meaning = (text: string) => { const found = topicWords(text); return new Set([...found.nouns, ...found.doing, ...found.verbs].filter(word => words(word).size)); };
 export function similarProjects<T extends Pick<YpProject, "id" | "title">>(title: string, projects: T[], selfId?: string, limit = 3) {
-  const mine = words(topicLines(title)[0] ?? "");
+  const mine = meaning(topicLines(title)[0] ?? "");
   if (!mine.size) return [];
+  const need = Math.min(2, mine.size);
   return projects
     .filter(project => project.id !== selfId)
-    .map(project => ({ project, shared: [...words(projectName(project))].filter(word => mine.has(word)).length }))
-    .filter(hit => hit.shared > 0)
+    .map(project => ({ project, shared: [...meaning(projectName(project))].filter(word => mine.has(word)).length }))
+    .filter(hit => hit.shared >= need)
     .sort((a, b) => b.shared - a.shared)
     .slice(0, limit)
     .map(hit => hit.project);

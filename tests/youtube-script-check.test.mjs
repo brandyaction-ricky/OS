@@ -119,7 +119,7 @@ test("length: 공백 포함 545자 = 1분(낭독 D); more than 15% off is a note
   assert.deepEqual(checkScriptBody(text(5), 1).notes, []);
   const long = checkScriptBody(text(6), 1);
   assert.deepEqual(long.issues, []);
-  assert.match(long.notes.join(), /총 \d+자\(약 1분\) — 목표 1분\(545자\)과 15% 넘게 다릅니다\. 내용에 필요한 길이면 러닝타임을 원고에 맞춰 고칩니다/);
+  assert.match(long.notes.join(), /총 \d+자\(약 1분\) — 목표 1분\(545자\)과 15% 넘게 다릅니다\. 내용에 필요한 길이면 늘리거나 줄이지 말고 그대로 두고, review에 적습니다 — 러닝타임은 담당 PD가 구성안 「러닝타임」 칸에서 원고에 맞춰 고칩니다/);
 });
 
 test("정본 겹침 skips the owner's own two lines in 말투 정본 §11, which the script they were written for uses verbatim", () => {

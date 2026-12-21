@@ -8,7 +8,10 @@ export const X_BUNDLES: { name: string; ko: string[]; en: string[] }[] = [
 ];
 export type XLang = "all" | "ko" | "en";
 export const bundleWords = (bundle: (typeof X_BUNDLES)[number], lang: XLang) =>
-  [...new Set(lang === "ko" ? bundle.ko : lang === "en" ? bundle.en : [...bundle.ko, ...bundle.en])].join(" OR ");
+  [...new Set(lang === "ko" || !bundle.en.length ? bundle.ko : lang === "en" ? bundle.en : [...bundle.ko, ...bundle.en])].join(" OR ");
+/** 영상 QA 7/7: a channel other than the 기본 채널 gets its buttons from its own 분류 (채널 설정 › 주제 찾기 분류), not 일 · 직업 · 커리어 · 돈 · AI. */
+export const channelBundles = (categories: readonly (readonly [string, string, readonly string[]])[]) =>
+  categories.map(([, label, phrases]) => ({ name: label, ko: [...new Set([...label.split("·").map(word => word.trim()), ...phrases])].filter(Boolean).slice(0, 4).map(word => word.includes(" ") ? `"${word}"` : word), en: [] as string[] }));
 
 /** X's own search operators: min_faves (좋아요 하한), since (기간), lang; f=top 인기순 · f=live 최신순. */
 export function xSearchUrl(input: { words: string; days: number; minLikes: number; lang: XLang; sort: "top" | "live"; today?: Date }) {

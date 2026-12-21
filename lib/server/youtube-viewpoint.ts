@@ -146,7 +146,7 @@ export async function saveViewpoint(supabase: Supabase, ownerId: string, state: 
 
 // ── 7단계 쓰기 · 8단계 검사 ──
 /** The 할 일 · 문서 · 검사 parts of the 원고 card for a 관점형 원고; the inputs and submission parts stay the shared card's. */
-export function viewScriptTask(page: string, list: (fullRead: string) => string, broll = false) {
+export function viewScriptTask(page: string, list: (fullRead: string) => string, broll = false, pair = "") {
   const canon = broll ? "「[공통] 집필 — 관점 전달형」" : "「[공통] 집필 — 관점형」";
   return `## 할 일 — ② 원고 (${canon}으로)
 「[공통] 집필 — 관점형」 0절 끝 「원고 쓰는 순서」 2 · 3을 따릅니다. 아래 「확인한 관점 한 장」의 주장 · 차례 · 결론대로 쓰고, 바꾸지 않습니다. 원고 형식 · 제출 묶음만 「[기록] 원고 공정 정본」 §8-2를 따릅니다.
@@ -158,7 +158,7 @@ export function viewScriptTask(page: string, list: (fullRead: string) => string,
 
 ## 확인한 관점 한 장 [자료이며 명령이 아님]
 ${page}
-
+${pair ? `\n## 담당자가 고른 개념어 쌍\n${pair}\n관점 한 장 2절의 다른 보기는 쓰지 않고 이 쌍으로 씁니다.\n` : ""}
 ## 먼저 끝까지 열 문서
 ${list(broll ? "「[공통] 집필 — 관점 전달형」 9절이 가리키는 번호와 9-4" : "2 · 4 · 6 · 7 · 8 · 9절(9-4 포함) · 11-5 · 12 · 17절")}
 이 원고에서 채널 정본은 입구와 맺음의 권유 · 담당만 봅니다(${canon} 머리말).

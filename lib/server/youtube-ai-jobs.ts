@@ -1129,7 +1129,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       ...(byGpt ? { documentRefs: scriptRefs } : {}), instructions: (facts ? facts.text + "\n\n" : "") + await scriptJobCard(service(), state, { trace: scriptRefs, targetMinutes: m.targetMinutes ?? 10, leaseMinutes: minutes,
         // The 영상 목적 the confirmed 관점 한 장 was made for wins, so 맺음 and 권유 match the page (정본 3절).
-        role, attachments: m.attachments, ...(view ? { view: { page, list: view.list, broll: view.broll } } : {}) }) };
+        role, attachments: m.attachments, ...(view ? { view: { page, list: view.list, broll: view.broll, pair: viewpoint?.pair } } : {}) }) };
   }
   const { automation, segments } = await currentInput(job);
   const lease = await take();
@@ -1195,6 +1195,8 @@ export async function refSearchStep(agent: RequestActor, input: Extract<z.infer<
 
 export async function completeStaffJob(agent: RequestActor, input: Extract<z.infer<typeof staffJobWorkerSchema>, { action: "complete" }>) {
   const job = await ownJob(agent, input.jobId);
+  // 영상 QA 5/7: a session busy on one long job never lists the queue, so 「내 AI 마지막 확인 5시간 전」 showed while it worked.
+  if (!meta(job).executor) await markQueueSeen(agent.ownerId);
   // Every done save below spreads m, so the report rides along with whichever task this is.
   const m = { ...liveLease(job, input.lease), ...(input.report ? { report: input.report } : {}) };
   if (m.task === "script") return completeScriptJob(agent, job, m, input);

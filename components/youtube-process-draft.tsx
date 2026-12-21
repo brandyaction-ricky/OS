@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { parseYoutubeRef, projectName, sameRef, topicKeywords } from "@/lib/youtube-process/project";
-import { draftMissing, PLAN_FIELD, PLAN_FIELD_KEY, SLOTS, slotOf, thumbFilled, ypFormat, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { draftMissing, PLAN_FIELD, PLAN_FIELD_KEY, SLOTS, slotOf, thumbReady, ypFormat, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbLook, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -116,7 +116,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   const missing = form ? draftMissing(form, project?.yp.topic.type) : "";
   const action = page.bundle ? gateAction(page, "draft", 1, control, missing) : null;
   return <YpFrame page={page} view={1} action={action} header={header} title="기획안" sub={gateSub(project, "draft", "제목 A · B와 썸네일 A · B, 이 영상이 말할 것을 채우고 컨펌해요.", "기획안 컨펌이 끝났어요. 구성안으로 넘어가요.")} savedAt={savedAt}
-    todo={form && project?.yp.stage === "draft" ? [{ label: "제목 A", done: Boolean(form.titles[0]?.text.trim()) }, { label: "제목 B", done: Boolean(form.titles[1]?.text.trim()) }, { label: "썸네일 A", done: thumbFilled(form.thumbs[0]) }, { label: "썸네일 B", done: thumbFilled(form.thumbs[1]) }, { label: PLAN_FIELD.opening, done: Boolean(form.opening.trim()) }, { label: PLAN_FIELD.body, done: Boolean(form.body.trim()) }, { label: PLAN_FIELD.closing, done: Boolean(form.closing.trim()) }] : undefined}
+    todo={form && project?.yp.stage === "draft" ? [{ label: "제목 A", done: Boolean(form.titles[0]?.text.trim()) }, { label: "제목 B", done: Boolean(form.titles[1]?.text.trim()) }, { label: "썸네일 A", done: thumbReady(form.thumbs[0], project.yp.topic.type) }, { label: "썸네일 B", done: thumbReady(form.thumbs[1], project.yp.topic.type) }, { label: PLAN_FIELD.opening, done: Boolean(form.opening.trim()) }, { label: PLAN_FIELD.body, done: Boolean(form.body.trim()) }, { label: PLAN_FIELD.closing, done: Boolean(form.closing.trim()) }] : undefined}
     onSave={project?.yp.stage === "draft" ? () => void save() : undefined} saveDisabled={!dirty}>
     {page.bundle && form && project ? project.yp.stage === "topic" ? <LockedStep page={page} name="기획안" /> : <div onBlur={() => { if (dirty) void save(); }}>
       <GateBanner page={page} gate="draft" />
@@ -252,7 +252,7 @@ function ThumbCard({ page, thumb, index, can, busy, last, onChange, onMode, onMo
         <label className="yp-lbl yp-tl2" style={{ margin: 0 }}>화면</label>
         <textarea className="yp-in yp-sm2" rows={2} aria-label="화면 설명" value={thumb.screen ?? ""} readOnly={!can} placeholder="어떤 장면인가요?" onChange={event => onChange({ ...thumb, screen: event.target.value })} />
         <label className="yp-lbl yp-tl2" style={{ margin: 0 }}>큰 글자</label>
-        <input className="yp-in yp-sm2" aria-label="큰 글자" value={thumb.copy ?? ""} readOnly={!can} placeholder="예) 쓸 곳이 없었어요" onChange={event => onChange({ ...thumb, copy: event.target.value })} />
+        <textarea className="yp-in yp-sm2" rows={2} aria-label="큰 글자" value={thumb.copy ?? ""} readOnly={!can} placeholder="예) 쓸 곳이 없었어요" onChange={event => onChange({ ...thumb, copy: event.target.value })} />
       </>}
     {thumb.mode === "img" && thumb.path && can ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? "올리는 중…" : "다른 이미지 올리기"}</button> : null}
     <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onUpload(file); }} />
