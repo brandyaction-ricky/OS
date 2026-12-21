@@ -143,3 +143,13 @@ export function keptVideoRecord(video: DiscoverVideo, query: string, team: strin
       videoPublishedAt: video.publishedAt, views: video.viewCount, subscribers: video.subscribers, median: video.median, ratio: video.ratio, viewSubscriberRatio: video.viewSubscriberRatio,
       durationSeconds: video.durationSeconds, query, ...(channel ? { ypChannel: channel } : {}) } };
 }
+
+/** 채널별 틈새 (2026-12-21): does a kept video belong to this channel's 틈새 재료? Kept by hand = the channel it was kept under
+ *  (none = the 기본 채널); from the hourly check = a channel whose 매일 보는 채널 list watches that YouTube channel. A YouTube channel
+ *  no card watches (a record kept before channels) stays the 기본 채널's. `channel` undefined = the 기본 채널. */
+export function inNichePool(meta: Record<string, unknown>, channel: string | undefined, watchers: Map<string, Set<string | undefined>>) {
+  const kept = (meta.ypChannel as string | undefined) || undefined;
+  if (meta.discoverySource === "keyword" || kept) return kept === channel;
+  const by = watchers.get(String(meta.channelId ?? ""));
+  return by?.size ? by.has(channel) : !channel;
+}

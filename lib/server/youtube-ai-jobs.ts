@@ -47,7 +47,7 @@ import { KOREAN } from "@/lib/youtube-process/discover";
 import { ownChannelBest } from "./youtube-ref-gate";
 import { assertShortCopyOpen, assertShortJobOpen, checkShortResult, saveShortCopy, saveShortJob, shortCopyCard, shortCopyInputKey, shortJobCard, shortJobInputKey, shortJobInputs } from "./youtube-process-short";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
-import { checkNicheResult, NICHE_BOARD_ID, nicheBoardRecord, nicheInputKey, nicheJobCard, nichePool, saveNicheBoard } from "./youtube-niche";
+import { checkNicheResult, nicheBoardById, nicheInputKey, nicheJobCard, nichePool, saveNicheBoard } from "./youtube-niche";
 import { doneShortRefs } from "./youtube-process-short-refs";
 import { assertRecycleInputs, recycleCard, recycleInputKey, recycleSource, saveRecycle } from "./youtube-process-short-recycle";
 import { assertShortFormulaInputs, assertShortScriptInputs, assertShortTopicsInputs, saveShortFormula, saveShortScript, saveShortTopics, shortFormulaCard, shortFormulaInputKey, shortScriptCard, shortScriptRefs, shortScriptInputKey, shortScriptQuery, shortTopicsCard, shortTopicsInputKey } from "./youtube-process-short-script";
@@ -273,10 +273,10 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
       imagePhase === "appeals" || imagePhase === "appeal-options" ? "광고 소구점 제안" : "phase" in input.request ? "광고 포맷 추천" :
       input.guided && !imagePhase ? "광고 사진 원본 제작" : "광고 카피 작성";
   } else if (input.task === "niche") {
-    if (input.sourceId !== NICHE_BOARD_ID) throw new ApiError(404, "NICHE_BOARD_NOT_FOUND", "틈새 판을 찾지 못했어요.");
-    pool = await nichePool(service());
+    const board = await nicheBoardById(service(), input.sourceId);
+    pool = await nichePool(service(), board.channel?.id);
     if (pool.length < 3) throw new ApiError(409, "NICHE_POOL_TOO_SMALL", "터진 영상이 3개 이상 모이면 묶을 수 있어요. 먼저 터진 영상을 찾아 주세요.");
-    source = await nicheBoardRecord(service(), actor); title = "주제 찾기 · 틈새"; inputKey = nicheInputKey(pool);
+    source = board.record; title = board.channel ? `주제 찾기 · 틈새 · ${board.channel.name}` : "주제 찾기 · 틈새"; inputKey = nicheInputKey(pool);
   } else if (input.task === "storyboard") {
     const myin = await myinRunWithWords(service(), input.sourceId);
     if (myin.record.stage !== "words_ready") throw new ApiError(409, "MYIN_NOT_READY_FOR_STORYBOARD", "받아쓰기가 끝났고 확인 중인 기획표가 없을 때 보낼 수 있습니다.");
@@ -971,7 +971,8 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   }
   if (m.task === "niche") {
     const lease = await take();
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: nicheJobCard(jobPool(m), minutes) };
+    const { channel } = await nicheBoardById(service(), m.sourceId);
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: nicheJobCard(jobPool(m), minutes, channel) };
   }
   if (m.task === "shorts") {
     const state = await currentShortsInput(job);
@@ -1226,7 +1227,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   }
   if (m.task === "niche") {
     const clusters = await keepIssues(job, m, () => checkNicheResult(input.result, jobPool(m)));
-    const saved = await saveNicheBoard(service(), clusters, { ownerId: agent.ownerId, name: await displayName(service(), agent.ownerId, agent.name), model: input.model });
+    const saved = await saveNicheBoard(service(), clusters, { ownerId: agent.ownerId, name: await displayName(service(), agent.ownerId, agent.name), model: input.model }, m.sourceId);
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, ...saved, next: "팀이 유튜브 공정 › 주제 찾기 › 틈새에서 기획으로 넘길지 정합니다." };
   }

@@ -22,12 +22,31 @@ test("search, cache, 틈새 and screen follow the chosen channel", () => {
   const server = readFileSync(new URL("../lib/server/youtube-discover.ts", import.meta.url), "utf8");
   assert.match(server, /channel: z\.string\(\)\.uuid\(\)\.optional\(\)/);
   assert.match(server, /\.\.\.\(channel \? \[channel, input\.q \? "" : categories\] : \[\]\)/);
-  assert.match(server, /if \(!channel\) await keepFoundBreakouts/);
+  assert.match(server, /await keepFoundBreakouts\(service, actor, .*, channel\);/);
   const niche = readFileSync(new URL("../lib/server/youtube-niche.ts", import.meta.url), "utf8");
-  assert.match(niche, /if \(m\.ypChannel \|\|/);
+  assert.match(niche, /if \(!inNichePool\(m, channel, watchers\)\) continue;/);
+  assert.match(niche, /ypUuid\(`yp-niche-board:\$\{channel\}`\)/);
   const screen = readFileSync(new URL("../components/youtube-process-discover.tsx", import.meta.url), "utf8");
   assert.match(screen, /aria-label="주제 찾기 채널"/);
   assert.match(screen, /pick\.category\), team, ypChannel\)/);
   const card = readFileSync(new URL("../lib/youtube-process/channel-style.ts", import.meta.url), "utf8");
   assert.match(card, /discover: z\.string\(\)\.max\(1500\)\.default\(""\)/);
+});
+
+test("채널별 틈새: each channel groups only its own 재료; the 기본 채널 keeps the old ones", async () => {
+  const { inNichePool } = await import("../lib/youtube-process/discover.ts");
+  const watchers = new Map([["UC-home", new Set([undefined])], ["UC-bm", new Set(["bm"])], ["UC-both", new Set([undefined, "bm"])]]);
+  // Kept by hand: the channel it was kept under.
+  assert.equal(inNichePool({ discoverySource: "keyword" }, undefined, watchers), true);
+  assert.equal(inNichePool({ discoverySource: "keyword" }, "bm", watchers), false);
+  assert.equal(inNichePool({ discoverySource: "keyword", ypChannel: "bm" }, "bm", watchers), true);
+  assert.equal(inNichePool({ discoverySource: "keyword", ypChannel: "bm" }, undefined, watchers), false);
+  // From the hourly check: whoever watches that YouTube channel.
+  assert.equal(inNichePool({ discoverySource: "tracked_channel", channelId: "UC-bm" }, "bm", watchers), true);
+  assert.equal(inNichePool({ discoverySource: "tracked_channel", channelId: "UC-bm" }, undefined, watchers), false);
+  assert.equal(inNichePool({ discoverySource: "tracked_channel", channelId: "UC-both" }, undefined, watchers), true);
+  assert.equal(inNichePool({ discoverySource: "tracked_channel", channelId: "UC-both" }, "bm", watchers), true);
+  // Watched by no card any more: stays the 기본 채널's, as before.
+  assert.equal(inNichePool({ discoverySource: "tracked_channel", channelId: "UC-gone" }, undefined, watchers), true);
+  assert.equal(inNichePool({ discoverySource: "tracked_channel", channelId: "UC-gone" }, "bm", watchers), false);
 });
