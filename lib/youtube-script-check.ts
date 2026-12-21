@@ -105,6 +105,8 @@ export const PULLING_CHARS_PER_MINUTE = 405;
 // B-roll 에세이형 (대표 2026-11-30): calm voice — 1.0×, longer sentence and paragraph pauses. 공백 뺀 340자 = 1분 (the reference videos
 // run ~320 a minute with their music-only pauses; the chosen voice sample measured ~345).
 export const BROLL_CHARS_PER_MINUTE = 340;
+/** 관점 전달형 (대표 2026-12-21 「둘 다 추천대로」): 공백 빼고 3,500자 미만이면 제출 반려, 상한 없음 — the one exception to 10-26 「길이는 반려 사유가 아님」. */
+export const BROLL_MIN_CHARS = 3500;
 
 /**
  * Body rules that also apply when a staff member edits the narration text directly (no headings left to check).
@@ -119,6 +121,7 @@ export function checkScriptBody(paragraphs: string[], targetMinutes: number | nu
   const notes: string[] = [];
   const perMinute = pulling === "broll" ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE, spaces = pulling ? "공백 제외 " : "";
   const chars = paragraphs.reduce((sum, paragraph) => sum + (pulling ? paragraph.replace(/\s/g, "").length : paragraph.length), 0);
+  if (pulling === "broll" && chars < BROLL_MIN_CHARS) issues.push(`공백 빼고 ${chars.toLocaleString()}자 — 관점 전달형은 공백 빼고 ${BROLL_MIN_CHARS.toLocaleString()}자 이상이어야 합니다(「[공통] 집필 — 관점 전달형」 0절).`);
   if (targetMinutes) {
     const target = targetMinutes * perMinute;
     if (Math.abs(chars - target) > target * 0.15)

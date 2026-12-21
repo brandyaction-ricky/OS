@@ -616,7 +616,7 @@ const LONGFORM_TEMPO = "1.1" as const, PULLING_D_SINCE = "2026-11-25T00:46:17Z";
 const longformRun = (run: Pick<MyinRun, "layout" | "renderer" | "recycle">) => !run.layout && run.renderer !== "web" && !run.recycle;
 /** The pace a run's voice is made at: its own voiceTempo, else a 풀링형 run voiced after #680 went live, else the old pace. */
 async function runTempo(service: Service, run: MyinRun, createdAt: string, pulling?: boolean) {
-  if (run.renderer === "broll") return "1";   // B-roll 에세이형: calm, never 낭독 D (대표 2026-11-30); the render PC adds its own pauses
+  if (run.renderer === "broll") return "1";   // 관점 전달형: calm, never 낭독 D (대표 2026-11-30); the render PC adds its own pauses
   if (run.voiceTempo) return run.voiceTempo;
   if (!longformRun(run) || createdAt < PULLING_D_SINCE) return "1";
   return (pulling ?? await pullingProject(run.sourceId, service).catch(() => null)) ? LONGFORM_TEMPO : "1";
@@ -2323,13 +2323,13 @@ export async function myinBrollSwapOpen(actor: RequestActor, runId: string) {
 export async function myinBrollSwapView(actor: RequestActor, runId: string, pick: { t?: number; n?: number; q?: string }) {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
-  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "B-roll 에세이형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
+  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "관점 전달형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
   return brollSwapView(await storyboardJson(service, run) as unknown as BrollStory, await runWords(service, run), run.sourceId, pick);
 }
 export async function swapMyinBrollClips(actor: RequestActor, runId: string, swaps: BrollSwap[]) {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
-  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "B-roll 에세이형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
+  if (!brollSwapOpen(record, run)) throw new ApiError(409, "MYIN_SWAP_NOT_OPEN", "관점 전달형 완성 영상이 나온 뒤에 장면 클립을 바꿀 수 있어요.");
   await assertCurrent(service, run);
   const story = await checkBrollSwap(await storyboardJson(service, run) as unknown as BrollStory, await runWords(service, run), run.sourceId, swaps) as unknown as Record<string, unknown>;
   const at = new Date().toISOString();

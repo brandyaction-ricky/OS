@@ -896,9 +896,9 @@ async function canonOrderText() {
   const roles = [VIEW_CANON_ROLE, SPEAKER_ROLE, "youtube.voice", ...SCRIPT_CANON_ROLES, "youtube.planning", "youtube.packaging", BROLL_WRITING_ROLE];
   const [view, speaker, voice, process, , , , planning, packaging, broll] = (await roleDocs(service(), roles)).map(doc => `「${doc.title}」`);
   return `## 정본 위계 (유튜브 롱폼 모든 작업 공통 — 문서끼리 부딪히면 위의 것이 이깁니다)
-1. 원고(풀링 · 키풀링 · 키 — 어느 형식이든, 옛 풀링형 강의형과 B-roll 에세이형만 빼고)의 말투 · 짜임 · 재료 · 맺음 · 검사 = ${view} 본문과 끝의 붙임. 영상 목적에 따라 달라지는 것은 그 본문 3절 「목적별 차이」뿐입니다.
-   B-roll 에세이형 원고의 말투 · 짜임 · 낭독 · 검사 = ${broll}. ${view}는 그 문서 9절에 적은 번호만 따릅니다(대표 2026-12-21).
-2. 형식 정본(풀링형 · B-roll 에세이형 · 최신정보형 등) = 화면 · 소리 · 썸네일만. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.
+1. 원고(풀링 · 키풀링 · 키 — 어느 형식이든, 옛 풀링형 강의형과 관점 전달형만 빼고)의 말투 · 짜임 · 재료 · 맺음 · 검사 = ${view} 본문과 끝의 붙임. 영상 목적에 따라 달라지는 것은 그 본문 3절 「목적별 차이」뿐입니다.
+   관점 전달형 원고의 말투 · 짜임 · 낭독 · 검사 = ${broll}. ${view}는 그 문서 9절에 적은 번호만 따릅니다(대표 2026-12-21).
+2. 형식 정본(풀링형 · 관점 전달형 · 최신정보형 등) = 화면 · 소리 · 썸네일만. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.
 3. 채널 정본 = 그 채널의 입구(주제 범위) · 맺음의 권유 · 담당만.
 4. ${speaker} = 재료. [설정] 항목은 사실로 쓰지 않고 〔 〕로 둡니다.
 5. 음성 = ${voice}.

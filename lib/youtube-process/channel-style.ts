@@ -10,7 +10,7 @@ import { thumbLookSchema } from "./thumb-edit.ts";
 
 /** 롱폼 기본 형식 on a channel card: "" = 키풀링형 (what an unset 영상 형식 reads as). */
 export const LONGFORM_FORMATS = ["", "key", "pulling", "broll", "basic"] as const;
-export const LONGFORM_LABEL: Record<(typeof LONGFORM_FORMATS)[number], string> = { "": "키풀링형", key: "키형", pulling: "풀링형 (관점형)", broll: "B-roll 에세이형", basic: "베마이 관점형" };
+export const LONGFORM_LABEL: Record<(typeof LONGFORM_FORMATS)[number], string> = { "": "키풀링형", key: "키형", pulling: "풀링형 (관점형)", broll: "관점 전달형", basic: "베마이 관점형" };
 
 // 채널 카드 (다채널 설계 1단계, 2026-11-07, OS 문서 「다채널 콘텐츠 운영 설계」): the same list grew into the channel itself — what it is for
 // (목적, which 목적 정본 it will read), its one-line concept, its own topic axis and the formats it runs. A project picks its channel; the
@@ -57,7 +57,7 @@ export interface ChannelStyle extends Omit<ChannelStyleInput, CardFields>, Parti
 // confirmed version when its voice starts (like pinStyle), so a later change never reaches a video being made.
 export const KIT_SCOPES = ["view", "lecture", "long", "broll", "short", ...WEB_KIT_SCOPES] as const;
 export type KitScope = (typeof KIT_SCOPES)[number];
-export const KIT_SCOPE_LABEL = { view: "관점형 롱폼", lecture: "강의형 롱폼", long: "그 밖의 롱폼", broll: "B-roll 에세이형", short: "숏폼 (세로 큰 글자)",
+export const KIT_SCOPE_LABEL = { view: "관점형 롱폼", lecture: "강의형 롱폼", long: "그 밖의 롱폼", broll: "관점 전달형", short: "숏폼 (세로 큰 글자)",
   ...Object.fromEntries(WEB_KIT_SCOPES.map((scope) => [scope, `숏폼 · ${WEB_SHORT_FORMATS[formatOfWebScope(scope)!].name}`])) } as Record<KitScope, string>;
 /** The format a run's bundle comes from; a web short's is its 숏폼 포맷 (that bundle keeps design values — `theme` — not parts). */
 export const kitScopeOf = (run: { layout?: string | null; renderer?: string | null; shortFormat?: WebShortFormat | null }, pull: "view" | "lecture" | null): KitScope | null =>
