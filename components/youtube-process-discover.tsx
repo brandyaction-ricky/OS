@@ -68,8 +68,9 @@ const TAB_HINT: Record<Tab, string> = {
 export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   const { accessToken, demo, profile } = useSession();
   const [tab, setTab] = useState<Tab>("breakouts");
-  // 영상 QA 7/7: 「② 터진 영상」 opens on 매일 보는 채널 — the 찾은 영상 list is a search over everything.
-  const [source, setSource] = useState<Source>("tracked");
+  // 영상 QA 7/7: 「② 터진 영상」 opens on 매일 보는 채널 when it has videos — the 찾은 영상 list is a search over everything.
+  // null = not picked yet (decided below from what 매일 보는 채널 holds).
+  const [picked, setSource] = useState<Source | null>(null);
   const [pick, setPick] = useState<Query>({ category: "all" });
   // 틈새 재료로 담기 failures stay on the video's own row: the screen-top error was out of sight (로건 피드백 A-1).
   const [keepFailed, setKeepFailed] = useState<Record<string, string>>({});
@@ -91,7 +92,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   const home = !card || card.id === cards[0]?.id;
   const ypChannel = home ? undefined : card.id;
   const categories = useMemo(() => discoverCategoriesOf(card, home), [card, home]);
-  const pickChannel = (id: string) => { setChannelId(id); setQuery(""); setSource("tracked"); setPick({ category: "all" }); };
+  const pickChannel = (id: string) => { setChannelId(id); setQuery(""); setSource(null); setPick({ category: "all" }); };
 
   const [run, setRun] = useState({ number: 0, key: "" });
   const params = (next: Query) => new URLSearchParams({ days, ...next, ...(ypChannel ? { channel: ypChannel } : {}) }).toString();
@@ -138,6 +139,7 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   const kept = records.filter(row => kind(row) === "outlier" && from(row) === "keyword" && mine(row));
   const watched = new Set(channels.map(row => meta<string>(row, "channelId", "")));
   const tracked = once(records.filter(row => kind(row) === "outlier" && ["tracked_channel", "rising_channel"].includes(from(row)) && watched.has(meta<string>(row, "channelId", ""))), row => meta<string>(row, "youtubeId", ""));
+  const source: Source = picked ?? (tracked.length ? "tracked" : "found");
   const keptIds = new Set(kept.map(row => meta<string>(row, "youtubeId", "")));
   const trackedChannelIds = new Set(everyChannel.map(row => meta<string>(row, "channelId", "")));
   const excludes = useMemo(() => discoverExcludesOf(card), [card]);
