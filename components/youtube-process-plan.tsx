@@ -306,7 +306,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
             {([[null, "숏폼 · 릴스", "쇼츠 · 릴스 · 틱톡에 올려요"], ["ad", "광고", "메타 광고로 돌려요"]] as const).map(([purpose, name, hint]) =>
               <button key={name} type="button" role="radio" aria-checked={form.purpose === purpose} className={`yp-chip${form.purpose === purpose ? " yp-on" : ""}`} disabled={!open("purpose")}
                 onClick={() => editAndSave({ purpose })}><b>{name}</b> <span className="yp-muted">{hint}</span></button>)}
-          </div> : form.kind ? <div className="yp-chips" role="radiogroup" aria-label="영상 목적">
+          </div> : form.kind ? <div className="yp-chips yp-mt14" role="radiogroup" aria-label="영상 목적">
             {/* 영상 QA 5/7: 영상 목적 is set here; the 관점 한 장 and the 원고 start from it (관점형 정본 3절). */}
             <span className="yp-muted">영상 목적</span>
             {(["유입형", "전환형", "판매형"] as const).map(role => <button key={role} type="button" role="radio" aria-checked={form.role === role} className={`yp-chip${form.role === role ? " yp-on" : ""}`} disabled={!open("role")}
