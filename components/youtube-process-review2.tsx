@@ -27,13 +27,14 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
   useEffect(() => { pageRef.current = page; });
   const projectId = page.bundle?.project.id;
   useEffect(() => {
-    if (!waiting || busy || !projectId) return;
+    // 영상 QA 3/7: keep looking while the 검수 request is still open too — a request that never answers left the card 「읽는 중」.
+    if (!waiting || !projectId) return;
     const timer = window.setInterval(() => {
       const current = pageRef.current;
       void current.client?.bundle(projectId).then(next => current.setBundle(bundle => bundle ? { ...bundle, stages: { ...bundle.stages, review2: next.stages.review2 } } : bundle), () => undefined);
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [waiting, busy, projectId]);
+  }, [waiting, projectId]);
   if (!review || !data) return null;
   const stale = data.state === "done" && data.key !== scriptKey(outline.script);
   const issues = data.gates.reduce((sum, gate) => sum + gate.items.filter(item => item.grade !== "하").length, 0);
@@ -99,6 +100,7 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
     {data.state === "failed" && !waiting ? <div className="yp-card-b" style={{ fontSize: 14 }}>{data.error}</div> : null}
     {data.state === "done" ? <div className="yp-card-b" style={{ fontSize: 14, display: "grid", gap: 6 }}>
       <strong>검수 지적 결정 {decided.filter(Boolean).length}/{total}</strong>
+      {editable && rows.length ? <span className="yp-hint">「채택」은 표시만 해요. 원고는 「이 구간 다시 쓰기」로 내 AI 수정안을 받아 아래 구간 의견에서 「원고에 반영」해야 바뀌어요.</span> : null}
       {editable && !dirty && !stale && sendable.length > 1 ? <div className="yp-chips">
         <button className="yp-btn yp-sm yp-pri" onClick={() => onRewrite(sendable.slice(0, 20))}>채택한 지적 한 번에 다시 쓰기 ({Math.min(sendable.length, 20)}곳)</button>
         <span className="yp-muted">같은 문단 지적은 한 구간으로 묶어 보내요{waiting2.length > sendable.length ? ` · 수정안이 있거나 고치는 중인 ${waiting2.length - sendable.length}곳은 빼요` : ""}{sendable.length > 20 ? " · 한 번에 20곳까지" : ""}</span></div> : null}
@@ -111,7 +113,7 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
           return <li key={i}>
           <span className={`yp-tag${item.grade === "상" ? " yp-bad" : ""}`}>{item.paragraph}번 문단 · {item.grade}</span> “{item.quote}”
           <div>{item.reason}</div>{item.fix ? <div className="yp-muted">→ {item.fix}</div> : null}
-          {decision ? <div className="yp-chips"><b>{decision.decision?.action === "ignore" ? "무시" : decision.decision?.action === "revise" ? "수정 요청" : "채택"}</b> {decision.text}
+          {decision ? <div className="yp-chips"><b>{decision.decision?.action === "ignore" ? "무시" : decision.decision?.action === "revise" ? "수정 요청" : decision.state === "applied" ? "채택 · 반영함" : decision.state === "proposed" ? "채택 · 수정안 도착" : "채택 · 아직 원고 그대로"}</b> {decision.text}
             {editable && !dirty && !stale && next(decision)}</div>
             : editable && !dirty && <div className="yp-chips">{!stale && <button className="yp-btn yp-sm" onClick={() => void decide(item, gate.gate, issue, "adopt")}>채택</button>}
               {(stale ? ["ignore"] as const : ["revise", "ignore"] as const).map(action => <button key={action} className="yp-btn yp-sm" onClick={() => { setEditing({ issue, action }); setMemo(""); }}>{action === "revise" ? "수정 요청" : "무시"}</button>)}
@@ -120,7 +122,7 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
       {data.gates.some(gate => gate.pass && !gate.items.length) ? <div className="yp-muted">통과: {data.gates.filter(gate => gate.pass && !gate.items.length).map(gate => REVIEW2_GATE_NAME[gate.gate]).join(" · ")}</div> : null}
       {data.doubts.length ? <details><summary style={{ cursor: "pointer" }}>확인해 볼 것 {data.doubts.length}</summary>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{data.doubts.map((doubt, i) => <li key={i}>{doubt}</li>)}</ul></details> : null}
-      <div className="yp-hint">통과 기준: 상 · 중 지적마다 「채택」해 원고에 반영하거나 「무시」와 이유를 적으면 정리돼요. 모두 정리되면 다시 검수하지 않아도 「다음: 제작」이 열려요. 하 지적은 참고만 해요.{left ? ` 남은 지적 ${left}곳.` : data.pass ? "" : " 모두 정리됐어요."}</div>
+      <div className="yp-hint">통과 기준: 상 · 중 지적마다 「채택」 뒤 수정안을 원고에 반영하거나 「무시」와 이유를 적으면 정리돼요. 모두 정리되면 다시 검수하지 않아도 「다음: 제작」이 열려요. 하 지적은 참고만 해요.{left ? ` 남은 지적 ${left}곳.` : data.pass ? "" : " 모두 정리됐어요."}</div>
     </div> : null}
     {cost.element}
   </section>;
