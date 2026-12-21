@@ -105,7 +105,9 @@ export async function summarizeMeetingText(transcript: string, meetingDate?: str
   const date = meetingDate && /^\d{4}-\d{2}-\d{2}$/.test(meetingDate) ? meetingDate : new Date().toISOString().slice(0, 10);
   if (hasClaudeKey()) {
     try {
-      const text = await generateContentText({ prompt: claudeMeetingPrompt(transcript, date, context), model: CLAUDE_SMART_MODEL, jsonSchema: SUMMARY_SCHEMA, maxTokens: 16000, timeoutMs: 170_000 });
+      // 12-21 「AI 결과가 길이 제한에 걸렸습니다」: thinking shares the output cap, so a 1만 자 meeting with 지난 미결 ran out at 8000.
+      // Low effort keeps the thinking short and 32000 leaves room for the answer (제이's analysis on the request).
+      const text = await generateContentText({ prompt: claudeMeetingPrompt(transcript, date, context), model: CLAUDE_SMART_MODEL, jsonSchema: SUMMARY_SCHEMA, maxTokens: 32000, effort: "low", timeoutMs: 170_000 });
       return { ...withMeetingTerms(normalize(JSON.parse(text), fallback, (context.carried ?? []).map(item => item.id)), context.terms), mode: "ai" };
     } catch (error) {
       // 12-21 신고: a failed 자동 정리 left no trace. The reason code (never the transcript) goes to the server log.
