@@ -48,7 +48,7 @@ test("원고 job card: 직전 편 원고 as context only, and the 화자 설정�
   assert.match(previous, /ypFormat\(\{ format: of!\.format as YpFormat \}\) === format && of!\.basic === basic/, "the same 형식");
   assert.match(previous, /row\.type !== "short" && row\.test !== "true" && !sameTopic/, "no 숏폼, 시험, or a (복사본) of this 편");
   assert.match(job, /이어지는 편이 아닙니다\. 「지난 영상에서」처럼 직전 편을 불러오거나 직전 편에서 이어지는 흐름을 만들지 않고, 직전 편 때문에 다음 편 예고를 새로 넣지도 않습니다/);
-  assert.match(job, /\$\{previous && v1 \? previousEpisodePart\(previous, v1\.format\) : ""\}/);
+  assert.match(job, /\$\{previous && v1 \? \(card\.view \? previousMaterialsPart\(previous, v1\.format\) : previousEpisodePart\(previous, v1\.format\)\) : ""\}/);
   assert.match(job, /previousEpisode\(supabase, [^)]*\)\.catch\(\(\) => null\)/, "a failed read never stops the job");
   // 화자 설정집: in the card for every 형식 (not behind the 풀링형 branch), and only to keep the speaker consistent.
   assert.match(job, /을 따릅니다\." : ""\}` : ""\}\$\{speaker \? `\\n\$\{speaker\}` : ""\}/);
@@ -56,4 +56,32 @@ test("원고 job card: 직전 편 원고 as context only, and the 화자 설정�
   assert.match(read("lib/server/youtube-script-canon.ts"), /SPEAKER_ROLE = "youtube\.speaker"/, "found by its role, so its doc id is not in the code");
   assert.match(job, /const data = await roleDoc\(supabase, SPEAKER_ROLE\);/);
   assert.match(job, /Promise\.all\(\[speakerRef\(supabase\),/, "a missing 화자 설정집 stops the card");
+});
+
+test("영상 QA 4/7 (대표 2026-12-21): 기획안 · 관점 한 장 · 원고 read the OS 인사이트 first and never ask the 대표 for 재료", async () => {
+  const docs = read("lib/server/youtube-stage-docs.ts");
+  assert.match(docs, /나한테 재료를 물을 필요가 없고, 관점을 os에서 찾아서 써야 함/);
+  assert.match(docs, /folder가 「02_Wiki\/인사이트\/」로 시작하는/);
+  assert.match(docs, /include_my_drafts: false/, "company 인사이트, not the key owner's drafts");
+  assert.match(docs, /plan: \[\.\.\.PLANNING, MATERIALS\]/, "the 기획안 opens the 재료 은행 by its role");
+  assert.match(read("lib/server/youtube-process-ai.ts"), /\$\{INSIGHT_FIRST\}\n- 그다음 정밀 타겟으로/);
+  const view = read("lib/server/youtube-viewpoint.ts");
+  assert.match(view, /SPEAKER_ROLE, MATERIALS_ROLE, \.\.\.\(format/, "the 관점형 cards open the 재료 은행 by its role");
+  assert.match(view, /MATERIALS_ROLE = "script\.materials"/);
+  assert.equal(view.match(/\$\{INSIGHT_FIRST\}/g).length, 2, "관점 한 장 and 관점형 원고");
+  assert.doesNotMatch(view, /대표에게 물을 것으로 두고/);
+  assert.match(view, /OS에 없는 물음만 〔 〕로 남깁니다/);
+  const jobs = read("lib/server/youtube-ai-jobs.ts");
+  assert.match(jobs, /targetMinutes: v1Stages\(state\)\.outline\.data\.spec\.runtimeMin \?\? 10/, "one length: the 러닝타임");
+  assert.match(jobs, /viewpointCard\(inputs, refs\.list, minutes, role, refs\.broll, previous \? previousMaterialsPart\(previous, format\) : ""\)/);
+  assert.match(jobs, /role === "유입형" \? null : productJobFacts\(\)/, "no 상품 표 for a 풀링 편");
+  assert.match(jobs, /\(input\.task === "script" && input\.role !== "유입형"\)/);
+  const job = read("lib/server/youtube-script-job.ts");
+  assert.match(job, /card\.view \? previousMaterialsPart\(previous, v1\.format\) : previousEpisodePart\(previous, v1\.format\)/);
+  const { previousMaterialsPart } = await import("../lib/server/youtube-script-job.ts").catch(() => ({}));
+  if (previousMaterialsPart) {
+    const part = previousMaterialsPart({ title: "1편", day: "2026-12-20", materials: "- 재료: 로고 (doc_id: x)" }, "pulling");
+    assert.match(part, /재료: 로고/);
+    assert.doesNotMatch(previousMaterialsPart({ title: "1편", day: "2026-12-20", materials: "" }, "pulling"), /```/);
+  }
 });
