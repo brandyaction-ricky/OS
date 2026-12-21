@@ -10,7 +10,7 @@ import { projectCard } from "./channel-canon";
 import type { readPipeline } from "./content-pipeline";
 import { assertV1ScriptInputs, displayName, v1Stages } from "./youtube-process-ai";
 import { writeStage } from "./youtube-process-stages";
-import { BASIC_CANON_ROLE, BROLL_WRITING_ROLE, FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
+import { BASIC_CANON_ROLE, BASIC_SPEAKER_ROLE, BROLL_WRITING_ROLE, FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 import { INSIGHT_FIRST } from "./youtube-stage-docs";
 
 const MATERIALS_ROLE = "script.materials";
@@ -38,9 +38,9 @@ export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "s
   // B-roll 에세이형 (대표 2026-12-21): its own 집필 정본 (「[공통] 집필 — 관점 전달형」) is the one canon; 관점형 is read only where that document's 9절 points.
   const broll = shape === "broll";
   const [view, docs, channel, brollDoc] = await Promise.all([roleDoc(supabase, VIEW_CANON_ROLE, true),
-    roleDocs(supabase, ["youtube.writing", SPEAKER_ROLE, MATERIALS_ROLE, ...(format ? [format] : []), ...(style === "basic" ? [BASIC_CANON_ROLE] : [])]), card ? channelCanonDoc(supabase, card) : null,
+    roleDocs(supabase, ["youtube.writing", SPEAKER_ROLE, MATERIALS_ROLE, ...(format ? [format] : []), ...(style === "basic" ? [BASIC_CANON_ROLE, BASIC_SPEAKER_ROLE] : [])]), card ? channelCanonDoc(supabase, card) : null,
     broll ? roleDoc(supabase, BROLL_WRITING_ROLE) : null]);
-  const [process, speaker, materials] = docs, formatDoc = format ? docs[3] : null, basic = style === "basic" ? docs.at(-1)! : null;
+  const [process, speaker, materials] = docs, formatDoc = format ? docs[3] : null, [basic, basicSpeaker] = style === "basic" ? docs.slice(-2) : [null, null];
   // 「원고를 쓸 때 읽는 붙임」: the newest 전체 판 linked at the foot of the body.
   const link = [...String(view.content_md ?? "").matchAll(/\[([^\]]+)\]\(knowledge-attachment:\?path=([^&)\s]+)/g)].at(-1);
   const full = link ? { name: link[1], path: decodeURIComponent(link[2]) } : null;
@@ -52,6 +52,7 @@ export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "s
     { doc: formatDoc, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : `화면 · 소리만 봅니다. 대본 · 말투 규칙은 「${(brollDoc ?? view).title}」을 따릅니다. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.` },
     { doc: basic, read: "§5 「대표에게 보이는 한 장」과 §6 「이 채널에서 바꿔 읽는 곳」만 봅니다." },
     { doc: channel, read: "이 채널의 입구와 맺음의 권유 · 담당만 봅니다." },
+    { doc: basicSpeaker, read: "이 채널의 화자 베이직입니다. 고집 · 선택 · 말맛은 이 문서대로 쓰고, 실제와 설정의 구분은 아래 「화자 설정집」을 따릅니다. 4절 예시 문장은 말맛 견본이라 그대로 옮기지 않습니다." },
     { doc: speaker, read: "재료입니다. [설정] 항목은 지어낸 것이라 사실로 쓰지 않고 〔 〕로 둡니다." },
     // 영상 QA 4/7 (대표 2026-12-21): the 대표's own 재료, read before anything is asked of the 대표.
     { doc: materials, read: "재료입니다. 대표의 프레임 IP · 경험 장면 · 현장 사례 · 실제 발화예요. 여기 있는 것은 출처와 함께 쓰고, 여기 없는 대표 경험은 지어내지 않습니다." },

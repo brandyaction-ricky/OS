@@ -22,6 +22,8 @@ export const BROLL_WRITING_ROLE = "youtube.writing-broll";
 export const BASIC_CANON_ROLE = "youtube.basic-writing";
 /** 화자 설정집 (원리 영상의 「나」): who the speaker is — facts, temper, the anecdotes already told. */
 export const SPEAKER_ROLE = "youtube.speaker";
+/** 베이직 화자·페르소나 (대표 2026-12-21 「추천대로해」): who speaks in a 베마이 관점형 — opened beside SPEAKER_ROLE, which still sorts 실제 from 설정. */
+export const BASIC_SPEAKER_ROLE = "youtube.basic-speaker";
 
 /** The four 원고 정본 with their bodies, 공정 first. */
 export const scriptCanonRows = (supabase: RequestActor["supabase"]) => roleDocs(supabase, SCRIPT_CANON_ROLES, true);
