@@ -8,9 +8,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "cache-control": "private, no-store" };
 
-/** 주제 찾기 › 틈새: the latest grouping, the decisions, and how many 터진 영상 the next grouping would read. */
+/** 주제 찾기 › 틈새: the channel's latest grouping, the decisions, and how many 터진 영상 the next grouping would read. */
 export async function GET(request: Request) {
-  try { return NextResponse.json(await readNicheBoard(await youtubeActor(request)), { headers }); } catch (error) { return apiErrorResponse(error); }
+  try { return NextResponse.json(await readNicheBoard(await youtubeActor(request), new URL(request.url).searchParams.get("channel")), { headers }); } catch (error) { return apiErrorResponse(error); }
 }
 
 /** [기획으로 넘기기] · [더 지켜보기] · [안 하기] on one niche (decision null undoes it). */

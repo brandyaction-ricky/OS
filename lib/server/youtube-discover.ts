@@ -142,8 +142,8 @@ export async function discoverYoutube(actor: RequestActor, input: z.infer<typeof
   const at = new Date().toISOString();
   // The search's 터진 영상 and each channel's best stay as 틈새 재료 after the 12-hour cache.
   const inScope = (video: DiscoverVideo) => matchesDiscoverScope(video.title, input.category ?? "all", categories, excludes);
-  // 틈새 is the 기본 채널's for now: another channel's finds stay out of its 재료.
-  if (!channel) await keepFoundBreakouts(service, actor, [...kept.videos.filter(isBreakout), ...kept.channels.flatMap(channel => channel.top)].filter(inScope));
+  // Each channel's finds are its own 틈새 재료 (채널별 틈새 2026-12-21).
+  await keepFoundBreakouts(service, actor, [...kept.videos.filter(isBreakout), ...kept.channels.flatMap(channel => channel.top)].filter(inScope), channel);
   // ponytail: one cache row per fresh search, never cleaned up; archive rows older than a week if they pile up.
   await service.from("os_records").insert({ record_type: "content_package", title: `주제 찾기 · ${input.q ?? input.category}`, description: "", status: "done", priority: "normal",
     owner_id: actor.ownerId, created_by: actor.ownerId, updated_by: actor.ownerId, team: actor.team, tags: ["주제찾기"],
