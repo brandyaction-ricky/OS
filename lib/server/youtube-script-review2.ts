@@ -8,23 +8,26 @@ import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, r
 import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
+import { tokenEstimate } from "@/lib/cost";
 import { readStages, writeStage } from "./youtube-process-stages";
 import { brollWritingText, scriptCanonDocs, viewCanonText } from "./youtube-script-canon";
 import { channelContext } from "./channel-canon";
 
-// 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when a staff AI's 원고 lands, and again from [다시 검수].
+// 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when the first staff AI 원고 lands (영상 QA 2/7, 대표 2026-12-21: only
+// that once; every later 판 waits for [다시 검수], pressed with its price in view), and again from [다시 검수].
 // Since 2026-12-20 (대표 「둘 다 막아」) 다음: 제작 needs a passing judgement of the current 원고 (review2Missing).
 const RUNNING_MS = 12 * 60_000;
 type Who = { supabase: RequestActor["supabase"]; id: string; team: string };
 
 /** Judges the 구성안's current 원고 and saves the result in its own record (running first, so a second press does not pay twice). */
 // GPT-6 Astra on high effort took 216 s on a 6,700-letter 원고 and ran past 300 s on another (calibration 2026-10-29).
-export async function reviewScript(who: Who, project: YpProject, tier: GptTier, timeoutMs = 600_000) {
+export async function reviewScript(who: Who, project: YpProject, tier: GptTier, timeoutMs = 600_000, auto = false) {
   if (!process.env.OPENAI_API_KEY?.trim()) throw new ApiError(503, "OPENAI_NOT_CONFIGURED", "OpenAI 연결이 아직 없어서 두 번째 검수를 할 수 없어요.");
   const stages = await readStages(who.supabase, project);
   const script = stages.outline.data.script;
   if (!script.trim()) throw new ApiError(409, "SCRIPT_EMPTY", "원고를 먼저 넣어 주세요.");
   const key = scriptKey(script), current = stages.review2;
+  if (auto && current.data.state !== "none") return current;
   const { model, effort } = GPT_TIERS[tier];
   const outline = stages.outline.data;
   const version = outline.versions.at(-1);
@@ -42,13 +45,17 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   if (current.data.state === "running" && current.data.key === key && sameSource && Date.now() - Date.parse(current.data.at) < RUNNING_MS) return current;
   const lines = numberedScript(script).text.split("\n\n").filter(line => /^\[\d+\]/.test(line));
   const paragraphKeys = lines.map(line => scriptKey(line.replace(/^\[\d+\] /, "")));
-  const delta = (isGenerated && !sameSource) || !sameGates ? null : reviewDelta(current.data, paragraphKeys);
+  // 다시 검수 (영상 QA 1/7): only the paragraphs that changed, a new AI 판 too; a whole rewrite still gets a full judgement.
+  const delta = !sameGates ? null : reviewDelta(current.data, paragraphKeys);
   const history = [...(current.data.history ?? [])];
   if (current.data.state === "done") {
     const { source: oldSource, key: oldKey, at, pass, gates } = current.data;
     history.push({ source: oldSource, key: oldKey, at, pass, gates });
   }
-  const base = { history: history.slice(-20), source, paragraphKeys, ...(delta ? { reviewedParagraphs: delta.changed } : {}), at: new Date().toISOString(), model, key, gates: [], doubts: [] };
+  const runsBefore = (current.data.history?.length ?? 0) + (current.data.state === "done" ? 1 : 0);
+  const tally = current.data.tally ?? { runs: runsBefore, won: 0, ...(runsBefore ? { partial: true } : {}) };
+  let billed = 0, paid = false;
+  const base = { history: history.slice(-20), source, paragraphKeys, tally, ...(delta ? { reviewedParagraphs: delta.changed } : {}), at: new Date().toISOString(), model, key, gates: [], doubts: [] };
   const running = await writeStage(who.supabase, who.id, who.team, project, "review2", current, { ...base, state: "running" } satisfies YpReview2);
   let data: YpReview2;
   try {
@@ -63,15 +70,18 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
       view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "「[공통] 집필 — 관점형」 문서를 찾지 못했어요."))) : undefined,
       sale ? purposeName(purpose) : undefined,
       // B-roll 에세이형 (대표 2026-12-21): judged on its own 집필 정본, with 관점형 where that document points.
-      view && ypFormat(stages.plan.data) === "broll" ? await brollWritingText().then(text => text || Promise.reject(new ApiError(503, "BROLL_CANON_MISSING", "「[공통] 집필 — B-roll 에세이」 문서를 찾지 못했어요."))) : undefined);
-    const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요.` : prompt;
-    const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: review2Schema(want), maxTokens: 32_000, effort, timeoutMs });
+      view && ypFormat(stages.plan.data) === "broll" ? await brollWritingText().then(text => text || Promise.reject(new ApiError(503, "BROLL_CANON_MISSING", "「[공통] 집필 — B-roll 에세이」 문서를 찾지 못했어요."))) : undefined,
+      outline.viewpoint?.confirmedAt ? outline.viewpoint.md : undefined);
+    const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요. 이 문단들은 담당자가 앞 검수의 교정안대로 고친 것일 수 있습니다. 교정안대로 고친 문장을 다른 이유로 다시 걸지 말고, 그 문장에는 상 등급 결함만 짚습니다.` : prompt;
+    const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: review2Schema(want), maxTokens: 32_000, effort, timeoutMs,
+      onUsage: ({ input, output }) => { paid = true; billed = tokenEstimate(model, input, output) ?? 0; } });
     const result = parseReview2(text, paragraphs, want);
     data = result ? { ...base, state: "done", ...(delta ? mergeDelta(current.data, result, delta) : result) } : { ...base, state: "failed", error: "GPT 답을 읽지 못했어요. 다시 검수해 주세요." };
   } catch (error) {
     data = { ...base, state: "failed", error: error instanceof ApiError ? error.message : "GPT 검수를 끝내지 못했어요. 다시 검수해 주세요." };
   }
   data.at = new Date().toISOString();
+  if (paid) data.tally = { ...tally, runs: tally.runs + 1, won: tally.won + billed };
   const saved = await writeStage(who.supabase, who.id, who.team, project, "review2", running, data).catch(async () => {
     // Someone saved this record meanwhile: a newer 원고's judgement that is still running wins, anything else is overwritten.
     const latest = (await readStages(who.supabase, project)).review2;
@@ -85,5 +95,5 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
  * save one allow 800 s for it). */
 export function scheduleScriptReview(who: Who, project: YpProject) {
   if (!process.env.OPENAI_API_KEY?.trim()) return;
-  after(() => creditTier().then(tier => reviewScript(who, project, tier)).then(() => undefined, (error) => console.error(`script review2 failed: ${project.id}: ${error instanceof Error ? error.message : error}`)));
+  after(() => creditTier().then(tier => reviewScript(who, project, tier, undefined, true)).then(() => undefined, (error) => console.error(`script review2 failed: ${project.id}: ${error instanceof Error ? error.message : error}`)));
 }

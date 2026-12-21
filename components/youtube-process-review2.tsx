@@ -4,11 +4,11 @@ import { passageBusy, quoteFromSelection, scriptKey, type YpReview2Item, type Re
 import { modelName } from "@/lib/cost";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { REVIEW2_GATE_NAME } from "@/lib/youtube-script-review2";
+import { review2Issue, review2NoteFor, review2Unsettled } from "@/lib/youtube-script-steps";
 import { CostTag, tokenEstimate, useCostConfirm } from "./cost-notice";
 import type { useYpBundle } from "./youtube-process-frame";
 
 const WAIT_MS = 12 * 60_000;
-const bare = (text: string) => text.replace(/[\s*_~`]/g, "");
 
 /** 구성안 원고 칸: GPT's 두 번째 검수 (관문 2~6). Since 2026-12-20 다음: 제작 needs it passed for the current 원고. */
 /** onRewrite: the notes to send to 내 AI as one job (fresh: 「새로 받기」 over a 수정안 that came); inJob: notes a waiting job holds. */
@@ -20,8 +20,8 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
   const [busy, setBusy] = useState(false);
   const [tier, setTier] = useState<GptTier>("precise");
   const data = review?.data;
-  // A staff AI's 원고 starts the judgement on the server; until it lands the card waits for it (it takes a few minutes).
-  const fresh = Boolean(outline.ai && Date.parse(outline.ai.at) > Date.now() - WAIT_MS && (!data?.at || data.at < outline.ai.at));
+  // Only the first 원고's first judgement runs by itself (영상 QA 2/7); until it lands the card waits for it (it takes a few minutes).
+  const fresh = Boolean(outline.ai && data?.state === "none" && Date.parse(outline.ai.at) > Date.now() - WAIT_MS);
   const waiting = busy || data?.state === "running" || fresh;
   const pageRef = useRef(page);
   useEffect(() => { pageRef.current = page; });
@@ -40,12 +40,9 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
   const notes = outline.notes ?? [];
   const total = data.gates.reduce((sum, gate) => sum + gate.items.length, 0);
   // 같은 문장 (직원 요청 2026-12-17): a 지적 다시 검수 carries over unchanged keeps the decision made on it, found by its sentence and comment.
-  const noteFor = (item: YpReview2Item, issue: string): YpScriptNote | undefined => {
-    const hits = notes.filter(note => note.decision && (note.decision.key === data.key && note.decision.issue === issue
-      || note.decision.action !== "ignore" && note.text === (item.fix || item.reason) && bare(note.quote) === bare(item.quote)));
-    return hits.find(note => !note.past) ?? hits[0];
-  };
-  const rows = data.gates.flatMap(gate => gate.items.map((item, i) => ({ gate, item, issue: scriptKey(JSON.stringify([gate.gate, i, item])) })));
+  const noteFor = (item: YpReview2Item, issue: string): YpScriptNote | undefined => review2NoteFor(notes, data.key, issue, item);
+  const left = data.state === "done" ? review2Unsettled(data, notes, outline.script).length : 0;
+  const rows = data.gates.flatMap(gate => gate.items.map((item, i) => ({ gate, item, issue: review2Issue(gate.gate, i, item) })));
   const decided = rows.map(row => noteFor(row.item, row.issue));
   // 채택한 지적 한 번에 다시 쓰기: every 채택 · 수정 요청 still without a 수정안, as one job (each paragraph one passage).
   const waiting2 = [...new Set(decided.filter((note): note is YpScriptNote => Boolean(note && note.state === "open" && note.decision?.action !== "ignore")))];
@@ -90,9 +87,10 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
     <div className="yp-card-h">
       <b style={{ fontSize: 14 }}>GPT 두 번째 검수</b>
       {waiting ? <span className="yp-tag">GPT가 읽는 중 · 3~6분</span>
-        : data.state === "done" ? <span className={`yp-tag ${data.pass ? "yp-ok" : "yp-bad"}`}>{data.pass ? "✓ 통과" : `고칠 곳 ${issues}곳`}</span>
+        : data.state === "done" ? <span className={`yp-tag ${data.pass || !left ? "yp-ok" : "yp-bad"}`}>{data.pass ? "✓ 통과" : left ? `남은 지적 ${left}곳 / ${issues}곳` : `✓ 지적 ${issues}곳 정리 끝`}</span>
         : data.state === "failed" ? <span className="yp-tag yp-bad">⚠ 끝내지 못했어요</span> : <span className="yp-muted" style={{ fontSize: 13 }}>아직 받지 않았어요</span>}
       {data.state === "done" && !waiting ? <span className="yp-muted" style={{ fontSize: 13 }}>{modelName(data.model)}{data.source ? ` · ${data.source.origin === "ai" ? "AI 초안" : "사람 수정본"} · v${data.source.version}` : " · 원고 판 미기록"}{stale ? " · 옛 원고 기준" : ""}</span> : null}
+      {data.tally?.runs ? <span className="yp-muted" title="이 영상에서 GPT 두 번째 검수에 쓴 횟수와 금액이에요">이 영상 검수 {data.tally.runs}회 · 약 {data.tally.won.toLocaleString("ko-KR")}원{data.tally.partial ? " 이상" : ""}</span> : null}
       <span className="yp-sp" />
       {editable ? <details><summary>더 보기</summary><select className="yp-in yp-sel1" aria-label="검수 모델" value={tier} disabled={Boolean(blocked)} onChange={event => setTier(event.target.value as GptTier)}>
         {(Object.keys(GPT_TIERS) as GptTier[]).map(key => <option key={key} value={key}>{GPT_TIERS[key].label} · {modelName(GPT_TIERS[key].model)}</option>)}</select></details> : null}
@@ -108,21 +106,21 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
       {data.gates.filter(gate => gate.items.length).map(gate => <details key={gate.gate} open={!gate.pass}>
         <summary style={{ cursor: "pointer" }}><b>{REVIEW2_GATE_NAME[gate.gate]}</b> · {gate.pass ? "통과" : "반려"} · {gate.items.length}곳</summary>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18, display: "grid", gap: 6 }}>{gate.items.map((item, i) => {
-          const issue = scriptKey(JSON.stringify([gate.gate, i, item]));
+          const issue = review2Issue(gate.gate, i, item);
           const decision = noteFor(item, issue);
           return <li key={i}>
           <span className={`yp-tag${item.grade === "상" ? " yp-bad" : ""}`}>{item.paragraph}번 문단 · {item.grade}</span> “{item.quote}”
           <div>{item.reason}</div>{item.fix ? <div className="yp-muted">→ {item.fix}</div> : null}
           {decision ? <div className="yp-chips"><b>{decision.decision?.action === "ignore" ? "무시" : decision.decision?.action === "revise" ? "수정 요청" : "채택"}</b> {decision.text}
             {editable && !dirty && !stale && next(decision)}</div>
-            : editable && !dirty && !stale && <div className="yp-chips"><button className="yp-btn yp-sm" onClick={() => void decide(item, gate.gate, issue, "adopt")}>채택</button>
-              {(["revise", "ignore"] as const).map(action => <button key={action} className="yp-btn yp-sm" onClick={() => { setEditing({ issue, action }); setMemo(""); }}>{action === "revise" ? "수정 요청" : "무시"}</button>)}
+            : editable && !dirty && <div className="yp-chips">{!stale && <button className="yp-btn yp-sm" onClick={() => void decide(item, gate.gate, issue, "adopt")}>채택</button>}
+              {(stale ? ["ignore"] as const : ["revise", "ignore"] as const).map(action => <button key={action} className="yp-btn yp-sm" onClick={() => { setEditing({ issue, action }); setMemo(""); }}>{action === "revise" ? "수정 요청" : "무시"}</button>)}
               {editing?.issue === issue && <><input className="yp-in" aria-label="판단 이유" placeholder={editing.action === "ignore" ? "무시할 이유" : "수정할 방향"} maxLength={1000} value={memo} onChange={e => setMemo(e.target.value)} /><button className="yp-btn" disabled={!memo.trim()} onClick={() => void decide(item, gate.gate, issue, editing.action)}>결정 저장</button></>}</div>}
           </li>})}</ul></details>)}
       {data.gates.some(gate => gate.pass && !gate.items.length) ? <div className="yp-muted">통과: {data.gates.filter(gate => gate.pass && !gate.items.length).map(gate => REVIEW2_GATE_NAME[gate.gate]).join(" · ")}</div> : null}
       {data.doubts.length ? <details><summary style={{ cursor: "pointer" }}>확인해 볼 것 {data.doubts.length}</summary>
         <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>{data.doubts.map((doubt, i) => <li key={i}>{doubt}</li>)}</ul></details> : null}
-      <div className="yp-hint">참고용이에요. 제작으로 넘어가는 건 막지 않아요.</div>
+      <div className="yp-hint">통과 기준: 상 · 중 지적마다 「채택」해 원고에 반영하거나 「무시」와 이유를 적으면 정리돼요. 모두 정리되면 다시 검수하지 않아도 「다음: 제작」이 열려요. 하 지적은 참고만 해요.{left ? ` 남은 지적 ${left}곳.` : data.pass ? "" : " 모두 정리됐어요."}</div>
     </div> : null}
     {cost.element}
   </section>;

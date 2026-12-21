@@ -890,7 +890,8 @@ function demoClient(): YpClient {
       const stages = stagesOf(find(id));
       const review2 = { ...stages.review2, version: stages.review2.version + 1, data: { state: "done" as const, at: new Date().toISOString(), model: tier === "saving" ? "gpt-6.1-sol" : "gpt-6-astra", key: scriptKey(stages.outline.data.script), pass: false,
         gates: ([2, 3, 4, 5, 6] as const).map(gate => ({ gate, pass: gate !== 6 && gate !== 4, items: gate === 6 ? demoReviewItems(stages.outline.data.script).slice(0, 1) : gate === 4 ? demoReviewItems(stages.outline.data.script).slice(1) : [] })),
-        doubts: ["[예시] 3번 문단의 연구는 원문 링크로 확인이 필요해요."] } };
+        doubts: ["[예시] 3번 문단의 연구는 원문 링크로 확인이 필요해요."],
+        tally: { runs: (stages.review2.data.tally?.runs ?? 0) + 1, won: (stages.review2.data.tally?.won ?? 0) + (tier === "saving" ? 400 : 2040) } } };
       demoStages.set(id, { ...stages, review2 });
       return structuredClone(review2);
     },

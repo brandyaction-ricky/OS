@@ -26,6 +26,8 @@ const RULES = `당신은 「[기록] 원고 공정 정본」 §12-3이 말하는
 
 지킬 것
 - 지적마다 문단 번호(원고 앞의 [n])와 그 문단의 원문 문장을 그대로 붙입니다(quote). 교정안(fix)은 그 문장 하나에 대한 한 문장까지입니다. 문단을 다시 써 주지 않습니다.
+- 교정안(fix)은 그 문장의 뜻을 바꾸지 않는 범위에서만 냅니다. 원고에 없는 새 주장·새 사례·새 숫자를 넣으라고 하지 않습니다.
+- 「대표가 확인한 관점 한 장」이 있으면 그 명제·개념어 쌍·중심 말은 대표가 정한 것입니다. 그 말을 바꾸거나 빼라는 지적과 교정안을 내지 않습니다.
 - 반려 사유(reason)는 무엇이 비었는지 구조 문제로 씁니다(검수 정본 §0-4). 등급(상·중·하)과 통과 기준은 검수 정본 §0-5와 각 관문의 기준을 따릅니다. 하 등급은 목록만 넘기고 통과를 막지 않습니다.
 - 관문 5: 원문 링크를 열 수 없습니다. 링크로만 확인되는 것은 반려하지 말고 doubts에 "확인 필요: …"로 적습니다. 원고 안에서 판단되는 것(식별 정보 없는 연구 인용, 출처 없는 1인칭 경험, 가격 언급, 성별 단정, 만든 후기 등)은 판정합니다.
 - 관문 5 직무 장면: 직업·연차 사례(○년 차 개발자·디자이너·영업·팀장 등)는 그 직무 현직자가 들어도 맞는지 당신이 아는 실무로 판정합니다. 그 직무에서 당연한 일을 문제처럼 말하거나 실제로는 그렇게 일하지 않는 장면은 상, 어색하게 들리는 정도는 중입니다. 확실하지 않으면 doubts에 "현직자 확인 필요: n번 문단"으로 적습니다.
@@ -51,6 +53,8 @@ const VIEW_KEEP = `
 
 지킬 것
 - 지적마다 문단 번호(원고 앞의 [n])와 그 문단의 원문 문장을 그대로 붙입니다(quote). 교정안(fix)은 그 문장 하나를 정본 입말로 바꾼 한 문장까지입니다. 문단을 다시 써 주지 않습니다.
+- 교정안(fix)은 그 문장의 뜻을 바꾸지 않는 범위에서만 냅니다. 원고에 없는 새 주장·새 사례·새 숫자를 넣으라고 하지 않습니다.
+- 「대표가 확인한 관점 한 장」이 있으면 그 명제·개념어 쌍·중심 말은 대표가 정한 것입니다. 그 말을 바꾸거나 빼라는 지적과 교정안을 내지 않습니다.
 - 사유(reason)에는 정본의 어느 절·어느 꼴에 걸리는지 적습니다. 등급: 대표가 듣자마자 걸릴 곳은 상, 고치면 나아지는 곳은 중, 취향 차이는 하. 하는 목록만 넘기고 통과를 막지 않습니다.
 - 정본이 쓰라고 한 거친 입말(근데·그래서로 여는 문장, 정말·진짜·너무, "~거든요", "~한 거죠")은 걸지 않습니다.
 - 결함이 없으면 억지로 채우지 않습니다. 대신 doubts에 "맞아 보이는데 틀렸을 만한 것 / 빠진 것"을 하나씩 적습니다. doubts는 많아야 5개입니다.
@@ -61,14 +65,15 @@ const VIEW_RULES = VIEW_HEAD + VIEW_KEEP, BROLL_RULES = BROLL_HEAD + VIEW_KEEP;
 /** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ.
  *  sale: the 영상 목적's name when it is a 판매가 들어가는 편 (관문 10). broll: the B-roll 집필 정본's body, for a B-roll 에세이형 원고. */
 export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
-  channel?: { text: string; title: string; content: string }, view?: string, sale?: string, broll?: string) {
+  channel?: { text: string; title: string; content: string }, view?: string, sale?: string, broll?: string, viewpoint?: string) {
   const numbered = numberedScript(video.script);
   const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale}입니다. 판매가 들어가는 편입니다. ${broll ? "관점형 " : ""}정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.` : "";
   return {
     prefix: (view && broll ? `${BROLL_RULES}${saleGate}\n\n=== [공통] 집필 — B-roll 에세이 ===\n${broll}\n\n=== [공통] 집필 — 관점형 (B-roll 정본 1절에 적은 번호만) ===\n${view}`
       : view ? `${VIEW_RULES}${saleGate}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)
       + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
-    prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
+    // 영상 QA 1/7: the 관점 한 장 the 대표 confirmed travels with the 원고, so the judgement keeps its words.
+    prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n${viewpoint?.trim() ? `=== 대표가 확인한 관점 한 장 ===\n${viewpoint.trim().slice(0, 6000)}\n\n` : ""}=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
     paragraphs: numbered.paragraphs,
   };
 }

@@ -84,3 +84,13 @@ test("키풀링 · 키 콘텐츠 (판매가 들어가는 편, 2026-12-17) add �
   assert.match(server, /const purpose = outline\.viewpoint\?\.role \?\? ypPurposeDefault\(stages\.plan\.data\), sale = view && purpose !== "유입형";/, "the 목적 the 원고 was written for");
   assert.match(server, /want\.every\(gate => current\.data\.gates\.some\(row => row\.gate === gate\)\)/, "an old 7~9 judgement is not reused for a 판매 편");
 });
+
+test("검수에 대표가 확인한 관점 한 장이 함께 가고, 교정안은 뜻을 바꾸지 않는다 (영상 QA 1/7)", () => {
+  const args = [{ review: "검수", tone: "말투" }, { title: "제목", thumbCopy: "", script: "첫 문단이에요." }, undefined, "관점형 정본"];
+  const { prefix, prompt } = review2Prompt(...args, undefined, undefined, "명제: 로고보다 한마디가 먼저\n개념어 쌍: 정체성 / 연출");
+  assert.match(prompt, /=== 대표가 확인한 관점 한 장 ===\n명제: 로고보다 한마디가 먼저/);
+  assert.ok(prompt.indexOf("관점 한 장") < prompt.indexOf("=== 원고 ("), "before the 원고, so a 다시 검수 of changed paragraphs keeps it");
+  assert.match(prefix, /그 말을 바꾸거나 빼라는 지적과 교정안을 내지 않습니다/);
+  assert.match(prefix, /새 주장·새 사례·새 숫자를 넣으라고 하지 않습니다/);
+  assert.doesNotMatch(review2Prompt(...args).prompt, /관점 한 장 ===/, "no confirmed 관점 한 장, no block");
+});

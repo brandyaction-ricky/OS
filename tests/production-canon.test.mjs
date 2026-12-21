@@ -25,7 +25,9 @@ test("검수 지적은 같은 원고에서 한 번 결정하며 무시는 구간
   const result=withNotePatch(outline,patch,"검수자","t","one");
   assert.equal(result.notes[0].state,"dismissed");
   assert.throws(()=>withNotePatch(result,patch,"검수자","t","two"),/이미 결정/);
-  assert.throws(()=>withNotePatch({...outline,script:"바뀐 문단"},patch,"검수자","t","two"),/원고가 바뀌/);
+  const adopt={note:{...patch.note,text:"고친 문장",decision:{...patch.note.decision,issue:"87654321",action:"adopt"}}};
+  assert.throws(()=>withNotePatch({...outline,script:"바뀐 문단"},adopt,"검수자","t","two"),/원고가 바뀌/);
+  assert.equal(withNotePatch({...outline,script:"바뀐 문단"},patch,"검수자","t","two").notes[0].state,"dismissed","무시 settles a 지적 of the judgement before an edit (영상 QA 1/7)");
 });
 
 test("상품 정본 등록·재조회·버전 충돌·담당자 해제를 서버 경로에서 처리한다", async () => {
