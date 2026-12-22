@@ -15,7 +15,7 @@ export const BASIC_R11_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 �
 /** One type for the card: what it is for, what each label says, how many reveals and which label may be emphasised — for each count it takes. */
 function shapeLine(code: string, d: BasicDiagram) {
   const shapes = [d, ...(d.more ?? [])].sort((a, b) => a.items.length - b.items.length);
-  const row = (s: (typeof shapes)[number]) => `items ${s.items.length}개: ${s.items.map((t, i) => `${t}(${s.chars[i]}자)`).join(" · ")}. reveal ${s.groups.length - 1}개`
+  const row = (s: (typeof shapes)[number]) => `items ${s.items.length}개: ${s.items.map((t, i) => `${t}(${s.chars[i]}자)`).join(" · ")}. reveal ${s.groups.length - 1}개(뜨는 순서 ${s.groups.map((g) => `[${g.join(",")}]`).join(" → ")})`
     + (d.pick ? `, focus 꼭 필요(${s.focus.join("·")}, highlight 없음)` : s.focus.length ? `, focus ${s.focus.join("·")} 중 하나` : ", 강조 없음");
   const notes = `${d.title === "none" ? " title 없음." : d.title === "optional" ? " title은 선택." : ""}${d.bgs ? ` bg ${d.bgs.join(" · ")}.` : ""}`;
   return `- ${code} ${d.name} — ${d.use}.${notes} ${shapes.map(row).join(" / 또는 ")}`;
@@ -28,8 +28,8 @@ function r11Card(input: { title: string; markdown: string; words: [number, numbe
 ## 할 일 — 베마이 장면표 (화면 스타일 r11)
 이 영상은 「베이직한 마케팅 이야기」 채널 영상입니다. 디자이너 가이드 r11대로 그려집니다(OS 문서 「[채널 붙임] 베이직한 마케팅 이야기 — 화면 스타일」). 원고의 말을 따라 장면을 나누고, 장면마다 화면 종류(part) · 배경(bg)과 화면 글자를 정합니다.
 - 말로 충분하면 문장 화면(S02 · S03 · S04)을, 관계 · 비교 · 순서 · 원인처럼 구조가 있으면 도식(D)이나 구성 화면(S13~S47)을, 물건 이야기는 사물 화면(O01~O03)을 씁니다. 말하려는 관계에서 고릅니다(가이드 7절).
-- 같은 생각이 이어지면 장면을 바꾸지 않습니다. 판단이 바뀌는 말에서 장면을 바꿉니다.
-- 화면 글자는 원고를 그대로 옮기지 않고, 그 장면의 판단을 짧게 씁니다. 아래 자막(내레이션)은 화면 글자와 같아도 숨지 않습니다.
+- 같은 생각이 이어지면 장면을 바꾸지 않습니다. 판단이 바뀌는 말에서 장면을 바꿉니다. 문장 중간의 말에서 바꿔도 됩니다. 디자이너가 편집한 영상은 9분에 89장면(한 장면 평균 6초)이었습니다.
+- 화면 글자는 원고를 그대로 옮기지 않고, 그 장면의 판단을 짧게 씁니다. 아래 자막(내레이션)은 화면 글자와 같아도 숨지 않습니다. 글자 수는 띄어쓰기와 문장부호까지 셉니다(강조 별표만 뺌).
 - 강조할 낱말은 *별표*로 감쌉니다(문장 화면과, 도식 칸 설명에 *별표*라고 적힌 칸만). 달라지는 선택 · 맞서는 구절 · 개념어 · 숫자에만, 한 장면에 0~2곳. 메인 레드 바탕(S08)에는 쓰지 않습니다.
 - 숫자는 화면에 아라비아 숫자로 씁니다. 화면 글자는 받아쓰기와 달라도 됩니다. at · reveal · highlight만 받아쓰기 그대로입니다.
 - 답이 질문보다 먼저 보이면 안 됩니다: 둘째 줄 · 답 · 도식의 다음 묶음은 그 말이 들릴 때(reveal) 뜨고, 도식의 강조는 결론을 말할 때(highlight) 켜집니다.
@@ -50,7 +50,7 @@ ${Object.entries(BASIC_R11_BGS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
 ## 문장 화면 (part)
 ${Object.entries(BASIC_R11_TEXT).map(([k, v]) => `- ${k} ${v}`).join("\n")}
 - lines가 2줄이면 첫 줄은 「상황」(작은 회색 글자, ${BASIC_R11.situation}자까지), 둘째 줄은 「핵심」(크고 굵은 한 줄, ${BASIC_R11.core}자까지)입니다. 한 줄이면 핵심 ${BASIC_R11.core}자까지. S04는 두 줄 다 핵심입니다.
-- 상황 줄이 혼자 떠 있는 시간은 ${BASIC_R11.alone}초까지입니다. 답이 더 뒤에 나오면 S04로 묻거나 장면을 핵심 줄의 말 가까이에서 시작합니다.
+- 상황 줄이 혼자 떠 있는 시간은 ${BASIC_R11.alone}초까지입니다. 답이 더 뒤에 나오면 S04로 묻거나 장면을 핵심 줄의 말 가까이에서 시작합니다. S02 · C01 · C02 · A02의 reveal은 선택이고, 없으면 두 줄이 처음부터 함께 보입니다.
 - 인물(C01~C03) 자세(pose): ${Object.entries(BASIC_R11_POSES).map(([k, v]) => `${k}(${v})`).join(" · ")}. 문장은 인물 옆에 놓여 더 짧습니다: C01 · C02 상황 ${BASIC_R11_SIDE.situation}자 · 핵심 ${BASIC_R11_SIDE.core}자, C03 상황 ${BASIC_R11_SIDE.situation}자 · 설명 ${BASIC_R11_SIDE.talk}자 · 답 ${BASIC_R11_SIDE.answer}자까지. 말풍선은 쓰지 않습니다.
 - caption(선택, 모든 화면): 아래 작은 회색 글자 ${BASIC_R11.caption}자까지. 가상 수치 · 설명용 그림에는 「예시」, 화자가 말한 수치에는 언제 · 누구 말인지를 적습니다(「검색 장면 예시」 「당시 검색 결과에 대한 화자의 설명」). A01 · S48에는 쓰지 않습니다.
 
@@ -70,13 +70,13 @@ ${list(BASIC_DIAGRAMS)}
 ## 구성 화면 · 사물 화면 (part S13~S47 · O01~O03) — 쓰는 법은 도식과 같습니다
 ${list(BASIC_FORMS)}
 - objects(O01 · O02 · O03만): 사물 그림 이름입니다. ${Object.entries(BASIC_OBJECTS).map(([k, v]) => `${k}(${v})`).join(" · ")}
-- 맞는 사물 그림이 없으면 문장 화면이나 도식을 쓰고, suggestions에 「○번 장면: ○○ 그림이 있으면 좋겠음」을 적습니다.
+- 같은 그림을 두 번 써도 됩니다(따라 만든 물건, 늘어난 물건). 맞는 사물 그림이 없으면 문장 화면이나 도식을 쓰고, suggestions에 「○번 장면: ○○ 그림이 있으면 좋겠음」을 적습니다.
 
 ## 도식 · 구성 화면 · 사물 화면이 함께 지킬 것
 - title: 위 제목 ${BASIC_R11.title}자까지(질문이나 비교 기준). items는 위 순서 그대로, 글자 수 안에서 씁니다(길면 문장을 줄임).
-- reveal: 다음 묶음이 뜨는 말들(배열, 순서대로, 이 장면 안의 말). 첫 묶음은 장면과 함께 뜹니다.
+- reveal: 다음 묶음이 뜨는 말들(배열, 순서대로, 이 장면 안의 말). 「뜨는 순서 [0,1] → [2]」는 items 번호(0부터)로, 첫 묶음 [0,1]은 장면과 함께, 다음 묶음 [2]는 첫 reveal에서 뜬다는 뜻입니다.
 - focus: 강조할 항목 번호(0부터), highlight: 강조가 켜지는 말(마지막 묶음이 뜬 뒤). 강조가 필요 없으면 둘 다 뺍니다. 「focus 꼭 필요」인 화면은 focus만 적습니다.
-- 한 장면에 6~12초가 알맞습니다. 한 번에 이해되지 않으면 두 장면으로 나눕니다.
+- 한 장면에 5~12초가 알맞습니다. 한 번에 이해되지 않으면 두 장면으로 나눕니다.
 
 ## OS가 제출 때 보는 것
 - 장면은 받아쓰기의 말(at)에서 시작해 다음 장면 at까지입니다. 첫 장면 at은 원고 첫 말입니다. 한 장면은 ${BASIC_R11.min}~${BASIC_R11.max}초입니다.
