@@ -139,8 +139,8 @@ export function MyinVoiceCheck({ runId, stage, fixable, pending, check, token, o
     {error ? <p className="yt-note yt-warn" role="alert">{error}</p> : null}
     {!data ? <p>불러오는 중…</p> : <>
       {data.previewUrl ? <audio ref={audio} controls preload="none" src={data.previewUrl} style={{ width: "100%" }} /> : <p>이 영상은 여기서 들을 음성이 없어요. 위 「음성 내려받기」로 들어요.</p>}
-      {data.fixes.length ? <div className="yt-note"><strong>지난번에 고친 곳</strong>
-        <ul>{data.fixes.map((fix, at) => <li key={at}>{fix.ok ? "✓" : "✗"} {fix.memo}{fix.report ? <><br /><small style={{ whiteSpace: "pre-line" }}>{fix.report}</small></> : null}</li>)}</ul></div> : null}
+      {data.fixes.length ? <details className="yt-details" open={data.fixes.some((fix) => !fix.ok)}><summary>지난번에 다시 읽은 곳 {data.fixes.length}곳</summary>
+        <ul>{data.fixes.map((fix, at) => <li key={at}>{fix.ok ? "✓" : "✗"} {fix.memo}{!fix.ok && fix.report ? <><br /><small style={{ whiteSpace: "pre-line" }}>{fix.report}</small></> : null}</li>)}</ul></details> : null}
       {data.misreads?.length ? <div className="yt-note"><strong>잘못 읽은 것 같은 곳 {data.misreads.length}곳</strong>
         <small>받아쓰기 두 번(작은 모델 · 큰 모델)이 모두 대본과 다르게 들은 낱말이에요. 들어 보고 틀렸으면 [메모]를 눌러 읽는 글을 바꾸거나 음성 사전에 읽는 소리를 넣어, 그 문장만 다시 만들어요.</small>
         <ul className="yt-take-list yt-all-lines">{data.misreads.map((row, at) => <li key={at}>

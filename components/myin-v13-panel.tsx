@@ -370,7 +370,11 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     }
     await act("clips", () => post("/editor", "POST", { action: "save", projectId: sourceId }));
   };
-  const openStep = (n: number) => { setStepsOpen(true); window.setTimeout(() => document.getElementById(`myin-step-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
+  const openStep = (n: number) => { setStepsOpen(true); window.setTimeout(() => {
+    const step = document.getElementById(`myin-step-${n}`), fold = step?.querySelector<HTMLDetailsElement>(".yt-step-fold");
+    if (fold) fold.open = true; // a finished step is folded: the press has to show what is inside
+    step?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 80); };
   /** 영상 QA 음성 3번: where one sentence is read again, opened from the card on top. */
   const openVoice = () => { openStep(1); window.setTimeout(() => { const box = document.getElementById("myin-voice-check") as HTMLDetailsElement | null; if (box) { box.open = true; box.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 160); };
   const board = run?.storyboard;
