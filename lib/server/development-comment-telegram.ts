@@ -3,7 +3,7 @@ import { sendWithReceipts } from "@/lib/release-notices";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 /** Sends one text, as the bot, to every room set for those businesses (os_telegram_chats.meeting_share_business). Returns how many got it. */
-async function sendToRooms(token: string, rooms: CommentRoom[], text: string, label: string) {
+export async function sendToRooms(token: string, rooms: CommentRoom[], text: string, label: string) {
   if (!rooms.length) return 0;
   const { data: chats } = await createServiceSupabase().from("os_telegram_chats").select("external_chat_id").in("meeting_share_business", rooms);
   let sent = 0;
