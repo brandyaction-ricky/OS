@@ -63,6 +63,19 @@ export function myinScriptMarkdown(manuscript: string | null, narration: string,
   return scriptSource(manuscript, narration, asSaved).filter((line) => !line.trim().startsWith("↳")).join("\n").trim() + "\n";
 }
 
+/**
+ * 관점형 on the 풀링 r16 엔진 only (2026-12-22): the engine draws by 장, and stops after the whole voice is made when the 원고 has none or
+ * speaks before the first one. The same two title shapes its parse_script.py reads. 최신정보형 passes there without titles, so it is not asked.
+ * ponytail: its other entry checks (a 장 with over 60% of the sentences, a sentence over 140 letters) still stop it only there.
+ */
+export function chapterMissing(manuscript: string) {
+  const lines = myinScriptMarkdown(manuscript, "").split("\n").map((line) => line.trim());
+  const first = lines.findIndex((line) => /^(?:##\s+.*\S|\[\d+\.\s*.+\])$/.test(line) && !(line.startsWith("##") && line.includes("출처")));
+  if (first < 0) return "장 제목이 없어요. 이 영상은 장 제목이 있어야 만들어져요. 원고에 「[1. 제목]」처럼 장 제목 줄을 넣어 주세요";
+  if (lines.slice(0, first).some(myinSpokenLine)) return "첫 장 제목 앞에 낭독 문장이 있어요. 원고 맨 앞에 「[1. 제목]」처럼 장 제목 줄을 넣어 주세요";
+  return "";
+}
+
 const sentences = (text: string) => text.trim().split(/(?<=[.?!]["'”’)]*)\s+/).filter(Boolean);
 const bigrams = (text: string) => { const s = text.replace(/[^0-9A-Za-z가-힣]/g, ""); return new Set([...s].slice(1).map((c, i) => s[i] + c)); };
 const likeness = (a: string, b: string) => { const x = bigrams(a), y = bigrams(b); return [...x].filter((g) => y.has(g)).length * 2 / Math.max(x.size + y.size, 1); };

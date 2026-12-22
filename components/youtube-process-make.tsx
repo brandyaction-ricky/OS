@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { CalendarDays, Check, ChevronRight, Download, Film, FileText, Sparkles, Upload, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
-import { myinCleanScript, myinScriptMarkdown } from "@/lib/myin-script";
+import { chapterMissing, myinCleanScript, myinScriptMarkdown } from "@/lib/myin-script";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { personName, projectName, topicKeywords, stepHref } from "@/lib/youtube-process/project";
@@ -185,6 +185,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
         {auto && page.demo ? <div className="yp-note yp-gray"><div>데모에서는 자동 제작을 하지 않아요.</div></div> : null}
         {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={finalTitle || projectName(project)} pd={page.members.find(member => member.id === project.assigneeId)?.name} planRenderer={short ? null : planRenderer} inReview={project.yp.stage === "review"} embedded ad={project.yp.topic.purpose === "ad"} format={short ? shortScript?.shortFormat : undefined} onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"}
           folded={!short} finals={finals.some(final => final.source === "myin") ? finals.length : 0}
+          cannotStart={!short && planRenderer === "r16" && ypPullStyle(plan) !== "news" ? chapterMissing(bundle.stages.outline.data.script) : ""}
           voiceText={shortScript ? scriptLines(shortScript.text).map(line => line.text).join(" ") : myinCleanScript(ypPullStyle(bundle.stages.plan.data) === "news" ? newsVoiceMarkdown(bundle.stages.outline.data.script) : myinScriptMarkdown(null, narrationFromMarkdown(bundle.stages.outline.data.script))).spoken.join("\n")}
           finalNote={<p className="yt-note">최종본 v{finals.length || 1} 완성. {short ? "소리를 확인하고 [다음: 최종 검토]를 눌러요." : thumbsReady ? "소리를 확인하고 최종 검토로 넘어가요. 최종 썸네일 A · B는 준비됐어요." : "소리를 확인하고 최종 썸네일 A · B를 올려요."}</p>} /> : null}
         {/* 로건 11-13 「제작 탭 = 편집 화면 하나」: a 롱폼's editor screen sits inside the panel (folded), above where the video is now. */}

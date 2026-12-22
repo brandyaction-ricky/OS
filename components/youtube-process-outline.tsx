@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiRequest } from "@/lib/api-client";
 import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
-import { actingLines, actingMissing, myinCleanScript } from "@/lib/myin-script";
+import { actingLines, actingMissing, chapterMissing, myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypPurposeDefault, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypPurposeDefault, ypR16, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
 import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
@@ -182,10 +182,11 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const purpose = (view ? form?.viewpoint?.role : undefined) ?? project?.yp.topic.role ?? ypPurposeDefault(page.bundle?.stages.plan.data);
   const brackets = useMemo(() => spokenOnly ? bracketLines(myinCleanScript(spoken(script)).spoken) : [], [spokenOnly, script, spoken]);
   const acting = useMemo(() => spokenOnly ? actingMissing(actingLines(myinCleanScript(spoken(script)).spoken)) : "", [spokenOnly, script, spoken]);
+  const noChapter = spokenOnly && scriptChars(script) && !news && ypR16(page.bundle?.stages.plan.data) ? chapterMissing(script) : "";
   const review2Now = page.bundle?.stages.review2.data, keyNow = scriptKey(script);
   const reviewed = Boolean(review2Now && ((review2Now.state === "done" && review2Now.key === keyNow) || review2Now.history?.some(item => item.key === keyNow)));
   const missing = form ? outlineMissing(form) || (notRead ? "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요" : "") || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
-    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || acting || (news ? "" : scriptTooShort(myinCleanScript(spoken(script)).spoken, runtime)) || (view ? viewStepsMissing(form, reviewed) : stepNotesMissing(form.stepNotes)) || review2Missing(review2Now, keyNow, form.notes, script) : "") : "";
+    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || acting || noChapter || (news ? "" : scriptTooShort(myinCleanScript(spoken(script)).spoken, runtime)) || (view ? viewStepsMissing(form, reviewed) : stepNotesMissing(form.stepNotes)) || review2Missing(review2Now, keyNow, form.notes, script) : "") : "";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
   const viewing = viewV && viewV !== current ? form?.versions.find(item => item.v === viewV) ?? null : null;

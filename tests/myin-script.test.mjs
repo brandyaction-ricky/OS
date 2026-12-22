@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { actingLines, actingMissing, myinBreathText, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown, myinSubtitleMarkdown } from "../lib/myin-script.ts";
+import { actingLines, actingMissing, chapterMissing, myinBreathText, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown, myinSubtitleMarkdown } from "../lib/myin-script.ts";
 
 // The render PC runs Logan's stage_voice.py unchanged; the OS must send Fish exactly the paragraphs it speaks.
 test("an OS manuscript becomes Logan's script: head comments dropped, title and sections not spoken, 출처 cut", () => {
@@ -79,4 +79,16 @@ test("a voice made from the 원고 as it was saved still reads that way, so it s
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(run, /\[input, input\.asSaved\]\.find\(\(text\) => myinRunMatchesScript\(run,/);
   assert.match(run, /markdown: read\.markdown, spoken: read\.spoken, subtitles: read\.subtitles/);
+});
+
+// The same shapes were run through the r16 engine's parse_script.py on 2026-12-22: it stops on the ones named here, after the voice is paid for.
+test("a 관점형 원고 for the r16 engine without 장 titles is stopped before its voice is made", () => {
+  for (const ok of ["[1. 하나]\n첫 줄이에요.", "\\[1. 하나]\n첫 줄이에요.", "[1.하나]\n첫 줄이에요.", "## 하나\n첫 줄이에요.", "# 제목\n〈연기: 낮게〉\n[1. 하나]\n첫 줄이에요."]) assert.equal(chapterMissing(ok), "", ok);
+  for (const none of ["", "첫 줄이에요.\n둘째 줄이에요.", "### 1. 하나\n첫 줄이에요.", "[하나]\n첫 줄이에요.", "첫 줄이에요.\n## 출처\n책"]) assert.match(chapterMissing(none), /^장 제목이 없어요/, none);
+  assert.match(chapterMissing("첫 줄이에요.\n[1. 하나]\n둘째 줄이에요."), /^첫 장 제목 앞에/);
+  const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  assert.match(read("lib/server/myin-run.ts"), /renderer === "r16" && !news \? chapterMissing\(markdown\)/);
+  assert.match(read("lib/server/myin-run.ts"), /if \(input\.noChapter\) throw new ApiError\(422, "SCRIPT_CHAPTERS_MISSING"/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /need\(!chapters, chapters\)/);
+  assert.equal((read("components/myin-v13-panel.tsx").match(/disabled=\{Boolean\(busy \|\| cannotStart\)\}/g) ?? []).length, 2);
 });
