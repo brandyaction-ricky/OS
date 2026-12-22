@@ -19,7 +19,7 @@ import { MyinOurImages } from "./myin-our-images";
 import { WebShortSceneEdit } from "./web-short-scene-edit";
 import { MyinScreenCheck } from "./myin-screen-check";
 import { MyinSceneNotes, sceneSheets, type SceneSheetsReply } from "./myin-scene-notes";
-import { MyinVoiceCheck, type MyinVoiceCheckView, type MyinVoiceFixView } from "./myin-voice-check";
+import { fixTakes, MyinVoiceCheck, type MyinVoiceCheckView, type MyinVoiceFixView } from "./myin-voice-check";
 import { localBlocker, useLocalRender, type DraftPlace } from "./myin-local-render";
 import { localVoiceBlocker, VOICE_FALLBACK_MS } from "@/lib/myin-local";
 import { lastSettings, MyinMakeSettings, placeName, rememberSettings, SettingsLine, TWO_PRESSES, type MakeSettings, type RunSettings } from "./myin-make-settings";
@@ -150,7 +150,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     if (!text.trim() || recycled) return true;
     const estimate = voiceEstimate(text, myinVoice);
     // 영상 만드는 컴퓨터가 음성을 만들면: 숏폼은 끊긴 문장만 한 번 더(로건 2026-10-29, 많게는 두 배), 롱폼은 문단마다 한 번에(대표 2026-11-25).
-    const takesNote = !takes ? "" : short ? "끊긴 문장은 한 번 더 만들어 많게는 2배 · " : "문단마다 한 번에 만들어요 · ";
+    const takesNote = !takes ? "" : short ? "끊긴 문장은 한 번 더 만들어 많게는 2배 · " : "문단마다 한 번에서 세 번 읽어 대본과 같은 것을 골라요 · ";
     return cost.confirm({ model: myinVoice, amount: estimate.krw, detail: `${estimate.chars.toLocaleString("ko-KR")}자 · ${takesNote}${again}`, ok: "확인하고 만들기" });
   };
   // 로건 11-13: a 롱폼 that goes on by itself asks once, at the start, for every paid step up to the finished video — the voice and the
@@ -159,15 +159,15 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   const dirsCost = (text: string) => tokenEstimate(sonnet, text.length + 3_000, 8_000) ?? 0;
   const startCost = (text: string) => {
     const voice = voiceEstimate(text, myinVoice), cta = !pulling && !planRenderer, photos = !planRenderer, dirs = Boolean(settings.voiceDirs) && !broll;
-    // 쉼 · 음이탈 점검 → 다시 낭독: the caught paragraphs (up to ~1,600자) once more, twice.
-    const again = voiceEstimate("가".repeat(Math.min(text.length, 1_600) * 2), myinVoice);
-    return { voice, cta, photos, dirs, amount: voice.krw + again.krw + (cta ? voiceEstimate("가".repeat(600), myinVoice).krw : 0) + (photos ? MYIN_AI_PHOTOS_MAX * AI_PHOTO_KRW : 0) + (dirs ? dirsCost(text) : 0) };
+    // Every paragraph is read until one reading says the script (1.3–2.3 readings on the seven voices of 12-13 to 12-22, 3 at most), and
+    // the caught paragraphs once more the same way (쉼 · 음이탈 점검 → 다시 낭독): four times the script, over what those voices spent.
+    return { voice, cta, photos, dirs, amount: voiceEstimate(text.repeat(4), myinVoice).krw + (cta ? voiceEstimate("가".repeat(600), myinVoice).krw : 0) + (photos ? MYIN_AI_PHOTOS_MAX * AI_PHOTO_KRW : 0) + (dirs ? dirsCost(text) : 0) };
   };
   const askStart = (text: string, takes: boolean, kept = "") => {
     if (recycled) return Promise.resolve(true);
     const { voice, cta, photos, dirs, amount } = startCost(text);
     return cost.confirm({ model: myinVoice, amount, upTo: true, ok: "확인하고 시작",
-      detail: `${kept}음성 ${voice.chars.toLocaleString("ko-KR")}자${takes && !short ? "(문단마다 한 번에)" : takes ? "(끊긴 문장은 한 번 더)" : ""}${dirs ? " + 문장별 연기 지시(AI)" : ""}${cta ? " + 구독 대사 음성(300자까지)" : ""}${photos ? ` + 기획표가 고른 AI 사진(${MYIN_AI_PHOTOS_MAX}장까지, 장당 약 ${AI_PHOTO_KRW.toLocaleString("ko-KR")}원)` : ""} + 쉼 · 음이탈 점검에 걸린 문단 다시 낭독(1번) · 지금 한 번 확인하면 완성까지 다시 묻지 않아요 · 켜 둔 GPT 화면 검사는 GPT 크레딧에서 따로 빠져요` });
+      detail: `${kept}음성 ${voice.chars.toLocaleString("ko-KR")}자${takes && !short ? "(문단마다 한 번에서 세 번 읽어 대본과 같은 것을 골라요)" : takes ? "(끊긴 문장은 한 번 더)" : ""}${dirs ? " + 문장별 연기 지시(AI)" : ""}${cta ? " + 구독 대사 음성(300자까지)" : ""}${photos ? ` + 기획표가 고른 AI 사진(${MYIN_AI_PHOTOS_MAX}장까지, 장당 약 ${AI_PHOTO_KRW.toLocaleString("ko-KR")}원)` : ""} + 쉼 · 음이탈 점검에 걸린 문단 다시 낭독(1번) · 지금 한 번 확인하면 완성까지 다시 묻지 않아요 · 켜 둔 GPT 화면 검사는 GPT 크레딧에서 따로 빠져요` });
   };
   const { accessToken } = useSession();
   const [run, setRun] = useState<MyinRun | null>(null);
@@ -371,6 +371,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     await act("clips", () => post("/editor", "POST", { action: "save", projectId: sourceId }));
   };
   const openStep = (n: number) => { setStepsOpen(true); window.setTimeout(() => document.getElementById(`myin-step-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); };
+  /** 영상 QA 음성 3번: where one sentence is read again, opened from the card on top. */
+  const openVoice = () => { openStep(1); window.setTimeout(() => { const box = document.getElementById("myin-voice-check") as HTMLDetailsElement | null; if (box) { box.open = true; box.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 160); };
   const board = run?.storyboard;
   const who = pd || "담당자";
   /** What draws this video, and whether it stops at the editor screen (장면 그림 → 「완성」). */
@@ -406,6 +408,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   // once the scene pictures are up, and the step cards (downloads, subtitles, voice check, scene notes, sound) fold under 「단계별로 보기」.
   const stepNo = !run?.words || refixing ? 1 : run.review?.decision !== "confirmed" ? 2 : !materials ? 3 : ["final_pending", "final_ready"].includes(run.stage) ? 5 : 4;
   const look = (n: number, label: string) => <div className="yt-actions"><button type="button" className="secondary-button compact" onClick={() => openStep(n)}>{label}</button></div>;
+  const voiceLook = run?.words && run.voiceOnPc && run.voiceFixable && !short ? <div className="yt-actions"><button type="button" className="secondary-button compact" onClick={openVoice}>이상하게 들리는 문장 다시 읽기</button></div> : null;
   const nowCard = !folded ? null : (() => {
     let head = "", body: ReactNode = null;
     if (!run || run.scriptChanged || (run.status === "blocked" && !run.words)) {
@@ -444,8 +447,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
           {run.clipsStale?.length ? <p className="yt-note yt-warn">장면 그림을 만든 뒤 {run.clipsStale.join(" · ")}이(가) 바뀌었어요. 3단계에서 다시 만든 뒤 완성해 주세요.</p> : null}
           <p>위 편집 화면에서 끌거나 AI 채팅으로 고치고, 다 됐으면 「완성」을 눌러요. {maker(run)}가 움직이는 첫 최종본(v1)까지 이어서 만들어요.</p>
           <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy) || Boolean(run.clipsStale?.length)} onClick={() => void finishDraft(run)}>{busy === "clips" ? "시작하는 중…" : "완성 · 움직이는 첫 최종본 만들기"}</button>
-            {run.paidOk ? <small>비용은 시작할 때 확인했어요.</small> : <CostTag kind="paid" />}</div></>;
-      } else if (run.stage === "clips_review") { head = `3/4 미리보기 확인 대기 (${who})`; body = <><p>미리보기를 보고 「미리보기 확인 완료」를 눌러야 다음으로 넘어가요.</p>{look(3, "미리보기 보고 확인하기")}</>; }
+            {run.paidOk ? <small>비용은 시작할 때 확인했어요.</small> : <CostTag kind="paid" />}</div>{voiceLook}</>;
+      } else if (run.stage === "clips_review") { head = `3/4 미리보기 확인 대기 (${who})`; body = <><p>미리보기를 보고 「미리보기 확인 완료」를 눌러야 다음으로 넘어가요.</p>{look(3, "미리보기 보고 확인하기")}{voiceLook}</>; }
       else if (run.stage === "prep_ready") { head = "3/4 점검에서 걸린 곳이 있어요"; body = <>{run.prepared?.misses.length ? <ul className="yt-list">{run.prepared.misses.slice(0, 8).map((m) => <li key={m}>{m}</li>)}</ul> : null}{look(3, "3단계 열기")}</>; }
       else { head = "3/4 장면 그림 만드는 중"; body = <><div className="yt-run-head"><span className="status-pill" data-status="scheduled">{phase}</span><RunWait run={run} /></div>{draftWaiting ? placeButtons(run) : null}</>; }
     } else if (run.stage === "final_ready" && run.final) {
@@ -458,14 +461,14 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {/* 영상 QA 4단계 11번: where the PD watches the finished video and says it is done. */}
         {inReview && !run.final.quick ? <div className="yt-actions"><Link className="primary-button" href={`/content/final-check?project=${encodeURIComponent(sourceId)}&tab=video`}>최종 검토에서 보고 컨펌하기</Link>
           <small>{who} 차례예요. 처음부터 끝까지 보고 고칠 곳은 그 시간에 의견을 남기고, 다 됐으면 컨펌해요.</small></div> : null}
-        {swapPhotos}</>;
+        {voiceLook}{swapPhotos}</>;
     } else if (run.stage === "prep_ready") {
       // 영상 QA 4단계 12번: the one button that is left was inside the folded step 4.
       const ready = !run.prepared?.misses.length;
       head = !ready ? "4/4 자료 점검에서 걸린 곳이 있어요" : run.sound ? "4/4 사운드 확인 뒤 전체 영상" : "4/4 전체 영상 만들기";
       body = <>{ready ? <><p>{run.sound ? "사운드를 고칠 곳이 있으면 4단계에서 먼저 고치고, 없으면 바로 만들어요." : "자료가 다 준비됐어요. 누르면 완성 영상까지 이어서 만들어요."} {finalWhere(run)}.</p>
         <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy)} onClick={() => void makeFinal(run)}>{busy === "final" ? "시작하는 중…" : "전체 영상 만들기"}</button>
-          <button type="button" className="secondary-button" onClick={() => openStep(4)}>{run.sound ? "4단계 열어서 사운드 고치기" : "4단계 열기"}</button></div></> : look(4, "4단계 열기")}{swapPhotos}</>;
+          <button type="button" className="secondary-button" onClick={() => openStep(4)}>{run.sound ? "4단계 열어서 사운드 고치기" : "4단계 열기"}</button></div>{voiceLook}</> : look(4, "4단계 열기")}{swapPhotos}</>;
     }
     else {
       head = run.stage === "final_pending" ? "4/4 완성본 만드는 중 · 전체 영상" : "4/4 완성본 만드는 중 · 자료 준비";
@@ -516,8 +519,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.voiceDirs ? <details className="yt-note"><summary>문장별 연기 지시 · {Object.values(run.voiceDirs).flat().length}문장</summary>
         <ol className="yt-voice-dirs">{Object.values(run.voiceDirs).flat().map(([dir, text], i) => <li key={i}><strong>{dir ? `[${dir}]` : "(지시 없음)"}</strong> {text}</li>)}</ol></details> : null}
       {run?.words && run.voiceOnPc && !short ? <MyinVoiceCheck key={`${run.id}-${run.stage}-${run.voiceCheck?.at ?? ""}`} runId={run.id} stage={run.stage} fixable={Boolean(run.voiceFixable)} pending={run.voiceFixes ?? []} check={run.voiceCheck ?? null} token={accessToken} onChanged={load}
-        askCost={(text, sentences) => cost.confirm({ model: myinVoice, amount: voiceEstimate(`${text}${text}`, myinVoice).krw,
-          detail: `문장 ${sentences}개 · ${voiceEstimate(text, myinVoice).chars.toLocaleString("ko-KR")}자를 두 번 만들어 더 나은 것을 골라요 · 예상 금액(실제는 Fish 사용량)`, ok: "확인하고 다시 만들기" })} /> : null}
+        askCost={(text, plan) => cost.confirm({ model: myinVoice, amount: voiceEstimate(text.repeat(fixTakes(plan)), myinVoice).krw, upTo: true,
+          detail: `${plan.whole ? "문단" : "문장"} ${plan.fixes.length}개 · ${voiceEstimate(text, myinVoice).chars.toLocaleString("ko-KR")}자를 ${plan.whole ? "한 번에서 세 번까지 읽어 대본과 같은 것을" : "두 번 만들어 더 나은 것을"} 골라요 · 예상 금액(실제는 Fish 사용량)`, ok: "확인하고 다시 만들기" })} /> : null}
       {run?.words ? <details className="yt-details" onToggle={(event) => { if ((event.target as HTMLDetailsElement).open && !qc) void showQc(); }}>
         <summary>자막 검사표 보기</summary>
         <pre style={{ whiteSpace: "pre-wrap", fontSize: 12, maxHeight: 360, overflow: "auto", margin: 0 }}>{qc || "불러오는 중…"}</pre>

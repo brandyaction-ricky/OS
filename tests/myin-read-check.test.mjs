@@ -30,5 +30,5 @@ test("쉼 검사: the render PC runs the engine's pause check when its package h
   assert.match(worker, /process\.env\.MYIN_PAUSE_CHECK !== "off" && existsSync\(pauseScript\)/);
   assert.match(worker, /\.\.\.\(Array\.isArray\(pauses\) \? \{ pauses \} : \{\}\)/);
   assert.match(read("lib/server/myin-run.ts"), /pauses: pauses\.success \? pauses\.data\.slice\(0, 60\)/);
-  assert.match(read("components/myin-voice-check.tsx"), /어색하게 쉰 곳 \{data\.pauses\.length\}곳/);
+  assert.match(read("components/myin-voice-check.tsx"), /목소리가 튄 곳 \{spikes\.length\}곳[\s\S]*어색하게 쉰 곳 \{pauses\.length\}곳/);
 });

@@ -30,6 +30,6 @@ test("the crack check runs after the pause check on the same list, with the owne
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /\[pauseScript, voiceDir, file\][^\n]*\n.*\n      if \(process\.env\.MYIN_CRACK_CHECK !== "off"\) await runOut\(myinPython, \[crackScript, voiceDir, file\]\);/);
   const check = readFileSync(new URL("../tools/myin_crack_check.py", import.meta.url), "utf8");
-  assert.match(check, /^HIGH, RUN, PEAK_LO, PEAK_HI, AGREE = 1\.9, 8, 2\.1, 2\.6, 0\.8$/m);
+  assert.match(check, /^HIGH, RUN, PEAK_LO, PEAK_HI, AGREE = 1\.9, 8, 2\.1, 3\.0, 0\.8$/m, "3.0 since 2026-12-22: a leap of 2.6–2.7× reached a finished video");
   assert.match(check, /"kind": "음이탈"/);
 });

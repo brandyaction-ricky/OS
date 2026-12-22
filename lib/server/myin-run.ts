@@ -9,7 +9,7 @@ import { myinBreathText, myinCardMarkdown, myinCleanScript, myinRunMatchesScript
 import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, settingsPlace, voiceFilter } from "@/lib/myin-local";
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
-import { planVoiceFix } from "@/lib/myin-voice-plan";
+import { pauseFixes as pauseFixesOf, planVoiceFix } from "@/lib/myin-voice-plan";
 import { cutSubtitles } from "@/lib/basic-storyboard-r11";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
@@ -152,7 +152,7 @@ const runSchema = z.object({
   // voice_fix (two new takes, the better one swapped in, the sentence added to his dictionary) and transcribes again; the check itself
   // (or skipping it) is recorded and never blocks stage 2.
   // 테이크 바꾸기 · 앞뒤 쉼 (요청 2번, 2026-11-17): a sentence put back with another take the voice already made, or given more pause, with no Fish.
-  voiceFixes: z.array(z.object({ memo: z.string().min(1).max(300), say: z.string().max(300).optional(), read: z.string().max(100).optional(),
+  voiceFixes: z.array(z.object({ memo: z.string().min(1).max(300), say: z.string().max(3_000).optional(), read: z.string().max(100).optional(),
     video: z.literal(true).optional(), take: takeFix.optional(), pause: pauseFix.optional(),
     by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict()).max(20).optional(),
   // 최종 검토 음성 피드백 (phase ③): a fix asked after the full video goes back to ④ when done, and says the voice changed until the
@@ -1026,7 +1026,9 @@ export async function claimMyinWords(service: Service = createServiceSupabase(),
       ...(run.voiceDirs ? { sentDirs: run.voiceDirs.rows } : {}), ...await r16NewsFor(service, run),
       ...(run.voicePatch && run.final && !owner ? { patch: { videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, finalFiles(record, run, lease.token).video) } } : {}),
       ...(run.voiceFixes?.length ? { fixes: run.voiceFixes.map(({ memo, say, read, video, take, pause }) => ({ memo, ...(say ? { say } : {}), ...(read ? { read } : {}), ...(video ? { video } : {}),
-        ...(take ? { take } : {}), ...(pause ? { pause } : {}) })) } : {}) };
+        ...(take ? { take } : {}), ...(pause ? { pause } : {}) })),
+        // The OS's own round: the render PC keeps the sound before it wherever the new reading checks worse.
+        ...(run.voiceFixes.every((fix) => fix.name === MYIN_PAUSE_FIX_NAME) ? { autoFix: true } : {}) } : {}) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_CLAIM_FAILED");
     throw error;
@@ -1221,16 +1223,17 @@ export const MYIN_PAUSE_ROUNDS = 1;
 const MYIN_PAUSE_REVOICE_SINCE = "2026-11-24T10:26:00Z";
 export const MYIN_PAUSE_FIX_NAME = "쉼 점검";
 const pauseRow = z.object({ p: z.number(), at: z.number(), kind: z.string(), gap: z.number(), text: z.string() });
-const mmssDot = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
-/** The pause check's places as voice-fix memos (time + the words around the pause, as voice_fix finds a sentence), one per sentence. */
+/** A voice the render PC reads a paragraph at a time (its VOICE_LOGIC styles): a fix there reads the whole paragraph again. */
+const wholeVoice = (run: Pick<MyinRun, "voiceStyle">) => Boolean(run.voiceStyle) && run.voiceStyle !== "bright";
+/** The pause check's places as voice-fix memos, one per sentence — per paragraph where the voice is read by paragraph. */
 function autoPauseFixes(record: OsRecord, run: MyinRun, bundle: Record<string, unknown>) {
   if (!run.paidOk || run.layout || !voiceFixable(record, run) || (run.pauseRounds ?? 0) >= MYIN_PAUSE_ROUNDS
     || Date.parse(record.created_at) < Date.parse(MYIN_PAUSE_REVOICE_SINCE)) return [];
   const pauses = z.array(pauseRow).safeParse(bundle.pauses);
   if (!pauses.success || !pauses.data.length) return [];
   const audit = z.array(auditRow).safeParse(bundle.audit);
-  const sentences = audit.success ? audit.data.map((row) => ({ at: row.시각, text: row.문장 })) : [];
-  return planVoiceFix(pauses.data.map((row) => ({ memo: `${mmssDot(row.at)} ${row.text.replace(/‖/g, " ").replace(/\s+/g, " ").trim()} (쉼 점검: ${row.kind} ${row.gap}초)`.slice(0, 300) })), sentences).fixes;
+  const sentences = audit.success ? audit.data.map((row) => ({ at: row.시각, text: row.문장, p: row.문단 })) : [];
+  return pauseFixesOf(pauses.data, sentences, wholeVoice(run));
 }
 
 export async function failMyinWords(input: { runId: string; lease: string; code: string }, service: Service = createServiceSupabase()) {
@@ -1648,7 +1651,7 @@ const VOICE_FIX_STAGES: Record<string, MyinRun["voiceResume"] | null> = { words_
 export async function myinVoiceFixPlan(actor: RequestActor, runId: string, fixes: z.infer<typeof myinVoiceFixSchema>[]) {
   const { record, run } = await visibleRun(actor, runId);
   const sentences = await voiceSentences(createServiceSupabase(), run);
-  return { ...planVoiceFix(fixes, sentences), sentences: sentences.length, final: Boolean(run.final), patch: Boolean(run.final) && record.stage === "final_ready" && !run.layout && run.renderer !== "web" };
+  return { ...planVoiceFix(fixes, sentences, wholeVoice(run)), whole: wholeVoice(run), sentences: sentences.length, final: Boolean(run.final), patch: Boolean(run.final) && record.stage === "final_ready" && !run.layout && run.renderer !== "web" };
 }
 
 export async function requestMyinVoiceFix(actor: RequestActor, runId: string, memos: z.infer<typeof myinVoiceFixSchema>[]) {
@@ -1658,7 +1661,7 @@ export async function requestMyinVoiceFix(actor: RequestActor, runId: string, me
   // Memos at the same sentence go as one fix (made and paid once); two different 읽는 글 or 발음 for one sentence are settled first. A take
   // or a pause names its sentence itself and costs nothing, so it goes as it is.
   const direct = memos.filter((memo) => memo.take || memo.pause);
-  const plan = planVoiceFix(memos.filter((memo) => !memo.take && !memo.pause), await voiceSentences(service, run));
+  const plan = planVoiceFix(memos.filter((memo) => !memo.take && !memo.pause), await voiceSentences(service, run), wholeVoice(run));
   if (plan.conflicts.length) throw new ApiError(400, "MYIN_VOICE_FIX_CONFLICT", `같은 문장에 읽는 글이나 발음이 둘 이상이에요. 하나만 남겨 주세요: ${plan.conflicts[0].join(" / ").slice(0, 200)}`);
   const fixes = [...plan.fixes, ...direct];
   // 최종 검토's (video: true) once the full video exists, from ④ or after it; the 음성 확인 panel's from stage 1 on, wherever the video

@@ -830,7 +830,7 @@ export async function processMyinWords() {
     const fixes = Array.isArray(job.fixes) ? job.fixes : [];
     const timing = path.join(work, "tools", "voice_timing");
     const fixed = [];
-    let patch = false;
+    let patch = false, auto = false;
     const hasVoice = existsSync(path.join(voiceDir, "voice.wav")), hasTool = existsSync(path.join(timing, "voice_fix.py"));
     if (job.dictionary && existsSync(timing)) writeVoiceDictionaries(timing, job.dictionary);
     // 바뀐 문단만 다시 듣기 (요청 3번의 5): what the voice before this one was heard as, per paragraph sound — the words and the voice
@@ -848,7 +848,8 @@ export async function processMyinWords() {
       // 한 문장 고치기 ② (대표 2026-11-26): a fix asked on the finished video keeps every time — the paragraphs voiced again are fitted to
       // the sound they replace — so only the sound is mixed again over the picture already drawn. A pause edit moves times by design.
       patch = Boolean(job.patch) && defer && !fixes.some((fix) => fix.pause) && existsSync(path.join(out, PATCH_RAW));
-      if (patch) keepParagraphSounds(voiceDir);
+      auto = Boolean(job.autoFix) && defer;
+      if (patch || auto) keepParagraphSounds(voiceDir);
       for (const fix of fixes) {
         // 테이크 바꾸기 · 앞뒤 쉼 (요청 2번, 2026-11-17): our script with the engine's own joins — another take the voice made, or more pause; no Fish.
         if (fix.take || fix.pause) {
@@ -921,7 +922,17 @@ export async function processMyinWords() {
       try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
     };
     current.step = "voice check";
-    const [audit, [misreads, pauses]] = await Promise.all([voiceAudit(), readCheck().then(async (found) => [found, await pauseCheck()])]);
+    const checks = () => Promise.all([voiceAudit(), readCheck().then(async (found) => [found, await pauseCheck()])]);
+    let [audit, [misreads, pauses]] = await checks();
+    // 영상 QA 음성 (2026-12-22): the round nobody asked for keeps the earlier sound of a paragraph whose new reading checks worse — two of
+    // one video's four odd places were readings of this round.
+    const worse = auto && pauses ? worseParagraphs(keptChecks(voiceDir), { pauses, misreads }) : [];
+    if (worse.length) {
+      restoreParagraphs(voiceDir, worse);
+      await runAsync(speaker.python, ["voice_fix.py", voiceJob, "--assemble"], { cwd: timing, env });
+      [audit, [misreads, pauses]] = await checks();
+      console.log(`myin voice fix: ${worse.length} paragraphs kept as they were (the new reading checked worse)`);
+    }
     const speech = readFileSync(path.join(voiceDir, "speech.txt"), "utf8");
     const spoken = speech.replace(/\r/g, "").split("\n").filter((line) => line.trim() && !line.startsWith("#SECTION"));
     if (spoken.length !== job.paragraphs.length || spoken.some((text, i) => text !== job.paragraphs[i].text))
@@ -1589,12 +1600,31 @@ function loudness(video, env) {
 const PATCH_RAW = "myin_video_final_myin_v1_raw.mp4", PATCH_KEPT = "patch-before";
 const voiceFitScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "myin_voice_fit.py");
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
-/** Each paragraph sound and the timings as they are before the fix (clones on APFS). */
-function keepParagraphSounds(voiceDir) {
+/** Each paragraph sound with its tables, the timings and what the checks said, as they are before the fix (clones on APFS). */
+export function keepParagraphSounds(voiceDir) {
   const kept = path.join(voiceDir, PATCH_KEPT);
   rmSync(kept, { recursive: true, force: true });
   mkdirSync(kept);
-  for (const name of readdirSync(voiceDir)) if (/^p\d{2}_t\.wav$/.test(name) || name === "timings.json") copyFileSync(path.join(voiceDir, name), path.join(kept, name), fsConstants.COPYFILE_FICLONE);
+  for (const name of readdirSync(voiceDir)) if (/^p\d{2,3}_(t\.wav|(?!s\d).*\.json)$/.test(name) || ["timings.json", "pauses.json", "misreads.json"].includes(name)) copyFileSync(path.join(voiceDir, name), path.join(kept, name), fsConstants.COPYFILE_FICLONE);
+}
+const keptChecks = (voiceDir) => {
+  const read = (name) => { try { return readJson(path.join(voiceDir, PATCH_KEPT, name)); } catch { return null; } };
+  return { pauses: read("pauses.json"), misreads: read("misreads.json") };
+};
+/** The paragraphs that check worse than before: more pitch leaps and misread words, or as many of those and more odd pauses. */
+export function worseParagraphs(before, after) {
+  if (!Array.isArray(before.pauses)) return [];
+  const score = (checks, p) => {
+    const rows = (checks.pauses ?? []).filter((row) => row.p === p), leaps = rows.filter((row) => row.kind === "음이탈").length;
+    return [leaps + (before.misreads && after.misreads ? checks.misreads.filter((row) => row.p === p).length : 0), rows.length - leaps];
+  };
+  return [...new Set([...after.pauses, ...(after.misreads ?? [])].map((row) => row.p))].sort((a, b) => a - b)
+    .filter((p) => { const [a, b] = score(before, p), [c, d] = score(after, p); return c > a || (c === a && d > b); });
+}
+/** Those paragraphs' sounds and tables back from before the round. */
+export function restoreParagraphs(voiceDir, paragraphs) {
+  const kept = path.join(voiceDir, PATCH_KEPT), names = paragraphs.map((p) => `p${String(p).padStart(2, "0")}_`);
+  for (const name of readdirSync(kept)) if (names.some((start) => name.startsWith(start))) copyFileSync(path.join(kept, name), path.join(voiceDir, name), fsConstants.COPYFILE_FICLONE);
 }
 /** The paragraph sounds voice_fix made again, fitted to the ones they replace; false when one is too different to fit. */
 async function fitParagraphSounds(speaker, voiceDir, env) {

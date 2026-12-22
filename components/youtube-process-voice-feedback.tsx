@@ -5,7 +5,7 @@ import { apiRequest } from "@/lib/api-client";
 import { feedbackClosed, voiceFeedback } from "@/lib/youtube-process/feedback";
 import { stepHref } from "@/lib/youtube-process/project";
 import { useCostConfirm, useCostModels, voiceEstimate } from "./cost-notice";
-import { askVoicePlan, planText } from "./myin-voice-check";
+import { askVoicePlan, fixTakes, planText } from "./myin-voice-check";
 import type { YpFeedbackView, YpFinalView } from "./youtube-process-data";
 
 interface VoiceRun { id: string; stage: string; voiceFixable?: boolean; voiceFixes?: { memo: string }[]; voiceChanged?: { at: string; count: number } | null; voicePatch?: boolean; final?: { at: string } | null }
@@ -43,8 +43,8 @@ export function VoiceFeedbackBox({ projectId, final, items, token, onSeek }: {
     // 음성 고치기 범위 (0dfd9a37 보완 ①): feedback at the same second is one fix, made and paid once.
     const plan = await askVoicePlan(token, run.id, fixes).catch(() => null);
     const text = plan ? planText(plan) : "가".repeat(fixes.length * 120);
-    const ok = await cost.confirm({ model: myinVoice, amount: voiceEstimate(`${text}${text}`, myinVoice).krw,
-      detail: `${plan?.fixes.length ?? fixes.length}곳${plan && plan.fixes.length < fixes.length ? "(같은 곳 피드백은 하나로)" : ""} · 그 문장만 두 번 만들어 더 나은 것을 골라요 · ${run.stage === "final_ready" ? "영상은 다시 그리지 않고 그 문단 소리만 바꿔 몇 분 안에 새 완성 영상이 나와요" : "끝나면 전체 영상을 다시 만들어야 새 음성이 들어가요"} · 예상 금액`, ok: "확인하고 다시 만들기" });
+    const ok = await cost.confirm({ model: myinVoice, amount: voiceEstimate(text.repeat(fixTakes(plan)), myinVoice).krw, upTo: true,
+      detail: `${plan?.fixes.length ?? fixes.length}곳${plan && plan.fixes.length < fixes.length ? "(같은 곳 피드백은 하나로)" : ""} · ${plan?.whole ? "그 문장이 든 문단을 다시 읽어" : "그 문장만 두 번 만들어"} 더 나은 것을 골라요 · ${run.stage === "final_ready" ? "영상은 다시 그리지 않고 그 문단 소리만 바꿔 몇 분 안에 새 완성 영상이 나와요" : "끝나면 전체 영상을 다시 만들어야 새 음성이 들어가요"} · 예상 금액`, ok: "확인하고 다시 만들기" });
     if (!ok) return;
     setBusy(true); setError("");
     try {

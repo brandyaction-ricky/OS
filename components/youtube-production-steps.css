@@ -162,6 +162,7 @@
   .linear-shell .ui-v2 .yt-takes {margin-top:8px}
   .linear-shell .ui-v2 .yt-take-list {list-style:none;padding:0;display:grid;gap:6px}
   .linear-shell .ui-v2 .yt-all-lines {margin-top:6px}
+  .linear-shell .ui-v2 .yt-details > .yt-note + .yt-note {margin-top:8px}
   .linear-shell .ui-v2 .yt-take-list li {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .linear-shell .ui-v2 .yt-all-lines li {align-items:baseline}
   .linear-shell .ui-v2 .yt-take-no {min-width:64px}
