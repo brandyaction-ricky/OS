@@ -133,6 +133,15 @@
 .linear-shell .ui-v2 .tm-root .tm-review-item[data-kind="excluded"] { opacity: .6; }
 .linear-shell .ui-v2 .tm-root .tm-review-item[data-kind="excluded"] .tm-review-text { text-decoration: line-through; }
 .linear-shell .ui-v2 .tm-root .tm-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.linear-shell .ui-v2 .tm-root .tm-review-group { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.linear-shell .ui-v2 .tm-root .tm-review-group h3 { flex: 1 1 260px; }
+.linear-shell .ui-v2 .tm-root .tm-stale { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.linear-shell .ui-v2 .tm-root .tm-stale summary { cursor: pointer; font-size: 13px; color: var(--text-2); }
+.linear-shell .ui-v2 .tm-root .tm-stale .tm-review-item { margin-top: 10px; }
+.linear-shell .ui-v2 .tm-root .tm-needs-owner { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.linear-shell .ui-v2 .tm-root .tm-needs-owner input { width: 16px; height: 16px; min-height: 0; margin: 0; }
+.linear-shell .ui-v2 .tm-root .tm-same { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 10px; border-radius: 8px; background: var(--panel-2); font-size: 13px; color: var(--text-2); }
+.linear-shell .ui-v2 .tm-root .tm-same ul { margin: 0; padding-left: 18px; line-height: 1.55; }
 .linear-shell .ui-v2 .tm-root .tm-review-text {
   width: 100%; min-height: 0; padding: 4px 6px; margin: -4px -6px; border: 1px solid transparent; border-radius: 6px;
   background: none; color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical;

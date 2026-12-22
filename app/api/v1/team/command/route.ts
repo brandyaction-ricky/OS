@@ -27,6 +27,12 @@ export async function POST(request: Request) {
     if (parsed.data.action === "meeting.share") {
       const { data: row } = parsed.data.id ? await actor.supabase.from("os_records").select("owner_id,status").eq("id", parsed.data.id).eq("record_type", "meeting").maybeSingle() : { data: null };
       if (!row) throw new ApiError(404, "TEAM_RECORD_NOT_FOUND", "기록을 찾지 못했습니다.");
+      // 「내 텔레그램으로 먼저 보기」: anyone who can read the meeting, before 확정 too, into their own chat with the bot only.
+      if (parsed.data.to === "me") {
+        const sent = await shareConfirmedMeeting(parsed.data.id!, new URL(request.url).origin, actor.id);
+        if (!sent) throw new ApiError(409, "MEETING_SHARE_NO_CHAT", "내 텔레그램으로 보내지 못했어요. OS 봇에게 1:1 대화로 한 번 말을 건 뒤 다시 눌러 주세요.");
+        return NextResponse.json({ sent }, { headers: { "Cache-Control": "no-store" } });
+      }
       if (actor.role !== "admin" && row.owner_id !== actor.id) throw new ApiError(403, "TEAM_FORBIDDEN", "작성자 또는 관리자만 올릴 수 있습니다.");
       if (row.status !== "done") throw new ApiError(409, "MEETING_NOT_CONFIRMED", "확정한 회의만 올릴 수 있어요.");
       const sent = await shareConfirmedMeeting(parsed.data.id!, new URL(request.url).origin);

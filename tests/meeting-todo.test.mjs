@@ -107,3 +107,15 @@ test("an unconfirmed meeting's 해결 proposal comes along with the carried 미�
   assert.equal(byText["AI가 해결이라 본 미결"].resolutionBy, "ai");
   assert.equal(byText["그냥 미결"].resolution, undefined);
 });
+
+test("「다음 회의로」 does not travel: the new meeting judges it again; folded 미결 stay folded (2026-12-22)", async () => {
+  const { joinMeetingTodos } = await load();
+  const meetings = [{ id: "m1", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-18T01:00:00Z", metadata: { items: [
+    { id: "a", kind: "open", text: "묶은 미결", state: "pending", carried: true, resolution: "next", resolutionBy: "ai", resolutionNote: "오늘 회의에서 이야기 없음", same: [{ id: "b", kind: "open", text: "같은 미결", state: "pending" }] }] } },
+    { id: "m0", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-14T01:00:00Z", metadata: { items: [{ id: "c", kind: "open", text: "같은 미결", state: "pending" }] } }];
+  const db = fakeDb({ meetings, meeting: { id: "new", version: 1, metadata: { items: [{ id: "x", kind: "open", text: "넘어온 미결", state: "pending", resolution: "next", resolutionBy: "person" }] } } });
+  await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인");
+  const items = JSON.parse(JSON.stringify(db.meeting.metadata.items));
+  assert.deepEqual(items.map(item => [item.text, item.resolution, item.resolutionBy]), [["넘어온 미결", undefined, undefined], ["묶은 미결", undefined, undefined]].map(row => row.map(value => value)));
+  assert.equal(items[1].same[0].text, "같은 미결");
+});
