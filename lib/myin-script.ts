@@ -50,14 +50,65 @@ const sentences = (text: string) => text.trim().split(/(?<=[.?!]["'”’)]*)\s+
 const bigrams = (text: string) => { const s = text.replace(/[^0-9A-Za-z가-힣]/g, ""); return new Set([...s].slice(1).map((c, i) => s[i] + c)); };
 const likeness = (a: string, b: string) => { const x = bigrams(a), y = bigrams(b); return [...x].filter((g) => y.has(g)).length * 2 / Math.max(x.size + y.size, 1); };
 
-/** A 낭독 line with its 「↳ 자막:」 text: all of it, or — when the 자막 gives fewer sentences — the run of sentences most like it. */
+// How a screen spelling is read aloud: 「184만 개」 → 백팔십사만 개, 「5명」 → 다섯 명 · 오 명, 「27%」 → 이십칠 퍼센트, 「NPC」 → 엔피시.
+const ONES = ["", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+const NATIVE = ["", "하나|한", "둘|두", "셋|세|석|서", "넷|네|넉|너", "다섯", "여섯", "일곱", "여덟", "아홉"];
+const NATIVE_TENS = ["", "열", "스물|스무", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"];
+const LETTERS: Record<string, string> = { A: "에이", B: "비", C: "씨|시", D: "디", E: "이", F: "에프", G: "지|쥐", H: "에이치", I: "아이", J: "제이", K: "케이",
+  L: "엘", M: "엠", N: "엔", O: "오", P: "피", Q: "큐", R: "알|아르", S: "에스", T: "티", U: "유", V: "브이|비", W: "더블유", X: "엑스", Y: "와이", Z: "지|제트" };
+const GAP = "\\s*";
+/** A whole number in 한자어 수 (일 before 십 · 백 · 천 · 만 may be left out), as a pattern. */
+function sino(n: number): string {
+  if (n === 0) return "(?:영|공)";
+  const big = ["", "만", "억", "조"], out: string[] = [];
+  for (let k = 0; n > 0; k++, n = Math.floor(n / 10000)) {
+    const part = n % 10000;
+    if (!part) continue;
+    const digits = [...String(part)].map(Number).reverse()
+      .map((d, i) => !d ? "" : (i && d === 1 ? "일?" : ONES[d]) + ["", "십", "백", "천"][i]).reverse().filter(Boolean).join(GAP);
+    out.unshift((k === 1 && part === 1 ? "일?" : digits) + (big[k] ? GAP + big[k] : ""));
+  }
+  return out.join(GAP);
+}
+/** How the voice may have read a screen spelling, as a pattern for the 낭독 line; null when there is no number or 영문 약자 in it. */
+function spokenPattern(shown: string) {
+  if (!/[0-9A-Z%]/.test(shown)) return null;
+  const parts = shown.match(/\d[\d,]*(?:\.\d+)?|[A-Z]|%|\s+|[^\s]/g) ?? [];
+  const body = parts.map((part, i) => {
+    if (/^\s+$/.test(part)) return "";
+    if (part === "%") return "(?:퍼센트|프로)";
+    if (/^[A-Z]$/.test(part)) return `(?:${part}|${LETTERS[part]})`;
+    if (!/^\d/.test(part)) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const [whole, decimals] = part.replace(/,/g, "").split("."), n = Number(whole), next = parts.slice(i + 1).join("").trim();
+    const ways = [sino(n) + (decimals ? `${GAP}점${GAP}${[...decimals].map((d) => d === "0" ? "(?:영|공)" : ONES[Number(d)]).join(GAP)}` : "")];
+    if (!decimals && n > 0 && n < 100) ways.push([Math.floor(n / 10) ? `(?:${NATIVE_TENS[Math.floor(n / 10)]})` : "", n % 10 ? `(?:${NATIVE[n % 10]})` : ""].filter(Boolean).join(GAP));
+    if (next.startsWith("월")) ways.push(n === 10 ? "시" : n === 6 ? "유" : "");
+    return `(?:${ways.filter(Boolean).join("|")})`;
+  }).filter(Boolean).join(GAP);
+  return new RegExp(`(?<![가-힣])${body}`, "g");
+}
+
+/**
+ * A 낭독 line in its 「↳ 자막:」 spelling. First where the 자막 text itself is read (「184만 개」 → every 백팔십사만 개 in the line); a 자막 written
+ * as whole sentences replaces the sentences most like it. One that fits nowhere changes nothing, so it never lands on another subtitle.
+ */
 export function subtitleSwap(line: string, subtitle: string) {
-  const said = sentences(line), shown = sentences(subtitle);
-  if (shown.length >= said.length) return subtitle;
+  const inPlace = (text: string, shown: string) => {
+    const bare = shown.replace(/[.?!…]+$/, "").trim(), read = spokenPattern(bare), hit = read ? text.match(read) : null;
+    // one syllable alone (「5」 → 오) would also match 오늘
+    return read && hit?.every((h) => h.replace(/\s/g, "").length > 1) ? text.replace(read, () => bare) : text;
+  };
+  const placed = inPlace(line, subtitle);
+  if (placed !== line) return placed;
+  const said = sentences(line), shown = sentences(subtitle), close = (at: number) => likeness(said.slice(at, at + shown.length).join(" "), subtitle);
   let best = 0;
-  for (let i = 1; i + shown.length <= said.length; i++)
-    if (likeness(said.slice(i, i + shown.length).join(" "), subtitle) > likeness(said.slice(best, best + shown.length).join(" "), subtitle)) best = i;
-  return [...said.slice(0, best), subtitle, ...said.slice(best + shown.length)].join(" ");
+  if (shown.length >= said.length) { if (likeness(line, subtitle) >= 0.3) return subtitle; }
+  else {
+    for (let i = 1; i + shown.length <= said.length; i++) if (close(i) > close(best)) best = i;
+    if (close(best) >= 0.3) return [...said.slice(0, best), subtitle, ...said.slice(best + shown.length)].join(" ");
+  }
+  // 「10잔 중 4잔」 · 「10명, 30명」: a note, not the spoken words — each number with its unit goes where it is read
+  return subtitle.split(/[\s,/·]+/).reduce(inPlace, line);
 }
 
 /**

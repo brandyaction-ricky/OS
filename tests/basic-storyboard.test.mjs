@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { checkBasic } from "../lib/basic-storyboard.ts";
-import { BASIC_DIAGRAMS } from "../lib/basic-diagrams.ts";
+import { BASIC_DIAGRAMS, BASIC_FORMS, BASIC_SHAPES, basicShape } from "../lib/basic-diagrams.ts";
+import { BASIC_OBJECTS } from "../lib/basic-objects.ts";
+import { cutSubtitles } from "../lib/basic-storyboard-r11.ts";
 import { settingsPlace } from "../lib/myin-local.ts";
 
 const said = "마케팅을 처음부터 다시 배우면요, 물건 하나 가지고 광고를 꼭 두 번씩 써볼 거예요. 누구한테 쓴 거예요? 이건 광고부터 써놓고 사람을 뒤에다 붙인 거예요. 인스타에서 봤는데 네이버에서 샀어요.";
@@ -107,10 +109,11 @@ test("베마이 r11 도식: the OS table and the renderer's SPEC are the same, e
   }
   const os = Object.fromEntries(Object.entries(BASIC_DIAGRAMS).map(([k, d]) => [k, { items: d.items, groups: d.groups, focus: d.focus, chars: d.chars }]));
   assert.deepEqual(os, spec);
-  for (const [k, d] of Object.entries(BASIC_DIAGRAMS)) {
+  for (const [k, kind] of Object.entries(BASIC_SHAPES)) for (const d of [kind, ...(kind.more ?? [])]) {
     assert.deepEqual(d.groups.flat().sort((a, b) => a - b), d.items.map((_, i) => i), `${k}: every item in exactly one group`);
     assert.equal(d.chars.length, d.items.length, `${k}: a letter limit per item`);
-    assert.ok(d.focus.every((i) => i < d.items.length), `${k}: focus is an item`);
+    assert.ok(k === "O01" || d.focus.every((i) => i < d.items.length), `${k}: focus is an item`);
+    assert.equal(basicShape(k, d.items.length), d, `${k}: one shape per item count`);
   }
 });
 
@@ -161,4 +164,60 @@ test("베마이 r11 원화: the OS art list and the renderer agree, the end scre
   assert.match(look, /sub and scene\["part"\] != "S48"/);
   assert.match(look, /if scene\["part"\] in \("A01", "A02"\):\s+place_art/);
   assert.match(look, /ASSETS \/ "pose" \/ f"\{key\}\.png"/);
+});
+
+// 디자이너 전후 비교 (2026-12-22): the re-edited video's screens the renderer could not take, and the four things the check now refuses.
+const one = (scene, look = "r11") => checkBasic({ scenes: [
+  { at: "마케팅을 처음부터", part: "S03", bg: "black", lines: ["마케팅을 다시 배우면"] },
+  { at: "물건 하나", ...scene },
+  { at: "인스타에서 봤는데", part: "S02", bg: "gray", lines: ["*네이버에서* 샀다"] },
+] }, { words, durationSeconds: duration, look });
+
+test("베마이 r11 구성 화면 · 사물: the forms take their words like diagrams, some in several sizes, things by name", () => {
+  const four = one({ part: "D09", bg: "gray", title: "브랜드를 만드는 순서", items: ["던질 한마디", "다른 점", "한 문장", "로고"], reveal: ["가지고 광고를", "두 번씩", "누구한테 쓴"] });
+  assert.deepEqual(four.issues, []);
+  assert.deepEqual(four.story.scenes[1].appear, [2.4, 3.6, 5.4, 7.8]);
+  const bottle = one({ part: "O01", bg: "gray", title: "무엇이 눈에 들어왔을까요?", objects: ["diffuser"], focus: 3, items: ["비슷한 디퓨저들", "노란 병"], reveal: ["광고를 꼭"], caption: "검색 장면 예시" });
+  assert.deepEqual(bottle.issues, []);
+  assert.deepEqual([bottle.story.scenes[1].objects, bottle.story.scenes[1].focus, bottle.story.scenes[1].caption], [["diffuser"], 3, "검색 장면 예시"]);
+  assert.deepEqual(one({ part: "S39", bg: "gray", items: ["디퓨저를 검색했을 때", "184만 개", "당시 검색 결과에 대한 화자의 설명"], reveal: ["광고를 꼭"] }).issues, []);
+  assert.deepEqual(one({ part: "S42", bg: "black", items: ["고객의 성공이 우리의 성공", "저희 회사 슬로건"], reveal: ["광고를 꼭"] }).issues, []);
+  const text = [one({ part: "O02", bg: "gray", title: "제목", objects: ["없는것", "tag"], items: ["하나", "둘"], reveal: ["광고를 꼭"] }), one({ part: "S38", bg: "gray", title: "제목", items: ["묶음", "가", "나", "다", "설명"], reveal: ["광고를 꼭"] }),
+    one({ part: "S39", bg: "gray", title: "제목", items: ["무엇", "3개"], reveal: ["광고를 꼭"] }), one({ part: "D07", bg: "gray", title: "제목", objects: ["tag"], items: ["*하나*", "둘"], reveal: ["광고를 꼭"] }),
+    one({ part: "D09", bg: "gray", title: "제목", items: ["띄어쓰기없는말", "둘", "셋", "넷", "다섯"], reveal: ["가지고", "광고를", "두 번씩", "누구한테"] })].flatMap((r) => r.issues).join("\n");
+  assert.match(text, /O02의 objects\(사물 그림 이름\)는 2개이고 목록에 있는 이름이어야 해요\(지금 없는것 · tag\)/);
+  assert.match(text, /S38는 focus\(확대할 항목 번호\)가 꼭 필요해요: 1 · 2 · 3 중 하나/);
+  assert.match(text, /S39 숫자 강조 — 제목\(title\) 없이/);
+  assert.match(text, /S39 숫자 강조의 items는 3개예요/);
+  assert.match(text, /D07에는 objects를 쓰지 않아요/);
+  assert.match(text, /D07 1번째 항목의 별표\(\*\)를 확인해요 — 도식 글자에는/);
+  assert.match(text, /D09 1번째 항목은 띄어쓰기 없는 낱말이 5자까지/);
+});
+
+test("베마이 r11: no small line alone for long, 1.5 s to read what appeared last, no bubble beside the person", () => {
+  const text = [one({ part: "S02", bg: "gray", lines: ["같은 물건으로", "광고를 *두 번*"], reveal: "누구한테 쓴" }), one({ part: "S04", bg: "black", lines: ["몇 번 쓸까?", "두 번"], reveal: "붙인 거예요" }),
+    one({ part: "C02", bg: "white", bubble: "누구한테?", lines: ["나중에 정한 타깃"] }), one({ part: "C03", bg: "white", lines: ["게임 속에서", "NPC"] })].flatMap((r) => r.issues).join("\n");
+  assert.match(text, /작은 상황 줄만 5\.4초 떠 있어요\(2초까지\) — 질문과 답이면 S04로/);
+  assert.match(text, /답이 뜬 뒤 1\.2초 만에 장면이 끝나요 — 마지막 것이 뜨고 1\.5초는/);
+  assert.match(text, /말풍선\(bubble\)은 쓰지 않아요/);
+  assert.match(text, /C03는 lines 3~4줄이에요/);
+  const npc = one({ part: "C03", bg: "white", pose: "walk", lines: ["게임 속에서", "길을 알려 주고", "필요한 걸 챙겨 주는", "NPC"], reveal: "누구한테 쓴" });
+  assert.deepEqual(npc.issues, []);
+});
+
+test("베마이 r11: a subtitle stops where the picture answers, whatever way its numbers are spelled", () => {
+  const w = [[0, 0.4, "만드는"], [0.4, 0.9, "순서에서"], [1, 1.3, "맨"], [1.3, 1.6, "뒤에"], [1.6, 2, "나와요."], [2, 2.5, "상품이"], [2.6, 3.2, "백팔십사만"], [3.2, 3.6, "개가"], [3.6, 4.2, "나와요"], [4.3, 4.5, "뭘"], [4.6, 5, "할까요?"]];
+  const cut = (subtitles, scenes) => cutSubtitles(subtitles, w, scenes);
+  assert.deepEqual(cut([[0, 2, "만드는 순서에서 맨 뒤에 나와요"]], [{ from: 0, reveal: 1 }]), [[0, 1, "만드는 순서에서"], [1, 2, "맨 뒤에 나와요"]]);
+  assert.deepEqual(cut([[2, 4.2, "상품이 184만개가 나와요"]], [{ from: 0 }, { from: 2.6 }]), [[2, 2.6, "상품이"], [2.6, 4.2, "184만개가 나와요"]], "the words before the cut match, so the rest goes after it");
+  assert.deepEqual(cut([[4.3, 5, "뭘 할까요?"]], [{ from: 0, reveal: 4.6 }]), [[4.3, 5, "뭘 할까요?"]], "a piece under 0.4 s is not made");
+  assert.deepEqual(cut([[0, 2, "전혀 다른 표기"]], [{ from: 0, reveal: 1 }]), [[0, 2, "전혀 다른 표기"]]);
+  assert.match(readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /run\.basicLook === "r11" \? cutSubtitles\(subtitles, state\.words/, "both the video and the YouTube subtitles get the cut ones");
+});
+
+test("베마이 r11 구성 화면 · 사물: every form has its drawing, every thing its picture", () => {
+  const src = readFileSync(new URL("../tools/basic/s_forms.py", import.meta.url), "utf8");
+  assert.deepEqual([...src.matchAll(/@kind\("([SO]\d\d)"\)/g)].map((m) => m[1]).sort(), Object.keys(BASIC_FORMS).sort());
+  const files = readdirSync(new URL("../tools/basic/objects/", import.meta.url)).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)).sort();
+  assert.deepEqual(files, Object.keys(BASIC_OBJECTS).sort(), "run node tools/basic/objects/build.mjs after changing the list");
 });

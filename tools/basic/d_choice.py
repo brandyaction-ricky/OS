@@ -1,6 +1,6 @@
 """흐름과 선택 D29–D32 (가이드 122–126쪽): 두 끝 사이의 정도, 시점의 흐름, 조건에 따른 다음 행동, 막히는 한 구간.
 눈금·간격·폭을 수치로 읽히게 하지 않고, 지금 가리키는 한 곳만 메인 레드로 둡니다."""
-from diagram_r11 import kind, circle, box, text, arrow, mix, INK, SUB, FILL, EDGE, RED, WHITE
+from diagram_r11 import kind, circle, box, text, arrow, mix, rich, INK, SUB, FILL, EDGE, RED, WHITE
 import d_map  # newest(): red while an item is the newest shown
 
 SPEC = {
@@ -9,7 +9,7 @@ SPEC = {
     "D30": {"items": ["첫 시점", "첫 시점에 한 일", "둘째 시점", "둘째 시점에 한 일", "지금 시점", "지금 하는 일"],
             "groups": [[0, 1], [2, 3], [4, 5]], "focus": [1, 3, 5], "chars": [6, 7, 6, 7, 6, 7]},
     "D31": {"items": ["판단 질문", "첫 번째 답", "첫 답일 때 다음 행동", "두 번째 답", "두 번째 답일 때 다음 행동"],
-            "groups": [[0], [1, 2], [3, 4]], "focus": [2, 4], "chars": [9, 5, 8, 5, 8]},
+            "groups": [[0], [1, 2], [3, 4]], "focus": [2, 4], "chars": [9, 5, 9, 5, 9]},
     "D32": {"items": ["막히기 전 단계", "막히는 곳", "막힌 뒤 단계"],
             "groups": [[0], [1], [2]], "focus": [], "chars": [6, 6, 6]},
 }
@@ -86,23 +86,29 @@ def decision(c):
     with c.on(0) as d:
         if d:
             pill(d, 377, qy, 804, h, c.items[0], 0)
+    if len(c.items) > 5:                               # 갈래 아래 결론 한 줄 (디자이너 08:14)
+        with c.on(5) as d:
+            if d:
+                rich(d, c.items[5], 960, 805, 48, INK, RED)
 
 
 @kind("D32")
 def bottleneck(c):
-    """병목형 · items [앞 단계, 막히는 곳, 뒤 단계] — 가이드 126쪽(응용 예시). 앞 상자 보조 면, 가운데 나비넥타이 모양은 나올 때부터
-    메인 레드(좁은 목은 막힌 위치일 뿐 이탈률이 아님), 뒤 상자는 흰 면."""
-    cy, top, bot = 530, 408, 653
+    """병목형 · items [앞 단계, 막히는 곳, 뒤 단계] — 디자이너 피드백 2026-12-22: 면으로 그린 나비넥타이 대신 선과 글자만. 이어진 선이 막힌 곳의
+    레드 세로 막대에서 끊기고, 그 뒤는 회색 점선. 글자는 선 아래, 막힌 곳만 레드."""
+    y, xs = 480, (480, 960, 1440)
     with c.on(0) as d:
         if d:
-            box(d, 392, top, 714, bot, fill=FILL, outline=EDGE, width=3, radius=10)
-            text(d, c.items[0], 553, cy, width=280)
+            circle(d, xs[0], y, 13, fill=EDGE, outline=EDGE)
+            text(d, c.items[0], xs[0], y + 122, 52, width=420)
     with c.on(1) as d:
         if d:
-            d.polygon([(714, top), (871, cy - 53), (1051, cy - 53), (1210, top), (1210, bot), (1051, cy + 53), (871, cy + 53), (714, bot)],
-                      fill=RED)
-            text(d, c.items[1], 961, cy, ink=WHITE, width=300)
+            d.line([(xs[0], y), (xs[1] - 6, y)], fill=EDGE, width=4)
+            d.rectangle((xs[1] - 6, y - 62, xs[1] + 6, y + 62), fill=RED)
+            text(d, c.items[1], xs[1], y + 122, 52, RED, width=440)
     with c.on(2) as d:
         if d:
-            box(d, 1210, top, 1532, bot, fill=WHITE, outline=EDGE, width=3, radius=10)
-            text(d, c.items[2], 1371, cy, width=280)
+            for x in range(xs[1] + 34, xs[2] - 24, 30):
+                d.line([(x, y), (x + 16, y)], fill="#B0B0B0", width=4)
+            circle(d, xs[2], y, 13, fill=WHITE, outline="#B0B0B0")
+            text(d, c.items[2], xs[2], y + 122, 52, SUB, width=420)

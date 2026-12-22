@@ -1,7 +1,7 @@
 """흐름 D09–D12 (가이드 97–101쪽): 순서대로 이어지는 행동, 갈라지고 모이는 길, 나란히 가는 두 과정.
 기준 영상에서 메인 레드는 '지금 말하는 단계'에 있습니다: 새 단계가 나오면 앞 단계는 회색으로 돌아가고(D09·D10), 결과 칸은 나오면서 레드(D11).
 강조(c.lit)가 오면 그 레드가 c.focus 항목으로 옮겨 갑니다."""
-from diagram_r11 import kind, circle, box, text, arrow, mix, FILL, EDGE, LINE, INK, SUB, RED, WHITE
+from diagram_r11 import kind, circle, box, text, arrow, mix, font, wrap, FILL, EDGE, LINE, INK, SUB, RED, WHITE
 
 SPEC = {
     "D09": {"items": ["첫 행동", "다음 행동", "마지막 행동"], "groups": [[0], [1], [2]], "focus": [0, 1, 2],
@@ -29,20 +29,39 @@ def tag(d, x0, y0, x1, y1, words, red, size=44, base=FILL, radius=0):
 
 @kind("D09")
 def steps(c):
-    """직선 단계형 · items [첫 행동, 다음 행동, 마지막 행동] — 기준 영상 04:28–04:32.2 (가이드 98쪽).
-    번호 원 셋에 화살표, 라벨은 원 아래. 지금 말하는 단계만 메인 레드(원 채움 + 라벨 글자)."""
-    xs, cy, r = (598, 960, 1322), 463, 101
-    for i, x in enumerate(xs):
+    """직선 단계형 · items 셋~다섯 (첫 행동 … 마지막 행동) — 디자이너 재편집본 (2026-12-22). 셋이면 번호 원 + 아래 라벨(02:26 · 03:15: 하나라도
+    길면 셋 다 두 줄로 나눠 첫 줄 높이를 맞춤), 넷 · 다섯이면 글자가 든 알약을 화살표로 이음(00:42). 지금 말하는 단계만 메인 레드."""
+    n = len(c.items)
+    if n == 3:
+        xs, cy, r, f = (536, 960, 1384), 463, 101, font("bold", 44)
+        split = any(f.getlength(t) > 350 for t in c.items)
+        for i, x in enumerate(xs):
+            if i:
+                with c.on(i - 1, i) as d:
+                    if d:
+                        arrow(d, [(xs[i - 1] + r + 11, cy), (x - r - 10, cy)], EDGE, 3, 20)
+            with c.on(i) as d:
+                if d:
+                    red = now(c, i, 1 - c.alpha(i + 1))
+                    circle(d, x, cy, r, fill=mix(FILL, RED, red), outline=mix(EDGE, RED, red))
+                    text(d, "%02d" % (i + 1), x, cy, 54, mix(INK, WHITE, red))
+                    for k, line in enumerate(wrap(c.items[i], f, 0) if split else [c.items[i]]):
+                        d.text((x, 630 + k * 56), line, font=f, fill=mix(INK, RED, red), anchor="mm")
+        return
+    gap = 84 if n == 4 else 64
+    w, cy = (1600 - gap * (n - 1)) / n, 480
+    h = max(112, max(round(42 * 1.25) * len(wrap(t, font("bold", 42), w - 56)) for t in c.items) + 50)
+    for i, words in enumerate(c.items):
+        x = 160 + i * (w + gap)
         if i:
             with c.on(i - 1, i) as d:
                 if d:
-                    arrow(d, [(xs[i - 1] + r + 11, cy), (x - r - 10, cy)], EDGE, 3, 20)
+                    arrow(d, [(x - gap + 8, cy), (x - 8, cy)], LINE, 3, 18)
         with c.on(i) as d:
             if d:
                 red = now(c, i, 1 - c.alpha(i + 1))
-                circle(d, x, cy, r, fill=mix(FILL, RED, red), outline=mix(EDGE, RED, red))
-                text(d, "%02d" % (i + 1), x, cy, 54, mix(INK, WHITE, red))
-                text(d, c.items[i], x, 632, 44, mix(INK, RED, red), width=340)
+                box(d, x, cy - h / 2, x + w, cy + h / 2, fill=mix(WHITE, RED, red), outline=mix(LINE, RED, red), width=3, radius=min(56, h // 2))
+                text(d, words, x + w / 2, cy, 42, mix(INK, WHITE, red), width=w - 56)
 
 
 @kind("D10")

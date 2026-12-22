@@ -1,4 +1,4 @@
-"""베마이 도식 D01–D36 (디자이너 가이드 r11 85–131쪽, 기준 영상 basic-01-v26 실측; OS 문서 「화면 스타일 정본」 8절).
+"""베마이 도식 D01–D36 · 구성 화면 S13–S47 · 사물 O01–O03 (디자이너 가이드 r11 85–131쪽, 기준 영상 basic-01-v26 실측; OS 문서 「화면 스타일 정본」 8절).
 
 A diagram scene is a title and its items. The OS times each item (scene["appear_frames"][i], the first item with the scene) and the
 focus item's 강조 (scene["highlight_frame"]); a type draws its items where the guide puts them and never moves one already shown.
@@ -50,6 +50,7 @@ class Canvas:
     def __init__(self, layer, scene, shown, lit):
         self.layer, self.items, self.shown, self.lit = layer, scene["items"], shown, lit
         self.focus = scene.get("focus")
+        self.title, self.bg, self.objects = scene.get("title"), scene.get("bg", "gray"), scene.get("objects", [])
         self.d = ImageDraw.Draw(layer)
 
     def alpha(self, i):
@@ -84,6 +85,15 @@ def text(d, words, cx, cy, size=44, ink=INK, face="bold", width=420, anchor="mm"
     for k, line in enumerate(lines):
         d.text((cx, top + k * gap), line, font=f, fill=ink, anchor=anchor)
     return max(f.getlength(l) for l in lines), gap * len(lines)
+
+
+def rich(d, words, cx, cy, size, ink, accent, face="bold"):
+    """One centred line, its *강조* words in the accent colour."""
+    f, parts = font(face, size), words.split("*")
+    x = cx - sum(f.getlength(p) for p in parts) / 2
+    for i, part in enumerate(parts):
+        d.text((x, cy), part, font=f, fill=accent if i % 2 else ink, anchor="lm")
+        x += f.getlength(part)
 
 
 def circle(d, cx, cy, r, fill=FILL, outline=EDGE, width=3):
@@ -134,4 +144,4 @@ def draw(layer, scene, shown, lit):
 
 
 # the families register themselves
-import d_relation, d_compare, d_flow, d_cycle, d_rank, d_struct, d_map, d_choice, d_cause  # noqa: E402,F401
+import d_relation, d_compare, d_flow, d_cycle, d_rank, d_struct, d_map, d_choice, d_cause, s_forms  # noqa: E402,F401
