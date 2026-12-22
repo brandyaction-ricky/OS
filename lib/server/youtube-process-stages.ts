@@ -9,10 +9,11 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import type { OsRecord } from "@/lib/record-types";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
-import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject } from "@/lib/youtube-process/project";
+import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject, type YpRole } from "@/lib/youtube-process/project";
 import { AI_NOTE_MAX, oneArrow, pickFrame,
   confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, ypViewFamily, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
+  lookMissing, lookPlan, pageMismatch, startLook, ypPurposeNow,
 } from "@/lib/youtube-process/stages";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
 import { shortsAction } from "@/lib/youtube-process/short";
@@ -64,10 +65,11 @@ export async function readStages(supabase: Supabase, project: YpProject, rows?: 
     return { id: record?.id ?? null, version: record?.version ?? 0, data: stageData(kind, record?.metadata?.yp, project.yp.topic.type) };
   };
   const stages = { plan: pick("plan"), outline: pick("outline"), make: pick("make"), upload: pick("upload"), column: pick("column"), shortTopics: pick("shortTopics"), shortScript: pick("shortScript"), review2: pick("review2"), screenCheck: pick("screenCheck"), topicResearch: pick("topicResearch"), cards: pick("cards"), records };
-  // 채널별 롱폼 형식 (2026-12-14): a longform 기획안 not yet confirmed and with no 영상 형식 picked starts in its channel's format.
+  // 채널별 롱폼 형식 (2026-12-14): a longform 기획안 not yet confirmed and with no 영상 형식 picked starts in its channel's look — 키풀링 · 키
+  // 콘텐츠 in 관점형 (대표 2026-12-22, startLook).
   if (project.yp.topic.type === "anim" && !stages.plan.data.format && !stages.plan.data.confirmed) {
-    const format = channelOf((await readChannelStyles()).styles, project.yp.topic.channel)?.longform;
-    if (format) stages.plan.data = { ...stages.plan.data, ...(format === "basic" ? { format: "pulling", pullStyle: "basic" } : { format }) };
+    const look = startLook(channelOf((await readChannelStyles()).styles, project.yp.topic.channel)?.longform, project.yp.topic.role);
+    if (look) stages.plan.data = { ...stages.plan.data, ...lookPlan(look) };
   }
   // 4-5: a 촬영 원고 starts from the 기획안 영상 흐름. 기획안 글은 원고가 아니다 (대표 2026-12-20): an 자동 영상's 원고 칸 starts
   // empty, since the seeded 논점·재료 lines, turned into speech one sentence at a time, went to the voice as a 원고 nobody wrote.
@@ -134,7 +136,7 @@ const thumbSchema = z.object({ id: text(40), mode: z.enum(["img", "text"]), path
   pick: z.object({ candidate: z.string().uuid(), accent: text(20).optional(), diff: z.enum(["카피", "그림", "배치"]).optional(), frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(), extras: thumbEditSchema.shape.extras, kickerAt: thumbEditSchema.shape.kickerAt, look: thumbEditSchema.shape.look }).strict().optional() }).strict();
 export const stagePatchSchemas = {
   plan: z.object({ titles: z.array(z.object({ id: text(40), text: text(200) }).strict()).min(1).max(12), thumbs: z.array(thumbSchema).min(1).max(8),
-    opening: text(2000), body: text(6000), closing: text(2000), note: text(AI_NOTE_MAX), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture", "basic", "news"]), keyStyle: z.enum(["method", "intro"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), engine: z.enum(["base", "r16"]), aiDraft: z.null() }).partial().strict(),
+    opening: text(2000), body: text(6000), closing: text(2000), note: text(AI_NOTE_MAX), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture", "basic", "news"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), engine: z.enum(["base", "r16"]), aiDraft: z.null() }).partial().strict(),
   outline: z.object({ spec: z.object({ runtimeMin: z.number().int().min(1).max(120).nullable(), res: text(60), fps: text(60), ratio: text(60) }).strict(),
     script: text(120_000), saveVersion: z.literal(true), restore: z.number().int().positive(),
     // 최신정보형 클립 준비: the whole list each save (address, part in seconds, 화면 출처 표기).
@@ -151,6 +153,8 @@ export const stagePatchSchemas = {
     stepNotes: z.object({ read: text(1000), review: text(1000) }).partial().strict(),
     // 6단계 관점 한 장: the page as it is on screen; confirm = the owner's 확인 (only the owner may).
     viewpoint: z.object({ md: z.string().trim().min(1).max(20_000), confirm: z.boolean(), pair: z.string().trim().max(200).optional() }).strict(),
+    // 키 세 포맷 (키콘텐츠, 대표 2026-12-22): 방법형 · 원인형 · 비교형, until the 관점 한 장 is confirmed.
+    keyForm: z.enum(["method", "cause", "compare"]),
     // PD 체크표: the eleven lines (✓ · ✗ · 해당 없음, a ✗ with its reason), the length note and the tests this video carries.
     pdCheck: z.object({ rows: z.record(z.string().regex(/^(?:[1-9]|1[01])$/), z.object({ mark: z.enum(["ok", "bad", "na"]), why: z.enum(["script", "canon"]).optional(), memo: text(300).optional() }).strict()
       .refine(row => row.mark !== "bad" || row.why, "✗에는 사유(원고 문제 · 정본 문제)를 골라 주세요.")), length: text(300), tests: z.array(z.enum(PD_TESTS)).max(PD_TESTS.length), lines: z.literal("news").optional() }).strict() }).partial().strict(),
@@ -198,7 +202,7 @@ function nextPlan(current: YpPlan, patch: Patch<"plan">, projectId: string): YpP
   // [이 초안으로 바꾸기] sends the draft's fields and aiDraft: null together.
   return { ...current, ...fields, ...(aiDraft === null ? { aiDraft: undefined } : {}) };
 }
-function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: RequestActor, now: string): YpOutline {
+function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: RequestActor, now: string, purpose: YpRole): YpOutline {
   let outline: YpOutline = { ...current, ...(patch.spec ? { spec: patch.spec } : {}), ...(patch.script !== undefined ? { script: oneArrow(patch.script) } : {}), ...(patch.clips ? { clips: patch.clips } : {}) };
   if (patch.restore) {
     const version = outline.versions.find(item => item.v === patch.restore);
@@ -215,13 +219,21 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
     if (!(outline.styleKeeps ?? []).some(keep => keep.line === line)) outline = { ...outline, styleKeeps: [...(outline.styleKeeps ?? []), { line, by: actor.name, at: now }] };
   }
   if (patch.stepNotes) outline = { ...outline, stepNotes: { ...outline.stepNotes, ...patch.stepNotes } };
+  if (patch.keyForm) {
+    if (purpose !== "판매형") throw new ApiError(409, "KEY_FORM_NOT_KEY", "키 포맷은 영상 목적이 키콘텐츠일 때만 골라요.");
+    if (outline.viewpoint?.confirmedAt) throw new ApiError(409, "FIELD_LOCKED", "관점 한 장을 확인한 뒤에는 키 포맷이 잠겨요. 바꾸려면 관점 한 장을 고쳐 적어 저장하면 확인이 풀려요.");
+    outline = { ...outline, keyForm: patch.keyForm };
+  }
   if (patch.viewpoint) {
     const old = outline.viewpoint, md = patch.viewpoint.md, pair = patch.viewpoint.pair ?? old?.pair ?? "";
     // A changed page is a new page (by whoever changed it) and is not confirmed until someone confirms it again.
     // Whoever may save the 구성안 confirms it, as the PD confirms their own steps (요청 12-18: 사람이 확인하는 구간이라 담당자가 확인).
     // A changed 개념어 쌍 also takes the 확인 off (영상 QA 5/7).
     const same = old?.md === md && (old?.pair ?? "") === pair;
-    const { confirmedAt: _at, confirmedBy: _by, pair: _pair, ...rest } = old?.md === md ? old : { md, by: actor.name, at: now, ...(old?.role ? { role: old.role } : {}) };
+    // An edited page is one for the purpose (and 키 포맷) picked now; the page as it was may not be confirmed for another one.
+    const { confirmedAt: _at, confirmedBy: _by, pair: _pair, ...rest } = old?.md === md ? old : { md, by: actor.name, at: now, role: purpose, ...(purpose === "판매형" && outline.keyForm ? { keyForm: outline.keyForm } : {}) };
+    const other = patch.viewpoint.confirm ? pageMismatch(purpose, outline.keyForm, rest) : "";
+    if (other) throw new ApiError(409, "VIEWPOINT_OTHER_PURPOSE", `${other}. 내 AI로 다시 만들거나 고쳐 적은 뒤 확인해 주세요.`);
     const page = { ...rest, ...(pair ? { pair } : {}) };
     outline = { ...outline, viewpoint: patch.viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: actor.name } : same ? old : page };
   }
@@ -349,7 +361,7 @@ export async function saveYoutubeStage(actor: RequestActor, id: string, kind: Yp
   } else if (kind === "outline") {
     const patch = stagePatchSchemas.outline.parse(input.patch);
     if (!["outline", "make", "review"].includes(stage)) throw locked(["topic", "draft"].includes(stage) ? "기획안 컨펌 뒤에 구성안이 열려요." : "업로드 단계에서는 구성안을 고칠 수 없어요.");
-    data = nextOutline(stages.outline.data, patch, actor, now);
+    data = nextOutline(stages.outline.data, patch, actor, now, ypPurposeNow(project.yp.topic.role, stages.plan.data, stages.outline.data.viewpoint));
   } else if (kind === "make") {
     const patch = stagePatchSchemas.make.parse(input.patch);
     assertMakeEditable(project, patch, stages.upload.data.run?.status === "done");
@@ -573,7 +585,7 @@ async function gateMissing(actor: RequestActor, project: YpProject, gate: YpGate
     const missing = adDraftMissing(brief.product, stages.shortScript.data.shortFormat);
     if (missing) return missing;
   }
-  if (gate === "draft") return project.yp.topic.type === "short" ? shortScriptMissing(stages.shortScript.data, await (await shortRefsModule()).doneShortRefs(createServiceSupabase(), project.id, 60)) : draftMissing(stages.plan.data, project.yp.topic.type);
+  if (gate === "draft") return project.yp.topic.type === "short" ? shortScriptMissing(stages.shortScript.data, await (await shortRefsModule()).doneShortRefs(createServiceSupabase(), project.id, 60)) : lookMissing(project.yp.topic.type, project.yp.topic.role, stages.plan.data) || draftMissing(stages.plan.data, project.yp.topic.type);
   if (gate === "review") {
     const finals = await readFinals(actor.supabase, project.id, stages.make.data, project.yp.topic.type);
     // 빠른 미리보기 (540p 10fps) is for watching and notes: the confirm waits for the 1080p video, which is what goes to YouTube

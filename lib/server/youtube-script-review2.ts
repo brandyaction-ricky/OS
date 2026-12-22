@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { ApiError } from "@/lib/http";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
-import { purposeName, scriptKey, ypFormat, ypPurposeDefault, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
+import { KEY_FORMS, keyFormOf, purposeName, scriptKey, ypFormat, ypPurpose, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
 import { processBundle } from "@/lib/youtube-process/canon-trace";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
 import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_SALE_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
@@ -37,10 +37,13 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   const sameSource = current.data.source?.origin === source.origin && current.data.source?.version === source.version;
   // 관점형 family (대표 2026-12-15) is judged on 관점형 정본's own gates; a judgement on the other gates is not reused or merged.
   const view = ypViewFamily(stages.plan.data);
-  // The 영상 목적 the 원고 was written for: the confirmed 관점 한 장's, as the 원고 job takes it (2026-12-17).
-  const purpose = outline.viewpoint?.role ?? ypPurposeDefault(stages.plan.data), sale = view && purpose !== "유입형";
+  // The 영상 목적 the 원고 was written for, as the 원고 job takes it (2026-12-17 · 2026-12-22 「목적 하나」).
+  const purpose = ypPurpose(project.yp.topic.role, stages.plan.data, outline.viewpoint), sale = view && purpose !== "유입형";
+  // 키콘텐츠 is also judged on the order of its 키 포맷 (방법형 unless picked), so a judgement for another one is done whole again.
+  const form = sale && purpose === "판매형" ? keyFormOf(outline.keyForm) : undefined;
+  const saleKey = !sale ? undefined : form ? `${purpose} · ${form}` : purpose, oldKey = !sale ? undefined : form ? `${purpose} · method` : purpose;
   const want: readonly number[] = view ? sale ? REVIEW2_SALE_GATES : REVIEW2_VIEW_GATES : REVIEW2_GATES;
-  const sameGates = current.data.gates.every(gate => want.includes(gate.gate)) && (current.data.state !== "done" || want.every(gate => current.data.gates.some(row => row.gate === gate)));
+  const sameGates = (current.data.sale ?? oldKey) === saleKey && current.data.gates.every(gate => want.includes(gate.gate)) && (current.data.state !== "done" || want.every(gate => current.data.gates.some(row => row.gate === gate)));
   if (current.data.state === "done" && current.data.key === key && sameSource && sameGates) return current;
   if (current.data.state === "running" && current.data.key === key && sameSource && Date.now() - Date.parse(current.data.at) < RUNNING_MS) return current;
   const lines = numberedScript(script).text.split("\n\n").filter(line => /^\[\d+\]/.test(line));
@@ -55,7 +58,7 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   const runsBefore = (current.data.history?.length ?? 0) + (current.data.state === "done" ? 1 : 0);
   const tally = current.data.tally ?? { runs: runsBefore, won: 0, ...(runsBefore ? { partial: true } : {}) };
   let billed = 0, paid = false;
-  const base = { history: history.slice(-20), source, paragraphKeys, tally, ...(delta ? { reviewedParagraphs: delta.changed } : {}), at: new Date().toISOString(), model, key, gates: [], doubts: [] };
+  const base = { history: history.slice(-20), source, paragraphKeys, tally, ...(delta ? { reviewedParagraphs: delta.changed } : {}), ...(saleKey ? { sale: saleKey } : {}), at: new Date().toISOString(), model, key, gates: [], doubts: [] };
   const running = await writeStage(who.supabase, who.id, who.team, project, "review2", current, { ...base, state: "running" } satisfies YpReview2);
   let data: YpReview2;
   try {
@@ -68,7 +71,7 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
       { title: pick?.title || projectName(project), thumbCopy: pick?.thumb?.copy || pick?.thumb?.screen || "", script },
       channel ? { text: channel.text, title: channel.canon?.title ?? `「${channel.card.name}」 채널 카드`, content: String(canon?.content_md ?? "").slice(0, 40_000) } : undefined,
       view ? await viewCanonText().then(text => text || Promise.reject(new ApiError(503, "VIEW_CANON_MISSING", "「[공통] 집필 — 관점형」 문서를 찾지 못했어요."))) : undefined,
-      sale ? purposeName(purpose) : undefined,
+      sale ? { purpose: purposeName(purpose), ...(form ? { form: KEY_FORMS[form].name } : {}) } : undefined,
       // B-roll 에세이형 (대표 2026-12-21): judged on its own 집필 정본, with 관점형 where that document points.
       view && ypFormat(stages.plan.data) === "broll" ? await brollWritingText().then(text => text || Promise.reject(new ApiError(503, "BROLL_CANON_MISSING", "「[공통] 집필 — 관점 전달형」 문서를 찾지 못했어요."))) : undefined,
       outline.viewpoint?.confirmedAt ? outline.viewpoint.md : undefined);

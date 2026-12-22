@@ -6,10 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Info, X } from "lucide-react";
 import {
-  channelMovable, emptyGates, parseYoutubeRef, projectHref, projectName, sameRef, recentProjects, similarProjects, stageLabel, stepHref, stepName, topicEditable, topicFieldEditable, topicKeywords, topicLines, topicMissing, refsMissing,
+  channelMovable, emptyGates, parseYoutubeRef, projectHref, projectName, sameRef, recentProjects, similarProjects, stageLabel, stepHref, stepName, topicEditable, topicFieldEditable, topicKeywords, topicLines, topicMissing, refsMissing, roleMissing, roleMovable,
   YP_FLOW, YP_KIND_LABEL, YP_KIND_SHORT, YP_STAGE_INDEX, type YpKind, type YpProject, type YpRef, type YpRole,
 } from "@/lib/youtube-process/project";
-import { purposeName } from "@/lib/youtube-process/stages";
+import { PURPOSE_LINE, purposeName } from "@/lib/youtube-process/stages";
 import { apiRequest } from "@/lib/api-client";
 import { useSession } from "./session-provider";
 import { errorMessage, isConflict, youtubeProcessClient, type YpClient, type YpMember, type YpTopicInput } from "./youtube-process-data";
@@ -150,7 +150,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
 
   const save = useCallback(async (next: Form = form): Promise<YpProject | null> => {
     if (!client) return null;
-    const input: YpTopicInput = { title: next.title, kind: next.kind, target: next.target, note: next.note, refs: next.refs, refsWhy: next.refsWhy, purpose: next.kind === "short" ? next.purpose : null, channel: next.channel, role: next.kind === "short" ? null : next.role, assigneeId: next.assigneeId };
+    const input: YpTopicInput = { title: next.title, kind: next.kind, target: next.target, note: next.note, refs: next.refs, refsWhy: next.refsWhy, purpose: next.kind === "short" ? next.purpose : null, channel: next.channel, role: next.kind === "live" || next.kind === "anim" ? next.role : null, assigneeId: next.assigneeId };
     const key = JSON.stringify(input);
     if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
     // One save at a time: a click during a save of the same content uses its result; newer content (a second reference added
@@ -165,7 +165,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
       try {
         // 채널 옮기기 (대표 2026-12-14): past 주제 the channel still moves on its own, next to the PD.
         const moved = (next.channel ?? null) !== (base?.yp.topic.channel ?? null);
-        const saved = base ? await client.update(base.id, base.version, topicEditable(base) ? input : { assigneeId: next.assigneeId, ...(moved ? { channel: next.channel } : {}) }) : await client.create(input);
+        const saved = base ? await client.update(base.id, base.version, topicEditable(base) ? input : { assigneeId: next.assigneeId, ...(moved ? { channel: next.channel } : {}), ...(roleMovable(base) && (next.role ?? null) !== (base.yp.topic.role ?? null) ? { role: next.role } : {}) }) : await client.create(input);
         setProject(saved); setSavedAt(hhmm(new Date())); setUnsaved(false); savedRev.current = Math.max(savedRev.current, rev);
         if (editRev.current === rev) setDirty(false);
         if (!base) {
@@ -189,7 +189,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const ready = (next: Form) => Boolean(project) || !topicMissing(next.title, { type: next.kind, target: next.target }) || (next.kind === "short" && topicLines(next.title).length > 0);
   const saveIfDirty = () => { if (dirty && editable && ready(form)) void save(); };
   const open = (key: "title" | "kind" | "target" | "refs" | "refsWhy" | "note" | "purpose" | "channel" | "role") => project
-    ? topicFieldEditable(project, key) || (key === "channel" && channelMovable(project, profile?.id, profile?.role === "admin")) : projectParam === "new";
+    ? topicFieldEditable(project, key) || (key === "channel" && channelMovable(project, profile?.id, profile?.role === "admin")) || (key === "role" && roleMovable(project)) : projectParam === "new";
   const editAndSave = (patch: Partial<Form>, make = false) => { editRev.current += 1; const next = { ...form, ...patch }; setForm(next); setDirty(true); if (make || ready(next)) void save(next); };
 
   const askTo = useRef<string | undefined>(undefined);
@@ -230,7 +230,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const longform = form.kind === "live" || form.kind === "anim";
   const thin = form.kind === "card" && !form.refs.length;
   const thinAsked = thin && thinWarned;
-  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || refsMissing({ type: form.kind, refs: form.refs, refsWhy: form.refsWhy }) || (!short ? "" : !research.refs ? (quickAd ? "AI로 광고 방향을 추천받아 주세요" : "참고 영상을 찾아 주세요") : !research.formula ? (quickAd ? "추천 방향 하나를 선택해 주세요" : "공식을 고르고 주제를 정해 주세요") : "");
+  const topicReason = topicMissing(form.title, { type: form.kind, target: form.target }) || roleMissing({ type: form.kind, role: form.role }) || refsMissing({ type: form.kind, refs: form.refs, refsWhy: form.refsWhy }) || (!short ? "" : !research.refs ? (quickAd ? "AI로 광고 방향을 추천받아 주세요" : "참고 영상을 찾아 주세요") : !research.formula ? (quickAd ? "추천 방향 하나를 선택해 주세요" : "공식을 고르고 주제를 정해 주세요") : "");
   const action: YpAction = view !== current && current < YP_FLOW.length
     ? { kind: "link", label: `이어서 하기 · ${stepName(current, shell.yp.topic.type)}`, href: stepHref(current, shell.id) }
     : { kind: "button", label: thinAsked ? "비워 두고 컨펌하기" : `${confirmLabel}하고 다음으로${lines.length > 1 ? ` (${lines.length}개)` : ""}`, busy, reason: topicReason,
@@ -306,11 +306,13 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
             {([[null, "숏폼 · 릴스", "쇼츠 · 릴스 · 틱톡에 올려요"], ["ad", "광고", "메타 광고로 돌려요"]] as const).map(([purpose, name, hint]) =>
               <button key={name} type="button" role="radio" aria-checked={form.purpose === purpose} className={`yp-chip${form.purpose === purpose ? " yp-on" : ""}`} disabled={!open("purpose")}
                 onClick={() => editAndSave({ purpose })}><b>{name}</b> <span className="yp-muted">{hint}</span></button>)}
-          </div> : form.kind ? <div className="yp-chips yp-mt14" role="radiogroup" aria-label="영상 목적">
-            {/* 영상 QA 5/7: 영상 목적 is set here; the 관점 한 장 and the 원고 start from it (관점형 정본 3절). */}
-            <span className="yp-muted">영상 목적</span>
-            {(["유입형", "전환형", "판매형"] as const).map(role => <button key={role} type="button" role="radio" aria-checked={form.role === role} className={`yp-chip${form.role === role ? " yp-on" : ""}`} disabled={!open("role")}
-              onClick={() => editAndSave({ role: form.role === role ? null : role })}>{purposeName(role)}</button>)}
+          </div> : longform ? <div className="yp-field yp-mt14">
+            {/* 영상 목적 (대표 2026-12-22): picked here once — the 기획안, 관점 한 장, 원고 and GPT 검수 all read this one. */}
+            <div className="yp-fld-h"><b>영상 목적</b><span className="yp-need">필수</span><span className="yp-gq">무엇을 위한 영상인가요?</span></div>
+            <div className="yp-radio-c yp-rows" role="radiogroup" aria-label="영상 목적">{(["유입형", "전환형", "판매형"] as const).map(role =>
+              <label key={role} className={`yp-rc${form.role === role ? " yp-on" : ""}`}><input type="radio" name="yp-topic-role" value={role} checked={form.role === role} disabled={!open("role")} onChange={() => editAndSave({ role })} />
+                <span><b>{purposeName(role)}</b><small>{PURPOSE_LINE[role]}</small></span></label>)}</div>
+            <p className="yp-hint">{project && roleMovable(project) ? "기획안을 컨펌하기 전까지 여기서 바꿀 수 있어요." : project && !open("role") ? "기획안을 컨펌한 뒤에는 바꿀 수 없어요. 바꾸려면 기획안을 다시 열어 주세요." : "여기서 한 번만 골라요. 기획안 · 관점 한 장 · 원고 · 검수가 모두 이 목적대로 가요."}</p>
           </div> : null}
         </Field>
         <Field n={3} title="정밀 타겟" question="어떤 질문을 품은 사람이 볼까요?" need rev={rev("topic.target")}>
@@ -374,7 +376,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
           <textarea className="yp-in yp-max720 yp-autogrow yp-note-area" id="yp-topic-note" rows={8} aria-label="전달 사항" readOnly={!open("note")} value={form.note} onChange={event => edit({ note: event.target.value })} />
         </Field>
         </details>
-        <StepFooter action={action} todo={editable ? [{ label: "주제", done: Boolean(lines.length) }, { label: "유형", done: Boolean(form.kind) }, { label: "정밀 타겟", done: Boolean(form.target.trim()) },
+        <StepFooter action={action} todo={editable ? [{ label: "주제", done: Boolean(lines.length) }, { label: "유형", done: Boolean(form.kind) }, ...(longform ? [{ label: "영상 목적", done: Boolean(form.role) }] : []), { label: "정밀 타겟", done: Boolean(form.target.trim()) },
           ...(longform ? [{ label: "레퍼런스 영상", done: form.refs.length > 0 || /^레퍼런스\s*없음/.test(form.refsWhy.trim()) }, { label: "선정 이유", done: Boolean(form.refsWhy.trim()) }] : []),
           ...(short ? [{ label: quickAd ? "AI 추천 근거" : "참고 영상", done: research.refs }, { label: quickAd ? "광고 방향 선택" : "공식", done: Boolean(research.formula) }] : [])] : undefined} />
         <AdOptional enabled={quickAd} title="이전 주제 찾아보기"><div style={{ marginTop: 16 }}><section className="yp-card"><div className="yp-card-h">우리가 했던 주제</div>

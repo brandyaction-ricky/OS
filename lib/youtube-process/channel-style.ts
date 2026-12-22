@@ -8,9 +8,9 @@ import { formatOfWebScope, WEB_KIT_SCOPES, webKitScope, type ThemeValue } from "
 import { VIEW_BUNDLE } from "../myin-parts.ts";
 import { thumbLookSchema } from "./thumb-edit.ts";
 
-/** 롱폼 기본 형식 on a channel card: "" = 키풀링형 (what an unset 영상 형식 reads as). */
+/** 롱폼 기본 형식 on a channel card (영상의 모습, startLook): "" = 관점형. key · pulling are names from before 2026-12-22, kept so an old card still opens. */
 export const LONGFORM_FORMATS = ["", "key", "pulling", "broll", "basic"] as const;
-export const LONGFORM_LABEL: Record<(typeof LONGFORM_FORMATS)[number], string> = { "": "키풀링형", key: "키형", pulling: "풀링형 (관점형)", broll: "관점 전달형", basic: "베마이 관점형" };
+export const LONGFORM_LABEL: Record<(typeof LONGFORM_FORMATS)[number], string> = { "": "관점형", key: "키형 (예전 이름)", pulling: "관점형 (예전 이름: 풀링형)", broll: "관점 전달형", basic: "베마이 관점형" };
 
 // 채널 카드 (다채널 설계 1단계, 2026-11-07, OS 문서 「다채널 콘텐츠 운영 설계」): the same list grew into the channel itself — what it is for
 // (목적, which 목적 정본 it will read), its one-line concept, its own topic axis and the formats it runs. A project picks its channel; the

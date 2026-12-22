@@ -1,16 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Check, PenLine, Sparkles } from "lucide-react";
-import type { YpOutline } from "@/lib/youtube-process/stages";
+import { KEY_FORMS, pageMismatch, PURPOSE_LINE, purposeName, type YpKeyForm, type YpOutline } from "@/lib/youtube-process/stages";
+import type { YpRole } from "@/lib/youtube-process/project";
 import { JobLine, type useStaffJob } from "./youtube-process-ai";
 
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the AI's page (or one typed here) waits for a person (the PD or the 대표, 12-18),
  *  who fixes it and presses 확인. Until then 「내 AI로 원고 쓰기」 stays shut; changing the page later takes the 확인 off. */
-export function ViewpointPanel({ viewpoint, planAt, editable, busy, job, save, ask }: {
+export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, editable, busy, job, save, ask, pickForm }: {
   /** When the 기획안 was last confirmed: a page made before that was written for the earlier plan. */
-  viewpoint: YpOutline["viewpoint"]; planAt?: string; editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
+  viewpoint: YpOutline["viewpoint"]; planAt?: string;
+  /** 영상 목적 picked on 주제 (대표 2026-12-22), the 키 세 포맷 of a 키콘텐츠, and why the purpose and the 형식 disagree ("" = they agree). */
+  purpose: YpRole; keyForm?: YpKeyForm; clash: string; pickForm: (form: YpKeyForm) => void;
+  editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
   save: (md: string, confirm: boolean, pair: string) => void; ask: () => void;
 }) {
   const [draft, setDraft] = useState(viewpoint?.md ?? "");
@@ -25,8 +29,17 @@ export function ViewpointPanel({ viewpoint, planAt, editable, busy, job, save, a
   const pageChanged = draft.trim() !== (viewpoint?.md ?? "").trim();
   const running = job.open || job.status?.job?.status === "blocked";
   const stale = Boolean(viewpoint && planAt && viewpoint.at < planAt);
+  const locked = Boolean(viewpoint?.confirmedAt), other = locked ? "" : pageMismatch(purpose, keyForm, viewpoint);
   return <div className="yp-vp">
+    <p className="yp-purpose"><b>{purposeName(purpose)}</b> {PURPOSE_LINE[purpose]}</p>
+    {clash ? <p className="yp-note yp-warn" role="status">{clash}. 어느 쪽이 맞는지 정해 주세요. 기획안을 다시 열면 목적(주제)과 형식(기획안)을 고칠 수 있어요. 자동으로 바꾸지 않아요.</p> : null}
+    {purpose === "판매형" ? <div className="yp-field"><div className="yp-fld-h"><b>키 포맷</b><span className="yp-gq">시청자가 어떤 물음으로 들어오나요?</span>{keyForm ? null : <span className="yp-tag yp-warn">아직 안 고름</span>}</div>
+      <div className="yp-radio-c" role="radiogroup" aria-label="키 포맷">{(Object.keys(KEY_FORMS) as YpKeyForm[]).map(form => <label key={form} className={`yp-rc${keyForm === form ? " yp-on" : ""}`}>
+        <input type="radio" name="yp-key-form" value={form} checked={keyForm === form} disabled={!editable || busy || running || locked} onChange={() => pickForm(form)} />
+        <span><b>{KEY_FORMS[form].name}{form === "method" ? " (기본)" : ""}</b><small>「{KEY_FORMS[form].line}」</small></span></label>)}</div>
+      <p className="yp-hint">{locked ? "관점 한 장을 확인해서 잠겼어요. 바꾸려면 한 장을 고쳐 적고 저장해 확인을 풀어 주세요." : keyForm ? "관점 한 장 · 원고 · 검수가 이 순서를 따라요. 한 장을 확인하면 잠겨요." : "고르지 않으면 방법형으로 봐요. 관점 한 장을 만들기 전에 골라 주세요."}</p></div> : null}
     {stale ? <p className="yp-note yp-warn" role="status">기획안이 이 한 장을 만든 뒤에 다시 컨펌됐어요 ({when(planAt!)}). 이 한 장은 그 전 기획안으로 만든 것이라, 새 기획안으로 다시 만들거나 고쳐 적은 뒤 확인해 주세요.</p> : null}
+    {other ? <p className="yp-note yp-warn" role="status">{other}. 「내 AI로 다시 만들기」로 새로 만들거나, 고쳐 적은 뒤 확인해 주세요.</p> : null}
     <p className={viewpoint?.confirmedAt && !changed ? "yp-vp-state yp-vp-ok" : "yp-vp-state"} role="status">
       {viewpoint?.confirmedAt && !changed ? <><Check size={14} aria-hidden="true" /> 확인 · {viewpoint.confirmedBy} {when(viewpoint.confirmedAt)} — 이 한 장으로 원고를 써요</>
         : viewpoint ? "확인 전이에요. 담당자가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."
@@ -40,10 +53,10 @@ export function ViewpointPanel({ viewpoint, planAt, editable, busy, job, save, a
     {viewpoint && !changed ? <p className="yp-hint">{viewpoint.model ? `AI가 만든 한 장 · ${viewpoint.by} · ${viewpoint.model}` : `${viewpoint.by}가 적은 한 장`} · {when(viewpoint.at)}</p> : null}
     {editable ? <div className="yp-row-btns">
       {viewpoint && !writing && !pageChanged ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => setWriting(true)}><PenLine size={14} aria-hidden="true" /> 고쳐 적기</button> : null}
-      <button type="button" className="yp-btn yp-sm" disabled={busy || running} onClick={ask}><Sparkles size={14} aria-hidden="true" /> {viewpoint ? "내 AI로 다시 만들기" : "내 AI로 관점 한 장 만들기"}</button>
+      <button type="button" className="yp-btn yp-sm" disabled={busy || running || Boolean(clash)} onClick={ask}><Sparkles size={14} aria-hidden="true" /> {viewpoint ? "내 AI로 다시 만들기" : "내 AI로 관점 한 장 만들기"}</button>
       {changed ? <button type="button" className="yp-btn yp-sm" disabled={busy || !draft.trim()} onClick={() => save(draft, false, pair.trim())}>저장</button> : null}
-      <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || !pair.trim() || (Boolean(viewpoint?.confirmedAt) && !changed)}
-        title={pair.trim() ? undefined : "고른 개념어 쌍을 적어야 확인할 수 있어요"} onClick={() => save(draft, true, pair.trim())}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
+      <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || !pair.trim() || Boolean(clash) || (Boolean(other) && !pageChanged) || (Boolean(viewpoint?.confirmedAt) && !changed)}
+        title={!pair.trim() ? "고른 개념어 쌍을 적어야 확인할 수 있어요" : other && !pageChanged ? "지금 목적 · 포맷에 맞게 다시 만들거나 고쳐 적어야 확인할 수 있어요" : undefined} onClick={() => save(draft, true, pair.trim())}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
     </div> : null}
     {/* 영상 QA 5/7: whether the page on screen survives 「다시 만들기」 was not said. */}
     {editable && viewpoint ? <p className="yp-hint">「내 AI로 다시 만들기」가 끝나면 지금 한 장은 새 한 장으로 바뀌고, 확인과 고른 개념어 쌍도 다시 해야 해요.</p> : null}

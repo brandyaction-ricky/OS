@@ -15,7 +15,8 @@ export interface YpRef { url: string; videoId?: string; title?: string }
  * channel: the 채널 카드 it is made for (다채널 1단계, 2026-11-07); none means the 기본 채널 (channelOf).
  */
 /** refsWhy: 레퍼런스 선정 이유 (직원 요청 2026-12-14) — per video: why it was picked, what we take and what we leave. */
-/** role: 영상 목적 (영상 QA 5/7) picked on the 주제 screen — 풀링 · 키풀링 · 키 콘텐츠, stored as 유입형 · 전환형 · 판매형. */
+/** role: 영상 목적 (영상 QA 5/7) picked on the 주제 screen — 풀링 · 키풀링 · 키 콘텐츠, stored as 유입형 · 전환형 · 판매형. Picked here once
+ *  (대표 2026-12-22): the 기획안, the 관점 한 장, the 원고 and the GPT 검수 all read this one. */
 export type YpRole = "유입형" | "전환형" | "판매형";
 export interface YpTopic { type: YpKind | null; target: string; note: string; refs: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string; role?: YpRole }
 export interface YpMeta {
@@ -79,6 +80,8 @@ export function topicMissing(title: string, topic: Pick<YpTopic, "type" | "targe
   if (topic.type !== "card" && !topic.target.trim()) return "정밀 타겟을 써 주세요";
   return "";
 }
+/** 롱폼 영상 목적 (대표 2026-12-22): asked for before the 기획안 opens. Kept apart from topicMissing for the same reason as refsMissing below. */
+export const roleMissing = (topic: { type: YpKind | null; role?: YpRole | null }) => (topic.type === "live" || topic.type === "anim") && !topic.role ? "영상 목적(풀링 · 키풀링 · 키)을 골라 주세요" : "";
 /** 롱폼 주제 컨펌 (직원 요청 2026-12-14): at least one 레퍼런스 영상 and why it was picked — or 「레퍼런스 없음 — 이유」 for a topic
  *  that starts from an insight. Kept apart from topicMissing, which also decides when a new topic is first saved. */
 export function refsMissing(topic: Pick<YpTopic, "type" | "refs" | "refsWhy">) {
@@ -117,6 +120,8 @@ export const trashDaysLeft = (at: string, now = Date.now()) => Math.max(0, TRASH
 /** 채널 옮기기 (대표 2026-12-14): the maker · PD · an admin may move a video to another channel until it is uploaded. */
 export const channelMovable = (project: Pick<YpProject, "ownerId" | "assigneeId" | "yp">, who: string | undefined, admin: boolean) =>
   project.yp.stage !== "shorts" && project.yp.stage !== "done" && mayTrash(project, who, admin);
+/** The 기획안 only shows the 영상 목적; it is changed back on 주제, until the 기획안 is confirmed (대표 2026-12-22). */
+export const roleMovable = (project: Pick<YpProject, "yp">) => project.yp.stage === "draft" && !["wait", "ok"].includes(project.yp.gates.draft.state);
 export const mayTrash = (project: Pick<YpProject, "ownerId" | "assigneeId">, who: string | undefined, admin: boolean) => admin || Boolean(who && (project.ownerId === who || project.assigneeId === who));
 
 /** Project name = first topic line (4-2); stays as the record title. */

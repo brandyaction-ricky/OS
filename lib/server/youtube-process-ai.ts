@@ -7,7 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
-import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypNarrated, ypPace, ypPullStyle, ypR16, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, LOOK_NAME, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypLook, ypNarrated, ypPace, ypPullStyle, ypR16, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -144,7 +144,8 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
     title: confirmed?.A?.title ?? projectName(project),
     inputs: {
       projectId: project.id, title: confirmed?.A?.title ?? "", thumbnailCopy: confirmed?.A?.thumb?.copy ?? "",
-      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), format: pullStyle === "lecture" ? "풀링형 · 강의형" : pullStyle === "basic" ? "베마이 관점형" : pullStyle ? "풀링형 · 관점형" : broll ? "관점 전달형" : ypFormat(plan.data) === "key" ? "키형" : "원고형",
+      otherTitles: [confirmed?.B?.title, confirmed?.C?.title].filter(Boolean), targetMinutes: card.targetMinutes, targetChars: card.targetMinutes * (broll ? BROLL_CHARS_PER_MINUTE : pulling ? PULLING_CHARS_PER_MINUTE : CHARS_PER_MINUTE), role: purposeName(card.role), // 형식 = 영상의 모습 (대표 2026-12-22): the purpose is `role`; an old 키풀링형 · 키형 names no look.
+      format: ypLook(plan.data) ? LOOK_NAME[ypLook(plan.data)!] : "원고형",
       topic: projectName(project), audience: project.yp.topic.target, references: [...project.yp.topic.refs, ...(plan.data.extraRefs ?? [])].map(ref => ref.url), referencesWhy: project.yp.topic.refsWhy ?? "",
       // 영상 QA 5/7: the videos the 기획안 AI judged the same worry (공식 근거) reach the 관점 한 장 and the 원고 too.
       sameWorry: (plan.data.ai?.patterns?.refs ?? []).slice(0, 12).map(ref => ({ title: ref.title, url: ref.url, channel: ref.channel, reason: ref.reason })),

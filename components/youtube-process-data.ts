@@ -12,9 +12,9 @@ import type { OsRecord } from "@/lib/record-types";
 import { applyInboxChange, emptyInbox, type InboxChange, type OverviewInbox } from "@/lib/youtube-process/inbox";
 import type { InboxView } from "@/lib/youtube-process/result-inbox";
 import type { OvJob, OvThread } from "@/lib/youtube-process/overview";
-import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpRole, type YpTrashed } from "@/lib/youtube-process/project";
+import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, roleMissing, roleMovable, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpRole, type YpTrashed } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
-import { columnSignature, confirmPlan, draftMissing, emptyStage, outlineMissing, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
+import { columnSignature, confirmPlan, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
 import type { YpPdCheck } from "@/lib/youtube-process/pd-check";
 import { columnMeta } from "@/lib/seo-column";
@@ -319,7 +319,7 @@ const demoProjects = () => demoStore ??= [
   demoProject("demo-p1", "[예시] 하루 일이 두 개뿐인데 저녁마다 지치는 이유", "anim", "topic", 0),
   selfDemo(demoProject("demo-p2", "[예시] 1인 창업 첫 달에 꼭 정해야 할 세 가지", "live", "draft", 1, "demo-logan")),
   demoProject("demo-p3", "[예시] 부업 수익을 세금 걱정 없이 정리하는 법", "live", "outline", 2),
-  demoProject("demo-p14", "[예시] 회사에 남을지 떠날지 판단하는 기준 (관점형)", "anim", "outline", 1),
+  roleDemo(demoProject("demo-p14", "[예시] 회사에 남을지 떠날지 판단하는 기준 (관점형)", "anim", "outline", 1), "유입형"),
   demoProject("demo-p4", "[예시] 퇴근 후 2시간 루틴 만들기", "anim", "make", 3, "demo-pd"),
   demoProject("demo-p5", "[예시] 강의 상세페이지 첫 화면 고치기", "live", "review", 5),
   demoProject("demo-p6", "[예시] 처음 쓰는 사업계획서의 순서", "anim", "upload", 8, "demo-logan"),
@@ -330,7 +330,7 @@ const demoProjects = () => demoStore ??= [
   demoProject("demo-p11", "[예시] 만나고 싶은데 쉬고도 싶다면", "short", "make", 0),
   demoProject("demo-p12", "[예시] 주말 약속 피곤함", "short", "topic", 0),
   // 한눈에 보기 › 멈춘 일 정리 (대표 12-17): work left for weeks, a copy with the same title, a test-like title.
-  staleDemo(demoProject("demo-p15", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "anim", "outline", 35, "demo-logan"), 35),
+  staleDemo(roleDemo(demoProject("demo-p15", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "anim", "outline", 35, "demo-logan"), "판매형"), 35),
   staleDemo(demoProject("demo-p16", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "anim", "draft", 12, "demo-logan"), 12),
   staleDemo(demoProject("demo-p17", "[QA테스트] 진단 광고 녹화용", "short", "make", 9), 9),
   { ...demoProject("demo-p13", "[예시] 월요일마다 무거운 사람의 공통점", "card", "draft", 0), yp: { ...demoProject("demo-p13", "", "card", "draft", 0).yp, cardFrom: { kind: "longform", id: "demo-p7", title: "[예시] 고객 인터뷰 질문 다섯 개" } } },
@@ -339,6 +339,8 @@ const demoProjects = () => demoStore ??= [
 const CONFIRMED_SHORT_DEMOS = ["demo-p10", "demo-p11"];
 /** Last touched `days` ago, so it shows under 멈춘 일 정리. */
 const staleDemo = (project: YpProject, days: number): YpProject => ({ ...project, yp: { ...project.yp, contentUpdatedAt: daysAgo(days) } });
+/** The 영상 목적 picked on 주제, so the 관점 한 장 of a 풀링 and of a 키콘텐츠 both show in the demo. */
+const roleDemo = (project: YpProject, role: YpRole): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, role } } });
 /** A 숏폼 made as an ad (주제 찾기 › 광고), so 내 영상 shows the 광고 tag. */
 const adDemo = (project: YpProject): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, purpose: "ad" } } });
 /** One example 쇼츠 확정 record with a 대표 comment, so 대표 메뉴 › 컨펌 › 쇼츠 확정 has something to show in the demo. */
@@ -366,7 +368,7 @@ function demoFilledStages(project: YpProject): YpStagesView {
     thumbs: [{ id: "h1", mode: "text", screen: "책상에 엎드린 사람", copy: "일은 두 개인데" }, { id: "h2", mode: "text", screen: "시계와 할 일 목록", copy: "왜 지칠까" }],
     opening: "[예시] 하루 일이 두 개뿐인데 왜 지치는지 알려 준다", body: "재료: 퇴근길 지하철에서 한숨 쉬는 장면\n논점: 지치는 건 할 일이 아니라 결정이 많아서다\n논점: 기준이 없으면 작은 선택도 매번 새로 고른다", closing: "[예시] 피로는 일의 양보다 내가 고른 기준의 수에서 온다" });
   // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
-  if (project.id === "demo-p14") Object.assign(plan, { format: "pulling", pullStyle: "view" });
+  if (project.id === "demo-p14" || project.id === "demo-p15") Object.assign(plan, { format: "pulling", pullStyle: "view" });
   // 참고 영상 관문 (2026-12-16): one example whose formulas came from 2단계, so the 공식 근거 line shows in the demo.
   if (project.id === "demo-p2") plan.ai = { by: "리키", model: "claude", at: daysAgo(1), jobId: "demo", patterns: { titlePatterns: [{ skeleton: "[대상] + 꼭 정해야 할 [숫자]가지", count: "6편 중 3편", examples: ["[예시] 창업 첫 달에 꼭 정해야 할 3가지"] }],
     copyPatterns: { main: [{ skeleton: "[숫자]가지만 + 정하세요", count: "6장 중 2장", thumbs: [1, 3] }], sub: [] }, stage: 2,
@@ -515,7 +517,7 @@ function demoClient(): YpClient {
     if (name !== "topic") {
       const stages = stagesOf(project);
       const missing = project.yp.topic.type === "card" ? (name === "draft" ? cardsMissing(stages.cards.data) : "")
-        : name === "draft" ? project.yp.topic.type === "short" ? shortScriptMissing(stages.shortScript.data) : draftMissing(stages.plan.data) : (demoFinals.get(id) ?? []).length ? "" : "최종본을 올려주세요";
+        : name === "draft" ? project.yp.topic.type === "short" ? shortScriptMissing(stages.shortScript.data) : lookMissing(project.yp.topic.type, project.yp.topic.role, stages.plan.data) || draftMissing(stages.plan.data) : (demoFinals.get(id) ?? []).length ? "" : "최종본을 올려주세요";
       if (name==="draft" && project.yp.topic.purpose==="ad") {
         const script=stages.shortScript.data;
         const issue=adCopyIssues(script.headCopy+"\n"+script.text,demoShort(project).brief.evidence)[0];
@@ -531,7 +533,7 @@ function demoClient(): YpClient {
       }
       return { project: bump(project, yp), created: [] };
     }
-    const missing = topicMissing(project.title, project.yp.topic) || refsMissing(project.yp.topic);
+    const missing = topicMissing(project.title, project.yp.topic) || roleMissing(project.yp.topic) || refsMissing(project.yp.topic);
     if (missing) throw demoError(400, "TOPIC_INCOMPLETE", missing);
     const [first, ...rest] = topicLines(project.title).slice(0, YP_MAX_LINES);
     const saved = put({ ...project, title: first, version: project.version + 1, updatedAt: now, yp: gateApply(project, "topic", action, { actor: DEMO_ME, now, reply, to }) });
@@ -607,7 +609,7 @@ function demoClient(): YpClient {
       const project = find(id);
       checkVersion(project.version, expectedVersion);
       const content = Object.keys(fields).length > 0;
-      if ((Object.keys(fields) as (keyof typeof TOPIC_FIELD_OF)[]).some(key => key !== "channel" && !topicFieldEditable(project, key))) throw demoError(409, "FIELD_LOCKED", "지금은 이 칸을 고칠 수 없어요.");   // the channel moves at any step, as on the server
+      if ((Object.keys(fields) as (keyof typeof TOPIC_FIELD_OF)[]).some(key => key !== "channel" && !topicFieldEditable(project, key) && !(key === "role" && roleMovable(project)))) throw demoError(409, "FIELD_LOCKED", "지금은 이 칸을 고칠 수 없어요.");   // the channel moves at any step, as on the server
       const topic = project.yp.topic;
       if (cardCategory !== undefined && (fields.kind === undefined ? topic.type : fields.kind) !== "card") throw demoError(400, "NOT_A_CARD", "카드뉴스의 카테고리만 바꿀 수 있어요.");
       const meta = { ...project.yp, ...(isTest !== undefined ? { isTest } : {}), ...(cardCategory !== undefined ? { cardCategory } : {}) };
@@ -616,7 +618,8 @@ function demoClient(): YpClient {
         title: fields.title ?? project.title, assigneeId: assigneeId !== undefined ? assigneeId : project.assigneeId,
         yp: content ? { ...meta, contentUpdatedAt: new Date().toISOString(), topic: { type: fields.kind !== undefined ? fields.kind : topic.type, target: fields.target ?? topic.target, note: fields.note ?? topic.note, refs: fields.refs ?? topic.refs, ...((fields.refsWhy ?? topic.refsWhy) ? { refsWhy: fields.refsWhy ?? topic.refsWhy } : {}),
           ...((fields.purpose !== undefined ? fields.purpose : topic.purpose) ? { purpose: (fields.purpose !== undefined ? fields.purpose : topic.purpose)! } : {}),
-          ...((fields.channel ?? topic.channel) ? { channel: fields.channel ?? topic.channel } : {}) } } : meta,
+          ...((fields.channel ?? topic.channel) ? { channel: fields.channel ?? topic.channel } : {}),
+          ...((fields.role !== undefined ? fields.role : topic.role) ? { role: (fields.role !== undefined ? fields.role : topic.role)! } : {}) } } : meta,
       });
     },
     topicGate: (id, action, expectedVersion, reply, to) => gate(id, "topic", action, expectedVersion, reply, to),
@@ -631,7 +634,7 @@ function demoClient(): YpClient {
       if (kind === "outline") {
         const { saveVersion, restore, note, noteState, applyNote, applyNotes, pdCheck, viewpoint, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean } } & YpNotePatch;
         const outline = { ...current.data, ...fields } as YpStageData["outline"];
-        if (viewpoint) { const old = outline.viewpoint, same = old?.md === viewpoint.md.trim(); const page = same && old ? { md: old.md, by: old.by, at: old.at, model: old.model } : { md: viewpoint.md.trim(), by: "리키", at: now };
+        if (viewpoint) { const old = outline.viewpoint, same = old?.md === viewpoint.md.trim(); const role = ypPurposeNow(project.yp.topic.role, stages.plan.data, old), page = same && old ? { md: old.md, by: old.by, at: old.at, model: old.model, role: old.role, keyForm: old.keyForm } : { md: viewpoint.md.trim(), by: "리키", at: now, role, ...(role === "판매형" ? { keyForm: outline.keyForm } : {}) };
           outline.viewpoint = viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: "리키" } : same ? old : page; }
         if (pdCheck) outline.pdCheck = { ...pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: "리키" };
         const versioned = restore ? withScriptVersion(outline, outline.versions.find(item => item.v === restore)?.md ?? outline.script, "리키", now, "restore")

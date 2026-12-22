@@ -63,11 +63,11 @@ const VIEW_RULES = VIEW_HEAD + VIEW_KEEP, BROLL_RULES = BROLL_HEAD + VIEW_KEEP;
 
 /** The stable part first (rules and canons: OpenAI caches a repeated prefix), then this video's 제목 and 원고. */
 /** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ.
- *  sale: the 영상 목적's name when it is a 판매가 들어가는 편 (관문 10). broll: the 관점 전달형 집필 정본's body, for a B-roll 에세이형 원고. */
+ *  sale: the 영상 목적's name when it is a 판매가 들어가는 편 (관문 10), and a 키콘텐츠's 키 포맷 (its order stays in the canon's 3절). broll: the 관점 전달형 집필 정본's body, for a B-roll 에세이형 원고. */
 export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
-  channel?: { text: string; title: string; content: string }, view?: string, sale?: string, broll?: string, viewpoint?: string) {
+  channel?: { text: string; title: string; content: string }, view?: string, sale?: { purpose: string; form?: string }, broll?: string, viewpoint?: string) {
   const numbered = numberedScript(video.script);
-  const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale}입니다. 판매가 들어가는 편입니다. ${broll ? "관점형 " : ""}정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.` : "";
+  const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale.purpose}입니다. 판매가 들어가는 편입니다. ${broll ? "관점형 " : ""}정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.${sale.form ? ` 이 편은 ${sale.form}입니다. 정본 3절 「키 세 포맷 짜임」의 ${sale.form} 순서대로 흘러가는지, 첫 권유가 진단이 필요한 까닭이 나온 바로 뒤에 있는지, 두 번째 권유가 맺음에 있는지도 봅니다. 순서가 다르거나 권유 자리가 다르면 그 문단을 짚고, 권유가 두 번을 넘으면 상입니다.` : ""}` : "";
   return {
     prefix: (view && broll ? `${BROLL_RULES}${saleGate}\n\n=== [공통] 집필 — 관점 전달형 ===\n${broll}\n\n=== [공통] 집필 — 관점형 (관점 전달형 정본 9절에 적은 번호만) ===\n${view}`
       : view ? `${VIEW_RULES}${saleGate}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)

@@ -119,8 +119,8 @@ export function ChannelStyleEditor() {
             <textarea className="yp-in" rows={3} maxLength={1000} value={style.pinned} onChange={event => set(index, { pinned: event.target.value })} /></label>
           <label><span>SEO 칼럼 올릴 곳</span><select className="yp-in" value={style.column} onChange={event => set(index, { column: event.target.value as ChannelColumn })}>
             {CHANNEL_COLUMNS.map(item => <option key={item} value={item}>{CHANNEL_COLUMN_LABEL[item]}</option>)}</select></label>
-          <label><span>롱폼 기본 형식 <span className="yp-hint">이 채널의 새 롱폼이 이 형식으로 시작해요</span></span><select className="yp-in" value={style.longform} onChange={event => set(index, { longform: event.target.value as Card["longform"] })}>
-            {LONGFORM_FORMATS.map(item => <option key={item} value={item}>{LONGFORM_LABEL[item]}</option>)}</select></label>
+          <label><span>롱폼 기본 형식 <span className="yp-hint">이 채널의 새 풀링 롱폼이 이 모습으로 시작해요 · 키풀링 · 키는 관점형으로 시작해요</span></span><select className="yp-in" value={style.longform} onChange={event => set(index, { longform: event.target.value as Card["longform"] })}>
+            {LONGFORM_FORMATS.filter(item => (item !== "key" && item !== "pulling") || item === style.longform).map(item => <option key={item} value={item}>{LONGFORM_LABEL[item]}</option>)}</select></label>
           <label><span>주제 찾기 분류 <span className="yp-hint">{index === 0 ? "선택 · 비우면 지금 쓰는 A~L 분류" : "한 줄에 하나 · 「이름: 검색어, 검색어」"}</span></span>
             <textarea className="yp-in" rows={4} maxLength={1500} value={style.discover} placeholder={"관계: 관계\n태도: 태도"} onChange={event => set(index, { discover: event.target.value })} /></label>
           <div className="yp-chstyle-row"><label><span>썸네일 기본 틀</span><select className="yp-in" value={style.thumbFrame} onChange={event => set(index, { thumbFrame: event.target.value as Card["thumbFrame"] })}>

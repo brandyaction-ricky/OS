@@ -1,9 +1,10 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
-import { parseYoutubeRef, projectName, sameRef, topicKeywords } from "@/lib/youtube-process/project";
-import { draftMissing, PLAN_FIELD, PLAN_FIELD_KEY, SLOTS, slotOf, thumbReady, ypFormat, ypPullStyle, type YpPlan, type YpPullStyle, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { parseYoutubeRef, projectName, roleMovable, sameRef, stepHref, topicKeywords } from "@/lib/youtube-process/project";
+import { draftMissing, LOOK_LINE, LOOK_NAME, lookMissing, lookPlan, PLAN_FIELD, PLAN_FIELD_KEY, PURPOSE_LINE, purposeName, SLOTS, slotOf, thumbReady, ypFormat, ypLook, ypLooks, ypPurpose, type YpPlan, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbLook, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -13,6 +14,7 @@ import { JobLine, PatternsBox, RefBasis, SendDialog, useStaffJob } from "./youtu
 import { ShortScriptScreen } from "./youtube-process-short-script";
 import { CardMakeScreen } from "./youtube-process-card";
 import { useChannelCards } from "./youtube-channel-styles";
+import { channelOf } from "@/lib/youtube-process/channel-style";
 
 const id = () => crypto.randomUUID().slice(0, 12);
 const SlotTag = ({ index }: { index: number }) => {
@@ -48,10 +50,15 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
 
   const project = page.bundle?.project;
   const fields = project ? editableFields(project, "draft") : [];
-  // 풀링형 갈래 (대표 2026-12-14): 관점형 · 최신정보형. 최신정보형은 브랜디액션(기본 채널)만, 강의형은 이미 강의형인 영상에만 보여요.
+  // 영상 형식 = 영상의 모습 (대표 2026-12-22): what this channel offers for this purpose (ypLooks), and a value already picked outside that list.
   const channelCards = useChannelCards();
   const homeChannel = !project?.yp.topic.channel || !channelCards.length || channelCards[0].id === project.yp.topic.channel;
-  const pullStyles = ([["view", "관점형"], ...(homeChannel ? [["news", "최신정보형"]] : []), ...(form && ypPullStyle(form) === "lecture" ? [["lecture", "강의형"]] : [])] as [YpPullStyle, string][]);
+  const longform = project?.yp.topic.type === "live" || project?.yp.topic.type === "anim", drafting = project?.yp.stage === "draft";
+  // Past 기획안 the video shows the purpose it is really made for (its confirmed 관점 한 장, or the old 형식 of a video from before).
+  const role = drafting || !form ? project?.yp.topic.role : ypPurpose(project?.yp.topic.role, form, page.bundle?.stages.outline.data.viewpoint);
+  const look = form ? ypLook(form) : null, offered = ypLooks(channelOf(channelCards, project?.yp.topic.channel)?.longform, homeChannel, role);
+  const looks = look && !offered.includes(look) ? [...offered, look] : offered;
+  const roleHref = project ? stepHref(0, project.id) : "";
   const can = (key: keyof typeof PLAN_FIELD_KEY) => Boolean(project && project.yp.stage === "draft" && (fields === "all" || fields.includes(PLAN_FIELD_KEY[key])));
   const rev = (key: string) => project?.yp.gates.draft.state === "changes" && (project.yp.gates.draft.fields ?? []).includes(key);
 
@@ -113,10 +120,10 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   if (project?.yp.topic.type === "short") return <ShortScriptScreen page={page} header={header} />;
   // A 카드뉴스's 기획안 place is 카드 만들기 (설계서 2026-10-30).
   if (project?.yp.topic.type === "card") return <CardMakeScreen key={project.id} page={page} header={header} />;
-  const missing = form ? draftMissing(form, project?.yp.topic.type) : "";
+  const missing = form ? lookMissing(project?.yp.topic.type, project?.yp.topic.role, form) || draftMissing(form, project?.yp.topic.type) : "";
   const action = page.bundle ? gateAction(page, "draft", 1, control, missing) : null;
   return <YpFrame page={page} view={1} action={action} header={header} title="기획안" sub={gateSub(project, "draft", "제목 A · B와 썸네일 A · B, 이 영상이 말할 것을 채우고 컨펌해요.", "기획안 컨펌이 끝났어요. 구성안으로 넘어가요.")} savedAt={savedAt}
-    todo={form && project?.yp.stage === "draft" ? [{ label: "제목 A", done: Boolean(form.titles[0]?.text.trim()) }, { label: "제목 B", done: Boolean(form.titles[1]?.text.trim()) }, { label: "썸네일 A", done: thumbReady(form.thumbs[0], project.yp.topic.type) }, { label: "썸네일 B", done: thumbReady(form.thumbs[1], project.yp.topic.type) }, { label: PLAN_FIELD.opening, done: Boolean(form.opening.trim()) }, { label: PLAN_FIELD.body, done: Boolean(form.body.trim()) }, { label: PLAN_FIELD.closing, done: Boolean(form.closing.trim()) }] : undefined}
+    todo={form && project?.yp.stage === "draft" ? [...(longform ? [{ label: "영상 목적", done: Boolean(role) }] : []), ...(project.yp.topic.type === "anim" ? [{ label: "영상 형식", done: Boolean(look) }] : []), { label: "제목 A", done: Boolean(form.titles[0]?.text.trim()) }, { label: "제목 B", done: Boolean(form.titles[1]?.text.trim()) }, { label: "썸네일 A", done: thumbReady(form.thumbs[0], project.yp.topic.type) }, { label: "썸네일 B", done: thumbReady(form.thumbs[1], project.yp.topic.type) }, { label: PLAN_FIELD.opening, done: Boolean(form.opening.trim()) }, { label: PLAN_FIELD.body, done: Boolean(form.body.trim()) }, { label: PLAN_FIELD.closing, done: Boolean(form.closing.trim()) }] : undefined}
     onSave={project?.yp.stage === "draft" ? () => void save() : undefined} saveDisabled={!dirty}>
     {page.bundle && form && project ? project.yp.stage === "topic" ? <LockedStep page={page} name="기획안" /> : <div onBlur={() => { if (dirty) void save(); }}>
       <GateBanner page={page} gate="draft" />
@@ -177,22 +184,23 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           </div> : null}
         </YpSection>
         <YpSection n={2} title="이 영상이 말할 것" gq="무엇을 약속하고, 무엇으로 말하나요?" need>
-          {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">어떤 영상인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
-            {ypPullStyle(form) === "basic" ? <div className="yp-seg2" role="radiogroup" aria-label="영상 형식"><button type="button" role="radio" aria-checked className="yp-on" disabled>베마이 관점형</button></div> : <><div className="yp-seg2" role="radiogroup" aria-label="영상 형식">{([["keypulling", "키풀링형"], ["key", "키형"], ["pulling", "풀링형"], ["broll", "관점 전달형"]] as const).map(([value, label]) =>
-              <button key={value} type="button" role="radio" aria-checked={ypFormat(form) === value} className={ypFormat(form) === value ? "yp-on" : ""} disabled={!can("format")} onClick={() => edit({ format: value }, true)}>{label}</button>)}</div>
-            {ypFormat(form) === "pulling" ? <div className="yp-seg2" role="radiogroup" aria-label="풀링형 갈래">{pullStyles.map(([value, label]) =>
-              <button key={value} type="button" role="radio" aria-checked={ypPullStyle(form) === value} className={ypPullStyle(form) === value ? "yp-on" : ""} disabled={!can("pullStyle")} onClick={() => edit({ pullStyle: value }, true)}>{label}</button>)}</div> : null}
+          {longform ? <div className="yp-field"><div className="yp-fld-h"><b>영상 목적</b><span className="yp-gq">주제에서 고른 목적이에요</span></div>
+            {role ? <p className="yp-purpose"><b>{purposeName(role)}</b> {PURPOSE_LINE[role]}{roleMovable(project) ? <> <Link className="yp-lnk" href={roleHref}>주제에서 바꾸기</Link></> : null}</p>
+              : <div className="yp-note yp-warn" role="status"><div>영상 목적을 아직 고르지 않았어요. 풀링 · 키풀링 · 키 가운데 하나를 주제에서 골라 주세요. {roleMovable(project) ? <Link className="yp-lnk" href={roleHref}>주제에서 고르기</Link> : null}</div></div>}</div> : null}
+          {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">영상이 어떤 모습인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}{look || !drafting ? null : <span className="yp-tag yp-warn">아직 안 고름</span>}</div>
+            {look || drafting ? <div className="yp-radio-c" role="radiogroup" aria-label="영상 형식">{looks.map(value => <label key={value} className={`yp-rc${look === value ? " yp-on" : ""}`}>
+              <input type="radio" name="yp-look" value={value} checked={look === value} disabled={!can("format")} onChange={() => edit(lookPlan(value), true)} />
+              <span><b>{LOOK_NAME[value]}</b><small>{LOOK_LINE[value]}</small></span></label>)}</div> : null}
             {/* 풀링 r16 HTML 엔진 (2026-12-21, 브랜디액션 전용 · 시험): the same 관점형 원고, drawn by the r16 engine. */}
-            {(ypPullStyle(form) === "view" || ypPullStyle(form) === "news") && homeChannel ? <div className="yp-seg2" role="radiogroup" aria-label="화면 엔진">{([["base", "기본 화면"], ["r16", "풀링 r16 엔진(시험)"]] as const).map(([value, label]) =>
+            {(look === "view" || look === "news") && homeChannel ? <div className="yp-seg2" role="radiogroup" aria-label="화면 엔진">{([["base", "기본 화면"], ["r16", "풀링 r16 엔진(시험)"]] as const).map(([value, label]) =>
               <button key={value} type="button" role="radio" aria-checked={(form.engine ?? "base") === value} className={(form.engine ?? "base") === value ? "yp-on" : ""} disabled={!can("engine")} onClick={() => edit({ engine: value }, true)}>{label}</button>)}</div> : null}
-            </>}
-            <p className="yp-hint">{ypPullStyle(form) === "basic" ? "베이직한 마케팅 이야기 채널의 형식이에요. 원고는 「[공통] 집필 — 관점형」과 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」대로 써요. 말로 구독·판매를 권하지 않아요."
-              : ypPullStyle(form) === "view" ? `원리 하나를 옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴 없이, 말로 구독·진단을 권하지 않아요.${form.engine === "r16" ? " 화면은 풀링 r16 엔진이 그려요(시험): 내 AI가 엔진 규칙대로 장면을 설계하고, 엔진이 있는 영상 만드는 컴퓨터만 맡아요." : ""}`
-              : ypPullStyle(form) === "news" ? `권위자 · 공식 인물의 말을 원어 클립과 번역 자막으로 보여 주고, 대표 관점으로 풀어요(8분 안팎, 브랜디액션 채널만). 원고는 「[형식] 최신정보형」대로 써요. 구성안에서 클립 준비(영상 주소 · 구간)를 마치면 제작으로 넘어가요.${form.engine === "r16" ? " 화면은 풀링 r16 엔진이 그려요(시험): 클립은 엔진이 원고 자리에 넣고, 엔진이 있는 영상 만드는 컴퓨터만 맡아요." : ""}`
-              : ypPullStyle(form) === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문, 진단은 마무리 앞 한 줄(15초)만. 쇼릴 없이, 말로 구독을 권하지 않아요."
-              : ypFormat(form) === "key" ? "채널 상품을 사게 하는 영상이에요. 견본 인물 한 명이 상품을 받는 순서를 따라가고, 말로 권하는 건 두 번까지예요. 무엇을 권할지는 채널 정본이 정하고, 원고는 「[공통] 집필 — 관점형」으로 써요."
-              : ypFormat(form) === "broll" ? "관점 하나를 시청자에게 바로 건네요. 훅 질문으로 열고 브랜딩 개념 하나로 끌고 가요(공백 빼고 3,500자 이상, 원고는 「[공통] 집필 — 관점 전달형」). 화면은 클립 창고의 실사 영상 · 손글씨 문장이고, 말로 구독·진단을 권하지 않아요."
-              : "설명으로 끌고 오다가 맨 끝에서 채널 상품을 한 번 말로 권하는 영상이에요. 무엇을 권할지는 채널 정본이 정하고, 원고는 「[공통] 집필 — 관점형」으로 써요."}</p>
+            {look && !offered.includes(look) ? <div className="yp-note yp-warn" role="status"><div>{lookMissing("anim", role ?? "유입형", form) || `${LOOK_NAME[look]}은 이 채널에서 새로 고르지 않는 형식이에요. 이미 고른 값이라 그대로 두었어요.`}</div></div> : null}
+            <p className="yp-hint">{look === "basic" ? "베이직한 마케팅 이야기 채널의 형식이에요. 원고는 「[공통] 집필 — 관점형」과 「[채널 붙임] 베이직한 마케팅 이야기 — 집필 보충」대로 써요."
+              : look === "view" ? `옆에서 이야기하듯 풀어요(7~8분). 잠깐 멈춤 · 쇼릴은 없어요.${form.engine === "r16" ? " 화면은 풀링 r16 엔진이 그려요(시험): 내 AI가 엔진 규칙대로 장면을 설계하고, 엔진이 있는 영상 만드는 컴퓨터만 맡아요." : ""}`
+              : look === "news" ? `원어 클립과 번역 자막을 함께 보여 줘요(8분 안팎). 원고는 「[형식] 최신정보형」대로 쓰고, 구성안에서 클립 준비(영상 주소 · 구간)를 마치면 제작으로 넘어가요.${form.engine === "r16" ? " 화면은 풀링 r16 엔진이 그려요(시험): 클립은 엔진이 원고 자리에 넣고, 엔진이 있는 영상 만드는 컴퓨터만 맡아요." : ""}`
+              : look === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문을 두고, 쇼릴은 없어요."
+              : look === "broll" ? "훅 질문으로 열고 브랜딩 개념 하나로 끌고 가요(공백 빼고 3,500자 이상). 원고는 「[공통] 집필 — 관점 전달형」으로 쓰고, 화면은 클립 창고의 실사 영상 · 손글씨 문장이에요."
+              : drafting ? "영상의 모습 하나를 골라 주세요. 풀링 · 키풀링 · 키는 형식이 아니라 목적이라 주제에서 골라요." : `예전 형식 이름(${ypFormat(form) === "key" ? "키형" : "키풀링형"})으로 만든 영상이에요. 그대로 두었어요.`}{drafting && role === "판매형" ? " 키콘텐츠는 관점형으로만 만들어요." : ""}</p>
             <p className="yp-hint">영상 목소리는 모든 형식이 같아요. 확신 있고 또렷한 목소리로 문단을 한 번에 읽혀, 원고와 똑같이 읽은 판을 고르고 쉼을 짧게 맞춰요. 음성은 영상 만드는 컴퓨터에서만 만들어요.</p></div> : null}
           <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.opening}</b><span className="yp-gq">제목 · 썸네일이 시청자에게 무엇을 약속하나요?</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <textarea className="yp-in" rows={3} aria-label={PLAN_FIELD.opening} value={form.opening} readOnly={!can("opening")} placeholder="예) 회의에서 무시당해도 흔들리지 않는 사람은 무엇이 다른지 알려 준다" onChange={event => edit({ opening: event.target.value })} />
