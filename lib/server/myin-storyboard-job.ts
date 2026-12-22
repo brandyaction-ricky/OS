@@ -6,7 +6,7 @@ import { myinPartsCardSection, type KitForCard } from "@/lib/myin-parts";
 import { anchorMyinCues, checkMyinStoryboard, MYIN_AI_PHOTOS_MAX, MYIN_SCENE_TYPES, myinPhotoFetchUrl, myinPhotoFolders, myinStoryboardSchema, reelCtaIssues } from "@/lib/myin-storyboard";
 import { checkShortStoryboard, SHORT_DIAGRAM_SHARE, SHORT_LINE_MAX_PX, SHORT_PERSONA, shortDiagramList, type ShortDiagram } from "@/lib/myin-short-storyboard";
 import { checkWebShort, endsOnOwnButton, WEB_SHORT_FORMATS, webSubMax, webShortBoard, webShortPhotos, webShortResultShape, webShortSceneList, type WebShortFormat } from "@/lib/web-short-storyboard";
-import { purposeName, type YpPullStyle } from "@/lib/youtube-process/stages";
+import type { YpPullStyle } from "@/lib/youtube-process/stages";
 import { frontBackIssues, THUMB_OPENING, withNextVideo, type NextVideo } from "@/lib/myin-front-back";
 
 // 마이인 v13 stage 2: the storyboard as a staff-AI job (method B). The card points at Logan's manual and spec documents in the
@@ -160,7 +160,7 @@ result = ${MYIN_STORYBOARD_RESULT_SHAPE}
 export interface FrontBack { thumb: boolean; next: NextVideo[] }
 /** 권유 follows the 영상 목적, not the 형식 (관점형 정본 3절, 대표 2026-12-22): a 키풀링 · 키콘텐츠 원고 has lines that recommend the 채널 상품. */
 const saleScreens = (purpose?: string) => purpose === "전환형" || purpose === "판매형"
-  ? `- 이 영상은 ${purposeName(purpose)}라 승인된 원고에 채널 상품을 말로 권하는 문장이 ${purpose === "판매형" ? "두 번까지" : "맨 끝에 한 번"} 있습니다(「[공통] 집필 — 관점형」 3절 「목적별 차이」). 그 문장에는 말하는 내용 그대로의 화면을 두고, 원고에 없는 가격 · 할인 · 마감 글자는 넣지 않습니다. 말로 하는 구독 권유는 없고, 구독 안내는 종료 화면과 고정 댓글이 맡습니다.`
+  ? `- 이 영상은 ${purpose === "판매형" ? "키콘텐츠" : "키풀링 콘텐츠"}라 승인된 원고에 채널 상품을 말로 권하는 문장이 ${purpose === "판매형" ? "두 번까지" : "맨 끝에 한 번"} 있습니다(「[공통] 집필 — 관점형」 3절 「목적별 차이」). 그 문장에는 말하는 내용 그대로의 화면을 두고, 원고에 없는 가격 · 할인 · 마감 글자는 넣지 않습니다. 말로 하는 구독 권유는 없고, 구독 안내는 종료 화면과 고정 댓글이 맡습니다.`
   : "- 말로 구독 · 진단 · 가격을 권하지 않고(「[공통] 집필 — 관점형」 0절 19번), 구독 · 진단 안내는 종료 화면과 고정 댓글이 맡습니다.";
 
 function frontBackSection(front: FrontBack, pulling?: YpPullStyle | null) {

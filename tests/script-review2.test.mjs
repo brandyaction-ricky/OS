@@ -75,13 +75,13 @@ test("관점형 family is judged on 관점형 정본's own three gates (입말 �
 test("키풀링 · 키 콘텐츠 (판매가 들어가는 편, 2026-12-17) add 관문 10: 정본 3절's 지키는 선 1~11", () => {
   const args = [{ review: "", tone: "" }, { title: "제목", thumbCopy: "", script: "첫 문단이에요." }, undefined, "관점형 정본 본문"];
   assert.ok(!review2Prompt(...args).prefix.includes("관문 10"), "a 풀링 콘텐츠 has no 판매 선");
-  const { prefix } = review2Prompt(...args, "키콘텐츠");
+  const { prefix } = review2Prompt(...args, { purpose: "키콘텐츠" });
   assert.match(prefix, /관문 10 판매 선: 이 영상의 목적은 키콘텐츠입니다\. 판매가 들어가는 편입니다\. 정본 3절 「목적별 차이」[^\n]*지키는 선」 1~11/);
   assert.match(prefix, /가격·할인·환불\(4번\)[^\n]*〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장\(10번\)은 상입니다/);
   assert.deepEqual(review2Schema(REVIEW2_SALE_GATES).properties.gates.items.properties.gate.enum, [7, 8, 9, 10]);
   assert.equal(parseReview2(JSON.stringify({ gates: [gate(7, true), gate(8, true), gate(9, true)], doubts: [] }), 2, REVIEW2_SALE_GATES), null, "a judgement without 관문 10 is not taken");
   const server = readFileSync(new URL("../lib/server/youtube-script-review2.ts", import.meta.url), "utf8");
-  assert.match(server, /const purpose = outline\.viewpoint\?\.role \?\? ypPurposeDefault\(stages\.plan\.data\), sale = view && purpose !== "유입형";/, "the 목적 the 원고 was written for");
+  assert.match(server, /const purpose = ypPurpose\(project\.yp\.topic\.role, stages\.plan\.data, outline\.viewpoint\), sale = view && purpose !== "유입형";/, "the 목적 the 원고 was written for");
   assert.match(server, /want\.every\(gate => current\.data\.gates\.some\(row => row\.gate === gate\)\)/, "an old 7~9 judgement is not reused for a 판매 편");
 });
 

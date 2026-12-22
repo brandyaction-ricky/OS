@@ -41,6 +41,8 @@ test.describe("유튜브 공정 v1 smoke", () => {
     await expect(topic).toHaveValue(lines[0]);
     await topic.fill(lines.join("\n"));
     await page.getByLabel("롱폼 애니메이션").check();
+    // 영상 목적 is picked here once and is needed before the confirm (대표 2026-12-22).
+    await page.getByRole("radio", { name: /풀링 콘텐츠/ }).first().check();
     await page.getByRole("textbox", { name: "정밀 타겟" }).fill("퇴근 후 무엇부터 할지 막힌 직장인");
     // 롱폼 needs a 레퍼런스 영상 or 「레퍼런스 없음 — 이유」 before the confirm (직원 요청 2026-12-14).
     await page.getByRole("textbox", { name: "레퍼런스 선정 이유" }).fill("레퍼런스 없음 — 시험 주제라 넣지 않았어요");

@@ -185,8 +185,9 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
         </YpSection>
         <YpSection n={2} title="이 영상이 말할 것" gq="무엇을 약속하고, 무엇으로 말하나요?" need>
           {longform ? <div className="yp-field"><div className="yp-fld-h"><b>영상 목적</b><span className="yp-gq">주제에서 고른 목적이에요</span></div>
-            {role ? <p className="yp-purpose"><b>{purposeName(role)}</b> {PURPOSE_LINE[role]}{roleMovable(project) ? <> <Link className="yp-lnk" href={roleHref}>주제에서 바꾸기</Link></> : null}</p>
-              : <div className="yp-note yp-warn" role="status"><div>영상 목적을 아직 고르지 않았어요. 풀링 · 키풀링 · 키 가운데 하나를 주제에서 골라 주세요. {roleMovable(project) ? <Link className="yp-lnk" href={roleHref}>주제에서 고르기</Link> : null}</div></div>}</div> : null}
+            {role ? <p className="yp-purpose"><b>{purposeName(role)}</b> {PURPOSE_LINE[role]}</p>
+              : <div className="yp-note yp-warn" role="status"><div>영상 목적을 아직 고르지 않았어요. 풀링 · 키풀링 · 키 가운데 하나를 주제에서 골라 주세요.</div></div>}
+            {roleMovable(project) ? <Link className="yp-btn yp-sm yp-purpose-go" href={roleHref}>{role ? "주제에서 바꾸기" : "주제에서 고르기"}</Link> : null}</div> : null}
           {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">영상이 어떤 모습인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}{look || !drafting ? null : <span className="yp-tag yp-warn">아직 안 고름</span>}</div>
             {look || drafting ? <div className="yp-radio-c" role="radiogroup" aria-label="영상 형식">{looks.map(value => <label key={value} className={`yp-rc${look === value ? " yp-on" : ""}`}>
               <input type="radio" name="yp-look" value={value} checked={look === value} disabled={!can("format")} onChange={() => edit(lookPlan(value), true)} />

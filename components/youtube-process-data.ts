@@ -324,7 +324,7 @@ const demoProjects = () => demoStore ??= [
   demoProject("demo-p5", "[예시] 강의 상세페이지 첫 화면 고치기", "live", "review", 5),
   demoProject("demo-p6", "[예시] 처음 쓰는 사업계획서의 순서", "anim", "upload", 8, "demo-logan"),
   shortsDemo(demoProject("demo-p7", "[예시] 고객 인터뷰 질문 다섯 개", "live", "done", 13)),
-  waitingDemo(demoProject("demo-p8", "[예시] 구독자 1만 명 전에 할 일", "anim", "topic", 1, "demo-logan")),
+  waitingDemo(roleDemo(demoProject("demo-p8", "[예시] 구독자 1만 명 전에 할 일", "anim", "topic", 1, "demo-logan"), "유입형")),
   adDemo(demoProject("demo-p9", "[예시] 강점 진단 결과지 30초 광고", "short", "make", 0)),
   demoProject("demo-p10", "[예시] 일이 안 맞을 때 먼저 볼 4칸 (릴스)", "short", "upload", 1),
   demoProject("demo-p11", "[예시] 만나고 싶은데 쉬고도 싶다면", "short", "make", 0),
@@ -632,10 +632,10 @@ function demoClient(): YpClient {
       const now = new Date().toISOString();
       let data = { ...current.data, ...patch } as YpStageData[typeof kind];
       if (kind === "outline") {
-        const { saveVersion, restore, note, noteState, applyNote, applyNotes, pdCheck, viewpoint, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean } } & YpNotePatch;
+        const { saveVersion, restore, note, noteState, applyNote, applyNotes, pdCheck, viewpoint, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean; pair?: string } } & YpNotePatch;
         const outline = { ...current.data, ...fields } as YpStageData["outline"];
         if (viewpoint) { const old = outline.viewpoint, same = old?.md === viewpoint.md.trim(); const role = ypPurposeNow(project.yp.topic.role, stages.plan.data, old), page = same && old ? { md: old.md, by: old.by, at: old.at, model: old.model, role: old.role, keyForm: old.keyForm } : { md: viewpoint.md.trim(), by: "리키", at: now, role, ...(role === "판매형" ? { keyForm: outline.keyForm } : {}) };
-          outline.viewpoint = viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: "리키" } : same ? old : page; }
+          outline.viewpoint = viewpoint.confirm ? { ...page, ...(viewpoint.pair ? { pair: viewpoint.pair } : {}), confirmedAt: now, confirmedBy: "리키" } : same ? old : page; }
         if (pdCheck) outline.pdCheck = { ...pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: "리키" };
         const versioned = restore ? withScriptVersion(outline, outline.versions.find(item => item.v === restore)?.md ?? outline.script, "리키", now, "restore")
           : saveVersion ? withScriptVersion(outline, outline.script, "리키", now, "manual") : outline;
