@@ -180,7 +180,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const view = spokenOnly && ypViewFamily(page.bundle?.stages.plan.data);
   // 영상 목적 (관점형 정본 3절, 대표 2026-12-22): picked once on 주제; a confirmed 관점 한 장 keeps the one it was confirmed for.
   const topicRole = project?.yp.topic.role, purpose = ypPurpose(topicRole, page.bundle?.stages.plan.data, form?.viewpoint), clash = purposeClash(topicRole, page.bundle?.stages.plan.data);
-  const keyFormName = purpose === "판매형" ? `${KEY_FORMS[keyFormOf(form?.keyForm)].name}${form?.keyForm ? "" : "(아직 안 고름)"}` : "";
+  const keyFormName = purpose === "판매형" ? `${KEY_FORMS[keyFormOf(form?.keyForm)].name}${form?.keyForm ? "" : " (아직 고르지 않아 기본으로 봐요)"}` : "";
   const brackets = useMemo(() => spokenOnly ? bracketLines(myinCleanScript(spoken(script)).spoken) : [], [spokenOnly, script, spoken]);
   const review2Now = page.bundle?.stages.review2.data, keyNow = scriptKey(script);
   const reviewed = Boolean(review2Now && ((review2Now.state === "done" && review2Now.key === keyNow) || review2Now.history?.some(item => item.key === keyNow)));

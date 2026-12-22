@@ -192,12 +192,12 @@ export function SendDialog({ page, task, open, onClose, job, defaults, extra, qu
         <input className="yp-in" value={query} maxLength={60} onChange={event => setQuery(event.target.value)} onFocus={event => event.target.select()} placeholder="예) 퇴사 고민" /></label> : null}
       {task === "shorts" || task === "column" ? <label className="yp-lbl" style={{ display: "block", marginBottom: 10 }}>몇 편<span className="yp-gq">{task === "shorts" ? "영상 1편에 3~5편이 좋아요" : "편마다 다른 검색 질문을 겨냥해요"}</span>
         <input className="yp-in" type="number" min={1} max={maxCount} value={count} onChange={event => setCount(Math.min(maxCount, Math.max(1, Number(event.target.value) || 1)))} style={{ width: 90 }} /> 편</label> : null}
-      {task === "viewpoint" ? <div className="yp-lbl yp-vp-attach">영상 목적<span className="yp-gq">맺음과 권유가 이 목적대로 정해져요</span>{purpose}</div> : null}
+      {task === "viewpoint" ? <div className="yp-lbl yp-vp-attach">영상 목적 <span className="yp-gq">맺음과 권유가 이 목적대로 정해져요</span>{purpose}</div> : null}
       {task === "viewpoint" ? <label className="yp-lbl yp-vp-attach">참고 자료 (선택) <span className="yp-gq">대표 일화 · 댓글 원문 등</span>
         <textarea className="yp-in" rows={3} value={attachments} onChange={event => setAttachments(event.target.value)} /></label> : null}
       {task === "script" ? <div className="yp-g2" style={{ marginBottom: 10 }}>
         <label className="yp-lbl" style={{ margin: 0 }}>목표 길이<span className="yp-gq">구성안 러닝타임</span><input className="yp-in" type="number" min={1} max={60} value={minutes} onChange={event => setMinutes(Number(event.target.value) || 10)} style={{ width: 90 }} /> 분</label>
-        <div className="yp-lbl" style={{ margin: 0 }}>영상 목적<span className="yp-gq">주제에서 고른 목적</span>{purpose}</div>
+        <div className="yp-lbl" style={{ margin: 0 }}>영상 목적 <span className="yp-gq">주제에서 고른 목적</span>{purpose}</div>
         <label className="yp-lbl" style={{ margin: 0, gridColumn: "1 / -1" }}>참고 자료 (선택) <span className="yp-gq">댓글 원문 등</span>
           <textarea className="yp-in" rows={3} value={attachments} onChange={event => setAttachments(event.target.value)} /></label>
       </div> : null}
