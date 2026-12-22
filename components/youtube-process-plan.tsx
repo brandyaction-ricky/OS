@@ -9,12 +9,14 @@ import {
   channelMovable, emptyGates, parseYoutubeRef, projectHref, projectName, sameRef, recentProjects, similarProjects, stageLabel, stepHref, stepName, topicEditable, topicFieldEditable, topicKeywords, topicLines, topicMissing, refsMissing, roleMissing, roleMovable,
   YP_FLOW, YP_KIND_LABEL, YP_KIND_SHORT, YP_STAGE_INDEX, type YpKind, type YpProject, type YpRef, type YpRole,
 } from "@/lib/youtube-process/project";
+import { directionOpen, hasDirection, type YpDirection } from "@/lib/youtube-process/direction";
 import { PURPOSE_LINE, purposeName } from "@/lib/youtube-process/stages";
 import { apiRequest } from "@/lib/api-client";
 import { useSession } from "./session-provider";
 import { errorMessage, isConflict, youtubeProcessClient, type YpClient, type YpMember, type YpTopicInput } from "./youtube-process-data";
 import { YoutubeFlow, type YpAction } from "./youtube-process-flow";
 import { AskApprover, askedName, CancelAsk, GateNotes, ReopenButton, StepFooter, useLeaveGuard } from "./youtube-process-frame";
+import { DirectionFields } from "./youtube-process-direction";
 import { ConfirmActions } from "./youtube-process-confirm";
 import { useYoutubeCanConfirm } from "./use-youtube-confirm";
 import { canReopen, editedSinceDecision, GATE_FIELDS, gateName, reopenWhy } from "@/lib/youtube-process/confirm";
@@ -29,8 +31,8 @@ import { useChannelCards } from "./youtube-channel-styles";
 
 const LAST_KEY = "brandy-yp-last-project";
 const VIEWS = ["topic", "draft", "outline"] as const;
-type Form = { title: string; kind: YpKind | null; target: string; note: string; refs: YpRef[]; refsWhy: string; purpose: "ad" | null; channel: string | null; role: YpRole | null; assigneeId: string | null };
-const formOf = (project: YpProject): Form => ({ title: project.title, kind: project.yp.topic.type, target: project.yp.topic.target, note: project.yp.topic.note, refs: project.yp.topic.refs, refsWhy: project.yp.topic.refsWhy ?? "",
+type Form = { title: string; kind: YpKind | null; target: string; direction: YpDirection; note: string; refs: YpRef[]; refsWhy: string; purpose: "ad" | null; channel: string | null; role: YpRole | null; assigneeId: string | null };
+const formOf = (project: YpProject): Form => ({ title: project.title, kind: project.yp.topic.type, target: project.yp.topic.target, direction: project.yp.topic.direction ?? {}, note: project.yp.topic.note, refs: project.yp.topic.refs, refsWhy: project.yp.topic.refsWhy ?? "",
   purpose: project.yp.topic.purpose ?? null, channel: project.yp.topic.channel ?? null, role: project.yp.topic.role ?? null, assigneeId: project.assigneeId });
 const hhmm = (date: Date) => `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 const md = (iso?: string) => { if (!iso) return ""; const date = new Date(iso); return `${date.getMonth() + 1}/${date.getDate()} ${hhmm(date)}`; };
@@ -70,7 +72,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   }, []);
   const [projects, setProjects] = useState<YpProject[]>([]);
   const [members, setMembers] = useState<YpMember[]>([]);
-  const [form, setForm] = useState<Form>({ title: "", kind: null, target: "", note: "", refs: [], refsWhy: "", purpose: null, channel: null, role: null, assigneeId: null });
+  const [form, setForm] = useState<Form>({ title: "", kind: null, target: "", direction: {}, note: "", refs: [], refsWhy: "", purpose: null, channel: null, role: null, assigneeId: null });
   const channels = useChannelCards();
   const catalog = useImageProductCatalog(false, undefined, form.kind === "card");
   const audiences = [...new Map((catalog.result?.items ?? []).filter(row => row.audience.trim() && row.audience.length <= 300)
@@ -135,7 +137,17 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   useEffect(() => { load().catch(reason => { setError(errorMessage(reason)); setLoading(false); }); }, [load]);
 
   const editable = project ? topicEditable(project) : projectParam === "new";
-  useLeaveGuard(dirty && editable);
+  const typing = editable || Boolean(project && directionOpen(project).length);
+  useLeaveGuard(dirty && typing);
+  // An older 기획안 has its own 약속 until somebody writes one here (영상 방향): it shows as the text to start from, never empty.
+  const [opening, setOpening] = useState("");
+  const older = client && project && hasDirection(project.yp.topic) && !project.yp.topic.direction?.promise && (project.yp.stage !== "topic" || project.yp.gates.topic.round > 0) ? project.id : null;
+  useEffect(() => {
+    if (!client || !older) return;
+    let active = true;
+    client.bundle(older).then(found => { if (active) setOpening(found.stages.plan.data.opening); }, () => undefined);
+    return () => { active = false; };
+  }, [client, older]);
   const viewParam = params.get("view");
   const current = project ? (project.yp.stage === "done" ? YP_FLOW.length : YP_STAGE_INDEX[project.yp.stage]) : 0;
   const view = Math.max(0, VIEWS.indexOf((viewParam ?? "topic") as typeof VIEWS[number]));
@@ -152,7 +164,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
 
   const save = useCallback(async (next: Form = form): Promise<YpProject | null> => {
     if (!client) return null;
-    const input: YpTopicInput = { title: next.title, kind: next.kind, target: next.target, note: next.note, refs: next.refs, refsWhy: next.refsWhy, purpose: next.kind === "short" ? next.purpose : null, channel: next.channel, role: next.kind === "live" || next.kind === "anim" ? next.role : null, assigneeId: next.assigneeId };
+    const input: YpTopicInput = { title: next.title, kind: next.kind, target: next.target, note: next.note, refs: next.refs, refsWhy: next.refsWhy, purpose: next.kind === "short" ? next.purpose : null, channel: next.channel, role: next.kind === "live" || next.kind === "anim" ? next.role : null, ...(hasDirection({ type: next.kind }) ? { direction: next.direction } : {}), assigneeId: next.assigneeId };
     const key = JSON.stringify(input);
     if (timer.current) { window.clearTimeout(timer.current); timer.current = null; }
     // One save at a time: a click during a save of the same content uses its result; newer content (a second reference added
@@ -167,7 +179,8 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
       try {
         // 채널 옮기기 (대표 2026-12-14): past 주제 the channel still moves on its own, next to the PD.
         const moved = (next.channel ?? null) !== (base?.yp.topic.channel ?? null);
-        const saved = base ? await client.update(base.id, base.version, topicEditable(base) ? input : { assigneeId: next.assigneeId, ...(moved ? { channel: next.channel } : {}), ...(roleMovable(base) && (next.role ?? null) !== (base.yp.topic.role ?? null) ? { role: next.role } : {}) }) : await client.create(input);
+        const parts = base && !topicEditable(base) ? directionOpen(base).filter(part => next.direction[part] !== undefined && next.direction[part]!.trim() !== (base!.yp.topic.direction?.[part] ?? "")) : [];
+        const saved = base ? await client.update(base.id, base.version, topicEditable(base) ? input : { assigneeId: next.assigneeId, ...(moved ? { channel: next.channel } : {}), ...(roleMovable(base) && (next.role ?? null) !== (base.yp.topic.role ?? null) ? { role: next.role } : {}), ...(parts.length ? { direction: Object.fromEntries(parts.map(part => [part, next.direction[part]])) } : {}) }) : await client.create(input);
         setProject(saved); setSavedAt(hhmm(new Date())); setUnsaved(false); savedRev.current = Math.max(savedRev.current, rev);
         if (editRev.current === rev) setDirty(false);
         if (!base) {
@@ -189,7 +202,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   // 로건 QA 10/30: a few letters typed and left must not leave an empty video behind. A new 롱폼 is made once its three 필수 칸 are
   // filled (or by 임시 저장 · 참고 영상 추가 · 컨펌); a 숏폼 once it has a 주제 and 숏폼 is chosen, because its 참고 영상 need the video.
   const ready = (next: Form) => Boolean(project) || !topicMissing(next.title, { type: next.kind, target: next.target }) || (next.kind === "short" && topicLines(next.title).length > 0);
-  const saveIfDirty = () => { if (dirty && editable && ready(form)) void save(); };
+  const saveIfDirty = () => { if (dirty && typing && ready(form)) void save(); };
   const open = (key: "title" | "kind" | "target" | "refs" | "refsWhy" | "note" | "purpose" | "channel" | "role") => project
     ? topicFieldEditable(project, key) || (key === "channel" && channelMovable(project, profile?.id, profile?.role === "admin")) || (key === "role" && roleMovable(project)) : projectParam === "new";
   const editAndSave = (patch: Partial<Form>, make = false) => { editRev.current += 1; const next = { ...form, ...patch }; setForm(next); setDirty(true); if (make || ready(next)) void save(next); };
@@ -327,6 +340,12 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
             {/* Owner decision 2026-10-26 (기획_절차): a situation-led target pulls the whole script into that situation's scenes. */}
             <p className="yp-hint">처한 상황(이직·퇴사)보다 그 질문을 품은 사람으로 적어요. 주제 자체가 퇴사 같은 상황이면 상황으로 적어도 돼요.</p></div>
         </Field>
+        {longform ? <Field n={4} title="영상 방향" question="제목과 썸네일이 이 방향을 따라가요" need={false}>
+          <div className="yp-max720">
+            <DirectionFields value={{ gives: form.direction.gives, promise: form.direction.promise ?? opening }} can={part => project ? directionOpen(project).includes(part) : projectParam === "new"}
+              onChange={(patch, now) => now ? editAndSave({ direction: { ...form.direction, ...patch } }) : edit({ direction: { ...form.direction, ...patch } })} />
+            <p className="yp-hint">누가 보는지는 위 「정밀 타겟」을 그대로 써요. 제목과 썸네일이 이 방향에서 벗어나면 기획안에서 알려 드려요.</p></div>
+        </Field> : null}
         </AdOptional>
         {short ? project ? <ShortTopicResearch project={project} onProject={setProject} onPick={title => editAndSave({ title })} onState={setResearch} beforeAi={async () => {
           if (saving.current && !await saving.current) return false;
@@ -334,7 +353,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
         }} />
           : <p className="yp-hint">주제를 쓰면 참고 영상을 찾을 수 있어요.</p> : null}
         {/* 롱폼 (owner 2026-10-30): 참고 영상 by keyword like the 숏폼's, then the staff AI's 공식 · 주제 후보. */}
-        {short ? null : <Field n={4} title="레퍼런스 영상" question="키워드로 찾거나 유튜브 링크를 붙여 넣어요" need={longform} rev={rev("topic.refs")}>
+        {short ? null : <Field n={longform ? 5 : 4} title="레퍼런스 영상" question="키워드로 찾거나 유튜브 링크를 붙여 넣어요" need={longform} rev={rev("topic.refs")}>
           <div className="yp-max720">
             <TopicRefSearch initial={lines[0] ? topicKeywords(lines[0], form.target) : ""} refs={form.refs} can={open("refs")} onAdd={ref => editAndSave({ refs: [...form.refs, ref] }, true)} />
             {form.refs.length ? <ul className="yp-open-list">{form.refs.map((ref, index) => <li key={`${ref.url}-${index}`}>

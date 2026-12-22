@@ -11,6 +11,7 @@ import * as project from "../lib/youtube-process/project.ts";
 import * as stages from "../lib/youtube-process/stages.ts";
 import * as confirm from "../lib/youtube-process/confirm.ts";
 import * as sources from "../lib/youtube-process/sources.ts";
+import * as direction from "../lib/youtube-process/direction.ts";
 import * as seoColumn from "../lib/seo-column.ts";
 import * as short from "../lib/youtube-process/short.ts";
 import * as discover from "../lib/youtube-process/discover.ts";
@@ -23,7 +24,7 @@ const source = await readFile(new URL("../lib/server/youtube-process-ai.ts", imp
 const compiled = { exports: {} };
 let written = null;
 const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
-  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/youtube-process/confirm": confirm, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
+  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/youtube-process/direction": direction, "@/lib/youtube-process/confirm": confirm, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
   // Ten 기획 documents come back for 소구점 and 기획; the 패키징 정본 is the oldest of the 제목 · 썸네일 ones.
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
     : Array.from({ length: 10 }, (_, index) => ({ id: `${action}-${index}`, title: `기획 문서 ${index}` })) },
@@ -283,12 +284,12 @@ test("왜 눌렸나: the AI is asked about each linked video with the 16 things 
   const key = ai.sourceWhyInputKey(asked), card = ai.sourceWhyCard(asked, 30), ids = [plan.titles[0].id, plan.thumbs[0].id];
   assert.match(card, /피드에서 튀는 이유/); assert.match(card, /"subscriberRatio": 6\.8,\s+"channelNormalRatio": 3\.4/);
   assert.match(card, /"written": \{\s+"basis": "내가 본 근거"/); assert.match(card, /aaaaaaaaaaa\/hqdefault\.jpg/);
-  const line = (id, extra = {}) => ({ id, lead: "문구", helped: ["주제"], basis: "제목의 숫자", structure: "딱 N가지만 하세요", cannot: "출연자의 경력", ...extra });
+  const line = (id, extra = {}) => ({ id, lead: "문구", helped: ["주제"], basis: "제목의 숫자", structure: "딱 N가지만 하세요", cannot: "출연자의 경력", gives: "방법 · 순서", ...extra });
   await assert.rejects(ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0], { basis: "클릭률이 높다" }), line(ids[1])] }, key), (error) => error.code === "SOURCE_WHY_INVALID" && /클릭률/.test(error.message));
   await assert.rejects(ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0])] }, key), (error) => error.code === "SOURCE_WHY_MISSING");
   await ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0]), line(ids[1])] }, key);
   assert.equal(written.kind, "plan");
-  assert.deepEqual([written.data.titles[0].source.basis, written.data.titles[0].source.lead, plain(written.data.titles[0].source.ai)], ["내가 본 근거", "문구", ["lead", "helped", "structure", "cannot"]]);
+  assert.deepEqual([written.data.titles[0].source.basis, written.data.titles[0].source.lead, plain(written.data.titles[0].source.ai)], ["내가 본 근거", "문구", ["lead", "helped", "structure", "cannot", "gives"]]);
   assert.equal(written.data.thumbs[0].source.copy, "딱 하나"); assert.equal(written.data.titles[0].text, plan.titles[0].text);
   // What the PD types while the job waits does not close it; a video taken away is skipped, one added is not asked back.
   plan.titles[0].source.structure = "꼭 N가지";
@@ -297,4 +298,42 @@ test("왜 눌렸나: the AI is asked about each linked video with the 16 things 
   await ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0]), line(ids[1])] }, key);
   assert.equal(written.data.titles[0].source.structure, "꼭 N가지"); assert.equal(written.data.thumbs[0].source, undefined);
   assert.throws(() => ai.assertSourceWhyInputs(state("make")), (error) => error.code === "STAGE_LOCKED");
+});
+
+test("영상 방향: every AI that writes titles gets it, judges each one, and the PD's own AI judges the rest without touching the words", async () => {
+  const asked = state("draft"), topic = asked.source.metadata.yp.topic, plan = asked.records.find((item) => item.metadata.packageKind === "yp_plan").metadata.yp;
+  plan.titles[0].text = "마케팅이 뭔지 10분 만에 정리"; plan.thumbs[0].copy = "딱 3가지만 하세요";
+  assert.throws(() => ai.assertDirectionInputs(asked), (error) => error.code === "DIRECTION_REQUIRED");
+  assert.doesNotMatch(await ai.v1PlanCard({}, asked, 45, market), /## 영상 방향/);
+  const planKey = ai.v1PlanInputKey(asked);
+  topic.direction = { gives: "개념 이해", promise: "마케팅이 무엇인지 한 문장으로 말한다" };
+  assert.equal(ai.v1PlanInputKey(asked), planKey);
+  // 1. The draft fill reads it and answers with a judgement per candidate; the 약속 stays the PD's.
+  const card = await ai.v1PlanCard({}, asked, 45, market);
+  assert.match(card, /"해 주는 일": "개념 이해"/); assert.match(card, /"fits": \{ "titles"/);
+  assert.match(await ai.v1RetitleCard({}, { ...state("make"), source: { ...asked.source, metadata: { ...asked.source.metadata, yp: { ...asked.source.metadata.yp, stage: "make" } } } }, 30, "A", "", market), /"약속": "마케팅이 무엇인지 한 문장으로 말한다"/);
+  const result = { titles: ["이런 경우엔 퇴사 말고 자리부터 바꾸세요", "퇴사가 고민될 때 판단하는 순서", "퇴사하고 싶다면 이거 보고 결정하세요"], thumbs: [{ screen: "s", copy: "퇴사 전 네 칸" }, { screen: "s", copy: "회사만 바꾸지 마세요" }],
+    opening: "AI의 약속", body: "b", closing: "c", note: "", ...patterns };
+  const yes = { on: true, why: "맞음" }, no = { on: false, why: "할 일을 약속함" }, blank = state("draft"); blank.source.metadata.yp.topic.direction = topic.direction;
+  await assert.rejects(ai.saveV1Plan(supabase, "owner", blank, result, author, market, topic.direction), (error) => error.code === "PLAN_FITS_MISSING");
+  await ai.saveV1Plan(supabase, "owner", blank, { ...result, fits: { titles: [yes, no, yes], thumbs: [yes, no] } }, author, market, topic.direction);
+  const dir = direction.directionKey(topic, "");
+  assert.equal(written.data.opening, topic.direction.promise);
+  assert.deepEqual(plain(written.data.titles[1].fit), { dir, text: result.titles[1], on: false, why: "할 일을 약속함", ai: true });
+  // A job taken before this release has no direction and still saves.
+  await ai.saveV1Plan(supabase, "owner", state("draft"), result, author, market);
+  assert.equal(written.data.opening, "AI의 약속"); assert.equal(written.data.titles[0].fit.on, undefined);
+  // 2. The check of what is already written: only the open ones are asked, a missing or changed one is said, a person's stays.
+  const key = ai.directionInputKey(asked), taken = plain(ai.directionNow(asked)), ids = [plan.titles[0].id, plan.thumbs[0].id];
+  assert.match(ai.directionCard(asked, 30), /"text": "딱 3가지만 하세요"/);
+  const answer = (id, text, on, why = "이유") => ({ id, text, on, why });
+  await assert.rejects(ai.saveDirection({}, "owner", asked, { items: [answer(ids[0], plan.titles[0].text, true)] }, key, taken), (error) => error.code === "DIRECTION_MISSING" && /썸네일 A/.test(error.message));
+  const items = [answer(ids[0], plan.titles[0].text, true), answer(ids[1], "딱 3가지만 하세요", false, "개념 이해 영상인데 할 일을 약속함")];
+  assert.deepEqual(plain(await ai.saveDirection({}, "owner", asked, { items }, key, taken)), { judged: 2, off: 1 });
+  assert.deepEqual([written.data.thumbs[0].copy, written.data.thumbs[0].fit.on, written.data.thumbs[0].fit.dir], ["딱 3가지만 하세요", false, dir]);
+  // The PD rewrote one and judged the other meanwhile: neither is overwritten.
+  plan.titles[0].text = "고쳐 쓴 제목"; plan.thumbs[0].fit = { dir, text: "딱 3가지만 하세요", on: true, why: "내 판단" };
+  assert.deepEqual(plain(await ai.saveDirection({}, "owner", asked, { items }, key, taken)), { judged: 0, off: 0 });
+  assert.equal(written.data.titles[0].fit, undefined); assert.equal(written.data.thumbs[0].fit.why, "내 판단");
+  assert.throws(() => ai.assertDirectionInputs(state("make")), (error) => error.code === "STAGE_LOCKED");
 });

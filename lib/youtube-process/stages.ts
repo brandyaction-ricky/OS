@@ -8,6 +8,7 @@ import type { ScriptStepNotes } from "../youtube-script-steps.ts";
 import type { YpReviewer } from "./reviewers";
 import type { YpKind, YpRef, YpRole } from "./project";
 import type { YpSource } from "./sources";
+import type { YpFit } from "./direction";
 import type { ThumbSavedEdit } from "./thumb-edit.ts";
 import { isSpecFrame, THUMB_STYLES, thumbLayout, type ThumbExtra, type ThumbFrameKind, type ThumbLook } from "./thumb-style.ts";
 import type { AdResult } from "./ad-results";
@@ -43,7 +44,7 @@ export interface YpThumbPick { candidate: string; accent?: string; diff?: "카�
 export const pickFrame = (pick?: YpThumbPick | null) => pick?.frame ? { frame: pick.frame, ...(pick.frame === "person" && pick.flip ? { flip: true } : {}),
   ...(pick.frame === "collage" && pick.extras?.length ? { extras: pick.extras } : {}), ...((pick.frame === "collage" || isSpecFrame(pick.frame)) && pick.kickerAt ? { kickerAt: pick.kickerAt } : {}),
   ...(pick.frame === "collage" && pick.look ? { look: pick.look } : {}) } : {};
-export interface YpThumb { id: string; mode: "img" | "text"; path?: string; screen?: string; copy?: string; pick?: YpThumbPick; source?: YpSource }
+export interface YpThumb { id: string; mode: "img" | "text"; path?: string; screen?: string; copy?: string; pick?: YpThumbPick; source?: YpSource; fit?: YpFit }
 export interface YpPick { title: string; thumb: YpThumb | null }
 /** One national figure the staff AI read from KOSIS for the 기획안 (owner decision 2026-11-01): the PD keeps or removes it,
  *  and the 원고 and the 설명란 [인용 및 출처] use it as written. */
@@ -141,9 +142,11 @@ export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm" | "plain";
  *  속도 그대로」: 할 말은 하는 사람처럼 담백하고 또렷하게 · 화내지 않고, 1.0배, 쉼은 통일판과 같음, 문장별 연기 지시 없음). A new style name, so
  *  no 차분판 paragraph is lent to it (voiceDonors). A voice already made keeps its own style (the render PC's voice_style.txt). */
 export const ypVoiceStyle = (plan: Pick<YpPlan, "format"> | null | undefined): "m2" | "plain" => ypFormat(plan) === "broll" ? "plain" : "m2";
+/** gives: what that video does for its viewers (해 주는 일, 영상 방향 2026-12-22). */
+export type YpPlanRef = YpRef & { gives?: string };
 export interface YpPlan {
-  titles: { id: string; text: string; source?: YpSource }[]; thumbs: YpThumb[];
-  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; voiceStyle?: YpVoiceStyle; engine?: "base" | "r16";
+  titles: { id: string; text: string; source?: YpSource; fit?: YpFit }[]; thumbs: YpThumb[];
+  opening: string; body: string; closing: string; note: string; extraRefs: YpPlanRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; voiceStyle?: YpVoiceStyle; engine?: "base" | "r16";
   /** The staff AI's last draft: who made it, and (when the PD had already written) the draft waiting beside the fields. */
   /** lack: 「참고 영상 부족」 — every stage was searched and too few videos passed, so the AI made no title or copy. */
   ai?: { by: string; model: string; at: string; jobId: string; patterns?: YpPatterns; lack?: string };

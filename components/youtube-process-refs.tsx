@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Sparkles, X } from "lucide-react";
+import { GIVES } from "@/lib/youtube-process/direction";
 import { isOutlier, REF_GATE } from "@/lib/youtube-process/ref-gate";
 import { parseYoutubeRef, type YpRef } from "@/lib/youtube-process/project";
 import { editWhy, evidence, LEAD_NAME, LEADS, ratiosText, SAME_MAX, sharedMarks, sourceFrom, sourceVideos, times, whyFilled, type Part, type YpLead, type YpRefFacts, type YpSource, type YpWhy, type YpWhyField } from "@/lib/youtube-process/sources";
@@ -54,6 +55,16 @@ function AddVideo({ label, placeholder, taken = [], client, onAdd }: { label: st
     <button type="submit" className="yp-btn yp-sm" disabled={busy || !url.trim()}>{busy ? "찾는 중…" : "넣기"}</button>
     {error ? <div className="yp-errline" role="alert">{error}</div> : null}</form>;
 }
+/** 해 주는 일 of a reference (영상 방향), and whether it does the same as ours. */
+export function GivesTag({ value, ours }: { value?: string; ours?: string }) {
+  return value ? <><span className="yp-tag">{value}</span>{ours ? <span className={`yp-tag${value === ours ? " yp-ok" : ""}`}>{value === ours ? "우리와 같은 일" : "우리와 다른 일"}</span> : null}</> : null;
+}
+export function GivesPick({ name, value, ours, onChange }: { name: string; value?: string; ours?: string; onChange: (gives: string | undefined) => void }) {
+  const names = [...new Set([...GIVES.map(item => item.name as string), ...(ours ? [ours] : []), ...(value ? [value] : [])])];
+  return <span className="yp-gives"><label>해 주는 일 <select className="yp-in yp-sm2" aria-label={`${name} 해 주는 일`} value={value ?? ""} onChange={event => onChange(event.target.value || undefined)}>
+    <option value="">아직 안 정함</option>{names.map(item => <option key={item}>{item}</option>)}</select></label>
+    {value && ours ? <span className={`yp-tag${value === ours ? " yp-ok" : ""}`}>{value === ours ? "우리와 같은 일" : "우리와 다른 일"}</span> : null}</span>;
+}
 const Guess = () => <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 추정</span>;
 const passed = (row: { views?: number; subscribers?: number | null }) => row.views !== undefined && isOutlier({ ratio: times(row.views, row.subscribers), views: row.views });
 const WHY_TEXT = [["basis", "그렇게 본 근거", "예) 「딱 5가지만」이 제목과 썸네일에 같이 있다"], ["structure", "우리가 가져올 것", "예) 딱 N가지만 하세요"], ["cannot", "우리가 가져올 수 없는 것", "예) 출연자의 경력"]] as const;
@@ -62,14 +73,14 @@ const WHY_TEXT = [["basis", "그렇게 본 근거", "예) 「딱 5가지만」�
  * 구조를 가져온 영상 under one 제목 · 썸네일 후보: paste an address, then write why it was clicked and what we take. The words both have light up
  * in one color. onChange's now = save at once (linking, choosing, taking away); typing waits like every other field.
  */
-export function SourceBox({ name, source, ours, thumb = false, can, client, onChange }: {
-  name: string; source?: YpSource; ours: string; thumb?: boolean; can: boolean; client?: YpClient | null; onChange?: (source: YpSource | undefined, now?: boolean) => void;
+export function SourceBox({ name, source, ours, ourGives, thumb = false, can, client, onChange }: {
+  name: string; source?: YpSource; ours: string; ourGives?: string; thumb?: boolean; can: boolean; client?: YpClient | null; onChange?: (source: YpSource | undefined, now?: boolean) => void;
 }) {
-  if (source) return <Source key={source.videoId} name={name} source={source} ours={ours} thumb={thumb} can={can} client={client} onChange={onChange} />;
+  if (source) return <Source key={source.videoId} name={name} source={source} ours={ours} ourGives={ourGives} thumb={thumb} can={can} client={client} onChange={onChange} />;
   return can ? <AddVideo label={`${name} 구조를 가져온 영상 주소`} placeholder="구조를 가져온 영상의 유튜브 주소" client={client} onAdd={added => onChange?.(added, true)} /> : null;
 }
-function Source({ name, source, ours, thumb, can, client, onChange }: {
-  name: string; source: YpSource; ours: string; thumb: boolean; can: boolean; client?: YpClient | null; onChange?: (source: YpSource | undefined, now?: boolean) => void;
+function Source({ name, source, ours, ourGives, thumb, can, client, onChange }: {
+  name: string; source: YpSource; ours: string; ourGives?: string; thumb: boolean; can: boolean; client?: YpClient | null; onChange?: (source: YpSource | undefined, now?: boolean) => void;
 }) {
   // Open while nothing is written; it stays as the person left it, so it never folds under the words being typed.
   const [writing, setWriting] = useState(() => can && !whyFilled(source));
@@ -89,6 +100,7 @@ function Source({ name, source, ours, thumb, can, client, onChange }: {
       <div className="yp-src-h"><span>구조를 가져온 영상</span>
         {source.views !== undefined ? <span className={`yp-tag ${passed(source) ? "yp-ok" : "yp-warn"}`} title={`기준: 구독자의 ${REF_GATE.times}배 이상, 조회수 ${REF_GATE.minViews / 10_000}만 회 이상`}>{passed(source) ? "기준 통과" : ratio === null ? "구독자 수 비공개" : "기준 미달"}</span> : null}
         {base.thin ? <span className="yp-tag yp-warn">근거 부족 · 시험 후보</span> : null}
+        <GivesTag value={source.gives} ours={ourGives} />{guess("gives")}
         {can ? <button type="button" className="yp-ib yp-xs" aria-label={`${name} 구조를 가져온 영상 빼기`} onClick={() => onChange?.(undefined, true)}><X size={12} /></button> : null}</div>
       <a href={source.url} target="_blank" rel="noreferrer">{source.title ? thumb ? source.title : <Marked parts={marks.original} /> : source.url}</a>
       {source.views === undefined ? <span className="yp-muted">채널과 조회수를 읽지 못했어요. 뺐다가 다시 넣어 보세요.</span>
@@ -99,6 +111,7 @@ function Source({ name, source, ours, thumb, can, client, onChange }: {
         {source.lead ? <div><dt>왜 눌렸나 {guess("lead")}</dt><dd><b>{LEAD_NAME[source.lead]}</b>{helped.length ? <> · 보탠 이유 {helped.map(item => LEAD_NAME[item]).join(", ")} {source.ai?.includes("lead") === source.ai?.includes("helped") ? null : guess("helped")}</> : null}</dd></div> : null}
         {WHY_TEXT.map(([field, label]) => source[field] ? <div key={field}><dt>{label} {guess(field)}</dt><dd>{source[field]}</dd></div> : null)}</dl> : null}
       {can ? <details className="yp-why-edit" open={writing} onToggle={event => setWriting(event.currentTarget.open)}><summary>{whyFilled(source) ? "왜 눌렸나 고치기" : "왜 눌렸나 적기"}</summary><div>
+        <div><GivesPick name={name} value={source.gives} ours={ourGives} onChange={gives => write({ gives }, true)} /></div>
         <div role="radiogroup" aria-label={`${name} 가장 큰 이유`}><span>가장 큰 이유 {guess("lead")}</span><span className="yp-chips">{LEADS.map(value => <button key={value} type="button" role="radio" aria-checked={source.lead === value} className={`yp-chip${source.lead === value ? " yp-on" : ""}`}
           onClick={() => write({ lead: source.lead === value ? undefined : value, ...(helped.includes(value) ? { helped: helped.filter(item => item !== value) } : {}) }, true)}>{LEAD_NAME[value]}</button>)}</span></div>
         <div role="group" aria-label={`${name} 보탠 이유`}><span>보탠 이유 (여러 개) {guess("helped")}</span><span className="yp-chips">{LEADS.filter(value => value !== source.lead).map((value: YpLead) => <button key={value} type="button" aria-pressed={helped.includes(value)} className={`yp-chip${helped.includes(value) ? " yp-on" : ""}`}

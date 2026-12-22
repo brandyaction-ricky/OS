@@ -17,6 +17,7 @@ import { AI_NOTE_MAX, oneArrow, pickFrame,
 } from "@/lib/youtube-process/stages";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
 import { shortsAction } from "@/lib/youtube-process/short";
+import { FIT_WHY_MAX, GIVES_MAX, withPromise } from "@/lib/youtube-process/direction";
 import { LEADS, SAME_MAX, WHY_FIELDS } from "@/lib/youtube-process/sources";
 import { thumbEditSchema, thumbSavedEditSchema } from "@/lib/youtube-process/thumb-edit";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
@@ -67,6 +68,7 @@ export async function readStages(supabase: Supabase, project: YpProject, rows?: 
     return { id: record?.id ?? null, version: record?.version ?? 0, data: stageData(kind, record?.metadata?.yp, project.yp.topic.type) };
   };
   const stages = { plan: pick("plan"), outline: pick("outline"), make: pick("make"), upload: pick("upload"), column: pick("column"), shortTopics: pick("shortTopics"), shortScript: pick("shortScript"), review2: pick("review2"), screenCheck: pick("screenCheck"), topicResearch: pick("topicResearch"), cards: pick("cards"), records };
+  stages.plan.data = withPromise(stages.plan.data, project.yp.topic); // 영상 방향: 약속 is kept once, on the 주제
   // 채널별 롱폼 형식 (2026-12-14): a longform 기획안 not yet confirmed and with no 영상 형식 picked starts in its channel's look — 키풀링 · 키
   // 콘텐츠 in 관점형 (대표 2026-12-22, startLook).
   if (project.yp.topic.type === "anim" && !stages.plan.data.format && !stages.plan.data.confirmed) {
@@ -131,19 +133,21 @@ export async function youtubeProjectBundle(actor: RequestActor, id: string) {
 // ── Saving a step ──
 const assetPath = (projectId: string, kind: string) => new RegExp(`^youtube/${projectId}/${kind}/[0-9a-f-]{36}\\.[a-z0-9]+$`);
 const text = (max: number) => z.string().max(max);
-const refSchema = z.object({ url: z.string().url().max(300), videoId: z.string().max(20).optional(), title: z.string().max(200).optional() }).strict();
+const refSchema = z.object({ url: z.string().url().max(300), videoId: z.string().max(20).optional(), title: z.string().max(200).optional(), gives: text(GIVES_MAX).optional() }).strict();
 // 구조를 가져온 영상 (요청 2026-12-22): kept inside its 제목 · 썸네일 candidate.
 const sourceVideo = { url: z.string().url().max(300), videoId: z.string().regex(/^[\w-]{11}$/), title: text(200).optional(), channel: text(120).optional(), views: z.number().int().min(0).optional(),
   subscribers: z.number().int().min(0).nullable().optional(), median: z.number().min(0).nullable().optional() };
 // 왜 눌렸나 (요청 2026-12-22): the reason, what we take and what we cannot; ai = the lines still as the AI wrote them.
 const sourceSchema = z.object({ ...sourceVideo, at: text(40).optional(), structure: text(200).optional(), copy: text(200).optional(), lead: z.enum(LEADS).optional(), helped: z.array(z.enum(LEADS)).max(LEADS.length).optional(),
-  basis: text(200).optional(), cannot: text(200).optional(), ai: z.array(z.enum(WHY_FIELDS)).max(WHY_FIELDS.length).optional(), same: z.array(z.object(sourceVideo).strict()).max(SAME_MAX).optional() }).strict();
+  basis: text(200).optional(), cannot: text(200).optional(), gives: text(GIVES_MAX).optional(), ai: z.array(z.enum(WHY_FIELDS)).max(WHY_FIELDS.length).optional(), same: z.array(z.object(sourceVideo).strict()).max(SAME_MAX).optional() }).strict();
+// 방향 맞음 · 벗어남 (요청 2026-12-22): one judgement for exactly these words, under one direction (directionKey).
+const fitSchema = z.object({ dir: text(20), text: text(200).optional(), on: z.boolean().optional(), why: text(FIT_WHY_MAX).optional(), ai: z.literal(true).optional() }).strict();
 const statSchema = z.object({ fact: text(200), value: text(40), unit: text(20), period: text(20), table: text(120), organization: text(60),
   sourceUrl: z.string().max(300).regex(/^https:\/\/kosis\.kr\//) }).strict();
 const thumbSchema = z.object({ id: text(40), mode: z.enum(["img", "text"]), path: text(300).optional(), screen: text(500).optional(), copy: text(120).optional(),
-  pick: z.object({ candidate: z.string().uuid(), accent: text(20).optional(), diff: z.enum(["카피", "그림", "배치"]).optional(), frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(), extras: thumbEditSchema.shape.extras, kickerAt: thumbEditSchema.shape.kickerAt, look: thumbEditSchema.shape.look }).strict().optional(), source: sourceSchema.optional() }).strict();
+  pick: z.object({ candidate: z.string().uuid(), accent: text(20).optional(), diff: z.enum(["카피", "그림", "배치"]).optional(), frame: z.enum(THUMB_FRAMES).optional(), flip: z.boolean().optional(), extras: thumbEditSchema.shape.extras, kickerAt: thumbEditSchema.shape.kickerAt, look: thumbEditSchema.shape.look }).strict().optional(), source: sourceSchema.optional(), fit: fitSchema.optional() }).strict();
 export const stagePatchSchemas = {
-  plan: z.object({ titles: z.array(z.object({ id: text(40), text: text(200), source: sourceSchema.optional() }).strict()).min(1).max(12), thumbs: z.array(thumbSchema).min(1).max(8),
+  plan: z.object({ titles: z.array(z.object({ id: text(40), text: text(200), source: sourceSchema.optional(), fit: fitSchema.optional() }).strict()).min(1).max(12), thumbs: z.array(thumbSchema).min(1).max(8),
     opening: text(2000), body: text(6000), closing: text(2000), note: text(AI_NOTE_MAX), extraRefs: z.array(refSchema).max(50), stats: z.array(statSchema).max(3), format: z.enum(["keypulling", "pulling", "broll", "key"]), pullStyle: z.enum(["view", "lecture", "basic", "news"]), voiceStyle: z.enum(["base", "bright", "m2", "l2"]), engine: z.enum(["base", "r16"]), aiDraft: z.null() }).partial().strict(),
   outline: z.object({ spec: z.object({ runtimeMin: z.number().int().min(1).max(120).nullable(), res: text(60), fps: text(60), ratio: text(60) }).strict(),
     script: text(120_000), saveVersion: z.literal(true), restore: z.number().int().positive(),

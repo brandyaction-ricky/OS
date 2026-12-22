@@ -45,7 +45,7 @@ export function elapsed(from: string, now: number) {
 const movedOn = (project: YpProject | undefined, doneAt?: string | null) => !project || !doneAt
   || Object.values(project.yp.gates).some(gate => (gate.requestedAt ?? "") > doneAt || (gate.decidedAt ?? "") > doneAt);
 const legacyTaskStage: Record<string, YpProject["yp"]["stage"]> = {
-  plan: "draft", "source-why": "draft", script: "outline", "short-script": "draft", "short-formula": "topic",
+  plan: "draft", "source-why": "draft", direction: "draft", script: "outline", "short-script": "draft", "short-formula": "topic",
   "topic-formula": "topic", "short": "make", card: "draft", storyboard: "make",
 };
 

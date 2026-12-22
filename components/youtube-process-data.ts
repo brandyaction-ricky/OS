@@ -16,6 +16,7 @@ import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicL
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
 import { columnSignature, confirmPlan, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
+import { directionKey, directionOpen, nextDirection, withPromise, type YpDirection } from "@/lib/youtube-process/direction";
 import type { YpRefFacts, YpSource } from "@/lib/youtube-process/sources";
 import type { YpTitleRules } from "@/lib/youtube-process/title-rules";
 import type { YpPdCheck } from "@/lib/youtube-process/pd-check";
@@ -38,7 +39,7 @@ const demoCta: { videos: CtaVideo[]; history: CtaChangeView[] } = { history: [],
   { id: "demoVid0003", title: "[예시] 숏폼 · 다른 링크", publishedAt: "2026-10-28T09:00:00Z", description: "전체 영상 보기 ▶ https://youtu.be/demo" },
 ] };
 export interface YpMember { id: string; name: string }
-export interface YpTopicInput { cardCategory?: CardCategory | null; isTest?: boolean; title?: string; kind?: YpKind | null; target?: string; note?: string; refs?: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string | null; role?: YpRole | null; assigneeId?: string | null }
+export interface YpTopicInput { cardCategory?: CardCategory | null; isTest?: boolean; title?: string; kind?: YpKind | null; target?: string; note?: string; refs?: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string | null; role?: YpRole | null; direction?: YpDirection; assigneeId?: string | null }
 export interface YpStageView<K extends YpStageKind = YpStageKind> { id: string | null; version: number; data: YpStageData[K] }
 export type YpStagesView = { [K in YpStageKind]: YpStageView<K> };
 /** ④ 부품 번호: a storyboard scene in a finished video — its number, where it starts (s) and its r5 part ("" when r5 has none). */
@@ -325,7 +326,7 @@ const demoReviewItems = (script: string) => {
 };
 const demoProjects = () => demoStore ??= [
   demoProject("demo-p1", "[예시] 하루 일이 두 개뿐인데 저녁마다 지치는 이유", "anim", "topic", 0),
-  refsDemo(selfDemo(demoProject("demo-p2", "[예시] 1인 창업 첫 달에 꼭 정해야 할 세 가지", "live", "draft", 1, "demo-logan"))),
+  directionDemo(refsDemo(selfDemo(demoProject("demo-p2", "[예시] 1인 창업 첫 달에 꼭 정해야 할 세 가지", "live", "draft", 1, "demo-logan")))),
   demoProject("demo-p3", "[예시] 부업 수익을 세금 걱정 없이 정리하는 법", "live", "outline", 2),
   roleDemo(demoProject("demo-p14", "[예시] 회사에 남을지 떠날지 판단하는 기준 (관점형)", "anim", "outline", 1), "유입형"),
   demoProject("demo-p4", "[예시] 퇴근 후 2시간 루틴 만들기", "anim", "make", 3, "demo-pd"),
@@ -348,6 +349,8 @@ const CONFIRMED_SHORT_DEMOS = ["demo-p10", "demo-p11"];
 /** Last touched `days` ago, so it shows under 멈춘 일 정리. */
 const staleDemo = (project: YpProject, days: number): YpProject => ({ ...project, yp: { ...project.yp, contentUpdatedAt: daysAgo(days) } });
 /** The 영상 목적 picked on 주제, so the 관점 한 장 of a 풀링 and of a 키콘텐츠 both show in the demo. */
+/** 영상 방향 (2026-12-22): one 개념 이해 example whose 기획안 shows every judgement — 방향 맞음 · 벗어남 · 확인 전 · 다시 확인. */
+const directionDemo = (project: YpProject): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, direction: { gives: "개념 이해", promise: "[예시] 창업 첫 달에 정하는 일이 무엇인지 한 문장으로 설명할 수 있다" } } } });
 const roleDemo = (project: YpProject, role: YpRole): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, role } } });
 /** Seven 주제 참고 영상, so the 기획안 shows how a long list looks. */
 const demoRef = (n: number): YpRef => ({ url: `https://www.youtube.com/watch?v=demo000001${n}`, videoId: `demo000001${n}` });
@@ -381,7 +384,13 @@ function demoFilledStages(project: YpProject): YpStagesView {
     opening: "[예시] 하루 일이 두 개뿐인데 왜 지치는지 알려 준다", body: "재료: 퇴근길 지하철에서 한숨 쉬는 장면\n논점: 지치는 건 할 일이 아니라 결정이 많아서다\n논점: 기준이 없으면 작은 선택도 매번 새로 고른다", closing: "[예시] 피로는 일의 양보다 내가 고른 기준의 수에서 온다" });
   // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
   if (project.id === "demo-p14" || project.id === "demo-p15") Object.assign(plan, { format: "pulling", pullStyle: "view" });
-  if (project.id === "demo-p2") plan.extraRefs = [demoRef(8), demoRef(9)];
+  if (project.id === "demo-p2") {
+    const dir = directionKey(project.yp.topic, "");
+    plan.extraRefs = [{ ...demoRef(8), gives: "방법 · 순서" }, { ...demoRef(9), gives: "개념 이해" }];
+    plan.titles[0].fit = { dir, text: plan.titles[0].text, on: true, why: "까닭을 알게 해 주는 문구라 개념 이해와 맞음", ai: true };
+    plan.thumbs[0].fit = { dir };
+    Object.assign(plan.thumbs[1], { copy: "딱 3가지만 하세요", fit: { dir, text: "딱 3가지만 하세요", on: false, why: "개념 이해 영상인데 할 일을 약속함", ai: true } });
+  }
   // 참고 영상 관문 (2026-12-16): one example whose formulas came from 2단계, so the 공식 근거 line shows in the demo.
   if (project.id === "demo-p2") plan.ai = { by: "리키", model: "claude", at: daysAgo(1), jobId: "demo", patterns: { titlePatterns: [{ skeleton: "[대상] + 꼭 정해야 할 [숫자]가지", count: "6편 중 3편", examples: ["[예시] 창업 첫 달에 꼭 정해야 할 3가지"] }],
     copyPatterns: { main: [{ skeleton: "[숫자]가지만 + 정하세요", count: "6장 중 2장", thumbs: [1, 3] }], sub: [] }, stage: 2,
@@ -434,6 +443,8 @@ function demoCards(): YpStageData["cards"] {
   return { ...emptyStage("cards", "card"), source: { kind: "longform", title: "[예시] 고객 인터뷰 질문 다섯 개", text: "[예시] 원고 본문", at: daysAgo(0) },
     drafts: [{ ...draft, caption: "[예시] 월요일이 유난히 무겁다면 이 세 가지를 먼저 봐요.", hashtags: ["직장인", "번아웃", "강점"] }], picked: "demo-d1" };
 }
+/** 약속 is kept on the 주제 (영상 방향), as the server gives it. */
+const withDirection = (project: YpProject, stages: YpStagesView): YpStagesView => ({ ...stages, plan: { ...stages.plan, data: withPromise(stages.plan.data, project.yp.topic) } });
 const demoStages = new Map<string, YpStagesView>();
 const demoShorts = new Map<string, YpShortView>();
 const demoShort = (project: YpProject): YpShortView => demoShorts.get(project.id) ?? { id: `demo-short-${project.id}`, version: 1, scenes: [], aiScenes: null, appeals: [], ai: null, images: {}, render: null,
@@ -506,14 +517,14 @@ function demoClient(): YpClient {
     if (!project) throw demoError(404, "YOUTUBE_PROJECT_NOT_FOUND", "프로젝트를 찾지 못했습니다.");
     return project;
   };
-  const stagesOf = (project: YpProject) => { if (!demoStages.has(project.id)) demoStages.set(project.id, demoFilledStages(project)); return demoStages.get(project.id)!; };
+  const stagesOf = (project: YpProject) => { if (!demoStages.has(project.id)) demoStages.set(project.id, demoFilledStages(project)); return withDirection(project, demoStages.get(project.id)!); };
   const withCardSummary = (project: YpProject, include?: boolean) => include && project.yp.topic.type === "card"
     ? { ...project, cardSummary: cardListSummary(stagesOf(project).cards.data, project.yp.stage) } : project;
   const put = (next: YpProject) => { demoStore = demoProjects().map(row => row.id === next.id ? next : row); saveCardSession(next); return structuredClone(next); };
   const bump = (project: YpProject, yp: YpProject["yp"] = project.yp) => put({ ...project, version: project.version + 1, updatedAt: new Date().toISOString(), yp });
   const add = (title: string, input: Parameters<YpClient["create"]>[0], multiFrom?: string) => {
     const now = new Date().toISOString();
-    const meta = newProjectMeta({ type: input.kind ?? null, target: input.target ?? "", note: input.note ?? "", refs: input.refs ?? [], ...(input.refsWhy ? { refsWhy: input.refsWhy } : {}), ...(input.purpose ? { purpose: input.purpose } : {}) }, now, multiFrom);
+    const meta = newProjectMeta({ type: input.kind ?? null, target: input.target ?? "", note: input.note ?? "", refs: input.refs ?? [], ...(input.refsWhy ? { refsWhy: input.refsWhy } : {}), ...(input.purpose ? { purpose: input.purpose } : {}), ...(input.direction && nextDirection(undefined, input.direction) ? { direction: nextDirection(undefined, input.direction) } : {}) }, now, multiFrom);
     if (input.adSetup) { meta.yp.adSetup = input.adSetup; meta.yp.isTest = Boolean(input.isTest); }
     const project: YpProject = { id: `demo-${crypto.randomUUID()}`, version: 1, title, assigneeId: input.assigneeId ?? DEMO_ME, ownerId: DEMO_ME, updatedAt: now, yp: meta.yp };
     demoStore = [project, ...demoProjects()];
@@ -622,8 +633,8 @@ function demoClient(): YpClient {
       const project = find(id);
       checkVersion(project.version, expectedVersion);
       const content = Object.keys(fields).length > 0;
-      if ((Object.keys(fields) as (keyof typeof TOPIC_FIELD_OF)[]).some(key => key !== "channel" && !topicFieldEditable(project, key) && !(key === "role" && roleMovable(project)))) throw demoError(409, "FIELD_LOCKED", "지금은 이 칸을 고칠 수 없어요.");   // the channel moves at any step, as on the server
-      const topic = project.yp.topic;
+      if ((Object.keys(fields) as (keyof typeof TOPIC_FIELD_OF)[]).some(key => key !== "channel" && !topicFieldEditable(project, key) && !(key === "role" && roleMovable(project)) && !(key === "direction" && Object.keys(fields.direction ?? {}).every(part => directionOpen(project).includes(part as keyof YpDirection))))) throw demoError(409, "FIELD_LOCKED", "지금은 이 칸을 고칠 수 없어요.");   // the channel moves at any step, as on the server
+      const topic = project.yp.topic, direction = fields.direction ? nextDirection(topic.direction, fields.direction) : topic.direction;
       if (cardCategory !== undefined && (fields.kind === undefined ? topic.type : fields.kind) !== "card") throw demoError(400, "NOT_A_CARD", "카드뉴스의 카테고리만 바꿀 수 있어요.");
       const meta = { ...project.yp, ...(isTest !== undefined ? { isTest } : {}), ...(cardCategory !== undefined ? { cardCategory } : {}) };
       return put({
@@ -632,7 +643,8 @@ function demoClient(): YpClient {
         yp: content ? { ...meta, contentUpdatedAt: new Date().toISOString(), topic: { type: fields.kind !== undefined ? fields.kind : topic.type, target: fields.target ?? topic.target, note: fields.note ?? topic.note, refs: fields.refs ?? topic.refs, ...((fields.refsWhy ?? topic.refsWhy) ? { refsWhy: fields.refsWhy ?? topic.refsWhy } : {}),
           ...((fields.purpose !== undefined ? fields.purpose : topic.purpose) ? { purpose: (fields.purpose !== undefined ? fields.purpose : topic.purpose)! } : {}),
           ...((fields.channel ?? topic.channel) ? { channel: fields.channel ?? topic.channel } : {}),
-          ...((fields.role !== undefined ? fields.role : topic.role) ? { role: (fields.role !== undefined ? fields.role : topic.role)! } : {}) } } : meta,
+          ...((fields.role !== undefined ? fields.role : topic.role) ? { role: (fields.role !== undefined ? fields.role : topic.role)! } : {}),
+          ...(direction ? { direction } : {}) } } : meta,
       });
     },
     topicGate: (id, action, expectedVersion, reply, to) => gate(id, "topic", action, expectedVersion, reply, to),

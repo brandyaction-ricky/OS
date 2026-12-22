@@ -2350,3 +2350,40 @@
   .linear-shell .ui-v2.yp .yp-fd-top10{grid-template-columns:minmax(0,1fr)}
 }
 }
+
+/* 영상 방향 (2026-12-22): 누가 · 해 주는 일 · 약속 한 줄 카드와 후보마다의 「방향 맞음 · 벗어남」. 기획안에서는 진행 줄 바로 아래에 붙어 있음 */
+@layer os.screen {
+.linear-shell .ui-v2.yp .yp-dir{margin-bottom:12px;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;background:var(--card)}
+.linear-shell .ui-v2.yp .yp-dir-row{display:flex;align-items:flex-start;gap:12px}
+.linear-shell .ui-v2.yp .yp-dir-t{flex:none;font-size:14px;line-height:1.6}
+.linear-shell .ui-v2.yp .yp-dir dl{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,5fr);gap:4px 18px;flex:1;min-width:0;margin:0}
+.linear-shell .ui-v2.yp .yp-dir dl>div{display:flex;gap:8px;min-width:0}
+.linear-shell .ui-v2.yp .yp-dir dt{flex:none;color:var(--muted);font-size:13px;line-height:1.7}
+.linear-shell .ui-v2.yp .yp-dir dd{min-width:0;margin:0;font-size:14px;line-height:1.6}
+.linear-shell .ui-v2.yp .yp-dir-pin{position:sticky;top:110px;z-index:16;box-shadow:0 6px 14px -10px color-mix(in srgb,var(--media-shadow) 45%,transparent)}
+.linear-shell .ui-v2.yp .yp-dir-pin:not(.yp-dir-open) dd{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.linear-shell .ui-v2.yp .yp-dir-pin.yp-dir-open{max-height:calc(100vh - 200px);overflow:auto}
+.linear-shell .ui-v2.yp .yp-dir-edit{display:grid;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line-soft)}
+.linear-shell .ui-v2.yp .yp-dir-fields{display:grid;gap:16px}
+.linear-shell .ui-v2.yp .yp-dir-kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.linear-shell .ui-v2.yp .yp-dir-kinds .yp-rc{min-width:0;color:var(--text);font:inherit;text-align:left}
+.linear-shell .ui-v2.yp .yp-dir-kinds .yp-rc:disabled{cursor:default}
+.linear-shell .ui-v2.yp .yp-dir-kinds .yp-rc:disabled:not(.yp-on){opacity:.6}
+.linear-shell .ui-v2.yp .yp-dir-kinds+.yp-in{margin-top:8px;max-width:420px}
+.linear-shell .ui-v2.yp .yp-fit{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 0;font-size:13px;line-height:1.5}
+.linear-shell .ui-v2.yp .yp-fit>:is(.yp-tag,.yp-aitag,.yp-seg2){flex:none}
+.linear-shell .ui-v2.yp .yp-fit>.yp-in{flex:1 1 220px;width:auto;min-width:0}
+.linear-shell .ui-v2.yp .yp-fit-why{min-width:0;color:var(--text)}
+.linear-shell .ui-v2.yp .yp-cand>.yp-fit{margin-left:16px}
+.linear-shell .ui-v2.yp .yp-gives{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;font-size:13px}
+.linear-shell .ui-v2.yp .yp-gives select{display:inline-block;width:auto}
+@media (max-width:820px){
+  .linear-shell .ui-v2.yp .yp-dir{padding:8px 12px}
+  .linear-shell .ui-v2.yp .yp-dir-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px}
+  .linear-shell .ui-v2.yp .yp-dir dl{grid-row:2;grid-template-columns:minmax(0,1fr);gap:0}
+  .linear-shell .ui-v2.yp .yp-dir-row>.yp-btn{grid-area:1/2/3/3;align-self:center}
+  .linear-shell .ui-v2.yp .yp-dir-pin{top:161px}
+  .linear-shell .ui-v2.yp .yp-dir-pin:not(.yp-dir-open) dd{-webkit-line-clamp:1}
+  .linear-shell .ui-v2.yp .yp-gives select{min-height:44px}
+}
+}

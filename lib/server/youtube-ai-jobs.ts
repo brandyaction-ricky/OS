@@ -33,7 +33,7 @@ import { readDiagramCatalog } from "./diagram-catalog";
 import { myinPartsCardSection } from "@/lib/myin-parts";
 import { kitForCard } from "@/lib/youtube-process/channel-style";
 import { assertKitInputs, kitInputKey, kitJobCard, saveStaffKit } from "./youtube-kit-job";
-import { assertSourceWhyInputs, assertV1ColumnInputs, assertV1PlanInputs, assertV1RetitleInputs, assertV1ShortsInputs, displayName, isYoutubeV1, saveSourceWhy, saveV1Column, saveV1Plan, saveV1Retitle, saveV1Shorts, sourceWhyCard, sourceWhyInputKey, v1ColumnCard, v1ColumnInputKey, v1PlanCard, v1PlanInputKey, v1RetitleCard, v1RetitleInputKey, v1ShortsCard, v1ShortsInputKey, v1ScriptCardInputs, v1ShortsSource, v1Stages, v1Title } from "./youtube-process-ai";
+import { assertDirectionInputs, assertSourceWhyInputs, assertV1ColumnInputs, assertV1PlanInputs, assertV1RetitleInputs, assertV1ShortsInputs, directionCard, directionInputKey, directionNow, displayName, isYoutubeV1, saveDirection, saveSourceWhy, saveV1Column, saveV1Plan, saveV1Retitle, saveV1Shorts, sourceWhyCard, sourceWhyInputKey, v1ColumnCard, v1ColumnInputKey, v1PlanCard, v1PlanInputKey, v1RetitleCard, v1RetitleInputKey, v1ShortsCard, v1ShortsInputKey, v1ScriptCardInputs, v1ShortsSource, v1Stages, v1Title } from "./youtube-process-ai";
 import { SLOTS, ypPullStyle } from "@/lib/youtube-process/stages";
 import { packagingPick } from "@/lib/youtube-process/discover";
 import { projectFromRecord, projectName, topicKeywords, type YpProject } from "@/lib/youtube-process/project";
@@ -83,9 +83,9 @@ async function frontBack(projectId: string): Promise<FrontBack> {
 // MCP with a personal agent key, takes a job, does the text work on its own plan and submits; the OS only checks and stores.
 export const STAFF_AI_JOB_KIND = "youtube_staff_ai_v1";
 // ③ 화면 설계 is one pass; ② 원고 runs 축 → 설계 → 초안 → 검수 with separate reviews, so it holds the job longer.
-const LEASE_MINUTES = { viewpoint: 60, "scene-notes": 30, thumbs: 60, "scene-plan": 30, script: 120, storyboard: 90, kit: 30, plan: 45, shorts: 30, short: 30, niche: 30, column: 90, "short-copy": 20, retitle: 30, "source-why": 30, "short-topics": 30, "short-recycle": 45, "short-formula": 45, "short-script": 45, "topic-formula": 45, card: 30, "image-creative": 30, "script-notes": 45 } as const;
+const LEASE_MINUTES = { viewpoint: 60, "scene-notes": 30, thumbs: 60, "scene-plan": 30, script: 120, storyboard: 90, kit: 30, plan: 45, shorts: 30, short: 30, niche: 30, column: 90, "short-copy": 20, retitle: 30, "source-why": 30, direction: 30, "short-topics": 30, "short-recycle": 45, "short-formula": 45, "short-script": 45, "topic-formula": 45, card: 30, "image-creative": 30, "script-notes": 45 } as const;
 const TASK_NAME = { viewpoint: "관점 한 장", "scene-notes": "점검 시트 장면 의견 수정안", "script-notes": "원고 구간 의견 수정안", thumbs: "썸네일 후보(그림 · 문구)", "scene-plan": "화면 설계와 발음 검토", script: "원고(축 · 설계 · 초안 · 검수)", storyboard: "마이인 기획표(장면 · 비유 · 자료 후보)",
-  kit: "유튜브 발행키트(제목 · 설명 · 태그 · 챕터 · 고정 댓글)", plan: "기획안(제목 · 썸네일 문구 · 이 영상이 말할 것)", shorts: "쇼츠 구간 제안", column: "SEO 칼럼(HTML)", short: "숏폼 장면(구매 이유 · 자막 · 내레이션 · 필요한 이미지)", "short-copy": "숏폼 제목 · 설명", niche: "틈새 묶기(같은 제목 공식)", retitle: "최종 썸네일 제목 · 문구 다시 뽑기", "source-why": "구조를 가져온 영상 — 왜 눌렸나",
+  kit: "유튜브 발행키트(제목 · 설명 · 태그 · 챕터 · 고정 댓글)", plan: "기획안(제목 · 썸네일 문구 · 이 영상이 말할 것)", shorts: "쇼츠 구간 제안", column: "SEO 칼럼(HTML)", short: "숏폼 장면(구매 이유 · 자막 · 내레이션 · 필요한 이미지)", "short-copy": "숏폼 제목 · 설명", niche: "틈새 묶기(같은 제목 공식)", retitle: "최종 썸네일 제목 · 문구 다시 뽑기", "source-why": "구조를 가져온 영상 — 왜 눌렸나", direction: "제목 · 썸네일 — 영상 방향에 맞나",
   "short-topics": "숏폼 주제 후보(롱폼 원고에서)", "short-recycle": "롱폼에서 나온 숏폼 구간(롱폼 음성 그대로)", "short-formula": "숏폼 공식 · 주제 후보(참고 영상에서)", "topic-formula": "롱폼 제목 공식 · 주제 후보(참고 영상에서)", "short-script": "숏폼 대본(확정한 주제 · 공식으로)", card: "카드뉴스 초안(포맷별 카드 글 · 캡션)", "image-creative": "이미지 광고(포맷 · 소구 · 카피 · 이미지 시험)" } as const;
 const versionRef = z.object({ id: z.string(), version: z.number() });
 // 리키 관제실 시안 P2 「결론 먼저」: the staff AI tops its result with one line, what it did, its sources and the 정본 check, so
@@ -105,7 +105,7 @@ complete 할 때 result 옆에 report도 보내 주세요. 사람은 「한눈�
 export const SCRIPT_ROLES = ["유입형", "전환형", "판매형"] as const;
 const jobMetaSchema = z.object({
   canonTrace: z.array(z.object({ id: z.string().uuid(), title: z.string(), version: z.number().int(), bundle: z.string().optional(), sections: z.array(z.string()).optional() })).optional(),
-  kind: z.literal(STAFF_AI_JOB_KIND), task: z.enum(["thumbs", "scene-plan", "script", "storyboard", "kit", "plan", "shorts", "short", "niche", "column", "short-copy", "retitle", "short-topics", "short-recycle", "short-formula", "short-script", "topic-formula", "card", "image-creative", "script-notes", "scene-notes", "viewpoint", "source-why"]), sourceId: z.string().uuid(), inputKey: z.string().length(64), noteIds: z.array(z.string()).optional(),
+  kind: z.literal(STAFF_AI_JOB_KIND), task: z.enum(["thumbs", "scene-plan", "script", "storyboard", "kit", "plan", "shorts", "short", "niche", "column", "short-copy", "retitle", "short-topics", "short-recycle", "short-formula", "short-script", "topic-formula", "card", "image-creative", "script-notes", "scene-notes", "viewpoint", "source-why", "direction"]), sourceId: z.string().uuid(), inputKey: z.string().length(64), noteIds: z.array(z.string()).optional(),
   // ruleVersions only on jobs made before 2026-10-18; a design no longer depends on script rule versions.
   templateVersion: z.string().optional(), ruleVersions: z.array(versionRef).optional(), targetMinutes: z.number().optional(), role: z.enum(SCRIPT_ROLES).optional(), attachments: z.string().optional(), slot: z.enum(SLOTS).optional(), myinRunId: z.string().uuid().optional(), requestedAt: z.string(),
   requestedStage: z.string().optional(), closedAt: z.string().optional(),
@@ -119,6 +119,8 @@ const jobMetaSchema = z.object({
   // 한눈에 보기: the AI's 결론 먼저 report, and who took the result (채택) so it leaves the list.
   report: jobReportSchema.optional(), adoptedAt: z.string().optional(), adoptedBy: z.string().optional(),
   auto: z.boolean().optional(),
+  /** 영상 방향 when the AI took the job: its 방향 맞음 · 벗어남 belong to that one. */
+  direction: z.object({ gives: z.string(), promise: z.string() }).partial().optional(),
   /** A storyboard no staff AI took in time, written by the company GPT instead (생산성 3번, 2026-12-07). */
   handoff: z.boolean().optional(),
 }).passthrough();
@@ -157,6 +159,8 @@ export const staffJobRequestSchema = z.discriminatedUnion("task", [
   z.object({ task: z.literal("retitle"), sourceId: z.string().uuid(), slot: z.enum(SLOTS), reason: z.string().trim().max(300).default(""), query: z.string().trim().max(60).optional() }).strict(),
   // 기획안 › 구조를 가져온 영상 (요청 2026-12-22): why each was clicked, what we take and what we cannot.
   z.object({ task: z.literal("source-why"), sourceId: z.string().uuid() }).strict(),
+  // 기획안 › 영상 방향 (요청 2026-12-22): 방향 맞음 · 벗어남 and why, for every 제목 · 썸네일 문구.
+  z.object({ task: z.literal("direction"), sourceId: z.string().uuid() }).strict(),
   // 숏폼 대본 정본 입구 A (2026-10-28): 숏폼 주제 후보 from a longform's 원고; then a 숏폼's 대본 from the shorts found by query.
   z.object({ task: z.literal("short-topics"), sourceId: z.string().uuid(), count: z.number().int().min(1).max(5).default(3) }).strict(),
   z.object({ task: z.literal("short-recycle"), sourceId: z.string().uuid(), count: z.number().int().min(1).max(5).default(5) }).strict(),
@@ -337,6 +341,10 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     const state = await readPipeline(actor, input.sourceId);
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
     source = state.source; title = jobTitle(state); inputKey = sourceWhyInputKey(state);
+  } else if (input.task === "direction") {
+    const state = await readPipeline(actor, input.sourceId);
+    if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
+    source = state.source; title = jobTitle(state); inputKey = directionInputKey(state);
   } else if (input.task === "retitle") {
     const state = await readPipeline(actor, input.sourceId);
     if (!isYoutubeV1(state.source)) throw new ApiError(409, "NOT_YOUTUBE_PROJECT", "유튜브 공정 프로젝트에서만 보낼 수 있어요.");
@@ -688,7 +696,7 @@ async function ownJob(agent: RequestActor, jobId: string) {
 }
 
 async function closeStale(job: OsRecord, m: JobMeta): Promise<never> {
-  const where = m.task === "image-creative" ? "이미지 광고" : m.task === "card" ? "카드뉴스 › 카드 만들기" : m.task === "script" || m.task === "script-notes" || m.task === "viewpoint" ? "② 원고" : m.task === "scene-notes" ? "③ 점검 시트 장면 의견" : m.task === "kit" ? "⑦ 유튜브 관리" : m.task === "plan" || m.task === "source-why" ? "기획안" : m.task === "shorts" ? "쇼츠" : m.task === "column" ? "쇼츠 · 칼럼 › SEO 칼럼" : m.task === "short" ? "숏폼 제작" : m.task === "short-copy" ? "숏폼 내보내기" : m.task === "retitle" ? "제작 › 최종 썸네일" : m.task === "short-topics" ? "쇼츠 · 칼럼 › 숏폼 주제" : m.task === "short-recycle" ? "쇼츠 · 칼럼 › 롱폼에서 뽑기" : m.task === "short-formula" ? "숏폼 주제" : m.task === "short-script" ? "숏폼 대본" : m.task === "topic-formula" ? "주제" : "③ 영상 제작";
+  const where = m.task === "image-creative" ? "이미지 광고" : m.task === "card" ? "카드뉴스 › 카드 만들기" : m.task === "script" || m.task === "script-notes" || m.task === "viewpoint" ? "② 원고" : m.task === "scene-notes" ? "③ 점검 시트 장면 의견" : m.task === "kit" ? "⑦ 유튜브 관리" : m.task === "plan" || m.task === "source-why" || m.task === "direction" ? "기획안" : m.task === "shorts" ? "쇼츠" : m.task === "column" ? "쇼츠 · 칼럼 › SEO 칼럼" : m.task === "short" ? "숏폼 제작" : m.task === "short-copy" ? "숏폼 내보내기" : m.task === "retitle" ? "제작 › 최종 썸네일" : m.task === "short-topics" ? "쇼츠 · 칼럼 › 숏폼 주제" : m.task === "short-recycle" ? "쇼츠 · 칼럼 › 롱폼에서 뽑기" : m.task === "short-formula" ? "숏폼 주제" : m.task === "short-script" ? "숏폼 대본" : m.task === "topic-formula" ? "주제" : "③ 영상 제작";
   await saveJob(job, { status: "blocked", metadata: { ...m, lease: undefined, failReason: `기획·제목·원고·영상 기준이 바뀌어 이 요청은 닫았어요. ${where} 화면에서 다시 보내 주세요.` } });
   throw new ApiError(409, "STAFF_AI_JOB_STALE", "입력이 바뀌어 이 작업은 닫혔습니다. 다른 작업을 확인하세요.");
 }
@@ -836,6 +844,13 @@ async function currentSourceWhyInput(job: OsRecord) {
   return state;
 }
 
+async function currentDirectionInput(job: OsRecord) {
+  const m = meta(job);
+  const state = await readPipeline({ supabase: service() }, m.sourceId);
+  try { assertDirectionInputs(state); } catch { await closeStale(job, m); }
+  return state;
+}
+
 async function currentRetitleInput(job: OsRecord) {
   const m = meta(job);
   const state = await readPipeline({ supabase: service() }, m.sourceId);
@@ -950,9 +965,9 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   if (Boolean(m.executor) !== byGpt) throw new ApiError(409, "STAFF_AI_JOB_TAKEN", m.executor ? "GPT가 만드는 작업이에요." : "직원 AI에게 보낸 작업이에요.");
   if (job.status !== "backlog" && !(job.status === "active" && !leaseLive(m.lease))) throw new ApiError(409, "STAFF_AI_JOB_TAKEN", "이미 처리 중이거나 끝난 작업입니다.");
   const minutes = LEASE_MINUTES[m.task];
-  const take = async (canonTrace?: JobMeta["canonTrace"]) => {
+  const take = async (canonTrace?: JobMeta["canonTrace"], direction?: JobMeta["direction"]) => {
     const lease = { token: randomUUID(), expiresAt: new Date(Date.now() + minutes * 60_000).toISOString() };
-    await saveJob(job, { status: "active", stage: "claimed", metadata: { ...m, ...(canonTrace ? { canonTrace } : {}), lease, claimedAt: new Date().toISOString(), issues: [] } });
+    await saveJob(job, { status: "active", stage: "claimed", metadata: { ...m, ...(canonTrace ? { canonTrace } : {}), direction, lease, claimedAt: new Date().toISOString(), issues: [] } });
     return lease;
   };
   if (m.task === "storyboard") {
@@ -1095,7 +1110,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   if (m.task === "thumbs") {
     const state = await readPipeline({ supabase: service() }, m.sourceId);
     try { assertV1ThumbsInputs(state); } catch { await closeStale(job, m); }
-    const lease = await take();
+    const lease = await take(undefined, directionNow(state));
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: await v1ThumbsCard(state, minutes, thumbTool(m), m.targetMinutes ?? 6, m.market, thumbFrame(m), thumbLook(m)) };
   }
   if (m.task === "scene-notes") {
@@ -1117,6 +1132,11 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const lease = await take();
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: sourceWhyCard(state, minutes) };
   }
+  if (m.task === "direction") {
+    const state = await currentDirectionInput(job);
+    const lease = await take(undefined, directionNow(state));
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: directionCard(state, minutes) };
+  }
   if (m.task === "retitle") {
     const state = await currentRetitleInput(job);
     const lease = await take();
@@ -1124,7 +1144,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
   }
   if (m.task === "plan") {
     const state = await currentPlanInput(job);
-    const lease = await take();
+    const lease = await take(undefined, v1Stages(state).project.yp.topic.direction);
     return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: await v1PlanCard(service(), state, minutes, m.market) };
   }
   if (m.task === "kit") {
@@ -1356,6 +1376,12 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, ...saved, next: "담당 PD가 유튜브 공정 › 기획안의 구조를 가져온 영상에서 「AI 추정」 줄을 읽고 고칩니다." };
   }
+  if (m.task === "direction") {
+    const state = await currentDirectionInput(job);
+    const saved = await keepIssues(job, m, () => saveDirection(service(), agent.ownerId, state, input.result, m.inputKey, m.direction));
+    await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
+    return { done: true, ...saved, next: "담당 PD가 유튜브 공정 › 기획안의 제목 · 썸네일에서 「방향 맞음 · 벗어남」을 읽고 고칩니다." };
+  }
   if (m.task === "retitle") {
     const state = await currentRetitleInput(job);
     const saved = await keepIssues(job, m, () => saveV1Retitle(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name }, m.slot ?? "A", m.market));
@@ -1364,7 +1390,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
   }
   if (m.task === "plan") {
     const state = await currentPlanInput(job);
-    const { patterns, ...saved } = await keepIssues(job, m, () => saveV1Plan(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name }, m.market));
+    const { patterns, ...saved } = await keepIssues(job, m, () => saveV1Plan(service(), agent.ownerId, state, input.result, { model: input.model, jobId: job.id, name: agent.name }, m.market, m.direction));
     // 썸네일 고르기 shows the plan's new 공식 근거 videos, not the market of an older picture job (live test 2026-12-17). No candidates yet: the picture job sets it.
     const basis = sharedMarket(patterns, false, new Date().toISOString());
     if (basis && await thumbsMadeCount(state.source.id).catch(() => 0)) await keepThumbFeed({ id: state.source.id, team: state.source.team, ownerId: state.source.owner_id ?? agent.ownerId }, basis).catch(() => undefined);

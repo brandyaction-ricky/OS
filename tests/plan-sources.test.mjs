@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { z } from "zod";
+import { FIT_WHY_MAX, GIVES_MAX } from "../lib/youtube-process/direction.ts";
 import { editWhy, evidence, fillWhy, LEADS, planSources, ratiosText, refsKept, sharedMarks, sourceFrom, SAME_MAX, structureSources, times, WHY_FIELDS, whyOpen, withTheirWhy } from "../lib/youtube-process/sources.ts";
 
 const on = parts => parts.filter(part => part.on).map(part => part.text);
@@ -68,7 +69,7 @@ test("the AI fills only what nobody wrote, and a line a person touches is no lon
   const again = fillWhy(edited, { lead: "주제", structure: "꼭 N가지", cannot: "실제 사건 사진" });
   assert.deepEqual([again.lead, again.structure, again.cannot], ["문구", "꼭 N가지", "실제 사건 사진"]);
   assert.equal("ai" in editWhy(editWhy(edited, { structure: "" }), { cannot: "x" }), false);
-  assert.deepEqual(whyOpen({ ...edited, helped: ["주제"] }), ["structure", "cannot"]);
+  assert.deepEqual(whyOpen({ ...edited, helped: ["주제"] }), ["structure", "cannot", "gives"]);
   const [card] = structureSources({ titles: [{ id: "1", text: "우리", source: filled }], thumbs: [] });
   assert.deepEqual([card.why, card.cannot], [["권위", "문구"], "출연자의 경력"]);
 });
@@ -92,8 +93,8 @@ test("a sentence about the structure still shows what both have by our own words
 test("the server keeps every line of a structure source as it is, and nothing it does not know", () => {
   const server = readFileSync(new URL("../lib/server/youtube-process-stages.ts", import.meta.url), "utf8");
   const code = server.slice(server.indexOf("const sourceVideo ="), server.indexOf("const statSchema ="));
-  const schema = new Function("z", "text", "LEADS", "WHY_FIELDS", "SAME_MAX", `${code}; return sourceSchema;`)(z, max => z.string().max(max), LEADS, WHY_FIELDS, SAME_MAX);
-  const full = { ...fillWhy(video("a"), { lead: "권위", helped: ["문구"], basis: "근거", structure: "딱 N가지", cannot: "경력" }), copy: "글자", at: "2026-12-22T00:00:00.000Z", same: [video("b"), video("c", 1, null, null)] };
+  const schema = new Function("z", "text", "LEADS", "WHY_FIELDS", "SAME_MAX", "GIVES_MAX", "FIT_WHY_MAX", `${code}; return sourceSchema;`)(z, max => z.string().max(max), LEADS, WHY_FIELDS, SAME_MAX, GIVES_MAX, FIT_WHY_MAX);
+  const full = { ...fillWhy(video("a"), { lead: "권위", helped: ["문구"], basis: "근거", structure: "딱 N가지", cannot: "경력", gives: "방법 · 순서" }), copy: "글자", at: "2026-12-22T00:00:00.000Z", same: [video("b"), video("c", 1, null, null)] };
   assert.deepEqual(schema.parse(full), full);
   // Before 왜 눌렸나.
   assert.ok(schema.safeParse({ url: full.url, videoId: full.videoId, structure: "딱 N가지" }).success);

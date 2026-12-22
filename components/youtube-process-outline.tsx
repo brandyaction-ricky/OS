@@ -13,6 +13,7 @@ import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format"
 import { NewsClipPrep } from "./youtube-news-clips";
 import { KnowledgeRichEditor, type KnowledgeRichEditorMethods } from "./knowledge-rich-editor";
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
+import { DirectionCard } from "./youtube-process-direction";
 import { GateBanner, hhmm, LockedStep, stepAction, Subject, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
 import { useRefFacts } from "./youtube-process-refs";
@@ -331,6 +332,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
       {project.yp.stage === "outline" ? <GateBanner page={page} gate="draft" /> : null}
       {project.yp.stage !== "outline" && editable && anim ? <div className="yp-note yp-warn" role="status"><Info size={16} className="yp-i" aria-hidden="true" /><div>원고를 고치면 바뀐 문단만 음성을 다시 만들어요(그 문단 음성 비용만 들어요). 장면 기획표는 이어받고 바뀐 장면만 다시 맞춰요. 그 뒤 미리보기 확인과 완성 영상은 다시 거쳐요. 이미 만든 최종본은 그대로 남아요.</div></div> : null}
       <Subject page={page} />
+      <DirectionCard page={page} />
       {spokenOnly && stepsDoc ? <ScriptSteps doc={stepsDoc} channel={channelName}
         foot={view ? "6단계 관점 한 장 확인, 8단계 기계 점검 0곳과 따로 검사 기록, 〔 〕 0개, GPT 두 번째 검수 지적 정리(채택해 반영 또는 무시+이유)가 있어야 「다음: 제작」이 열려요. 검수는 첫 원고만 저절로 돌고, 고친 판은 금액을 보고 「다시 검수」를 눌러야 돌아요." : "7단계 「읽은 절」과 8단계 「따로 검사」, GPT 두 번째 검수 지적 정리(채택해 반영 또는 무시+이유)가 있어야 「다음: 제작」이 열려요."}
         done={n => {

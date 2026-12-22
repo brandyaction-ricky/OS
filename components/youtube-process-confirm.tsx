@@ -5,12 +5,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { gateFields, gateName } from "@/lib/youtube-process/confirm";
 import { projectName, stepHref, kindLabel, type YpGate, type YpProject } from "@/lib/youtube-process/project";
+import { directionKey } from "@/lib/youtube-process/direction";
 import { finalPair, LOOK_LINE, LOOK_NAME, PURPOSE_LINE, purposeName, SLOTS, ypLook, type YpShortScript } from "@/lib/youtube-process/stages";
 import { checkShortScript } from "@/lib/youtube-process/short-script";
 import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
 import { errorMessage, youtubeProcessClient, type YpBundle, type YpClient, type YpMember } from "./youtube-process-data";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
+import { FitLine } from "./youtube-process-direction";
 import { SourceBox, TitleRuleNote, useRefFacts, useTitleRules } from "./youtube-process-refs";
 import { ShortConfirmDetail } from "./youtube-process-short";
 import { ShortsLog } from "./youtube-process-shorts";
@@ -190,8 +192,8 @@ function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGat
   if (project.yp.topic.type === "short" && gate === "draft") return <ShortScriptDetail script={bundle.stages.shortScript.data} />;
   if (project.yp.topic.type === "short") return <ShortConfirmDetail client={client} bundle={bundle} open={open} />;
   const plan = bundle.stages.plan.data, look = ypLook(plan);
-  const make = bundle.stages.make.data;
-  const pairs = gate === "draft" ? plan.titles.slice(0, 3).map((title, index) => ({ slot: SLOTS[index], title: title.text, source: title.source, thumb: plan.thumbs[index] ?? null, path: null as string | null }))
+  const make = bundle.stages.make.data, dirKey = directionKey(project.yp.topic, plan.opening), gives = project.yp.topic.direction?.gives;
+  const pairs = gate === "draft" ? plan.titles.slice(0, 3).map((title, index) => ({ slot: SLOTS[index], title: title.text, fit: title.fit, source: title.source, thumb: plan.thumbs[index] ?? null, path: null as string | null }))
       .filter(pair => pair.title || pair.thumb)
     : SLOTS.flatMap(slot => { const pair = finalPair(plan, make, slot); return pair ? [{ slot, title: pair.title, thumb: pair.thumb, path: make.thumbs[slot]?.path ?? null, pair }] : []; });
   const final = bundle.finals.at(-1);
@@ -201,11 +203,12 @@ function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGat
     <div className="yp-g3">{pairs.map(pair => <div key={pair.slot} className="yp-abc"><div className="yp-abc-h"><span className={`yp-ltag${pair.slot === "C" ? " yp-c" : ""}`}>{pair.slot}</span>
       {gate === "review" ? "pair" in pair && pair.pair.changed ? <span className="yp-tag yp-warn">컨펌본과 다름</span> : <span className="yp-tag yp-ok">컨펌본 그대로</span> : null}</div>
       <YtCard page={media} thumb={pair.thumb} path={pair.path} title={pair.title} />
-      {gate === "draft" ? <><TitleRuleNote rules={titleRules} text={pair.title} /><TitleRuleNote rules={titleRules} text={pair.thumb?.copy ?? ""} thumb /></> : null}
-      {"source" in pair && pair.source ? <div><b className="yp-lbl">제목</b><SourceBox name={`제목 ${pair.slot}`} source={pair.source} ours={pair.title} can={false} /></div> : null}
-      {gate === "draft" && pair.thumb?.source ? <div><b className="yp-lbl">썸네일</b><SourceBox name={`썸네일 ${pair.slot}`} source={pair.thumb.source} ours={pair.thumb.copy ?? ""} thumb can={false} /></div> : null}
+      {gate === "draft" ? <><TitleRuleNote rules={titleRules} text={pair.title} /><TitleRuleNote rules={titleRules} text={pair.thumb?.copy ?? ""} thumb />
+        <FitLine name={`제목 ${pair.slot}`} text={pair.title} fit={"fit" in pair ? pair.fit : undefined} dirKey={dirKey} /><FitLine name={`썸네일 ${pair.slot}`} text={pair.thumb?.copy} fit={pair.thumb?.fit} dirKey={dirKey} /></> : null}
+      {"source" in pair && pair.source ? <div><b className="yp-lbl">제목</b><SourceBox name={`제목 ${pair.slot}`} source={pair.source} ours={pair.title} ourGives={gives} can={false} /></div> : null}
+      {gate === "draft" && pair.thumb?.source ? <div><b className="yp-lbl">썸네일</b><SourceBox name={`썸네일 ${pair.slot}`} source={pair.thumb.source} ours={pair.thumb.copy ?? ""} ourGives={gives} thumb can={false} /></div> : null}
       {"pair" in pair && pair.pair.changed ? <p className="yp-hint" style={{ margin: 0 }}>컨펌본: {plan.confirmed?.[pair.slot]?.title}{plan.confirmed?.[pair.slot]?.thumb?.copy && plan.confirmed[pair.slot]!.thumb!.copy !== pair.pair.copy ? ` · 「${plan.confirmed[pair.slot]!.thumb!.copy}」` : ""}{pair.pair.reason ? <><br />바꾼 이유: {pair.pair.reason}</> : null}</p> : null}</div>)}</div>
-    {gate === "draft" ? <div className="yp-field"><div className="yp-fld-h"><b>이 영상이 말할 것</b></div><ul className="yp-fl2">{project.yp.topic.role ? <li><b>영상 목적</b>{purposeName(project.yp.topic.role)} · {PURPOSE_LINE[project.yp.topic.role]}</li> : null}{project.yp.topic.type === "anim" ? <li><b>영상 형식</b>{look ? `${LOOK_NAME[look]} · ${LOOK_LINE[look]}` : "아직 안 고름"}</li> : null}<li><b>오프닝 (첫 30초)</b>{plan.opening || "—"}</li><li><b>본론</b><div style={{ whiteSpace: "pre-wrap" }}>{plan.body || "—"}</div></li><li><b>클로징 · 다음 행동</b>{plan.closing || "—"}</li></ul>
+    {gate === "draft" ? <div className="yp-field"><div className="yp-fld-h"><b>이 영상이 말할 것</b></div><ul className="yp-fl2">{project.yp.topic.role ? <li><b>영상 목적</b>{purposeName(project.yp.topic.role)} · {PURPOSE_LINE[project.yp.topic.role]}</li> : null}{project.yp.topic.type === "anim" ? <li><b>영상 형식</b>{look ? `${LOOK_NAME[look]} · ${LOOK_LINE[look]}` : "아직 안 고름"}</li> : null}{gives ? <li><b>해 주는 일</b>{gives}</li> : null}<li><b>오프닝 (첫 30초)</b>{plan.opening || "—"}</li><li><b>본론</b><div style={{ whiteSpace: "pre-wrap" }}>{plan.body || "—"}</div></li><li><b>클로징 · 다음 행동</b>{plan.closing || "—"}</li></ul>
       {plan.note ? <><div className="yp-fld-h" style={{ marginTop: 8 }}><b>전달 사항</b></div><p style={{ margin: 0 }}>{plan.note}</p></> : null}</div>
       : <dl className="yp-kv" style={{ gridTemplateColumns: "110px minmax(0,1fr)", marginTop: 12 }}><dt>최종본</dt><dd>{final ? `v${final.v} · ${final.source === "myin" ? "자동 제작" : final.name}${final.durationSeconds ? ` · ${Math.floor(final.durationSeconds / 60)}분 ${Math.round(final.durationSeconds % 60)}초` : ""}` : "—"}</dd>
         <dt>남은 피드백</dt><dd>{open === null ? "—" : `${open}개`}</dd></dl>}

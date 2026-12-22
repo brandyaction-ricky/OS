@@ -8,7 +8,7 @@ import type { RequestActor } from "./auth";
 import { channelCanonDoc, roleDoc, roleDocs, type RoleDoc } from "./canon-roles";
 import { projectCard } from "./channel-canon";
 import type { readPipeline } from "./content-pipeline";
-import { assertV1ScriptInputs, displayName, v1Stages } from "./youtube-process-ai";
+import { assertV1ScriptInputs, displayName, topicKeyPart, v1Stages } from "./youtube-process-ai";
 import { writeStage } from "./youtube-process-stages";
 import { BASIC_CANON_ROLE, BASIC_SPEAKER_ROLE, BROLL_WRITING_ROLE, FORMAT_ROLE, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 import { INSIGHT_FIRST } from "./youtube-stage-docs";
@@ -99,7 +99,7 @@ export function viewpointInputKey(state: Pipeline) {
   const { confirmed, opening, body, closing, note } = plan.data;
   // A 키콘텐츠's page is written in the order of its 키 포맷, so another one picked meanwhile closes the job.
   const form = viewpointPurpose(state) === "판매형" ? [keyFormOf(outline.data.keyForm)] : [];
-  return digest(["yp-v1-viewpoint", project.yp.topic, project.title, confirmed, opening, body, closing, note, ...form]);
+  return digest(["yp-v1-viewpoint", topicKeyPart(project.yp.topic), project.title, confirmed, opening, body, closing, note, ...form]);
 }
 /** The 영상 목적 a new 관점 한 장 is made for (주제에서 고른 것 하나). */
 export const viewpointPurpose = (state: Pick<Pipeline, "source" | "records">) => {

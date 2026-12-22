@@ -1,6 +1,7 @@
 // 유튜브 공정 v1 project rules shared by the API, the screens and the demo store (지시서 6-2 · 8-1).
 import { editableFields } from "./confirm.ts";
 import type { CardCategory, CardListSummary } from "../cardnews/categories.ts";
+import type { YpDirection } from "./direction";
 export type YpStage = "topic" | "draft" | "outline" | "make" | "review" | "upload" | "shorts" | "done";
 export type YpKind = "live" | "anim" | "short" | "card";
 export type YpGate = "topic" | "draft" | "review" | "shorts";
@@ -18,7 +19,8 @@ export interface YpRef { url: string; videoId?: string; title?: string }
 /** role: 영상 목적 (영상 QA 5/7) picked on the 주제 screen — 풀링 · 키풀링 · 키 콘텐츠, stored as 유입형 · 전환형 · 판매형. Picked here once
  *  (대표 2026-12-22): the 기획안, the 관점 한 장, the 원고 and the GPT 검수 all read this one. */
 export type YpRole = "유입형" | "전환형" | "판매형";
-export interface YpTopic { type: YpKind | null; target: string; note: string; refs: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string; role?: YpRole }
+/** direction: 영상 방향 (요청 2026-12-22) — 해 주는 일 and the 약속, which the 기획안 reads instead of keeping its own. */
+export interface YpTopic { type: YpKind | null; target: string; note: string; refs: YpRef[]; refsWhy?: string; purpose?: "ad" | null; channel?: string; role?: YpRole; direction?: YpDirection }
 export interface YpMeta {
   v: 1; stage: YpStage; topic: YpTopic; gates: Record<YpGate, YpGateInfo>; contentUpdatedAt: string; multiFrom?: string; copiedFrom?: string;
   isTest?: boolean;
@@ -163,7 +165,7 @@ export function topicEditable(project: Pick<YpProject, "yp">) {
   return fields === "all" || fields.length > 0;
 }
 /** Topic edit keys (API and form) and the field keys the approver ticks. */
-export const TOPIC_FIELD_OF = { title: "topic.title", kind: "topic.type", target: "topic.target", refs: "topic.refs", refsWhy: "topic.refs", note: "topic.note", purpose: "topic.type", channel: "topic.type", role: "topic.type" } as const;
+export const TOPIC_FIELD_OF = { title: "topic.title", kind: "topic.type", target: "topic.target", refs: "topic.refs", refsWhy: "topic.refs", note: "topic.note", purpose: "topic.type", channel: "topic.type", role: "topic.type", direction: "topic.target" } as const;
 export function topicFieldEditable(project: Pick<YpProject, "yp">, key: keyof typeof TOPIC_FIELD_OF) {
   if (project.yp.topic.type === "card" && project.yp.stage === "draft" && project.yp.gates.draft.state === "none" && (key === "title" || key === "target")) return true;
   const fields = editableFields(project, "topic");
