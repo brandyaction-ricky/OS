@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { OsMember } from "@/lib/api-client";
 import type { OsRecord } from "@/lib/record-types";
-import { isProcess, koreaDay, lineFromTask, processSummary, processView } from "@/lib/team/work-process";
+import { isProcess, koreaDay, lineFromTask, processBoardUrl, processSummary, processView } from "@/lib/team/work-process";
 
 export const processStatus: Record<string, string> = {
   active: "진행 중",
@@ -51,7 +51,7 @@ export function WorkProcess({
   });
   async function copy() {
     try {
-      await navigator.clipboard.writeText(processSummary(plan, koreaDay()));
+      await navigator.clipboard.writeText(processSummary(plan, koreaDay()) + "\n\n공정판 보기 " + processBoardUrl(plan.cohort));
       setNotice("미완료 업무를 텔레그램 형식으로 복사했어요.");
     } catch {
       setNotice("클립보드 권한을 확인해 주세요.");
