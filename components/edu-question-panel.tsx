@@ -6,8 +6,8 @@ import type { ImportState } from "@/lib/edu-questions";
 import { CostTag, tokenEstimate, useCostConfirm, useCostModels } from "./cost-notice";
 import { useSession } from "./session-provider";
 
-interface Status extends ImportState { running: boolean; total: number; folder: string; check: { id: string; title: string }[] }
-const DEMO: Status = { okAt: "2026-12-21T19:32:00.000Z", added: 3, updated: 1, removed: 0, left: 0, running: false, total: 74, folder: "02_Wiki/인사이트/교육_질문답변",
+interface Status extends Omit<ImportState, "skipped"> { running: boolean; total: number; empty: number; folder: string; check: { id: string; title: string }[] }
+const DEMO: Status = { okAt: "2026-12-21T19:32:00.000Z", added: 3, updated: 1, removed: 0, left: 0, running: false, total: 70, empty: 4, folder: "02_Wiki/인사이트/교육_질문답변",
   check: [{ id: "demo-1", title: "교육 질문답변 — 광고를 켰는데 문의가 없을 때 무엇부터 볼까" }] };
 const when = (iso?: string) => iso ? new Date(iso).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "아직 가져온 적이 없어요";
 const URL = "/api/v1/content/edu-questions";
@@ -30,14 +30,14 @@ export function EduQuestionPanel() {
     if (!await confirm({ model: models.sonnet, amount: tokenEstimate(models.sonnet, 2_500, 1_500), detail: "새로 들어온 질문 1건 기준 · 새 글이 없으면 들지 않아요", ok: "가져오기" })) return;
     if (!await send({})) await apiRequest<Status>(URL, { token: accessToken }).then(setStatus, () => undefined);
   };
-  const changed = [status?.updated ? `고친 글 ${status.updated}건` : "", status?.removed ? `지워진 글 ${status.removed}건` : "", status?.left ? `아직 남은 글 ${status.left}건` : ""].filter(Boolean).join(" · ");
+  const changed = [status?.updated ? `고친 글 ${status.updated}건` : "", status?.removed ? `휴지통으로 옮긴 글 ${status.removed}건` : "", status?.left ? `아직 남은 글 ${status.left}건` : ""].filter(Boolean).join(" · ");
   return <section className="panel connection-evidence edu-question-panel" aria-label="에듀 질문 가져오기">
     <header><h2>에듀 질문 가져오기</h2></header>
     <p>에듀 수업 게시판에 「전체 공개」로 올라온 질문과 답변을 매일 새벽 4시 30분에 읽어, 이름 없이 상황만 요약해 회사 문서에 모아요. 비밀 질문은 가져오지 않아요. 기획안 · 관점 한 장 · 원고를 쓰는 AI가 여기서 사례를 찾아요.</p>
     {status ? <dl>
       <div><dt>마지막 가져온 시각</dt><dd>{when(status.okAt)}</dd></div>
       <div><dt>새로 들어온 글</dt><dd>{status.added ?? 0}건{changed ? ` · ${changed}` : ""}</dd></div>
-      <div><dt>모인 문서</dt><dd>{status.total}건 · {status.folder}</dd></div>
+      <div><dt>모인 문서</dt><dd>{status.total}건 · {status.folder}{status.empty ? ` (무엇을 물었는지 알 수 없는 글 ${status.empty}건은 뺐어요)` : ""}</dd></div>
     </dl> : !error ? <p className="quiet-state" role="status">불러오는 중…</p> : null}
     {error || status?.error ? <p className="inline-alert danger" role="alert">{error || `${when(status?.errorAt)}에 끝까지 가져오지 못했어요. ${status?.error}`}</p> : null}
     {status?.check.length ? <>
