@@ -1,7 +1,7 @@
 // 최신정보형 (대표 2026-12-14, 「최신정보형 정본」 §5 · 본보기 원고 「읽는 법」): the 원고 is one sentence a line, and between the 낭독 lines
 // sit lines nobody reads aloud — [클립 n] · [글 n] · [쪽지] with their 원문 / 번역 (「> 」 lines), 「↳ 자막:」 under a 낭독 line, 「//」 between
 // 대목, and the 자료 표 · 근거 표 at the end. Checks and length count only what 안저 reads.
-import { myinSpokenLine } from "../myin-script.ts";
+import { actingOnly, myinSpokenLine } from "../myin-script.ts";
 
 /** A 원고 saved by the editor escapes markdown marks (「\\[클립 1]」, 「\\>」): read each line without them. */
 const plain = (raw: string) => raw.trim().replace(/\\([\\`*_{}[\]()#+\-.!>|])/g, "$1");
@@ -71,7 +71,7 @@ export function newsInserts(md: string): NewsInsert[] {
     }
     const quote = QUOTE.exec(line);
     if (quote && open) { (quote[1] === "원문" ? open.original : open.text).push(quote[2].replace(/^"|"$/g, "").trim()); continue; }
-    if (QUIET_LINE.test(line) || !myinSpokenLine(line)) continue;
+    if (QUIET_LINE.test(line) || !myinSpokenLine(line) || actingOnly(line)) continue;
     open = null; spoken += 1;
   }
   return out;
