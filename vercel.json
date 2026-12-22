@@ -21,7 +21,8 @@
     "app/api/v1/content/channel-reach/route.ts": { "maxDuration": 300 },
     "app/api/v1/content/archive/instagram/route.ts": { "maxDuration": 300 },
     "app/api/v1/content/archive/topics/route.ts": { "maxDuration": 300 },
-    "app/api/v1/content/finder/measure/route.ts": { "maxDuration": 300 }
+    "app/api/v1/content/finder/measure/route.ts": { "maxDuration": 300 },
+    "app/api/v1/content/edu-questions/route.ts": { "maxDuration": 300 }
   },
   "crons": [
     { "path": "/api/v1/indexing/cron", "schedule": "0 18 * * *" },
@@ -35,6 +36,7 @@
     { "path": "/api/v1/content/channel-daily", "schedule": "10 15 * * *" },
     { "path": "/api/v1/content/archive/instagram", "schedule": "20 16 * * *" },
     { "path": "/api/v1/content/archive/topics", "schedule": "30 0 * * *" },
+    { "path": "/api/v1/content/edu-questions", "schedule": "30 19 * * *" },
     { "path": "/api/v1/content/finder/measure", "schedule": "50 * * * *" },
     { "path": "/api/v1/content/automation/cron", "schedule": "35 * * * *" },
     { "path": "/api/v1/content/youtube/cron", "schedule": "45 * * * *" },

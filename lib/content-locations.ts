@@ -14,11 +14,12 @@ export const FOLDER_DEFAULTS = {
   insights: "01_Raw/개인인사이트",
   phoneCaptures: "01_Raw/폰캡처",
   performanceReports: "콘텐츠/성과/주간리포트",
+  eduQuestions: "02_Wiki/인사이트/교육_질문답변",
 } as const;
 export type FolderKey = keyof typeof FOLDER_DEFAULTS;
 export const FOLDER_LABELS: Record<FolderKey, string> = {
   scriptDrafts: "롱폼 원고 초안", archive: "텔레그램 레퍼런스", thumbnailLog: "썸네일 결정 로그", ideaInbox: "아이디어 인박스",
-  productReviews: "상품 후기", insights: "개인 인사이트", phoneCaptures: "폰 캡처", performanceReports: "콘텐츠 성과 주간 리포트",
+  productReviews: "상품 후기", insights: "개인 인사이트", phoneCaptures: "폰 캡처", performanceReports: "콘텐츠 성과 주간 리포트", eduQuestions: "교육 질문답변",
 };
 
 /** Fixed documents, by id. Each has the title and folders it was found by once, to pin it the first time. */

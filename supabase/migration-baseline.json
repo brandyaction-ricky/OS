@@ -1288,6 +1288,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "Server-only. Disable TELEGRAM_PROCESS_CHAT_ID before rollback. Retain published tasks and receipts."
+    },
+    {
+      "file": "20261222120000_trash_edu_question.sql",
+      "sha256": "be444e347ceb92c44f0c71d9b83dce3790c64b9024b0367120f0e5617b0e0325",
+      "purpose": "Moves the OS summary of an EDU question that was deleted or made private to the trash.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "One additive server-only function. Rollback: drop function public.os_trash_edu_question(uuid); the import then reports that it could not move the document."
     }
   ],
   "legacyMigrations": [
