@@ -1298,6 +1298,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "One additive server-only function. Rollback: drop function public.os_trash_edu_question(uuid); the import then reports that it could not move the document."
+    },
+    {
+      "file": "20261222180000_meeting_confirm_by_attendee.sql",
+      "sha256": "481926c744feda90841852e65b664188fe728ee8366930f33262a422df784281",
+      "purpose": "회의 확정: any attendee may review and confirm, 「해결」 stays closed, and attendees are told when a meeting waits for confirmation.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Edits three deployed functions in place, each text matched exactly once; no table or row changes. Rollback: supabase/rollback/20261222180000_meeting_confirm_by_attendee.down.sql."
     }
   ],
   "legacyMigrations": [

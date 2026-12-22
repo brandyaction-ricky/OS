@@ -59,6 +59,9 @@ export function mergeMeetingFields(base: MeetingFields, mine: MeetingFields, the
   return { merged, conflicts };
 }
 
+/** 검토 · 저장 · 확정: any attendee, and an admin (요청 2026-12-22). The database checks the same. */
+export function canConfirmMeeting(meeting: { attendees: string[] }, userId: string | undefined, admin: boolean) { return admin || meeting.attendees.includes(userId ?? ""); }
+
 /** Items a meeting brought over from earlier ones (지난 미결 · 안 끝난 할 일 · 텔레그램 할일), not written in it. */
 export function carriedItem(item: MeetingItem) { return Boolean(item.carried) || item.source === "telegram"; }
 
