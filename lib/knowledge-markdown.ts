@@ -51,3 +51,8 @@ export function escapeLooseAngles(markdown: string): string {
         .replace(VOID_TAG, (_tag, name: string, rest: string) => `<${name}${rest.replace(/\s*\/?$/, "")} />`)).join("");
   }).join("\n");
 }
+
+/** The block editor escapes the "&" of a link address ("\\&name="), and the OS then cannot open the file or the page (2026-12-22). */
+export const plainLinkAddresses = (markdown: string) => markdown
+  .replace(/knowledge-attachment:[^\s)]*/g, address => address.replaceAll("\\", ""))
+  .replace(/\]\((?:\\.|[^()\s\\])*/g, address => address.replaceAll("\\&", "&"));
