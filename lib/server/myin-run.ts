@@ -309,10 +309,13 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const manuscript = saved && news ? newsVoiceMarkdown(saved) : saved;
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
+  // A voice made before 2026-12-22 was read from the 원고 as saved (escapes, 연기 notes): it is still this 원고's voice (assertCurrent).
+  const savedMarkdown = myinScriptMarkdown(manuscript, scriptText, true);
+  const asSaved = { markdown: savedMarkdown, spoken: myinCleanScript(savedMarkdown, true).spoken, subtitles: myinSubtitleMarkdown(manuscript, scriptText, true) };
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
   // 말투 기계 검사: the lines the owner kept, saved with the 구성안 on this same record.
   const styleKeeps = (script?.metadata.yp as { styleKeeps?: { line: string }[] } | undefined)?.styleKeeps ?? [];
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, title, styleKeeps, ...(news ? { news: true as const } : {}), view: Boolean((input as { view?: true }).view),
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, asSaved, title, styleKeeps, ...(news ? { news: true as const } : {}), view: Boolean((input as { view?: true }).view),
     subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
 }
 
@@ -781,8 +784,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const voiceReference = runVoice({ voiceReference: channelVoice });
   if (!process.env.FISH_API_KEY?.trim() || !voiceReference) throw new ApiError(503, "VOICE_WORKER_NOT_CONFIGURED", "Fish Audio 연결을 확인해 주세요.");
   const fingerprint = digestVoiceValue(voiceReference);
-  const markdownHash = sha(input.markdown);
-  await assertOneChannel(sourceId, markdownHash, channel, cards);
+  for (const hash of new Set([input.markdown, input.asSaved.markdown].map(sha))) await assertOneChannel(sourceId, hash, channel, cards);
   // The way the voice is made is part of the run: the same script voiced on the render PC is a new run (new voice), not the old one.
   // 롱폼에서 나온 숏폼: its voice is the longform's, on the render PC that made it — that PC takes the run from the start.
   const recycled = input.recycle ? await recycleFrom(input.recycle) : null;
@@ -791,7 +793,12 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   // 문장별 연기 지시: a longform voice only (a 숏폼 or one cut from a longform keeps its own); on and off are two runs of the same 원고.
   // B-roll 에세이형 never (차분판 · 담백판, 대표 2026-12-21), whatever the saved setting says.
   const dirsOn = Boolean(settings?.voiceDirs) && !input.layout && !recycled && input.renderer !== "web" && input.renderer !== "broll";
-  const runKey = digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, markdownHash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : []), ...(dirsOn ? ["sentence-dirs"] : [])]);
+  const keyOf = (hash: string) => digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, hash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : []), ...(dirsOn ? ["sentence-dirs"] : [])]);
+  // The same words in a 원고 saved with escapes (before 2026-12-22): its run is this one, never a second voice of the same text.
+  const savedHash = sha(input.asSaved.markdown);
+  const sameWords = savedHash !== sha(input.markdown) && input.asSaved.spoken.join("\n") === input.spoken.join("\n");
+  const markdownHash = sameWords && (await actor.supabase.from("os_records").select("id").eq("id", voiceRunId(keyOf(savedHash))).maybeSingle()).data ? savedHash : sha(input.markdown);
+  const runKey = keyOf(markdownHash);
   const id = voiceRunId(runKey);
   const voiceDirs = dirsOn && !(await actor.supabase.from("os_records").select("id").eq("id", id).maybeSingle()).data ? await pickVoiceDirs(input.spoken) : undefined;
   const basicLook = input.renderer === "basic" ? await basicLookOf(sourceId) : undefined;
@@ -827,9 +834,10 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
 /** Drop a run whose script changed after it started; the owner starts a new one. */
 async function assertCurrent(supabase: Service | RequestActor["supabase"], run: MyinRun) {
   const input = await currentInput(supabase, run.sourceId);
-  if (!myinRunMatchesScript(run, { inputKey: input.inputKey, markdownHash: sha(input.markdown), spokenHashes: input.spoken.map(sha) }))
-    throw new ApiError(409, "MYIN_RUN_STALE", "원고가 바뀌었습니다. v13 음성을 다시 시작해 주세요.");
-  return input;
+  const read = [input, input.asSaved].find((text) => myinRunMatchesScript(run, { inputKey: input.inputKey, markdownHash: sha(text.markdown), spokenHashes: text.spoken.map(sha) }));
+  if (!read) throw new ApiError(409, "MYIN_RUN_STALE", "원고가 바뀌었습니다. v13 음성을 다시 시작해 주세요.");
+  // The run's paragraphs are counted in the text it was started from, so it goes on with that same text.
+  return { ...input, markdown: read.markdown, spoken: read.spoken, subtitles: read.subtitles };
 }
 
 /** The ③ panel offers a new run once the 원고 was edited under this one; outside 제작 (no input to compare) it does not. */

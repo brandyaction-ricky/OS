@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/http";
-import { myinCleanScript } from "@/lib/myin-script";
+import { actingLines, actingMissing, myinCleanScript } from "@/lib/myin-script";
 import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { newsSpoken } from "@/lib/youtube-process/news-format";
 import { createServiceSupabase } from "@/lib/supabase/server";
@@ -48,6 +48,8 @@ export async function assertSpokenScript(supabase: RequestActor["supabase"], mar
   // 〔 〕 잠금 (대표 2026-12-16): a guess nobody has settled never goes on to 제작 or the voice.
   const open = bracketLines(spoken);
   if (open.length) throw new ApiError(422, "SCRIPT_BRACKETS_OPEN", `${bracketMissing(open)}: ${open.slice(0, 5).join(" / ")}`);
+  const acting = actingLines(spoken);
+  if (acting.length) throw new ApiError(422, "SCRIPT_ACTING_NOTE", `${actingMissing(acting)}: ${acting.slice(0, 5).map((l) => l.line.slice(0, 80)).join(" / ")}`);
   const short = news ? "" : scriptTooShort(spoken, targetMinutes);
   if (short) throw new ApiError(422, "SCRIPT_TOO_SHORT", short);
   const { issues } = checkScriptBody(spoken, targetMinutes, null, view ? "" : await scriptCanonText(supabase), false, news, view);
