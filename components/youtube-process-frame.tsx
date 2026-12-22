@@ -256,7 +256,8 @@ export function ReplyForm({ control }: { control: ReturnType<typeof useGate> }) 
 }
 
 /** 영상 주제 card with 더 보기 (시안 subjHTML · moreHTML). */
-export function Subject({ page }: { page: YpPage }) {
+/** title: the confirmed 제목 A, shown instead of the topic line once there is one (제작). */
+export function Subject({ page, title }: { page: YpPage; title?: string }) {
   const [open, setOpen] = useState(false);
   const project = page.bundle!.project;
   const [saving, setSaving] = useState(false);
@@ -264,7 +265,7 @@ export function Subject({ page }: { page: YpPage }) {
   // 로건 QA 10/30: a 숏폼's references are kept on its 대본 step — 10 of them read 「없음」 here.
   const refs = [...project.yp.topic.refs, ...(page.bundle!.stages.shortScript?.data.refs ?? [])].filter((ref, at, all) => all.findIndex(row => row.url === ref.url) === at);
   return <>
-    <section className="yp-subj"><div className="yp-subj-m"><div className="yp-subj-k">{project.yp.topic.type === "card" ? "카드 주제" : "영상 주제"}</div><div className="yp-subj-t">{projectName(project)}</div>
+    <section className="yp-subj"><div className="yp-subj-m"><div className="yp-subj-k">{title ? "확정한 제목 A" : project.yp.topic.type === "card" ? "카드 주제" : "영상 주제"}</div><div className="yp-subj-t">{title || projectName(project)}</div>
       <div className="yp-subj-meta"><span className="yp-tag">{kindLabel(project) || "유형 없음"}</span><span>담당 PD: {pd}</span></div></div>
       <button type="button" className="yp-btn" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "접기" : "더 보기"} {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button></section>
     {open ? <section className="yp-card yp-more"><div className="yp-card-b"><dl className="yp-kv">
@@ -282,6 +283,7 @@ export function Subject({ page }: { page: YpPage }) {
       }}><label>제목<input className="yp-in" name="title" required minLength={2} maxLength={200} defaultValue={project.title}/></label><label>대상<input className="yp-in" name="target" maxLength={300} defaultValue={project.yp.topic.target}/></label>
       {mayTrash(project, page.profile?.id, page.profile?.role === "admin") && <label><input type="checkbox" name="isTest" defaultChecked={project.yp.isTest}/> 시험</label>}
       <button className="yp-btn" disabled={saving}>카드 정보 저장</button></form></dd></>}
+      {title ? <><dt>영상 주제</dt><dd>{projectName(project)}</dd></> : null}
       <dt>정밀 타겟</dt><dd>{project.yp.topic.target || "—"}</dd>
       <dt>{project.yp.topic.type === "card" ? "참고 자료" : "참고 영상"}</dt><dd>{refs.length ? refs.map(ref => <div key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title || ref.url}</a></div>) : "없음"}</dd>
       <dt>전달 사항</dt><dd>{project.yp.topic.note || "없음"}</dd>

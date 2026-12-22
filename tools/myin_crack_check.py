@@ -4,7 +4,7 @@ peaking at 2.16×) and reached the finished video. Calibrated by the owner's ear
 videos): only that place is a crack. Places held at 1.9–2.05× are natural rises; 0.06–0.09 s held at 2.16–2.44× in older videos were
 natural too (one, held 0.09 s, still passes: an extra paragraph voiced, tens of won); 3–5× readings where the trackers disagree are errors.
 
-A crack here: frames above 1.9× the paragraph median for 0.08 s or more in a row, peaking between 2.1× and 2.6×, where praat's pitch
+A crack here: frames above 1.9× the paragraph median for 0.08 s or more in a row, peaking between 2.1× and 3.0× (2.6× until 2026-12-22: a 베마이 voice held 2.7× for 0.10 s, heard as metallic, and passed), where praat's pitch
 agrees (within 10 %) with the autocorrelation tracker on most of those frames. Rows are added to the pause check's list as 「음이탈」,
 so the OS voices those paragraphs again by themselves (MYIN_PAUSE_ROUNDS) and lists what is left.
 
@@ -14,7 +14,7 @@ so the OS voices those paragraphs again by themselves (MYIN_PAUSE_ROUNDS) and li
 import hashlib, json, os, sys, wave
 import numpy as np
 
-HIGH, RUN, PEAK_LO, PEAK_HI, AGREE = 1.9, 8, 2.1, 2.6, 0.8
+HIGH, RUN, PEAK_LO, PEAK_HI, AGREE = 1.9, 8, 2.1, 3.0, 0.8
 
 
 def track(x, sr):
@@ -83,6 +83,7 @@ def selftest():
         b = a.copy() if other is None else np.r_[np.full(200, 130.0), np.full(frames, other), np.full(200, 130.0)]
         return decide(a, b)
     assert [x[:2] for x in case(279, 10)] == [(2.0, 0.1)], case(279, 10)  # 4편: 2.15× held 0.10 s → a crack
+    assert [x[:2] for x in case(349, 10)] == [(2.0, 0.1)], case(349, 10)  # 베마이 12-22: 2.68× held 0.10 s → a crack
     assert case(287, 6) == []                                               # 2.2× held 0.06 s: natural in older videos
     assert case(279, 4) == []                                               # a 0.04 s blip (츠·치)
     assert case(255, 12) == []                                              # 1.96× held: a natural rise

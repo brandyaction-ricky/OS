@@ -74,3 +74,6 @@ export function sameNotes<T extends { text: string; n: number }>(notes: T[]) {
  *  place, as his preview() laid one cell per scene of his own (3 × 4 a sheet). */
 export const sheetCells = (sheets: { cells: number[] | null; scenes: unknown[]; urls: unknown[] }) =>
   sheets.cells ?? Array.from({ length: Math.min(sheets.scenes.length || sheets.urls.length * 12, sheets.urls.length * 12) }, (_, i) => i + 1);
+/** Cell `j` of a sheet shown alone: the whole sheet image, enlarged and moved so only that cell is in view. `cells` = how many the sheet has room for
+ *  (a web short's last sheet is only as tall as it needs). */
+export const sheetCrop = (j: number, columns: number, cells: number) => ({ width: `${columns * 100}%`, height: `${Math.ceil(cells / columns) * 100}%`, left: `${-(j % columns) * 100}%`, top: `${-Math.floor(j / columns) * 100}%` });

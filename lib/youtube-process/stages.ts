@@ -444,6 +444,8 @@ export const CHARS_PER_MINUTE_V1 = 390;   // 공백 뺀 350자 = 1분이던 것�
  *  (원리 1편 3,254자 538초 · 2편 3,077자 508초 · 3편 리메이크 4,343자 713초); D는 문단 사이 0.3초 + 1.1배라 3편이 636초. */
 export const PULLING_SEC_PER_CHAR = 0.148;
 const secPerChar = (pace: YpPace) => pace === "broll" ? 60 / BROLL_CHARS_PER_MINUTE : pace ? PULLING_SEC_PER_CHAR : 60 / CHARS_PER_MINUTE_V1;
+/** A voice's length counted from its spoken text before it is made (걸리는 시간 안내). */
+export const voiceSeconds = (spoken: string, broll = false) => Math.max(1, Math.round(spoken.replace(/\s/g, "").length * secPerChar(broll ? "broll" : true)));
 /** Spoken letters (no spaces, headings, tables or images) — the 예상 길이 count (3차 결정 12). */
 export function scriptChars(markdown: string) {
   // The editor writes [ ] as \[ \] — the backslashes are not letters anyone says.
@@ -591,10 +593,14 @@ export function withNotePatch(outline: YpOutline, patch: YpNotePatch, by: string
     const decision = patch.note.decision;
     // 무시 (영상 QA 1/7, 대표 2026-12-21) can still settle a 지적 of the judgement before an edit; 채택 · 수정 요청 need the 원고 it read.
     if (decision && decision.action !== "ignore" && decision.key !== scriptKey(outline.script)) throw new Error("원고가 바뀌었어요. 현재 원고를 검수한 뒤 결정해 주세요.");
-    if (decision && notes.some(note => note.decision?.key === decision.key && note.decision.issue === decision.issue)) throw new Error("이미 결정한 지적이에요.");
+    // 결정 고치기 (영상 QA 4단계 19번): a 지적 set to 「무시」 may be decided again (its reason, or 채택 · 수정 요청 after all); the new decision takes the
+    // old one's place, also one 다시 검수 carried over by its sentence and reason. 채택 · 수정 요청 stay: the 원고 may already hold them.
+    const same = decision ? notes.filter(note => note.decision && (note.decision.key === decision.key && note.decision.issue === decision.issue
+      || note.decision.action === "ignore" && Boolean(decision.reason) && note.decision.reason === decision.reason && bare(note.quote) === bare(patch.note!.quote))) : [];
+    if (same.some(note => note.decision!.action !== "ignore" || decision!.action === "ignore" && note.text === patch.note!.text)) throw new Error("이미 결정한 지적이에요.");
     // The same 지적 again after 다시 검수: one note per passage and comment.
     if (notes.some(note => live(note) && note.quote === patch.note!.quote && note.text === patch.note!.text)) throw new Error("이 문장에 같은 의견이 이미 있어요. 구간 의견에서 그 의견을 이어 가 주세요.");
-    outline = { ...outline, notes: [...notes, { id: newId, ...patch.note, v: outline.versions.at(-1)?.v ?? 0, by, at, state: decision?.action === "ignore" ? "dismissed" : "open" }] };
+    outline = { ...outline, notes: [...notes.filter(note => !same.includes(note)), { id: newId, ...patch.note, v: outline.versions.at(-1)?.v ?? 0, by, at, state: decision?.action === "ignore" ? "dismissed" : "open" }] };
   }
   if (patch.noteState) {
     const { id, state } = patch.noteState, note = notes.find(item => item.id === id);

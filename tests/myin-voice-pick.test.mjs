@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { stepMinutes } from "../lib/myin-voice-queue.ts";
 
 // 음성 고르기 v2 (2026-11-11) asked for four takes a sentence; since 2026-11-25 the render PC voices a longform paragraph once
 // (pkg-staging-20261125-guide), so the price is one pass; shorts keep one take plus a retake where it breaks.
@@ -11,7 +12,7 @@ test("the longform voice price is one pass a paragraph; shorts keep 많게는 2�
   assert.match(panel, /문단마다 한 번에 만들어요/);
   assert.doesNotMatch(panel, /문장마다 4번/);
   assert.match(panel, /끊긴 문장은 한 번 더 만들어 많게는 2배/);
-  assert.match(panel, /amount: voice\.krw \+ \(pulling \? 0 : cta\.krw\) \+ photos \+ again\.krw/);
+  assert.match(panel, /cta = !pulling && !planRenderer, photos = !planRenderer/);
   // 고친 문장만 다시 (11-16): with a changed script the tag counts only the paragraphs the earlier voice lacks.
   assert.match(panel, /voiceEstimate\(run\?\.scriptChanged && run\.voiceReuse \? run\.voiceReuse\.text : voiceText, myinVoice\)\.krw/);
 });
@@ -22,5 +23,9 @@ test("a longform voice lease grows with the script, so four takes a sentence are
   assert.match(run, /claim\(service, "words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\)/);
   assert.match(run, /typeof leaseMs === "function" \? leaseMs\(run\) : leaseMs/);
   assert.match(run, /Date\.parse\(run\.lease\.expiresAt\) < Date\.now\(\)/, "a late result is still refused");
-  assert.match(panel, /run\.layout === "short" \? 8 : 8 \+ Math\.ceil\(run\.paragraphs \* 0\.2\)/);
+  // The minutes shown follow what the last videos took (paragraphs · voice minutes → real minutes, 2026-12), within a fifth.
+  for (const [paragraphs, minutes, took] of [[22, 9, 49], [109, 11.8, 37], [50, 14.8, 45], [75, 7.2, 25]]) {
+    const said = stepMinutes({ stage: "words_pending", paragraphs, seconds: minutes * 60 });
+    assert.ok(Math.abs(said - took) <= took * 0.2, `${paragraphs}문단 ${minutes}분: ${said}분이라고 했는데 ${took}분 걸렸어요`);
+  }
 });

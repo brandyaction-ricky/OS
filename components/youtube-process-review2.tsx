@@ -16,6 +16,8 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
   const review = page.bundle?.stages.review2;
   const cost = useCostConfirm();
   const [editing, setEditing] = useState<{ issue: string; action: "ignore" | "revise" } | null>(null);
+  /** The 「무시」 지적 being decided again (결정 고치기). */
+  const [redo, setRedo] = useState("");
   const [memo, setMemo] = useState("");
   const [busy, setBusy] = useState(false);
   const [tier, setTier] = useState<GptTier>("precise");
@@ -53,7 +55,7 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
     if ("problem" in anchor) { page.fail(new Error(anchor.problem)); return; }
     const text = action === "adopt" ? item.fix || item.reason : memo.trim();
     if (!text || !await saveDecision({ note: { ...anchor, text, decision: { key: data.key, issue, action, gate, reason: item.reason.slice(0, 1000) } } })) return;
-    setEditing(null); setMemo("");
+    setEditing(null); setMemo(""); setRedo("");
   };
   /** What a decided 지적's row offers: its rewrite, or why not (being written · a 수정안 already came · done). */
   const next = (note: YpScriptNote) => {
@@ -110,14 +112,17 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
         <ul style={{ margin: "6px 0 0", paddingLeft: 18, display: "grid", gap: 6 }}>{gate.items.map((item, i) => {
           const issue = review2Issue(gate.gate, i, item);
           const decision = noteFor(item, issue);
+          const choose = <div className="yp-chips">{!stale && <button className="yp-btn yp-sm" onClick={() => void decide(item, gate.gate, issue, "adopt")}>채택</button>}
+              {(stale ? ["ignore"] as const : ["revise", "ignore"] as const).map(action => <button key={action} className="yp-btn yp-sm" onClick={() => { setEditing({ issue, action }); setMemo(""); }}>{action === "revise" ? "수정 요청" : "무시"}</button>)}
+              {editing?.issue === issue && <><input className="yp-in" aria-label="판단 이유" placeholder={editing.action === "ignore" ? "무시할 이유" : "수정할 방향"} maxLength={1000} value={memo} onChange={e => setMemo(e.target.value)} /><button className="yp-btn" disabled={!memo.trim()} onClick={() => void decide(item, gate.gate, issue, editing.action)}>결정 저장</button></>}</div>;
           return <li key={i}>
           <span className={`yp-tag${item.grade === "상" ? " yp-bad" : ""}`}>{item.paragraph}번 문단 · {item.grade}</span> “{item.quote}”
           <div>{item.reason}</div>{item.fix ? <div className="yp-muted">→ {item.fix}</div> : null}
           {decision ? <div className="yp-chips"><b>{decision.decision?.action === "ignore" ? "무시" : decision.decision?.action === "revise" ? "수정 요청" : decision.state === "applied" ? "채택 · 반영함" : decision.state === "proposed" ? "채택 · 수정안 도착" : "채택 · 아직 원고 그대로"}</b> {decision.text}
             {editable && !dirty && !stale && next(decision)}</div>
-            : editable && !dirty && <div className="yp-chips">{!stale && <button className="yp-btn yp-sm" onClick={() => void decide(item, gate.gate, issue, "adopt")}>채택</button>}
-              {(stale ? ["ignore"] as const : ["revise", "ignore"] as const).map(action => <button key={action} className="yp-btn yp-sm" onClick={() => { setEditing({ issue, action }); setMemo(""); }}>{action === "revise" ? "수정 요청" : "무시"}</button>)}
-              {editing?.issue === issue && <><input className="yp-in" aria-label="판단 이유" placeholder={editing.action === "ignore" ? "무시할 이유" : "수정할 방향"} maxLength={1000} value={memo} onChange={e => setMemo(e.target.value)} /><button className="yp-btn" disabled={!memo.trim()} onClick={() => void decide(item, gate.gate, issue, editing.action)}>결정 저장</button></>}</div>}
+            : editable && !dirty && choose}
+          {decision?.decision?.action === "ignore" && editable && !dirty && (redo === issue ? choose
+            : <button type="button" className="yp-btn yp-sm" onClick={() => { setRedo(issue); setEditing(null); }}>결정 고치기</button>)}
           </li>})}</ul></details>)}
       {data.gates.some(gate => gate.pass && !gate.items.length) ? <div className="yp-muted">통과: {data.gates.filter(gate => gate.pass && !gate.items.length).map(gate => REVIEW2_GATE_NAME[gate.gate]).join(" · ")}</div> : null}
       {data.doubts.length ? <details><summary style={{ cursor: "pointer" }}>확인해 볼 것 {data.doubts.length}</summary>

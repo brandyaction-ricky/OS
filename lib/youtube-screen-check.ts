@@ -22,8 +22,9 @@ export function withoutRests<T extends { scenes: { scene: number; kind: string; 
   return { ...result, scenes: result.scenes.filter((item) => !(scenes[item.scene - 1] && isRest(scenes[item.scene - 1]) && (item.kind === "빈 화면" || /검은|검정|비어|빈 화면|자막만/.test(item.issue)))) };
 }
 
-export function screenPrompt(hints: string, short: boolean) {
-  return `영상 하나의 점검 시트${short ? "(세로 숏폼)" : ""}입니다. 시트 한 장에 장면이 3열 × 4행으로 들어 있고, 칸마다 왼쪽 아래 빨간 「#번호」가 장면 번호입니다(오프닝처럼 한 장면이 여러 칸이면 같은 번호). 칸은 그 장면이 거의 끝난 한 순간입니다(예전 시트의 뒤쪽 칸은 조금 이른 순간이라 글자가 차례로 나오는 중일 수 있어요).
+/** `columns`: how the sheet is laid (3 × 4 by the longform engine, 4 × 3 with a plain number by our renderers). */
+export function screenPrompt(hints: string, short: boolean, columns: 3 | 4 = 3) {
+  return `영상 하나의 점검 시트${short ? "(세로 숏폼)" : ""}입니다. 시트 한 장에 장면이 ${columns === 4 ? "4열(가로로 4칸씩)" : "3열 × 4행"}으로 들어 있고, 칸마다 ${columns === 3 ? "왼쪽 아래 빨간 「#번호」가" : short ? "왼쪽 아래 상자 안 숫자가" : "왼쪽 위 숫자가"} 장면 번호입니다(오프닝처럼 한 장면이 여러 칸이면 같은 번호). 칸은 그 장면이 거의 끝난 한 순간입니다(예전 시트의 뒤쪽 칸은 조금 이른 순간이라 글자가 차례로 나오는 중일 수 있어요).
 
 시청자 눈에 문제로 보일 장면만 골라 주세요. 볼 것:
 - 넘침: 글자가 카드 · 상자 · 말풍선 · 화면 밖으로 나감
@@ -42,7 +43,7 @@ ${short ? "- 가림 가능: 꼭 읽어야 할 글자 · 버튼 문구가 화면 
 - 문제가 없으면 scenes는 빈 목록입니다. note에는 전체를 한 줄로 적습니다.
 - 쉬운 한국어로 씁니다.
 
-아래는 장면 기획표의 장면 종류와 글자입니다(참고용 — 번호가 시트와 한두 칸 어긋날 수 있어 시트의 #번호를 기준으로 씁니다).
+아래는 장면 기획표의 장면 종류와 글자입니다(참고용 — 번호가 시트와 한두 칸 어긋날 수 있어 시트의 번호를 기준으로 씁니다).
 ${hints}`;
 }
 

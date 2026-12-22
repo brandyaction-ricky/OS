@@ -140,7 +140,7 @@ export function productionWorkflowState(source: OsRecord, scriptApproved: boolea
     signatures[step] = digest([`production-${step}-v2`, priorSignature, urls[step], assets[step]]);
   }
   const lastReview = (step: ProductionWorkflowStep) => workflow.reviews.filter((review) => review.step === step).at(-1) ?? null;
-  // Owner decision 2026-10-19: for a 마이인 v13 video, ③'s own checks (로건·유쓰 confirm the storyboard and the clips) replace these four.
+  // Owner decision 2026-10-19: for a 마이인 v13 video, ③'s own checks (a person confirms the storyboard and the clips) replace these four.
   if (myinFinal && scriptApproved) return {
     steps: PRODUCTION_WORKFLOW_STEPS.map((step) => ({ key: step, label: productionStepLabel(step), artifactUrls: urls[step], assets: assets[step], signature: signatures[step],
       approved: true, canApprove: false, blocker: "", lastReview: lastReview(step) })),
