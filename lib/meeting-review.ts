@@ -68,8 +68,8 @@ export function readMeetingReview(value: unknown): MeetingReviewItem[] | null {
 }
 
 /** The dictionary applied to every line the AI wrote (2026-12-16 요청): names and terms come out the way the company writes them. */
-export function withMeetingTerms<T extends { summary: string; decisions: string[]; pending: string[]; todos: Array<{ title: string; assignee: string }> }>(result: T, terms: MeetingTerm[] = []): T {
+export function withMeetingTerms<T extends { summary: string; decisions: string[]; decisionDetails?: Array<{ topic: string; brief: string }>; pending: string[]; todos: Array<{ title: string; assignee: string; topic?: string }> }>(result: T, terms: MeetingTerm[] = []): T {
   const fix = (text: string) => normalizeMeetingTerms(text, terms);
-  return { ...result, summary: fix(result.summary), decisions: result.decisions.map(fix), pending: result.pending.map(fix),
-    todos: result.todos.map(todo => ({ ...todo, title: fix(todo.title), assignee: fix(todo.assignee) })) };
+  return { ...result, summary: fix(result.summary), decisions: result.decisions.map(fix), ...(result.decisionDetails ? { decisionDetails: result.decisionDetails.map(detail => ({ ...detail, topic: fix(detail.topic), brief: fix(detail.brief) })) } : {}), pending: result.pending.map(fix),
+    todos: result.todos.map(todo => ({ ...todo, title: fix(todo.title), assignee: fix(todo.assignee), ...(todo.topic ? { topic: fix(todo.topic) } : {}) })) };
 }

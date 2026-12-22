@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { confirmCarried, meetingHasOwnWork, mergeMeetingFields, pendingReview, unresolvedOpenItems } from "../lib/team/meeting-merge.ts";
+import { applyCarriedReview, carriedContext, confirmCarried, keepEarlierSolved, meetingBackground, meetingHasOwnWork, mergeMeetingFields, openItemHistory, pendingReview, STALE_AFTER, unfoldSame, unresolvedOpenItems } from "../lib/team/meeting-merge.ts";
 import { readFileSync } from "node:fs";
 import { withMeetingTerms } from "../lib/meeting-review.ts";
 
@@ -84,4 +84,62 @@ test("only this meeting's own summary puts the ✓ on 자동 정리; others see 
   assert.match(source, /자동 정리 필요/);
   assert.match(source, /참석자나 관리자가 확정할 수 있어요/);
   assert.match(source, /검토하고 확정하기/);
+});
+
+// 2026-12-22 요청: 지난 미결이 계속 쌓이는 문제.
+const QUIET = "오늘 회의에서 이야기 없음";
+const meet = (day, items, extra = {}) => ({ id: day, title: "마이인 회의", starts_at: `2026-12-${day}T01:00:00Z`, metadata: { summary: "정리", items, ...extra } });
+const open = (id, text, extra = {}) => ({ id, kind: "open", text, state: "pending", ...extra });
+
+test("an earlier 해결 is not overwritten by 「이야기 없음」, even when that meeting was confirmed later; talk of today wins", () => {
+  const meetings = [meet("16", [open("a", "QA 담당")]), meet("18", [open("b", "QA 담당", { carried: true, state: "discarded", resolution: "resolved", resolutionBy: "ai", resolutionNote: "각자 맡은 것을 본다" })])];
+  const at = meet("21", []), item = open("c", "QA 담당", { carried: true });
+  const history = openItemHistory(item, at, meetings);
+  assert.equal(history.from.id, "16");
+  const review = reason => applyCarriedReview([item], [{ id: "c", action: "next", reason, assignee: "", dueDate: "" }], () => history, () => undefined)[0];
+  assert.deepEqual([review(QUIET).resolution, review(QUIET).resolutionNote], ["resolved", "12/18 마이인 회의에서 해결로 확정 · 각자 맡은 것을 본다"]);
+  assert.deepEqual([review("다시 정하기로 함").resolution, review("다시 정하기로 함").resolutionNote], ["next", "다시 정하기로 함 · 12/18 마이인 회의에서 해결로 확정 · 각자 맡은 것을 본다"]);
+  assert.match(carriedContext(history), /12\/16 마이인 회의에서 나옴 · 12\/18 마이인 회의에서 해결로 확정/);
+  // The proposal, still unconfirmed, reaches the next meeting in the same words.
+  const next = openItemHistory(open("d", "QA 담당", { carried: true }), meet("23", []), [...meetings, meet("21", [review(QUIET)])]);
+  assert.equal(next.solved, "12/18 마이인 회의에서 해결로 확정 · 각자 맡은 것을 본다");
+  // A person who chose 다음 회의로 after seeing it is not asked again.
+  const kept = openItemHistory(open("d", "QA 담당", { carried: true }), meet("23", []), [...meetings, meet("21", [open("c", "QA 담당", { carried: true, resolution: "next", resolutionBy: "person" })])]);
+  assert.equal(kept.solved, undefined);
+  assert.equal(keepEarlierSolved({ ...item, resolution: "next", resolutionBy: "person" }, history).resolution, "next");
+});
+
+test("three meetings in a row without a word make a 정리 후보; talk, a new question or a person's 계속 두기 starts over", () => {
+  const quiet = id => open(id, "재고 처리", { carried: true, resolution: "next", resolutionBy: "ai", resolutionNote: QUIET });
+  const line = [meet("07", [open("a", "재고 처리")]), meet("14", []), meet("18", [quiet("b")])];
+  assert.equal(openItemHistory(quiet("c"), meet("21", []), line).quiet, STALE_AFTER, "14일(안 나옴) · 18일 · 21일");
+  assert.equal(openItemHistory(quiet("c"), meet("21", [], { summary: "" }), line).quiet, 2, "a meeting not organised yet does not count");
+  assert.equal(openItemHistory(quiet("c"), meet("21", []), [...line.slice(0, 2), meet("18", [open("b", "재고 처리", { carried: true, resolution: "next", resolutionBy: "ai", resolutionNote: "업체에 물어보는 중" })])]).quiet, 1);
+  assert.equal(openItemHistory(quiet("c"), meet("21", []), [...line.slice(0, 2), meet("18", [open("b", "재고 처리", { carried: true, resolution: "next", resolutionBy: "person" })])]).quiet, 1);
+  assert.equal(openItemHistory(open("n", "새 질문"), meet("21", []), line).quiet, 0);
+});
+
+test("미결 asking the same thing fold into one, close together, and can be taken apart for good", () => {
+  const items = [open("a", "반영됐는지 자세히 확인", { carried: true }), open("b", "반영됐는지 확인", { carried: true }), open("c", "다른 일", { carried: true }), open("p", "사람이 고른 것", { carried: true, resolution: "next", resolutionBy: "person" })];
+  const propose = (id, sameAs = "", action = "next") => ({ id, action, reason: action === "next" ? QUIET : "끝남", assignee: "", dueDate: "", sameAs });
+  const run = (list, proposals) => applyCarriedReview(list, proposals, () => ({ quiet: 0 }), () => undefined);
+  const [first, ...rest] = run(items, [propose("a", "b"), propose("b", "a", "resolved"), propose("c"), propose("p", "a")]);
+  assert.deepEqual([first, ...rest].map(item => item.id), ["b", "c", "p"], "a pair pointing at each other keeps one; a person's choice is never folded");
+  assert.deepEqual([first.resolution, first.same.map(item => item.text)], ["resolved", ["반영됐는지 자세히 확인"]]);
+  // Closing the group closes every one of them, in older meetings too.
+  assert.deepEqual(unresolvedOpenItems([meet("14", items.slice(0, 2)), meet("21", [confirmCarried(first)])]), []);
+  assert.equal(unresolvedOpenItems([meet("14", items.slice(0, 2)), meet("21", [{ ...first, resolution: "next" }])]).length, 1);
+  const apart = unfoldSame([first], "b");
+  assert.deepEqual(apart.map(item => [item.id, item.same]), [["b", undefined], ["a", undefined]]);
+  assert.equal(run(apart.map(item => ({ ...item, resolutionBy: undefined })), [propose("a", "b"), propose("b")]).length, 2);
+  // Folded again by a later meeting: nothing is lost on the way.
+  const [again] = run([{ ...first, resolutionBy: "ai" }, items[2]], [propose("b", "c"), propose("c")]);
+  assert.deepEqual(again.same.map(item => item.id).sort(), ["a", "b"]);
+});
+
+test("the AI also gets what was settled and worked on since, newest first, never the meeting's own", () => {
+  const decision = (text, state = "accepted") => ({ id: text, kind: "decision", text, state });
+  const lines = meetingBackground(meet("21", [decision("오늘 결정")]), [meet("14", [decision("옛 결정")]), meet("18", [decision("새 결정"), decision("버림", "discarded")]), meet("21", [decision("오늘 결정")])],
+    [{ title: "끝난 일", status: "done", updated_at: "2026-12-19T01:00:00Z" }, { title: "하는 일", status: "todo", updated_at: "2026-12-20T01:00:00Z" }, { title: "취소", status: "cancelled", updated_at: "2026-12-20T01:00:00Z" }]);
+  assert.deepEqual(lines, ["결정 12/18: 새 결정", "결정 12/14: 옛 결정", "업무 진행 중: 하는 일", "업무 완료 12/19: 끝난 일"]);
 });

@@ -4,37 +4,49 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { teamBusiness } from "../lib/team/business.ts";
+import { confirmCarried } from "../lib/team/meeting-merge.ts";
 
 const source = await readFile(new URL("../lib/server/meeting-telegram.ts", import.meta.url), "utf8");
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const mod = { exports: {} };
-runInNewContext(`(function(require,module,exports){${code}\n})`)((name) => name === "@/lib/team/business" ? { teamBusiness } : {}, mod, mod.exports);
-const { meetingTelegramText } = mod.exports;
+runInNewContext(`(function(require,module,exports){${code}\n})`)((name) => name === "@/lib/team/business" ? { teamBusiness } : name === "@/lib/team/meeting-merge" ? { confirmCarried } : {}, mod, mod.exports);
+const { meetingTelegramMessages } = mod.exports;
 
-const row = { id: "m1", title: "1030 에듀", brand: "브랜디액션 에듀", starts_at: "2026-10-30T02:06:00Z", metadata: { summary: "### MVP QA\n- 기수생 3기 대상", items: [
-  { kind: "decision", text: "MVP는 3기에게 먼저 연다", state: "accepted" },
-  { kind: "task", text: "웨비나 PPT를 만든다", state: "accepted", ownerId: "u1", dueOn: "2026-11-05" },
-  { kind: "task", text: "후기 정리한다", state: "accepted" },
-  { kind: "open", text: "상세 페이지 방향", state: "pending" },
-  { kind: "decision", text: "버린 항목", state: "discarded" },
+const row = { id: "m1", title: "마이인 회의", brand: "마이인", starts_at: "2026-12-21T01:06:00Z", metadata: { summary: "### 안내문\n- 분량", items: [
+  { id: "1", kind: "decision", text: "안내문은 열 장에서 두 장으로 줄이기로 했다.", brief: "열 장 → 두 장으로 줄이기", topic: "안내문", state: "accepted" },
+  { id: "2", kind: "decision", text: "포스터를 붙인다", topic: "포스터", needsOwner: true, state: "accepted" },
+  { id: "3", kind: "decision", text: "반복 내용을 뺀다 <중복>", topic: "안내문", state: "accepted" },
+  { id: "4", kind: "decision", text: "손으로 넣은 결정", state: "accepted" },
+  { id: "5", kind: "task", text: "안내문 새 판을 올린다", state: "accepted", ownerId: "u1", dueOn: "2026-12-21" },
+  { id: "6", kind: "task", text: "의자를 옮긴다", state: "accepted" },
+  { id: "7", kind: "open", text: "다음 행사 날짜", state: "pending" },
+  { id: "8", kind: "decision", text: "버린 항목", state: "discarded" },
 ] } };
 
-test("a confirmed meeting reads as summary, decisions, tasks with owner and date, open items and a link", () => {
-  const text = meetingTelegramText(row, { u1: "제이" }, "https://os.example");
-  assert.match(text, /^📋 회의 확정 · 1030 에듀\n.*브랜디에듀/);
-  assert.match(text, /■ MVP QA\n- 기수생 3기 대상/);
-  assert.match(text, /✅ 결정 1\n- MVP는 3기에게 먼저 연다/);
-  assert.match(text, /📌 업무 2\n- 웨비나 PPT를 만든다 · 제이 · 11\/05까지\n- 후기 정리한다 · 담당 미정/);
-  assert.match(text, /❓ 다음 회의로 1\n- 상세 페이지 방향/);
-  assert.ok(!text.includes("버린 항목"));
-  assert.ok(text.endsWith("OS에서 보기: https://os.example/organization/meetings?meeting=m1"));
+test("the message reads title, 확인 필요, a 업무 box on top, then one box per 안건 with every decision and no 미결 (2026-12-22 요청)", () => {
+  const messages = meetingTelegramMessages(row, { u1: "구성원" });
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0], [
+    "<b>📋 마이인 회의 확정 · 12월 21일(월)</b>", "확인 필요: 담당 미정 업무 1개, 담당이 필요한 결정 1개",
+    "<blockquote><b>업무</b>", "• <b>구성원</b> 안내문 새 판을 올린다 · 12/21까지", "• 의자를 옮긴다 (담당 미정)</blockquote>",
+    "<blockquote><b>1. 안내문</b>", "• 열 장 → 두 장으로 줄이기", "• 반복 내용을 뺀다 &lt;중복&gt;</blockquote>",
+    "<blockquote><b>2. 포스터</b>", "• 포스터를 붙인다 (담당 필요)</blockquote>",
+    "<blockquote><b>3. 그 밖의 결정</b>", "• 손으로 넣은 결정</blockquote>",
+  ].join("\n"));
 });
 
-test("a long summary is cut so the lists and the link still fit Telegram", () => {
-  const text = meetingTelegramText({ ...row, metadata: { ...row.metadata, summary: "가".repeat(9000) } }, {}, "https://os.example");
-  assert.ok(text.length <= 3900);
-  assert.match(text, /…\n\n✅ 결정 1/);
-  assert.ok(text.endsWith("meeting=m1"));
+test("nothing to settle: no empty box, no 확인 필요; without 정리 only 「정리 없음」", () => {
+  const only = (metadata, title = "앵콜 라이브") => meetingTelegramMessages({ ...row, title, metadata }, {});
+  assert.deepEqual([...only({ items: [] })], ["<b>📋 앵콜 라이브 회의 확정 · 12월 21일(월)</b>\n정리 없음"]);
+  assert.match(only({ summary: "### 일정\n- 공유\n### 매출\n- 공유", items: [] })[0], /정한 것 없음 · 공유: 일정, 매출$/);
+  assert.match(only({ summary: "x", items: [{ id: "1", kind: "decision", text: "옛 결정", state: "accepted" }] })[0], /<blockquote><b>결정<\/b>\n• 옛 결정<\/blockquote>$/);
+});
+
+test("a very long meeting goes out in several messages; no decision is cut and each fits Telegram", () => {
+  const items = Array.from({ length: 60 }, (_, index) => ({ id: `d${index}`, kind: "decision", text: `결정 ${index} ${"가".repeat(150)}`, topic: `안건 ${index % 4}`, state: "accepted" }));
+  const messages = meetingTelegramMessages({ ...row, metadata: { summary: "", items } }, {});
+  assert.ok(messages.length > 1 && messages.every(text => text.length <= 4096));
+  for (const item of items) assert.ok(messages.join("\n").includes(item.text), item.id);
 });
 
 test("only a confirmed meeting is shared, never one for attendees only, and a failed send never fails the confirm", async () => {
@@ -43,7 +55,11 @@ test("only a confirmed meeting is shared, never one for attendees only, and a fa
   assert.match(route, /parsed\.data\.action === "meeting\.review"[^\n]*after\(\(\) => shareConfirmedMeeting\(id, origin\)\.catch/);
   const hook = await readFile(new URL("../app/api/v1/telegram/webhook/route.ts", import.meta.url), "utf8");
   assert.match(hook, /meeting_share_business: business\?\.key \?\? null/);
-  assert.match(source, /\.eq\("meeting_share_business", business\)/);
+  assert.match(source, /\.eq\("meeting_share_business", business!\)/);
+  // 「내 텔레그램으로 먼저 보기」 reaches only the person's own chat with the bot, never a room.
+  assert.match(source, /String\(user\.external_chat_id\) === String\(user\.external_user_id\)/);
+  assert.match(route, /parsed\.data\.to === "me"[\s\S]{0,200}shareConfirmedMeeting\(parsed\.data\.id!, new URL\(request\.url\)\.origin, actor\.id\)/);
+  assert.match(source, /parse_mode: "HTML"/);
   assert.match(route, /if \(row\.status !== "done"\) throw new ApiError\(409, "MEETING_NOT_CONFIRMED"/);
   assert.match(route, /actor\.role !== "admin" && row\.owner_id !== actor\.id/);
 });
@@ -51,6 +67,7 @@ test("only a confirmed meeting is shared, never one for attendees only, and a fa
 test("AI to-dos nobody took on and nobody dated start as 결정; 나중에 이어서 goes back to the meeting", async () => {
   const screen = await readFile(new URL("../components/team/meeting-actions.tsx", import.meta.url), "utf8");
   assert.match(screen, /kind: ownerId \|\| dueOn \? "task" as const : "decision" as const/);
+  assert.match(screen, /needsOwner: ownerId \|\| dueOn \? undefined : true/);
   assert.match(screen, /await onChanged\(\); router\.push\(`\/organization\/meetings\?meeting=\$\{encodeURIComponent\(meeting\.id\)\}`\);/);
-  assert.match(screen, /담당·기한 없는 업무 \{loose\.length\}개 → 결정으로/);
+  assert.match(screen, /kind: "decision", needsOwner: true \} : item\)\)\}[^\n]*담당·기한 없는 업무 \{loose\.length\}개 → 결정으로 \(담당 필요\)/);
 });

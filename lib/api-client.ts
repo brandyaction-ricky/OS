@@ -399,12 +399,12 @@ export async function getMeetingRecordingUrl(token: string | null, path: string)
   return apiRequest<{ url: string }>(`/api/v1/meeting-recordings?path=${encodeURIComponent(path)}`, { token });
 }
 
-export interface MeetingTodo { title: string; assignee: string; dueDate: string; dueLabel: string }
-export interface MeetingSummaryResult { summary: string; decisions: string[]; pending: string[]; todos: MeetingTodo[]; carried?: Array<{ id: string; action: "resolved" | "task" | "next"; reason: string; assignee: string; dueDate: string }>; mode: "ai" | "local" }
+export interface MeetingTodo { title: string; assignee: string; dueDate: string; dueLabel: string; topic?: string }
+export interface MeetingSummaryResult { summary: string; decisions: string[]; decisionDetails?: Array<{ topic: string; brief: string; needsOwner: boolean }>; pending: string[]; todos: MeetingTodo[]; carried?: Array<{ id: string; action: "resolved" | "task" | "next"; reason: string; assignee: string; dueDate: string; sameAs?: string }>; mode: "ai" | "local" }
 
-export async function summarizeMeeting(token: string | null, transcript: string, meetingDate?: string, business?: string, carried: Array<{ id: string; text: string }> = []) {
+export async function summarizeMeeting(token: string | null, transcript: string, meetingDate?: string, business?: string, carried: Array<{ id: string; text: string; context?: string }> = [], background: string[] = []) {
   return apiRequest<MeetingSummaryResult>("/api/v1/meeting-summary", {
-    method: "POST", token, body: JSON.stringify({ transcript, meetingDate, business, carried }),
+    method: "POST", token, body: JSON.stringify({ transcript, meetingDate, business, carried, background }),
   });
 }
 

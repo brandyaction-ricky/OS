@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/http";
 import { meetingBusinessOf } from "@/lib/meeting-business";
-import { unresolvedOpenItems } from "@/lib/team/meeting-merge";
+import { openTexts, unresolvedOpenItems } from "@/lib/team/meeting-merge";
 import type { MeetingItem } from "@/lib/knowledge/model";
 
 // 텔레그램 「할일」 → 회의 미결 (2026-12-11 대표 결정). Meetings are not set up ahead, and a meeting already held may still look open,
@@ -10,7 +10,9 @@ import type { MeetingItem } from "@/lib/knowledge/model";
 
 export interface MeetingTodo { brand: string; line: string; key: string; actor: string }
 export type MeetingTodoResult = { state: "queued" | "duplicate" };
-type Item = { id?: string; kind?: string; text?: string; state?: string; carried?: boolean; source?: string };
+type Item = { id?: string; kind?: string; text?: string; state?: string; carried?: boolean; source?: string } & Partial<Pick<MeetingItem, "resolution" | "resolutionNote" | "resolutionBy" | "same" | "apart">>;
+/** 「다음 회의로」 was that meeting's answer: the new one starts without it, so its own 자동 정리 can judge again (2026-12-22 요청). */
+const fresh = <T extends Item>(item: T): T => item.resolution === "next" ? { ...item, resolution: undefined, resolutionNote: undefined, resolutionBy: undefined } : item;
 
 const QUEUE_KIND = "meeting_todo_queued";
 
@@ -39,18 +41,19 @@ export async function joinMeetingTodos(service: SupabaseClient, actorDb: Supabas
   const { data: row } = await actorDb.from("os_records").select("metadata").eq("id", meeting.id).maybeSingle();
   // Whatever a just-made meeting already holds came over from the last meeting (미결 · 안 끝난 할 일): marked carried, so the
   // new meeting still opens at 준비 and counts as empty until something is written in it (2026-12-16 요청).
-  const items: Item[] = (Array.isArray(row?.metadata?.items) ? row.metadata.items as Item[] : []).map(item => ({ ...item, carried: true }));
+  const items: Item[] = (Array.isArray(row?.metadata?.items) ? row.metadata.items as Item[] : []).map(item => ({ ...fresh(item), carried: true }));
   // The database copies only the last meeting's 미결; any older one still open joins too (2026-12-17 요청).
   const { data: others } = await actorDb.from("os_records").select("id,brand,title,starts_at,created_at,metadata").eq("record_type", "meeting")
     .eq("metadata->>workspace", "knowledge").is("archived_at", null).neq("id", meeting.id).order("updated_at", { ascending: false }).limit(300);
   const sameBusiness = (others ?? []).filter(other => (meetingBusinessOf(other.brand ?? "", other.title ?? "")?.recordBrand ?? other.brand) === brand);
-  const have = new Set(items.map(item => item.text?.trim()));
+  const have = new Set(items.flatMap(item => item.text ? openTexts(item as MeetingItem) : []));
   const older = unresolvedOpenItems(sameBusiness as Array<{ starts_at: string | null; created_at: string | null; metadata: { items?: MeetingItem[] } }>)
-    .filter(item => !have.has(item.text.trim())).slice(0, Math.max(0, 100 - items.length))
+    .filter(item => !openTexts(item).some(text => have.has(text))).slice(0, Math.max(0, 100 - items.length))
     .map(item => ({ id: crypto.randomUUID(), kind: "open", text: item.text.trim(), state: "pending", source: item.source ?? "manual", carried: true,
       // A choice made in a meeting nobody confirmed (12-18: AI 해결 제안) comes along as a proposal instead of vanishing (12-21 신고).
-      ...(item.resolution ? { resolution: item.resolution, resolutionNote: item.resolutionNote, resolutionBy: item.resolutionBy } : {}) }));
-  for (const item of older) { items.push(item); have.add(item.text); }
+      ...(item.resolution && item.resolution !== "next" ? { resolution: item.resolution, resolutionNote: item.resolutionNote, resolutionBy: item.resolutionBy } : {}),
+      ...(item.same?.length ? { same: item.same } : {}), ...(item.apart ? { apart: true } : {}) }));
+  for (const item of older) { items.push(item as Item); for (const text of openTexts(item as MeetingItem)) have.add(text); }
   if (!queued?.length && !older.length && !(row?.metadata?.items ?? []).some((item: Item) => !item.carried)) return meeting.version;
   // meeting.save takes at most 100 items.
   const joining = (queued ?? []).filter(q => itemText(String(q.metadata?.line ?? ""))).slice(0, Math.max(0, 100 - items.length));
