@@ -9,7 +9,7 @@ import type { YpReviewer } from "./reviewers";
 import type { YpKind, YpRef, YpRole } from "./project";
 import type { YpSource } from "./sources";
 import type { ThumbSavedEdit } from "./thumb-edit.ts";
-import { THUMB_STYLES, thumbLayout, type ThumbExtra, type ThumbFrameKind, type ThumbLook } from "./thumb-style.ts";
+import { isSpecFrame, THUMB_STYLES, thumbLayout, type ThumbExtra, type ThumbFrameKind, type ThumbLook } from "./thumb-style.ts";
 import type { AdResult } from "./ad-results";
 import type { CardDraft, CardFormatId } from "../cardnews/formats.ts";
 import { narrationFromMarkdown } from "../youtube-narration-document.ts";
@@ -41,7 +41,7 @@ export const slotOf = (index: number): YpSlot | "예비" => index < SLOTS.length
 export interface YpThumbPick { candidate: string; accent?: string; diff?: "카피" | "그림" | "배치"; frame?: ThumbFrameKind; flip?: boolean; extras?: ThumbExtra[]; kickerAt?: { x: number; y: number }; look?: ThumbLook }
 /** The frame a picked thumbnail was made in, carried into 제작's 다듬기 (인물형 2026-11-24) — with a collage's 이름표 (2026-11-29) and its 속마음 spot (2026-12-06). */
 export const pickFrame = (pick?: YpThumbPick | null) => pick?.frame ? { frame: pick.frame, ...(pick.frame === "person" && pick.flip ? { flip: true } : {}),
-  ...(pick.frame === "collage" && pick.extras?.length ? { extras: pick.extras } : {}), ...((pick.frame === "collage" || pick.frame === "spec") && pick.kickerAt ? { kickerAt: pick.kickerAt } : {}),
+  ...(pick.frame === "collage" && pick.extras?.length ? { extras: pick.extras } : {}), ...((pick.frame === "collage" || isSpecFrame(pick.frame)) && pick.kickerAt ? { kickerAt: pick.kickerAt } : {}),
   ...(pick.frame === "collage" && pick.look ? { look: pick.look } : {}) } : {};
 export interface YpThumb { id: string; mode: "img" | "text"; path?: string; screen?: string; copy?: string; pick?: YpThumbPick; source?: YpSource }
 export interface YpPick { title: string; thumb: YpThumb | null }

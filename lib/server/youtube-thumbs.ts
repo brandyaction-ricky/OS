@@ -11,7 +11,7 @@ import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import { SLOTS } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
 import { projectCard } from "./channel-canon";
-import { collageLook, THUMB_BASIC, THUMB_COLLAGE, THUMB_FRAMES, THUMB_PERSON, THUMB_SPEC, thumbLayout, thumbStyleFor, withChannelAccent, type ThumbCopy, type ThumbFrameKind, type ThumbLook, type ThumbSubject, type ThumbTool, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
+import { collageLook, isRedFrame, isSpecFrame, THUMB_BASIC, THUMB_COLLAGE, THUMB_FRAMES, THUMB_PERSON, THUMB_RED, THUMB_SPEC, thumbLayout, thumbStyleFor, withChannelAccent, type ThumbCopy, type ThumbFrameKind, type ThumbLook, type ThumbSubject, type ThumbTool, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
 import { thumbCopySchema, thumbEditSchema } from "@/lib/youtube-process/thumb-edit";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
@@ -134,7 +134,7 @@ async function thumbInputs(state: Pipeline, tool: ThumbTool, count: number, mark
 export async function v1ThumbsCard(state: Pipeline, leaseMinutes: number, tool: ThumbTool, count: number, market?: PackagingMarket, frame?: ThumbFrameKind, look?: ThumbLook) {
   if (frame === "person") return personThumbsCard(state, leaseMinutes, tool, count, market);
   if (frame === "collage") return collageThumbsCard(state, leaseMinutes, tool, count, market, look);
-  if (frame === "spec") return specThumbsCard(state, leaseMinutes, tool, count, market);
+  if (isSpecFrame(frame)) return specThumbsCard(state, leaseMinutes, tool, count, market, frame);
   if (frame === "basic") return basicThumbsCard(state, leaseMinutes, tool, count, market);
   const { project } = v1Stages(state);
   const style = thumbStyleFor(project.yp.topic.type)!;
@@ -268,36 +268,43 @@ ${JSON.stringify(inputs, null, 2)}
 /**
  * 규격형 후보 (정본 「[MYIN] 유튜브 썸네일 글자 규격 정본 v1」 2026-12-08, 롱폼 썸네일의 새 기본): one real photo per candidate and three copies
  * whose line count matches the photo — two lines (and an optional 소문구 on top) on a dark photo, one line with one blue word on a bright
- * one. The OS sets every line in the canon's fonts, sizes and places.
+ * one. The OS sets every line in the canon's fonts, sizes and places. 레드 박스형 · 레드 글자형 (정본 「[BRANDYACTION] …」 v1 2026-12-18) are the
+ * same job with that canon's shapes: always a dark photo, and the one red place instead of yellow and blue.
  */
-async function specThumbsCard(state: Pipeline, leaseMinutes: number, tool: ThumbTool, count: number, market?: PackagingMarket) {
-  const S = THUMB_SPEC;
-  const inputs = await thumbInputs(state, tool, count, market);
-  return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
-
-## 할 일 — 롱폼 썸네일 후보 ${count}개 (규격형 · 정본 「[MYIN] 유튜브 썸네일 글자 규격 정본 v1」)
-후보 하나 = 사진 1장 + 문구 3개입니다. OS가 문구를 정본 규격(글꼴 · 크기 · 자리 · 색)대로 사진에 얹습니다. 담당 PD가 기획안 화면에서 그림과 문구를 따로 넘기며 A · B · C를 고릅니다. 만든 후보는 하나씩 바로 올립니다.
-그림은 ${TOOL_NAME[tool]}로 이 컴퓨터에서 담당자 계정으로 만듭니다.
-
-## 두 가지 모양 — 사진을 만들기 전에 이 후보가 어느 쪽인지 정합니다
+async function specThumbsCard(state: Pipeline, leaseMinutes: number, tool: ThumbTool, count: number, market?: PackagingMarket, frame?: ThumbFrameKind) {
+  const red = isRedFrame(frame), S = red ? THUMB_RED : THUMB_SPEC, name = !red ? "규격형" : frame === "redbox" ? "레드 박스형" : "레드 글자형";
+  const canon = `[${red ? "BRANDYACTION" : "MYIN"}] 유튜브 썸네일 글자 규격 정본 v1`;
+  const shapes = red ? `## 두 가지 모양 — 사진은 모두 어두운 쪽입니다
+- 2줄형 (기본): 윗줄(흰색, 85px, 누구 · 어떤 상황인지) + 아랫줄(${frame === "redbox" ? "레드 박스 안 흰 글자" : "밝은 레드 글자"}, 140px, 부르는 말이나 궁금증, 9자까지).
+  맨 위에 소문구(속마음 한마디, 흰 명조 45px, 따옴표 없이)를 더할 수 있어요 — 그러면 문구는 세 줄 "소문구\\n윗줄\\n아랫줄"입니다. 소문구 기본 자리는 오른쪽 위(오른쪽 100 · 위 125)이고, 사람이 화면 왼쪽에 있으면 kicker로 그 사람 머리 옆 자리를 적습니다.
+- 1줄형: 한 줄(흰색, 140px, 가운데, 9자까지) + accent = 그 줄의 핵심 단어 하나(레드). 소문구는 쓰지 않습니다.
+- 한 후보의 문구 3개는 모두 같은 줄 수입니다. 아랫줄(1줄형은 그 줄)이 10자면 OS가 120px로 줄이고, 11자부터는 받지 않으니 글자를 줄여 씁니다.` : `## 두 가지 모양 — 사진을 만들기 전에 이 후보가 어느 쪽인지 정합니다
 - 2줄형 (어두운 사진): 윗줄(흰색, 85px, 「직무 고민하느라」처럼 누구 · 어떤 상황인지 7~10자) + 아랫줄(노랑, 140px, 「공고만 보는 사람?」처럼 부르는 말이나 궁금증, 9자까지). 사진 아래쪽은 OS가 어둡게 덮어요.
   맨 위에 소문구(속마음 한마디, 노랑 명조 45px, 따옴표 없이 「다 괜찮아 보이는데...」)를 더할 수 있어요 — 그러면 문구는 세 줄 "소문구\\n윗줄\\n아랫줄"입니다. 소문구 기본 자리는 오른쪽 위(오른쪽 100 · 위 125)이고, 사람이 화면 왼쪽에 있으면 kicker로 그 사람 머리 옆 자리를 적습니다.
 - 1줄형 (밝은 사진): 한 줄(검정, 140px, 가운데, 「나는 왜 제자리일까」처럼 9자까지) + accent = 그 줄 뒤쪽의 핵심 단어 하나(파랑, 「제자리」). 사진 아래쪽은 OS가 흰색으로 흐리게 덮어요. 소문구는 쓰지 않습니다.
-- 한 후보의 문구 3개는 모두 같은 모양(사진에 맞는 줄 수)입니다. 아랫줄(1줄형은 그 줄)이 10자면 OS가 127px로 줄이고, 11자부터는 받지 않으니 글자를 줄여 씁니다.
+- 한 후보의 문구 3개는 모두 같은 모양(사진에 맞는 줄 수)입니다. 아랫줄(1줄형은 그 줄)이 10자면 OS가 127px로 줄이고, 11자부터는 받지 않으니 글자를 줄여 씁니다.`;
+  const inputs = await thumbInputs(state, tool, count, market);
+  return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
+
+## 할 일 — 롱폼 썸네일 후보 ${count}개 (${name} · 정본 「${canon}」)
+후보 하나 = 사진 1장 + 문구 3개입니다. OS가 문구를 정본 규격(글꼴 · 크기 · 자리 · 색)대로 사진에 얹습니다. 담당 PD가 기획안 화면에서 그림과 문구를 따로 넘기며 A · B · C를 고릅니다. 만든 후보는 하나씩 바로 올립니다.
+그림은 ${TOOL_NAME[tool]}로 이 컴퓨터에서 담당자 계정으로 만듭니다.
+
+${shapes}
 
 ## 순서
 1. 레퍼런스(market · references)에서 「누르는 이유」(타겟 · 순간 · 감정 · 궁금증 빈칸 · 제목과 문구의 짝)를 읽습니다. 연출은 베끼지 않습니다.
-2. 장면: 타겟 본인이 이 영상의 고민을 하는 실제 순간 하나. 2줄형이면 어둡고 차분한 장면, 1줄형이면 밝은 장면. 후보끼리, 그리고 already와 장소 · 물건이 겹치지 않게 합니다.
-3. 문구 3개: 첫 문구는 기획안 문구(planCopies)를 이 모양으로 옮긴 것입니다. 2줄형 accent는 비워 둡니다(아랫줄 전체가 노랑).
+2. 장면: 타겟 본인이 이 영상의 고민을 하는 실제 순간 하나. ${red ? "어둡고 차분한 장면." : "2줄형이면 어둡고 차분한 장면, 1줄형이면 밝은 장면."} 후보끼리, 그리고 already와 장소 · 물건이 겹치지 않게 합니다.
+3. 문구 3개: 첫 문구는 기획안 문구(planCopies)를 이 모양으로 옮긴 것입니다. 2줄형 accent는 비워 둡니다(아랫줄 전체가 ${red ? "레드" : "노랑"}).
 4. 프롬프트 = 아래 「공통 블록」 + 빈 줄 + 이 장면 문단(사람의 자세 · 자리, 장소와 빛, 어둡게 · 밝게)으로 사진 1장을 만듭니다(Flow 16:9 · ChatGPT 3:2). 문구는 그림에 넣지 않습니다(OS가 얹어요).
 5. 다듬기: 오른쪽 아래 AI 표시(✦ · 글자)는 옆 배경 질감으로 지우고, 실사 · 전체 컬러인지 확인합니다. 가로 168px로 줄여도 사람과 상황이 읽혀야 합니다. PNG 또는 JPEG, 8MB 이하.
 6. 올리기: process_youtube_ai_job에 action=upload, job_id, lease, mime_type, file_size → 받은 upload_url에 그 파일을 PUT 합니다.
 7. 등록: process_youtube_ai_job에 action=add, job_id, lease, candidate. 등록하면 바로 PD 화면에 뜹니다.
-   candidate = { "path": "upload가 준 path", "scene": "장면 설명 한두 문장(2줄형 · 1줄형 중 무엇인지 포함)", "prompt": "그림에 쓴 프롬프트(장면 문단)", "copies": [{ "text": "윗줄\\n아랫줄 (또는 소문구\\n윗줄\\n아랫줄, 또는 한 줄)", "accent": "1줄형의 파랑 단어(2줄형은 빈 문자열)" }, … 3개], "refs": ["근거 레퍼런스 영상 id"], "why": "왜 눌릴지 한 줄", "checks": { "sparkle": true, "white": false, "color": true, "photo": true } }
-   소문구 자리를 옮길 때만 "kicker": { "x": 가로 %, "y": 세로 % }(소문구 줄 왼쪽 위, 화면 위쪽 55% 안)를 더합니다. 규격형은 subject를 보내지 않고, checks.white는 false로 둡니다.
+   candidate = { "path": "upload가 준 path", "scene": "장면 설명 한두 문장(2줄형 · 1줄형 중 무엇인지 포함)", "prompt": "그림에 쓴 프롬프트(장면 문단)", "copies": [{ "text": "윗줄\\n아랫줄 (또는 소문구\\n윗줄\\n아랫줄, 또는 한 줄)", "accent": "1줄형의 ${red ? "레드" : "파랑"} 단어(2줄형은 빈 문자열)" }, … 3개], "refs": ["근거 레퍼런스 영상 id"], "why": "왜 눌릴지 한 줄", "checks": { "sparkle": true, "white": false, "color": true, "photo": true } }
+   소문구 자리를 옮길 때만 "kicker": { "x": 가로 %, "y": 세로 % }(소문구 줄 왼쪽 위, 화면 위쪽 55% 안)를 더합니다. ${name}은 subject를 보내지 않고, checks.white는 false로 둡니다.
 8. ${count}개를 다 올렸으면 action=complete, result = { "made": 올린 수, "notes": "남길 말(없으면 빈 문자열)" }.
 
-## 규격형 규칙
+## ${name} 규칙
 ${S.rules.map(rule => `- ${rule}`).join("\n")}
 - 공통 블록: ${S.prompt}
 
@@ -412,7 +419,7 @@ export async function addThumbCandidate(job: OsRecord, tool: ThumbTool, by: stri
     if (current.candidates.some(c => c.path === input.path)) { added = current.candidates.find(c => c.path === input.path)!; return current; }
     if (current.candidates.length >= MAX_CANDIDATES) throw new ApiError(409, "THUMB_LAB_FULL", `후보가 ${MAX_CANDIDATES}개라 더 받지 않아요.`);
     added = { ...input, copies: input.copies.map(c => ({ text: c.text, ...(c.accent ? { accent: c.accent } : {}) })), id: randomUUID(), frame, flip: frame === "person" && input.flip ? true : undefined,
-      labels: frame === "collage" && input.labels?.length ? input.labels : undefined, kicker: frame === "collage" || frame === "spec" ? input.kicker : undefined, ...(look ? { look } : {}),
+      labels: frame === "collage" && input.labels?.length ? input.labels : undefined, kicker: frame === "collage" || isSpecFrame(frame) ? input.kicker : undefined, ...(look ? { look } : {}),
       n: Math.max(0, ...current.candidates.map(c => c.n)) + 1, at: new Date().toISOString(), jobId: job.id, by, tool };
     return { ...current, candidates: [...current.candidates, added] };
   });
@@ -446,6 +453,9 @@ async function frameFonts() {
     // 규격형 (정본 2026-12-08): Paperlogy 5 Medium (윗줄) and 7 Bold (아랫줄 · 한 줄).
     ...await Promise.all(([[500, "5Medium"], [700, "7Bold"]] as const).map(async ([weight, name]) =>
       ({ name: THUMB_SPEC.font, data: await fileBuffer(`public/thumb-spec/Paperlogy-${name}.ttf`), weight, style: "normal" as const }))),
+    // 브랜디액션 글자 규격 (정본 2026-12-18): Gmarket Sans Medium (윗줄) and Pretendard Bold (아랫줄 · 한 줄).
+    { name: THUMB_RED.sub.font, data: await fileBuffer("public/thumb-red/GmarketSans-Medium.ttf"), weight: 500 as const, style: "normal" as const },
+    { name: "Pretendard", data: await fileBuffer("lib/cardnews/fonts/Pretendard-700.woff"), weight: 700 as const, style: "normal" as const },
   ];
   // 소문구 in 부크크 명조 once an admin put the file in storage (looked up again after a new upload).
   const kicker = await specKickerFontData();

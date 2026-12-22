@@ -17,7 +17,7 @@ type Loaded = { styles: ChannelStyle[]; version: number; channelCanons?: { id: s
 type Card = ChannelStyleInput & Partial<Pick<ChannelStyle, "version">>;
 const cardOf = (style: ChannelStyle): Card => ({ ...style, purpose: style.purpose ?? "", concept: style.concept ?? "", topics: style.topics ?? "", formats: channelFormats(style),
   voice: style.voice ?? "", youtube: style.youtube ?? "", desc: style.desc ?? "", pinned: style.pinned ?? "", column: style.column ?? "myin", thumbFrame: style.thumbFrame ?? "spec", thumbAccent: style.thumbAccent ?? "", longform: style.longform ?? "", discover: style.discover ?? "", canonId: style.canonId ?? "" });
-const THUMB_FRAME_LABEL = { spec: "규격형", collage: "콜라주형", person: "인물형", basic: "베마이형", "": "기본형" } as const;
+const THUMB_FRAME_LABEL = { spec: "규격형 (마이인 노랑)", redbox: "레드 박스형 (브랜디액션)", redtext: "레드 글자형 (브랜디액션)", collage: "콜라주형", person: "인물형", basic: "베마이형", "": "기본형" } as const;
 
 // The 채널 카드 every screen picks from; read once per page and refreshed when the editor saves.
 let cards: Promise<ChannelStyle[]> | null = null;

@@ -1,8 +1,8 @@
 // 썸네일 합성 틀: one component draws the thumbnail both on screen (the 기획안 picker, the 제작 editor) and as the final PNG (next/og on the
 // server), so what the PD picks and edits is what goes up. Only styles next/og understands (flex, absolute positions, px sizes,
 // filter brightness, overflow hidden — checked on its renderer 2026-11-11). The picture's place is worked out in thumbLayout.
-import type { ReactNode } from "react";
-import { cleanThumbEdit, THUMB_BASIC, THUMB_COLLAGE, THUMB_PERSON, THUMB_SPEC, thumbAccentParts, thumbEndMark, thumbLayout, thumbLookColor, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
+import type { CSSProperties, ReactNode } from "react";
+import { cleanThumbEdit, THUMB_BASIC, THUMB_COLLAGE, THUMB_PERSON, THUMB_RED, THUMB_SPEC, thumbAccentParts, thumbEndMark, thumbLayout, thumbLookColor, type ThumbCollageLine, type ThumbCopy, type ThumbEdit, type ThumbExtraColor, type ThumbStyle, type ThumbSubject } from "./thumb-style.ts";
 
 const EXTRA_COLOR = (style: ThumbStyle): Record<ThumbExtraColor, { color: string; band?: string; edge?: string }> => ({
   ink: { color: style.title.ink }, accent: { color: style.title.accent }, red: { color: "#D92B2B" }, white: { color: "#FFFFFF", band: style.title.ink },
@@ -144,18 +144,19 @@ function CollageFrame({ style, image, copy, edit, layout, titleFamily, extraColo
  */
 function SpecFrame({ style, image, copy, edit, layout, titleFamily, extraColor }: { style: ThumbStyle; image?: string | null; copy: ThumbCopy; edit: ThumbEdit;
   layout: ReturnType<typeof thumbLayout>; titleFamily: string; extraColor: ReturnType<typeof EXTRA_COLOR> }) {
-  const S = THUMB_SPEC, box = layout.photoBox, { kind, kicker, sub, main } = layout.spec!, two = kind === "two";
+  const S = THUMB_SPEC, R = THUMB_RED, box = layout.photoBox, { kind, red, kicker, sub, main } = layout.spec!, two = kind === "two", dark = two || Boolean(red);
   const line = (size: number, weight: number) => ({ display: "flex", fontFamily: S.font, fontSize: size, fontWeight: weight, lineHeight: 1,
     letterSpacing: Math.round(S.tracking * size * 10) / 10, whiteSpace: "pre" as const });
   return (
-    <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: two ? "#0A0C12" : "#FFFFFF" }}>
+    <div style={{ width: style.width, height: style.height, display: "flex", position: "relative", overflow: "hidden", background: dark ? "#0A0C12" : "#FFFFFF" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- the same element is drawn by next/og, which takes no Image component */}
       {image ? <img src={image} alt="" width={box.width} height={box.height}
         style={{ position: "absolute", left: box.left, top: box.top, width: box.width, height: box.height, objectFit: "cover",
           ...(edit.photo ? { filter: `brightness(${edit.photo.brightness})` } : {}) }} /> : null}
-      <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: two ? S.shade : S.one.fade }} />
-      {sub ? <div style={{ ...line(sub.size, S.sub.weight), position: "absolute", left: S.left, top: sub.top, color: S.sub.color, textShadow: S.shadow }}>{sub.text}</div> : null}
-      {two ? <div style={{ ...line(main.size, S.main.weight), position: "absolute", left: S.left, top: main.top, color: S.main.color, textShadow: S.shadow }}>{main.text}</div>
+      <div style={{ position: "absolute", left: 0, top: 0, width: style.width, height: style.height, display: "flex", backgroundImage: red ? R.shade : two ? S.shade : S.one.fade }} />
+      {red ? <RedLines red={red} two={two} sub={sub} main={main} width={style.width} accent={copy.accent} line={line} /> : null}
+      {sub && !red ? <div style={{ ...line(sub.size, S.sub.weight), position: "absolute", left: S.left, top: sub.top, color: S.sub.color, textShadow: S.shadow }}>{sub.text}</div> : null}
+      {red ? null : two ? <div style={{ ...line(main.size, S.main.weight), position: "absolute", left: S.left, top: main.top, color: S.main.color, textShadow: S.shadow }}>{main.text}</div>
         : <div style={{ position: "absolute", left: 0, top: main.top, width: style.width, display: "flex", justifyContent: "center" }}>
           <div style={{ ...line(main.size, S.main.weight), color: S.one.color }}>
             {thumbAccentParts(main.text, copy.accent).map((part, j) => <span key={j} style={{ color: part.accent ? style.channelAccent ?? S.one.accent : S.one.color }}>{part.text}</span>)}
@@ -163,7 +164,7 @@ function SpecFrame({ style, image, copy, edit, layout, titleFamily, extraColor }
         </div>}
       {kicker ? <div style={{ display: "flex", position: "absolute", top: kicker.top, ...(kicker.left !== undefined ? { left: kicker.left } : { right: S.kicker.right }),
         fontFamily: S.kicker.font, fontSize: kicker.size, fontWeight: S.kicker.weight, lineHeight: 1, letterSpacing: Math.round(S.tracking * kicker.size * 10) / 10, whiteSpace: "pre",
-        color: S.kicker.color, WebkitTextStrokeWidth: S.kicker.strokePx, WebkitTextStrokeColor: S.kicker.stroke, paintOrder: "stroke", textShadow: S.kicker.shadow }}>{kicker.text}</div> : null}
+        color: red ? R.kicker.color : S.kicker.color, WebkitTextStrokeWidth: S.kicker.strokePx, WebkitTextStrokeColor: S.kicker.stroke, paintOrder: "stroke", textShadow: S.kicker.shadow }}>{kicker.text}</div> : null}
       {(edit.extras ?? []).map((extra) => (
         <div key={extra.id} style={{ position: "absolute", left: extra.x, top: extra.y, display: "flex", fontFamily: titleFamily, fontWeight: 900, fontSize: extra.size,
           lineHeight: style.title.lineHeight, whiteSpace: "pre", color: extraColor[extra.color].color,
@@ -174,6 +175,23 @@ function SpecFrame({ style, image, copy, edit, layout, titleFamily, extraColor }
       ))}
     </div>
   );
+}
+
+/** 브랜디액션 규격's lines (THUMB_RED; red whatever the channel's 강조색 is): the canon's left edges are the ink's, so each line starts its letters' side gap earlier. */
+function RedLines({ red, two, sub, main, width, accent, line }: { red: "box" | "text"; two: boolean; sub: { text: string; top: number; size: number } | null;
+  main: { text: string; top: number; size: number }; width: number; accent?: string; line: (size: number, weight: number) => CSSProperties }) {
+  const R = THUMB_RED, box = red === "box", left = (ink: number, lsb: number, size: number) => Math.round(ink - lsb * size);
+  const mainLine: CSSProperties = { ...line(main.size, R.main.weight), fontFamily: "Pretendard", color: R.main.color };
+  return <div style={{ position: "absolute", left: 0, top: 0, width, height: 720, display: "flex" }}>
+    {sub ? <div style={{ ...line(sub.size, R.sub.weight), fontFamily: R.sub.font, position: "absolute", left: left(box ? R.box.subLeft : R.text.left, R.sub.lsb, sub.size), top: sub.top, color: R.sub.color, textShadow: R.shadow }}>{sub.text}</div> : null}
+    {!two ? <div style={{ position: "absolute", left: 0, top: main.top, width, display: "flex", justifyContent: "center" }}>
+      <div style={{ ...mainLine, textShadow: R.shadow }}>
+        {thumbAccentParts(main.text, accent).map((part, j) => <span key={j} style={{ color: part.accent ? R.text.color : R.main.color }}>{part.text}</span>)}
+      </div>
+    </div> : box ? <div style={{ position: "absolute", left: R.box.left, top: R.bottom - R.box.height, height: R.box.height, padding: `0 ${R.box.pad}px`, display: "flex", alignItems: "center", background: R.box.color }}>
+      <div style={mainLine}>{main.text}</div>
+    </div> : <div style={{ ...mainLine, position: "absolute", left: left(R.text.left, R.main.lsb, main.size), top: main.top, color: R.text.color, textShadow: R.shadow }}>{main.text}</div>}
+  </div>;
 }
 
 /**
