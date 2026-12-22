@@ -11,7 +11,7 @@ import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject } from "@/lib/youtube-process/project";
 import { AI_NOTE_MAX, oneArrow, pickFrame,
-  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, ypViewFamily, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
+  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, ypR16, ypViewFamily, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
 } from "@/lib/youtube-process/stages";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
@@ -34,6 +34,7 @@ const gptJobsModule = () => import("./youtube-gpt-jobs");
 const cardsModule = () => import("./youtube-process-cards");
 import { shortScriptMissing } from "@/lib/youtube-process/short-script";
 import { PD_TESTS } from "@/lib/youtube-process/pd-check";
+import { chapterMissing } from "@/lib/myin-script";
 import { newsClipsMissing } from "@/lib/youtube-process/news-format";
 import { withLegacyCardEvidence, actOnGate, confirmActionSchema, confirmYoutubeGate, conflict, gateActionSchema, getYoutubeProject, notify, readFailed, saveProject } from "./youtube-process";
 
@@ -515,6 +516,11 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
       // 두 번째 검수 (대표 2026-12-20 · 12-21): no judgement, or 상 · 중 지적 nobody settled, stops 제작 too.
       const judged = review2Missing(review, key, outline.notes, outline.script);
       need(!judged, judged);
+    }
+    // 관점형 on the r16 engine is drawn by 장: said here, not after the voice is made.
+    if (project.yp.topic.type === "anim" && ypR16(stages.plan.data) && ypPullStyle(stages.plan.data) !== "news") {
+      const chapters = chapterMissing(stages.outline.data.script);
+      need(!chapters, chapters);
     }
     if (project.yp.topic.type === "anim") await assertSpokenScript(actor.supabase, stages.outline.data.script, stages.outline.data.spec.runtimeMin, ypPullStyle(stages.plan.data) === "news", stages.outline.data.styleKeeps, ypViewFamily(stages.plan.data));
     // The 원고 the production starts from is kept as its own version (제작 시작 원고 vN).
