@@ -65,7 +65,7 @@ const TAB_HINT: Record<Tab, string> = {
 };
 
 /** bare: inside 주제 찾기 (TopicHub), which shows the page title and the platform switch above. */
-export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
+export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: boolean; channel?: string }) {
   const { accessToken, demo, profile } = useSession();
   const [tab, setTab] = useState<Tab>("breakouts");
   // 영상 QA 7/7: 「② 터진 영상」 opens on 매일 보는 채널 when it has videos — the 찾은 영상 list is a search over everything.
@@ -93,6 +93,8 @@ export function YoutubeDiscoverScreen({ bare = false }: { bare?: boolean }) {
   const ypChannel = home ? undefined : card.id;
   const categories = useMemo(() => discoverCategoriesOf(card, home), [card, home]);
   const pickChannel = (id: string) => { setChannelId(id); setQuery(""); setSource(null); setPick({ category: "all" }); };
+  // The channel chosen above (주제 후보) moves this one too, as if picked here: kept results only, never a new search.
+  useEffect(() => { if (channel) pickChannel(channel); }, [channel]);
 
   const [run, setRun] = useState({ number: 0, key: "" });
   const params = (next: Query) => new URLSearchParams({ days, ...next, ...(ypChannel ? { channel: ypChannel } : {}) }).toString();

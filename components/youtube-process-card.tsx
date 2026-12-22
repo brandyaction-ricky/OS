@@ -103,13 +103,17 @@ export function CardPreview({ draft, index, width, onOver }: { draft: CardDraft;
 }
 
 /** 주제 찾기 › 카드뉴스: a topic of its own (the other three ways in are buttons on a finished video or an approved Threads post). */
-export function CardStart({ initial = "", initialTarget = "", initialNote = "", initialChannel = "", sheet = false }: { initial?: string; initialTarget?: string; initialNote?: string; initialChannel?: string; sheet?: boolean }) {
+export function CardStart({ initial = "", initialTarget = "", initialNote = "", initialChannel = "", channel = "", sheet = false }: { initial?: string; initialTarget?: string; initialNote?: string; initialChannel?: string; channel?: string; sheet?: boolean }) {
   const { accessToken, demo } = useSession();
   const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
   const router = useRouter();
   const [form, setForm] = useState({ title: initial, target: initialTarget, note: initialNote, channel: initialChannel });
+  // 주제 찾기: the channel chosen above (주제 후보) moves this one too; what was typed stays.
+  useEffect(() => { if (channel) setForm(now => ({ ...now, channel })); }, [channel]);
   // 다채널 1단계: the channels that run 카드뉴스; a 카드뉴스 from a video takes that video's channel.
   const channels = useChannelCards().filter(card => channelFormats(card).includes("card"));
+  // What the box shows is what is made: a channel without 카드뉴스 falls back to the first that runs it.
+  const chosen = channels.find(card => card.id === form.channel) ?? channels[0];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [projects, setProjects] = useState<YpProject[] | null>(null);
@@ -125,7 +129,7 @@ export function CardStart({ initial = "", initialTarget = "", initialNote = "", 
   const start = async () => {
     if (!client) return;
     setBusy(true); setError("");
-    const channel = form.channel || channels[0]?.id;
+    const channel = chosen?.id;
     try { const made = await client.createCard({ from: "none", title: form.title.trim(), target: form.target.trim(), note: form.note.trim(), ...(channel ? { channel } : {}) }); router.push(stepHref(1, made.id)); }
     catch (reason) { setError(errorMessage(reason)); setBusy(false); }
   };
@@ -142,7 +146,7 @@ export function CardStart({ initial = "", initialTarget = "", initialNote = "", 
       <div className="yp-card-b" style={{ display: "grid", gap: 10 }}>
         <p className="yp-hint" style={{ margin: 0 }}>만들고 싶은 주제를 한 줄로 적어 주세요.</p>
         {channels.length > 1 ? <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>채널</b></span>
-          <select className="yp-in" aria-label="채널" value={form.channel || channels[0].id} onChange={event => setForm({ ...form, channel: event.target.value })}>
+          <select className="yp-in" aria-label="채널" value={chosen.id} onChange={event => setForm({ ...form, channel: event.target.value })}>
             {channels.map(card => <option key={card.id} value={card.id}>{card.name}</option>)}</select></label> : null}
         <label className="yp-field" style={{ margin: 0 }}><span className="yp-fld-h"><b>한 줄 주제</b><span className="yp-need">필수</span></span>
           <input className="yp-in" required minLength={2} value={form.title} maxLength={200} onChange={event => setForm({ ...form, title: event.target.value })} placeholder="예) 월요일마다 무거운 사람의 공통점" aria-label="한 줄 주제" /></label>

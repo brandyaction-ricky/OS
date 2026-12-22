@@ -28,7 +28,7 @@ const Badge = ({ label, grade }: { label: string; grade: string }) => grade
  * Every morning after the collection the OS groups the last 7 days' cards per channel; 「지금 다시 뽑기」 does it now with the chosen period
  * and 기여도 기준. A person picks a candidate and a 형식, and that tab opens with its start filled in.
  */
-export function ArchiveTopics() {
+export function ArchiveTopics({ onChannel }: { onChannel?: (id: string) => void }) {
   const { accessToken, demo } = useSession();
   const router = useRouter();
   const cards = useChannelCards();
@@ -82,7 +82,7 @@ export function ArchiveTopics() {
     <div className="yp-card-b yp-arct-body">
       <p className="yp-hint yp-arct-m0">아카이브 카드(매일 리서치 · 인스타 저장함 · 인스타 아카이빙)를 AI가 묶은 주제 후보예요. 매일 아침 9시 30분에 새로 뽑아요.</p>
       <div className="yp-row-btns yp-arct-bar">
-        <label className="yp-arc-f"><span>채널</span><select className="yp-in" value={chosen} onChange={(event) => setChannel(event.target.value)}>
+        <label className="yp-arc-f"><span>채널</span><select className="yp-in" value={chosen} onChange={(event) => { setChannel(event.target.value); onChannel?.(event.target.value); }}>
           {channels.map((card) => <option key={card.id} value={card.id}>{card.name}</option>)}</select></label>
         <label className="yp-arc-f"><span>기간</span><select className="yp-in" value={days} onChange={(event) => setDays(Number(event.target.value))}>
           {TOPIC_DAYS.map((n) => <option key={n} value={n}>지난 {n}일</option>)}</select></label>
