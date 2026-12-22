@@ -174,11 +174,11 @@ test("a channel's brief names its card and its 채널 정본 by doc_id, and says
   assert.match(text, /^## 이 영상의 채널 — 「베이직한 생각」 \(먼저 읽기\)/);
   assert.match(text, /- 채널 정본: 「베이직한 생각 — 채널 정본」 \(doc_id: 55555555-5555-4555-8555-555555555555\)/, "GPT pastes it in by this doc_id");
   assert.match(text, /- 운영 형식: 숏폼 · 카드뉴스 · 스레드/);
-  assert.match(text, /내용이 채널 정본과 다르면 채널 정본이 이깁니다\. 마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다\./);
+  assert.match(text, /기본 채널\(브랜디액션\) 기준이에요.*내용이 채널 정본과 다르면 채널 정본이 이깁니다\. 브랜디액션의 말투 · 타겟은 가져오지 않고, 마이인 진단 · 마이인 링크 · 마이인 표현은 채널 정본이 쓰라고 할 때만 씁니다\./, "a 마이인 channel may speak of 마이인");
   assert.doesNotMatch(text, /목적|컨셉|주제 축/, "목적 · 컨셉 · 주제 축 are gone from the card");
   const long = channelBriefText({ ...moonshot, name: "베이직한 생각", version: 1, updatedAt: "", by: "" }, canon, true);
   assert.match(long, /입구\(주제 범위\) · 맺음의 권유 · 담당 · 링크를 이 문서가 정합니다/);
-  assert.doesNotMatch(long, /채널 정본이 이깁니다|마이인 진단 · 마이인 링크 · 마이인 전용 표현은 이 채널에 쓰지 않습니다/, "longform: the 정본 위계 decides, and 베이직한 생각 may lightly suggest the 진단");
+  assert.doesNotMatch(long, /채널 정본이 이깁니다|채널 정본이 쓰라고 할 때만/, "longform: the 정본 위계 decides, and 베이직한 생각 may lightly suggest the 진단");
   const none = channelBriefText({ ...moonshot, name: "새 채널", version: 1, updatedAt: "", by: "" }, null);
   assert.doesNotMatch(none, /채널 정본:|채널 정본이 이깁니다/, "a channel without its 정본 yet still gets the card");
   const server = await readFile(new URL("../lib/server/channel-canon.ts", import.meta.url), "utf8");
