@@ -75,12 +75,12 @@ result = ${BROLL_STORYBOARD_SHAPE}
 }
 
 /** Warehouse rows by id as the check reads them, with each clip's strip and tag line for a screen. */
-async function brollClipRows(ids: string[], service = createServiceSupabase()) {
-  const { data, error } = ids.length ? await service.from("os_broll_clips").select("id,file,start_s,end_s,tags,tag_text,thumb_path,excluded,exclude_reason,tagged_at").in("id", ids) : { data: [], error: null };
+export async function brollClipRows(ids: string[], service = createServiceSupabase()) {
+  const { data, error } = ids.length ? await service.from("os_broll_clips").select("id,file,start_s,end_s,width,height,tags,tag_text,thumb_path,excluded,exclude_reason,tagged_at").in("id", ids) : { data: [], error: null };
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
-  return new Map<string, BrollClipInfo & { thumb: string; text: string }>((data ?? []).map((r) => [String(r.id), { file: String(r.file), start: Number(r.start_s), end: Number(r.end_s),
+  return new Map<string, BrollClipInfo & { thumb: string; text: string; portrait: boolean }>((data ?? []).map((r) => [String(r.id), { file: String(r.file), start: Number(r.start_s), end: Number(r.end_s),
     place: String((r.tags as { place?: string } | null)?.place ?? ""), excluded: Boolean(r.excluded), reason: String(r.exclude_reason ?? ""), tagged: Boolean(r.tagged_at),
-    thumb: String(r.thumb_path ?? ""), text: String(r.tag_text ?? "") }]));
+    thumb: String(r.thumb_path ?? ""), text: String(r.tag_text ?? ""), portrait: Number(r.height) > Number(r.width) }]));
 }
 
 /** The submitted B-roll storyboard, checked against the warehouse and timed for the renderer, in the shape saveMyinStoryboard keeps. */

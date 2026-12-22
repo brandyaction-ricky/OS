@@ -9,6 +9,8 @@ sheets and its video. The engine itself is not in git (fonts · sounds · media)
 
 <work> is the run's clone: voice/os_voice/{script.md,voice.wav} and voice/os_myin/words.json from the OS voice stage.
 sheets and video leave <out>.qa.json {lines} with what the engine's checks caught. Exit 3: the voice does not match the 원고.
+The plan's background videos are the B-roll warehouse's (scene `broll` = a clip id, `broll_clips` = where each sits in BROLL_ROOT, added by
+the OS): each piece is cut into the episode and becomes the scene's `video`. Exit 4: a picture the plan asks for (`need`) is not there.
 news.json (최신정보형): {script: the whole 원고, clips: [{n, url, start, end, label}]} — each clip's part is taken from its address
 (tools/news/splice.py, as the 기본 화면 does) into the episode before it is timed. Exit 40+n: clip n could not be taken.
 """
@@ -132,10 +134,50 @@ def prepare(work, fmt, out, news_file=""):
               open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
 
+def place_broll(plan, cut):
+    """The plan with every scene's warehouse clip as its video, and the engine's stock rows for them. cut(id, clip) returns the file, or
+    None when it could not be taken (the scene keeps its need and the caller says so)."""
+    clips, stock = plan.pop("broll_clips", None) or {}, {}
+    for s in plan["scenes"]:
+        cid = s.get("broll")
+        file = cut(cid, clips[cid]) if cid in clips else None
+        if not file: continue
+        key = "br_" + cid.replace("-", "_")
+        stock[key] = {"key": key, "file": file, "broll": cid}
+        s["video"] = key
+        for k in ("need", "need_q", "img"): s.pop(k, None)
+    return plan, list(stock.values())
+
+
+def empty_pictures(plan):
+    """Scenes still waiting for a picture: the engine draws no video while one is left (its check 「필요한 그림 남음」)."""
+    return [s["id"] for s in plan["scenes"] if s.get("broll") and not s.get("video") or s.get("need") and not (s.get("img") or s.get("video") or s.get("still"))]
+
+
 def put_plan(work, plan_file):
     ep = os.path.join(work, "r16")
-    shutil.copyfile(plan_file, os.path.join(ep, "build", "plan.json"))
-    return ep
+    folder, root = os.path.join(ep, "broll"), os.environ.get("BROLL_ROOT", "")
+
+    def cut(cid, clip):
+        out = os.path.join(folder, f"br_{cid.replace('-', '_')}.mp4")
+        if os.path.exists(out): return out
+        os.makedirs(folder, exist_ok=True)
+        got = subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(clip["start"]), "-t", f"{clip['end'] - clip['start']:.3f}", "-i", os.path.join(root, clip["file"]), "-an", "-vf",
+                              "scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                              "-g", "15", "-movflags", "+faststart", out + ".part.mp4"])
+        if got.returncode: print(f"r16: 창고 클립 {cid}을 자르지 못했습니다", file=sys.stderr); return None
+        os.replace(out + ".part.mp4", out)
+        return out
+
+    plan, stock = place_broll(json.load(open(plan_file, encoding="utf-8")), cut)
+    json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    path = os.path.join(ep, "assets.json")
+    assets = json.load(open(path, encoding="utf-8"))
+    kept = [s for s in assets.get("stock", []) if not s.get("broll")]
+    if kept + stock != assets.get("stock", []):
+        json.dump({**assets, "stock": kept + stock}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
+        if engine(ep, "time"): sys.exit("r16: 창고 클립을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
+    return ep, empty_pictures(plan)
 
 
 def qa(out, lines):
@@ -144,7 +186,7 @@ def qa(out, lines):
 
 def sheets(work, plan_file, out_dir):
     from PIL import Image, ImageDraw, ImageFont
-    ep = put_plan(work, plan_file)
+    ep, empty = put_plan(work, plan_file)
     code = engine(ep, "scenes", "sound", "check", "page", "look")
     # the look step's stills have their letters taken out (it judges the background); the sheets are the engine's own shots
     # (tools/shots.js: each scene just before it ends, everything on screen)
@@ -164,7 +206,7 @@ def sheets(work, plan_file, out_dir):
             sheet.paste(tile, ((i % 4) * 480, (i // 4) * 270))
         names.append(f"preview_{k // 12 + 1:02d}.png"); sheet.save(os.path.join(out_dir, names[-1]))
     json.dump({"sheets": names, "cells": list(range(1, len(shots) + 1)), "scenes": len(shots)}, open(os.path.join(out_dir, "sheets.json"), "w"))
-    qa(os.path.join(out_dir, "check.mp4"), caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
+    qa(os.path.join(out_dir, "check.mp4"), [f"{i}: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요" for i in empty] + caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
 
 
 def srt(ep, out):
@@ -178,7 +220,8 @@ def srt(ep, out):
 
 def video(work, plan_file, out, small=""):
     """small = "--small": the ③ preview clip at 960×540 (the engine has one quality; ④ draws the full video anew)."""
-    ep = put_plan(work, plan_file)
+    ep, empty = put_plan(work, plan_file)
+    if empty: print(f"r16: 그림 자리 {len(empty)}곳이 비어 있습니다 — {', '.join(empty)}", file=sys.stderr); sys.exit(4)
     code = engine(ep, "scenes", "sound", "check", "page", "look", "mp4")
     made = os.path.join(ep, "build", "r16.mp4")
     qa(out, caught(ep))

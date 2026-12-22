@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { r16PlanIssues } from "../lib/r16-plan.ts";
+import { r16ClipIds, r16PictureIssues, r16PlanIssues } from "../lib/r16-plan.ts";
 
 const T = ["say", "split", "end"];
 const good = { format: "view", vtone: "bw", scenes: [
@@ -65,4 +65,43 @@ test("r16 정보형: the plan offers the engine for 최신정보형 too; the voi
   assert.match(worker, /r16Prepare\(work, job\.r16News\)/);
   assert.match(worker, /news \? "info" : "view"/);
   assert.match(worker, /code > 40 && code <= 90 \? `NEWS_CLIP_FAILED_\$\{code - 40\}`/, "a clip that cannot be taken stops with the 기본 화면's clip message");
+});
+
+// 배경 그림 (2026-12-22): the engine draws no video while a scene waits for a picture, and nobody fills one after the plan.
+test("r16 pictures: an empty place, an unknown, 세로 or excluded clip, and the same 촬영본 twice go back to the AI", () => {
+  const clips = new Map([["aaaaaaaaaaaa-001", { excluded: false }], ["aaaaaaaaaaaa-002", { excluded: false }], ["bbbbbbbbbbbb-001", { excluded: false, portrait: true }], ["cccccccccccc-001", { excluded: true }]]);
+  const issues = (scenes) => r16PictureIssues({ scenes }, clips);
+  assert.deepEqual(issues([{ id: "s001", type: "vtext", need: "밤 창가", broll: "aaaaaaaaaaaa-001" }, { id: "s002", type: "say" }, { id: "s003", type: "frameq", need: "x", img: "need/a.jpg" }]), []);
+  assert.match(issues([{ id: "s001", need: "밤 창가" }])[0], /^s001: 그림 자리\(need\)가 비어 있습니다/);
+  assert.match(issues([{ id: "s001", broll: "dddddddddddd-001" }])[0], /쓸 수 없는/);
+  assert.match(issues([{ id: "s001", broll: "cccccccccccc-001" }])[0], /쓸 수 없는/);
+  assert.match(issues([{ id: "s001", broll: "bbbbbbbbbbbb-001" }])[0], /세로 영상/);
+  assert.match(issues([{ id: "s001", broll: "aaaaaaaaaaaa-001" }, { id: "s002", broll: "aaaaaaaaaaaa-002" }])[0], /^s002: .*s001와 같은 촬영본/);
+  assert.deepEqual(r16PictureIssues(null, clips), []);
+  assert.deepEqual(r16ClipIds({ scenes: [{ broll: "a" }, {}, { broll: "" }] }), ["a"]);
+});
+
+test("r16 pictures: the render PC puts each cut clip behind its scene; one it could not cut stays empty and is named", () => {
+  const script = `
+import sys; sys.path.insert(0, "tools/r16")
+from r16 import place_broll, empty_pictures
+plan = {"scenes": [{"id": "s001", "type": "vtext", "need": "밤", "broll": "aa-001"}, {"id": "s002", "type": "say", "need": "길", "broll": "bb-001"}, {"id": "s003", "type": "say"}, {"id": "s004", "type": "frameq", "need": "책"}], "broll_clips": {"aa-001": {"file": "a.mp4", "start": 1, "end": 4}, "bb-001": {"file": "b.mp4", "start": 0, "end": 3}}}
+out, stock = place_broll(plan, lambda cid, clip: "/x/" + clip["file"] if cid == "aa-001" else None)
+assert "broll_clips" not in out
+assert out["scenes"][0] == {"id": "s001", "type": "vtext", "broll": "aa-001", "video": "br_aa_001"}, out
+assert stock == [{"key": "br_aa_001", "file": "/x/a.mp4", "broll": "aa-001"}]
+assert empty_pictures(out) == ["s002", "s004"], empty_pictures(out)
+assert place_broll({"scenes": [{"id": "s001"}]}, None) == ({"scenes": [{"id": "s001"}]}, [])
+`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test("r16 pictures: only a PC with the clip warehouse takes an r16 video, and an empty place stops with its own reason", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const worker = await readFile(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
+  assert.match(worker, /const r16Claim = r16Root && brollRoot && /);
+  assert.match(worker, /code === 4 \? "R16_PICTURES_MISSING"/);
+  const { myinStop } = await import("../lib/myin-stop.ts");
+  assert.match(myinStop("R16_PICTURES_MISSING").next, /수정 요청/);
 });

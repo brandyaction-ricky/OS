@@ -64,6 +64,7 @@ import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from
 import { roleDocs } from "./canon-roles";
 import { BROLL_WRITING_ROLE, SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 import { checkR16Result, r16StoryboardCard, type R16Part } from "@/lib/server/r16-storyboard-job";
+import { r16ClipIds } from "@/lib/r16-plan";
 import { basicStoryboardCard, checkBasicResult } from "./basic-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
@@ -1362,7 +1363,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
     const checked = await keepIssues(job, m, async () => myin.run.renderer === "r16"
-      ? checkR16Result(input.result, r16Of(myin))
+      ? await checkR16Result(input.result, r16Of(myin))
       : myin.run.renderer === "basic"
       ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, look: myin.run.basicLook })
       : myin.run.renderer === "broll"
@@ -1376,6 +1377,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     await saveMyinStoryboard(service(), myin.record, myin.run, { storyboard: checked.storyboard, assets: checked.assets, reasons: checked.reasons,
       fuzzy: checked.fuzzy, notes: checked.notes, reading: (checked as { reading?: string[] }).reading, model: input.model });
     if (myin.run.renderer === "broll") await markBrollUsed(checked.storyboard, myin.record.id).catch(() => undefined);
+    if (myin.run.renderer === "r16") await markBrollUsed({ scenes: r16ClipIds(checked.storyboard).map((id) => ({ id })) }, myin.record.id).catch(() => undefined);
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, scenes: (checked.storyboard.scenes as unknown[]).length, fuzzyCues: checked.fuzzy.length, next: `${myin.run.settings?.confirm === "person" || myin.run.layout === "short" ? "담당자가 제작 화면에서 기획표를 확인합니다" : "OS 검사를 통과했으면 저절로 다음 단계로 갑니다"}. 미리보기가 나오면 담당자가 제작 화면에서 확인합니다.` };
   }
