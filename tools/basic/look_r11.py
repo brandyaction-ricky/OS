@@ -251,12 +251,12 @@ def still_frame(scene, fr):
         place_art(im, scene)
     im.alpha_composite(body(scene, fr))
     if scene.get("caption"):
-        # 작은 캡션 (예시 · 출처 표시, 가이드 10 · 74쪽 Medium 33 회색): 도식 · 구성 화면은 왼쪽 아래, 나머지는 가운데 아래
+        # 작은 캡션 (예시 · 출처 표시, 가이드 10 · 74쪽 Medium 33 회색): 가운데 아래 (디자이너 피드백 2026-12-22)
         strip = text(scene["caption"], "situation", 33, SITUATION[scene.get("bg", "black")], "#000000")
-        x, y = 240 + strip.width / 2 if "appear_frames" in scene else 960, 838
+        x, y = 960, 838
         # a tall drawing reaches down there: the caption goes just above the subtitle bar (looked up on the finished picture, so it never jumps)
         if body(scene, scene["end"]).crop((round(x - strip.width / 2), y - 22, round(x + strip.width / 2), y + 22)).getbbox():
-            y = 893
+            y = 889
         put(im, strip, x, y)
     return im
 

@@ -231,25 +231,29 @@ def before_after(c):
 
 @kind("S35")
 def term(c):
-    """용어 정의 — 왼쪽 큰 용어 + 짧은 밑줄, 오른쪽 흰 카드에 이 영상의 뜻과 예 (가이드 69쪽)."""
+    """용어 정의 — 왼쪽 레드 용어, 오른쪽 흰 카드에 뜻과 예 (가이드 69쪽). 디자이너 피드백 2026-12-22: 용어는 작게, 밑줄과 「이 영상의 용어」 표지는
+    빼고, 용어와 카드(카드 안 글자까지)의 세로 가운데를 맞춘다."""
+    mid, more = 515, len(c.items) == 3
+    half = 220 if more else 160
     with c.on(0) as d:
         if d:
-            pill(d, 460, 350, "이 영상의 용어", 34, PALE, PALE, RED, 62, 260, 300)
-            wide, _ = say(d, c.items[0], 460, 485, 140, RED, "title", 580, least=70)
-            d.rectangle((460 - 60, 595, 460 + 60, 601), fill=RED)
-    more = len(c.items) == 3
+            say(d, c.items[0], 460, mid, 104, RED, "title", 580, least=70)
     with c.on(1) as d:
         if d:
-            card(d, 830, 320 if more else 350, 1760, 760 if more else 680)
-            y = 390 if more else 425
+            card(d, 830, mid - half, 1760, mid + half)
+            f = font("bold", 54)
+            lines = len(split(c.items[1], f, 820, 2) or [1, 2])
+            block = 36 + 40 + lines * 73 + (124 if more else 0)          # 뜻 이름표 · 사이 · 뜻 · (선과 예)
+            y = mid - block / 2 + 18
             d.text((890, y), "이 영상에서 쓰는 뜻", font=font("bold", 36), fill=RED, anchor="lm")
-            say(d, c.items[1], 890, y + 125, 54, INK, "bold", 820, "lm", most=2)
+            say(d, c.items[1], 890, y + 58 + lines * 73 / 2, 54, INK, "bold", 820, "lm", most=2)
     if more:
         with c.on(2) as d:
             if d:
-                d.line([(890, 635), (1700, 635)], fill=BORDER, width=2)
-                d.text((890, 695), "예", font=font("bold", 40), fill=RED, anchor="lm")
-                say(d, c.items[2], 960, 695, 40, SUB, "medium", 740, "lm")
+                y = mid + block / 2 - 20
+                d.line([(890, y - 56), (1700, y - 56)], fill=BORDER, width=2)
+                d.text((890, y), "예", font=font("bold", 40), fill=RED, anchor="lm")
+                say(d, c.items[2], 960, y, 40, SUB, "medium", 740, "lm")
 
 
 @kind("S38")
@@ -321,7 +325,7 @@ def next_step(c):
         with c.on(2) as d:
             if d:
                 card(d, 440, 555, 1480, 775)
-                say(d, c.items[2], 500, 610, 40, SUB, "medium", 900, "lm")
+                say(d, c.items[2], 960, 608, 40, SUB, "medium", 900)
                 d.line([(500, 655), (1420, 655)], fill=BORDER, width=2)
                 for k in range(3):
                     say(d, c.items[3 + k], 630 + 330 * k, 715, 46, RED, "bold", 300)
@@ -348,20 +352,20 @@ def thing(c, key, cx, cy, size, ink, a=1.0):
 
 @kind("O01")
 def one_of_many(c):
-    """여럿 중 하나 — 같은 물건 다섯, 하나만 옅은 레드 칸 + 아래 화살표와 이름 (디자이너 04:22)."""
+    """여럿 중 하나 — 같은 물건 다섯, 하나만 옅은 레드 칸 + 아래 화살표와 이름 (디자이너 04:22), 늘어선 것들의 이름은 가운데 아래."""
     xs, pick = [440 + 260 * k for k in range(5)], c.focus or 0
     with c.on(1) as d:
         if d:
             x = xs[pick]
-            box(d, x - 118, 300, x + 118, 600, fill=PALE, outline=RED, width=3, radius=20)
-            arrow(d, [(x, 672), (x, 614)], RED, 4, 20)
-            say(d, c.items[1], min(max(x, 420), 1500), 720, 52, RED, "title", 520)
+            box(d, x - 118, 265, x + 118, 565, fill=PALE, outline=RED, width=3, radius=20)
+            arrow(d, [(x, 634), (x, 579)], RED, 4, 20)
+            say(d, c.items[1], min(max(x, 420), 1500), 680, 52, RED, "title", 520)
     a = c.alpha(1)
     for k, x in enumerate(xs):
-        thing(c, c.objects[0], x, 450, 200, mix(LINE, RED, a if k == pick else 0))
+        thing(c, c.objects[0], x, 415, 200, mix(LINE, RED, a if k == pick else 0))
     with c.on(0) as d:
         if d:
-            say(d, c.items[0], 330, 815, 40, SUB, "medium", 700, "lm")
+            say(d, c.items[0], 960, 780, 40, SUB, "medium", 700)
 
 
 @kind("O02")

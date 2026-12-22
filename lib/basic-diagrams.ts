@@ -81,7 +81,7 @@ export const BASIC_FORMS: Record<string, BasicDiagram> = {
     more: [{ items: ["인용문 첫 줄", "인용문 둘째 줄", "말한 사람 · 출처"], groups: [[0, 1], [2]], focus: [], chars: [18, 18, 20] }] },
   S47: { name: "다음 행동", use: "바로 해 볼 행동 한 가지를 권할 때", title: "none", items: ["행동 첫 줄", "행동 둘째 줄"], groups: [[0, 1]], focus: [], chars: [12, 14],
     more: [{ items: ["행동 첫 줄", "행동 둘째 줄", "기록 칸 앞말", "첫 칸", "둘째 칸", "셋째 칸"], groups: [[0, 1], [2, 3, 4, 5]], focus: [], chars: [12, 14, 10, 5, 5, 5] }] },
-  O01: { name: "여럿 중 하나", use: "비슷한 물건 여러 개 가운데 하나만 눈에 띌 때 (objects 한 이름, focus = 표시할 것의 번호 0~4)", pick: true, objects: [1, 1], items: ["늘어선 것들의 이름(왼쪽 아래 회색)", "눈에 띄는 하나의 이름"], groups: [[0], [1]], focus: [0, 1, 2, 3, 4], chars: [14, 8] },
+  O01: { name: "여럿 중 하나", use: "비슷한 물건 여러 개 가운데 하나만 눈에 띌 때 (objects 한 이름, focus = 표시할 것의 번호 0~4)", pick: true, objects: [1, 1], items: ["늘어선 것들의 이름(가운데 아래 회색)", "눈에 띄는 하나의 이름"], groups: [[0], [1]], focus: [0, 1, 2, 3, 4], chars: [14, 8] },
   O02: { name: "사물 나란히", use: "물건 2~4개를 나란히 놓고 이름을 붙일 때", objects: [2, 4], items: ["첫 물건", "둘째 물건"], groups: ONCE(2), focus: [0, 1], chars: [10, 10],
     more: [{ items: ["첫 물건", "둘째 물건", "셋째 물건"], groups: ONCE(3), focus: [0, 1, 2], chars: [9, 9, 9] }, { items: ["첫 물건", "둘째 물건", "셋째 물건", "넷째 물건"], groups: ONCE(4), focus: [0, 1, 2, 3], chars: [7, 7, 7, 7] }] },
   O03: { name: "사물 전후", use: "쓰던 물건이나 방식이 다른 것으로 바뀔 때 (화살표로 이음)", objects: [2, 2], items: ["이전 물건", "바뀐 물건"], groups: ONCE(2), focus: [1], chars: [10, 10] },

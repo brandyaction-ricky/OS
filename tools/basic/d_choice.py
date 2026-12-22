@@ -94,19 +94,21 @@ def decision(c):
 
 @kind("D32")
 def bottleneck(c):
-    """병목형 · items [앞 단계, 막히는 곳, 뒤 단계] — 가이드 126쪽(응용 예시). 앞 상자 보조 면, 가운데 나비넥타이 모양은 나올 때부터
-    메인 레드(좁은 목은 막힌 위치일 뿐 이탈률이 아님), 뒤 상자는 흰 면."""
-    cy, top, bot = 530, 408, 653
+    """병목형 · items [앞 단계, 막히는 곳, 뒤 단계] — 디자이너 피드백 2026-12-22: 면으로 그린 나비넥타이 대신 선과 글자만. 이어진 선이 막힌 곳의
+    레드 세로 막대에서 끊기고, 그 뒤는 회색 점선. 글자는 선 아래, 막힌 곳만 레드."""
+    y, xs = 480, (480, 960, 1440)
     with c.on(0) as d:
         if d:
-            box(d, 392, top, 714, bot, fill=FILL, outline=EDGE, width=3, radius=10)
-            text(d, c.items[0], 553, cy, width=280)
+            circle(d, xs[0], y, 13, fill=EDGE, outline=EDGE)
+            text(d, c.items[0], xs[0], y + 122, 52, width=420)
     with c.on(1) as d:
         if d:
-            d.polygon([(714, top), (871, cy - 53), (1051, cy - 53), (1210, top), (1210, bot), (1051, cy + 53), (871, cy + 53), (714, bot)],
-                      fill=RED)
-            text(d, c.items[1], 961, cy, ink=WHITE, width=300)
+            d.line([(xs[0], y), (xs[1] - 6, y)], fill=EDGE, width=4)
+            d.rectangle((xs[1] - 6, y - 62, xs[1] + 6, y + 62), fill=RED)
+            text(d, c.items[1], xs[1], y + 122, 52, RED, width=440)
     with c.on(2) as d:
         if d:
-            box(d, 1210, top, 1532, bot, fill=WHITE, outline=EDGE, width=3, radius=10)
-            text(d, c.items[2], 1371, cy, width=280)
+            for x in range(xs[1] + 34, xs[2] - 24, 30):
+                d.line([(x, y), (x + 16, y)], fill="#B0B0B0", width=4)
+            circle(d, xs[2], y, 13, fill=WHITE, outline="#B0B0B0")
+            text(d, c.items[2], xs[2], y + 122, 52, SUB, width=420)
