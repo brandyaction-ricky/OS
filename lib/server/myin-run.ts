@@ -10,6 +10,7 @@ import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedEl
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { planVoiceFix } from "@/lib/myin-voice-plan";
+import { cutSubtitles } from "@/lib/basic-storyboard-r11";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
 import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
@@ -1276,10 +1277,10 @@ async function subtitleState(service: Service, run: MyinRun) {
   if (!run.words) throw new ApiError(409, "MYIN_WORDS_NOT_READY", "받아쓰기·자막이 끝난 뒤에 고칠 수 있어요.");
   const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words.path);
   if (!data) throw new ApiError(409, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
-  const bundle = JSON.parse(await data.text()) as { subtitlesAss?: string; subtitleQc?: string };
+  const bundle = JSON.parse(await data.text()) as { subtitlesAss?: string; subtitleQc?: string; words?: [number, number, string][] };
   const ass = String(bundle.subtitlesAss ?? "");
   const edited = applySubtitleEdits(ass, run.subtitleEdits?.lines ?? []);
-  return { ass, qc: String(bundle.subtitleQc ?? ""), edited, key: edited.applied ? sha(edited.ass) : undefined };
+  return { ass, qc: String(bundle.subtitleQc ?? ""), edited, words: bundle.words ?? [], key: edited.applied ? sha(edited.ass) : undefined };
 }
 /** 채널 모양: what the render PC lays over a copy of the storyboard before it draws (the storyboard the OS keeps stays as written). */
 const styleFor = (run: MyinRun) => ({ ...(run.style ? { style: { tone: run.style.tone, ending: run.style.ending, logo: run.style.logo } } : {}),
@@ -1353,8 +1354,9 @@ async function renderStory<T extends { scenes: Record<string, unknown>[] }>(stor
 async function drawStory<T extends { scenes: Record<string, unknown>[] }>(service: Service, run: MyinRun, story: T) {
   if (run.renderer === "r16") return story;   // the engine's own plan.json; it draws its own subtitles
   if (run.renderer !== "broll" && run.renderer !== "basic") return renderStory(story);
-  const subtitles = brollSubtitles((await subtitleState(service, run)).edited.ass);
-  if (run.renderer === "basic") return { ...story, subtitles };
+  const state = await subtitleState(service, run), subtitles = brollSubtitles(state.edited.ass);
+  // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question
+  if (run.renderer === "basic") return { ...story, subtitles: run.basicLook === "r11" ? cutSubtitles(subtitles, state.words, story.scenes as unknown as { from: number; reveal?: number }[]) : subtitles };
   return { ...story, subtitles: brollMarkSubtitles(subtitles, (story as { hl?: BrollStory["hl"] }).hl) };
 }
 export async function storyboardJson(service: Service, run: MyinRun) {

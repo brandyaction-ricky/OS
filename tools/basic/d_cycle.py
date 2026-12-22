@@ -1,7 +1,7 @@
 """순환 D13–D16 (가이드 102–106쪽): 처음으로 돌아가는 고리, 결과로 앞 단계를 고치는 선, 하나에서 퍼지고 여럿에서 모이는 모양.
 레드 규칙은 흐름(d_flow.now)과 같습니다: 지금 말하는 칸이 메인 레드이고, 강조가 오면 그 레드가 c.focus로 옮겨 갑니다.
 고리를 닫는 선(D13·D14)과 퍼지고 모이는 선(D15·D16)은 늘 메인 레드입니다."""
-from diagram_r11 import kind, circle, text, arrow, mix, FILL, EDGE, INK, RED, WHITE
+from diagram_r11 import kind, circle, box, text, arrow, mix, FILL, EDGE, LINE, INK, RED, WHITE
 from d_flow import now, tag
 
 SPEC = {
@@ -60,22 +60,24 @@ def cycle(c):
 
 @kind("D14")
 def feedback(c):
-    """피드백형 · items [처음 한 일, 결과, 고친 것, 다시 하는 일] — 응용 예시, 가이드 104쪽(기준 영상에 없음; 알약·선은 D13의 영상 치수).
-    위 두 칸을 잇고, 결과에서 꺾여 아래 '고친 것'으로, 거기서 처음 칸으로 돌아가는 레드 선과 그 위 레드 글자로 무엇을 다시 하는지 씁니다."""
-    (l, r), (t, b), mid = (623, 1298), (375, 632), 960
-    pill(c, 0, l, t, 1 - c.alpha(1))
-    pill(c, 1, r, t, 1 - c.alpha(2))
-    pill(c, 2, mid, b, 1 - c.alpha(3))
-    with c.on(0, 1) as d:
-        if d:
-            arrow(d, [(l + 205, t), (r - 208, t)], EDGE, 3, 20)
-    with c.on(1, 2) as d:
-        if d:
-            arrow(d, [(r, t + 58), (r, b), (mid + PILL[0] + 10, b)], EDGE, 3, 20)
+    """피드백형 · items [처음 한 일, 결과, 고친 것, 다시 하는 일] — 디자이너 재편집본 04:00 (2026-12-22, 전에는 네모 고리).
+    한 줄 알약 셋을 화살표로 잇고, 고친 칸에서 아래로 내려가 처음 칸으로 돌아오는 레드 선. 선 위에 무엇을 다시 하는지 레드 글자."""
+    w, gap, cy, h, low = 388, 118, 440, 112, 690
+    xs = [960 + (i - 1) * (w + gap) for i in range(3)]
+    for i, x in enumerate(xs):
+        if i:
+            with c.on(i - 1, i) as d:
+                if d:
+                    arrow(d, [(x - w / 2 - gap + 10, cy), (x - w / 2 - 10, cy)], LINE, 3, 18)
+        with c.on(i) as d:
+            if d:
+                red = now(c, i, 1 - c.alpha(i + 1))
+                box(d, x - w / 2, cy - h / 2, x + w / 2, cy + h / 2, fill=mix(WHITE, RED, red), outline=mix(LINE, RED, red), width=3, radius=h // 2)
+                text(d, c.items[i], x, cy, 42, mix(INK, WHITE, red), width=w - 56)
     with c.on(2, 3) as d:
         if d:
-            arrow(d, [(mid - PILL[0] - 8, b), (l, b), (l, t + 61)], RED, 3, 20)
-            text(d, c.items[3], mid, (t + b) / 2, 44, RED, width=560)
+            arrow(d, [(xs[2], cy + h / 2 + 14), (xs[2], low), (xs[0], low), (xs[0], cy + h / 2 + 14)], RED, 4, 20)
+            text(d, c.items[3], 960, low - 46, 44, RED, width=900)
 
 
 @kind("D15")

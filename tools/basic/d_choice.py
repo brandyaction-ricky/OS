@@ -1,6 +1,6 @@
 """흐름과 선택 D29–D32 (가이드 122–126쪽): 두 끝 사이의 정도, 시점의 흐름, 조건에 따른 다음 행동, 막히는 한 구간.
 눈금·간격·폭을 수치로 읽히게 하지 않고, 지금 가리키는 한 곳만 메인 레드로 둡니다."""
-from diagram_r11 import kind, circle, box, text, arrow, mix, INK, SUB, FILL, EDGE, RED, WHITE
+from diagram_r11 import kind, circle, box, text, arrow, mix, rich, INK, SUB, FILL, EDGE, RED, WHITE
 import d_map  # newest(): red while an item is the newest shown
 
 SPEC = {
@@ -9,7 +9,7 @@ SPEC = {
     "D30": {"items": ["첫 시점", "첫 시점에 한 일", "둘째 시점", "둘째 시점에 한 일", "지금 시점", "지금 하는 일"],
             "groups": [[0, 1], [2, 3], [4, 5]], "focus": [1, 3, 5], "chars": [6, 7, 6, 7, 6, 7]},
     "D31": {"items": ["판단 질문", "첫 번째 답", "첫 답일 때 다음 행동", "두 번째 답", "두 번째 답일 때 다음 행동"],
-            "groups": [[0], [1, 2], [3, 4]], "focus": [2, 4], "chars": [9, 5, 8, 5, 8]},
+            "groups": [[0], [1, 2], [3, 4]], "focus": [2, 4], "chars": [9, 5, 9, 5, 9]},
     "D32": {"items": ["막히기 전 단계", "막히는 곳", "막힌 뒤 단계"],
             "groups": [[0], [1], [2]], "focus": [], "chars": [6, 6, 6]},
 }
@@ -86,6 +86,10 @@ def decision(c):
     with c.on(0) as d:
         if d:
             pill(d, 377, qy, 804, h, c.items[0], 0)
+    if len(c.items) > 5:                               # 갈래 아래 결론 한 줄 (디자이너 08:14)
+        with c.on(5) as d:
+            if d:
+                rich(d, c.items[5], 960, 805, 48, INK, RED)
 
 
 @kind("D32")

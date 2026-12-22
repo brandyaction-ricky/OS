@@ -94,7 +94,7 @@ function spokenPattern(shown: string) {
  */
 export function subtitleSwap(line: string, subtitle: string) {
   const inPlace = (text: string, shown: string) => {
-    const bare = shown.replace(/[.?!…]+$/, "").trim(), read = bare && spokenPattern(bare), hit = read && text.match(read);
+    const bare = shown.replace(/[.?!…]+$/, "").trim(), read = spokenPattern(bare), hit = read ? text.match(read) : null;
     // one syllable alone (「5」 → 오) would also match 오늘
     return read && hit?.every((h) => h.replace(/\s/g, "").length > 1) ? text.replace(read, () => bare) : text;
   };
