@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, ImagePlus, Pin, Sparkles } from "lucide-reac
 import { apiRequest } from "@/lib/api-client";
 import { SLOTS, type YpSlot, type YpThumbPick } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { collageKickerAt, collageLabelExtras, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, withChannelAccent, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbLook, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
+import { collageKickerAt, collageLabelExtras, isRedFrame, isSpecFrame, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, withChannelAccent, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbLook, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
 import type { useYpBundle } from "./youtube-process-frame";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
@@ -18,7 +18,7 @@ type View = { style: string | null; feed: Feed[]; candidates: Candidate[]; kicke
 export type ThumbPicked = { path: string; name: string; copy: ThumbCopy; pick: YpThumbPick };
 
 /** 틀: 규격형 (새 후보의 기본, 정본 「유튜브 썸네일 글자 규격」 2026-12-08) · 콜라주형 (D안) · 기본형 (흰 바탕 + 아래 제목) · 인물형 (사진 가득 + 파랑 · 검정 박스) · 베마이형 (2026-12-14). */
-const FRAMES = [["spec", "규격형", "정본 글자 규격 · 2줄(어두운 사진) · 1줄(밝은 사진)"], ["collage", "콜라주형", "고민하는 뒷모습 + 속마음 · 두 줄"], ["", "기본형", "흰 바탕 피사체"], ["person", "인물형", "상황 사진"], ["basic", "베마이형", "어두운 사진 · 흰 띠 위 줄 + 빨강 강조 아래 줄"]] as const;
+const FRAMES = [["spec", "규격형", "정본 글자 규격 · 2줄(어두운 사진) · 1줄(밝은 사진)"], ["redbox", "레드 박스형", "브랜디액션 글자 규격 A · 아랫줄 레드 박스(한 줄이면 핵심 단어만 레드)"], ["redtext", "레드 글자형", "브랜디액션 글자 규격 D · 아랫줄 레드 글자"], ["collage", "콜라주형", "고민하는 뒷모습 + 속마음 · 두 줄"], ["", "기본형", "흰 바탕 피사체"], ["person", "인물형", "상황 사진"], ["basic", "베마이형", "어두운 사진 · 흰 띠 위 줄 + 빨강 강조 아래 줄"]] as const;
 /** 규격형 소문구 글꼴 (부크크 명조 Bold): not in the repo, so the screen adds it from the OS's signed link (the PNG has the same file). */
 export function SpecKickerFont({ url }: { url?: string | null }) {
   return url ? <style>{`@font-face { font-family: ${THUMB_SPEC.kicker.font}; src: url("${url}") format("truetype"); font-weight: ${THUMB_SPEC.kicker.weight}; font-style: normal; font-display: swap; }`}</style> : null;
@@ -110,7 +110,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   // the pick, so 제작's 다듬기 can move them.
   const tags = frame === "collage" && style ? collageLabelExtras(current?.labels, style) : [];
   const aiSpot = !thumbLook?.kicker || thumbLook.kicker === "spot";
-  const voice = frame === "collage" && style && aiSpot ? collageKickerAt(current?.kicker, copy, style) : frame === "spec" && style ? specKickerAt(current?.kicker, copy, style) : null;
+  const voice = frame === "collage" && style && aiSpot ? collageKickerAt(current?.kicker, copy, style) : isSpecFrame(frame) && style ? specKickerAt(current?.kicker, copy, style) : null;
   const look: ThumbEdit | undefined = frame ? { frame, ...(frame === "person" && flip ? { flip: true } : {}), ...(tags.length ? { extras: tags } : {}), ...(voice ? { kickerAt: voice } : {}),
     ...(frame === "collage" && thumbLook ? { look: thumbLook } : {}) } : undefined;
   const checks = style ? thumbLayout(copy, style, look).checks : [];
@@ -177,7 +177,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
         : mode === "feed" ? <div className="yp-tp-feed">
         {feed[0] ? <FeedCard item={feed[0]} /> : null}{ours}{feed.slice(1, 5).map(item => <FeedCard key={item.id} item={item} />)}
       </div> : <div className={mode === "phone" ? "yp-tp-phonewrap" : "yp-tp-large"}>{ours}</div>}
-      <div className="yp-tp-copy">「{copy.text.replace(/\n/g, " / ")}」{copy.accent ? <span className="yp-muted"> · {frame === "collage" ? "노랑" : frame === "basic" ? "빨강" : "파랑"} 「{copy.accent}」</span> : null}
+      <div className="yp-tp-copy">「{copy.text.replace(/\n/g, " / ")}」{copy.accent ? <span className="yp-muted"> · {frame === "collage" ? "노랑" : frame === "basic" || isRedFrame(frame) ? "빨강" : "파랑"} 「{copy.accent}」</span> : null}
         {checks.map(check => <span key={check.id} className={`yp-tag ${check.ok ? "yp-good" : "yp-bad"}`}>{check.text}</span>)}</div>
       {can ? <div className="yp-tp-pick"><span>이 조합을</span>{SLOTS.map(slot => <button key={slot} type="button" className={`yp-btn yp-sm${picked[slot] === current?.id ? " yp-on" : ""}`} disabled={Boolean(busy) || !current || checks.some(c => !c.ok)} onClick={() => void pick(slot)}>{busy === slot ? "만드는 중…" : `${slot}에 넣기`}</button>)}</div> : null}
       {current ? <div className="yp-tp-why"><b>장면</b> {current.scene}{current.why ? <><br /><b>왜 눌릴지</b> {current.why}</> : null}

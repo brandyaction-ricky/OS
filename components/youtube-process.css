@@ -4,6 +4,8 @@
    the same files next/og draws the PNG with. 부크크 명조 (소문구) is not in the repo; the thumbnail screens add it from the OS storage. */
 @font-face { font-family: Paperlogy; src: url("/thumb-spec/Paperlogy-5Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
 @font-face { font-family: Paperlogy; src: url("/thumb-spec/Paperlogy-7Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; font-display: swap; }
+/* 브랜디액션 글자 규격의 윗줄 (정본 v1 2026-12-18): Gmarket Sans (OFL, public/thumb-red). */
+@font-face { font-family: GmarketSans; src: url("/thumb-red/GmarketSans-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; font-display: swap; }
 
 /* 유튜브 공정 v1 화면 CSS — components/youtube-process.css
    만든 곳: 「유튜브 공정 UIUX v1.0 최종」 시안 CSS를 기계 변환 (2026-10-15)
@@ -280,7 +282,7 @@
 
 /* 썸네일 그림 (CSS 자리표시) */
 .linear-shell .ui-v2.yp .yp-thumb{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;container-type:inline-size;background:var(--media-bg)}
-.linear-shell .ui-v2.yp .yp-thumb .yp-tl{position:absolute;font-weight:800;line-height:1.15;letter-spacing:-.02em;font-size:max(11px,9.5cqw)}
+.linear-shell .ui-v2.yp .yp-thumb .yp-tl{position:absolute;font-weight:800;line-height:1.15;letter-spacing:-.02em;font-size:max(11px,9.5cqw);white-space:pre-line;overflow-wrap:anywhere}
 
 /* 유튜브식 미리보기 (§5) */
 .linear-shell .ui-v2.yp .yp-prevs{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
@@ -1661,9 +1663,12 @@
 /* 롱폼 애니메이션 썸네일 고르기 (2026-11-09): a YouTube home feed with our candidate among the market videos. */
 .linear-shell .ui-v2.yp .yp-tp{display:grid;gap:10px}
 .linear-shell .ui-v2.yp .yp-tp-make{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px}
-.linear-shell .ui-v2.yp .yp-tp-make label{display:inline-flex;align-items:center;gap:6px}
+.linear-shell .ui-v2.yp .yp-tp-make label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-tp-make .yp-in.yp-sel1{max-width:230px}
 .linear-shell .ui-v2.yp .yp-tp-make .yp-in[type=number]{width:64px}
 .linear-shell .ui-v2.yp .yp-tp-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px}
+/* 틀 일곱 가지(2026-12-22): every choice in view, on the next line where the page is narrow. */
+.linear-shell .ui-v2.yp :is(.yp-tp-bar,.yp-te-fields) .yp-seg2{flex-wrap:wrap}
 .linear-shell .ui-v2.yp .yp-tp-turn{display:inline-flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums}
 .linear-shell .ui-v2.yp .yp-tp-feed{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 10px}
 .linear-shell .ui-v2.yp .yp-tp-card{display:grid;gap:6px;min-width:0;color:inherit;text-decoration:none}

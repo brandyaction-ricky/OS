@@ -7,6 +7,7 @@ import { WEB_SHORT_FORMATS, type WebShortFormat } from "../web-short-formats.ts"
 import { formatOfWebScope, WEB_KIT_SCOPES, webKitScope, type ThemeValue } from "../web-short-theme.ts";
 import { VIEW_BUNDLE } from "../myin-parts.ts";
 import { thumbLookSchema } from "./thumb-edit.ts";
+import { THUMB_FRAMES } from "./thumb-style.ts";
 
 /** 롱폼 기본 형식 on a channel card (영상의 모습, startLook): "" = 관점형. key · pulling are names from before 2026-12-22, kept so an old card still opens. */
 export const LONGFORM_FORMATS = ["", "key", "pulling", "broll", "basic"] as const;
@@ -36,7 +37,7 @@ export const channelStyleInput = z.object({
   // where the SEO 칼럼 goes after the upload, and the thumbnail's 기본 틀 and accent colour.
   desc: z.string().max(3000).default(""), pinned: z.string().max(1000).default(""),
   column: z.enum(CHANNEL_COLUMNS).default("myin"),
-  thumbFrame: z.enum(["", "person", "collage", "spec", "basic"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
+  thumbFrame: z.enum(["", ...THUMB_FRAMES]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
   // 콜라주형 조립 설정 (대표 2026-12-17 2안): this channel's picture · 속마음 자리 · line colours · tone · letter limit; a video may change it.
   thumbLook: thumbLookSchema.optional(),
   // 채널별 롱폼 형식 (2026-12-14, 채널 정본 2절): a new longform on this channel starts in it; "" = 관점형.
