@@ -56,9 +56,11 @@ async function keptDocuments() {
   }
 }
 
+/** Null when the question says nothing to learn from. */
 async function summarise(item: EduQuestion) {
   for (const again of ["", "- 바로 앞 답에서 질문한 사람의 문장이 그대로 남았습니다. 이번에는 같은 표현을 쓰지 말고 뜻만 새로 씁니다.\n"]) {
     const answer = JSON.parse(await generateContentText({ model: CLAUDE_SMART_MODEL, effort: "low", maxTokens: 4_000, timeoutMs: 60_000, jsonSchema: QUESTION_SUMMARY_SCHEMA, prompt: questionPrompt(item, again) })) as QuestionSummary;
+    if (answer.empty) return null;
     if (!copiesLearner(item, answer)) return coverNames(answer);
   }
   throw new ApiError(502, "EDU_QUESTION_COPIED", "수강생의 문장이 그대로 남아 저장하지 않았어요.");
@@ -73,29 +75,35 @@ export async function importEduQuestions(by?: string) {
   // ponytail: a plain time stamp, not a lock; two presses in the same second could both run, and the unique check below still keeps one document each.
   if (before.startedAt && started - Date.parse(before.startedAt) < RUNNING_MS) throw new ApiError(409, "EDU_QUESTIONS_RUNNING", "이미 가져오는 중이에요. 잠시 뒤 다시 열어 주세요.");
   await writeState({ ...before, startedAt: new Date(started).toISOString() }, owner);
-  const done = { added: 0, updated: 0, removed: 0, left: 0 };
+  const done = { added: 0, updated: 0, removed: 0, left: 0 }, skipped = { ...before.skipped };
   try {
     const [index, kept, { folders }] = await Promise.all([eduGet<{ id: string; updatedAt: string }>(""), keptDocuments(), contentLocations()]);
-    const plan = planImport(index, kept), current = new Map(kept.map((doc) => [doc.questionId, doc]));
+    for (const id of Object.keys(skipped)) if (!index.some((row) => row.id === id)) delete skipped[id];
+    const plan = planImport(index, kept, skipped), current = new Map(kept.map((doc) => [doc.questionId, doc]));
     if (plan.doubtful) throw new ApiError(502, "EDU_QUESTIONS_LIST_SHORT", "에듀에서 받은 목록이 갑자기 절반 넘게 줄어서 멈췄어요. 문서는 그대로 두었어요.");
     const trouble: string[] = [];
-    for (const id of plan.trash) {
+    const trash = async (id: string) => {
       const { error } = await service.rpc("os_trash_edu_question", { p_document_id: id });
-      if (error) trouble.push("지워진 질문의 문서를 휴지통으로 옮기지 못했어요"); else done.removed += 1;
-    }
+      if (error) throw new ApiError(500, "EDU_QUESTION_TRASH_FAILED", "문서를 휴지통으로 옮기지 못했어요.");
+      done.removed += 1;
+    };
+    for (const id of plan.trash) await trash(id).catch((error: ApiError) => { trouble.push(error.message); });
+    let read = 0;
     const save = async (item: EduQuestion) => {
-      const { title, content, tags } = questionDocument(item, await summarise(item)), old = current.get(item.id);
+      const summary = await summarise(item), old = current.get(item.id);
+      if (!summary) { if (old) await trash(old.id); skipped[item.id] = item.updatedAt; read += 1; return; }
+      const { title, content, tags } = questionDocument(item, summary);
       if (old) {
         const { data, error } = await service.from("os_documents").update({ title, content_md: content, tags }).eq("id", old.id).eq("current_version", old.version).select("id").maybeSingle();
         if (error || !data) throw new ApiError(409, "EDU_QUESTION_CHANGED", "문서를 고치는 사이에 다른 사람이 바꿨어요.");
-        done.updated += 1; return;
+        done.updated += 1; read += 1; return;
       }
       const { data: twin } = await service.from("os_documents").select("id").eq("source", EDU_QUESTION_SOURCE).eq("source_ref", item.id).limit(1).maybeSingle();
       if (twin) return;
       const { error } = await service.from("os_documents").insert({ title, content_md: content, folder: folders.eduQuestions.path, status: "team", source: EDU_QUESTION_SOURCE, source_ref: item.id,
         owner_id: owner, created_by: owner, brand: "", team: "", tags });
       if (error) throw new ApiError(500, "EDU_QUESTION_SAVE_FAILED", "문서를 저장하지 못했어요.");
-      done.added += 1;
+      done.added += 1; read += 1;
     };
     let failed = 0;
     for (let at = 0; at < plan.make.length && Date.now() - started < DEADLINE_MS; at += BATCH) {
@@ -107,15 +115,15 @@ export async function importEduQuestions(by?: string) {
         }
       }));
     }
-    done.left = Math.max(0, plan.make.length - done.added - done.updated);
+    done.left = Math.max(0, plan.make.length - read);
     if (failed || trouble.length) throw new ApiError(502, "EDU_QUESTIONS_PARTIAL", `${failed ? `질문 ${failed}건을 요약하지 못했어요. ` : ""}${trouble.slice(0, 2).join(" ")}`.trim());
-    const state: ImportState = { okAt: new Date().toISOString(), ...done };
+    const state: ImportState = { okAt: new Date().toISOString(), ...done, skipped };
     await writeState(state, owner);
     return state;
   } catch (error) {
     const message = error instanceof ApiError ? error.message : "가져오다가 멈췄어요. 잠시 뒤 다시 해 주세요.";
     // What did come in is kept and counted; the failure is shown beside the last good run.
-    await writeState({ okAt: before.okAt, ...(done.added + done.updated + done.removed ? done : { added: before.added, updated: before.updated, removed: before.removed, left: before.left }), warnedAt: before.warnedAt,
+    await writeState({ okAt: before.okAt, ...(done.added + done.updated + done.removed ? done : { added: before.added, updated: before.updated, removed: before.removed, left: before.left }), skipped, warnedAt: before.warnedAt,
       error: message, errorAt: new Date().toISOString() }, owner).catch(() => undefined);
     throw error instanceof ApiError ? error : new ApiError(500, "EDU_QUESTIONS_FAILED", message);
   }
@@ -143,8 +151,8 @@ export async function warnStaleEduQuestions(now = Date.now()) {
 
 export async function eduQuestionStatus() {
   const [state, kept, { folders }] = await Promise.all([readState(), keptDocuments(), contentLocations()]);
-  const shown = kept.filter((doc) => !doc.archived);
-  return { ...state, running: Boolean(state.startedAt && Date.now() - Date.parse(state.startedAt) < RUNNING_MS), total: shown.length, folder: folders.eduQuestions.path,
+  const shown = kept.filter((doc) => !doc.archived), { skipped, ...rest } = state;
+  return { ...rest, empty: Object.keys(skipped ?? {}).length, running: Boolean(state.startedAt && Date.now() - Date.parse(state.startedAt) < RUNNING_MS), total: shown.length, folder: folders.eduQuestions.path,
     check: shown.filter((doc) => doc.check).map(({ id, title }) => ({ id, title })) };
 }
 

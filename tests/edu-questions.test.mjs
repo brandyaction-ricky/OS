@@ -25,6 +25,15 @@ test("name-like words and contacts are covered and the document asks for one loo
   assert.equal(rules.documentChangedAt(clean.content), item("q1").updatedAt);
 });
 
+test("our own lesson tools stay readable, and the cohort is written once", () => {
+  const out = rules.coverNames(summary({ answer: "어사이드에서 크롬 연동을 다시 누르고 코워크로 진행한다.", names: ["어사이드", "코워크", "aside"] }));
+  assert.equal(out.answer, "어사이드에서 크롬 연동을 다시 누르고 코워크로 진행한다.");
+  assert.equal(out.covered, false);
+  const line = (lecture) => rules.questionDocument(item("q", { lecture }), out).content.match(/- 강의: (.*)/)[1];
+  assert.equal(line("챌린지 · 7기 · 1주차"), "챌린지 · 7기 · 1주차");
+  assert.equal(line("챌린지 · 1주차"), "챌린지 · 1주차 · 7기");
+});
+
 test("a summary that keeps the learner's sentence is refused; the mentor's words are ours", () => {
   assert.equal(rules.copiesLearner(item("q"), summary()), false);
   assert.equal(rules.copiesLearner(item("q"), summary({ situation: "스마트스토어를 연 지 세 달이 됐는데, 아직 첫 주문이 하나도 안 들어와서 답답하다." })), true);
@@ -84,7 +93,7 @@ function server({ questions, ai = () => summary(), docs = [], state } ) {
 test("new questions come in once, a later answer updates the same document, a deleted one goes to the trash", async () => {
   const questions = [item("q1"), item("q2")];
   const os = server({ questions });
-  assert.deepEqual({ ...(await os.runDailyEduQuestions()), okAt: 0 }, { okAt: 0, added: 2, updated: 0, removed: 0, left: 0 });
+  assert.deepEqual({ ...(await os.runDailyEduQuestions()), okAt: 0 }, { okAt: 0, added: 2, updated: 0, removed: 0, left: 0, skipped: {} });
   assert.ok(os.tables.os_documents.every((doc) => doc.status === "team" && doc.folder === "02_Wiki/인사이트/교육_질문답변" && doc.source === "edu_question"));
   assert.doesNotMatch(JSON.stringify(os.tables), /답답합니다/, "the learner's sentence is saved nowhere");
   assert.equal((await os.importEduQuestions("me")).added, 0);
@@ -95,6 +104,22 @@ test("new questions come in once, a later answer updates the same document, a de
   assert.equal(os.tables.os_documents.length, 2);
   assert.equal((await os.eduQuestionStatus()).total, 1);
   assert.deepEqual(os.told, []);
+});
+
+test("a question with nothing in it is left out once, and documents made by older rules are made again", async () => {
+  const questions = [item("q1"), item("q2", { title: "안 돼요", question: "안 돼요" })], old = (id) => ({ id: `d-${id}`, title: "x", source: "edu_question", source_ref: id, status: "team", current_version: 1, tags: [],
+    content_md: `- 에듀에서 마지막으로 바뀐 시각: ${item(id).updatedAt}\n` });
+  const os = server({ questions, docs: [old("q1"), old("q2")], ai: (prompt) => prompt.includes('"question":"안 돼요"') ? summary({ empty: true }) : summary({ empty: false }) });
+  const first = await os.importEduQuestions("me");
+  assert.deepEqual([first.added, first.updated, first.removed, first.left], [0, 1, 1, 0]);
+  assert.deepEqual(os.trashed, ["d-q2"]);
+  const status = await os.eduQuestionStatus();
+  assert.deepEqual([status.total, status.empty, "skipped" in status], [1, 1, false]);
+  await os.importEduQuestions("me");
+  assert.equal(os.prompts.length, 2, "neither is read again");
+  const fresh = server({ questions: [questions[1]], ai: () => summary({ empty: true }) });
+  await fresh.importEduQuestions("me"); await fresh.importEduQuestions("me");
+  assert.deepEqual([fresh.tables.os_documents.length, fresh.prompts.length], [0, 1]);
 });
 
 test("a failed run is told to the 업무방, keeps the last good time, and saves nothing copied", async () => {
