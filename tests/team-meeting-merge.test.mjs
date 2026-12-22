@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyCarriedReview, carriedContext, confirmCarried, keepEarlierSolved, meetingBackground, meetingHasOwnWork, mergeMeetingFields, openItemHistory, pendingReview, STALE_AFTER, unfoldSame, unresolvedOpenItems } from "../lib/team/meeting-merge.ts";
+import { AGENDA_PICKS, applyCarriedReview, carriedChoice, carriedContext, confirmCarried, keepEarlierSolved, meetingBackground, meetingHasOwnWork, mergeMeetingFields, nextAgenda, openItemHistory, pendingReview, STALE_AFTER, unfoldSame, unresolvedOpenItems } from "../lib/team/meeting-merge.ts";
 import { readFileSync } from "node:fs";
 import { withMeetingTerms } from "../lib/meeting-review.ts";
 
@@ -142,4 +142,31 @@ test("the AI also gets what was settled and worked on since, newest first, never
   const lines = meetingBackground(meet("21", [decision("오늘 결정")]), [meet("14", [decision("옛 결정")]), meet("18", [decision("새 결정"), decision("버림", "discarded")]), meet("21", [decision("오늘 결정")])],
     [{ title: "끝난 일", status: "done", updated_at: "2026-12-19T01:00:00Z" }, { title: "하는 일", status: "todo", updated_at: "2026-12-20T01:00:00Z" }, { title: "취소", status: "cancelled", updated_at: "2026-12-20T01:00:00Z" }]);
   assert.deepEqual(lines, ["결정 12/18: 새 결정", "결정 12/14: 옛 결정", "업무 진행 중: 하는 일", "업무 완료 12/19: 끝난 일"]);
+});
+
+test("a 지난 미결 nobody talked about goes to the 보관함 at 확정; talk, a new question or a person's choice stays for the next meeting (2026-12-22)", () => {
+  const carried = (id, extra = {}) => open(id, `미결 ${id}`, { carried: true, ...extra });
+  const ai = (resolution, resolutionNote) => ({ resolution, resolutionBy: "ai", resolutionNote });
+  assert.deepEqual([carried("a"), carried("b", ai("next", QUIET)), carried("c", ai("parked", "업무 「가」 진행 중")), carried("d", ai("next", "업체 답을 기다림")), carried("e", { resolution: "next", resolutionBy: "person", resolutionNote: QUIET }), open("f", "새 질문"), open("g", "[할일] 가", { source: "telegram" })]
+    .map(item => [carriedChoice(item), confirmCarried(item).state, confirmCarried(item).resolution]), [
+    ["parked", "pending", "parked"], ["parked", "pending", "parked"], ["parked", "pending", "parked"], ["next", "pending", "next"], ["next", "pending", "next"], ["next", "pending", undefined], ["parked", "pending", "parked"]]);
+  // An earlier 해결 still shows over 보관함, and a folded group goes on when one of it was talked about.
+  const solved = { quiet: 1, solved: "12/18 마이인 회의에서 해결로 확정" };
+  assert.equal(applyCarriedReview([carried("a")], [{ id: "a", action: "parked", reason: QUIET, assignee: "", dueDate: "" }], () => solved, () => undefined)[0].resolution, "resolved");
+  const [group] = applyCarriedReview([carried("a"), carried("b")], [{ id: "a", action: "parked", reason: QUIET, assignee: "", dueDate: "" }, { id: "b", action: "next", reason: "내일까지 답", assignee: "", dueDate: "", sameAs: "a" }], () => ({ quiet: 0 }), () => undefined);
+  assert.deepEqual([group.id, group.resolution, group.resolutionNote], ["a", "next", "내일까지 답"]);
+});
+
+test("the next agenda takes everything a person kept, then the newest up to the limit; nothing is lost from the 보관함", () => {
+  const meetings = [meet("14", [open("o", "옛 질문"), open("z", "닫힌 것")]), meet("18", [open("w", "확정 안 된 해결 제안", { carried: true, resolution: "resolved", resolutionBy: "ai" })]),
+    meet("21", [open("z2", "닫힌 것", { carried: true, state: "discarded", resolution: "resolved" }), open("p", "이야기 없던 것", { carried: true, resolution: "parked" }), open("k", "사람이 남긴 것", { carried: true, resolution: "next", resolutionBy: "person" }), open("n", "새 질문")])];
+  const texts = list => list.map(item => item.text), first = nextAgenda(meetings);
+  assert.deepEqual(texts(first.picked), ["사람이 남긴 것", "새 질문", "확정 안 된 해결 제안", "옛 질문"]);
+  assert.deepEqual(texts(first.parked), ["이야기 없던 것"]);
+  const kept = Array.from({ length: 7 }, (_, n) => open(`k${n}`, `남긴 것 ${n}`, { carried: true, resolution: "next", resolutionBy: "person" }));
+  const many = nextAgenda([meet("21", [...kept, open("n", "새 질문")])]);
+  assert.deepEqual([many.picked.length, texts(many.parked)], [7, ["새 질문"]], "a person's choice is never cut");
+  assert.equal(nextAgenda([meet("21", Array.from({ length: 9 }, (_, n) => open(`n${n}`, `새 질문 ${n}`)))]).picked.length, AGENDA_PICKS);
+  // Taken out of the 보관함 into a newer meeting, or closed there: that meeting decides from then on.
+  assert.deepEqual(texts(nextAgenda([...meetings, meet("23", [open("p2", "이야기 없던 것", { carried: true, state: "discarded", resolution: "resolved", resolutionBy: "person" })])]).parked), []);
 });

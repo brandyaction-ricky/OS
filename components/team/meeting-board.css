@@ -8,6 +8,8 @@
 .tm-board-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .tm-board-row > span { display: grid; gap: 2px; min-width: 0; }
 .tm-board-row select { height: 30px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font-size: 12px; }
+.tm-board-row { word-break: keep-all; overflow-wrap: anywhere; }
+.tm-board-row > .tm-board-buttons { display: flex; flex: none; gap: 8px; align-items: center; }
 .tm-board-kpi { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .tm-board-kpi .tm-row { justify-content: space-between; gap: 6px; align-items: center; }
 .tm-board-kpi input, .tm-board form input { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); }

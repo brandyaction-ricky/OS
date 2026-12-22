@@ -24,6 +24,7 @@
 /* ───── 0. 뿌리 · 공통 ───── */
 .linear-shell .ui-v2 .tm-root { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .linear-shell .ui-v2 .tm-root .tm-muted { color: var(--muted); }
+.linear-shell .ui-v2 .tm-root .tm-nowrap { white-space: nowrap; }
 .linear-shell .ui-v2 .tm-root .tm-danger-text { color: var(--danger); }
 .linear-shell .ui-v2 .tm-root .tm-warning-text { color: var(--warning); }
 .linear-shell .ui-v2 .tm-root .tm-ok-text { color: var(--mint); }

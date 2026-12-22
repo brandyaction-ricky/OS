@@ -385,6 +385,7 @@ function renderMeetingPrepSection(label: string, brief: MeetingPrepResult) {
     "",
     "⏳ 지난 회의 미해결",
     ...(brief.pending.length ? brief.pending.map((item) => `• ${item}`) : ["남은 안건이 없습니다."]),
+    ...(brief.parked.length ? [`보관함에 ${brief.parked.length}건 더 있어요 (OS 회의 화면의 「지난 미결」에서 꺼내기)`] : []),
     "",
     `🔁 지난 회의에서 나온 할 일${followUps.length ? ` (${followUps.length}건)` : ""}`,
     ...(followUps.length ? followUps.slice(0, 15).map((item) => { const late = followUpLate(item); return `• ${item.title ?? ""}${late ? ` · ${late}` : ""}`; }) : ["남은 할 일이 없습니다."]),

@@ -111,11 +111,28 @@ test("an unconfirmed meeting's 해결 proposal comes along with the carried 미�
 test("「다음 회의로」 does not travel: the new meeting judges it again; folded 미결 stay folded (2026-12-22)", async () => {
   const { joinMeetingTodos } = await load();
   const meetings = [{ id: "m1", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-18T01:00:00Z", metadata: { items: [
-    { id: "a", kind: "open", text: "묶은 미결", state: "pending", carried: true, resolution: "next", resolutionBy: "ai", resolutionNote: "오늘 회의에서 이야기 없음", same: [{ id: "b", kind: "open", text: "같은 미결", state: "pending" }] }] } },
+    { id: "a", kind: "open", text: "묶은 미결", state: "pending", carried: true, resolution: "next", resolutionBy: "ai", resolutionNote: "업체 답을 기다림", same: [{ id: "b", kind: "open", text: "같은 미결", state: "pending" }] }] } },
     { id: "m0", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-14T01:00:00Z", metadata: { items: [{ id: "c", kind: "open", text: "같은 미결", state: "pending" }] } }];
   const db = fakeDb({ meetings, meeting: { id: "new", version: 1, metadata: { items: [{ id: "x", kind: "open", text: "넘어온 미결", state: "pending", resolution: "next", resolutionBy: "person" }] } } });
   await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인");
   const items = JSON.parse(JSON.stringify(db.meeting.metadata.items));
   assert.deepEqual(items.map(item => [item.text, item.resolution, item.resolutionBy]), [["넘어온 미결", undefined, undefined], ["묶은 미결", undefined, undefined]].map(row => row.map(value => value)));
   assert.equal(items[1].same[0].text, "같은 미결");
+});
+
+test("a new meeting takes only the few for its agenda; the rest stays in the 보관함 (2026-12-22)", async () => {
+  const { joinMeetingTodos } = await load();
+  const quiet = (n) => ({ id: `q${n}`, kind: "open", text: `이야기 없던 ${n}`, state: "pending", carried: true, resolution: "parked" });
+  const last = [...Array.from({ length: 40 }, (_, n) => quiet(n)), { id: "k", kind: "open", text: "사람이 남긴 것", state: "pending", carried: true, resolution: "next", resolutionBy: "person" },
+    ...Array.from({ length: 6 }, (_, n) => ({ id: `n${n}`, kind: "open", text: `새 질문 ${n}`, state: "pending" }))];
+  const meetings = [{ id: "m1", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-21T01:00:00Z", metadata: { items: last } }];
+  // The database copied every one of them; the to-do from Telegram was waiting.
+  const db = fakeDb({ meetings, meeting: { id: "new", version: 1, metadata: { items: last.map(item => ({ ...item })) } }, queued: [{ id: "q", brand: "마이인", metadata: { line: "- [할일] 촬영 준비", key: "k" } }] });
+  assert.equal(await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인"), 2);
+  assert.equal(JSON.stringify(db.meeting.metadata.items.map(item => [item.text, item.carried, item.resolution ?? null])), JSON.stringify([
+    ["사람이 남긴 것", true, null], ["새 질문 0", true, null], ["새 질문 1", true, null], ["새 질문 2", true, null], ["새 질문 3", true, null], ["[할일] 촬영 준비", true, null]]));
+  // Nothing for the agenda: the copied ones still leave the new meeting.
+  const none = fakeDb({ meetings: [{ ...meetings[0], metadata: { items: last.slice(0, 3) } }], meeting: { id: "new", version: 1, metadata: { items: last.slice(0, 3).map(item => ({ ...item })) } } });
+  await joinMeetingTodos(none, none, { id: "new", version: 1 }, "마이인");
+  assert.equal(none.meeting.metadata.items.length, 0);
 });

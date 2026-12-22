@@ -77,17 +77,27 @@ export function pendingReview(meeting: { metadata: { items: MeetingItem[] } }) {
   return meeting.metadata.items.filter(item => item.state === "pending" && !carriedItem(item)).length;
 }
 
-// 지난 미결 처리 (2026-12-17 요청): a carried 미결 gets one of 해결 · 업무로 · 다음 회의로. The AI proposes it during 자동 정리
+// 지난 미결 처리 (2026-12-17 요청): a carried 미결 gets one of 해결 · 업무로 · 다음 회의로 · 보관함. The AI proposes it during 자동 정리
 // with a one-line reason; nothing closes until 확정, where the choice is applied to the item.
 export type CarriedChoice = NonNullable<MeetingItem["resolution"]>;
-export const CARRIED_CHOICE_LABELS: Record<CarriedChoice, string> = { resolved: "해결", task: "업무로", next: "다음 회의로" };
+export const CARRIED_CHOICE_LABELS: Record<CarriedChoice, string> = { resolved: "해결", task: "업무로", next: "다음 회의로", parked: "보관함" };
+const NO_TALK = /이야기 ?없음/;
+/** Still open either way: on the next agenda (next) or kept aside (parked). */
+export const staysOpen = (choice?: CarriedChoice) => !choice || choice === "next" || choice === "parked";
 
-/** At 확정: 해결 closes the item (kept with its reason, never carried again), 업무로 becomes a task, the rest stays 미결. */
+/** What happens to a 미결 at 확정. A 지난 미결 nobody talked about goes to the 보관함, not to the next meeting (2026-12-22 요청). */
+export function carriedChoice(item: MeetingItem): CarriedChoice {
+  if (item.resolution && !(item.resolution === "next" && item.resolutionBy !== "person" && NO_TALK.test(item.resolutionNote ?? ""))) return item.resolution;
+  return carriedItem(item) ? "parked" : "next";
+}
+
+/** At 확정: 해결 closes the item (kept with its reason, never carried again), 업무로 becomes a task, the rest stays 미결 with its place. */
 export function confirmCarried(item: MeetingItem): MeetingItem {
   if (item.kind !== "open" || item.state === "discarded" && item.resolution !== "resolved") return item;
-  if (item.resolution === "resolved") return { ...item, state: "discarded" };
-  if (item.resolution === "task") return { ...item, kind: "task", state: "accepted" };
-  return { ...item, state: "pending" };
+  const choice = carriedChoice(item);
+  if (choice === "resolved") return { ...item, state: "discarded" };
+  if (choice === "task") return { ...item, kind: "task", state: "accepted" };
+  return { ...item, state: "pending", ...(choice === "parked" ? { resolution: choice } : {}) };
 }
 
 /**
@@ -101,11 +111,25 @@ export function unresolvedOpenItems(meetings: HeldMeeting[]) {
   return [...new Set(latest.values())].filter(item => item.kind === "open" && item.state !== "discarded");
 }
 
+export const AGENDA_PICKS = 5;
+/**
+ * The next meeting takes only a few 미결 (2026-12-22 요청): every one a person kept with 다음 회의로, then the newest the AI kept or
+ * the last meetings raised, up to AGENDA_PICKS. The rest waits in the 보관함, newest first, until someone takes it out.
+ */
+export function nextAgenda(meetings: HeldMeeting[]) {
+  const open = new Set(unresolvedOpenItems(meetings));
+  const line = [...meetings].sort((a, b) => when(b).localeCompare(when(a))).flatMap(meeting => (meeting.metadata?.items ?? []).filter(item => open.has(item)));
+  // A 해결 or 업무로 proposed in a meeting nobody confirmed still waits for an answer: it comes along as before (12-21 신고).
+  const always = (item: MeetingItem) => item.resolution === "next" && item.resolutionBy === "person" || !staysOpen(item.resolution), kept = line.filter(always);
+  const offered = line.filter(item => !always(item) && carriedChoice(item) === "next").slice(0, Math.max(0, AGENDA_PICKS - kept.length));
+  const picked = new Set([...kept, ...offered]);
+  return { picked: line.filter(item => picked.has(item)), parked: line.filter(item => !picked.has(item)) };
+}
+
 export interface HeldMeeting { id?: string; title?: string; starts_at?: string | null; created_at?: string | null; metadata?: { summary?: string; items?: MeetingItem[] } | null }
 const when = (meeting: HeldMeeting) => meeting.starts_at ?? meeting.created_at ?? "";
 /** The item's own words plus those of the 미결 folded into it. */
 export const openTexts = (item: MeetingItem) => [item, ...(item.same ?? [])].map(entry => entry.text.trim()).filter(Boolean);
-const NO_TALK = /이야기 ?없음/;
 const shortDay = (value: string) => { const day = value ? new Date(new Date(value).getTime() + 9 * 3600000).toISOString() : ""; return day ? `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}` : ""; };
 /** 「12/18 마이인 회의」 */
 export const meetingLabel = (meeting: HeldMeeting) => `${shortDay(when(meeting))} ${meeting.title?.trim() || "회의"}`.trim();
@@ -142,7 +166,7 @@ export function openItemHistory(item: MeetingItem, at: HeldMeeting, meetings: He
 
 /** An earlier 해결 is shown again instead of being overwritten by 「오늘 이야기 없음」; talk of today that leaves it open wins, with the earlier 해결 kept in the note. */
 export function keepEarlierSolved(item: MeetingItem, history: OpenItemHistory): MeetingItem {
-  if (!history.solved || item.kind !== "open" || item.state === "discarded" || item.resolutionBy === "person" || item.resolution && item.resolution !== "next") return item;
+  if (!history.solved || item.kind !== "open" || item.state === "discarded" || item.resolutionBy === "person" || !staysOpen(item.resolution)) return item;
   if (!item.resolutionNote || NO_TALK.test(item.resolutionNote)) return { ...item, resolution: "resolved", resolutionBy: "ai", resolutionNote: history.solved };
   return item.resolutionNote.includes(history.solved) ? item : { ...item, resolutionNote: `${item.resolutionNote} · ${history.solved}` };
 }
@@ -164,8 +188,8 @@ export function applyCarriedReview(items: MeetingItem[], proposals: CarriedPropo
     if (into.has(item.id)) return [];
     const members = reviewed.filter(entry => entry.id !== item.id && into.has(entry.id) && root(entry.id) === item.id);
     if (!members.length) return [item];
-    // One answer closes the group: a member's 해결 or 업무로 counts when the kept one has none.
-    const answered = item.resolution && item.resolution !== "next" ? null : members.find(entry => entry.resolution && entry.resolution !== "next");
+    // One answer closes the group: a member's 해결 or 업무로 counts when the kept one has none, and so does 다음 회의로 over 보관함.
+    const answered = !staysOpen(item.resolution) ? null : members.find(entry => !staysOpen(entry.resolution)) ?? (carriedChoice(item) === "parked" ? members.find(entry => carriedChoice(entry) === "next") : null);
     return [{ ...item, ...(answered ? { resolution: answered.resolution, resolutionNote: answered.resolutionNote, resolutionBy: answered.resolutionBy, ownerId: answered.ownerId ?? item.ownerId, dueOn: answered.dueOn ?? item.dueOn } : {}),
       same: [...(item.same ?? []), ...members.flatMap(entry => [...(entry.same ?? []), { ...entry, same: undefined }])] }];
   });
