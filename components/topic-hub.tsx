@@ -33,11 +33,13 @@ export function TopicHub() {
   // An old 광고 address (?platform=ad) opens the 숏폼 tab.
   const platform = asked === "ad" ? "short" : isTopicPlatform(asked) ? asked : "longform";
   const info = TOPIC_PLATFORMS[platform];
+  // The channel picked in 「아카이브에서 뽑은 주제 후보」 is also the one the screen below opens on (요청 2026-12-22); "" until someone picks.
+  const [channel, setChannel] = useState("");
   // The hub lives on /content/projects, whose tab says 「내 영상」 (로건 QA 10/30): name the tab after this screen while it is open.
   useEffect(() => { const before = document.title; document.title = "주제 찾기 | 브랜디 OS"; return () => { document.title = before; }; }, []);
   return <div className="yp-topic-hub">
     <div className="yp-mv-head"><h1 className="page-title" data-ui="page-title">주제 찾기</h1><span style={{ flex: 1 }} /><Link className="yp-btn" href="/content/projects">← 내 영상</Link></div>
-    <ArchiveTopics />
+    <ArchiveTopics onChannel={setChannel} />
     <div className="yp-pf-tabs" role="tablist" aria-label="무엇을 만드나요">
       {HUB_PLATFORMS.map(key => { const Icon = ICON[key]; const item = TOPIC_PLATFORMS[key];
         return <button key={key} type="button" role="tab" aria-selected={platform === key} className={`yp-pf yp-pf-${key}${platform === key ? " yp-on" : ""}`}
@@ -46,10 +48,10 @@ export function TopicHub() {
     </div>
     {/* The same line in every platform: where the references come from and the bar they must pass. */}
     <p className={`yp-pf-bar yp-pf-${platform}`}><b>{info.refs}</b><span>반응도 기준 · {info.bar}</span></p>
-    {platform === "longform" ? <YoutubeDiscoverScreen bare />
+    {platform === "longform" ? <YoutubeDiscoverScreen bare channel={channel} />
       : platform === "threads" ? <ContentAutomationV07 page="references" embedded />
       // A picked 아카이브 주제 후보 fills the start (key: a new pick while the tab is open fills it again).
-      : platform === "card" ? <CardStart key={params.toString()} initial={params.get("q") ?? ""} initialTarget={params.get("target") ?? ""} initialNote={params.get("note") ?? ""} initialChannel={params.get("channel") ?? ""} />
+      : platform === "card" ? <CardStart key={params.toString()} initial={params.get("q") ?? ""} initialTarget={params.get("target") ?? ""} initialNote={params.get("note") ?? ""} initialChannel={params.get("channel") ?? ""} channel={channel} />
       : <ShortStart key={params.toString()} initial={params.get("q") ?? ""} initialLink={params.get("link") ?? ""} initialTarget={params.get("target") ?? ""} initialNote={params.get("note") ?? ""} />}
   </div>;
 }
