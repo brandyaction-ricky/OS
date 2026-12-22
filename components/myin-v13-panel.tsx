@@ -21,8 +21,8 @@ import { MyinScreenCheck } from "./myin-screen-check";
 import { MyinSceneNotes, sceneSheets, type SceneSheetsReply } from "./myin-scene-notes";
 import { fixTakes, MyinVoiceCheck, type MyinVoiceCheckView, type MyinVoiceFixView } from "./myin-voice-check";
 import { localBlocker, useLocalRender, type DraftPlace } from "./myin-local-render";
-import { localVoiceBlocker, VOICE_FALLBACK_MS } from "@/lib/myin-local";
-import { lastSettings, MyinMakeSettings, placeName, rememberSettings, SettingsLine, TWO_PRESSES, type MakeSettings, type RunSettings } from "./myin-make-settings";
+import { localVoiceBlocker, placeName, VOICE_FALLBACK_MS } from "@/lib/myin-local";
+import { lastSettings, MyinMakeSettings, rememberSettings, SettingsLine, TWO_PRESSES, type MakeSettings, type RunSettings } from "./myin-make-settings";
 import { assToSrt } from "@/lib/subtitle-files";
 import { hasOwnVoice, isVoicelessFormat, type WebShortFormat } from "@/lib/web-short-formats";
 import { myinRetryScope, myinStop } from "@/lib/myin-stop";
@@ -39,7 +39,7 @@ interface Storyboard { scenes: number; model: string; at: string; metaphors: { s
   assets: { kind: string; file: string; url: string; source: string; license: string; use: string; ai?: true; desc?: string }[]; fuzzy: string[]; notes: string[]; reading?: string[];
   /** 고친 원고 (요청 3번): lent by the video's earlier run — paragraphs the edit changed, scenes the AI fixed. */ carried?: { changed: number; scenes: number } }
 interface MyinRun { id: string; status: string; stage: string;
-  /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | "basic" | "r16" | null; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; waitingPhotos?: string[];
+  /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | "basic" | "r16" | null; news?: boolean; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; waitingPhotos?: string[];
   /** AI 사진: being drawn after the storyboard came in, or the ones that could not be drawn. */ aiPhotos?: { state: "drawing" | "failed"; files: string[]; at: string } | null;
   words: { words: number; subtitleLines: number; durationSeconds: number } | null; storyboard: Storyboard | null;
   review: { decision: "confirmed" | "revise"; name: string; note: string; at: string } | null;

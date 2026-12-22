@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { settingsPlace } from "../lib/myin-local.ts";
+import { placeName, settingsPlace } from "../lib/myin-local.ts";
 
 const read = (file) => readFileSync(file, "utf8");
 const voiced = { words: { voice: { path: "v" } } };
@@ -12,6 +12,16 @@ test("제작 설정 places a step on the chooser's computer only where a staff c
   assert.equal(settingsPlace(undefined, voiced), "pc", "a video started before the settings keeps the render PC");
   assert.equal(settingsPlace({ place: "local" }, { ...voiced, layout: "short" }), "pc", "숏폼 needs the vertical engine");
   assert.equal(settingsPlace({ place: "local" }, { words: {} }), "pc", "no voice left for staff Macs");
+});
+
+test("the screen names the place the step really goes to", () => {
+  const mine = { place: "local", name: "담당" }, run = { localReady: true };
+  assert.equal(placeName(mine, run), "담당님 컴퓨터");
+  for (const kind of [{ renderer: "r16" }, { renderer: "broll" }, { renderer: "basic" }, { news: true }, { layout: "short" }]) {
+    assert.equal(placeName(mine, { ...run, ...kind }), "영상 만드는 컴퓨터");
+    assert.equal(settingsPlace(mine, { ...voiced, ...kind }), "pc");
+  }
+  assert.match(placeName(mine, { localReady: false }), /내 컴퓨터용 음성이 없어요/);
 });
 
 test("the start takes the settings and the confirms stop asking", () => {
