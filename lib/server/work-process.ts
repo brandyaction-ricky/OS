@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OsRecord } from "../record-types";
 import {
+  dailyProcessMessage,
+  processBoardUrl,
+  type ProcessEntity,
   koreaDay,
   parseProcess,
   processChange,
@@ -16,8 +19,7 @@ type Message = {
   chat: { id: number; username?: string };
   reply_to_message?: { message_id?: number };
 };
-const board = "https://brandyaction-os.vercel.app/organization/tasks?view=process";
-const help = "이 메시지에 답장하세요. 예) 2번 완료 · 2번 기한 1/15 · 2번 담당 이름";
+const help = "이 메시지에 답장해 업무를 수정하세요.\n예) 2번 완료 · 2번 기한 1/15 · 2번 담당 이름";
 const unavailable = "이 방에서 승인된 구성원만 공정을 변경할 수 있어요.";
 const invalid = "이미 처리했거나 확인 시간이 지났어요. 공정판을 확인해 주세요.";
 
@@ -180,13 +182,13 @@ export async function confirmProcess(db: SupabaseClient, sender: Sender, id: str
   if (error?.code === "23505") return { text: "이 기수는 이미 등록되어 있어요." };
   if (error) throw error;
   return data
-    ? { text: "공정을 등록했어요. 매일 오전 9시에 확인하세요.\n" + board, replace: true }
+    ? { text: "공정을 등록했어요. 매일 오전 9시에 확인하세요.\n" + processBoardUrl(), replace: true }
     : { text: invalid };
 }
 
 export async function publishProcesses(
   db: SupabaseClient,
-  send: (chat: string, text: string) => Promise<number>,
+  send: (chat: string, text: string, entities: ProcessEntity[]) => Promise<number>,
   now = new Date(),
 ) {
   const chat = process.env.TELEGRAM_PROCESS_CHAT_ID?.trim(),
@@ -211,20 +213,24 @@ export async function publishProcesses(
     if (!data.length) continue;
     const view = processView(data as OsRecord[], await staff(db));
     // Only an approved plan can provide the header or agenda for a post.
-    const body = processSummary(
+    const { text: body, entities } = dailyProcessMessage(
       { ...view, cohort: p.cohort, milestones: p.plan.milestones, agenda: p.plan.agenda },
       day,
     );
-    const footer = "\n\n" + help + "\n공정판 보기 " + board + "&cohort=" + encodeURIComponent(p.cohort);
-    const text =
-      (body.length + footer.length > 3900 ? body.slice(0, 3600) + "\n…나머지는 공정판에서 확인하세요." : body) +
-      footer;
+    const label = "공정판 보기 · 메모와 다음 담당 ↗";
+    const text = body + "\n\n" + help + "\n" + label;
+    entities.push({
+      type: "text_link",
+      offset: text.length - label.length,
+      length: label.length,
+      url: processBoardUrl(p.cohort),
+    });
     const key = { plan_id: p.id, day };
     // Claim before sending. An ambiguous send must never cause automatic duplicate publication.
     const claim = await db.from("os_process_posts").insert(key);
     if (claim.error?.code === "23505") continue;
     if (claim.error) throw claim.error;
-    const message_id = await send(chat, text);
+    const message_id = await send(chat, text, entities);
     const receipt = await db.from("os_process_posts").update({ message_id }).match(key).select("day").single();
     if (receipt.error) throw receipt.error;
     sent++;

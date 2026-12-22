@@ -89,10 +89,12 @@ test("daily summary puts oldest overdue first, then today's work, then normal gr
     { ...rows[0], due_date: null, metadata: { ...rows[0].metadata, processNumber: 4 } },
   ], []);
   const output = work.processSummary({ ...plan, lines: view.lines }, "2027-01-03");
-  assert.ok(output.startsWith("[01/03 9기 업무 공정]\n\n🚨 기한 초과 업무 · 2건\n#2 "));
-  assert.match(output, /#1 가온 : \[준비\] 안내글 → 12\/29 \(5일 지남\) → 나래: 연결\nㄴ 수정 확인/);
-  assert.match(output, /📌 오늘 마감 업무 · 1건\n#3 [^\n]+ → 01\/03\n\n📅 주요 일정/);
-  assert.match(output, /━━ 준비 ━━\n#4 .*기한 미정/);
+  assert.ok(output.startsWith("9기 업무 공정  ·  01/03\n미완료 4건\n\n🚨 기한 초과 업무 · 2건\n#2 "));
+  assert.match(output, /\n\n#1 가온  ·  12\/29 \(5일 지남\)\n안내글\n\n📌 오늘 마감 업무 · 1건/);
+  assert.match(output, /📌 오늘 마감 업무 · 1건\n#3 다온  ·  01\/03\n첫 확인/);
+  assert.match(output, /━━ 준비 ━━\n#4 가온  ·  기한 미정\n안내글\n\n📅 주요 일정/);
+  assert.doesNotMatch(output, /수정 확인|나래: 연결|아이디어/);
+  assert.match(output, /다음 회의 안건 2건/);
   assert.deepEqual(output.match(/#\d+/g), ["#2", "#1", "#3", "#4"]);
   assert.doesNotMatch(output, /남은 업무가 없습니다|12\/31 광고 시작/);
 });
@@ -111,13 +113,15 @@ test("KST midnight moves a task from today to overdue. Empty sections and closed
   assert.doesNotMatch(before, /기한 초과|#1 |남은 업무가 없습니다/);
   assert.match(after, /🚨 기한 초과 업무 · 1건\n#2 .*1일 지남/);
   assert.doesNotMatch(after, /오늘 마감|#1 |남은 업무가 없습니다/);
-  assert.equal(work.processSummary({ ...lines, lines: [] }, today), "[12/21 9기 업무 공정]\n남은 업무가 없습니다.");
+  assert.equal(work.processSummary({ ...lines, lines: [] }, today), "9기 업무 공정  ·  12/21\n남은 업무가 없습니다.");
 });
 
 test("approval keeps input order while the daily post uses the updated deadline", () => {
   const preview = work.processSummary(plan, today, true);
   assert.deepEqual(preview.match(/#\d+/g), ["#1", "#2", "#3"]);
   assert.doesNotMatch(preview, /🚨|📌|📅/);
+  assert.match(preview, /안내글 → 12\/29 → 나래: 연결\nㄴ 수정 확인/);
+  assert.match(preview, /━━ 다음 회의로 ━━\n- 아이디어\n- 가온: 다음 안건/);
   const moved = work.processView([{ ...rows[1], due_date: "2026-12-28" }], []);
   const output = work.processSummary(moved, "2026-12-22");
   assert.doesNotMatch(output, /🚨|📌|📅/);
@@ -227,8 +231,8 @@ test("reply only edits the referenced process for its responsible user", async (
 test("KST 9am only, delivery is claimed once even for concurrent execution", async () => {
   const f = fixture(),
     sent = [],
-    send = async (chat, text) => {
-      sent.push({ chat, text });
+    send = async (chat, text, entities) => {
+      sent.push({ chat, text, entities });
       return 42;
     };
   const day = new Date("2026-12-21T00:00:00Z");
@@ -240,7 +244,11 @@ test("KST 9am only, delivery is claimed once even for concurrent execution", asy
   assert.match(sent[0].text, /🚨 기한 초과 업무 · 1건\n#3 .*2일 지남[\s\S]+📌 오늘 마감 업무 · 1건\n#2 /);
   assert.deepEqual(sent[0].text.match(/#\d+/g), ["#3", "#2", "#1"]);
   assert.match(sent[0].text, /2번 완료[\s\S]+공정판 보기/);
-  assert.match(sent[0].text, /다음 회의로/);
+  assert.match(sent[0].text, /다음 회의 안건 2건/);
+  const link = sent[0].entities.at(-1);
+  assert.equal(link.type, "text_link");
+  assert.equal(link.url, "https://brandyaction-os.vercel.app/organization/tasks?view=process&cohort=9%EA%B8%B0");
+  assert.equal(sent[0].text.slice(link.offset, link.offset + link.length), "공정판 보기 · 메모와 다음 담당 ↗");
   assert.equal(f.writes.filter((w) => w.value.message_id === 42).length, 1);
 });
 
@@ -286,4 +294,51 @@ test("a typo or duplicate name never clears the assigned member on reply", async
   f.tables.os_profiles.pop();
   await f.processMessage(f.db, sender, msg, "1번 담당 나래");
   assert.equal(f.writes[0].value.assignee_id, "b");
+});
+
+test("daily copy stays plain and Telegram bold ranges survive emoji and markup in task data", () => {
+  const lines = [
+    { ...plan.lines[0], title: "배너 <A&B> 🌿", person: "가온✨", due: today },
+    { ...plan.lines[1], title: "안내 검토", due: null, review: true },
+  ];
+  const input = { ...plan, lines };
+  const { text, entities } = work.dailyProcessMessage(input, today);
+  assert.equal(work.processSummary(input, today), text);
+  assert.ok(text.includes("배너 <A&B> 🌿"));
+  const bold = entities.map(e => text.slice(e.offset, e.offset + e.length));
+  assert.deepEqual(bold, ["9기 업무 공정  ·  12/21", "📌 오늘 마감 업무 · 1건",
+    "#1 가온✨  ·  12/21", "━━ 진행 ━━", "#2 나래  ·  기한 미정 · 날짜 확인 필요", "📅 주요 일정"]);
+  assert.ok(!text.includes("수정 확인") && !text.includes("다음 안건"));
+});
+
+test("long summaries stop at whole tasks, keeping the board link and a single reply target", async () => {
+  const f = fixture();
+  f.tables.os_records = Array.from({ length: 50 }, (_, i) => ({
+    ...rows[0], id: String(i + 1), title: "🐝".repeat(100) + "끝",
+    metadata: { ...rows[0].metadata, processNumber: i + 1 },
+  }));
+  f.tables.os_process_plans[0].task_ids = f.tables.os_records.map(r => r.id);
+  const sent = [];
+  await f.publishProcesses(f.db, async (_, text, entities) => {
+    sent.push(text);
+    assert.ok(text.length < 3900);
+    assert.ok(entities.every(e => e.offset + e.length <= text.length));
+    assert.equal(entities.at(-1).type, "text_link");
+    const shown = text.match(/^#/gm).length;
+    assert.equal(text.split("끝").length - 1, shown);
+    assert.ok(text.includes("나머지 " + (50 - shown) + "건"));
+    return 15;
+  }, new Date("2026-12-21T00:00:00Z"));
+  assert.equal(sent.length, 1);
+});
+
+test("only a matching repeated date is condensed and the stored title is never rewritten", () => {
+  const title = "시안 구성 → 1/3(일) 공유";
+  const line = { ...plan.lines[0], title, due: "2027-01-03" };
+  const input = { ...plan, lines: [line] };
+  assert.ok(work.processSummary(input, "2027-01-04").includes("시안 구성 공유"));
+  assert.ok(work.processSummary(input, today, true).includes(title));
+  assert.equal(line.title, title);
+  line.due = "2027-01-05";
+  assert.ok(work.processSummary(input, "2027-01-04").includes(title));
 });

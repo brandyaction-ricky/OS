@@ -146,64 +146,131 @@ export function lineFromTask(task: OsRecord, members: Member[]): WorkLine {
     review: m.processReview === true,
   };
 }
-function taskText(line: WorkLine, today: string, priority = false) {
-  const date = line.due?.slice(5).replace("-", "/") || "기한 미정";
-  const late = priority && line.due && line.due < today
-    ? " (" + (Date.parse(today) - Date.parse(line.due)) / 86400000 + "일 지남)"
-    : "";
-  return (
-    "#" + line.number + " " + line.person + " : " +
-    (priority ? "[" + line.group + "] " : "") + line.title + " → " + date + late +
-    (line.review ? " (첫 날짜·확인 필요)" : "") +
-    (line.next ? " → " + line.next : "") +
-    (line.note ? "\nㄴ " + line.note.replaceAll("\n", "\nㄴ ") : "")
-  );
+
+function shortDate(day: string) {
+  return day.slice(5).replace("-", "/");
 }
 
+function milestoneText(item: Milestone, today: string) {
+  const distance = (Date.parse(item.day) - Date.parse(today)) / 86400000;
+  return shortDate(item.day) + " " + item.label + (distance === 0 ? " D-day" : distance > 0 ? " D-" + distance : "");
+}
+
+// Registration needs every detail in the original order. Only the daily post is condensed.
 export function processSummary(plan: ProcessPlan, today: string, preview = false) {
+  if (!preview) return dailyProcessMessage(plan, today).text;
   const rows = [
-    preview
-      ? "등록 전 확인 · " + plan.cohort + " · " + plan.lines.length + "건"
-      : "[" + today.slice(5).replace("-", "/") + " " + plan.cohort + " 업무 공정]",
+    "등록 전 확인 · " + plan.cohort + " · " + plan.lines.length + "건",
+    ...plan.milestones.map((item) => milestoneText(item, today)),
   ];
-  // Keep the approval preview in the author's order. Daily posts and copies use live due dates.
-  const overdue: WorkLine[] = [], dueToday: WorkLine[] = [], remaining: WorkLine[] = [];
-  for (const line of plan.lines) {
-    if (!preview && line.due && line.due < today) overdue.push(line);
-    else if (!preview && line.due === today) dueToday.push(line);
-    else remaining.push(line);
-  }
-  overdue.sort((a, b) => a.due!.localeCompare(b.due!));
-  function prioritySection(title: string, lines: WorkLine[]) {
-    if (!lines.length) return;
-    rows.push("", title + " · " + lines.length + "건");
-    for (const line of lines) rows.push(taskText(line, today, true));
-  }
-  prioritySection("🚨 기한 초과 업무", overdue);
-  prioritySection("📌 오늘 마감 업무", dueToday);
-  if ((overdue.length || dueToday.length) && plan.milestones.some((item) => item.day >= today))
-    rows.push("", "📅 주요 일정");
-  for (const item of plan.milestones) {
-    const distance = (Date.parse(item.day) - Date.parse(today)) / 86400000;
-    if (preview || distance >= 0)
-      rows.push(
-        item.day.slice(5).replace("-", "/") +
-          " " +
-          item.label +
-          (distance === 0 ? " D-day" : distance > 0 ? " D-" + distance : ""),
-      );
-  }
   let group = "";
-  for (const line of remaining) {
+  for (const line of plan.lines) {
     if (line.group !== group) {
       group = line.group;
       rows.push("", "━━ " + group + " ━━");
     }
-    rows.push(taskText(line, today));
+    rows.push(
+      "#" + line.number + " " + line.person + " : " + line.title + " → " +
+      (line.due ? shortDate(line.due) : "기한 미정") +
+      (line.review ? " (첫 날짜·확인 필요)" : "") +
+      (line.next ? " → " + line.next : ""),
+    );
+    if (line.note) rows.push(...line.note.split("\n").map((n) => "ㄴ " + n));
   }
   if (!plan.lines.length) rows.push("남은 업무가 없습니다.");
   if (plan.agenda.length) rows.push("", "━━ 다음 회의로 ━━", ...plan.agenda.map((a) => "- " + a));
   return rows.join("\n");
+}
+
+export type ProcessEntity =
+  | { type: "bold"; offset: number; length: number }
+  | { type: "text_link"; offset: number; length: number; url: string };
+
+export function processBoardUrl(cohort?: string) {
+  const board = "https://brandyaction-os.vercel.app/organization/tasks?view=process";
+  return cohort ? board + "&cohort=" + encodeURIComponent(cohort) : board;
+}
+
+function dailyTask(line: WorkLine, today: string) {
+  const date = line.due ? shortDate(line.due) : "기한 미정";
+  const late = line.due && line.due < today
+    ? " (" + (Date.parse(today) - Date.parse(line.due)) / 86400000 + "일 지남)"
+    : "";
+  const heading = "#" + line.number + " " + line.person + "  ·  " + date + late +
+    (line.review ? " · 날짜 확인 필요" : "");
+  // A hand-written trailing action can repeat the date in the heading.
+  // Keep other dates, times and any date that no longer matches the current deadline.
+  const title = line.title.replace(/\s+/g, " ").trim().replace(
+    /\s*→\s*(\d{1,2})\/(\d{1,2})(?:\([월화수목금토일]\))?\s+(공유|제출|완료|마감)$/,
+    (match, month, day, verb) =>
+      date === month.padStart(2, "0") + "/" + day.padStart(2, "0") ? " " + verb : match,
+  );
+  return { heading, title };
+}
+
+export function dailyProcessMessage(plan: ProcessPlan, today: string) {
+  const overdue: WorkLine[] = [], dueToday: WorkLine[] = [], remaining: WorkLine[] = [];
+  for (const line of plan.lines) {
+    if (line.due && line.due < today) overdue.push(line);
+    else if (line.due === today) dueToday.push(line);
+    else remaining.push(line);
+  }
+  overdue.sort((a, b) => a.due!.localeCompare(b.due!));
+
+  const entities: ProcessEntity[] = [];
+  let text = "";
+  // Telegram offsets use UTF-16, just like String.length. Keep user content plain.
+  function bold(value: string) {
+    if (entities.length < 90) entities.push({ type: "bold", offset: text.length, length: value.length });
+    text += value;
+  }
+  bold(plan.cohort + " 업무 공정  ·  " + shortDate(today));
+  text += plan.lines.length ? "\n미완료 " + plan.lines.length + "건" : "\n남은 업무가 없습니다.";
+
+  // Keep the link and reply help in the same message. Never cut a task or an entity in half.
+  let shown = 0;
+  function section(heading: string, lines: WorkLine[]) {
+    for (const [index, line] of lines.entries()) {
+      const task = dailyTask(line, today);
+      const label = index === 0 ? heading : "";
+      if (text.length + label.length + task.heading.length + task.title.length + 5 > 3600) return false;
+      text += "\n\n";
+      if (label) {
+        bold(label);
+        text += "\n";
+      }
+      bold(task.heading);
+      text += "\n" + task.title;
+      shown++;
+    }
+    return true;
+  }
+  const prioritiesFit =
+    section("🚨 기한 초과 업무 · " + overdue.length + "건", overdue) &&
+    section("📌 오늘 마감 업무 · " + dueToday.length + "건", dueToday);
+  if (prioritiesFit) {
+    const groups = new Map<string, WorkLine[]>();
+    for (const line of remaining) {
+      const group = groups.get(line.group);
+      if (group) group.push(line);
+      else groups.set(line.group, [line]);
+    }
+    for (const [group, lines] of groups) {
+      if (!section("━━ " + group + " ━━", lines)) break;
+    }
+  }
+  if (shown < plan.lines.length) {
+    text += "\n\n나머지 " + (plan.lines.length - shown) + "건은 공정판에서 확인하세요.";
+  } else {
+    const dates = plan.milestones.filter((m) => m.day >= today).map((m) => milestoneText(m, today)).join("\n");
+    if (dates && text.length + dates.length < 3700) {
+      text += "\n\n";
+      bold("📅 주요 일정");
+      text += "\n" + dates;
+    }
+  }
+  if (plan.agenda.length) text += "\n\n다음 회의 안건 " + plan.agenda.length + "건";
+  return { text, entities };
 }
 
 export function processView(tasks: OsRecord[], members: Member[]): ProcessPlan {

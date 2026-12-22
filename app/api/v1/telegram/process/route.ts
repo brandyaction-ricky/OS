@@ -12,11 +12,11 @@ export async function GET(request: Request) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return NextResponse.json({ error: "bot unavailable" }, { status: 503 });
   try {
-    const sent = await publishProcesses(createServiceSupabase(), async (chat_id, text) => {
+    const sent = await publishProcesses(createServiceSupabase(), async (chat_id, text, entities) => {
       const res = await fetch("https://api.telegram.org/bot" + token + "/sendMessage", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id, text, link_preview_options: { is_disabled: true } }),
+        body: JSON.stringify({ chat_id, text, entities, link_preview_options: { is_disabled: true } }),
         signal: AbortSignal.timeout(12000),
       });
       const data = await res.json();
