@@ -1,5 +1,32 @@
 // 풀링 r16 HTML 엔진 설계본(plan.json)을 OS가 제출 때 보는 것 (2026-12-21). The engine checks the rest on the render PC.
 
+export type R16Clip = { excluded: boolean; tagged?: boolean; portrait?: boolean };
+type R16Scene = { id?: unknown; type?: unknown; need?: unknown; broll?: unknown; img?: unknown; video?: unknown; still?: unknown };
+const scenesOf = (plan: unknown) => { const s = (plan as { scenes?: unknown } | null)?.scenes; return Array.isArray(s) ? s as R16Scene[] : []; };
+
+/** B-roll warehouse clips the plan puts behind its scenes. */
+export const r16ClipIds = (plan: unknown) => scenesOf(plan).flatMap((s) => typeof s.broll === "string" && s.broll ? [s.broll] : []);
+
+/** Pictures (2026-12-22): the engine draws no video while a scene waits for one (`need`), and nobody fills them later in the OS, so each comes
+ *  with the plan as a warehouse clip — one the warehouse has, landscape, and each 촬영본 (first 12 letters of the id) once. */
+export function r16PictureIssues(plan: unknown, clips: Map<string, R16Clip>, templates: Record<string, unknown> = {}) {
+  const used = new Map<string, string>();
+  // the templates that show a video say so in what they take (plan_input templates[…].takes)
+  const shows = (type: unknown) => !(String(type) in templates) || /video/.test(String((templates[String(type)] as { takes?: unknown } | null)?.takes ?? ""));
+  return scenesOf(plan).flatMap((s) => {
+    const at = String(s.id ?? "?");
+    if ((s.broll || s.need && !s.img && !s.video && !s.still) && !shows(s.type)) return [`${at}: 틀 「${String(s.type)}」는 배경 영상을 보여 주지 않습니다. broll · need를 빼거나, 영상을 보여 주는 틀(vtext · silq · frameq · card)로 바꿉니다`];
+    if (s.broll !== undefined && s.broll !== null && s.broll !== "") {
+      const id = String(s.broll), clip = clips.get(id), origin = id.slice(0, 12), first = used.get(origin);
+      used.set(origin, first ?? at);
+      if (!clip || clip.excluded || clip.tagged === false) return [`${at}: broll 「${id}」는 창고에서 쓸 수 없는 클립입니다`];
+      if (clip.portrait) return [`${at}: broll 「${id}」는 세로 영상입니다. 가로 클립을 고릅니다`];
+      return first ? [`${at}: broll 「${id}」는 ${first}와 같은 촬영본입니다. 다른 클립을 고릅니다`] : [];
+    }
+    return s.need && !s.img && !s.video && !s.still ? [`${at}: 그림 자리(need)가 비어 있습니다. broll_search로 찾은 클립 id를 broll에 적거나, 그림이 필요 없는 틀로 바꾸고 need를 뺍니다`] : [];
+  }).slice(0, 40);
+}
+
 /** What the OS sees of a submitted plan: scenes chained start → end → END, each a template the engine has, no skeleton marker. */
 export function r16PlanIssues(plan: unknown, templates: string[]) {
   const p = (plan ?? {}) as { draft?: unknown; scenes?: unknown };
