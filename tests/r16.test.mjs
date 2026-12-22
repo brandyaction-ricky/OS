@@ -77,6 +77,11 @@ test("r16 pictures: an empty place, an unknown, 세로 or excluded clip, and the
   assert.match(issues([{ id: "s001", broll: "cccccccccccc-001" }])[0], /쓸 수 없는/);
   assert.match(issues([{ id: "s001", broll: "bbbbbbbbbbbb-001" }])[0], /세로 영상/);
   assert.match(issues([{ id: "s001", broll: "aaaaaaaaaaaa-001" }, { id: "s002", broll: "aaaaaaaaaaaa-002" }])[0], /^s002: .*s001와 같은 촬영본/);
+  // a template that shows no video: the clip would be thrown away
+  const templates = { say: { takes: "lines" }, vtext: { takes: "video(스톡 키) · lines" } };
+  assert.deepEqual(r16PictureIssues({ scenes: [{ id: "s001", type: "vtext", need: "밤", broll: "aaaaaaaaaaaa-001" }, { id: "s002", type: "say" }] }, clips, templates), []);
+  assert.match(r16PictureIssues({ scenes: [{ id: "s001", type: "say", need: "밤", broll: "aaaaaaaaaaaa-001" }] }, clips, templates)[0], /틀 「say」는 배경 영상을 보여 주지 않습니다/);
+  assert.match(r16PictureIssues({ scenes: [{ id: "s001", type: "say", need: "밤" }] }, clips, templates)[0], /틀 「say」/);
   assert.deepEqual(r16PictureIssues(null, clips), []);
   assert.deepEqual(r16ClipIds({ scenes: [{ broll: "a" }, {}, { broll: "" }] }), ["a"]);
 });
@@ -84,13 +89,19 @@ test("r16 pictures: an empty place, an unknown, 세로 or excluded clip, and the
 test("r16 pictures: the render PC puts each cut clip behind its scene; one it could not cut stays empty and is named", () => {
   const script = `
 import sys; sys.path.insert(0, "tools/r16")
-from r16 import place_broll, empty_pictures
+from r16 import place_broll, empty_pictures, covered
 plan = {"scenes": [{"id": "s001", "type": "vtext", "need": "밤", "broll": "aa-001"}, {"id": "s002", "type": "say", "need": "길", "broll": "bb-001"}, {"id": "s003", "type": "say"}, {"id": "s004", "type": "frameq", "need": "책"}], "broll_clips": {"aa-001": {"file": "a.mp4", "start": 1, "end": 4}, "bb-001": {"file": "b.mp4", "start": 0, "end": 3}}}
 out, stock = place_broll(plan, lambda cid, clip: "/x/" + clip["file"] if cid == "aa-001" else None)
 assert "broll_clips" not in out
 assert out["scenes"][0] == {"id": "s001", "type": "vtext", "broll": "aa-001", "video": "br_aa_001"}, out
 assert stock == [{"key": "br_aa_001", "file": "/x/a.mp4", "broll": "aa-001"}]
 assert empty_pictures(out) == ["s002", "s004"], empty_pictures(out)
+# letters over a face: only a vtext can lose its clip, and then it is plain words with nothing left to fill
+scenes = [{"id": "s001", "type": "say"}, {"id": "s002", "type": "vtext", "broll": "aa-001", "need": "밤"}, {"id": "s003", "type": "frameq", "broll": "bb-001"}]
+rows = [{"i": 1, "t": 3, "probs": [{"kind": "얼굴 가림", "text": "내년엔"}]}, {"i": 2, "t": 5, "probs": [{"kind": "얼굴 가림", "text": "왜"}]}, {"i": 0, "t": 1, "probs": [{"kind": "대비", "text": "x"}]}]
+assert covered({"scenes": scenes}, rows) == {"s002": "aa-001"}
+bare, stock = place_broll({"scenes": scenes[1:2], "broll_clips": {"aa-001": {"file": "a.mp4", "start": 0, "end": 1}}}, lambda *a: "/x", ["s002"])
+assert bare["scenes"] == [{"id": "s002", "type": "vtext"}] and stock == [] and empty_pictures(bare) == []
 assert place_broll({"scenes": [{"id": "s001"}]}, None) == ({"scenes": [{"id": "s001"}]}, [])
 `;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
@@ -101,7 +112,7 @@ test("r16 pictures: only a PC with the clip warehouse takes an r16 video, and an
   const { readFile } = await import("node:fs/promises");
   const worker = await readFile(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /const r16Claim = r16Root && brollRoot && /);
-  assert.match(worker, /code === 4 \? "R16_PICTURES_MISSING"/);
+  assert.match(worker, /code === 4 \? "R16_PICTURES_MISSING" : code === 5 \? "R16_CHECKS_CAUGHT"/);
   const { myinStop } = await import("../lib/myin-stop.ts");
-  assert.match(myinStop("R16_PICTURES_MISSING").next, /수정 요청/);
+  for (const code of ["R16_PICTURES_MISSING", "R16_CHECKS_CAUGHT"]) assert.match(myinStop(code).next, /수정 요청/);
 });

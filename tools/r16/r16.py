@@ -11,6 +11,8 @@ sheets and its video. The engine itself is not in git (fonts · sounds · media)
 sheets and video leave <out>.qa.json {lines} with what the engine's checks caught. Exit 3: the voice does not match the 원고.
 The plan's background videos are the B-roll warehouse's (scene `broll` = a clip id, `broll_clips` = where each sits in BROLL_ROOT, added by
 the OS): each piece is cut into the episode and becomes the scene's `video`. Exit 4: a picture the plan asks for (`need`) is not there.
+A vtext whose letters cover a face in its clip is drawn without the clip (said in the lines). Exit 5: the engine's checks caught something
+else, so it made no video.
 news.json (최신정보형): {script: the whole 원고, clips: [{n, url, start, end, label}]} — each clip's part is taken from its address
 (tools/news/splice.py, as the 기본 화면 does) into the episode before it is timed. Exit 40+n: clip n could not be taken.
 """
@@ -74,11 +76,16 @@ def engine(ep, *steps):
 
 def caught(ep):
     """What the engine's checks caught: check.json bad rows and the screen check's (look.json)."""
-    rows = []
-    for name in ("check.json", os.path.join("look", "look.json")):
-        try: rows += json.load(open(os.path.join(ep, "build", name), encoding="utf-8")).get("bad", [])
-        except (OSError, ValueError): pass
-    return [" ".join(str(x) for x in row) if isinstance(row, list) else str(row) for row in rows]
+    return [" ".join(str(x) for x in row) if isinstance(row, list) else str(row) for row in bad_rows(ep, "check.json")] + \
+        [f"{int(r['t'] // 60)}:{r['t'] % 60:04.1f} 「{p['text']}」 {LOOK_WORDS.get(p['kind'], p['kind'])}" for r in bad_rows(ep, "look", "look.json") for p in r["probs"]]
+
+
+LOOK_WORDS = {"얼굴 가림": "글자가 얼굴을 가려요", "대비": "글자가 배경에 묻혀 잘 안 보여요", "칸 넘침": "글자가 칸을 넘쳐요", "화면 밖": "글자가 화면 밖으로 나가요"}
+
+
+def bad_rows(ep, *name):
+    try: return json.load(open(os.path.join(ep, "build", *name), encoding="utf-8")).get("bad", [])
+    except (OSError, ValueError): return []
 
 
 def engine_markup(md):
@@ -134,11 +141,13 @@ def prepare(work, fmt, out, news_file=""):
               open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
 
-def place_broll(plan, cut):
+def place_broll(plan, cut, without=()):
     """The plan with every scene's warehouse clip as its video, and the engine's stock rows for them. cut(id, clip) returns the file, or
-    None when it could not be taken (the scene keeps its need and the caller says so)."""
+    None when it could not be taken (the scene keeps its need and the caller says so). without: scenes drawn without their clip."""
     clips, stock = plan.pop("broll_clips", None) or {}, {}
     for s in plan["scenes"]:
+        if s["id"] in without:
+            for k in ("broll", "need", "need_q"): s.pop(k, None)
         cid = s.get("broll")
         file = cut(cid, clips[cid]) if cid in clips else None
         if not file: continue
@@ -169,7 +178,9 @@ def put_plan(work, plan_file):
         os.replace(out + ".part.mp4", out)
         return out
 
-    plan, stock = place_broll(json.load(open(plan_file, encoding="utf-8")), cut)
+    plan = json.load(open(plan_file, encoding="utf-8"))
+    without = [s["id"] for s in plan["scenes"] if s.get("broll") and faces(ep).get(s["id"]) == s["broll"]]
+    plan, stock = place_broll(plan, cut, without)
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
     path = os.path.join(ep, "assets.json")
     assets = json.load(open(path, encoding="utf-8"))
@@ -180,6 +191,32 @@ def put_plan(work, plan_file):
     return ep, empty_pictures(plan)
 
 
+def faces(ep):
+    """{scene: clip} whose letters covered a face in the clip, kept with the episode so the sheets and both videos drop the same ones."""
+    try: return json.load(open(os.path.join(ep, "broll", "faces.json"), encoding="utf-8"))
+    except (OSError, ValueError): return {}
+
+
+def covered(plan, rows):
+    """{scene: clip} for the screen check's rows (i = the scene's number) where a vtext's letters cover a face; without its clip a vtext is
+    the same words on the plain page, while the framed templates need their picture."""
+    hit = [plan["scenes"][r["i"]] for r in rows if any(p["kind"] == "얼굴 가림" for p in r["probs"])]
+    return {s["id"]: s["broll"] for s in hit if s["type"] == "vtext" and s.get("broll")}
+
+
+def draw(work, plan_file, ep, *steps):
+    """The engine's steps, once more without the clips whose faces its letters covered; then its exit code and what to tell the PD."""
+    look = os.path.join(ep, "build", "look", "look.json")
+    if os.path.exists(look): os.remove(look)   # an older plan's
+    code = engine(ep, *steps)
+    found = covered(json.load(open(os.path.join(ep, "build", "plan.json"), encoding="utf-8")), bad_rows(ep, "look", "look.json"))
+    if found:
+        json.dump({**faces(ep), **found}, open(os.path.join(ep, "broll", "faces.json"), "w", encoding="utf-8"))
+        put_plan(work, plan_file)
+        code = engine(ep, *steps)
+    return code, [f"{i}: 글자가 클립 속 얼굴을 가려서 배경 영상을 빼고 글만 보여요. 영상을 넣고 싶으면 수정 요청에 다른 클립을 부탁해 주세요" for i in faces(ep)]
+
+
 def qa(out, lines):
     json.dump({"lines": lines}, open(re.sub(r"\.[^.]+$", ".qa.json", out), "w", encoding="utf-8"), ensure_ascii=False)
 
@@ -187,7 +224,7 @@ def qa(out, lines):
 def sheets(work, plan_file, out_dir):
     from PIL import Image, ImageDraw, ImageFont
     ep, empty = put_plan(work, plan_file)
-    code = engine(ep, "scenes", "sound", "check", "page", "look")
+    code, notes = draw(work, plan_file, ep, "scenes", "sound", "check", "page", "look")
     # the look step's stills have their letters taken out (it judges the background); the sheets are the engine's own shots
     # (tools/shots.js: each scene just before it ends, everything on screen)
     shot_dir = os.path.join(out_dir, "shots")
@@ -206,7 +243,7 @@ def sheets(work, plan_file, out_dir):
             sheet.paste(tile, ((i % 4) * 480, (i // 4) * 270))
         names.append(f"preview_{k // 12 + 1:02d}.png"); sheet.save(os.path.join(out_dir, names[-1]))
     json.dump({"sheets": names, "cells": list(range(1, len(shots) + 1)), "scenes": len(shots)}, open(os.path.join(out_dir, "sheets.json"), "w"))
-    qa(os.path.join(out_dir, "check.mp4"), [f"{i}: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요" for i in empty] + caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
+    qa(os.path.join(out_dir, "check.mp4"), [f"{i}: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요" for i in empty] + notes + caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
 
 
 def srt(ep, out):
@@ -222,10 +259,11 @@ def video(work, plan_file, out, small=""):
     """small = "--small": the ③ preview clip at 960×540 (the engine has one quality; ④ draws the full video anew)."""
     ep, empty = put_plan(work, plan_file)
     if empty: print(f"r16: 그림 자리 {len(empty)}곳이 비어 있습니다 — {', '.join(empty)}", file=sys.stderr); sys.exit(4)
-    code = engine(ep, "scenes", "sound", "check", "page", "look", "mp4")
-    made = os.path.join(ep, "build", "r16.mp4")
-    qa(out, caught(ep))
-    if code or not os.path.exists(made): sys.exit("r16: 영상을 만들지 못했습니다(점검에 걸렸거나 렌더가 멈춤 — 위 엔진 로그)")
+    code, notes = draw(work, plan_file, ep, "scenes", "sound", "check", "page", "look", "mp4")
+    made, bad = os.path.join(ep, "build", "r16.mp4"), caught(ep)
+    qa(out, notes + bad)
+    if code or not os.path.exists(made):
+        print("r16: 영상을 만들지 못했습니다(점검에 걸렸거나 렌더가 멈춤 — 위 엔진 로그)", file=sys.stderr); sys.exit(5 if bad else 1)
     if small: subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", made, "-vf", "scale=960:540", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
                               "-c:a", "copy", "-movflags", "+faststart", out], check=True)
     else: shutil.move(made, out)

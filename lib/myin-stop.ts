@@ -21,6 +21,8 @@ export const MYIN_STOPS: Record<string, Stop> = {
   R16_NEWS_SCRIPT_MISSING: { why: "r16 엔진에 넘길 구성안 원고를 찾지 못했어요.", again: false },
   R16_PICTURES_MISSING: { why: "장면 설계에 그림 자리가 비어 있어서 영상을 만들지 않았어요.", again: false,
     next: "기획표의 [수정 요청]에 「빈 그림 자리를 클립 창고에서 골라 채워 주세요」라고 보내면 내 AI가 설계를 다시 해요. 음성은 그대로 써요." },
+  R16_CHECKS_CAUGHT: { why: "엔진 점검에 걸린 곳이 있어서 영상을 만들지 않았어요. 다시 눌러도 같은 곳에서 멈춰요.", again: false,
+    next: "기획표의 점검 시트 아래에 걸린 곳이 줄로 나와요. 그 줄을 [수정 요청]에 적어 보내면 내 AI가 설계를 고쳐요. 음성은 그대로 써요." },
   WORKER_R16_FAILED: { why: "r16 엔진이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
   MYIN_PARAGRAPHS_MISMATCH: { why: "영상 만드는 컴퓨터가 읽은 문단이 OS 원고와 달라요.", again: false },
   MYIN_VOICE_KEY_MISSING: { why: "영상 만드는 컴퓨터에 목소리 설정이 없어요.", again: false },

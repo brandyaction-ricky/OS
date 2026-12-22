@@ -1,7 +1,7 @@
 // 풀링 r16 HTML 엔진 설계본(plan.json)을 OS가 제출 때 보는 것 (2026-12-21). The engine checks the rest on the render PC.
 
 export type R16Clip = { excluded: boolean; tagged?: boolean; portrait?: boolean };
-type R16Scene = { id?: unknown; need?: unknown; broll?: unknown; img?: unknown; video?: unknown; still?: unknown };
+type R16Scene = { id?: unknown; type?: unknown; need?: unknown; broll?: unknown; img?: unknown; video?: unknown; still?: unknown };
 const scenesOf = (plan: unknown) => { const s = (plan as { scenes?: unknown } | null)?.scenes; return Array.isArray(s) ? s as R16Scene[] : []; };
 
 /** B-roll warehouse clips the plan puts behind its scenes. */
@@ -9,10 +9,13 @@ export const r16ClipIds = (plan: unknown) => scenesOf(plan).flatMap((s) => typeo
 
 /** Pictures (2026-12-22): the engine draws no video while a scene waits for one (`need`), and nobody fills them later in the OS, so each comes
  *  with the plan as a warehouse clip — one the warehouse has, landscape, and each 촬영본 (first 12 letters of the id) once. */
-export function r16PictureIssues(plan: unknown, clips: Map<string, R16Clip>) {
+export function r16PictureIssues(plan: unknown, clips: Map<string, R16Clip>, templates: Record<string, unknown> = {}) {
   const used = new Map<string, string>();
+  // the templates that show a video say so in what they take (plan_input templates[…].takes)
+  const shows = (type: unknown) => !(String(type) in templates) || /video/.test(String((templates[String(type)] as { takes?: unknown } | null)?.takes ?? ""));
   return scenesOf(plan).flatMap((s) => {
     const at = String(s.id ?? "?");
+    if ((s.broll || s.need && !s.img && !s.video && !s.still) && !shows(s.type)) return [`${at}: 틀 「${String(s.type)}」는 배경 영상을 보여 주지 않습니다. broll · need를 빼거나, 영상을 보여 주는 틀(vtext · silq · frameq · card)로 바꿉니다`];
     if (s.broll !== undefined && s.broll !== null && s.broll !== "") {
       const id = String(s.broll), clip = clips.get(id), origin = id.slice(0, 12), first = used.get(origin);
       used.set(origin, first ?? at);

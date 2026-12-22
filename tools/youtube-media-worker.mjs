@@ -1156,7 +1156,7 @@ const r16Root = local ? "" : process.env.R16_ENGINE ?? "";
 const r16Claim = r16Root && brollRoot && existsSync(path.join(r16Root, "tools", "run.py")) ? { r16: true } : {};
 const r16Python = process.env.R16_PYTHON || path.join(r16Root, ".venv", "bin", "python3");
 const r16Script = path.join(path.dirname(fileURLToPath(import.meta.url)), "r16", "r16.py");
-const r16Fail = (code, what) => { throw Object.assign(new Error(`r16 ${what} exited with ${code}`), { code: code === 3 ? "R16_VOICE_MISMATCH" : code === 4 ? "R16_PICTURES_MISSING" : code > 40 && code <= 90 ? `NEWS_CLIP_FAILED_${code - 40}` : "WORKER_R16_FAILED" }); };
+const r16Fail = (code, what) => { throw Object.assign(new Error(`r16 ${what} exited with ${code}`), { code: code === 3 ? "R16_VOICE_MISMATCH" : code === 4 ? "R16_PICTURES_MISSING" : code === 5 ? "R16_CHECKS_CAUGHT" : code > 40 && code <= 90 ? `NEWS_CLIP_FAILED_${code - 40}` : "WORKER_R16_FAILED" }); };
 /** After the voice: the engine's episode from the 원고 and the OS voice; its plan input and rules go up in the words bundle for the AI. */
 /** news: 최신정보형 — the whole 원고 and its clips (address · part), taken into the episode before it is timed. */
 async function r16Prepare(work, news) {
