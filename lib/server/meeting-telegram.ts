@@ -5,7 +5,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 
 // 회의 확정 → 텔레그램 (2026-10-30 대표 요청): the confirmed meeting goes to the chats set for its business
 // (/회의공유 마이인 → 액션팀 업무 소통방, /회의공유 에듀 → 마케팅 업무 소통방). A meeting shared only with attendees never leaves the OS.
-// 2026-12-22 대표 확인 형식: title, 확인 필요, a 업무 quote box, one quote box per 안건. 미결 stays in the OS; nothing is folded.
+// 2026-12-22 대표 확인 형식: title, 확인 필요, then 업무 and each 안건: only the heading in a quote box, a blank line, "- " lines. 미결 stays in the OS.
 type Row = { id: string; title: string; brand: string | null; starts_at: string | null; metadata: { visibility?: string; summary?: string; items?: MeetingItem[] } };
 
 const html = (text: string) => { const line = text.replace(/\s+/g, " ").trim(); return (line.length > 300 ? `${line.slice(0, 299)}…` : line).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); };
@@ -22,19 +22,19 @@ export function meetingTelegramMessages(row: Row, names: Record<string, string>)
 
   const topics = new Map<string, MeetingItem[]>();
   for (const item of decisions) topics.set(item.topic?.trim() ?? "", [...(topics.get(item.topic?.trim() ?? "") ?? []), item]);
-  // Decisions without an 안건 (typed by hand, or a meeting organised before 12-22) get the last box.
+  // Decisions without an 안건 (typed by hand, or a meeting organised before 12-22) come last.
   const ordered = [...topics].sort(([a], [b]) => Number(!a) - Number(!b));
   const boxes = [
-    ...(tasks.length ? [["<b>업무</b>", ...tasks.map(item => `• ${item.ownerId ? `<b>${html(names[item.ownerId] ?? "담당")}</b> ` : ""}${html(item.text)}${item.dueOn ? ` · ${Number(item.dueOn.slice(5, 7))}/${Number(item.dueOn.slice(8, 10))}까지` : ""}${item.ownerId ? "" : " (담당 미정)"}`)]] : []),
-    ...ordered.map(([topic, list], index) => [`<b>${ordered.length === 1 && !topic ? "결정" : `${index + 1}. ${html(topic || "그 밖의 결정")}`}</b>`, ...list.map(item => `• ${html(item.brief || item.text)}${item.needsOwner ? " (담당 필요)" : ""}`)]),
+    ...(tasks.length ? [["<b>업무</b>", ...tasks.map(item => `- ${item.ownerId ? `<b>${html(names[item.ownerId] ?? "담당")}</b> ` : ""}${html(item.text)}${item.dueOn ? ` · ${Number(item.dueOn.slice(5, 7))}/${Number(item.dueOn.slice(8, 10))}까지` : ""}${item.ownerId ? "" : " (담당 미정)"}`)]] : []),
+    ...ordered.map(([topic, list], index) => [`<b>${ordered.length === 1 && !topic ? "결정" : `${index + 1}. ${html(topic || "그 밖의 결정")}`}</b>`, ...list.map(item => `- ${html(item.brief || item.text)}${item.needsOwner ? " (담당 필요)" : ""}`)]),
   ];
   if (!boxes.length) {
     const shared = [...(row.metadata.summary ?? "").matchAll(/^#+\s*(.+)$/gm)].map(match => html(match[1]));
     head.push(!row.metadata.summary?.trim() ? "정리 없음" : shared.length ? `정한 것 없음 · 공유: ${shared.join(", ")}` : "정한 것 없음");
   }
-  // Telegram takes 4096 characters: boxes of at most 10 lines are packed into as few messages as fit.
-  const parts = [head.filter(Boolean).join("\n"), ...boxes.flatMap(lines => Array.from({ length: Math.ceil(lines.length / 10) }, (_, index) => `<blockquote>${lines.slice(index * 10, index * 10 + 10).join("\n")}</blockquote>`))];
-  return parts.reduce<string[]>((out, part) => out.length && out[out.length - 1].length + part.length < 3900 ? [...out.slice(0, -1), `${out[out.length - 1]}\n${part}`] : [...out, part], []);
+  // Telegram takes 4096 characters: at most 10 lines at a time are packed into as few messages as fit.
+  const parts = [head.filter(Boolean).join("\n"), ...boxes.flatMap(([heading, ...lines]) => Array.from({ length: Math.ceil(lines.length / 10) }, (_, index) => `${index ? "" : `<blockquote>${heading}</blockquote>\n\n`}${lines.slice(index * 10, index * 10 + 10).join("\n")}`))];
+  return parts.reduce<string[]>((out, part) => out.length && out[out.length - 1].length + part.length < 3900 ? [...out.slice(0, -1), `${out[out.length - 1]}${part.startsWith("<blockquote>") ? "\n\n" : "\n"}${part}`] : [...out, part], []);
 }
 
 /**

@@ -5,7 +5,7 @@ import { buildPerformanceSignal } from "@/lib/performance-signals";
 import { KPI_BUSINESSES, formatKpiValue, kpiProgress, kstMonth } from "@/lib/kpi";
 import { activeRuns } from "@/lib/kpi-runs";
 import { eduRounds, monthRevenue } from "@/lib/server/kpi";
-import { unresolvedOpenItems } from "@/lib/team/meeting-merge";
+import { nextAgenda } from "@/lib/team/meeting-merge";
 
 // Shared by the web meeting workspace (app/api/v1/meeting-prep) and the
 // Telegram /회의준비 command, so both surfaces build the same prep brief.
@@ -31,7 +31,10 @@ function followUpRank(task: { due_date?: string | null; meetingDate?: string | n
 export interface MeetingPrepKpi { id: string; title: string; current: number; previous: number; unit: string; signal: string }
 export interface MeetingPrepResult {
   latestMeeting: { id: string; title: string; date: string | null; pending: string[]; summary: string } | null;
+  /** 다음 회의에서 다룰 미결: a few, see nextAgenda. */
   pending: string[];
+  /** 보관함: every other 미결 still open. */
+  parked: string[];
   /** Every unfinished task from this business's meetings: overdue first, then due soonest, then oldest meeting. Each carries meetingDate. */
   followUps: Array<Record<string, unknown>>;
   todos: Array<Record<string, unknown>>;
@@ -66,12 +69,14 @@ export async function prepareMeetingBrief(
     && Boolean(item.metadata?.summary || item.metadata?.transcript || String(item.description ?? "").trim() || (Array.isArray(item.metadata?.items) && item.metadata.items.length));
   const latest = matchingMeetings.find(held) ?? null;
   let pending = Array.isArray(latest?.metadata?.pending) ? latest.metadata.pending.map(String) : [];
-  if (Array.isArray(latest?.metadata?.items)) pending = [...pending, ...latest.metadata.items.filter((item: {kind?:string;state?:string}) => item.kind === "open" && item.state !== "discarded").map((item: {text?:string}) => String(item.text ?? "")).filter(Boolean)];
+  if (Array.isArray(latest?.metadata?.items) && latest.metadata.workspace !== "knowledge") pending = [...pending, ...latest.metadata.items.filter((item: {kind?:string;state?:string}) => item.kind === "open" && item.state !== "discarded").map((item: {text?:string}) => String(item.text ?? "")).filter(Boolean)];
   // Decision candidates of unreviewed meetings are not open questions (they read "~하기로 했다"); they stay listed under
   // unreviewed for review instead (대표 2026-11-12). Every 미결 not yet 해결 or 업무로 in any meeting of the business counts,
-  // not only the last meeting's: one never moved to a later meeting dropped off the agenda silently (2026-12-17 요청).
+  // not only the last meeting's (2026-12-17 요청); a few go on the agenda and the others are listed as 보관함 (2026-12-22 요청).
   const current = matchingMeetings.filter(item => item.metadata?.workspace === "knowledge" && item.status !== "cancelled");
-  pending = [...new Set([...pending, ...unresolvedOpenItems(current).map(item => item.text.trim())])];
+  const next = nextAgenda(current), texts = (items: Array<{ text: string }>) => items.map(item => item.text.trim());
+  pending = [...new Set([...pending, ...texts(next.picked)])];
+  const parked = [...new Set(texts(next.parked))].filter(text => !pending.includes(text));
   // 체크할 할 일: every unfinished task from this business's meetings, however old, so a task stays on the agenda until it is done.
   // Only dated, current-system meetings count: imported old records carry a recent updated_at and brought back September tasks.
   const meetingIds = matchingMeetings.filter(item => item.status !== "cancelled" && item.metadata?.workspace === "knowledge" && typeof item.starts_at === "string").map(item => item.id);
@@ -135,5 +140,5 @@ export async function prepareMeetingBrief(
     return { id: item.id, title: item.title, current, previous, unit: item.metric_unit, signal: `${formatKpiValue(current, item.metric_unit)} · ${signal.label}` };
   });
   const unreviewed = matchingMeetings.filter(item => item.status === "review").map(item => ({ id: item.id, title: item.title, date: item.starts_at ?? null }));
-  return { latestMeeting: (latest || latestSummary) ? { id: latest?.id ?? "", title: latestTitle, date: latestDate, pending, summary: latestSummary } : null, pending, followUps, todos: openTodos, completed, kpis: latestKpis, unreviewed };
+  return { latestMeeting: (latest || latestSummary) ? { id: latest?.id ?? "", title: latestTitle, date: latestDate, pending, summary: latestSummary } : null, pending, parked, followUps, todos: openTodos, completed, kpis: latestKpis, unreviewed };
 }

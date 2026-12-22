@@ -23,15 +23,15 @@ const row = { id: "m1", title: "마이인 회의", brand: "마이인", starts_at
   { id: "8", kind: "decision", text: "버린 항목", state: "discarded" },
 ] } };
 
-test("the message reads title, 확인 필요, a 업무 box on top, then one box per 안건 with every decision and no 미결 (2026-12-22 요청)", () => {
+test("the message reads title, 확인 필요, 업무 on top, then each 안건 with every decision and no 미결; only headings are in a quote box (2026-12-22 요청)", () => {
   const messages = meetingTelegramMessages(row, { u1: "구성원" });
   assert.equal(messages.length, 1);
   assert.equal(messages[0], [
-    "<b>📋 마이인 회의 확정 · 12월 21일(월)</b>", "확인 필요: 담당 미정 업무 1개, 담당이 필요한 결정 1개",
-    "<blockquote><b>업무</b>", "• <b>구성원</b> 안내문 새 판을 올린다 · 12/21까지", "• 의자를 옮긴다 (담당 미정)</blockquote>",
-    "<blockquote><b>1. 안내문</b>", "• 열 장 → 두 장으로 줄이기", "• 반복 내용을 뺀다 &lt;중복&gt;</blockquote>",
-    "<blockquote><b>2. 포스터</b>", "• 포스터를 붙인다 (담당 필요)</blockquote>",
-    "<blockquote><b>3. 그 밖의 결정</b>", "• 손으로 넣은 결정</blockquote>",
+    "<b>📋 마이인 회의 확정 · 12월 21일(월)</b>", "확인 필요: 담당 미정 업무 1개, 담당이 필요한 결정 1개", "",
+    "<blockquote><b>업무</b></blockquote>", "", "- <b>구성원</b> 안내문 새 판을 올린다 · 12/21까지", "- 의자를 옮긴다 (담당 미정)", "",
+    "<blockquote><b>1. 안내문</b></blockquote>", "", "- 열 장 → 두 장으로 줄이기", "- 반복 내용을 뺀다 &lt;중복&gt;", "",
+    "<blockquote><b>2. 포스터</b></blockquote>", "", "- 포스터를 붙인다 (담당 필요)", "",
+    "<blockquote><b>3. 그 밖의 결정</b></blockquote>", "", "- 손으로 넣은 결정",
   ].join("\n"));
 });
 
@@ -39,7 +39,7 @@ test("nothing to settle: no empty box, no 확인 필요; without 정리 only 「
   const only = (metadata, title = "앵콜 라이브") => meetingTelegramMessages({ ...row, title, metadata }, {});
   assert.deepEqual([...only({ items: [] })], ["<b>📋 앵콜 라이브 회의 확정 · 12월 21일(월)</b>\n정리 없음"]);
   assert.match(only({ summary: "### 일정\n- 공유\n### 매출\n- 공유", items: [] })[0], /정한 것 없음 · 공유: 일정, 매출$/);
-  assert.match(only({ summary: "x", items: [{ id: "1", kind: "decision", text: "옛 결정", state: "accepted" }] })[0], /<blockquote><b>결정<\/b>\n• 옛 결정<\/blockquote>$/);
+  assert.match(only({ summary: "x", items: [{ id: "1", kind: "decision", text: "옛 결정", state: "accepted" }] })[0], /<blockquote><b>결정<\/b><\/blockquote>\n\n- 옛 결정$/);
 });
 
 test("a very long meeting goes out in several messages; no decision is cut and each fits Telegram", () => {
@@ -47,6 +47,10 @@ test("a very long meeting goes out in several messages; no decision is cut and e
   const messages = meetingTelegramMessages({ ...row, metadata: { summary: "", items } }, {});
   assert.ok(messages.length > 1 && messages.every(text => text.length <= 4096));
   for (const item of items) assert.ok(messages.join("\n").includes(item.text), item.id);
+  // A heading is said once; lines past the tenth follow without a gap.
+  assert.equal(messages.join("\n").split("<b>1. 안건 0</b>").length, 2);
+  const short = meetingTelegramMessages({ ...row, metadata: { items: items.slice(0, 12).map(item => ({ ...item, text: item.id, topic: "하나" })) } }, {});
+  assert.match(short[0], /\n- d9\n- d10\n- d11$/);
 });
 
 test("only a confirmed meeting is shared, never one for attendees only, and a failed send never fails the confirm", async () => {
