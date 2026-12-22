@@ -40,12 +40,6 @@ export function diffMarkdownLines(before: string, after: string): LineChange[] {
   return result;
 }
 
-/**
- * 정본 변경 제안 (2026-11-12): the rich editor writes every line back in its own style (escaped `*`, `*` bullets, padded tables,
- * HTML as text) even when one line changed. Given the text the editor was opened with (`original`), what the editor made of it
- * untouched (`normalized`) and what it holds now (`edited`), keep the original wording of every part the person did not change and
- * take the editor's text only where they did. A part the editor rewrote and the person also edited takes the edited text.
- */
 // A table row's cells, or null for any other line. `\|` inside a cell is not a border.
 function tableCells(line: string) {
   if (!/^\s*\|.*\|\s*$/.test(line)) return null;
@@ -53,16 +47,36 @@ function tableCells(line: string) {
 }
 const unescape = (cell: string) => cell.replace(/\\([!-/:-@[-`{-~])/g, "$1");
 // What a line says, ignoring how the editor spaced or escaped it: one edited cell makes the editor re-pad every row of the
-// table and escape `~`, which must not count as the person changing those rows.
+// table and escape `~`, which must not count as the person changing those rows. Nor does a list number: the editor counts every
+// list from 1 and moves the numbers below an added item (2026-12-22).
 function lineKey(line: string) {
   const cells = tableCells(line);
-  return cells ? `|${cells.map((cell) => (/^:?-+:?$/.test(cell) ? "---" : unescape(cell))).join("|")}|` : line;
+  return cells ? `|${cells.map((cell) => (/^:?-+:?$/.test(cell) ? "---" : unescape(cell))).join("|")}|` : line.replace(ORDERED, "$1#$3");
 }
-const keyed = (lines: string[]) => lines.map(lineKey).join("\n");
+// The same for the original text beside the editor's rewrite of it: escapes, bullets, indents and rules are style there too.
+function styleKey(line: string) {
+  if (tableCells(line)) return lineKey(line);
+  const text = unescape(line).trim();
+  return /^([-*_])(\s*\1){2,}$/.test(text) ? "---" : text.replace(/^(?:(\d+)[.)]|[*+-])\s+/, (_mark, number) => (number ? "# " : "- "));
+}
+const keyed = (lines: string[], key = lineKey) => lines.map(key).join("\n");
+const ORDERED = /^(\s*)(\d+)([.)]\s)/, MARKER = /^(\s*)(?:(\d+)[.)]|[*+-])\s+/;
+const numberOf = (line = "") => { const found = line.match(ORDERED); return found ? Number(found[2]) : null; };
+/** The line's own list number, moved only as far as the editor's moved (an item added or deleted above it). */
+function renumber(line: string, by: number) { return by ? line.replace(ORDERED, (_all, indent, number, mark) => `${indent}${Number(number) + by}${mark}`) : line; }
+const moved = (was: string | undefined, is: string | undefined) => (numberOf(is) ?? 0) - (numberOf(was) ?? numberOf(is) ?? 0);
+/** An edited line keeps its own list mark, and characters the editor escaped but the original did not stay unescaped. */
+function restyle(original: string, normalized: string, edited: string) {
+  const own = original.match(MARKER), was = normalized.match(MARKER), now = edited.match(MARKER);
+  const same = own && was && now && was[1] === now[1] && Boolean(own[2]) === Boolean(was[2]) && Boolean(was[2]) === Boolean(now[2]);
+  let out = same ? renumber(own[0], moved(normalized, edited)) + edited.slice(now[0].length) : edited;
+  for (const [mark, char] of normalized.matchAll(/\\([!-/:-@[-`{-~])/g)) if (original.includes(char) && !original.includes(mark)) out = out.replaceAll(mark, char);
+  return out;
+}
 // An edited table row: cells the person did not change keep the original cell text, and no padding is added.
 function mergeRow(original: string | undefined, normalized: string, edited: string) {
   const o = original === undefined ? null : tableCells(original), n = tableCells(normalized), e = tableCells(edited);
-  if (!e) return edited;
+  if (!e) return original === undefined ? edited : restyle(original, normalized, edited);
   const same = o && n && o.length === e.length && n.length === e.length;
   return `| ${e.map((cell, i) => (same && unescape(cell) === unescape(n![i]) ? o![i] : /^:?-+:?$/.test(cell) ? cell.replace(/-+/, "---") : cell)).join(" | ")} |`;
 }
@@ -72,7 +86,7 @@ function mergeRow(original: string | undefined, normalized: string, edited: stri
  * HTML as text) even when one line changed. Given the text the editor was opened with (`original`), what the editor made of it
  * untouched (`normalized`) and what it holds now (`edited`), keep the original wording of every part the person did not change and
  * take the editor's text only where they did. A part the editor rewrote and the person also edited takes the edited text; an
- * edited table row keeps its untouched cells as written and gets no padding.
+ * edited table row keeps its untouched cells as written and gets no padding, an edited line its list mark and its own escaping.
  */
 export function keepOriginalLines(original: string, normalized: string, edited: string) {
   if (normalized === edited) return original;
@@ -88,7 +102,7 @@ export function keepOriginalLines(original: string, normalized: string, edited: 
     else units.push(run);
     run = null;
   };
-  for (const change of diffMarkdownLines(keyed(base), keyed(from))) {
+  for (const change of diffMarkdownLines(keyed(base, styleKey), keyed(from, styleKey))) {
     if (change.kind === "same") { close(); units.push({ from: at, to: at + 1, text: [from[change.newLine! - 1]] }); at += 1; }
     else {
       run ??= { from: at, to: at, text: [] };
@@ -98,7 +112,7 @@ export function keepOriginalLines(original: string, normalized: string, edited: 
   close();
   // What the person did to each normalized line: kept, replaced (removed lines paired in order with the lines added right after
   // them), or removed; and the lines they added before it (index base.length = the end).
-  const kept = new Array<boolean>(base.length).fill(false);
+  const kept = new Array<string | undefined>(base.length).fill(undefined); // filled: every() below skips holes
   const replaced = new Array<string | undefined>(base.length);
   const added: string[][] = Array.from({ length: base.length + 1 }, () => []);
   const pending: number[] = [];
@@ -107,24 +121,30 @@ export function keepOriginalLines(original: string, normalized: string, edited: 
     const text = now[(change.newLine ?? 1) - 1];
     if (change.kind === "added") { const k = pending.shift(); if (k === undefined) added[at].push(text); else replaced[k] = text; }
     else if (change.kind === "removed") { pending.push(at); at += 1; }
-    else { pending.length = 0; kept[at] = true; at += 1; }
+    else { pending.length = 0; kept[at] = text; at += 1; }
   }
   const out: string[] = [];
+  // An added list item counts on from the original number of the item above it (or below, at the top of the list).
+  const own = new Map(units.flatMap((unit) => (unit.to - unit.from === 1 && unit.text.length === 1 ? [[unit.from, unit.text[0]] as const] : [])));
+  const fresh = (k: number) => added[k].splice(0).map((line) => {
+    const near = [k - 1, k].find((j) => numberOf(base[j]) !== null && numberOf(own.get(j)) !== null);
+    return renumber(mergeRow(undefined, line, line), near === undefined ? 0 : numberOf(own.get(near))! - numberOf(base[near])!);
+  });
   for (const unit of units) {
-    out.push(...added[unit.from].splice(0).map((line) => mergeRow(undefined, line, line)));
-    const untouched = kept.slice(unit.from, unit.to).every(Boolean) && added.slice(unit.from + 1, unit.to).every((lines) => !lines.length);
-    if (untouched) { out.push(...unit.text); continue; }
+    out.push(...fresh(unit.from));
+    const untouched = kept.slice(unit.from, unit.to).every((line) => line !== undefined) && added.slice(unit.from + 1, unit.to).every((lines) => !lines.length);
+    if (untouched) { out.push(...unit.text.map((line, k) => renumber(line, unit.text.length === unit.to - unit.from ? moved(base[unit.from + k], kept[unit.from + k]) : 0))); continue; }
     // One edited line: a table row keeps its untouched cells as written.
     if (unit.to - unit.from === 1 && unit.text.length === 1 && replaced[unit.from] !== undefined) {
       out.push(mergeRow(unit.text[0], base[unit.from], replaced[unit.from]!));
       continue;
     }
     for (let k = unit.from; k < unit.to; k += 1) {
-      if (k > unit.from) out.push(...added[k].splice(0).map((line) => mergeRow(undefined, line, line)));
-      if (kept[k]) out.push(base[k]);
+      if (k > unit.from) out.push(...fresh(k));
+      if (kept[k] !== undefined) out.push(kept[k]!);
       else if (replaced[k] !== undefined) out.push(mergeRow(undefined, replaced[k]!, replaced[k]!));
     }
   }
-  out.push(...added[base.length].map((line) => mergeRow(undefined, line, line)));
+  out.push(...fresh(base.length));
   return out.join("\n");
 }

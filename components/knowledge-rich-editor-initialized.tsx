@@ -24,6 +24,9 @@ import {
   tablePlugin,
   thematicBreakPlugin,
   toolbarPlugin,
+  markdown$,
+  muteChange$,
+  realmPlugin,
   useCodeBlockEditorContext,
   useMdastNodeUpdater,
   type CodeBlockEditorDescriptor,
@@ -39,7 +42,7 @@ import type { ContainerDirective, LeafDirective, TextDirective } from "mdast-uti
 import { getKnowledgeAttachmentUrl } from "@/lib/api-client";
 import { attachmentForLinkText, parseKnowledgeAttachmentTarget } from "@/lib/knowledge-attachments";
 import { knowledgeToggleMarkdown } from "@/lib/knowledge-toggle";
-import { escapeLooseAngles } from "@/lib/knowledge-markdown";
+import { escapeLooseAngles, plainLinkAddresses } from "@/lib/knowledge-markdown";
 import { keepOriginalLines } from "@/lib/line-diff";
 import { matchesVaultName } from "@/lib/knowledge-vault-interactions";
 import { knowledgeImageDragPlugin } from "./knowledge-image-drag-plugin";
@@ -77,8 +80,8 @@ const KOREAN_LABELS: Record<string, string> = {
   "Check list": "할 일 목록",
 };
 
-function preserveKnowledgeWikiLinks(markdown: string) {
-  return markdown.replace(/\\?\[\\?\[([^\]\n]+?)\\?\]\\?\]/g, "[[$1]]");
+function preserveKnowledgeLinks(markdown: string) {
+  return plainLinkAddresses(markdown).replace(/\\?\[\\?\[([^\]\n]+?)\\?\]\\?\]/g, "[[$1]]");
 }
 
 function ToggleDirectiveEditor({ mdastNode }: DirectiveEditorProps<ContainerDirective>) {
@@ -128,6 +131,12 @@ const plainDirectiveDescriptor: DirectiveDescriptor<TextDirective | LeafDirectiv
   hasChildren: false,
   Editor: PlainDirectiveEditor,
 };
+
+// setMarkdown (「내 수정 버리기」, 버전 복원) rewrites the text without telling onChange. Its rewrite is what the next edit must be
+// compared with, or every line of the document counts as edited (2026-12-22).
+const rewriteOfSetMarkdownPlugin = realmPlugin<{ onRewrite: (markdown: string) => void }>({
+  init: (realm, params) => { realm.sub(markdown$, value => { if (realm.getValue(muteChange$)) params?.onRewrite(value); }); },
+});
 
 const BLOCKS = [
   { id: "text", label: "텍스트", hint: "기본 문단", markdown: "\n" },
@@ -257,6 +266,7 @@ export default function KnowledgeRichEditorInitialized({
     knowledgeImageDragPlugin(),
     ...(hasInlineOptions ? [knowledgeInlinePickerPlugin()] : []),
     maxLengthPlugin(1_500_000),
+    rewriteOfSetMarkdownPlugin({ onRewrite: value => { normalized.current = preserveKnowledgeLinks(value); } }),
     markdownShortcutPlugin(),
     toolbarPlugin({
       toolbarClassName: "knowledge-rich-toolbar",
@@ -278,7 +288,7 @@ export default function KnowledgeRichEditorInitialized({
     <MDXEditor
     ref={editor => {
       // Every way Markdown enters the editor escapes prose "<" first (see escapeLooseAngles).
-      const instance = editor && { ...editor, setMarkdown: (value: string) => { opened.current = value; normalized.current = value; editor.setMarkdown(escapeLooseAngles(value)); }, insertMarkdown: (value: string) => editor.insertMarkdown(escapeLooseAngles(value)) };
+      const instance = editor && { ...editor, setMarkdown: (value: string) => { opened.current = value; normalized.current = preserveKnowledgeLinks(editor.getMarkdown()); editor.setMarkdown(escapeLooseAngles(value)); }, insertMarkdown: (value: string) => editor.insertMarkdown(escapeLooseAngles(value)) };
       localRef.current = instance; if (typeof editorRef === "function") editorRef(instance); else if (editorRef) editorRef.current = instance;
     }}
     markdown={escapeLooseAngles(markdown)}
@@ -291,8 +301,8 @@ export default function KnowledgeRichEditorInitialized({
     plugins={plugins}
     onChange={(value, initialNormalize) => {
       // The editor's own rewrite of the text it was opened with (nothing typed yet): a screen can keep the original wording with it.
-      if (initialNormalize) { normalized.current = preserveKnowledgeWikiLinks(value); onNormalize?.(normalized.current); }
-      else onChange(keepOriginalLines(opened.current, normalized.current, preserveKnowledgeWikiLinks(value)));
+      if (initialNormalize) { normalized.current = preserveKnowledgeLinks(value); onNormalize?.(normalized.current); }
+      else onChange(keepOriginalLines(opened.current, normalized.current, preserveKnowledgeLinks(value)));
     }}
     onError={({ error }) => onError(`이 문서의 일부 Markdown을 편집 화면으로 바꾸지 못했습니다. 원문은 보존됩니다. (${error})`)}
     translation={(_key, defaultValue, interpolations) => {
