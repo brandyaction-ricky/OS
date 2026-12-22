@@ -46,3 +46,20 @@ test("the run sends the subtitle file and the render PC gives it to stage_subs; 
   assert.match(worker, /const subtitleScript = job\.subtitleMarkdown \? path\.join\(voiceDir, "subtitles\.md"\) : script;/);
   assert.match(worker, /"stage_subs_myin\.py", voiceJob, videoJob, subtitleScript\]/);
 });
+
+// 베마이 시험 영상 (2026-12-22): 「↳ 자막: 184만 개」 at the end of a paragraph landed in front of another sentence's subtitle.
+test("a 자막 that is only the number or the 약자 changes the words read that way, every time, and nothing else", () => {
+  const diffuser = "디퓨저를 검색하면 상품이 백팔십사만 개가 나와요. 병이 노란색이었어요. 예쁜 디퓨저는 백팔십사만 개 안에 얼마든지 있거든요. 검색 화면에서 눈에 띄는 건 다른 거예요.";
+  assert.equal(subtitleSwap(diffuser, "184만 개"), diffuser.replaceAll("백팔십사만 개", "184만 개"));
+  assert.equal(subtitleSwap("캐릭터가 하나 있는데요, 슬로건부터 봤어요. 고객의 성공이 우리의 성공이면 저희는 옆이에요. 엔피시라고 하죠.", "NPC"),
+    "캐릭터가 하나 있는데요, 슬로건부터 봤어요. 고객의 성공이 우리의 성공이면 저희는 옆이에요. NPC라고 하죠.");
+  assert.equal(subtitleSwap("처음부터 딱 잡히냐, 안 잡혀요. 직원이 다섯 명도 안 됐을 때, 그때가 더 힘들었어요.", "5명"),
+    "처음부터 딱 잡히냐, 안 잡혀요. 직원이 5명도 안 됐을 때, 그때가 더 힘들었어요.");
+  assert.equal(subtitleSwap("손님이 스물다섯 명이에요. 다섯 명은 단골이에요.", "5명"), "손님이 스물다섯 명이에요. 5명은 단골이에요.");
+  assert.equal(subtitleSwap("시월에 만 천이백 원, 삼십 프로 할인이요.", "10월"), "10월에 만 천이백 원, 삼십 프로 할인이요.");
+  assert.equal(subtitleSwap("시월에 만 천이백 원, 삼십 프로 할인이요.", "11,200원"), "시월에 11,200원, 삼십 프로 할인이요.");
+  for (const lost of ["NPC", "184만 개", "5"]) assert.equal(subtitleSwap("오늘은 그냥 한 줄이에요.", lost), "오늘은 그냥 한 줄이에요.", `${lost} fits nowhere, so the line stays`);
+  // a list of numbers instead of a sentence (베마이 첫 영상)
+  assert.equal(subtitleSwap("밀크셰이크 열 잔 중에 한 네 잔 정도가 아침에 팔려요. 다들 혼자 왔고요.", "10잔 중 4잔"), "밀크셰이크 10잔 중에 한 4잔 정도가 아침에 팔려요. 다들 혼자 왔고요.");
+  assert.equal(subtitleSwap("이제 광고 카피 백 개는 AI가 일 분이면 뽑아 줘요.", "이제 광고 카피 100개는 AI가 1분이면 뽑아 줘요."), "이제 광고 카피 100개는 AI가 1분이면 뽑아 줘요.");
+});
