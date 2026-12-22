@@ -6,15 +6,29 @@
 const SKIP_PREFIX = ["[확인]", "[추론]", "[추측]", "구조 구분", "제목:", "썸네일", "# ", "https://", "[",
   "↳"];  // + 「↳ 자막:」 lines, which the OS also takes out of the file his clean_script reads (myinScriptMarkdown)
 
+/** The document editor saves a line with its markdown marks escaped (「\\[1. 도입]」, 「\\_\\_\\_」): the line as it was typed. */
+export const plainLine = (raw: string) => raw.replace(/\\([!-/:-@[-`{-~])/g, "$1");
+// 「〈연기: …〉」 (원고 정본 11-7): how to act a 대목, a note nobody reads aloud. No voice or render code uses it (2026-12-22 확인).
+const ACTING = /[〈<]\s*연기\s*[:：][^〉>]*[〉>]/g;
+/** A line that is only such a note. */
+export const actingOnly = (line: string) => Boolean(line.trim()) && !line.replace(ACTING, "").trim();
+/** Spoken lines with a 〈연기: …〉 left inside, by their number among the spoken ones: the voice would read the note, so it waits. */
+export const actingLines = (spoken: string[]) => spoken.flatMap((line, i) => /[〈<]\s*연기\s*[:：]/.test(line) ? [{ n: i + 1, line }] : []);
+export const actingMissing = (lines: { n: number }[]) => lines.length
+  ? `낭독 ${lines.slice(0, 5).map((l) => l.n).join(" · ")}번째 줄${lines.length > 5 ? ` 등 ${lines.length}곳` : ""}에 〈연기: …〉 메모가 섞여 있어요. 그대로 두면 목소리가 읽으니 메모를 지우거나 따로 한 줄로 옮겨 주세요` : "";
+
 /** A non-title line clean_script() would speak. */
 export const myinSpokenLine = (s: string) => Boolean(s) && !s.startsWith("#") && !SKIP_PREFIX.some((prefix) => s.startsWith(prefix));
 
-/** clean_script(): every non-empty line is a paragraph; "## " titles are sections (not spoken); a 출처 section ends the script. */
-export function myinCleanScript(md: string) {
+/**
+ * clean_script(): every non-empty line is a paragraph; "## " titles are sections (not spoken); a 출처 section ends the script.
+ * `asSaved`: the lines as they are in the 원고, escapes and 연기 notes and all — how every voice before 2026-12-22 was read.
+ */
+export function myinCleanScript(md: string, asSaved = false) {
   const paras: string[] = []; const sections: string[] = []; let inSource = false;
   for (const raw of md.replace(/\r/g, "").split("\n")) {
-    const s = raw.trim();
-    if (!s) continue;
+    const s = (asSaved ? raw : plainLine(raw)).trim();
+    if (!s || (!asSaved && actingOnly(s))) continue;
     if (s.startsWith("## ")) {
       const title = s.slice(3).trim();
       if (title.includes("출처")) { inSource = true; continue; }
@@ -28,9 +42,12 @@ export function myinCleanScript(md: string) {
   return { paras, sections, spoken: paras.filter((p) => !p.startsWith("#SECTION")) };
 }
 
-const scriptSource = (manuscript: string | null, narration: string) =>
-  (manuscript?.trim() ? manuscript : narration.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean).join("\n\n"))
+const scriptSource = (manuscript: string | null, narration: string, asSaved = false) => {
+  const lines = (manuscript?.trim() ? manuscript : narration.split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " ").trim()).filter(Boolean).join("\n\n"))
     .replace(/\r/g, "").split("\n").filter((line) => !line.trim().startsWith("<!--"));
+  // 「[1. 이름] 〈연기: …〉」 keeps only its title: the r16 engine reads 「[1. 이름]」 alone on its line as a chapter.
+  return asSaved ? lines : lines.map(plainLine).filter((line) => !actingOnly(line)).map((line) => /^\s*(\[|#)/.test(line) ? line.replace(ACTING, "").trimEnd() : line);
+};
 
 // 「↳ 자막: …」 (관점형 정본 v0.4 · 대표 2026-12-14): written under a 낭독 line whose screen spelling differs — the voice reads
 // 「스물일곱 퍼센트」, subtitles and screen text show 「27%」. Never read aloud.
@@ -41,9 +58,9 @@ const subtitleText = (line: string) => SUBTITLE_LINE.test(line.trim()) ? line.tr
  * The script file for Logan's pipeline: the §8 manuscript without its HTML comment head lines (his clean_script would speak
  * them) and without 「↳ 자막:」 lines. A script with no manuscript (hand-pasted narration) is its paragraphs, one per line.
  */
-export function myinScriptMarkdown(manuscript: string | null, narration: string) {
+export function myinScriptMarkdown(manuscript: string | null, narration: string, asSaved = false) {
   // Every 「↳ …:」 line (자막, 화면) is a note under a 낭독 line, never read aloud.
-  return scriptSource(manuscript, narration).filter((line) => !line.trim().startsWith("↳")).join("\n").trim() + "\n";
+  return scriptSource(manuscript, narration, asSaved).filter((line) => !line.trim().startsWith("↳")).join("\n").trim() + "\n";
 }
 
 const sentences = (text: string) => text.trim().split(/(?<=[.?!]["'”’)]*)\s+/).filter(Boolean);
@@ -115,8 +132,8 @@ export function subtitleSwap(line: string, subtitle: string) {
  * The script file stage_subs reads for the subtitles (it takes their letters from the script, their times from the voice): the
  * voice file with each 낭독 line followed by 「↳ 자막:」 shown that way. Null when the 원고 has none (the subtitles read the voice file).
  */
-export function myinSubtitleMarkdown(manuscript: string | null, narration: string) {
-  const lines = scriptSource(manuscript, narration), out: string[] = [];
+export function myinSubtitleMarkdown(manuscript: string | null, narration: string, asSaved = false) {
+  const lines = scriptSource(manuscript, narration, asSaved), out: string[] = [];
   if (!lines.some((line) => subtitleText(line) !== null)) return null;
   for (const line of lines) {
     const subtitle = subtitleText(line);

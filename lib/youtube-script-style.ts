@@ -3,6 +3,8 @@
 //   - 규칙 이름: 찾는 꼴 | 찾는 꼴 | …
 // A 찾는 꼴 is plain words (inside 「」 when a space at its end counts) or a pattern between slashes (`/그림(?!자)/`). A name with
 // 「N번 이상」 counts the whole script: its lines are caught only when it appears N times or more. Passing does not make a good 원고.
+import { plainLine } from "./myin-script.ts";
+
 export const STYLE_RULES_TITLE = "원고 말투 기계 검사 규칙";
 
 export interface StyleRule { name: string; patterns: RegExp[]; atLeast?: number }
@@ -37,7 +39,7 @@ export function parseStyleRules(md: string): StyleRule[] {
 
 /** Every 낭독 line a rule catches, in script order, but the lines the owner kept. */
 export function checkScriptStyle(spoken: string[], rules: StyleRule[], keeps: Pick<StyleKeep, "line">[] = []): StyleHit[] {
-  const kept = new Set(keeps.map((k) => k.line));
+  const kept = new Set(keeps.map((k) => plainLine(k.line)));   // kept before 2026-12-22 with the editor's escapes in it
   const byLine = new Map<number, StyleHit>();
   for (const rule of rules) {
     const found = spoken.map((line) => rule.patterns.flatMap((p) => [...line.matchAll(p)].map((m) => m[0])));
