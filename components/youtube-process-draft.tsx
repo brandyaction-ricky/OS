@@ -3,13 +3,15 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Sparkles, X } from "lucide-react";
 import { editableFields } from "@/lib/youtube-process/confirm";
-import { parseYoutubeRef, projectName, roleMovable, sameRef, stepHref, topicKeywords } from "@/lib/youtube-process/project";
+import { projectName, roleMovable, stepHref, topicKeywords, type YpRef } from "@/lib/youtube-process/project";
+import { refsKept, sourceFrom, type YpSource } from "@/lib/youtube-process/sources";
 import { draftMissing, LOOK_LINE, LOOK_NAME, lookMissing, lookPlan, PLAN_FIELD, PLAN_FIELD_KEY, PURPOSE_LINE, purposeName, SLOTS, slotOf, thumbReady, ypFormat, ypLook, ypLooks, ypPurpose, type YpPlan, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbLook, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
 import type { YpProject } from "@/lib/youtube-process/project";
 import { ThumbView } from "./youtube-process-media";
+import { RefLine, SourceBox, useRefFacts } from "./youtube-process-refs";
 import { JobLine, PatternsBox, RefBasis, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { ShortScriptScreen } from "./youtube-process-short-script";
 import { CardMakeScreen } from "./youtube-process-card";
@@ -28,10 +30,12 @@ const move = <T,>(list: T[], from: number, to: number) => { const next = [...lis
 export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   const page = useYpBundle();
   const [form, setForm] = useState<YpPlan | null>(null);
-  const [dirty, setDirty] = useState(false);
+  const [dirty, setDirtyState] = useState(false);
+  // Known at once, not one render later: a save answered in the moment typing goes on must not refill the form over it (2026-12-22).
+  const dirtyNow = useRef(false);
+  const setDirty = useCallback((value: boolean) => { dirtyNow.current = value; setDirtyState(value); }, []);
   const [savedAt, setSavedAt] = useState("");
   const [size, setSize] = useState<"s" | "l">("s");
-  const [refUrl, setRefUrl] = useState("");
   const [uploading, setUploading] = useState("");
   const editRev = useRef(0);
   // Saves go out one after another, each on the version the last one returned (로건 피드백 A-2), and a 컨펌 waits for them (로건 QA 10/30).
@@ -40,15 +44,17 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   const savedVersion = useRef({ project: "", version: 0 });
   const [send, setSend] = useState(false);
   const plan = page.bundle?.stages.plan;
-  useEffect(() => { if (plan && !dirty) setForm(plan.data); }, [plan, dirty]);
+  useEffect(() => { if (plan && !dirtyNow.current) setForm(plan.data); }, [plan, dirty]);
   const reload = page.reload;
-  const onJobDone = useCallback(() => { setDirty(false); void reload(); }, [reload]);
+  const onJobDone = useCallback(() => { setDirty(false); void reload(); }, [reload, setDirty]);
   const job = useStaffJob(page, "plan", onJobDone);
   // 롱폼 애니메이션 썸네일 후보: its own job, sent from the picker with the image tool and how many.
   const thumbsJob = useStaffJob(page, "thumbs", useCallback(() => undefined, []));
   const [thumbAsk, setThumbAsk] = useState<{ tool: ThumbTool; count: number; frame?: ThumbFrameKind; look?: ThumbLook } | null>(null);
 
   const project = page.bundle?.project;
+  const topicRefs = project?.yp.topic.refs ?? [], ownRefs = form?.extraRefs ?? [];
+  const topicFacts = useRefFacts(page.client, topicRefs, true), ownFacts = useRefFacts(page.client, ownRefs);
   const fields = project ? editableFields(project, "draft") : [];
   // 영상 형식 = 영상의 모습 (대표 2026-12-22): what this channel offers for this purpose (ypLooks), and a value already picked outside that list.
   const channelCards = useChannelCards();
@@ -118,6 +124,14 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
     edit({ thumbs: rows }, true);
   };
 
+  /** 어느 후보의 구조인지 고르기: a video put on this 기획안 before the 칸 moves under the candidate it was for. */
+  const linkRef = (ref: YpRef, rowId: string) => {
+    if (!form) return;
+    const source = sourceFrom(ref, ownFacts(ref), new Date().toISOString());
+    const put = <T extends { id: string; source?: YpSource }>(rows: T[]) => rows.map(row => row.id === rowId ? { ...row, source } : row);
+    edit({ titles: put(form.titles), thumbs: put(form.thumbs), ...(can("extraRefs") ? { extraRefs: form.extraRefs.filter(row => row.url !== ref.url) } : {}) }, true);
+  };
+
   // A 숏폼's 기획안 place is its 대본 (숏폼 대본 정본, 2026-10-28).
   if (project?.yp.topic.type === "short") return <ShortScriptScreen page={page} header={header} />;
   // A 카드뉴스's 기획안 place is 카드 만들기 (설계서 2026-10-30).
@@ -137,8 +151,8 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
         : <div className="yp-row-btns" style={{ marginBottom: 10 }}><button type="button" className="yp-btn yp-sm" onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 초안 채우기"}</button>
           {form.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {form.ai.by}</span> : null}</div>) : null}
       {form.aiDraft && project.yp.stage === "draft" ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>AI 기획안이 왔어요.</b> 이미 쓴 내용이 있어 바로 넣지 않았어요.
-        <button type="button" className="yp-lnk" disabled={!can("titles")} onClick={() => { const draft = form.aiDraft!; editRev.current += 1; const next = { ...form, ...draft, aiDraft: undefined }; setForm(next); setDirty(true);
-          if (page.client && project && plan) void page.client.saveStage(project.id, "plan", plan.version, { ...draft, aiDraft: null }).then(result => { page.setBundle(current => current ? { ...current, project: result.project, stages: { ...current.stages, plan: result.stage } } : current); setDirty(false); }, page.fail); }}>이 초안으로 바꾸기</button>
+        <button type="button" className="yp-lnk" disabled={!can("titles")} onClick={() => { const draft = form.aiDraft!; editRev.current += 1; const kept = refsKept(form), extra = kept.length > form.extraRefs.length ? { extraRefs: kept } : {}; const next = { ...form, ...draft, ...extra, aiDraft: undefined }; setForm(next); setDirty(true);
+          if (page.client && project && plan) void page.client.saveStage(project.id, "plan", plan.version, { ...draft, ...extra, aiDraft: null }).then(result => { page.setBundle(current => current ? { ...current, project: result.project, stages: { ...current.stages, plan: result.stage } } : current); setDirty(false); }, page.fail); }}>이 초안으로 바꾸기</button>
         <details><summary>초안 보기</summary><div style={{ fontSize: 14 }}><b>제목</b><ol>{form.aiDraft.titles.map(title => <li key={title.id}>{title.text}</li>)}</ol>
           <b>썸네일</b><ol>{form.aiDraft.thumbs.map(thumb => <li key={thumb.id}>{thumb.copy} — {thumb.screen}</li>)}</ol>
           <b>{PLAN_FIELD.opening}</b><p>{form.aiDraft.opening}</p><b>{PLAN_FIELD.body}</b><p style={{ whiteSpace: "pre-wrap" }}>{form.aiDraft.body}</p><b>{PLAN_FIELD.closing}</b><p>{form.aiDraft.closing}</p>
@@ -150,14 +164,16 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           {form.ai?.patterns ? <details className="yp-card" style={{ padding: "8px 12px", marginBottom: 10 }}><summary style={{ cursor: "pointer", fontSize: 14 }}><Sparkles size={12} aria-hidden="true" /> AI가 뽑은 제목 · 썸네일 공식 보기 (시장 참고 영상에서 반복된 말)</summary>
             <div style={{ marginTop: 6 }}><PatternsBox patterns={form.ai.patterns} /></div></details> : null}
           <div className="yp-field"><div className="yp-fld-h"><b>제목 후보</b></div>
-            {form.titles.map((title, index) => <div key={title.id} className={`yp-tr3${index < 3 ? " yp-on" : ""}`}>
+            {form.titles.map((title, index) => <div key={title.id} className="yp-cand"><div className={`yp-tr3${index < 3 ? " yp-on" : ""}`}>
               {can("titles") ? <span className="yp-row-btns">
                 <button type="button" className="yp-ib yp-xs" aria-label="위로" disabled={!index} onClick={() => edit({ titles: move(form.titles, index, index - 1) }, true)}><ArrowUp size={12} /></button>
                 <button type="button" className="yp-ib yp-xs" aria-label="아래로" disabled={index === form.titles.length - 1} onClick={() => edit({ titles: move(form.titles, index, index + 1) }, true)}><ArrowDown size={12} /></button></span> : null}
               <SlotTag index={index} />
               <input className="yp-in" aria-label={`제목 ${slotOf(index)}`} value={title.text} readOnly={!can("titles")} placeholder={index < 2 ? `${slotOf(index)}안 · 필수` : index === 2 ? "C안 · 선택" : "예비 후보"}
                 onChange={event => edit({ titles: form.titles.map(row => row.id === title.id ? { ...row, text: event.target.value } : row) })} />
-              {can("titles") && form.titles.length > 1 ? <button type="button" className="yp-ib" aria-label="후보 빼기" onClick={() => edit({ titles: form.titles.filter(row => row.id !== title.id) }, true)}><X size={14} /></button> : null}
+              {can("titles") && form.titles.length > 1 ? <button type="button" className="yp-ib" aria-label="후보 빼기" onClick={() => edit({ titles: form.titles.filter(row => row.id !== title.id) }, true)}><X size={14} /></button> : null}</div>
+              <SourceBox name={`제목 ${slotOf(index)}`} source={title.source} ours={title.text} can={can("titles")} client={page.client}
+                onChange={(source, now) => edit({ titles: form.titles.map(row => row.id === title.id ? { ...row, source } : row) }, now)} />
             </div>)}
             {can("titles") ? <button type="button" className="yp-btn yp-sm" onClick={() => edit({ titles: [...form.titles, { id: id(), text: "" }] })}><Plus size={14} /> 제목 후보 추가</button> : null}
             </div>
@@ -169,6 +185,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
                 onMode={mode => edit({ thumbs: form.thumbs.map(row => row.id === thumb.id ? { ...row, mode } : row) }, true)}
                 onMove={to => edit({ thumbs: move(form.thumbs, index, to) }, true)} last={index === form.thumbs.length - 1}
                 onRemove={form.thumbs.length > 1 ? () => edit({ thumbs: form.thumbs.filter(row => row.id !== thumb.id) }, true) : undefined}
+                onSource={(source, now) => edit({ thumbs: form.thumbs.map(row => row.id === thumb.id ? { ...row, source } : row) }, now)}
                 onUpload={file => void upload(index, file)} />)}
               {can("thumbs") ? <button type="button" className="yp-th-add" onClick={() => edit({ thumbs: [...form.thumbs, { id: id(), mode: "text" }] })}><Plus size={16} /> 후보 추가</button> : null}
             </div>
@@ -216,21 +233,22 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
             <p className="yp-hint">맺는 꼴과 권유는 원고 정본 · 채널 정본이 정해요</p></div>
         </YpSection>
         <details className="yp-more-fields" open={Boolean(form.note) || rev("draft.note")}><summary>전달 사항 더 쓰기 (선택)</summary>
-          <textarea className="yp-in yp-autogrow yp-note-area" rows={2} aria-label="전달 사항" value={form.note} readOnly={!can("note")} placeholder="예) 지난주 댓글에 비슷한 질문이 많았어요. 참고 영상 1번은 제목 구조만 참고했어요" onChange={event => edit({ note: event.target.value })} />
+          <textarea className="yp-in yp-autogrow yp-note-area" rows={2} aria-label="전달 사항" value={form.note} readOnly={!can("note")} placeholder="예) 지난주 댓글에 비슷한 질문이 많았어요" onChange={event => edit({ note: event.target.value })} />
         </details>
       </div>
-      <aside className="yp-rside"><section className="yp-card"><div className="yp-card-h">참고 영상 <span className="yp-opt">선택</span></div><div className="yp-card-b">
-        <ul className="yp-open-list">{[...project.yp.topic.refs.map(ref => ({ ref, own: false })), ...form.extraRefs.map(ref => ({ ref, own: true }))].map(({ ref, own }, index) => <li key={`${ref.url}-${index}`}>
-          {/* 로건 QA 10/30: a title line only — the reference's own thumbnail shows what it looked like without opening YouTube. */}
-          {(ref.videoId ?? parseYoutubeRef(ref.url)?.videoId) ? <a href={ref.url} target="_blank" rel="noreferrer" className="yp-ref-th" style={{ backgroundImage: `url(https://i.ytimg.com/vi/${ref.videoId ?? parseYoutubeRef(ref.url)?.videoId}/mqdefault.jpg)` }} aria-hidden="true" tabIndex={-1} /> : null}
-          <a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a><span className="yp-sp" />
-          {own && can("extraRefs") ? <button type="button" className="yp-ib" aria-label="빼기" onClick={() => edit({ extraRefs: form.extraRefs.filter(row => row.url !== ref.url) }, true)}><X size={14} /></button> : null}</li>)}</ul>
-        {!project.yp.topic.refs.length && !form.extraRefs.length ? <p className="yp-pempty">아직 없어요</p> : null}
-        {can("extraRefs") ? <form className="yp-savebar" onSubmit={event => { event.preventDefault(); const ref = parseYoutubeRef(refUrl); if (!ref) { page.setError("유튜브 영상 주소를 붙여 넣어 주세요."); return; }
-          if ([...project.yp.topic.refs, ...form.extraRefs].some(row => sameRef(row, ref))) { page.setError("이미 있는 참고 영상이에요."); return; }
-          setRefUrl(""); edit({ extraRefs: [...form.extraRefs, ref] }, true); }}>
-          <input className="yp-in" placeholder="유튜브 영상 주소" aria-label="참고 영상 주소" value={refUrl} onChange={event => setRefUrl(event.target.value)} /><button type="submit" className="yp-btn">추가</button></form> : null}
+      <aside className="yp-rside yp-refside"><section className="yp-card"><div className="yp-card-h">주제 참고 영상 <span className="yp-opt">{topicRefs.length}편</span></div><div className="yp-card-b">
+        <p className="yp-hint">이 고민에 관심이 있다는 근거예요. 주제에서 고른 영상만 보여요.</p>
+        {topicRefs.length ? <ul className="yp-open-list">{topicRefs.map((ref, index) => <RefLine key={`${ref.url}-${index}`} item={ref} facts={topicFacts(ref)} />)}</ul> : <p className="yp-pempty">아직 없어요</p>}
       </div></section>
+      {/* Videos put on the 기획안 itself: before the 구조를 가져온 영상 칸 (요청 2026-12-22), from 아카이브, or left by a replaced candidate. */}
+      {ownRefs.length ? <section className="yp-card"><div className="yp-card-h">기획안에 넣은 영상 <span className="yp-opt">{ownRefs.length}편</span></div><div className="yp-card-b">
+        <p className="yp-hint">{can("titles") || can("thumbs") ? "어느 후보의 구조를 가져온 영상인지 고르면 그 후보 아래로 옮겨져요." : "기획안을 쓸 때 함께 본 영상이에요."}</p>
+        <ul className="yp-open-list">{ownRefs.map((ref, index) => { const name = ownFacts(ref)?.title ?? ref.title ?? ref.url; return <RefLine key={`${ref.url}-${index}`} item={ref} facts={ownFacts(ref)}>
+          {can("titles") || can("extraRefs") ? <span className="yp-row-btns">{can("titles") ? <select className="yp-in yp-sm2" aria-label={`${name} 후보에 연결`} value="" onChange={event => linkRef(ref, event.target.value)}>
+            <option value="">후보에 연결 ▾</option>
+            {([["제목", form.titles], ["썸네일", form.thumbs]] as const).flatMap(([kind, rows]) => rows.map((row, at) => row.source ? null : <option key={row.id} value={row.id}>{kind} {slotOf(at) === "예비" ? `예비 ${at + 1}` : slotOf(at)}</option>))}</select> : null}
+            {can("extraRefs") ? <button type="button" className="yp-ib" aria-label={`${name} 빼기`} onClick={() => edit({ extraRefs: form.extraRefs.filter(row => row.url !== ref.url) }, true)}><X size={14} /></button> : null}</span> : null}</RefLine>; })}</ul>
+      </div></section> : null}
       {/* 대표 결정 2026-11-01: the AI's KOSIS figures; the ones the PD keeps go into the 원고 and the 설명란 출처 as written. */}
       {form.stats?.length ? <section className="yp-card"><div className="yp-card-h">공식 통계 <span className="yp-opt">KOSIS</span></div><div className="yp-card-b">
         <ul className="yp-open-list">{form.stats.map((stat, index) => <li key={`${stat.sourceUrl}-${index}`}>
@@ -245,9 +263,9 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
 }
 
 /** One 썸네일 후보 card: 이미지 (upload) or 글 설명 (화면 + 큰 글자), with its A · B · C letter (시안 thCard). */
-function ThumbCard({ page, thumb, index, can, busy, last, onChange, onMode, onMove, onRemove, onUpload }: {
+function ThumbCard({ page, thumb, index, can, busy, last, onChange, onMode, onMove, onRemove, onSource, onUpload }: {
   page: ReturnType<typeof useYpBundle>; thumb: YpThumb; index: number; can: boolean; busy: boolean; last: boolean;
-  onChange: (thumb: YpThumb) => void; onMode: (mode: YpThumb["mode"]) => void; onMove: (to: number) => void; onRemove?: () => void; onUpload: (file: File) => void;
+  onChange: (thumb: YpThumb) => void; onMode: (mode: YpThumb["mode"]) => void; onMove: (to: number) => void; onRemove?: () => void; onSource: (source: YpSource | undefined, now?: boolean) => void; onUpload: (file: File) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return <div className={`yp-thc${index < 3 ? " yp-on" : ""}`}>
@@ -267,5 +285,6 @@ function ThumbCard({ page, thumb, index, can, busy, last, onChange, onMode, onMo
       </>}
     {thumb.mode === "img" && thumb.path && can ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? "올리는 중…" : "다른 이미지 올리기"}</button> : null}
     <input ref={input} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onUpload(file); }} />
+    <SourceBox name={`썸네일 ${slotOf(index)}`} source={thumb.source} ours={thumb.copy ?? ""} thumb can={can} client={page.client} onChange={onSource} />
   </div>;
 }

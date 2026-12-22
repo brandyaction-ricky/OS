@@ -125,7 +125,7 @@ async function thumbInputs(state: Pipeline, tool: ThumbTool, count: number, mark
     topic: projectName(project), audience: project.yp.topic.target, topicNote: project.yp.topic.note,
     titles: plan.data.titles.slice(0, 3).map(t => t.text).filter(Boolean),
     planCopies: plan.data.thumbs.slice(0, 3).map((t, i) => ({ slot: SLOTS[i], copy: t.copy ?? "", screen: t.screen ?? "" })).filter(t => t.copy || t.screen),
-    opening: plan.data.opening.slice(0, 800), market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs]),
+    opening: plan.data.opening.slice(0, 800), market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs, ...plan.data.thumbs.flatMap(t => t.source ? [t.source] : [])]),
     ...(market?.shared ? { planFormulas: planFormulas(plan.data.ai?.patterns) } : {}),
     already: lab.candidates.slice(-20).map(c => ({ n: c.n, scene: c.scene })), tool, count, ...await structuresForAi(),
   };

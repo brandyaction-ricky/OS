@@ -9,6 +9,7 @@ import * as scriptCheck from "../lib/youtube-script-check.ts";
 import * as narration from "../lib/youtube-narration-document.ts";
 import * as project from "../lib/youtube-process/project.ts";
 import * as stages from "../lib/youtube-process/stages.ts";
+import * as sources from "../lib/youtube-process/sources.ts";
 import * as seoColumn from "../lib/seo-column.ts";
 import * as short from "../lib/youtube-process/short.ts";
 import * as discover from "../lib/youtube-process/discover.ts";
@@ -21,7 +22,7 @@ const source = await readFile(new URL("../lib/server/youtube-process-ai.ts", imp
 const compiled = { exports: {} };
 let written = null;
 const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
-  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
+  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
   // Ten 기획 documents come back for 소구점 and 기획; the 패키징 정본 is the oldest of the 제목 · 썸네일 ones.
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
     : Array.from({ length: 10 }, (_, index) => ({ id: `${action}-${index}`, title: `기획 문서 ${index}` })) },
@@ -152,6 +153,13 @@ test("the 기획안's first titles follow the same formula and search, return th
     opening: "o", body: "b", closing: "c", note: "", ...patterns };
   await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), { ...plan, titlePatterns: [{ ...patterns.titlePatterns[0], examples: ["없는 제목"] }] }, author, market),
     (error) => error.code === "PLAN_PATTERNS_UNSUPPORTED");
+  // 구조를 가져온 영상 (요청 2026-12-22): the AI reads what each candidate took, and its first draft never loses a linked video.
+  assert.doesNotMatch(card, /structureSources/);
+  const linked = state("draft"), kept = linked.records.find((row) => row.metadata.packageKind === "yp_plan").metadata.yp;
+  kept.titles[0].source = { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", videoId: "aaaaaaaaaaa", title: "딱 5가지만 하세요", structure: "딱 N가지만 하세요" };
+  const linkedCard = await ai.v1PlanCard({}, linked, 45, market);
+  assert.match(linkedCard, /"slot": "제목 A"[\s\S]*딱 N가지만 하세요/);
+  assert.match(linkedCard, /structureSources는 PD가/);
   const { titlePatterns, ...noPatterns } = plan;
   await assert.rejects(ai.saveV1Plan(supabase, "owner", state("draft"), noPatterns, author, market), (error) => error.code === "PLAN_RESULT_INVALID" && titlePatterns.length === 1);
   await ai.saveV1Plan(supabase, "owner", state("draft"), plan, author, market);

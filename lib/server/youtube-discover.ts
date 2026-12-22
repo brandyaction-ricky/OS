@@ -7,6 +7,7 @@ import {
   categoryQuery, channelNormal, discoverCategoriesOf, discoverExcludesOf, isBreakout, isLongform, KOREAN, NOT_A_TOPIC, matchesDiscoverScope, rankPackagingRefs,
   type DiscoverChannel, type DiscoverVideo, type PackagingRef,
 } from "@/lib/youtube-process/discover";
+import type { YpRefFacts } from "@/lib/youtube-process/sources";
 import type { RequestActor } from "./auth";
 import { keepFoundBreakouts } from "./youtube-niche";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -56,6 +57,31 @@ export async function referenceTitle(videoId: string) {
   const snippet = items?.[0]?.snippet;
   if (!snippet?.title) throw new ApiError(404, "YOUTUBE_VIDEO_NOT_FOUND", "영상을 찾지 못했어요.");
   return { title: `${decodeHtmlEntities(snippet.title)} · ${decodeHtmlEntities(snippet.channelTitle ?? "")}`.slice(0, 200) };
+}
+
+// ponytail: kept per server instance; keep them in os_records like the searches if the daily quota ever runs short.
+const factsKept = new Map<string, { until: number; facts: YpRefFacts }>();
+/** 기획안 참고 영상 (요청 2026-12-22): each video's title · channel · views · subscribers, and with normal its channel's 평소 조회수
+ *  (2 quota units, plus 2 for each channel with normal). A video YouTube does not give back is left out. */
+export async function referenceFacts(ids: string[], normal: boolean): Promise<YpRefFacts[]> {
+  const kept = (id: string) => { const row = factsKept.get(`${normal}:${id}`); return row && row.until > Date.now() ? row.facts : undefined; };
+  const wanted = ids.filter(id => !kept(id));
+  if (wanted.length) {
+    const key = process.env.YOUTUBE_API_KEY;
+    if (!key) throw new ApiError(503, "YOUTUBE_NOT_CONFIGURED", "유튜브 검색 연결이 없어요.");
+    const videos = (await youtube<{ items?: Video[] }>("videos", { part: VIDEO_PARTS, id: wanted.join(",") }, key)).items ?? [];
+    const channelIds = [...new Set(videos.map(video => video.snippet?.channelId).filter((id): id is string => Boolean(id)))];
+    const rows = channelIds.length ? (await youtube<{ items?: Channel[] }>("channels", { part: "snippet,statistics,contentDetails", id: channelIds.join(","), maxResults: "50" }, key)).items ?? [] : [];
+    const channels = new Map(await Promise.all(rows.map(async row => [row.id, normal ? await channelStats(row, key)
+      : { subscribers: row.statistics?.hiddenSubscriberCount ? null : Number(row.statistics?.subscriberCount ?? 0) || null, median: null }] as const)));
+    for (const row of videos) {
+      const video = asVideo(row, channels.get(row.snippet?.channelId));
+      // A channel's normal is counted from its long videos, so a Short has none to compare with.
+      factsKept.set(`${normal}:${video.id}`, { until: Date.now() + CACHE_HOURS * 3_600_000, facts: { videoId: video.id, title: video.title, channel: video.channelTitle, views: video.viewCount, subscribers: video.subscribers,
+        median: isLongform(video) ? video.median : null } });
+    }
+  }
+  return ids.flatMap(id => kept(id) ?? []);
 }
 
 /** 패키징 레퍼런스 for the 기획안 · 최종 썸네일 jobs: the 기획실's one search (about 102 units), ranked by rankPackagingRefs. */

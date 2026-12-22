@@ -15,6 +15,7 @@ import { KnowledgeRichEditor, type KnowledgeRichEditorMethods } from "./knowledg
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { GateBanner, hhmm, LockedStep, stepAction, Subject, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
+import { useRefFacts } from "./youtube-process-refs";
 import { ScriptReview2 } from "./youtube-process-review2";
 import { PdCheck } from "./youtube-process-pd-check";
 import { CanonFeedback } from "./canon-feedback";
@@ -62,6 +63,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const [editorKey, setEditorKey] = useState(0);
   const editor = useRef<KnowledgeRichEditorMethods>(null);
   const [tab, setTab] = useState<"flow" | "refs">("flow");
+  const refFacts = useRefFacts(tab === "refs" ? page.client : null, (page.bundle?.stages.plan.data.extraRefs ?? []).filter(ref => !ref.title));
   const [send, setSend] = useState(false);
   const [moving, setMoving] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
@@ -455,7 +457,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           <div className="yp-yt-pick"><YtLookPicker /></div>
           <YtCard page={page} thumb={confirmed?.A?.thumb} title={confirmed?.A?.title ?? ""} />
           <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>{PLAN_FIELD.opening}</b>{plan?.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan?.closing || "—"}</li></ul>
-        </> : <ul className="yp-open-list">{[...project.yp.topic.refs, ...(plan?.extraRefs ?? [])].map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a></li>)}
+        </> : <ul className="yp-open-list">{[...project.yp.topic.refs, ...(plan?.extraRefs ?? [])].map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? refFacts(ref)?.title ?? ref.url}</a></li>)}
           {!project.yp.topic.refs.length && !plan?.extraRefs.length ? <li className="yp-pempty">없음</li> : null}</ul>}</div></section></aside></div>
       <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10, role: purpose, keyForm: keyFormName }} />
       <SendDialog page={page} task="viewpoint" open={askViewpoint} onClose={() => setAskViewpoint(false)} job={viewpointJob} defaults={{ role: ypPurposeNow(topicRole, plan, form.viewpoint), keyForm: keyFormName }} />

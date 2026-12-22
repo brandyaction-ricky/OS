@@ -11,6 +11,7 @@ import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
 import { errorMessage, youtubeProcessClient, type YpBundle, type YpClient, type YpMember } from "./youtube-process-data";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
+import { SourceBox, useRefFacts } from "./youtube-process-refs";
 import { ShortConfirmDetail } from "./youtube-process-short";
 import { ShortsLog } from "./youtube-process-shorts";
 import { clipConfirmed, clipParts, clipSeconds, formatParts } from "@/lib/youtube-process/short";
@@ -120,6 +121,7 @@ export function YoutubeConfirmScreen() {
     router.replace(`/content/confirm?${query}`);
   };
   const selected = items?.find(item => item.project.id === selectedKey) ?? null;
+  const refFacts = useRefFacts(client, (selected?.project.yp.topic.refs ?? []).filter(ref => !ref.title));
   const pd = (id: string | null) => members.find(member => member.id === id)?.name ?? "—";
   async function revert(item: { project: YpProject; gate: YpGate }) {
     if (!client) return;
@@ -152,7 +154,7 @@ export function YoutubeConfirmScreen() {
           {gate !== "topic" && client ? <StepDetail project={project} gate={gate} client={client} /> : null}
           <dl className="yp-kv"><dt>유형</dt><dd>{kindLabel(project) || "—"}</dd><dt>담당 PD</dt><dd>{pd(project.assigneeId)}</dd>
             <dt>정밀 타겟</dt><dd>{project.yp.topic.target || "—"}</dd>
-            {project.yp.topic.refs.length ? <><dt>참고 영상</dt><dd>{project.yp.topic.refs.map(ref => <div key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a></div>)}</dd></> : null}
+            {project.yp.topic.refs.length ? <><dt>참고 영상</dt><dd>{project.yp.topic.refs.map(ref => <div key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? refFacts(ref)?.title ?? ref.url}</a></div>)}</dd></> : null}
             <dt>전달 사항</dt><dd>{project.yp.topic.note || "없음"}</dd></dl>
           {info.pdReply ? <p className="yp-reply-note"><b>PD 답글</b> · 고친 칸 없이 다시 요청: “{info.pdReply}”</p> : null}
           <p><Link className="yp-lnk" href={stepHref(gate === "topic" ? 0 : gate === "draft" ? 1 : gate === "shorts" ? 6 : 4, project.id)}>{{ topic: "주제", draft: "기획안", review: "최종 검토", shorts: "쇼츠" }[gate]} 화면에서 보기 →</Link></p>
@@ -188,7 +190,7 @@ function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGat
   if (project.yp.topic.type === "short") return <ShortConfirmDetail client={client} bundle={bundle} open={open} />;
   const plan = bundle.stages.plan.data, look = ypLook(plan);
   const make = bundle.stages.make.data;
-  const pairs = gate === "draft" ? plan.titles.slice(0, 3).map((title, index) => ({ slot: SLOTS[index], title: title.text, thumb: plan.thumbs[index] ?? null, path: null as string | null }))
+  const pairs = gate === "draft" ? plan.titles.slice(0, 3).map((title, index) => ({ slot: SLOTS[index], title: title.text, source: title.source, thumb: plan.thumbs[index] ?? null, path: null as string | null }))
       .filter(pair => pair.title || pair.thumb)
     : SLOTS.flatMap(slot => { const pair = finalPair(plan, make, slot); return pair ? [{ slot, title: pair.title, thumb: pair.thumb, path: make.thumbs[slot]?.path ?? null, pair }] : []; });
   const final = bundle.finals.at(-1);
@@ -198,6 +200,8 @@ function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGat
     <div className="yp-g3">{pairs.map(pair => <div key={pair.slot} className="yp-abc"><div className="yp-abc-h"><span className={`yp-ltag${pair.slot === "C" ? " yp-c" : ""}`}>{pair.slot}</span>
       {gate === "review" ? "pair" in pair && pair.pair.changed ? <span className="yp-tag yp-warn">컨펌본과 다름</span> : <span className="yp-tag yp-ok">컨펌본 그대로</span> : null}</div>
       <YtCard page={media} thumb={pair.thumb} path={pair.path} title={pair.title} />
+      {"source" in pair && pair.source ? <div><b className="yp-lbl">제목</b><SourceBox name={`제목 ${pair.slot}`} source={pair.source} ours={pair.title} can={false} /></div> : null}
+      {gate === "draft" && pair.thumb?.source ? <div><b className="yp-lbl">썸네일</b><SourceBox name={`썸네일 ${pair.slot}`} source={pair.thumb.source} ours={pair.thumb.copy ?? ""} thumb can={false} /></div> : null}
       {"pair" in pair && pair.pair.changed ? <p className="yp-hint" style={{ margin: 0 }}>컨펌본: {plan.confirmed?.[pair.slot]?.title}{plan.confirmed?.[pair.slot]?.thumb?.copy && plan.confirmed[pair.slot]!.thumb!.copy !== pair.pair.copy ? ` · 「${plan.confirmed[pair.slot]!.thumb!.copy}」` : ""}{pair.pair.reason ? <><br />바꾼 이유: {pair.pair.reason}</> : null}</p> : null}</div>)}</div>
     {gate === "draft" ? <div className="yp-field"><div className="yp-fld-h"><b>이 영상이 말할 것</b></div><ul className="yp-fl2">{project.yp.topic.role ? <li><b>영상 목적</b>{purposeName(project.yp.topic.role)} · {PURPOSE_LINE[project.yp.topic.role]}</li> : null}{project.yp.topic.type === "anim" ? <li><b>영상 형식</b>{look ? `${LOOK_NAME[look]} · ${LOOK_LINE[look]}` : "아직 안 고름"}</li> : null}<li><b>오프닝 (첫 30초)</b>{plan.opening || "—"}</li><li><b>본론</b><div style={{ whiteSpace: "pre-wrap" }}>{plan.body || "—"}</div></li><li><b>클로징 · 다음 행동</b>{plan.closing || "—"}</li></ul>
       {plan.note ? <><div className="yp-fld-h" style={{ marginTop: 8 }}><b>전달 사항</b></div><p style={{ margin: 0 }}>{plan.note}</p></> : null}</div>

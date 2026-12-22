@@ -10,6 +10,7 @@ import { daysSince, gradeBounds, type GradeBounds } from "@/lib/archive-grade";
 import { ARCHIVE_HIDDEN_STATE, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, chatterCandidate, formatOf, linkKeys, normalizeLink, platformOf, readArchive,
   safeComment, withArchiveChange, withArchiveNumbers, withArchiveHeader, handleOf } from "@/lib/telegram-archive";
 import { parseYoutubeRef, projectName, sameRef, YP_KIND_LABEL } from "@/lib/youtube-process/project";
+import { planSources } from "@/lib/youtube-process/sources";
 import { teamV1Enabled } from "@/lib/team/gate";
 import type { RequestActor } from "./auth";
 import { aiTopic, linkFacts, photoForAi, youtubeReach } from "./telegram-archive";
@@ -271,7 +272,7 @@ export async function addArchiveToPlan(actor: RequestActor, input: z.infer<typeo
   if (!ref) throw new ApiError(422, "ARCHIVE_NOT_YOUTUBE_VIDEO", "유튜브 영상 링크만 기획안 참고 영상에 넣을 수 있어요.");
   const project = await getYoutubeProject(actor, input.projectId);
   const { plan } = await readStages(actor.supabase, project);
-  if ([...project.yp.topic.refs, ...plan.data.extraRefs].some((row) => sameRef(row, ref))) return { projectId: project.id, added: false };
+  if ([...project.yp.topic.refs, ...plan.data.extraRefs, ...planSources(plan.data)].some((row) => sameRef(row, ref))) return { projectId: project.id, added: false };
   await saveYoutubeStage(actor, project.id, "plan", { expectedVersion: plan.version,
     patch: { extraRefs: [...plan.data.extraRefs, { ...ref, title: cardName(doc.title, card).slice(0, 200) }] } });
   return { projectId: project.id, added: true };
