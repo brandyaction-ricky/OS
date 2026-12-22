@@ -82,6 +82,6 @@ test("only this meeting's own summary puts the ✓ on 자동 정리; others see 
   const source = readFileSync(new URL("../components/team/meeting-actions.tsx", import.meta.url), "utf8");
   assert.match(source, /const hasAi = Boolean\(summary\.trim\(\)\);/);
   assert.match(source, /자동 정리 필요/);
-  assert.match(source, /\{ownerName\} 님이 확정할 수 있어요/);
+  assert.match(source, /참석자나 관리자가 확정할 수 있어요/);
   assert.match(source, /검토하고 확정하기/);
 });
