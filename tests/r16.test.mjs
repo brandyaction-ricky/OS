@@ -89,7 +89,7 @@ test("r16 pictures: an empty place, an unknown, 세로 or excluded clip, and the
 test("r16 pictures: the render PC puts each cut clip behind its scene; one it could not cut stays empty and is named", () => {
   const script = `
 import sys; sys.path.insert(0, "tools/r16")
-from r16 import place_broll, empty_pictures, covered
+from r16 import place_broll, empty_pictures, covered, unmark, PLAIN
 plan = {"scenes": [{"id": "s001", "type": "vtext", "need": "밤", "broll": "aa-001"}, {"id": "s002", "type": "say", "need": "길", "broll": "bb-001"}, {"id": "s003", "type": "say"}, {"id": "s004", "type": "frameq", "need": "책"}], "broll_clips": {"aa-001": {"file": "a.mp4", "start": 1, "end": 4}, "bb-001": {"file": "b.mp4", "start": 0, "end": 3}}}
 out, stock = place_broll(plan, lambda cid, clip: "/x/" + clip["file"] if cid == "aa-001" else None)
 assert "broll_clips" not in out
@@ -102,6 +102,9 @@ rows = [{"i": 1, "t": 3, "probs": [{"kind": "얼굴 가림", "text": "내년엔"
 assert covered({"scenes": scenes}, rows) == {"s002": "aa-001"}
 bare, stock = place_broll({"scenes": scenes[1:2], "broll_clips": {"aa-001": {"file": "a.mp4", "start": 0, "end": 1}}}, lambda *a: "/x", ["s002"])
 assert bare["scenes"] == [{"id": "s002", "type": "vtext"}] and stock == [] and empty_pictures(bare) == []
+# a template that cannot draw the emphasis marks would show them
+assert "twocol" in PLAIN and "say" not in PLAIN
+assert unmark({"cols": [{"word": "[[업]]"}, {"word": "그 [[일@p1s1:일]]"}], "items": [["p1s1", "직함"]]}) == {"cols": [{"word": "업"}, {"word": "그 일"}], "items": [["p1s1", "직함"]]}
 assert place_broll({"scenes": [{"id": "s001"}]}, None) == ({"scenes": [{"id": "s001"}]}, [])
 `;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });

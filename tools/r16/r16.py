@@ -163,6 +163,15 @@ def empty_pictures(plan):
     return [s["id"] for s in plan["scenes"] if s.get("broll") and not s.get("video") or s.get("need") and not (s.get("img") or s.get("video") or s.get("still"))]
 
 
+# templates whose words the engine draws as they are (tpl.js: esc only): there 「[[업]]」 would show its brackets
+PLAIN = {"clip", "split", "twocol", "move", "today", "group", "photo"}
+
+
+def unmark(x):
+    if isinstance(x, str): return re.sub(r"\[\[([^\]@]+)(?:@[^\]]+)?\]\]", r"\1", x)
+    return [unmark(v) for v in x] if isinstance(x, list) else {k: unmark(v) for k, v in x.items()} if isinstance(x, dict) else x
+
+
 def put_plan(work, plan_file):
     ep = os.path.join(work, "r16")
     folder, root = os.path.join(ep, "broll"), os.environ.get("BROLL_ROOT", "")
@@ -181,6 +190,7 @@ def put_plan(work, plan_file):
     plan = json.load(open(plan_file, encoding="utf-8"))
     without = [s["id"] for s in plan["scenes"] if s.get("broll") and faces(ep).get(s["id"]) == s["broll"]]
     plan, stock = place_broll(plan, cut, without)
+    plan["scenes"] = [unmark(s) if s.get("type") in PLAIN else s for s in plan["scenes"]]
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
     path = os.path.join(ep, "assets.json")
     assets = json.load(open(path, encoding="utf-8"))
