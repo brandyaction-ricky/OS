@@ -17,6 +17,7 @@ import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@
 import { columnSignature, confirmPlan, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
 import type { YpRefFacts, YpSource } from "@/lib/youtube-process/sources";
+import type { YpTitleRules } from "@/lib/youtube-process/title-rules";
 import type { YpPdCheck } from "@/lib/youtube-process/pd-check";
 import { columnMeta } from "@/lib/seo-column";
 import { markReviewed, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
@@ -147,6 +148,8 @@ export interface YpClient {
   /** The 대본 step's latest 레퍼런스 받기 (null before the first), and [레퍼런스 받기] itself. */
   /** 기획안 참고 영상: titles · views · subscribers from YouTube, and with normal the channels' 평소 조회수. */
   refFacts(videoIds: string[], normal: boolean): Promise<YpRefFacts[]>;
+  /** The 제목·썸네일 정본's banned title lines as they stand now. */
+  titleRules(): Promise<YpTitleRules>;
   shortRefs(id: string): Promise<YpShortRefFetch | null>;
   fetchShortRefs(id: string): Promise<YpShortRefFetch>;
   /** A new 카드뉴스 (설계서 2026-10-30): from a topic, a finished longform · 숏폼, or an approved Threads post. */
@@ -270,6 +273,7 @@ function apiClient(token: string): YpClient {
     makeShort: (id, topicId) => apiRequest(`${base}/${id}/short-topic`, { token, method: "POST", body: json({ topicId }) }),
     makeRecycleShort: (id, itemId, title, start) => apiRequest(`${base}/${id}/short-recycle`, { token, method: "POST", body: json({ itemId, title, ...(start ? { start } : {}) }) }),
     review2: (id, tier) => apiRequest(`${base}/${id}/review2`, { token, method: "POST", body: json({ tier }) }),
+    titleRules: () => apiRequest<YpTitleRules>("/api/v1/content/youtube/title-rules", { token }),
     refFacts: async (videoIds, normal) => (await apiRequest<{ refs: YpRefFacts[] }>(`/api/v1/content/youtube/discover?refs=${videoIds.join(",")}${normal ? "&normal=1" : ""}`, { token })).refs,
     shortRefs: async id => (await apiRequest<{ refs: YpShortRefFetch | null }>(`${base}/${id}/short-refs`, { token })).refs,
     fetchShortRefs: async id => (await apiRequest<{ refs: YpShortRefFetch }>(`${base}/${id}/short-refs`, { token, method: "POST" })).refs,
@@ -366,13 +370,13 @@ function waitingDemo(project: YpProject): YpProject {
   return { ...project, yp: applyGateAction(project, "topic", "request", { actor: "demo-logan", to: DEMO_ME, now: daysAgo(1) }) };
 }
 /** Example step contents for the projects past 기획안, so each screen has something to show. */
-const demoSource = (fields: Partial<YpSource>): YpSource => ({ url: "https://www.youtube.com/watch?v=demo0000001", videoId: "demo0000001", channel: "예시 채널", views: 251_000, subscribers: 10_000, at: daysAgo(1), ...fields });
+const demoSource = (fields: Partial<YpSource>): YpSource => ({ url: "https://www.youtube.com/watch?v=demo0000001", videoId: "demo0000001", channel: "예시 채널", views: 251_000, subscribers: 10_000, median: 23_000, at: daysAgo(1), ...fields });
 function demoFilledStages(project: YpProject): YpStagesView {
   const kind = project.yp.topic.type;
   // Only the seeded examples carry content; a project made in the demo starts empty like a real one.
   const at = !/^demo-p\d+$/.test(project.id) || project.yp.stage === "topic" ? 0 : ["draft"].includes(project.yp.stage) ? 1 : 2;
   const plan = emptyStage("plan", kind);
-  if (at >= 1) Object.assign(plan, { titles: [{ id: "t1", text: "[예시] 저녁마다 지치는 진짜 이유", source: demoSource({ title: "[예시] 월요일마다 지치는 사람의 진짜 이유", structure: "[때]마다 지치는 진짜 이유" }) }, { id: "t2", text: "[예시] 일이 두 개뿐인데 왜 힘들까" }, { id: "t3", text: "" }],
+  if (at >= 1) Object.assign(plan, { titles: [{ id: "t1", text: "[예시] 저녁마다 지치는 진짜 이유", source: demoSource({ title: "[예시] 월요일마다 지치는 사람의 진짜 이유", lead: "문구", helped: ["주제"], basis: "제목이 「월요일마다」로 때를 콕 집어 내 이야기처럼 읽힌다", structure: "[때]마다 지치는 진짜 이유", cannot: "출연한 의사의 경력", ai: ["lead", "helped", "cannot"] }) }, { id: "t2", text: "[예시] 일이 두 개뿐인데 왜 힘들까" }, { id: "t3", text: "" }],
     thumbs: [{ id: "h1", mode: "text", screen: "책상에 엎드린 사람", copy: "일은 두 개인데", source: demoSource({ title: "[예시] 할 일은 세 개인데 왜 못 끝낼까", structure: "일은 N 개인데", copy: "할 일은 세 개인데" }) }, { id: "h2", mode: "text", screen: "시계와 할 일 목록", copy: "왜 지칠까" }],
     opening: "[예시] 하루 일이 두 개뿐인데 왜 지치는지 알려 준다", body: "재료: 퇴근길 지하철에서 한숨 쉬는 장면\n논점: 지치는 건 할 일이 아니라 결정이 많아서다\n논점: 기준이 없으면 작은 선택도 매번 새로 고른다", closing: "[예시] 피로는 일의 양보다 내가 고른 기준의 수에서 온다" });
   // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
@@ -892,6 +896,7 @@ function demoClient(): YpClient {
     clipRenders: async () => ({}),
     clips: async () => [],
     shortVideoUrl: async () => "",
+    titleRules: async () => ({ document: { id: "", title: "[예시] 제목 · 썸네일 정본", version: 1 }, text: "### 제목 금지\n- [예시] 겁주는 말: 망한다, 무너진다\n- 요령 키워드\n  - ※ 예외: 실제로 따라 할 순서가 있으면 괜찮다\n- 근거 없이 겁을 주는 비교" }),
     refFacts: async (videoIds, normal) => videoIds.map((videoId, index) => ({ videoId, title: `[예시] 딱 ${index + 3}가지만 하세요, 노래방에서 박수 나옵니다`, channel: `예시 채널 ${index + 1}`, views: 251_000 * (index + 1), subscribers: 10_000 * (index * 9 + 1), median: normal ? 23_000 : null })),
     shortRefs: async id => structuredClone(demoRefs.get(id) ?? null),
     fetchShortRefs: async id => {

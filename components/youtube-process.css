@@ -1130,7 +1130,8 @@
 .linear-shell .ui-v2.yp .yp-refline>div{display:grid;gap:4px;min-width:0;flex:1;font-size:14px;line-height:1.45}
 .linear-shell .ui-v2.yp .yp-refline a,.linear-shell .ui-v2.yp .yp-src-b a{overflow-wrap:anywhere;word-break:keep-all}
 .linear-shell .ui-v2.yp .yp-refline .yp-muted,.linear-shell .ui-v2.yp .yp-src .yp-muted{font-size:13px}
-.linear-shell .ui-v2.yp .yp-refline select{width:auto;max-width:100%}
+.linear-shell .ui-v2.yp .yp-refline .yp-row-btns{flex-wrap:nowrap}
+.linear-shell .ui-v2.yp .yp-refline select{width:auto;min-width:0;flex:0 1 auto}
 /* 구조를 가져온 영상: under its 제목 · 썸네일 후보; the taken words share one color in the original and in ours. */
 .linear-shell .ui-v2.yp .yp-cand{margin-bottom:12px}
 .linear-shell .ui-v2.yp .yp-src,.linear-shell .ui-v2.yp .yp-cand>.yp-src-add{margin-left:16px}
@@ -1139,7 +1140,18 @@
 .linear-shell .ui-v2.yp .yp-src-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-right:28px;font-size:13px;color:var(--text-2)}
 .linear-shell .ui-v2.yp .yp-src-h .yp-ib{position:absolute;top:4px;right:0}
 .linear-shell .ui-v2.yp .yp-refline a,.linear-shell .ui-v2.yp .yp-src-b>a{color:var(--text)}
-.linear-shell .ui-v2.yp .yp-src label{display:grid;gap:3px;font-size:13px;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-why{display:grid;gap:6px;margin:2px 0}
+.linear-shell .ui-v2.yp .yp-why dt{font-size:13px;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-why dd{margin:0;overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-why-edit>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent-2);padding:4px 0}
+.linear-shell .ui-v2.yp .yp-why-edit>div{display:grid;gap:10px;padding:4px 0}
+.linear-shell .ui-v2.yp .yp-why-edit>div>*{display:grid;gap:4px;font-size:13px;color:var(--text-2);min-width:0}
+.linear-shell .ui-v2.yp .yp-src-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13px;overflow-wrap:anywhere;word-break:keep-all}
+.linear-shell .ui-v2.yp .yp-src-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:2px 6px;color:var(--text)}
+.linear-shell .ui-v2.yp .yp-src-list a{color:var(--text)}
+.linear-shell .ui-v2.yp .yp-src-list .yp-muted{grid-column:1/-1}
+.linear-shell .ui-v2.yp .yp-rule-hits{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:4px;font-size:13px;line-height:1.5;overflow-wrap:anywhere;word-break:keep-all}
+.linear-shell .ui-v2.yp .yp-cand>.yp-rule-hits{margin-left:16px}
 .linear-shell .ui-v2.yp .yp-src-same{display:grid;gap:3px;padding-top:4px}
 .linear-shell .ui-v2.yp .yp-src-add{display:flex;flex-wrap:wrap;gap:6px}
 .linear-shell .ui-v2.yp .yp-src-add .yp-in{flex:1 1 160px;min-width:0}

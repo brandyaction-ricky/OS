@@ -11,7 +11,7 @@ import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
 import { errorMessage, youtubeProcessClient, type YpBundle, type YpClient, type YpMember } from "./youtube-process-data";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
-import { SourceBox, useRefFacts } from "./youtube-process-refs";
+import { SourceBox, TitleRuleNote, useRefFacts, useTitleRules } from "./youtube-process-refs";
 import { ShortConfirmDetail } from "./youtube-process-short";
 import { ShortsLog } from "./youtube-process-shorts";
 import { clipConfirmed, clipParts, clipSeconds, formatParts } from "@/lib/youtube-process/short";
@@ -176,6 +176,7 @@ function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGat
   const [bundle, setBundle] = useState<YpBundle | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const titleRules = useTitleRules(client, gate === "draft" && (project.yp.topic.type === "live" || project.yp.topic.type === "anim"));
   useEffect(() => {
     let active = true;
     client.bundle(project.id).then(next => { if (active) setBundle(next); }, reason => { if (active) setError(errorMessage(reason)); });
@@ -200,6 +201,7 @@ function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGat
     <div className="yp-g3">{pairs.map(pair => <div key={pair.slot} className="yp-abc"><div className="yp-abc-h"><span className={`yp-ltag${pair.slot === "C" ? " yp-c" : ""}`}>{pair.slot}</span>
       {gate === "review" ? "pair" in pair && pair.pair.changed ? <span className="yp-tag yp-warn">컨펌본과 다름</span> : <span className="yp-tag yp-ok">컨펌본 그대로</span> : null}</div>
       <YtCard page={media} thumb={pair.thumb} path={pair.path} title={pair.title} />
+      {gate === "draft" ? <><TitleRuleNote rules={titleRules} text={pair.title} /><TitleRuleNote rules={titleRules} text={pair.thumb?.copy ?? ""} thumb /></> : null}
       {"source" in pair && pair.source ? <div><b className="yp-lbl">제목</b><SourceBox name={`제목 ${pair.slot}`} source={pair.source} ours={pair.title} can={false} /></div> : null}
       {gate === "draft" && pair.thumb?.source ? <div><b className="yp-lbl">썸네일</b><SourceBox name={`썸네일 ${pair.slot}`} source={pair.thumb.source} ours={pair.thumb.copy ?? ""} thumb can={false} /></div> : null}
       {"pair" in pair && pair.pair.changed ? <p className="yp-hint" style={{ margin: 0 }}>컨펌본: {plan.confirmed?.[pair.slot]?.title}{plan.confirmed?.[pair.slot]?.thumb?.copy && plan.confirmed[pair.slot]!.thumb!.copy !== pair.pair.copy ? ` · 「${plan.confirmed[pair.slot]!.thumb!.copy}」` : ""}{pair.pair.reason ? <><br />바꾼 이유: {pair.pair.reason}</> : null}</p> : null}</div>)}</div>

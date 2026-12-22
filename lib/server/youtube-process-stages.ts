@@ -17,6 +17,7 @@ import { AI_NOTE_MAX, oneArrow, pickFrame,
 } from "@/lib/youtube-process/stages";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
 import { shortsAction } from "@/lib/youtube-process/short";
+import { LEADS, SAME_MAX, WHY_FIELDS } from "@/lib/youtube-process/sources";
 import { thumbEditSchema, thumbSavedEditSchema } from "@/lib/youtube-process/thumb-edit";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
 import { GateError } from "@/lib/youtube-process/confirm";
@@ -132,8 +133,11 @@ const assetPath = (projectId: string, kind: string) => new RegExp(`^youtube/${pr
 const text = (max: number) => z.string().max(max);
 const refSchema = z.object({ url: z.string().url().max(300), videoId: z.string().max(20).optional(), title: z.string().max(200).optional() }).strict();
 // 구조를 가져온 영상 (요청 2026-12-22): kept inside its 제목 · 썸네일 candidate.
-const sourceSchema = z.object({ url: z.string().url().max(300), videoId: z.string().regex(/^[\w-]{11}$/), title: text(200).optional(), channel: text(120).optional(), views: z.number().int().min(0).optional(),
-  subscribers: z.number().int().min(0).nullable().optional(), at: text(40).optional(), structure: text(200).optional(), copy: text(200).optional() }).strict();
+const sourceVideo = { url: z.string().url().max(300), videoId: z.string().regex(/^[\w-]{11}$/), title: text(200).optional(), channel: text(120).optional(), views: z.number().int().min(0).optional(),
+  subscribers: z.number().int().min(0).nullable().optional(), median: z.number().min(0).nullable().optional() };
+// 왜 눌렸나 (요청 2026-12-22): the reason, what we take and what we cannot; ai = the lines still as the AI wrote them.
+const sourceSchema = z.object({ ...sourceVideo, at: text(40).optional(), structure: text(200).optional(), copy: text(200).optional(), lead: z.enum(LEADS).optional(), helped: z.array(z.enum(LEADS)).max(LEADS.length).optional(),
+  basis: text(200).optional(), cannot: text(200).optional(), ai: z.array(z.enum(WHY_FIELDS)).max(WHY_FIELDS.length).optional(), same: z.array(z.object(sourceVideo).strict()).max(SAME_MAX).optional() }).strict();
 const statSchema = z.object({ fact: text(200), value: text(40), unit: text(20), period: text(20), table: text(120), organization: text(60),
   sourceUrl: z.string().max(300).regex(/^https:\/\/kosis\.kr\//) }).strict();
 const thumbSchema = z.object({ id: text(40), mode: z.enum(["img", "text"]), path: text(300).optional(), screen: text(500).optional(), copy: text(120).optional(),
