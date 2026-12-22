@@ -14,7 +14,7 @@ import { basisLine, REF_GATE } from "@/lib/youtube-process/ref-gate";
 
 // S12 내 AI (지시서 9장): the job goes to the requester's own Claude through the OS connection (owner decision 2026-10-17, already
 // running for ② 원고 · ⑦ 업로드 자료), so the screen talks to the same staff-AI queue instead of a Chrome extension.
-type Task = "thumbs" | "script" | "viewpoint" | "script-notes" | "kit" | "plan" | "shorts" | "short" | "niche" | "column" | "short-copy" | "retitle" | "short-topics" | "short-recycle" | "short-formula" | "short-script" | "topic-formula" | "card";
+type Task = "thumbs" | "script" | "viewpoint" | "script-notes" | "kit" | "plan" | "shorts" | "short" | "niche" | "column" | "short-copy" | "retitle" | "source-why" | "short-topics" | "short-recycle" | "short-formula" | "short-script" | "topic-formula" | "card";
 /** What the job hooks read from a page; 주제 찾기 › 틈새 passes its shared board as the project. */
 type JobPage = Pick<YpPage, "demo" | "accessToken" | "profile"> & { bundle?: { project: { id: string; version: number; yp?: {topic:{purpose?:string|null}} } } | null; reload?: () => Promise<unknown> };
 const TASK: Record<Task, { name: string; result: string }> = {
@@ -26,6 +26,7 @@ const TASK: Record<Task, { name: string; result: string }> = {
   "topic-formula": { name: "공식 · 주제 후보 뽑기", result: "참고 영상과 검색한 시장 영상에서 제목 공식을 뽑고, 그 공식으로 주제 후보 3개를 내 줘요. PD가 하나를 골라 주제를 확정해요." },
   "short-script": { name: "숏폼 대본 쓰기", result: "주제를 확정할 때 고른 공식으로 헤드 카피와 대본을 써 줘요. PD가 다듬고 확정해요." },
   retitle: { name: "제목 · 썸네일 문구 다시 뽑기", result: "시장 영상에서 제목 공식 · 문구 공식을 뽑아 제목 8개 · 문구 8개를 따로 줘요. 하나씩 골라 짝을 만들어요." },
+  "source-why": { name: "왜 눌렸나 채우기", result: "구조를 가져온 영상마다 썸네일을 직접 보고 왜 눌렸는지, 우리가 가져올 것과 가져올 수 없는 것을 한 줄씩 적어 줘요. 「AI 추정」으로 표시되고, 이미 적어 둔 칸은 바꾸지 않아요." },
   niche: { name: "틈새 묶기", result: "터진 영상을 같은 제목 공식끼리 묶어 틈새 판에 넣어 줘요." },
   "short-copy": { name: "숏폼 제목 · 설명 쓰기", result: "쇼츠 제목과 설명을 써 줘요." },
   short: { name: "숏폼 장면 쓰기", result: "장면 3~8개를 자막 · 내레이션 · 필요한 이미지까지 채워 줘요. 광고면 구매 이유 후보도 줘요." },

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { refsKept, sharedMarks, sourceFrom, structureSources, times } from "../lib/youtube-process/sources.ts";
+import { z } from "zod";
+import { editWhy, evidence, fillWhy, LEADS, planSources, ratiosText, refsKept, sharedMarks, sourceFrom, SAME_MAX, structureSources, times, WHY_FIELDS, whyOpen, withTheirWhy } from "../lib/youtube-process/sources.ts";
 
 const on = parts => parts.filter(part => part.on).map(part => part.text);
 const whole = parts => parts.map(part => part.text).join("");
@@ -37,4 +39,63 @@ test("a source keeps its numbers, and an AI draft leaves the linked videos in th
   assert.deepEqual(refsKept({ ...plan, extraRefs: [ref] }), [ref]);
   assert.deepEqual(structureSources(plan).map(row => [row.slot, row.structure]), [["제목 A", "딱 N가지"], ["썸네일 A", ""]]);
   assert.deepEqual(sourceFrom({ ...ref, title: "저장된 제목" }, undefined, ""), { ...ref, title: "저장된 제목" });
+});
+
+// 왜 눌렸나 (요청 2026-12-22): the reason a structure source was clicked, its evidence, and whose words are whose.
+const video = (letter, views = 68_000, subscribers = 10_000, median = 20_000) => ({ url: `https://www.youtube.com/watch?v=${letter.repeat(11)}`, videoId: letter.repeat(11), title: `영상 ${letter}`, channel: "채널", views, subscribers, median });
+
+test("both ratios stand side by side and an unknown one says so; four videos that pass are thin evidence, five are not", () => {
+  assert.equal(ratiosText(video("a")), "구독자 대비 6.8배 · 채널 평소 대비 3.4배");
+  assert.equal(ratiosText(video("a", 68_000, null, null)), "구독자 대비 확인 불가 · 채널 평소 대비 확인 불가");
+  assert.equal(ratiosText({ url: "u", videoId: "v" }), "구독자 대비 확인 불가 · 채널 평소 대비 확인 불가");
+  const four = { ...video("a"), same: ["b", "c", "d"].map(letter => video(letter)) };
+  assert.deepEqual(evidence(four), { count: 4, left: 0, thin: true });
+  // One that never passed the gate is counted apart, so it does not fill the fifth place.
+  assert.deepEqual(evidence({ ...four, same: [...four.same, video("e", 900)] }), { count: 4, left: 1, thin: true });
+  assert.deepEqual(evidence({ ...four, same: [...four.same, video("e")] }), { count: 5, left: 0, thin: false });
+  const plan = { titles: [{ id: "1", text: "우리", source: four }], thumbs: [], extraRefs: [] };
+  assert.equal(planSources(plan).length, 4); assert.equal(refsKept(plan).length, 4);
+});
+
+test("the AI fills only what nobody wrote, and a line a person touches is no longer the AI's", () => {
+  const mine = editWhy(video("a"), { basis: "내가 본 근거" });
+  const filled = fillWhy(mine, { lead: "권위", helped: ["권위", "문구"], basis: "AI의 근거", structure: "딱 N가지", cannot: "출연자의 경력" });
+  assert.deepEqual([filled.lead, filled.helped, filled.basis, filled.structure], ["권위", ["문구"], "내가 본 근거", "딱 N가지"]);
+  assert.deepEqual(filled.ai, ["lead", "helped", "structure", "cannot"]);
+  const edited = editWhy(filled, { lead: "문구", helped: [] });
+  assert.deepEqual(edited.ai, ["structure", "cannot"]);
+  // Asked again: the person's 문구 stays, the AI's own line is written anew.
+  const again = fillWhy(edited, { lead: "주제", structure: "꼭 N가지", cannot: "실제 사건 사진" });
+  assert.deepEqual([again.lead, again.structure, again.cannot], ["문구", "꼭 N가지", "실제 사건 사진"]);
+  assert.equal("ai" in editWhy(editWhy(edited, { structure: "" }), { cannot: "x" }), false);
+  assert.deepEqual(whyOpen({ ...edited, helped: ["주제"] }), ["structure", "cannot"]);
+  const [card] = structureSources({ titles: [{ id: "1", text: "우리", source: filled }], thumbs: [] });
+  assert.deepEqual([card.why, card.cannot], [["권위", "문구"], "출연자의 경력"]);
+});
+
+test("lines the AI saved while the PD typed are taken in; anyone else's change still asks to reload", () => {
+  const base = { titles: [{ id: "1", text: "제목", source: video("a") }], thumbs: [{ id: "h", mode: "text" }], opening: "약속", extraRefs: [] };
+  const theirs = { ...base, titles: [{ id: "1", source: Object.fromEntries(Object.entries(fillWhy(video("a"), { lead: "문구", basis: "AI의 근거" })).reverse()), text: "제목" }] };
+  const mine = { ...base, opening: "새 약속", titles: [{ id: "1", text: "새 제목", source: editWhy(video("a"), { basis: "치는 중" }) }] };
+  const merged = withTheirWhy(mine, theirs, base);
+  assert.deepEqual([merged.opening, merged.titles[0].text, merged.titles[0].source.lead, merged.titles[0].source.basis, merged.titles[0].source.ai], ["새 약속", "새 제목", "문구", "치는 중", ["lead"]]);
+  assert.equal(withTheirWhy(mine, { ...theirs, opening: "남이 고친 약속" }, base), null);
+  assert.equal(withTheirWhy(mine, { ...base, titles: [{ ...base.titles[0], source: editWhy(video("a"), { basis: "남이 적은 근거" }) }] }, base), null);
+  // The video was swapped here: the AI's lines were about the other one.
+  assert.equal(withTheirWhy({ ...base, titles: [{ id: "1", text: "제목", source: video("b") }] }, theirs, base).titles[0].source.lead, undefined);
+});
+
+test("a sentence about the structure still shows what both have by our own words", () => {
+  assert.deepEqual(on(sharedMarks("누구에게 하지 말라는 구조", "딱 5가지만 하세요", "딱 3가지만 하세요").ours), ["딱", "3가지만", "하세요"]);
+});
+
+test("the server keeps every line of a structure source as it is, and nothing it does not know", () => {
+  const server = readFileSync(new URL("../lib/server/youtube-process-stages.ts", import.meta.url), "utf8");
+  const code = server.slice(server.indexOf("const sourceVideo ="), server.indexOf("const statSchema ="));
+  const schema = new Function("z", "text", "LEADS", "WHY_FIELDS", "SAME_MAX", `${code}; return sourceSchema;`)(z, max => z.string().max(max), LEADS, WHY_FIELDS, SAME_MAX);
+  const full = { ...fillWhy(video("a"), { lead: "권위", helped: ["문구"], basis: "근거", structure: "딱 N가지", cannot: "경력" }), copy: "글자", at: "2026-12-22T00:00:00.000Z", same: [video("b"), video("c", 1, null, null)] };
+  assert.deepEqual(schema.parse(full), full);
+  // Before 왜 눌렸나.
+  assert.ok(schema.safeParse({ url: full.url, videoId: full.videoId, structure: "딱 N가지" }).success);
+  for (const wrong of [{ lead: "클릭률" }, { ctr: 3 }, { basis: "가".repeat(201) }, { same: Array(SAME_MAX + 1).fill(video("b")) }]) assert.equal(schema.safeParse({ ...full, ...wrong }).success, false);
 });

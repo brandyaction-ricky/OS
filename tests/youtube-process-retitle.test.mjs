@@ -9,6 +9,7 @@ import * as scriptCheck from "../lib/youtube-script-check.ts";
 import * as narration from "../lib/youtube-narration-document.ts";
 import * as project from "../lib/youtube-process/project.ts";
 import * as stages from "../lib/youtube-process/stages.ts";
+import * as confirm from "../lib/youtube-process/confirm.ts";
 import * as sources from "../lib/youtube-process/sources.ts";
 import * as seoColumn from "../lib/seo-column.ts";
 import * as short from "../lib/youtube-process/short.ts";
@@ -22,7 +23,7 @@ const source = await readFile(new URL("../lib/server/youtube-process-ai.ts", imp
 const compiled = { exports: {} };
 let written = null;
 const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
-  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
+  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/youtube-process/confirm": confirm, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
   // Ten 기획 documents come back for 소구점 and 기획; the 패키징 정본 is the oldest of the 제목 · 썸네일 ones.
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
     : Array.from({ length: 10 }, (_, index) => ({ id: `${action}-${index}`, title: `기획 문서 ${index}` })) },
@@ -272,4 +273,28 @@ test("a gated 기획안 names its stage, stands on five same-worry outliers, kee
   assert.equal(saved.lack, true);
   assert.equal(written.data.ai.lack, "4단계까지 찾았지만 같은 고민 영상이 2편뿐이에요.");
   assert.equal(written.data.ai.patterns, undefined);
+});
+
+test("왜 눌렸나: the AI is asked about each linked video with the 16 things to look at, never 클릭률, and fills only the open lines", async () => {
+  const asked = state("draft"), row = asked.records.find((item) => item.metadata.packageKind === "yp_plan"), plan = row.metadata.yp;
+  assert.throws(() => ai.assertSourceWhyInputs(asked), (error) => error.code === "SOURCE_REQUIRED");
+  plan.titles[0].source = { url: "https://www.youtube.com/watch?v=aaaaaaaaaaa", videoId: "aaaaaaaaaaa", title: "딱 5가지만 하세요", views: 68000, subscribers: 10000, median: 20000, basis: "내가 본 근거" };
+  plan.thumbs[0].source = { url: "https://www.youtube.com/watch?v=bbbbbbbbbbb", videoId: "bbbbbbbbbbb", title: "다른 영상", copy: "딱 하나" };
+  const key = ai.sourceWhyInputKey(asked), card = ai.sourceWhyCard(asked, 30), ids = [plan.titles[0].id, plan.thumbs[0].id];
+  assert.match(card, /피드에서 튀는 이유/); assert.match(card, /"subscriberRatio": 6\.8,\s+"channelNormalRatio": 3\.4/);
+  assert.match(card, /"written": \{\s+"basis": "내가 본 근거"/); assert.match(card, /aaaaaaaaaaa\/hqdefault\.jpg/);
+  const line = (id, extra = {}) => ({ id, lead: "문구", helped: ["주제"], basis: "제목의 숫자", structure: "딱 N가지만 하세요", cannot: "출연자의 경력", ...extra });
+  await assert.rejects(ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0], { basis: "클릭률이 높다" }), line(ids[1])] }, key), (error) => error.code === "SOURCE_WHY_INVALID" && /클릭률/.test(error.message));
+  await assert.rejects(ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0])] }, key), (error) => error.code === "SOURCE_WHY_MISSING");
+  await ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0]), line(ids[1])] }, key);
+  assert.equal(written.kind, "plan");
+  assert.deepEqual([written.data.titles[0].source.basis, written.data.titles[0].source.lead, plain(written.data.titles[0].source.ai)], ["내가 본 근거", "문구", ["lead", "helped", "structure", "cannot"]]);
+  assert.equal(written.data.thumbs[0].source.copy, "딱 하나"); assert.equal(written.data.titles[0].text, plan.titles[0].text);
+  // What the PD types while the job waits does not close it; a video taken away is skipped, one added is not asked back.
+  plan.titles[0].source.structure = "꼭 N가지";
+  assert.equal(ai.sourceWhyInputKey(asked), key);
+  delete plan.thumbs[0].source;
+  await ai.saveSourceWhy({}, "owner", asked, { items: [line(ids[0]), line(ids[1])] }, key);
+  assert.equal(written.data.titles[0].source.structure, "꼭 N가지"); assert.equal(written.data.thumbs[0].source, undefined);
+  assert.throws(() => ai.assertSourceWhyInputs(state("make")), (error) => error.code === "STAGE_LOCKED");
 });

@@ -16,7 +16,7 @@ import { thumbCopySchema, thumbEditSchema } from "@/lib/youtube-process/thumb-ed
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { getYoutubeProject } from "./youtube-process";
-import { marketInput, planFormulas, SHARED_REFS_RULE, refsWithThumbs, v1Stages, type PackagingMarket } from "./youtube-process-ai";
+import { marketInput, planFormulas, REF_VIEW_16, SHARED_REFS_RULE, refsWithThumbs, v1Stages, type PackagingMarket } from "./youtube-process-ai";
 import { structuresForAi } from "./youtube-finder-titles";
 import { REF_GATE } from "@/lib/youtube-process/ref-gate";
 
@@ -147,7 +147,7 @@ OS가 그림에 문구를 얹어 합성하고, 담당 PD가 기획안 화면에�
 그림은 ${TOOL_NAME[tool]}로 이 컴퓨터에서 담당자 계정으로 만듭니다. 썸네일자동화 묶음(thumbnail-maker 스킬)이 있으면 그 순서와 규칙을 따릅니다.
 
 ## 순서
-1. 레퍼런스(market · references)마다 16가지를 봅니다: 타겟 · 순간, 감정, 궁금증 빈칸, 제목과 문구의 짝, 장면 종류, 피사체, 킬포인트 소품, 구도, 카메라, 빛, 색, 글자, 화면 장치, 신뢰 장치, 피드에서 튀는 이유, 작은 화면 가독성.
+1. 레퍼런스(market · references)마다 16가지를 봅니다: ${REF_VIEW_16}.
 2. 「누르는 이유」는 지키고 겉모습은 아래 스타일로 옮긴 장면을 정합니다. 연출을 그대로 베끼지 않습니다(왜 눌렀는지만). 후보끼리, 그리고 already(이미 만든 후보)와 장면 종류 · 피사체 · 구도가 겹치지 않게 합니다.
 3. 문구 3개: 기획안 문구(planCopies)가 1번이라 그대로 두고, 그 문구와 짝이 되는 다른 표현을 냅니다. 한 줄 ${style.title.maxChars}자 이내 · 최대 ${style.title.maxLines}줄(줄바꿈은 \\n), 파랑으로 칠할 말(accent)은 문구 안에 그대로 있는 한 곳.
 4. 그림 프롬프트를 쓰고 끝에 아래 「프롬프트 꼬리」를 붙여 ${tool === "flow" ? "Flow" : "ChatGPT"}로 그림 1장을 만듭니다. 그림에는 글자를 넣지 않습니다.
