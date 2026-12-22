@@ -35,11 +35,15 @@ export function placeName(settings: RunSettings | null | undefined, run: { local
   return run && !run.localReady ? "영상 만드는 컴퓨터 (이 영상은 내 컴퓨터용 음성이 없어요)" : `${settings.name}님 컴퓨터`;
 }
 
+/** 장면 그림 (편집 화면에서 「완성」) is for the longform engine only; the others stop twice for a person. */
+export const TWO_PRESSES = "미리보기가 나오면 「미리보기 확인 완료」, 그다음 「전체 영상 만들기」 — 이렇게 두 번은 사람이 눌러요";
 type Style = { id: string; name: string; version: number };
-export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, onEditing, styles, styleId, onStyle, broll = false, value, onChange, localPc, onLocalConnected, onSaved }: {
+export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, onEditing, styles, styleId, onStyle, broll = false, pd = "담당자", pictures = true, dirsAmount = null, value, onChange, localPc, onLocalConnected, onSaved }: {
   sourceId: string; token: string | null; short: boolean;
   run: { id: string; localReady: boolean; layout?: string | null; settings?: RunSettings | null; style?: { name: string; version: number } | null; storyboardLook?: string | null } | null;
   /** B-roll 에세이형: asks 화면 스타일. */ broll?: boolean;
+  /** Who checks the 기획표 (담당 PD). */ pd?: string; /** The video stops at the editor screen (장면 그림 → 「완성」). */ pictures?: boolean;
+  /** 문장별 연기 지시 for this 원고, 원. */ dirsAmount?: number | null;
   /** No video yet (or a changed script): the card is the first thing to fill in and the start button takes it. */ fresh: boolean;
   editing: boolean; onEditing: (open: boolean) => void;
   styles: Style[]; styleId: string; onStyle: (id: string) => void;
@@ -88,7 +92,7 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
               내 컴퓨터 <small>{localVoiceBlocker(localPc) ?? "음성 · 받아쓰기 · 자막을 이 컴퓨터에서 만들어요. 문장 고치기도 이 컴퓨터에서 해요."}</small></label></fieldset>
           <DraftPlacePicker label="만드는 곳 (미리보기 · 자료 준비 · 전체 영상)" value={value.place} onChange={(place) => onChange({ ...value, place })} status={localPc} ready token={token} onConnected={onLocalConnected} /></>}
       {fresh && !short && !broll ? <label className="yt-check"><input type="checkbox" checked={Boolean(value.voiceDirs)} onChange={(event) => onChange({ ...value, voiceDirs: event.target.checked })} />
-        문장마다 연기 지시를 붙여 읽어요 <CostTag kind="paid" /> <small>AI가 문장마다 「설명하듯」「단호하게」 같은 지시를 하나씩 골라요. 원고 글자는 그대로예요. 켠 판과 끈 판은 따로 만들어져서 둘 다 들어 볼 수 있어요.</small></label> : null}
+        문장마다 연기 지시를 붙여 읽어요 <CostTag kind="paid" amount={dirsAmount} upTo /> <small>처음부터 켜져 있어요. 끄면 이 비용은 들지 않아요. AI가 문장마다 「설명하듯」「단호하게」 같은 지시를 하나씩 골라요. 원고 글자는 그대로예요.</small></label> : null}
       <label className="yt-check"><input type="checkbox" checked={value.screenCheck} onChange={(event) => onChange({ ...value, screenCheck: event.target.checked })} />
         점검 시트가 나오면 GPT가 바로 화면을 검사해요 <CostTag kind="paid" /> <small>급하면 끄고 바로 편집으로 넘어가요. 빈 화면 · 그리기 오류 검사는 언제나 해요(무료).</small></label>
       {broll ? <fieldset className="yt-choice"><legend>화면 스타일</legend>
@@ -101,9 +105,9 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
       {short ? <small>사람이 확인하는 단계 · 기획표 확인 · 미리보기 확인</small>
         : <fieldset className="yt-choice"><legend>기획표 확인</legend>
           <label><input type="radio" name={`myin-confirm-${sourceId}`} checked={value.confirm === "auto"} onChange={() => onChange({ ...value, confirm: "auto" })} />
-            자동 <small>OS 검사를 통과하면 바로 장면 그림까지 가요. 사람은 편집 화면에서 보고 「완성」만 눌러요.</small></label>
+            자동 <small>{pictures ? "OS 검사를 통과하면 바로 장면 그림까지 가요. 사람은 편집 화면에서 보고 「완성」만 눌러요." : `OS 검사를 통과하면 바로 미리보기까지 가요. ${TWO_PRESSES}.`}</small></label>
           <label><input type="radio" name={`myin-confirm-${sourceId}`} checked={value.confirm === "person"} onChange={() => onChange({ ...value, confirm: "person" })} />
-            사람이 확인 <small>기획표가 나오면 로건 · 유쓰가 확인을 눌러야 넘어가요.</small></label></fieldset>}
+            사람이 확인 <small>기획표가 나오면 {pd === "담당자" ? "담당자가" : `${pd} 님이`} 확인을 눌러야 넘어가요.</small></label></fieldset>}
       {!fresh && run ? <div className="yt-actions"><button type="button" className="primary-button" disabled={busy} onClick={() => void save()}>{busy ? "저장 중…" : "저장"}</button>
         <button type="button" className="secondary-button" disabled={busy} onClick={() => onEditing(false)}>닫기</button></div> : null}
       {error ? <p className="inline-alert" role="alert">{error}</p> : null}

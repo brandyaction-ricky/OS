@@ -94,7 +94,10 @@
 .linear-shell .ui-v2 .yt-record dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .linear-shell .ui-v2 .yt-note.yt-warn > strong { color: var(--warning); }
 .linear-shell .ui-v2 .yt-check { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; }
-.linear-shell .ui-v2 .yt-check input { width: auto; padding: 0; }
+.linear-shell .ui-v2 .yt-check input { width: auto; padding: 0; flex: none; }
+/* 제작 설정: the choice and its price on one line, what it does under them. */
+.linear-shell .ui-v2 .yt-check:has(> small) { flex-wrap: wrap; }
+.linear-shell .ui-v2 .yt-check > small { flex: 1 0 100%; padding-left: 24px; }
 
 /* Run status, voice segments, video. */
 .linear-shell .ui-v2 .yt-run { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel-2); }
@@ -121,17 +124,12 @@
 /* A refusal stays on screen while the steps are: 음성 만들기 sits at the top of four steps, its refusal came below all of them (staff test 11-06). */
 .linear-shell .ui-v2 .yt-steps > .inline-alert { position: sticky; bottom: 12px; z-index: 3; margin: 0; box-shadow: var(--shadow); }
 
-/* 점검 시트 장면 의견 (직원 요청 11-12): one sheet image (3 × 4 equal cells, the engine's preview()) cut into its scenes by CSS. */
+/* 점검 시트 장면 의견 (직원 요청 11-12): one sheet image of equal cells cut into its scenes (sheetCrop sets the size and place). */
 .linear-shell .ui-v2 .yt-scene-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; margin-bottom: 10px; }
 .linear-shell .ui-v2 .yt-scene { display: grid; gap: 4px; margin: 0; }
 .linear-shell .ui-v2 .yt-scene-cell { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--panel-2); }
 .linear-shell .ui-v2 .yt-scene-cell.yt-tall { aspect-ratio: 9 / 16; }
-.linear-shell .ui-v2 .yt-scene-cell img { position: absolute; top: 0; left: 0; width: 300%; height: 400%; max-width: none; }
-.linear-shell .ui-v2 .yt-scene-cell[data-col="1"] img { left: -100%; }
-.linear-shell .ui-v2 .yt-scene-cell[data-col="2"] img { left: -200%; }
-.linear-shell .ui-v2 .yt-scene-cell[data-row="1"] img { top: -100%; }
-.linear-shell .ui-v2 .yt-scene-cell[data-row="2"] img { top: -200%; }
-.linear-shell .ui-v2 .yt-scene-cell[data-row="3"] img { top: -300%; }
+.linear-shell .ui-v2 .yt-scene-cell img { position: absolute; max-width: none; }
 .linear-shell .ui-v2 .yt-scene-btn { justify-self: start; padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--muted); font-size: 13px; cursor: pointer; }
 .linear-shell .ui-v2 .yt-scene-btn.yt-has { border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); font-weight: 700; }
 .linear-shell .ui-v2 .yt-scene-notes, .linear-shell .ui-v2 .yt-scene-notes form { display: grid; gap: 6px; }

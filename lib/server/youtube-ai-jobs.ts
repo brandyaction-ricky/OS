@@ -1372,7 +1372,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
       fuzzy: checked.fuzzy, notes: checked.notes, reading: (checked as { reading?: string[] }).reading, model: input.model });
     if (myin.run.renderer === "broll") await markBrollUsed(checked.storyboard, myin.record.id).catch(() => undefined);
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
-    return { done: true, scenes: (checked.storyboard.scenes as unknown[]).length, fuzzyCues: checked.fuzzy.length, next: myin.run.layout === "short" ? "로건, 유쓰가 숏폼 제작 화면에서 기획표를 확인합니다." : "로건, 유쓰가 ③ 영상 제작 화면에서 비유 포인트·구독 위치·한 장 정리를 확인합니다." };
+    return { done: true, scenes: (checked.storyboard.scenes as unknown[]).length, fuzzyCues: checked.fuzzy.length, next: `${myin.run.settings?.confirm === "person" || myin.run.layout === "short" ? "담당자가 제작 화면에서 기획표를 확인합니다" : "OS 검사를 통과했으면 저절로 다음 단계로 갑니다"}. 미리보기가 나오면 담당자가 제작 화면에서 확인합니다.` };
   }
   const { automation, segments } = await currentInput(job);
   const { plan, pronunciation } = await keepIssues(job, m, () => ({

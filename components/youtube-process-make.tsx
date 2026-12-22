@@ -11,7 +11,7 @@ import { myinCleanScript, myinScriptMarkdown } from "@/lib/myin-script";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { personName, projectName, topicKeywords, stepHref } from "@/lib/youtube-process/project";
-import { finalPair, MAKE_STEPS, pickFrame, SLOTS, thumbsMissing, ypFormat, ypPullStyle, type YpMake, type YpPlan, type YpSlot } from "@/lib/youtube-process/stages";
+import { finalPair, MAKE_STEPS, pickFrame, SLOTS, thumbsMissing, ypFormat, ypPullStyle, ypR16, type YpMake, type YpPlan, type YpSlot } from "@/lib/youtube-process/stages";
 import { MyinV13Panel } from "./myin-v13-panel";
 import { FormulaNote, JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { GateBanner, gateSub, md, stepAction, Subject, useYpBundle, YpFrame, YpSection, LockedStep, type YpPage } from "./youtube-process-frame";
@@ -131,15 +131,20 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
   const reason = !finals.length ? (short ? "최종본을 만들거나 올려 주세요" : "최종본을 올려 주세요") : data && !short ? thumbsMissing(data) : "";
   const action = bundle ? stepAction(page, 3, project?.yp.stage === "make" ? { kind: "button", label: "다음: 최종 검토", reason, busy: moving, onClick: () => void move() } : { kind: "status", status: "제작 끝남" }) : null;
   const confirmed = bundle?.stages.plan.data.confirmed;
+  const thumbsReady = Boolean(data?.thumbs.A && data.thumbs.B);
+  // 영상 QA 4단계 13번: 제작 goes by the confirmed title, not the topic line the project was named with.
+  const finalTitle = bundle && data ? finalPair(bundle.stages.plan.data, data, "A")?.title : undefined;
+  const plan = bundle?.stages.plan.data;
+  const planRenderer = ypPullStyle(plan) === "basic" ? "basic" : ypFormat(plan) === "broll" ? "broll" : ypR16(plan) ? "r16" : null;
   const steps = MAKE_STEPS[kind];
   const statusIndex = data ? Math.max(0, steps.findIndex(([key]) => key === (anim && data.status === "shoot" ? "prep" : data.status))) : 0;
   let n = 0;
 
-  return <YpFrame page={page} view={3} action={action} header={header} title="제작" sub={project?.yp.stage === "review" ? gateSub(project, "review", "최종 검토 중이에요. 새 버전이나 썸네일을 바꿀 때만 여기서 해요.", "제작이 끝났어요.") : short ? auto ? project?.yp.topic.purpose === "ad" ? "확정한 대본으로 광고 영상을 자동으로 만들어요." : "확정한 대본으로 세로 숏폼을 자동으로 만들어요." : "무엇을 만들지 정하고, 장면마다 이미지를 넣어 영상을 만들어요." : anim ? "원고로 영상을 자동으로 만들어요. 다 되면 최종 썸네일 A · B를 올려요." : "편집이 끝나면 최종본과 최종 썸네일 A · B를 올려요."}
+  return <YpFrame page={page} view={3} action={action} header={header} title="제작" sub={project?.yp.stage === "review" ? gateSub(project, "review", "최종 검토 중이에요. 새 버전이나 썸네일을 바꿀 때만 여기서 해요.", "제작이 끝났어요.") : short ? auto ? project?.yp.topic.purpose === "ad" ? "확정한 대본으로 광고 영상을 자동으로 만들어요." : "확정한 대본으로 세로 숏폼을 자동으로 만들어요." : "무엇을 만들지 정하고, 장면마다 이미지를 넣어 영상을 만들어요." : anim ? thumbsReady ? "원고로 영상을 자동으로 만들어요. 최종 썸네일 A · B는 이미 준비됐어요." : "원고로 영상을 자동으로 만들어요. 다 되면 최종 썸네일 A · B를 올려요." : "편집이 끝나면 최종본과 최종 썸네일 A · B를 올려요."}
     todo={data && project?.yp.stage === "make" ? short ? [{ label: "최종본", done: finals.length > 0 }] : [{ label: "최종본", done: finals.length > 0 }, { label: "최종 썸네일 A", done: Boolean(data.thumbs.A) }, { label: "최종 썸네일 B", done: Boolean(data.thumbs.B) }] : undefined}>
     {bundle && data && project ? ["topic", "draft", "outline"].includes(project.yp.stage) ? <LockedStep page={page} name="제작" /> : <>
       {project.yp.stage === "review" ? <GateBanner page={page} gate="review" /> : null}
-      <Subject page={page} />
+      <Subject page={page} title={finalTitle} />
       <AdOptional enabled={short && project.yp.topic.purpose === "ad"} title={data.editDue ? `제작 일정 · ${data.editDue}` : "제작 일정 (선택)"} open={changing || Boolean(data.editDue && dayDiff(data.editDue) < 0)}><YpSection n={++n} title="일정" need={data.editDue ? null : false}>
         {!data.editDue || changing ? <div className="yp-duefirst"><div style={{ flexBasis: "100%", fontWeight: 700 }}>{data.editDue ? "편집 완료일 바꾸기" : "편집 완료일을 정하면 스케줄에 보여요"}</div>
           <div><label className="yp-lbl" style={{ marginTop: 0 }}>편집 완료일</label><input className="yp-in" type="date" value={due || data.editDue} onChange={event => setDue(event.target.value)} aria-label="편집 완료일" disabled={!editable} /></div>
@@ -178,10 +183,10 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
         {finals.length ? <ul className="yp-hist" style={{ marginBottom: 10 }}>{[...finals].reverse().map(final => <li key={final.v}><time>v{final.v}{final.v === finals.length ? " 최신" : ""}</time>{confirmedAt && final.at > confirmedAt ? <span className="yp-tag yp-warn">컨펌 뒤 올림</span> : null}
           <span>{final.source === "myin" ? final.quick ? "빠른 미리보기 540p" : "자동 제작" : final.name} · {md(final.at)} · {sizeLabel(final.bytes)}{final.durationSeconds ? ` · ${Math.floor(final.durationSeconds / 60)}분 ${Math.round(final.durationSeconds % 60)}초` : ""}</span></li>)}</ul> : null}
         {auto && page.demo ? <div className="yp-note yp-gray"><div>데모에서는 자동 제작을 하지 않아요.</div></div> : null}
-        {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={projectName(project)} embedded ad={project.yp.topic.purpose === "ad"} format={short ? shortScript?.shortFormat : undefined} onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"}
+        {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={finalTitle || projectName(project)} pd={page.members.find(member => member.id === project.assigneeId)?.name} planRenderer={short ? null : planRenderer} inReview={project.yp.stage === "review"} embedded ad={project.yp.topic.purpose === "ad"} format={short ? shortScript?.shortFormat : undefined} onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"}
           folded={!short} finals={finals.some(final => final.source === "myin") ? finals.length : 0}
           voiceText={shortScript ? scriptLines(shortScript.text).map(line => line.text).join(" ") : myinCleanScript(ypPullStyle(bundle.stages.plan.data) === "news" ? newsVoiceMarkdown(bundle.stages.outline.data.script) : myinScriptMarkdown(null, narrationFromMarkdown(bundle.stages.outline.data.script))).spoken.join("\n")}
-          finalNote={<p className="yt-note">최종본 v{finals.length || 1} 완성. {short ? "소리를 확인하고 [다음: 최종 검토]를 눌러요." : "소리를 확인하고 최종 썸네일 A · B를 올려요."}</p>} /> : null}
+          finalNote={<p className="yt-note">최종본 v{finals.length || 1} 완성. {short ? "소리를 확인하고 [다음: 최종 검토]를 눌러요." : thumbsReady ? "소리를 확인하고 최종 검토로 넘어가요. 최종 썸네일 A · B는 준비됐어요." : "소리를 확인하고 최종 썸네일 A · B를 올려요."}</p>} /> : null}
         {/* 로건 11-13 「제작 탭 = 편집 화면 하나」: a 롱폼's editor screen sits inside the panel (folded), above where the video is now. */}
         {progress !== null ? <div className="yp-drop"><Upload size={22} aria-hidden="true" /><b>최종본 v{finals.length + 1} 올리는 중</b><div className="yp-dprog"><i style={{ width: `${progress}%` }} /></div><span style={{ fontSize: 13 }}>{progress}%, 다 올라갈 때까지 화면을 닫지 마세요</span></div>
           : canFinal ? <div className={`yp-drop${finals.length ? " yp-ok" : ""}${dragging ? " yp-drop-on" : ""}`} style={auto ? { marginTop: 10 } : undefined} {...dropFinal}>{finals.length ? <Check size={22} aria-hidden="true" /> : <Film size={22} aria-hidden="true" />}

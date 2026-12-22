@@ -50,7 +50,7 @@ test("the paid steps are approved once at the start, by a person, and 「완성�
 
 test("the make tab is the editor screen: in the page once v0 is up, where the video is now under it, the steps folded", () => {
   const panel = read("components/myin-v13-panel.tsx");
-  assert.match(panel, /\{folded \? <EditorScreenEntry token=\{accessToken\} projectId=\{sourceId\} title=\{title\}[^\n]*inline paidOk=\{Boolean\(run\?\.paidOk\)\} \/> : null\}\n\s+\{nowCard\}/);
+  assert.match(panel, /\{folded && pictures \? <EditorScreenEntry token=\{accessToken\} projectId=\{sourceId\} title=\{title\}[^\n]*inline paidOk=\{Boolean\(run\?\.paidOk\)\} \/> : null\}\n\s+\{nowCard\}/);
   assert.match(panel, /<summary>단계별로 보기 · 내려받기 · 자막 · 음성 확인 · 장면 의견 · 사운드<\/summary>/);
   assert.match(read("components/youtube-process-make.tsx"), /folded=\{!short\}/, "숏폼 keeps its step cards");
   const screen = read("components/editor-screen.tsx");

@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
-import { noteKey, SCENE_NOTE_STATE, sceneNow, sceneNoteState, sceneWords, sheetCells, type SceneNotePin, type SceneNoteState, type SceneProposal } from "@/lib/myin-scene-notes";
+import { noteKey, SCENE_NOTE_STATE, sceneNow, sceneNoteState, sceneWords, sheetCells, sheetCrop, type SceneNotePin, type SceneNoteState, type SceneProposal } from "@/lib/myin-scene-notes";
 import { useSession } from "./session-provider";
 
-/** Scenes per 점검 시트 (the engine's preview(): 3 columns × 4 rows of equal cells, numbered in order). */
+/** Scenes per 점검 시트, equal cells numbered in order: the longform engine's preview() lays 3 × 4, our renderers (basic · broll · r16 · web-short) 4 × 3. */
 const PER_SHEET = 12;
 interface SceneNote { id: string; version: number; text: string; who: string; whoId: string; at: string; status: string; deleted: boolean; declinedWhy: string;
   scene: SceneNotePin | null; sent: { at: string; name: string; jobId?: string } | null; proposal: SceneProposal | null }
@@ -25,8 +25,8 @@ const when = (value: string) => new Date(value).toLocaleString("ko-KR", { month:
  * 미리보기 · 완성 영상.
  */
 /** afterConfirm: ③ is confirmed, so a 수정안 no longer changes the storyboard in place; canOrder: the 완성본 is out, so 수정안 go to the 영상 편집기 as one edit order. */
-export function MyinSceneNotes({ projectId, runId, token, short, storyboardAt, sheetCount, sheets, open, onOpen, canSend, canApply, afterConfirm = false, canOrder = false, onChanged, refresh, redraw, onRedraw }: {
-  projectId: string; runId: string; token: string | null; short: boolean; storyboardAt: string; sheetCount: number; sheets: SceneSheets | null;
+export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, storyboardAt, sheetCount, sheets, open, onOpen, canSend, canApply, afterConfirm = false, canOrder = false, onChanged, refresh, redraw, onRedraw }: {
+  projectId: string; runId: string; token: string | null; short: boolean; /** Columns of a sheet. */ columns?: 3 | 4; storyboardAt: string; sheetCount: number; sheets: SceneSheets | null;
   open: boolean; onOpen: (open: boolean) => void; canSend: boolean; canApply: boolean; afterConfirm?: boolean; canOrder?: boolean; onChanged: () => Promise<void>; refresh: string;
   redraw: Redraw | null; onRedraw: () => Promise<void> }) {
   const { profile } = useSession();
@@ -201,11 +201,11 @@ export function MyinSceneNotes({ projectId, runId, token, short, storyboardAt, s
       </div> : null}
       {error ? <p className="yt-note yt-warn" role="alert">{error}</p> : null}
       {sheets?.urls.map((url, sheet) => <div key={url} id={`yt-sheet-${sheet + 1}`} className="yt-scene-grid">
-        {cells.slice(sheet * PER_SHEET, (sheet + 1) * PER_SHEET).map((n, j) => {
+        {cells.slice(sheet * PER_SHEET, (sheet + 1) * PER_SHEET).map((n, j, on) => {
           const here = rows.filter((row) => row.n === n), cell = sheet * PER_SHEET + j;
-          const image = <div className={`yt-scene-cell${short ? " yt-tall" : ""}`} data-col={j % 3} data-row={Math.floor(j / 3)}>
+          const image = <div className={`yt-scene-cell${short ? " yt-tall" : ""}`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URLs from private storage; one sheet image cut by CSS */}
-            <img src={url} alt={`장면 #${n}`} loading="lazy" /></div>;
+            <img src={url} alt={`장면 #${n}`} loading="lazy" style={sheetCrop(j, columns, short && columns === 4 ? on.length : PER_SHEET)} /></div>;
           // An opening's later acts: the same scene, so its notes stay under its first cell.
           if (cell > 0 && cells[cell - 1] === n) return <figure key={`c${cell}`} className="yt-scene">{image}<small>#{n} 이어서</small></figure>;
           return <figure key={`c${cell}`} id={`yt-scene-${n}`} className="yt-scene">

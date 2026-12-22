@@ -35,7 +35,8 @@ import { drawImageBytes } from "./card-draw";
 import { digestVoiceValue, voiceRunId, YOUTUBE_VOICE_BUCKET, YOUTUBE_VOICE_TIMING_BUCKET } from "./youtube-voice-run";
 import { readVoiceDictionary, reportVoiceDictionary } from "./youtube-voice-dictionary";
 import { dictionaryFiles, type VoiceDictionaryFiles } from "@/lib/youtube-process/voice-dictionary";
-import { STAGE_RECORD, ypPullStyle, type YpPlan } from "@/lib/youtube-process/stages";
+import { stepMinutes } from "@/lib/myin-voice-queue";
+import { STAGE_RECORD, voiceSeconds, ypPullStyle, type YpPlan } from "@/lib/youtube-process/stages";
 import { THUMB_OPENING } from "@/lib/myin-front-back";
 import { thumbOpeningPicture } from "./myin-front-back";
 
@@ -131,6 +132,9 @@ const runSchema = z.object({
   // paragraph (p00 …); the render PC puts 「[지시] 」 in front of each sentence it sends to Fish. Absent = no sentence directions.
   voiceDirs: z.object({ canon: z.object({ id: z.string().uuid(), version: z.number().int().min(0) }).strict(),
     rows: z.record(z.string().regex(/^p\d{2}$/), z.array(z.tuple([z.string().max(40), z.string().max(400)])).max(60)) }).strict().optional(),
+  // 걸리는 시간 안내 (영상 QA 4단계, 2026-12-22): the voice's length counted from the 원고 before it is made; when its first reading began, kept
+  // while the 쉼 점검 has sentences read again.
+  voiceSeconds: z.number().positive().optional(), voiceSince: z.string().datetime().optional(),
   voiceModel: z.literal(MYIN_VOICE_MODEL), voiceReferenceFingerprint: hex,
   // 채널 목소리 (다채널 2단계, 2026-11-07): the Fish voice of the video's channel, when its card names one; none = the OS's own voice.
   voiceReference: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
@@ -348,7 +352,7 @@ export function presentMyinRun(record: OsRecord) {
     photoCredits: Object.fromEntries(Object.entries(run.ours ?? {}).map(([file, image]) => [file, image.credit ? { source: image.credit.source, license: image.credit.license, url: image.credit.url }
       : { source: `우리 이미지 · ${image.name}`, license: "", url: null }])), localReady: Boolean(run.words?.voice) && !run.layout,
     // 로건 피드백 10/26-8: when the render PC took this step, so the screen can say how long it has been working.
-    workingSince: record.status === "in_progress" ? run.lease?.startedAt ?? null : null, pc: run.pc ?? null };
+    workingSince: record.status === "in_progress" ? startedAt(run) : null, pc: run.pc ?? null };
 }
 
 /**
@@ -633,40 +637,53 @@ async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRu
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
   return same.filter((_, i) => paces[i] === tempo).slice(0, 3);
 }
-// 대기 순서 (로건 요청 94ba5545, 2026-11-17): the render PC makes one voice at a time and a new video's takes an hour, so a voice that
-// waits says what the PC is on and how many voices are ahead. Minutes as the panel's: 1.4 a paragraph made (two at a time, 11-13), the
-// paragraphs an earlier voice of the video has are kept (#606), words and the check of kept paragraphs take a minute or two (#612).
-const VOICE_FIXED_MIN = 3, VOICE_PARAGRAPH_MIN = 1.4;
 /** A voice that waited this long before the render PC took it notifies (음성 시작 알림); a short wait is not worth a notice. */
 const VOICE_START_NOTICE_MS = 10 * 60_000;
-const RENDER_STAGE_MIN: Record<string, number> = { breath_pending: 5, cta_pending: 2, prep_pending: 5, clips_pending: 4 };
 
-/** About how many minutes the render PC spends on a run's step now; a voice counts only the paragraphs it has to make. */
+/** About how many minutes the render PC spends on a run's step; a voice counts only the paragraphs it has to make (#606 keeps the rest). */
 async function stageMinutes(service: Service, record: OsRecord, run: MyinRun) {
-  if (record.stage === "final_pending") return Math.ceil((run.words?.durationSeconds ?? 780) / 60 * 2.5);   // 30 fps (대표 2026-11-25): about 2.5 minutes a video minute
-  if (record.stage !== "words_pending") return RENDER_STAGE_MIN[record.stage ?? ""] ?? 5;
-  if (run.voiceFixes?.length) return VOICE_FIXED_MIN;
-  const [donor] = run.layout ? [] : await voiceDonors(service, run.sourceId, run, await runTempo(service, run, record.created_at), record.created_at);
+  const step = { stage: record.stage, short: Boolean(run.layout), renderer: run.renderer, paragraphs: run.paragraphs.length, seconds: run.words?.durationSeconds ?? run.voiceSeconds ?? 780,
+    fixes: run.voiceSince ? 0 : run.voiceFixes?.length ?? 0, quick: Boolean(run.quickFinal) };
+  if (record.stage !== "words_pending" || run.layout || step.fixes) return stepMinutes(step);
+  const [donor] = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, record.created_at), record.created_at);
   const kept = new Set(donor?.metadata.paragraphs.map((p) => p.textHash) ?? []);
-  return Math.ceil(VOICE_FIXED_MIN + VOICE_PARAGRAPH_MIN * run.paragraphs.filter((p) => !kept.has(p.textHash)).length);
+  return stepMinutes({ ...step, make: run.paragraphs.filter((p) => !kept.has(p.textHash)).length });
 }
+/** When the render PC took the step now; the voice keeps its first start through the 쉼 점검's second reading (영상 QA 4단계 2번). */
+const startedAt = (run: MyinRun) => run.voiceSince ?? run.lease?.startedAt ?? null;
 
-/** A voice waiting for the render PC: what it is doing now (video, step, minutes left) and the voices ahead of this one, with a rough start. */
+/** The steps a render PC makes, in the order its worker looks for them (tools/youtube-media-worker.mjs main loop). */
+const QUEUE_STAGES = ["breath_pending", "words_pending", "cta_pending", "prep_pending", "clips_pending", "final_pending"];
+/**
+ * 대기 순서 (로건 요청 94ba5545, 2026-11-17; every step since 영상 QA 4단계 3번, 2026-12-22 — a full video waited 30 minutes behind another
+ * video's voice and the screen named neither): what the PC that will take this step is doing (video, step, minutes left), what goes before it
+ * there and about when it starts. A video with a folder on one PC (run.pc) waits for that PC; a new voice goes to any.
+ * ponytail: every online PC counts as able to take a new voice; the renderer each PC offers is not in its signal.
+ */
 async function voiceQueue(service: Service, record: OsRecord) {
-  if (record.status !== "backlog" || record.stage !== "words_pending") return null;
-  const [pcs, { data }] = await Promise.all([renderPcJobs(), service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
+  const at = QUEUE_STAGES.indexOf(record.stage ?? "");
+  if (record.status !== "backlog" || at < 0) return null;
+  const mine = parse(record), here = (stage: string | null, run: MyinRun) => stage === "words_pending" ? voiceFilter()(run) : placeFilter()(run);
+  if (!here(record.stage, mine)) return null;   // a member's own computer makes it
+  const [all, { data }] = await Promise.all([renderPcJobs(), service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .in("status", ["backlog", "in_progress"]).is("archived_at", null).order("created_at").limit(50)]);
   const rows = ((data ?? []) as OsRecord[]).flatMap((row) => { try { return [{ row, run: parse(row) }]; } catch { return []; } });
-  const busy = pcs.find((pc) => pc.job && pc.job.runId !== record.id);
-  const doing = busy?.job?.runId ? rows.find((item) => item.row.id === busy.job!.runId) : undefined;
-  const since = doing?.run.lease?.startedAt;
-  const left = doing ? Math.max(1, await stageMinutes(service, doing.row, doing.run) - (since ? Math.floor((Date.now() - Date.parse(since)) / 60_000) : 0)) : busy ? 10 : 0;
-  const ahead = rows.filter((item) => item.row.id !== record.id && item.row.id !== doing?.row.id && item.row.stage === "words_pending" && item.row.status === "backlog"
-    && item.row.created_at < record.created_at);
-  const minutes = left + (await Promise.all(ahead.map((item) => stageMinutes(service, item.row, item.run)))).reduce((sum, value) => sum + value, 0);
+  const pcs = mine.pc ? all.filter((pc) => pc.name === mine.pc) : all, free = all.some((pc) => !pc.job);
+  if (pcs.some((pc) => !pc.job || pc.job.runId === record.id)) return { pcOn: true, ahead: 0, minutes: 0, now: null };
+  const jobs = await Promise.all(pcs.map(async (pc) => {
+    const doing = rows.find((item) => item.row.id === pc.job!.runId), since = doing && startedAt(doing.run);
+    return { pc, doing, left: doing ? Math.max(1, await stageMinutes(service, doing.row, doing.run) - (since ? Math.floor((Date.now() - Date.parse(since)) / 60_000) : 0)) : 10 };
+  }));
+  const first = jobs.sort((a, b) => a.left - b.left)[0];
+  const ahead = rows.filter(({ row, run }) => {
+    const n = QUEUE_STAGES.indexOf(row.stage ?? "");
+    return row.id !== record.id && row.status === "backlog" && n >= 0 && here(row.stage, run) && (n < at || (n === at && row.created_at < record.created_at))
+      && (run.pc ? run.pc === (mine.pc ?? first?.pc.name) : !free);
+  });
+  const minutes = (first?.left ?? 0) + (await Promise.all(ahead.map((item) => stageMinutes(service, item.row, item.run)))).reduce((sum, value) => sum + value, 0);
   const titleOf = async (sourceId: string) => (await service.from("os_records").select("title").eq("id", sourceId).maybeSingle()).data?.title as string | undefined;
   return { pcOn: pcs.length > 0, ahead: ahead.length, minutes,
-    now: busy ? { title: doing ? (await titleOf(doing.run.sourceId))?.slice(0, 80) ?? "" : "", stage: doing?.row.stage ?? busy.job?.step ?? "", left } : null };
+    now: first ? { title: first.doing ? (await titleOf(first.doing.run.sourceId))?.slice(0, 80) ?? "" : "", stage: first.doing?.row.stage ?? first.pc.job?.step ?? "", left: first.left } : null };
 }
 
 /** Before 「바뀐 원고로 다시 만들기」: the paragraphs the newest earlier voice does not have, which are the ones Fish is paid for. */
@@ -699,6 +716,7 @@ export async function latestMyinRun(actor: RequestActor, sourceId: string) {
   if (!record) return null;
   const changed = await scriptChanged(actor.supabase, parse(record));
   return { ...presentMyinRun(record), scriptChanged: changed, voiceQueue: await voiceQueue(createServiceSupabase(), record).catch(() => null),
+    stepMinutes: await stageMinutes(createServiceSupabase(), record, parse(record)).catch(() => null),
     ...(changed ? { voiceReuse: await voiceReuse(createServiceSupabase(), sourceId, parse(record)).catch(() => null) } : {}),
     storyboardJob: record.stage === "words_ready" ? await storyboardJobNow(sourceId, actor.id).catch(() => null) : null };
 }
@@ -785,6 +803,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
     ...(settings ? { settings: { ...Object.fromEntries(Object.entries(settings).filter(([key]) => key !== "voiceDirs")) as Omit<typeof settings, "voiceDirs">, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(!brollModel(input) && await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(paidOk && actor.type === "user" ? { paidOk: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
+    voiceSeconds: voiceSeconds(input.spoken.join(""), input.renderer === "broll"),
     paragraphs: input.spoken.map((text, index) => ({ index, textHash: sha(text), status: "pending" })) };
   const { data, error } = await actor.supabase.from("os_records").insert({
     id, record_type: "ai_job", title: `${input.state.source.title} · ${input.layout ? "숏폼 " : ""}v13 음성·받아쓰기`.slice(0, 240),
@@ -799,7 +818,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   if (!existing) throw new ApiError(409, "MYIN_RUN_CONFLICT", "기존 v13 작업을 확인할 수 없습니다.");
   if (existing.status !== "blocked") return presentMyinRun(existing as OsRecord);
   const prior = parse(existing as OsRecord);
-  const resumed: MyinRun = { ...prior, attempts: 0 }; delete resumed.lease;
+  const resumed: MyinRun = { ...prior, attempts: 0 }; delete resumed.lease; delete resumed.voiceSince;
   const stage = prior.voiceOn || prior.paragraphs.every((p) => p.status === "ready") ? "words_pending"
     : prior.paragraphs.some((p) => p.status === "pending" && !p.breath) ? "breath_pending" : "voice_pending";
   return presentMyinRun(await save(createServiceSupabase(), existing as OsRecord, "backlog", stage, resumed));
@@ -1138,7 +1157,7 @@ export async function completeMyinWords(input: { runId: string; lease: string; v
     subtitleLines: (bundle.data.subtitlesAss.match(/^Dialogue:/gm) ?? []).length, durationSeconds: bundle.data.durationSeconds, at: new Date().toISOString(),
     ...(input.voice ? { voice: { path: voicePrefix(record, run, input.lease), ...input.voice } } : {}),
     ...(input.preview ? { preview: { path: previewPath(voicePrefix(record, run, input.lease)), bytes: input.preview.bytes } } : {}) } };
-  delete next.lease; delete next.lastError; delete next.voiceFixes; delete next.voiceResume; delete next.voicePatch;
+  delete next.lease; delete next.lastError; delete next.voiceFixes; delete next.voiceResume; delete next.voicePatch; delete next.voiceSince;
   // 한 문장 고치기 ②: the render PC mixed the new sound over the drawn picture — that video is the newest final, back at ⑤.
   const patched = run.voicePatch && run.final ? input.patched : undefined;
   if (patched) {
@@ -1161,7 +1180,8 @@ export async function completeMyinWords(input: { runId: string; lease: string; v
   const pauseFixes = stage === "words_ready" ? autoPauseFixes(record, run, bundle.data) : [];
   if (pauseFixes.length) {
     const by = run.paidOk!.by, at = new Date().toISOString();
-    const again: MyinRun = { ...next, pauseRounds: (run.pauseRounds ?? 0) + 1, voiceFixes: pauseFixes.slice(0, 20).map((fix) => ({ ...fix, by, name: MYIN_PAUSE_FIX_NAME, at })) };
+    const since = startedAt(run);
+    const again: MyinRun = { ...next, ...(since ? { voiceSince: since } : {}), pauseRounds: (run.pauseRounds ?? 0) + 1, voiceFixes: pauseFixes.slice(0, 20).map((fix) => ({ ...fix, by, name: MYIN_PAUSE_FIX_NAME, at })) };
     delete again.voiceCheck;
     await save(service, record, "backlog", "words_pending", again);
     return { runId: record.id, stage: "words_pending" };

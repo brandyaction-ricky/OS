@@ -340,5 +340,5 @@ test("AI 사진: the storyboard may ask for up to 15 (대표 2026-11-29, was 6);
   assert.match(read("app/api/v1/content/youtube-automation/myin/route.ts"), /input\.action === "ai_photos" \? \{ run: await redrawMyinAiPhotos\(actor, input\.runId\) \}/);
   const panel = read("components/myin-v13-panel.tsx");
   assert.match(panel, /cost\.confirm\(\{ model: MYIN_AI_PHOTO_MODEL, amount: run\.aiPhotos!\.files\.length \* AI_PHOTO_KRW/, "the retry shows its cost");
-  assert.match(panel, /photos = MYIN_AI_PHOTOS_MAX \* AI_PHOTO_KRW/, "the start confirm counts them");
+  assert.match(panel, /\(photos \? MYIN_AI_PHOTOS_MAX \* AI_PHOTO_KRW : 0\)/, "the start confirm counts them");
 });

@@ -41,7 +41,7 @@ export async function checkMyinScreens(runId: string, tier: GptTier, timeoutMs =
     // A look at pictures, not a long argument: one step less thinking than the 원고 review on the same tier.
     const text = part && !part.fresh.length ? JSON.stringify({ scenes: [], note: "바뀐 장면이 없어요." }) : await generateContentText({ model, effort: effort === "high" ? "medium" : "low",
       maxTokens: 16_000, timeoutMs, jsonSchema: SCREEN_SCHEMA, images: part?.urls ?? source.urls,
-      prompt: screenPrompt(sceneHints(source.scenes), source.short) + (part ? `\n\n이번 시트에는 다시 그린 장면만 새로 봅니다: #${part.fresh.join(", #")}. 이 장면들만 적고, 시트의 다른 칸은 적지 않습니다.` : "") });
+      prompt: screenPrompt(sceneHints(source.scenes), source.short, source.run.renderer ? 4 : 3) + (part ? `\n\n이번 시트에는 다시 그린 장면만 새로 봅니다: #${part.fresh.join(", #")}. 이 장면들만 적고, 시트의 다른 칸은 적지 않습니다.` : "") });
     const result = parseScreen(text, source.scenes.length);
     if (result && part) {
       result.scenes = [...result.scenes.filter((item) => part.fresh.includes(item.scene)), ...part.carried].sort((a, b) => a.scene - b.scene);
