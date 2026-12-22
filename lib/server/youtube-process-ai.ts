@@ -7,6 +7,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { BROLL_CHARS_PER_MINUTE, CHARS_PER_MINUTE, checkManuscript, PULLING_CHARS_PER_MINUTE } from "@/lib/youtube-script-check";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { projectFromRecord, projectName } from "@/lib/youtube-process/project";
+import { planSources, refsKept, structureSources } from "@/lib/youtube-process/sources";
 import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, LOOK_NAME, PLAN_FIELD, purposeName, oneArrow, SLOTS, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypLook, ypNarrated, ypPace, ypPullStyle, ypR16, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
@@ -378,8 +379,9 @@ export const v1PlanInputKey = (state: Pipeline) => { const { project } = v1Stage
 export async function v1PlanCard(supabase: RequestActor["supabase"], state: Pipeline, leaseMinutes: number, market?: PackagingMarket) {
   const { project, plan } = v1Stages(state);
   const docs = await stageDocLines(supabase, "plan", project.id);
+  const sources = structureSources(plan.data);
   const inputs = { topic: projectName(project), audience: project.yp.topic.target, market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs]), note: project.yp.topic.note,
-    ...await structuresForAi(),
+    ...(sources.length ? { structureSources: sources } : {}), ...await structuresForAi(),
     ...(plan.data.titles.some(title => title.text.trim()) ? { pdDraft: { titles: plan.data.titles.map(title => title.text).filter(Boolean), opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing } } : {}),
     ...(project.yp.gates.draft.state === "changes" ? { ceoRequest: { memo: project.yp.gates.draft.memo, fields: project.yp.gates.draft.fields } } : {}) };
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
@@ -395,7 +397,7 @@ export async function v1PlanCard(supabase: RequestActor["supabase"], state: Pipe
    - 사람 · 연구 · 책을 재료로 적을 때는 원문 링크(논문 · 기사 · 출판 정보)를 같은 줄에 붙입니다. 링크를 찾지 못하면 그 줄 끝에 「(출처 미확인)」을 붙입니다 — 원고는 그것을 사실로 쓰지 않습니다.
 4. titlePatterns · copyPatterns: 아래 공식에서 뽑은 패턴(골격 · 몇 편 중 몇 편 · 예시)을 그대로 냅니다. 담당 PD가 컨펌할 때 이 공식을 함께 봅니다.
 5. note: 쓴 근거와 출처(doc_id, 레퍼런스 영상), 확인하지 못한 것.
-${inputs.ceoRequest ? "6. ceoRequest는 대표의 수정 요청입니다. 그 칸을 메모대로 고쳐서 냅니다.\n" : ""}
+${inputs.ceoRequest ? "6. ceoRequest는 대표의 수정 요청입니다. 그 칸을 메모대로 고쳐서 냅니다.\n" : ""}${sources.length ? "- structureSources는 PD가 후보마다 직접 고른 구조 원본입니다(slot = 그 후보, structure = 가져올 구조, copy = 원본 썸네일의 글자). 그 구조를 살린 후보를 먼저 내고, 공식을 세는 편수에는 넣지 않습니다.\n" : ""}
 ## 제목 · 썸네일 공식 (최종 썸네일 다시 뽑기와 같은 기준)
 ${PACKAGING_FORMULA}
 
@@ -436,7 +438,7 @@ export async function saveV1Plan(supabase: RequestActor["supabase"], ownerId: st
   }
   const parsed = planResultSchema.safeParse(value);
   if (!parsed.success) throw new ApiError(422, "PLAN_RESULT_INVALID", `기획안 형식을 확인해 주세요: ${parsed.error.issues.slice(0, 8).map(issue => `${issue.path.join(".") || "result"} ${issue.message}`).join(" / ")}`);
-  const problems = patternProblems(parsed.data, market, [...stages.project.yp.topic.refs, ...stages.plan.data.extraRefs].map(ref => ref.title ?? ""));
+  const problems = patternProblems(parsed.data, market, [...stages.project.yp.topic.refs, ...stages.plan.data.extraRefs, ...planSources(stages.plan.data)].map(ref => ref.title ?? ""));
   if (problems.length) throw new ApiError(422, "PLAN_PATTERNS_UNSUPPORTED", `공식 근거 확인: ${problems.slice(0, 8).join(" / ")}`);
   const current = stages.plan.data;
   const draft = { titles: parsed.data.titles.map((text, index) => ({ id: `ai-t${index}-${Date.now().toString(36)}`, text })),
@@ -445,7 +447,7 @@ export async function saveV1Plan(supabase: RequestActor["supabase"], ownerId: st
   const ai = { by: await displayName(supabase, ownerId, author.name), model: author.model, at: new Date().toISOString(), jobId: author.jobId,
     patterns: { titlePatterns: parsed.data.titlePatterns, copyPatterns: parsed.data.copyPatterns, ...(market ? { market: { query: market.query, count: market.refs.length, ...(market.off ? { off: true } : {}), ...(market.dropped ? { dropped: market.dropped } : {}) } } : {}), ...refBasis(parsed.data, market) } };
   const started = current.titles.some(title => title.text.trim()) || current.opening.trim() || current.body.trim() || current.closing.trim();
-  const plan = started ? { ...current, ai, aiDraft: draft } : { ...current, ...draft, note: draft.note || current.note, ai, aiDraft: undefined };
+  const plan = started ? { ...current, ai, aiDraft: draft } : { ...current, ...draft, note: draft.note || current.note, extraRefs: refsKept(current), ai, aiDraft: undefined };
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "plan", stages.plan, plan);
   return { replaced: !started, titles: draft.titles.length, patterns: ai.patterns };
 }
@@ -673,7 +675,7 @@ export async function saveV1Retitle(supabase: RequestActor["supabase"], ownerId:
     if (hooks < 3) throw new ApiError(422, "RETITLE_HOOKS_SAME", `${name} 후보 훅이 ${hooks}가지뿐이에요. 세 가지 이상 섞어서 다시 내 주세요.`);
   }
   const stages = v1Stages(state);
-  const problems = patternProblems(parsed.data, market, [...stages.project.yp.topic.refs, ...stages.plan.data.extraRefs].map(ref => ref.title ?? ""));
+  const problems = patternProblems(parsed.data, market, [...stages.project.yp.topic.refs, ...stages.plan.data.extraRefs, ...planSources(stages.plan.data)].map(ref => ref.title ?? ""));
   // Every pattern gets candidates and every candidate points at a pattern that exists.
   for (const [name, list, count] of [["제목", parsed.data.titles, parsed.data.titlePatterns.length], ["썸네일 문구", parsed.data.copies, parsed.data.copyPatterns.main.length]] as const) {
     if (list.some(item => item.pattern > count)) problems.push(`${name} 후보의 pattern은 1~${count} 중 하나예요`);

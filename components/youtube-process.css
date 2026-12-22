@@ -1123,6 +1123,30 @@
 .linear-shell .ui-v2.yp .yp-pfil button[aria-pressed="true"]{color:var(--text);font-weight:700}
 .linear-shell .ui-v2.yp .yp-open-list{list-style:none;margin:12px 0 0;padding:0;display:grid;max-height:50vh;overflow:auto}
 .linear-shell .ui-v2.yp .yp-open-list li{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line-soft)}
+/* No scroll of its own: a list cut inside the side column looked finished at the sixth video (요청 2026-12-22). */
+.linear-shell .ui-v2.yp .yp-rside .yp-open-list{max-height:none;overflow:visible}
+.linear-shell .ui-v2.yp .yp-rside.yp-refside{position:static;max-height:none;overflow:visible;display:grid;gap:12px;align-content:start}
+.linear-shell .ui-v2.yp .yp-open-list li.yp-refline{align-items:flex-start}
+.linear-shell .ui-v2.yp .yp-refline>div{display:grid;gap:4px;min-width:0;flex:1;font-size:14px;line-height:1.45}
+.linear-shell .ui-v2.yp .yp-refline a,.linear-shell .ui-v2.yp .yp-src-b a{overflow-wrap:anywhere;word-break:keep-all}
+.linear-shell .ui-v2.yp .yp-refline .yp-muted,.linear-shell .ui-v2.yp .yp-src .yp-muted{font-size:13px}
+.linear-shell .ui-v2.yp .yp-refline select{width:auto;max-width:100%}
+/* 구조를 가져온 영상: under its 제목 · 썸네일 후보; the taken words share one color in the original and in ours. */
+.linear-shell .ui-v2.yp .yp-cand{margin-bottom:12px}
+.linear-shell .ui-v2.yp .yp-src,.linear-shell .ui-v2.yp .yp-cand>.yp-src-add{margin-left:16px}
+.linear-shell .ui-v2.yp .yp-src{position:relative;display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding:8px 10px;border-left:2px solid var(--line)}
+.linear-shell .ui-v2.yp .yp-src-b{display:grid;gap:5px;flex:1 1 200px;min-width:0;font-size:14px;line-height:1.45}
+.linear-shell .ui-v2.yp .yp-src-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-right:28px;font-size:13px;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-src-h .yp-ib{position:absolute;top:4px;right:0}
+.linear-shell .ui-v2.yp .yp-refline a,.linear-shell .ui-v2.yp .yp-src-b>a{color:var(--text)}
+.linear-shell .ui-v2.yp .yp-src label{display:grid;gap:3px;font-size:13px;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-src-same{display:grid;gap:3px;padding-top:4px}
+.linear-shell .ui-v2.yp .yp-src-add{display:flex;flex-wrap:wrap;gap:6px}
+.linear-shell .ui-v2.yp .yp-src-add .yp-in{flex:1 1 160px;min-width:0}
+.linear-shell .ui-v2.yp .yp-src-add .yp-errline{flex-basis:100%}
+.linear-shell .ui-v2.yp .yp-abc .yp-src{margin-left:0;padding-right:0}
+.linear-shell .ui-v2.yp .yp-thc .yp-src{margin-left:0;padding:8px 0 0;border-left:0;border-top:1px solid var(--line-soft)}
+.linear-shell .ui-v2.yp .yp-taken{background:color-mix(in srgb,var(--warning) 32%,transparent);color:inherit;border-radius:3px;padding:0 2px;font-weight:600}
 .linear-shell .ui-v2.yp .yp-legacy{margin-top:28px;display:grid;gap:6px}
 /* ── 컨펌 (T4): 수정 요청 · 보류 forms under the action bar ── */
 .linear-shell .ui-v2.yp .yp-confirm-form{display:grid;gap:10px;padding:12px 14px;margin-top:10px}

@@ -88,7 +88,8 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const [refError, setRefError] = useState("");
   const [reuseQuery, setReuseQuery] = useState("");
   const [reuseLimit, setReuseLimit] = useState(5);
-  const [loading, setLoading] = useState(projectParam !== "new");
+  // A new video waits too: words typed before the page is ready to keep them were lost (2026-12-22).
+  const [loading, setLoading] = useState(true);
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState("");
   // 숏폼 (owner direction 2026-10-28): the topic is fixed after the references and their formulas — 주제 확정 waits for both.
@@ -113,6 +114,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const load = useCallback(async (force = false) => {
     if (!client || !projectParam) return;
     setError(""); setConflict(false);
+    if (projectParam === "new") setLoading(false);
     const [list, people] = await Promise.all([client.list(), client.members().catch(() => [] as YpMember[])]);
     setProjects(list); setMembers(people);
     if (projectParam === "new") {
@@ -121,7 +123,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
       const handed = params.getAll("ref").flatMap((url, index) => { const found = parseYoutubeRef(url); return found ? [{ ...found, title: titles[index]?.slice(0, 200) || undefined }] : []; });
       // 틈새 › [기획으로 넘기기] also hands over its name as the 주제 and the title formula as the first 전달 사항;
       // 아카이브 주제 후보 › [롱폼으로 시작] also its 독자 as the 정밀 타겟 and the channel it was picked for.
-      setLoading(false); setForm(current => ({ ...current, title: current.title || params.get("title")?.slice(0, 120) || "", target: current.target || params.get("target")?.replace(/\n/g, " ").slice(0, 300) || "",
+      setForm(current => ({ ...current, title: current.title || params.get("title")?.slice(0, 120) || "", target: current.target || params.get("target")?.replace(/\n/g, " ").slice(0, 300) || "",
         note: current.note || params.get("note")?.slice(0, 2000) || "", channel: current.channel ?? params.get("channel"), assigneeId: current.assigneeId ?? profile?.id ?? null, refs: [...handed.filter(ref => !current.refs.some(row => row.url === ref.url)), ...current.refs] })); return;
     }
     if (!force && loadedId.current === projectParam) return;
