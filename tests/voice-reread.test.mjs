@@ -51,3 +51,9 @@ test("the sound and its take table come back together, the other paragraphs stay
   assert.deepEqual(names.map((name) => readFileSync(file(name), "utf8")), ["new", "new", "old", "old"]);
   assert.equal(readFileSync(file("patch-before/pauses.json"), "utf8"), "old", "what the checks said before is kept to compare with");
 });
+
+test("the button on the card shows the sentences: the finished step unfolds, the last round's log stays folded", () => {
+  const panel = readFileSync(new URL("../components/myin-v13-panel.tsx", import.meta.url), "utf8"), box = readFileSync(new URL("../components/myin-voice-check.tsx", import.meta.url), "utf8");
+  assert.match(panel, /const openStep = [\s\S]{0,260}\.yt-step-fold[\s\S]{0,60}fold\.open = true/);
+  assert.match(box, /<details className="yt-details" open=\{data\.fixes\.some\(\(fix\) => !fix\.ok\)\}><summary>지난번에 다시 읽은 곳/);
+});
