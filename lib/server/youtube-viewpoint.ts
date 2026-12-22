@@ -3,7 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { BROLL_MIN_CHARS } from "@/lib/youtube-script-check";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
-import { purposeName, ypFormat, ypPullStyle, ypViewFamily } from "@/lib/youtube-process/stages";
+import { keyFormLine, keyFormOf, purposeClash, purposeName, ypFormat, ypPullStyle, ypPurpose, ypPurposeNow, ypViewFamily, type YpKeyForm } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import { channelCanonDoc, roleDoc, roleDocs, type RoleDoc } from "./canon-roles";
 import { projectCard } from "./channel-canon";
@@ -50,7 +50,7 @@ export async function viewCanonRefs(supabase: Supabase, state: Pick<Pipeline, "s
       : "이 원고의 하나뿐인 정본입니다. 본문(0절 한 장 요약 · 1절 대표 확정 · 3절 목적별 차이)을 처음부터 끝까지 읽습니다. 다른 문서와 부딪히면 이 문서가 이깁니다." },
     { doc: process, read: "OS 제출 묶음 형식(§8-2)만 봅니다. 나머지 절과 원고 구조 · 말투 · 검수 정본은 이 원고에서 열지 않습니다.", sections: ["8."] },
     { doc: formatDoc, read: style === "news" ? "[클립] · [글] · [쪽지] 줄과 화면 · 소리만 봅니다." : `화면 · 소리만 봅니다. 대본 · 말투 규칙은 「${(brollDoc ?? view).title}」을 따릅니다. 「12-16 쓰지 않음」 표시가 붙은 줄은 따르지 않습니다.` },
-    { doc: basic, read: "§5 「대표에게 보이는 한 장」과 §6 「이 채널에서 바꿔 읽는 곳」만 봅니다." },
+    { doc: basic, read: "§5 「대표에게 보이는 한 장」과 §6 「이 채널에서 바꿔 읽는 곳」만 봅니다. 판매 유도를 막는 줄은 풀링 콘텐츠의 줄이라, 키풀링 · 키콘텐츠의 권유는 「[공통] 집필 — 관점형」 3절 「목적별 차이」를 따릅니다." },
     { doc: channel, read: "이 채널의 입구와 맺음의 권유 · 담당만 봅니다." },
     { doc: basicSpeaker, read: "이 채널의 화자 베이직입니다. 고집 · 선택 · 말맛은 이 문서대로 쓰고, 실제와 설정의 구분은 아래 「화자 설정집」을 따릅니다. 4절 예시 문장은 말맛 견본이라 그대로 옮기지 않습니다." },
     { doc: speaker, read: "재료입니다. [설정] 항목은 지어낸 것이라 사실로 쓰지 않고 〔 〕로 둡니다." },
@@ -89,15 +89,31 @@ export function assertViewpointInputs(state: Pipeline) {
   assertV1ScriptInputs(state);
   assertFinishedThumb(state);
   if (v1Stages(state).project.yp.stage !== "outline") throw new ApiError(409, "STAGE_LOCKED", "관점 한 장은 구성안 단계에서 만들어요.");
+  // 진행 중인 편 (대표 2026-12-22): nothing is changed for the 담당자 when the purpose and the 형식 disagree — they say which one is right.
+  const { project, plan } = v1Stages(state), clash = purposeClash(project.yp.topic.role, plan.data);
+  if (clash) throw new ApiError(409, "PURPOSE_CLASH", `${clash}. 기획안을 다시 열어 어느 쪽이 맞는지 정한 뒤 만들어 주세요.`);
   if (!isViewScript(state)) throw new ApiError(409, "VIEWPOINT_NOT_VIEW", "관점 한 장은 「[공통] 집필 — 관점형」으로 쓰는 원고에서 만들어요. 옛 풀링형 강의형은 관점 한 장 없이 써요.");
 }
 export function viewpointInputKey(state: Pipeline) {
-  const { project, plan } = v1Stages(state);
+  const { project, plan, outline } = v1Stages(state);
   const { confirmed, opening, body, closing, note } = plan.data;
-  return digest(["yp-v1-viewpoint", project.yp.topic, project.title, confirmed, opening, body, closing, note]);
+  // A 키콘텐츠's page is written in the order of its 키 포맷, so another one picked meanwhile closes the job.
+  const form = viewpointPurpose(state) === "판매형" ? [keyFormOf(outline.data.keyForm)] : [];
+  return digest(["yp-v1-viewpoint", project.yp.topic, project.title, confirmed, opening, body, closing, note, ...form]);
 }
+/** The 영상 목적 a new 관점 한 장 is made for (주제에서 고른 것 하나). */
+export const viewpointPurpose = (state: Pick<Pipeline, "source" | "records">) => {
+  const { project, plan, outline } = v1Stages(state);
+  return ypPurposeNow(project.yp.topic.role, plan.data, outline.data.viewpoint);
+};
+/** The 영상 목적 the 원고 is written for: the confirmed 관점 한 장's, else the one above. */
+export const scriptPurpose = (state: Pick<Pipeline, "source" | "records">) => {
+  const { project, plan, outline } = v1Stages(state);
+  return ypPurpose(project.yp.topic.role, plan.data, outline.data.viewpoint);
+};
 
-export function viewpointCard(inputs: unknown, list: (fullRead: string) => string, leaseMinutes: number, role: string, broll = false, previous = "") {
+export function viewpointCard(inputs: unknown, list: (fullRead: string) => string, leaseMinutes: number, role: string, broll = false, previous = "", keyForm?: YpKeyForm) {
+  const form = keyFormLine(role, keyForm);
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다. 원고 본문은 쓰지 않습니다.
 
 ## 할 일 — 6단계 관점 한 장 (담당자 확인 전)
@@ -109,7 +125,7 @@ export function viewpointCard(inputs: unknown, list: (fullRead: string) => strin
 5. ${broll ? "세태 — 요즘 유행하는 말 · 현상 하나와 그에 대한 화자의 판정 한 문장(「[공통] 집필 — 관점 전달형」 6절: 대표에게 따로 묻지 않습니다)" : "감정 재료 세 물음 — 이 주제에서 제일 듣기 싫은 말 / 보면 화나는 장면 / 그때의 나한테 하고 싶은 말. 강의 · 칼럼 · 「재료 은행」에서 먼저 찾아 출처와 함께 적고, OS에 없는 물음만 〔 〕로 남깁니다. 지어내지 않습니다"}
 6. 맺음 — 본문 3절 「목적별 차이」에서 이 영상 목적의 줄대로. 무엇을 권할지는 채널 정본의 「맺음의 권유」가 정합니다
 7. 확인 범위 — 읽은 절 · 연 문서 · 확인하지 못한 것
-- 영상 목적은 담당 직원이 보낼 때 고른 ${purposeName(role)}입니다. 목적에 따라 달라지는 것은 본문 3절 「목적별 차이」뿐이고, 판매가 들어가는 편(키풀링 · 키)은 그 절의 지키는 선도 따릅니다.
+- 영상 목적은 주제에서 고른 ${purposeName(role)}입니다. 목적에 따라 달라지는 것은 본문 3절 「목적별 차이」뿐이고, 판매가 들어가는 편(키풀링 · 키)은 그 절의 지키는 선도 따릅니다.${form ? `\n- ${form}` : ""}
 - 칸마다 「## 1. 약속」처럼 제목을 달고, 대표가 바로 고쳐 적을 수 있게 짧게 씁니다.
 - 입력의 plan은 기획안(약속 · 재료와 논점 후보 · 남길 한 문장)입니다. 후보일 뿐이니 정본에 맞지 않는 것은 버립니다. 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 원문을 직접 찾아 확인하기 전에는 사실로 적지 않고 4번 칸에 〔 〕로 둡니다(「[공통] 집필 — 관점형」 3-3).
 - 입력의 packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(0절 1번). 이 작업은 셋 다 기획안에서 컨펌된 뒤에만 열립니다.
@@ -140,7 +156,8 @@ export async function saveViewpoint(supabase: Supabase, ownerId: string, state: 
   if (missing.length) throw new ApiError(422, "VIEWPOINT_PARTS", `관점 한 장에 빠진 칸이 있어요: ${missing.join(" · ")}`);
   const by = await displayName(supabase, ownerId, author.name);
   await writeStage(supabase, ownerId, state.source.team ?? "", stages.project, "outline", stages.outline, { ...stages.outline.data,
-    viewpoint: { md: parsed.data.page, by, at: new Date().toISOString(), model: author.model, jobId: author.jobId, ...(author.trace ? { trace: author.trace } : {}), ...(author.role ? { role: author.role } : {}) } });
+    viewpoint: { md: parsed.data.page, by, at: new Date().toISOString(), model: author.model, jobId: author.jobId, ...(author.trace ? { trace: author.trace } : {}), ...(author.role ? { role: author.role } : {}),
+      ...(author.role === "판매형" && stages.outline.data.keyForm ? { keyForm: stages.outline.data.keyForm } : {}) } });
   return { chars: parsed.data.page.length };
 }
 

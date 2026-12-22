@@ -10,7 +10,7 @@ import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { authenticateRequest, type RequestActor } from "./auth";
 import { youtubeV1AllowedFor, youtubeV1Enabled, youtubeV1Users } from "@/lib/youtube-process/gate";
-import { channelMovable, mayTrash, newProjectMeta, projectFromRecord, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, YP_MAX_LINES, type YpGate, type YpMeta, type YpProject, type YpTopic } from "@/lib/youtube-process/project";
+import { channelMovable, mayTrash, roleMissing, roleMovable, newProjectMeta, projectFromRecord, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, YP_MAX_LINES, type YpGate, type YpMeta, type YpProject, type YpTopic } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, dueReminders, GateError, nextRemindAt, quietHours, type YpApproverAction, type YpGateInput } from "@/lib/youtube-process/confirm";
 import { isDesignatedApprover } from "./document-proposals";
 import { dueReviewers, kstDay, type YpReviewer } from "@/lib/youtube-process/reviewers";
@@ -186,7 +186,7 @@ export async function updateYoutubeProject(actor: RequestActor, id: string, inpu
   // 4-1: anyone may change the PD; topic fields lock while a confirm waits or after it, and after 수정 요청 only the ticked ones open.
   // 채널 옮기기 (대표 2026-12-14 「3개 채널을 다 관리할 수 있게」): the channel is where a video is filed, so its maker · PD · an admin may
   // move it at any step before upload (a video made under 브랜디액션 before its channel had a card goes to its own channel).
-  const locked = keys.filter(key => !topicFieldEditable(project, key) && !(key === "channel" && channelMovable(project, actor.ownerId, actor.role === "admin")));
+  const locked = keys.filter(key => !topicFieldEditable(project, key) && !(key === "channel" && channelMovable(project, actor.ownerId, actor.role === "admin")) && !(key === "role" && roleMovable(project)));
   if (locked.length) {
     const gate = project.yp.gates.topic;
     throw gate.state === "wait" ? new ApiError(409, "GATE_WAITING", "대표 컨펌을 기다리는 중이라 고칠 수 없어요. 요청을 취소하면 고칠 수 있어요.")
@@ -239,7 +239,7 @@ export async function actOnGate(actor: RequestActor, id: string, gate: YpGate, i
     await recordConfirmation(saved, gate, "revert", actor.ownerId, { memo: "PD가 다시 열었어요" });
     return { project: saved, created: [] as YpProject[] };
   }
-  const reason = gate === "topic" ? topicMissing(project.title, project.yp.topic) || refsMissing(project.yp.topic) : await missing(project);
+  const reason = gate === "topic" ? topicMissing(project.title, project.yp.topic) || roleMissing(project.yp.topic) || refsMissing(project.yp.topic) : await missing(project);
   if (reason) throw new ApiError(400, gate === "topic" ? "TOPIC_INCOMPLETE" : "GATE_INCOMPLETE", reason);
   if (gateInput.to && !(await approverIds()).includes(gateInput.to)) throw new ApiError(400, "NOT_APPROVER", "컨펌 요청은 회사 승인자에게만 보낼 수 있어요.");
   // confirm (owner decision 2026-10-26): the PD confirms and the step opens; the 대표 is told and may leave a note. request (back on

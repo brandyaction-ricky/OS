@@ -8,9 +8,9 @@ import { formatOfWebScope, WEB_KIT_SCOPES, webKitScope, type ThemeValue } from "
 import { VIEW_BUNDLE } from "../myin-parts.ts";
 import { thumbLookSchema } from "./thumb-edit.ts";
 
-/** 롱폼 기본 형식 on a channel card: "" = 키풀링형 (what an unset 영상 형식 reads as). */
+/** 롱폼 기본 형식 on a channel card (영상의 모습, startLook): "" = 관점형. key · pulling are names from before 2026-12-22, kept so an old card still opens. */
 export const LONGFORM_FORMATS = ["", "key", "pulling", "broll", "basic"] as const;
-export const LONGFORM_LABEL: Record<(typeof LONGFORM_FORMATS)[number], string> = { "": "키풀링형", key: "키형", pulling: "풀링형 (관점형)", broll: "관점 전달형", basic: "베마이 관점형" };
+export const LONGFORM_LABEL: Record<(typeof LONGFORM_FORMATS)[number], string> = { "": "관점형", key: "키형 (예전 이름)", pulling: "관점형 (예전 이름: 풀링형)", broll: "관점 전달형", basic: "베마이 관점형" };
 
 // 채널 카드 (다채널 설계 1단계, 2026-11-07, OS 문서 「다채널 콘텐츠 운영 설계」): the same list grew into the channel itself — what it is for
 // (목적, which 목적 정본 it will read), its one-line concept, its own topic axis and the formats it runs. A project picks its channel; the
@@ -39,7 +39,7 @@ export const channelStyleInput = z.object({
   thumbFrame: z.enum(["", "person", "collage", "spec", "basic"]).default("spec"), thumbAccent: z.union([hex, z.literal("")]).default(""),
   // 콜라주형 조립 설정 (대표 2026-12-17 2안): this channel's picture · 속마음 자리 · line colours · tone · letter limit; a video may change it.
   thumbLook: thumbLookSchema.optional(),
-  // 채널별 롱폼 형식 (2026-12-14, 채널 정본 2절): a new longform on this channel starts in it; "" = 키풀링형, the 영상 형식's own default.
+  // 채널별 롱폼 형식 (2026-12-14, 채널 정본 2절): a new longform on this channel starts in it; "" = 관점형.
   longform: z.enum(LONGFORM_FORMATS).default(""),
   // 채널별 주제 찾기 (2026-12-14): its 분류, a line each 「이름: 검색어, 검색어」 (parseDiscoverCategories); empty on the 기본 채널 = A~L.
   discover: z.string().max(1500).default(""),

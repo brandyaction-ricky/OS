@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { channelBriefText, channelFormats, channelMismatch, channelOf, channelStyleInput, formatOfKind, keepsDefault, nextStyles, pinStyle } from "../lib/youtube-process/channel-style.ts";
-import { descChecks, descTemplate, DESC_TEMPLATE, pinnedStart, ypPullStyle } from "../lib/youtube-process/stages.ts";
+import { descChecks, descTemplate, DESC_TEMPLATE, lookPlan, pinnedStart, startLook, ypLooks, ypPullStyle } from "../lib/youtube-process/stages.ts";
 import { frontBackIssues } from "../lib/myin-front-back.ts";
 
 // 유쓰 요청 5/8 (2026-11-02): per-channel look pinned to a video with its version; the render PC lays it over a copy of the storyboard.
@@ -321,9 +321,11 @@ test("베마이 관점형: a channel card can start its longforms in it, and the
   assert.equal(ypPullStyle({ format: "broll", pullStyle: "basic" }), null);
   const read = (file) => readFile(new URL(file, import.meta.url), "utf8");
   const [stages, job, run, draft] = await Promise.all(["../lib/server/youtube-process-stages.ts", "../lib/server/youtube-script-job.ts", "../lib/server/myin-run.ts", "../components/youtube-process-draft.tsx"].map(read));
-  assert.ok(stages.includes('format === "basic" ? { format: "pulling", pullStyle: "basic" } : { format }'), "the card's 베마이 관점형 becomes 풀링형 + its 갈래");
+  assert.deepEqual(lookPlan(startLook("basic", "유입형")), { format: "pulling", pullStyle: "basic" }, "the card's 베마이 관점형 becomes 풀링형 + its 갈래");
+  assert.ok(stages.includes("startLook("), "a new 기획안 starts on the card's look");
   assert.ok(job.includes("${basic ? `\\n${await basicCanonRef(supabase)}` : \"\"}"), "the job card lists the 집필 정본");
   assert.ok(job.includes("of!.basic === basic"), "직전 편 stays within 베마이 관점형");
   assert.ok(run.includes('return style === "basic" || style === "news" ? "view" : style;'), "the 기획표 treats it as 관점형 (no 쇼릴 · 구독 대사 · 멈춤)");
-  assert.ok(draft.includes('aria-checked className="yp-on" disabled>베마이 관점형</button>'));
+  for (const role of ["유입형", "전환형", "판매형"]) assert.deepEqual(ypLooks("basic", false, role), ["basic"], "the only look on that channel");
+  assert.ok(draft.includes("ypLooks("));
 });

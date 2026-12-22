@@ -71,7 +71,7 @@ ${JSON.stringify(notes.previous)}\n` : ""}`;
 }
 
 export function myinStoryboardCard(input: { title: string; markdown: string; words: [number, number, string][]; durationSeconds: number; note?: string; leaseMinutes: number;
-  catalog?: DiagramCatalog | null; docIds?: Record<string, string>; sceneNotes?: SceneNotesForCard; pulling?: "view" | "lecture" | null; front?: FrontBack; kit?: KitForCard | null }) {
+  catalog?: DiagramCatalog | null; docIds?: Record<string, string>; sceneNotes?: SceneNotesForCard; pulling?: "view" | "lecture" | null; purpose?: string; front?: FrontBack; kit?: KitForCard | null }) {
   // 댓글 카드 · 키워드 팝업 · 사진 움직임 (대표 2026-11-29): comments.py and the engine patch for pop / photo.move go live in one package,
   // so the catalog listing lib_yt_comments turns all three rules on (before that the render PCs could not draw them).
   const visuals = Boolean(input.catalog?.items.some((item) => item.type === "lib_yt_comments"));
@@ -107,7 +107,7 @@ ${input.pulling ? `## 풀링형 화면 리듬 (대표 2026-11-29, 원리 6편 �
 - 이 영상은 강의형이라 쇼릴 · 구독 대사가 없습니다(쇼릴은 본론 앞 예고가 됩니다): reel을 쓰지 않고, cta는 빈 목록 []으로 둡니다. 마디 끝 멈춤 질문 문장의 장면에는 hold 3~4초를 둡니다. 매뉴얼 · 구조 문서의 쇼릴 · 구독 대목보다 앞섭니다.
 - 말로 구독 · 가격을 권하지 않습니다. 진단은 원고가 마무리 앞에서 한 번 고정 댓글을 가리키는 곳에만 화면을 둡니다(아래 「첫 화면 · 끝 화면」). reasons.cta에는 「강의형이라 쇼릴 · 구독 대사 없음」을 적습니다. reel · cta는 OS가 검사합니다.` : `## 쇼릴 · 구독 · 잠깐 멈춤 (「[형식] 풀링형」 §2-2 · 대표 2026-11-29, 키풀링형 · 키형도 같음 · 대표 2026-12-17 「쇼릴 빼기」)
 - 이 영상은 쇼릴 · 구독 대사 · 잠깐 멈춤이 없습니다(흐름이 끊깁니다): reel을 쓰지 않고, cta는 빈 목록 []으로 두고, 장면 hold는 비유 도식 끝의 짧은 멈춤(3초 미만)만 씁니다. 매뉴얼 · 구조 문서의 쇼릴 · 구독 대목보다 앞섭니다.
-- 말로 구독 · 진단 · 가격을 권하지 않고(「[공통] 집필 — 관점형」 0절 19번), 구독 · 진단 안내는 종료 화면과 고정 댓글이 맡습니다. reasons.cta에는 「쇼릴 · 구독 대사 · 잠깐 멈춤 없음」을 적습니다. reel · cta · 3초 이상 hold는 OS가 검사합니다.`}
+${saleScreens(input.purpose)} reasons.cta에는 「쇼릴 · 구독 대사 · 잠깐 멈춤 없음」을 적습니다. reel · cta · 3초 이상 hold는 OS가 검사합니다.`}
 
 ${input.front ? frontBackSection(input.front, input.pulling) : ""}## 마이인 기획표 QA 기준 (로건 2026-10-27 · 전문: 「마이인 기획표 QA 기준 v1 (로건, 2026-10-27)」 — 열 수 있으면 끝까지 읽습니다)
 - 오프닝: 쇼릴 전에는 자막이 없습니다. 말하는 문장마다 화면 글자 줄을 붙입니다(cue = 그 문장 첫 말). 글자 없는 화면이 1초 넘게 이어지지 않게, 사진 위 글씨는 크고 대비 높게.
@@ -158,6 +158,11 @@ result = ${MYIN_STORYBOARD_RESULT_SHAPE}
 
 /** What the card and the check know about the opening and the end (영상 시스템 피드백 8번): the thumbnail picture is there, the next-video list. */
 export interface FrontBack { thumb: boolean; next: NextVideo[] }
+/** 권유 follows the 영상 목적, not the 형식 (관점형 정본 3절, 대표 2026-12-22): a 키풀링 · 키콘텐츠 원고 has lines that recommend the 채널 상품. */
+const saleScreens = (purpose?: string) => purpose === "전환형" || purpose === "판매형"
+  ? `- 이 영상은 ${purpose === "판매형" ? "키콘텐츠" : "키풀링 콘텐츠"}라 승인된 원고에 채널 상품을 말로 권하는 문장이 ${purpose === "판매형" ? "두 번까지" : "맨 끝에 한 번"} 있습니다(「[공통] 집필 — 관점형」 3절 「목적별 차이」). 그 문장에는 말하는 내용 그대로의 화면을 두고, 원고에 없는 가격 · 할인 · 마감 글자는 넣지 않습니다. 말로 하는 구독 권유는 없고, 구독 안내는 종료 화면과 고정 댓글이 맡습니다.`
+  : "- 말로 구독 · 진단 · 가격을 권하지 않고(「[공통] 집필 — 관점형」 0절 19번), 구독 · 진단 안내는 종료 화면과 고정 댓글이 맡습니다.";
+
 function frontBackSection(front: FrontBack, pulling?: YpPullStyle | null) {
   return `## 첫 화면 · 끝 화면 (영상 시스템 피드백 8번 — 6편 시험, 2026-12-01 · 매뉴얼 A-2와 구조 문서의 오프닝 · 엔딩 대목보다 앞섭니다)
 - 0~5초 첫 장면(${pulling ? "첫 장면" : "0초 opening 다음 장면 — opening은 acts 한 개 · \"panel\": \"none\" · 글자는 첫 말 그대로인 0초 자리표시로 두고, 첫 장면의 at도 같은 첫 말"}): ${front.thumb ? `썸네일 A와 같은 그림을 크게 — situation 장면, "photo": {"kind": "situation", "file": "${THUMB_OPENING}"}. 그림은 OS가 채우니 assets에 넣지 않습니다.` : "이 영상은 썸네일 그림이 없어 원고 첫 문단 장면에 맞는 사진 한 장의 situation 장면으로 엽니다."} 빈 화면 · 흰 화면 · 풍경 · 글자만으로 시작하지 않습니다.

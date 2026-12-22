@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { clipSeconds, clipTime, newsClipsMissing, newsInserts, newsJobInserts, newsSpoken, newsVoiceMarkdown } from "../lib/youtube-process/news-format.ts";
 import { PD_LINES, PD_NEWS_LINES, pdLines } from "../lib/youtube-process/pd-check.ts";
-import { ypPullStyle } from "../lib/youtube-process/stages.ts";
+import { ypLooks, ypPullStyle } from "../lib/youtube-process/stages.ts";
 import { checkScriptBody } from "../lib/youtube-script-check.ts";
 import { myinCleanScript } from "../lib/myin-script.ts";
 
@@ -54,8 +54,10 @@ test("최신정보형 is a 풀링형 갈래: picked on 브랜디액션 only, 강
   assert.equal(pdLines(undefined), PD_LINES);
   assert.ok(!PD_NEWS_LINES.some(line => /숙제|시청자 장면|번호 마디/.test(line.check)));
   const draft = read("components/youtube-process-draft.tsx");
-  assert.match(draft, /\.\.\.\(homeChannel \? \[\["news", "최신정보형"\]\] : \[\]\)/);
-  assert.match(draft, /\.\.\.\(form && ypPullStyle\(form\) === "lecture" \? \[\["lecture", "강의형"\]\] : \[\]\)/);
+  assert.match(draft, /ypLooks\(/);
+  assert.ok(ypLooks("", true, "유입형").includes("news"));
+  for (const longform of ["broll", "basic", ""]) assert.ok(!ypLooks(longform, false, "유입형").includes("news"), longform);
+  assert.ok(!ypLooks("", true, "유입형").includes("lecture"), "강의형 shows only on a video that already has it");
   assert.match(read("lib/server/youtube-process-stages.ts"), /pullStyle: z\.enum\(\["view", "lecture", "basic", "news"\]\)/);
 });
 

@@ -6,7 +6,7 @@ import type { YpPdCheck } from "./pd-check";
 import type { StyleKeep } from "../youtube-script-style.ts";
 import type { ScriptStepNotes } from "../youtube-script-steps.ts";
 import type { YpReviewer } from "./reviewers";
-import type { YpKind, YpRef } from "./project";
+import type { YpKind, YpRef, YpRole } from "./project";
 import type { ThumbSavedEdit } from "./thumb-edit.ts";
 import { THUMB_STYLES, thumbLayout, type ThumbExtra, type ThumbFrameKind, type ThumbLook } from "./thumb-style.ts";
 import type { AdResult } from "./ad-results";
@@ -47,9 +47,9 @@ export interface YpPick { title: string; thumb: YpThumb | null }
 /** One national figure the staff AI read from KOSIS for the 기획안 (owner decision 2026-11-01): the PD keeps or removes it,
  *  and the 원고 and the 설명란 [인용 및 출처] use it as written. */
 export interface YpStat { fact: string; value: string; unit: string; period: string; table: string; organization: string; sourceUrl: string }
-/** 롱폼 형식 (원고 공정 정본 §10, 대표 2026-11-24): 키풀링형 = 진단으로 잇는 설명형(기본), 풀링형 = 원리 하나를 쉽게 푸는 낭독형,
- *  B-roll 에세이형 (대표 2026-11-29) = 대표가 찍은 실사 영상 위의 1인칭 에세이 낭독(B-roll 에세이형 정본; 화면은 클립 창고),
- *  키형 (대표 2026-12-05) = 진단을 사게 하는 영상(키형 정본) — 키풀링형과 같은 빠르기 · 공정에 키형 정본의 짜임을 더한다. */
+/** 롱폼 형식 = 화면 만드는 방식 · 빠르기 (원고 공정 정본 §10, 대표 2026-11-24). 풀링형(pulling) = 원리 하나를 쉽게 푸는 낭독형,
+ *  관점 전달형(broll, 대표 2026-11-29) = 대표가 찍은 실사 영상 위의 1인칭 에세이 낭독(화면은 클립 창고). keypulling · key = 2026-12-22 전에
+ *  고르던 키풀링형 · 키형: 그날부터 목적은 주제에서 한 번만 고르고(YpRole) 형식은 영상의 모습만 뜻해, 이미 만든 영상에만 남은 값이다. */
 export type YpFormat = "keypulling" | "pulling" | "broll" | "key";
 export const ypFormat = (plan: Pick<YpPlan, "format"> | null | undefined): YpFormat => plan?.format === "pulling" || plan?.format === "broll" || plan?.format === "key" ? plan.format : "keypulling";
 /** Read at the 낭독형 pace (풀링형 · B-roll 에세이형): length estimates and the manuscript check. */
@@ -75,11 +75,62 @@ export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | 
 //  최신정보형 too (대표 2026-12-21 「정보형도 바로 진행」): its clips come from 클립 준비, the engine places them.
 export const ypR16 = (plan: Pick<YpPlan, "format" | "pullStyle" | "engine"> | null | undefined) => (ypPullStyle(plan) === "view" || ypPullStyle(plan) === "news") && plan?.engine === "r16";
 export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) => ypPullStyle(plan) !== "lecture";
-/** The 영상 목적 a send dialog starts on (정본 3절): 키형 → 키콘텐츠, 키풀링형 → 키풀링 콘텐츠, else 풀링 콘텐츠. The staff member may change it. */
-export const ypPurposeDefault = (plan: Pick<YpPlan, "format"> | null | undefined) => ypFormat(plan) === "key" ? "판매형" : ypFormat(plan) === "keypulling" ? "전환형" : "유입형";
-/** 키형의 옛 두 갈래 (방법형 · 소개형, 2026-12-05): 2026-12-17부터 키형 원고는 관점형 정본 3절 「키 소개형」 하나라 고르지 않는다.
- *  이미 저장된 기획안에 남은 값만 읽는다. */
-export type YpKeyStyle = "method" | "intro";
+/** The purpose an old 기획안's 형식 carried, for a video made before the purpose was picked on 주제: 키형 → 키콘텐츠, 키풀링형 → 키풀링 콘텐츠, else 풀링 콘텐츠. */
+export const ypPurposeDefault = (plan: Pick<YpPlan, "format"> | null | undefined): YpRole => ypFormat(plan) === "key" ? "판매형" : ypFormat(plan) === "keypulling" ? "전환형" : "유입형";
+type RoleOf = { role?: string; confirmedAt?: string } | null | undefined;
+const asRole = (role: string | null | undefined) => role && role in PURPOSE_NAME ? role as YpRole : null;
+/** 영상 목적 for a new 관점 한 장 (대표 2026-12-22 「처음에 한 번만 고르고」): the one picked on 주제; a video from before that reads its page, then its old 형식. */
+export const ypPurposeNow = (role: YpRole | null | undefined, plan: Pick<YpPlan, "format"> | null | undefined, page?: RoleOf): YpRole =>
+  role ?? asRole(page?.role) ?? ypPurposeDefault(plan);
+/** The one 영상 목적 the 원고, the GPT 검수 and the 기획표 read: a confirmed 관점 한 장 keeps the purpose it was confirmed for. */
+export const ypPurpose = (role: YpRole | null | undefined, plan: Pick<YpPlan, "format"> | null | undefined, page?: RoleOf): YpRole =>
+  (page?.confirmedAt ? asRole(page.role) : null) ?? ypPurposeNow(role, plan, page);
+
+/** 영상 형식 = 영상의 모습 (대표 2026-12-22): what a 기획안 picks. null = nothing picked yet (an old 키풀링형 · 키형 was a purpose, not a look). */
+export type YpLook = "view" | "news" | "broll" | "basic" | "lecture";
+export const LOOK_NAME: Record<YpLook, string> = { view: "관점형", news: "최신정보형", broll: "관점 전달형", basic: "베마이 관점형", lecture: "강의형" };
+export const LOOK_LINE: Record<YpLook, string> = { view: "원리 하나를 근거로 설득하는 설명 영상", news: "권위자의 말을 클립으로 보여 주고 관점으로 푸는 영상", broll: "실사 화면에 관점을 담담하게 건네는 에세이 영상",
+  basic: "검은 바탕에 가운데 문장과 캐릭터로 푸는 마케팅 이야기", lecture: "번호 마디로 원리를 차례로 푸는 영상(예전 형식)" };
+export const ypLook = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): YpLook | null => ypFormat(plan) === "broll" ? "broll" : ypPullStyle(plan);
+export const lookPlan = (look: YpLook): Pick<YpPlan, "format" | "pullStyle"> => look === "broll" ? { format: "broll" } : { format: "pulling", pullStyle: look };
+/** 키콘텐츠는 관점형 화면으로만 만든다 (대표 2026-12-22 가안); 베이직한 마케팅 이야기의 관점형은 베마이 관점형이다. */
+const saleLook = (look: YpLook) => look === "view" || look === "basic";
+/** The looks a channel offers for a purpose: 최신정보형 only on the 기본 채널, 관점 전달형 only where the channel card's 롱폼 기본 형식 is it, 베마이 관점형 alone on its channel. */
+export const ypLooks = (longform: string | undefined, home: boolean, role?: YpRole | null): YpLook[] => (longform === "basic" ? ["basic"] as YpLook[]
+  : ["view", ...(home ? ["news"] : []), ...(longform === "broll" ? ["broll"] : [])] as YpLook[]).filter(look => role !== "판매형" || saleLook(look));
+/** The look a 기획안 starts on: 풀링 = the channel's own, 키풀링 · 키 = 관점형. No purpose yet on a 관점형 channel = none, so the old 키풀링형 · 키형 drafts ask. */
+export const startLook = (longform: string | undefined, role?: YpRole | null): YpLook | null => longform === "basic" ? "basic"
+  : longform === "broll" && (role ?? "유입형") === "유입형" ? "broll" : role || longform === "pulling" ? "view" : null;
+/** Why the purpose or the look still holds the 기획안 컨펌 of a 롱폼, or "". */
+export function lookMissing(kind: YpKind | null | undefined, role: YpRole | null | undefined, plan: Pick<YpPlan, "format" | "pullStyle">) {
+  if (kind !== "anim" && kind !== "live") return "";
+  if (!role) return "주제에서 영상 목적(풀링 · 키풀링 · 키)을 골라 주세요";
+  if (kind === "live") return "";
+  const look = ypLook(plan);
+  if (!look) return "영상 형식을 골라 주세요";
+  return role === "판매형" && !saleLook(look) ? `키콘텐츠는 관점형으로만 만들어요. ${LOOK_NAME[look]} 말고 관점형을 골라 주세요` : "";
+}
+/** A video already past 기획안 whose purpose and 형식 disagree: the 담당자 is asked which one is right, nothing is changed for them. "" = they agree. */
+export function purposeClash(role: YpRole | null | undefined, plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) {
+  if (!role) return "";
+  const look = ypLook(plan), old = ypPurposeDefault(plan);
+  if (!look) return old === role ? "" : `주제에서 고른 목적은 ${PURPOSE_NAME[role]}인데, 기획안의 예전 형식은 ${PURPOSE_NAME[old]}용이에요`;
+  return role === "판매형" && !saleLook(look) ? `주제에서 고른 목적은 ${PURPOSE_NAME[role]}인데, 기획안의 영상 형식은 ${LOOK_NAME[look]}이에요(키콘텐츠는 관점형으로만 만들어요)` : "";
+}
+/** 키 세 포맷 (관점형 정본 3절 「키 세 포맷 짜임」, 대표 2026-12-22): which order a 키콘텐츠 원고 follows. The orders themselves stay in the 정본. */
+export type YpKeyForm = "method" | "cause" | "compare";
+export const KEY_FORMS: Record<YpKeyForm, { name: string; line: string }> = { method: { name: "방법형", line: "어떻게 찾지?" }, cause: { name: "원인형", line: "해 봤는데 왜 아직도 모르지?" }, compare: { name: "비교형", line: "다른 검사와 뭐가 다르지?" } };
+/** Nobody picked one = 방법형, the 정본's 기본. */
+export const keyFormOf = (form: YpKeyForm | null | undefined): YpKeyForm => form ?? "method";
+/** The line the 관점 한 장 · 원고 cards carry for a 키콘텐츠 ("" for the others). */
+export const keyFormLine = (role: string, form: YpKeyForm | null | undefined) => role !== "판매형" ? ""
+  : `이 편은 ${KEY_FORMS[keyFormOf(form)].name}입니다${form ? "" : "(담당자가 아직 고르지 않아 기본인 방법형으로 봅니다)"}. 「[공통] 집필 — 관점형」 3절 「키 세 포맷 짜임」의 그 순서로 씁니다.`;
+/** Why the 관점 한 장 on screen was made for something else (the purpose or the 키 포맷 changed after it), or "". */
+export function pageMismatch(purpose: YpRole, form: YpKeyForm | null | undefined, page: { role?: string; keyForm?: YpKeyForm } | null | undefined) {
+  if (!page) return "";
+  if (page.role && page.role !== purpose) return `이 한 장은 ${purposeName(page.role)}로 만들었는데, 지금 목적은 ${PURPOSE_NAME[purpose]}예요`;
+  return purpose === "판매형" && keyFormOf(page.keyForm) !== keyFormOf(form) ? `이 한 장은 ${KEY_FORMS[keyFormOf(page.keyForm)].name}으로 만들었는데, 지금 고른 포맷은 ${KEY_FORMS[keyFormOf(form)].name}이에요` : "";
+}
 /** 영상 목소리 (대표 2026-12-07, 시안 C): 롱폼 어느 형식이든 B-roll 목소리 모델을 밝게 읽은 목소리를 고를 수 있다. 빠르기 · 쉼은 형식 그대로
  *  (풀링형 · 키형 · 키풀링형 = 낭독 D, B-roll 에세이형 = 1배 · 긴 쉼). null = 그 형식의 기본(B-roll 에세이형은 차분한 B-roll 목소리). */
 // m2 · l2 = 유튜브 공통 음성 로직 정본 (대표 2026-12-12): the B-roll model read a whole paragraph at once, picked by its transcript, nothing stretched.
@@ -91,7 +142,7 @@ export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm" | "plain";
 export const ypVoiceStyle = (plan: Pick<YpPlan, "format"> | null | undefined): "m2" | "plain" => ypFormat(plan) === "broll" ? "plain" : "m2";
 export interface YpPlan {
   titles: { id: string; text: string }[]; thumbs: YpThumb[];
-  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; keyStyle?: YpKeyStyle; voiceStyle?: YpVoiceStyle; engine?: "base" | "r16";
+  opening: string; body: string; closing: string; note: string; extraRefs: YpRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; voiceStyle?: YpVoiceStyle; engine?: "base" | "r16";
   /** The staff AI's last draft: who made it, and (when the PD had already written) the draft waiting beside the fields. */
   /** lack: 「참고 영상 부족」 — every stage was searched and too few videos passed, so the AI made no title or copy. */
   ai?: { by: string; model: string; at: string; jobId: string; patterns?: YpPatterns; lack?: string };
@@ -131,9 +182,13 @@ export interface YpOutline {
   styleKeeps?: StyleKeep[];
   /** 원고 쓰는 순서: 7단계 읽은 절 and 8단계 따로 검사, written before 다음: 제작 (관점형 원고 goes by records instead). */
   stepNotes?: ScriptStepNotes;
+  /** 키 세 포맷 picked for a 키콘텐츠, before the 관점 한 장 is confirmed; absent = 「아직 안 고름」 (방법형으로 봄). */
+  keyForm?: YpKeyForm;
   /** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the page before the 원고 — made by the AI or typed — and the owner's 확인,
    *  which opens 「내 AI로 원고 쓰기」 and goes with the job. Changing the page takes the 확인 off. */
   viewpoint?: { md: string; by: string; at: string; model?: string; jobId?: string; trace?: CanonTrace[]; confirmedAt?: string; confirmedBy?: string; role?: string;
+    /** The 키 세 포맷 the page was written for (키콘텐츠 only). */
+    keyForm?: YpKeyForm;
     /** 영상 QA 5/7: the 개념어 쌍 the owner picked from the page's 보기; the 원고 card gets only this one. */
     pair?: string };
   /** The staff AI's working notes behind its draft (원고 공정 정본 §8-2): kept for reading, not edited. */
@@ -272,6 +327,8 @@ export interface YpReview2 {
   history?: Pick<YpReview2, "source" | "key" | "at" | "pass" | "gates">[];
   paragraphKeys?: string[];
   reviewedParagraphs?: number[];
+  /** What a 판매가 들어가는 편 was judged for: the purpose, and a 키콘텐츠's 포맷 (판매형 · method). A judgement for another one is not reused. */
+  sale?: string;
   /** 영상 QA 2/7: the project's billed GPT 검수 runs and their 원 so far; partial = runs from before this was kept, their 원 unknown. */
   tally?: { runs: number; won: number; partial?: boolean };
   key: string; pass?: boolean; gates: { gate: number; pass: boolean; items: YpReview2Item[] }[]; doubts: string[]; error?: string;
@@ -403,6 +460,9 @@ export const thumbReady = (thumb: YpThumb | null | undefined, kind?: YpKind | nu
 /** 영상 목적 (대표 2026-12-14 용어 통일, 유튜브 채널 지도): the stored values stay 유입형 · 전환형 · 판매형; staff and AI see these names. */
 export const PURPOSE_NAME: Record<string, string> = { 유입형: "풀링 콘텐츠", 전환형: "키풀링 콘텐츠", 판매형: "키콘텐츠" };
 export const purposeName = (role: string) => PURPOSE_NAME[role] ?? role;
+/** 권유 안내 (관점형 정본 3절 「목적별 차이」, 대표 2026-12-22): it follows the purpose, never the 형식. */
+export const PURPOSE_LINE: Record<YpRole, string> = { 유입형: "조회를 모으는 영상이에요. 말로 구독 · 진단 · 상품을 권하지 않아요.", 전환형: "조회를 모으다가 맨 끝에서 채널 상품을 말로 한 번 권하는 영상이에요.",
+  판매형: "시청자가 이미 가진 문제에서 시작해 답을 영상 안에서 끝내고, 채널 상품을 말로 두 번까지 권하는 영상이에요." };
 export const PLAN_FIELD = { opening: "약속", body: "재료 · 논점 후보", closing: "남길 한 문장" } as const;
 /** The one-line reason the 기획안 컨펌 request is not ready, or "" (시안 draftMissing). */
 export function draftMissing(plan: YpPlan, kind?: YpKind | null) {
@@ -434,8 +494,8 @@ export function confirmPlan(plan: YpPlan, at: string): NonNullable<YpPlan["confi
   return confirmed;
 }
 /** Plan fields → the keys the approver ticks in 수정 요청 (GATE_FIELDS.draft). */
-export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "keyStyle" | "voiceStyle" | "engine" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
-  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", keyStyle: "draft.format", voiceStyle: "draft.format", engine: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
+export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "voiceStyle" | "engine" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
+  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", voiceStyle: "draft.format", engine: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
 };
 
 // ── 구성안 (S4) ──

@@ -14,7 +14,7 @@ test("채널 옮기기: the maker, the PD or an admin moves a video to another c
   for (const stage of ["shorts", "done"]) assert.equal(channelMovable(video(stage), "pd", true), false, stage);
   assert.match(read("lib/server/youtube-process.ts"), /key === "channel" && channelMovable\(project, actor\.ownerId/);
   // past 주제 the topic screen sends the channel on its own, so the other locked fields are not sent with it
-  assert.match(read("components/youtube-process-plan.tsx"), /\{ assigneeId: next\.assigneeId, \.\.\.\(moved \? \{ channel: next\.channel \} : \{\}\) \}/);
+  assert.match(read("components/youtube-process-plan.tsx"), /\{ assigneeId: next\.assigneeId, \.\.\.\(moved \? \{ channel: next\.channel \} : \{\}\), \.\.\.\(roleMovable\(base\)/);
 });
 
 test("업로드 안전장치: a video of another channel never goes up on the first connection", () => {

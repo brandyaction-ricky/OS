@@ -6,7 +6,7 @@ import { apiRequest } from "@/lib/api-client";
 import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
 import { actingLines, actingMissing, chapterMissing, myinCleanScript } from "@/lib/myin-script";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypPurposeDefault, ypR16, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, KEY_FORMS, keyFormOf, purposeClash, ypPurpose, ypPurposeNow, ypR16, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
 import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
@@ -178,8 +178,9 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const channelName = channelOf(useChannelCards(), project?.yp.topic.channel)?.name ?? "";
   // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 → 쓰기 → 검사 → 확인 (all by the 담당자, 대표 2026-12-18), each step from its record; 〔 〕 left in a 낭독 line holds 제작.
   const view = spokenOnly && ypViewFamily(page.bundle?.stages.plan.data);
-  // 영상 목적 (관점형 정본 3절): the one the 관점 한 장 was made for, else the 형식's usual one.
-  const purpose = (view ? form?.viewpoint?.role : undefined) ?? project?.yp.topic.role ?? ypPurposeDefault(page.bundle?.stages.plan.data);
+  // 영상 목적 (관점형 정본 3절, 대표 2026-12-22): picked once on 주제; a confirmed 관점 한 장 keeps the one it was confirmed for.
+  const topicRole = project?.yp.topic.role, purpose = ypPurpose(topicRole, page.bundle?.stages.plan.data, form?.viewpoint), clash = purposeClash(topicRole, page.bundle?.stages.plan.data);
+  const keyFormName = purpose === "판매형" ? `${KEY_FORMS[keyFormOf(form?.keyForm)].name}${form?.keyForm ? "" : " (아직 고르지 않아 기본으로 봐요)"}` : "";
   const brackets = useMemo(() => spokenOnly ? bracketLines(myinCleanScript(spoken(script)).spoken) : [], [spokenOnly, script, spoken]);
   const acting = useMemo(() => spokenOnly ? actingMissing(actingLines(myinCleanScript(spoken(script)).spoken)) : "", [spokenOnly, script, spoken]);
   const noChapter = spokenOnly && scriptChars(script) && !news && ypR16(page.bundle?.stages.plan.data) ? chapterMissing(script) : "";
@@ -363,7 +364,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
         {news ? <YpSection n={2} title="클립 준비" gq="원고의 [클립 n]마다 영상 주소 · 구간" need>
           <NewsClipPrep script={form.script} clips={form.clips} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
         {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" gq="6단계 · 담당자 확인" need>
-          <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
+          <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} purpose={purpose} keyForm={form.keyForm} clash={form.viewpoint?.confirmedAt ? "" : clash} pickForm={keyForm => void notePatch({ keyForm })} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
             ask={() => setAskViewpoint(true)} save={(md, confirm, pair) => void notePatch({ viewpoint: { md, confirm, ...(pair ? { pair } : {}) } })} /></YpSection> : null}
         <YpSection n={(news ? 3 : 2) + (view ? 1 : 0)} title="원고" need extra={<span className="yp-sec-acts">
           {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}
@@ -456,8 +457,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>{PLAN_FIELD.opening}</b>{plan?.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan?.closing || "—"}</li></ul>
         </> : <ul className="yp-open-list">{[...project.yp.topic.refs, ...(plan?.extraRefs ?? [])].map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a></li>)}
           {!project.yp.topic.refs.length && !plan?.extraRefs.length ? <li className="yp-pempty">없음</li> : null}</ul>}</div></section></aside></div>
-      <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10, role: purpose, roleLocked: view && Boolean(form.viewpoint?.role) }} />
-      <SendDialog page={page} task="viewpoint" open={askViewpoint} onClose={() => setAskViewpoint(false)} job={viewpointJob} defaults={{ role: purpose }} />
+      <SendDialog page={page} task="script" open={send} onClose={() => setSend(false)} job={job} defaults={{ minutes: form.spec.runtimeMin ?? 10, role: purpose, keyForm: keyFormName }} />
+      <SendDialog page={page} task="viewpoint" open={askViewpoint} onClose={() => setAskViewpoint(false)} job={viewpointJob} defaults={{ role: ypPurposeNow(topicRole, plan, form.viewpoint), keyForm: keyFormName }} />
       <SendDialog page={page} task="script-notes" open={Boolean(ask?.ids.length)} onClose={() => setAsk(null)} job={notesJob} extra={ask?.ids.length ? { notes: ask.ids, ...(ask.fresh ? { fresh: true } : {}) } : undefined} />
     </> : null}
   </YpFrame>;
