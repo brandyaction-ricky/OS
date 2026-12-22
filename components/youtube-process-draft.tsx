@@ -56,7 +56,9 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   const longform = project?.yp.topic.type === "live" || project?.yp.topic.type === "anim", drafting = project?.yp.stage === "draft";
   // Past 기획안 the video shows the purpose it is really made for (its confirmed 관점 한 장, or the old 형식 of a video from before).
   const role = drafting || !form ? project?.yp.topic.role : ypPurpose(project?.yp.topic.role, form, page.bundle?.stages.outline.data.viewpoint);
-  const look = form ? ypLook(form) : null, offered = ypLooks(channelOf(channelCards, project?.yp.topic.channel)?.longform, homeChannel, role);
+  const look = form ? ypLook(form) : null;
+  // Until the channel cards are in, only the look already picked is shown: no other channel's looks, no warning about its own.
+  const offered = look && project?.yp.topic.channel && !channelCards.length ? [look] : ypLooks(channelOf(channelCards, project?.yp.topic.channel)?.longform, homeChannel, role);
   const looks = look && !offered.includes(look) ? [...offered, look] : offered;
   const roleHref = project ? stepHref(0, project.id) : "";
   const can = (key: keyof typeof PLAN_FIELD_KEY) => Boolean(project && project.yp.stage === "draft" && (fields === "all" || fields.includes(PLAN_FIELD_KEY[key])));
