@@ -16,7 +16,7 @@ else, so it made no video.
 news.json (최신정보형): {script: the whole 원고, clips: [{n, url, start, end, label}]} — each clip's part is taken from its address
 (tools/news/splice.py, as the 기본 화면 does) into the episode before it is timed. Exit 40+n: clip n could not be taken.
 """
-import json, os, re, shutil, subprocess, sys
+import hashlib, json, os, re, shutil, subprocess, sys
 from difflib import SequenceMatcher
 
 ENGINE = os.environ.get("R16_ENGINE", "")
@@ -269,20 +269,36 @@ def srt(ep, out):
     open(out, "w", encoding="utf-8").write("\n".join(f"{i}\n{stamp(x['s'])} --> {stamp(x['e'])}\n{x['t']}\n" for i, x in enumerate(subs, 1)))
 
 
+def drawn_from(ep):
+    """One fingerprint of everything build/r16.mp4 is drawn from: the page, its scripts, and the pictures, sound and fonts it opens."""
+    build, h = os.path.join(ep, "build"), hashlib.sha256()
+    opened = [os.path.relpath(os.path.join(at, f), build) for d in ("media", "fonts") for at, _, names in os.walk(os.path.join(build, d)) for f in names]
+    for f in ["index.html", "scenes.js", "timeline.js", "tpl.js", "render.js", *sorted(opened)]:
+        with open(os.path.join(build, f), "rb") as body: h.update(f"{f} {hashlib.sha256(body.read()).hexdigest()}\n".encode())
+    return h.hexdigest()
+
+
 def video(work, plan_file, out, small=""):
-    """small = "--small": the ③ preview clip at 960×540 (the engine has one quality; ④ draws the full video anew)."""
+    """small = "--small": the ③ preview clip at 960×540. The engine has one quality, so ③ already draws the full video (about 4 minutes a
+    video minute); ④ runs every check again and takes that file when nothing it is drawn from has changed since."""
     ep, empty = put_plan(work, plan_file)
     if empty: print(f"r16: 그림 자리 {len(empty)}곳이 비어 있습니다 — {', '.join(empty)}", file=sys.stderr); sys.exit(4)
-    code, notes = draw(work, plan_file, ep, "scenes", "sound", "check", "page", "look", "mp4")
-    made, bad = os.path.join(ep, "build", "r16.mp4"), caught(ep)
+    code, notes = draw(work, plan_file, ep, "scenes", "sound", "check", "page", "look")
+    made, key, bad = os.path.join(ep, "build", "r16.mp4"), os.path.join(ep, "build", "r16.mp4.key"), caught(ep)
+    if not code and not bad:
+        if os.path.exists(made) and os.path.exists(key) and open(key).read() == drawn_from(ep): print("r16: 바뀐 것이 없어 미리보기 때 그린 영상을 그대로 씁니다")
+        else:
+            for old in (made, key):
+                if os.path.exists(old): os.remove(old)
+            code, bad = engine(ep, "mp4"), caught(ep)   # its own gate runs once more before it draws
+            if not code and os.path.exists(made): open(key, "w").write(drawn_from(ep))
     qa(out, notes + bad)
-    if code or not os.path.exists(made):
+    if code or bad or not os.path.exists(made):
         print("r16: 영상을 만들지 못했습니다(점검에 걸렸거나 렌더가 멈춤 — 위 엔진 로그)", file=sys.stderr); sys.exit(5 if bad else 1)
     if small: subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", made, "-vf", "scale=960:540", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
                               "-c:a", "copy", "-movflags", "+faststart", out], check=True)
     else: shutil.move(made, out)
     srt(ep, re.sub(r"\.[^.]+$", ".srt", out))
-
 
 if __name__ == "__main__":
     cmd, *rest = sys.argv[1:]
