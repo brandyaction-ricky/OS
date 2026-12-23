@@ -14,8 +14,8 @@ test("문장별 연기 지시: the canon list, sentence split and no three in a 
 test("문장별 연기 지시: the start switch reaches the run, the render PC job and the engine file", async () => {
   const run = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(run, /dirsOn \? \["sentence-dirs"\] : \[\]/, "on and off are two runs");
-  assert.match(run, /const dirsOn = Boolean\(settings\?\.voiceDirs\) && [^;]*input\.renderer !== "broll";/, "B-roll 차분판 never (owner 2026-12-21)");
-  assert.match(await readFile(new URL("../components/myin-make-settings.tsx", import.meta.url), "utf8"), /\{fresh && !short && !broll \? <label className="yt-check"><input type="checkbox" checked=\{Boolean\(value\.voiceDirs\)\}/, "and the box is not shown");
+  assert.match(run, /const dirsOn = Boolean\(settings\?\.voiceDirs\) && [^;]*!input\.voiceStyle\?\.startsWith\("plain"\) && input\.renderer !== "broll";/, "담백판 never (owner 2026-12-21 · 12-23)");
+  assert.match(await readFile(new URL("../components/myin-make-settings.tsx", import.meta.url), "utf8"), /\{fresh && !short && !plainVoice \? <label className="yt-check"><input type="checkbox" checked=\{Boolean\(value\.voiceDirs\)\}/, "and the box is not shown");
   assert.match(run, /run\.voiceDirs \? \{ sentDirs: run\.voiceDirs\.rows \}/);
   assert.match(run, /Boolean\(m\.voiceDirs\) === Boolean\(like\.voiceDirs\)/, "a voice lends paragraphs only to one made the same way");
   const worker = await readFile(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");

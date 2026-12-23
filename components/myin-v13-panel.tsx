@@ -134,7 +134,7 @@ const when = (iso: string) => new Intl.DateTimeFormat("ko-KR", { month: "numeric
  * storyboard and its confirmation, the drafts (2026-10-27: before the paid CTA voice and the sound pass), then the finished video and handouts. Where the pilot is closed
  * (production today) it says so instead.
  */
-export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, voiceText, title = "", short = false, channel, folded = false, finals = 0, recycled = false, pulling = false, broll = false, ad = false, format, pd = "", planRenderer = null, inReview = false, cannotStart = "" }: { sourceId: string; finalNote?: ReactNode; embedded?: boolean; onFinal?: () => void;
+export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, voiceText, title = "", short = false, channel, folded = false, finals = 0, recycled = false, pulling = false, broll = false, plainVoice = false, ad = false, format, pd = "", planRenderer = null, inReview = false, cannotStart = "" }: { sourceId: string; finalNote?: ReactNode; embedded?: boolean; onFinal?: () => void;
   /** 로건 11-13 「제작 탭 = 편집 화면 하나」: the editor screen in the page, where the video is now (with its one next action) and the five
    *  step cards folded under it; `finals` is how many finished versions 제작 lists. */ folded?: boolean; finals?: number;
   /** The project's 채널 카드 (다채널 1단계): its look is picked first; none means the 기본 채널, the first. */ channel?: string;
@@ -149,7 +149,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   /** The spoken paragraphs, for the company-money estimate shown before the voice is made (owner request 2026-10-25). */ voiceText?: string;
   /** 숏폼 (2026-10-28): drawn 9:16 by the render PC — no music, 구독 대사 or handouts, and its ④ goes straight on to the full video. */ short?: boolean;
   /** 롱폼에서 나온 숏폼: the longform's voice is cut, nothing is voiced (0원). */ recycled?: boolean;
-  /** B-roll 에세이형 (기획안 형식): 제작 설정 asks its 화면 스타일 before the run exists. */ broll?: boolean }) {
+  /** B-roll 에세이형 (기획안 형식): 제작 설정 asks its 화면 스타일 before the run exists. */ broll?: boolean;
+  /** 담백판 (관점형 · 관점 전달형): read without 문장별 연기 지시, so the choice and its cost are not shown. */ plainVoice?: boolean }) {
   const cost = useCostConfirm(), { myinVoice, sonnet } = useCostModels();
   // Fish drama-3 bills by the bytes it reads; ask before a new script is voiced, and before the storyboard's 구독 요청 lines are.
   const askVoice = async (text: string, again: string, takes = false) => {
@@ -164,7 +165,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   // 영상 QA 4단계 6 · 8번: counted once for the button and the confirm. 베마이 · 관점 전달형 · r16 draw no AI photos and speak no 구독 대사 (풀링형 neither the latter).
   const dirsCost = (text: string) => tokenEstimate(sonnet, text.length + 3_000, 8_000) ?? 0;
   const startCost = (text: string) => {
-    const voice = voiceEstimate(text, myinVoice), cta = !pulling && !planRenderer, photos = !planRenderer, dirs = Boolean(settings.voiceDirs) && !broll;
+    const voice = voiceEstimate(text, myinVoice), cta = !pulling && !planRenderer, photos = !planRenderer, dirs = Boolean(settings.voiceDirs) && !plainVoice;
     // Every paragraph is read until one reading says the script (1.3–2.3 readings on the seven voices of 12-13 to 12-22, 3 at most), and
     // the caught paragraphs once more the same way (쉼 · 음이탈 점검 → 다시 낭독): four times the script, over what those voices spent.
     return { voice, cta, photos, dirs, amount: voiceEstimate(text.repeat(4), myinVoice).krw + (cta ? voiceEstimate("가".repeat(600), myinVoice).krw : 0) + (photos ? MYIN_AI_PHOTOS_MAX * AI_PHOTO_KRW : 0) + (dirs ? dirsCost(text) : 0) };
@@ -442,7 +443,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {stopStart}
         <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy || cannotStart)} onClick={() => void start()}>{busy === "start" ? "시작하는 중…" : autoMode ? "영상 만들기 시작" : "음성 만들기"}</button>
           {recycled ? <small>롱폼 음성을 잘라 써요 · 음성 비용 0원</small> : <CostTag kind="paid" amount={startAmount} upTo={autoMode} />}</div>
-        {busy === "start" ? <small role="status">{settings.voiceDirs && !broll ? "문장마다 연기 지시를 고르는 중이에요(1~4분). " : ""}시작되면 이 화면이 저절로 바뀌어요.</small> : null}</>;
+        {busy === "start" ? <small role="status">{settings.voiceDirs && !plainVoice ? "문장마다 연기 지시를 고르는 중이에요(1~4분). " : ""}시작되면 이 화면이 저절로 바뀌어요.</small> : null}</>;
     } else if (run.status === "blocked") {
       head = `${stepNo}/5 ${run.lastErrorCode === "MYIN_CANCELLED" ? "작업을 취소했어요" : "멈췄어요"}`;
       body = <><StopNote run={run} />{look(stepNo, "그 단계 열어서 다시 하기")}</>;
@@ -511,7 +512,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
 
     <MyinMakeSettings pd={who} pictures={pictures} dirsAmount={startText.trim() ? dirsCost(startText) : null} sourceId={sourceId} token={accessToken} short={short} run={run} fresh={!run || Boolean(run.scriptChanged)} editing={editingSettings}
       onEditing={(open) => open ? openSettings() : setEditingSettings(false)} styles={styles} styleId={styleId ?? run?.style?.id ?? channelOf(styles, channel)?.id ?? ""} onStyle={setStyleId}
-      broll={broll || run?.renderer === "broll"} value={settings} onChange={setSettings} localPc={localPc} onLocalConnected={() => void reloadLocal()} onSaved={() => void load()} />
+      broll={broll || run?.renderer === "broll"} plainVoice={plainVoice} value={settings} onChange={setSettings} localPc={localPc} onLocalConnected={() => void reloadLocal()} onSaved={() => void load()} />
 
     {folded && pictures ? <EditorScreenEntry token={accessToken} projectId={sourceId} title={title} onFinal={() => { onFinal?.(); void load(); }} finals={finals} inline paidOk={Boolean(run?.paidOk)} /> : null}
     {nowCard ?? jobLine}

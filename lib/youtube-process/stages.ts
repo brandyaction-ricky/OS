@@ -136,12 +136,16 @@ export function pageMismatch(purpose: YpRole, form: YpKeyForm | null | undefined
 /** 영상 목소리 (대표 2026-12-07, 시안 C): 롱폼 어느 형식이든 B-roll 목소리 모델을 밝게 읽은 목소리를 고를 수 있다. 빠르기 · 쉼은 형식 그대로
  *  (풀링형 · 키형 · 키풀링형 = 낭독 D, B-roll 에세이형 = 1배 · 긴 쉼). null = 그 형식의 기본(B-roll 에세이형은 차분한 B-roll 목소리). */
 // m2 · l2 = 유튜브 공통 음성 로직 정본 (대표 2026-12-12): the B-roll model read a whole paragraph at once, picked by its transcript, nothing stretched.
-export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm" | "plain";
+export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm" | "plain" | "plain105";
 /** 통일판 (대표 2026-12-13 「풀링 키풀링 할 거 없이 이 버전으로 음성 통일하자」): every longform reads in m2, whatever an older 기획안 picked —
  *  except B-roll 에세이형, which reads in 담백판 (대표 2026-12-21: 차분판 「음성이 너무 차분한 것 같애」 → 견본 B 「B안으로 하되 속도는 지금 차분판
  *  속도 그대로」: 할 말은 하는 사람처럼 담백하고 또렷하게 · 화내지 않고, 1.0배, 쉼은 통일판과 같음, 문장별 연기 지시 없음). A new style name, so
- *  no 차분판 paragraph is lent to it (voiceDonors). A voice already made keeps its own style (the render PC's voice_style.txt). */
-export const ypVoiceStyle = (plan: Pick<YpPlan, "format"> | null | undefined): "m2" | "plain" => ypFormat(plan) === "broll" ? "plain" : "m2";
+ *  no 차분판 paragraph is lent to it (voiceDonors). A voice already made keeps its own style (the render PC's voice_style.txt).
+ *  관점형 reads in 담백판 at 1.05 (대표 2026-12-23 「담백판 1.05배로 하자」, three samples of 「애매한 재능이 잔인한 이유」), also without 문장별 연기 지시;
+ *  베마이 관점형 and 최신정보형 too (대표 같은 날 「1.05로 맞추기」), and 베이직한 생각 stays at 1.0 whatever the look (대표 2026-12-23 「베이직한 생각만 1.0 그대로」).
+ *  channelLongform: the channel card's 롱폼 기본 형식 — "broll" is 베이직한 생각. */
+export const ypVoiceStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined, channelLongform?: string): "m2" | "plain" | "plain105" =>
+  ypFormat(plan) === "broll" ? "plain" : !ypPullStyle(plan) || ypPullStyle(plan) === "lecture" ? "m2" : channelLongform === "broll" ? "plain" : "plain105";
 /** gives: what that video does for its viewers (해 주는 일, 영상 방향 2026-12-22). */
 export type YpPlanRef = YpRef & { gives?: string };
 export interface YpPlan {
