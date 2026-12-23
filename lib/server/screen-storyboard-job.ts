@@ -5,7 +5,7 @@ import { SCREEN_MOMENTS, SCREEN_PHOTOS } from "@/lib/screen-stock";
 import { askedPhotos, checkScreen, SCREEN, SCREEN_EXAMPLE, screenFields, SCREEN_NAMES, SCREEN_PARTS, SCREEN_ROWS, type ScreenAsset } from "@/lib/screen-storyboard";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { roleDoc } from "./canon-roles";
-import { myinCommonsPhoto, myinPhotoForQuery } from "./myin-photo-candidates";
+import { myinCommonsPhoto, myinUnsplashPhoto } from "./myin-photo-candidates";
 
 export const SCREEN_CANON_ROLE = "youtube.look.screen";
 export async function screenCanon(service = createServiceSupabase()) {
@@ -101,7 +101,7 @@ export async function checkScreenResult(value: unknown, input: { words: [number,
   const before = askedPhotos(input.before).list, lost: string[] = [];
   const found = await Promise.all(asked.list.map(async (a): Promise<ScreenAsset | null> => {
     const same = before.some((b) => b.file === a.file && b.query === a.query && b.commons === a.commons) && input.saved?.find((s) => s.file === a.file);
-    const photo = same ? { url: same.url, source: same.source, license: same.license } : a.commons ? await myinCommonsPhoto(a.commons) : await myinPhotoForQuery(a.query!, "landscape") ?? `「${a.query}」로 사진을 찾지 못했어요 — 다른 검색어로 써요`;
+    const photo = same ? { url: same.url, source: same.source, license: same.license } : a.commons ? await myinCommonsPhoto(a.commons) : await myinUnsplashPhoto(a.query!, "landscape") ?? `「${a.query}」로 사진을 찾지 못했어요 — 더 쉬운 영어 낱말로 바꾸거나 commons로 적어요`;
     if (typeof photo === "string") { lost.push(`assets ${a.file}: ${photo}`); return null; }
     return { kind: "situations", file: a.file, ...photo, use: "" };
   }));

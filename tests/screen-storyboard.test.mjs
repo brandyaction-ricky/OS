@@ -67,7 +67,7 @@ test("익숙한 화면: the card's example passes its own check, and the card na
   assert.deepEqual(assets.map((a) => a.file), ["움짤:Speech:-Stage-Fright-and-What-to-Do-About-It-(1949)", "캡처:en.wikipedia.org/wiki/Habit", "shoes.jpg"]);
   assert.ok(checkScreen(SCREEN_EXAMPLE, said).issues.join().includes("shoes.jpg"), "a photo nobody found is sent back");
   for (const x of [...Object.values(SCREEN_PARTS), ...Object.values(SCREEN_ROWS)]) assert.ok(x.about && screenFields(x.of));
-  assert.match(readFileSync("lib/server/screen-storyboard-job.ts", "utf8"), /stop\(\[\.\.\.asked\.issues, .*\n[\s\S]*myinPhotoForQuery/, "photos are looked up only when nothing else is wrong");
+  assert.match(readFileSync("lib/server/screen-storyboard-job.ts", "utf8"), /stop\(\[\.\.\.asked\.issues, .*\n[\s\S]*await myinUnsplashPhoto\(/, "photos are looked up only when nothing else is wrong");
 });
 
 test("익숙한 화면: photos and sources — the AI writes no address, and every source reaches the description", () => {
