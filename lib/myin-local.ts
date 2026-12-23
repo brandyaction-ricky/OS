@@ -61,9 +61,11 @@ type RunKind = { layout?: string | null; renderer?: string | null; news?: boolea
 /** 숏폼 · B-roll · 베마이 · r16 · 최신정보형 are drawn only on a render PC that keeps their engine, clips or art (a member's computer never claims them). */
 const renderPcOnly = (run: RunKind) => Boolean(run.layout || run.renderer || run.news);
 /** Where the next steps are made, as the screen says it — the same rule as settingsPlace. */
-export function placeName(settings: { place: "pc" | "local"; name: string } | null | undefined, run: RunKind & { localReady: boolean } | null) {
-  if (settings?.place !== "local" || (run && renderPcOnly(run))) return "영상 만드는 컴퓨터";
-  return run && !run.localReady ? "영상 만드는 컴퓨터 (이 영상은 내 컴퓨터용 음성이 없어요)" : `${settings.name}님 컴퓨터`;
+/** The render PC with the name of the one that has this video, once one took it. */
+export const renderPcName = (run: { pc?: string | null } | null) => run?.pc ? `영상 만드는 컴퓨터(${run.pc})` : "영상 만드는 컴퓨터";
+export function placeName(settings: { place: "pc" | "local"; name: string } | null | undefined, run: RunKind & { localReady: boolean; pc?: string | null } | null) {
+  if (settings?.place !== "local" || (run && renderPcOnly(run))) return renderPcName(run);
+  return run && !run.localReady ? `${renderPcName(run)} (이 영상은 내 컴퓨터용 음성이 없어요)` : `${settings.name}님 컴퓨터`;
 }
 
 /** 재작업 정리 (대표 2026-12-08): only a later full video landed from this time on clears older folders; folders made before stay. */

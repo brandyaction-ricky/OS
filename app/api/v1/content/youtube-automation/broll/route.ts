@@ -16,7 +16,7 @@ const noStore = { headers: { "cache-control": "private, no-store" } };
 
 /**
  * The B-roll 클립 창고 screen: newest clips with strips, a word search over the tags, 빼 둔 clips apart. Staff only (table policy).
- * ?search=words: the staff AI's broll_search (agent key, knowledge.read) — usable clips ranked for the words, no strips.
+ * ?search=words: the staff AI's broll_search (agent key, knowledge.read) — usable clips ranked for the words, no strips; &kind=stock|own only those.
  */
 export async function GET(request: Request) {
   try {
@@ -30,7 +30,8 @@ export async function GET(request: Request) {
       if (!staff) throw new ApiError(403, "BROLL_STAFF_ONLY", "클립 창고는 직원만 찾을 수 있습니다.");
       const skip = (url.searchParams.get("skip") ?? "").split(",").filter(Boolean).slice(0, 400);
       const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit") ?? 12) || 12));
-      return NextResponse.json({ clips: rankBrollClips(await usableBrollRows(service), search.slice(0, 120), { limit, skip }) }, noStore);
+      const kind = z.enum(["stock", "own"]).optional().catch(undefined).parse(url.searchParams.get("kind") ?? undefined);
+      return NextResponse.json({ clips: rankBrollClips(await usableBrollRows(service), search.slice(0, 120), { limit, skip, kind }) }, noStore);
     }
     const actor = await authenticateRequest(request, { allowAgent: false });
     return NextResponse.json(await listBrollClips(actor.supabase, { q: url.searchParams.get("q")?.slice(0, 80) ?? "", excluded: url.searchParams.get("excluded") === "1",

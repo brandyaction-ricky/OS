@@ -94,7 +94,7 @@ test("claims carry the PC's name, the run keeps it, and a PC without the folder 
   assert.equal((media.match(/broll: z\.literal\(true\)\.optional\(\)/g) ?? []).length, 5);
   assert.equal((worker.match(/\.\.\.brollClaim/g) ?? []).length, 4);
   assert.match(worker, /action: "myin_claim", .*\.\.\.brollVoiceClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField/, "voicing a B-roll run also needs its own voice id");
-  assert.match(worker, /\.\.\.\(engine\(\) \? \{ engine: engine\(\) \} : \{\}\), \.\.\.pcField, \.\.\.\(local \? \{ voice: localVoice\(\) \} : \{\}\) \}\)/, "and on its heartbeat");
+  assert.match(worker, /\.\.\.\(engine\(\) \? \{ engine: engine\(\) \} : \{\}\), \.\.\.pcField, \.\.\.\(local \? \{ voice: localVoice\(\) \} : \{ cancels: true \}\) \}\)/, "and on its heartbeat");
   assert.match(worker, /const worked = held \? false : await/, "a held PC takes no work");
   assert.match(worker, /export async function processMyinCta\(\) \{[\s\S]*?if \(job\.seed\) await myinRebuild\(job\.runId, job\.seed, job\.layout\);[\s\S]*?myinDirs\(job\.runId\)/);
   assert.match(worker, /copyEngine\(layout === "short" \? myinPkgShort : myinPkg, work\)/, "a moved 숏폼 is rebuilt from the vertical engine");

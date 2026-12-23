@@ -21,9 +21,9 @@ test("the heartbeat tells the render PC to stop a run a newer run of the same vi
   const pc = read("lib/server/youtube-render-pc.ts");
   assert.match(pc, /runId: z\.string\(\)\.uuid\(\)\.optional\(\), step: z\.string\(\)/);
   const route = read("app/api/v1/content/youtube-automation/media/route.ts");
-  assert.match(route, /input\.job\?\.runId && await myinRunReplaced\(input\.job\.runId\) \? \{ stopRun: input\.job\.runId \}/);
+  assert.match(route, /input\.job\?\.runId && await myinRunReplaced\(input\.job\.runId, input\.cancels\) \? \{ stopRun: input\.job\.runId \}/);
   const run = read("lib/server/myin-run.ts");
-  assert.match(run, /export async function myinRunReplaced[\s\S]{0,600}\.eq\("metadata->>kind", MYIN_RUN_KIND\)\s*\.is\("archived_at", null\)\.gt\("created_at", run\.created_at\)/);
+  assert.match(run, /export async function myinRunReplaced[\s\S]{0,1000}\.eq\("metadata->>kind", MYIN_RUN_KIND\)\s*\.is\("archived_at", null\)\.gt\("created_at", run\.created_at\)/);
   // The stopped run fails as stale, which stops it instead of putting it back in the queue (the oldest run is claimed first).
   assert.match(run, /const final = code === "MYIN_RUN_STALE"/);
 });

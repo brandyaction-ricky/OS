@@ -34,6 +34,34 @@ export function r16PictureIssues(plan: unknown, clips: Map<string, R16Clip>, tem
   }).slice(0, 40);
 }
 
+type R16Words = R16Scene & { eb?: unknown; ink?: unknown; lines?: unknown; chips?: unknown };
+const pictured = (s: R16Scene) => Boolean(s.broll || s.img || s.video || s.still);
+const FRAMED = new Set(["frameq", "silq", "card"]);   // their page is a picture: without one the engine redraws the words on the plain page
+
+/** Words the engine would draw wrong (제작 QA 2026-12-23): a frame without its picture becomes the plain page with its lines stuck together and
+ *  its handwriting as big black letters; the small line above (eb) is [when, words] over a video but words alone on the plain page — the other
+ *  shape puts 「p1s9,제가…」 on screen. */
+export function r16WordIssues(plan: unknown) {
+  return scenesOf(plan).flatMap((scene) => {
+    const s = scene as R16Words, at = String(s.id ?? "?"), type = String(s.type), out: string[] = [], over = type === "vtext" && pictured(s);
+    const sizes = Array.isArray(s.lines) ? s.lines.map((l) => Array.isArray(l) ? l[2] : undefined) : [];
+    if (FRAMED.has(type) && !pictured(s) && !s.need) out.push(`${at}: 틀 「${type}」는 그림 위에 그리는 틀인데 broll이 없습니다. broll_search로 찾은 클립 id를 적거나, 그림이 필요 없는 틀로 바꿉니다`);
+    if (type === "vtext" && !pictured(s) && !s.need && !sizes.length && !s.eb) out.push(`${at}: 배경 영상도 글도 없어 빈 화면이 됩니다. broll을 적거나 앞 장면에 합칩니다`);
+    if (over && s.eb && !(Array.isArray(s.eb) && s.eb.length === 2)) out.push(`${at}: 배경 영상이 있는 vtext의 eb는 ["시각", "글"]로 적습니다`);
+    if ((type === "say" || type === "vtext" && !over) && s.eb && typeof s.eb !== "string") out.push(`${at}: 배경 영상이 없는 장면의 eb는 시각 없이 "글"로만 적습니다(배열로 적으면 시각 글자가 화면에 나옵니다)`);
+    if (type === "card" && s.ink) out.push(`${at}: card는 ink 칸을 그리지 않습니다. 손글씨는 lines에 ["시각", "글", "ink"]로 적습니다`);
+    if (type === "card" && sizes.some((z) => z !== undefined && !["sm", "md", "big", "ink"].includes(String(z)))) out.push(`${at}: card 줄의 세 번째 값은 sm · md · big · ink 가운데 하나입니다`);
+    if ((type === "say" || type === "vtext") && sizes.some((z) => z !== undefined && z !== null && typeof z !== "number")) out.push(`${at}: ${type} 줄의 세 번째 값은 글자 크기(숫자)입니다${type === "say" ? ". 손글씨는 ink 칸에 [\"시각\", \"글\"]로 적습니다" : ""}`);
+    return out;
+  }).slice(0, 30);
+}
+
+/** For the PD, not something to fix: scenes written for a background video that will be drawn as words on the plain page. */
+export function r16PlainNotes(plan: unknown) {
+  const plain = scenesOf(plan).filter((s) => s.type === "vtext" && !pictured(s)).map((s) => String(s.id ?? "?"));
+  return plain.length ? [`배경 영상 없이 흰 바탕 글로 나오는 장면 ${plain.length}개: ${plain.join(" · ")}`] : [];
+}
+
 /** What the OS sees of a submitted plan: scenes chained start → end → END, each a template the engine has, no skeleton marker. */
 export function r16PlanIssues(plan: unknown, templates: string[]) {
   const p = (plan ?? {}) as { draft?: unknown; scenes?: unknown };

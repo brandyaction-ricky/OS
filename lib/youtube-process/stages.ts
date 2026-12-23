@@ -156,7 +156,7 @@ export interface YpPlan {
   /** Copied when the 기획안 컨펌 is OK: the A · B · (C) pairs that later screens compare against. */
   confirmed?: { at: string } & Partial<Record<YpSlot, YpPick>>;
 }
-export interface YpScriptVersion { v: number; at: string; by: string; md: string; why: "manual" | "ai" | "make" | "restore"; model?: string; trace?: CanonTrace[] }
+export interface YpScriptVersion { v: number; at: string; by: string; md: string; why: "manual" | "ai" | "make" | "restore" | "kept"; model?: string; trace?: CanonTrace[] }
 /**
  * 구간 의견 (수정 요청 2026-11-12): a passage of the 원고 with a comment on it, written in 의견 모드. The quote and a little text on
  * each side find the passage again; only 「반영」 changes the 원고, and only when the passage is found once.
@@ -585,8 +585,29 @@ export const scriptFromPlan = (plan: YpPlan) => `### 오프닝 (첫 30초)\n\n${
 export const MAX_SCRIPT_VERSIONS = 30;
 /** A new current 원고, kept as a version (the oldest drop off after 30). */
 export function withScriptVersion(outline: YpOutline, md: string, by: string, at: string, why: YpScriptVersion["why"], model?: string, trace?: CanonTrace[]): YpOutline {
-  const v = (outline.versions.at(-1)?.v ?? 0) + 1;
-  return { ...outline, script: md, versions: [...outline.versions, { v, at, by, md, why, ...(model ? { model } : {}), ...(trace ? { trace } : {}) }].slice(-MAX_SCRIPT_VERSIONS) };
+  // A 원고 written over by another one, or by 되돌리기, is kept first when no version holds it (제작 QA 12-23); a passage mended is not.
+  const last = outline.versions.at(-1), lost = scriptChars(outline.script) > 0 && outline.script !== md && outline.script !== last?.md && (why === "restore" || overwritten(outline.script, md));
+  const versions: YpScriptVersion[] = lost ? [...outline.versions, { v: (last?.v ?? 0) + 1, at, by, md: outline.script, why: "kept" }] : outline.versions;
+  const v = (versions.at(-1)?.v ?? 0) + 1;
+  return { ...outline, script: md, versions: [...versions, { v, at, by, md, why, ...(model ? { model } : {}), ...(trace ? { trace } : {}) }].slice(-MAX_SCRIPT_VERSIONS) };
+}
+
+/** Lines as their letters only: the editor's own marks and escapes are no change of the text. */
+const letterLines = (md: string) => md.split("\n").map(line => line.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+/** Another 원고, not an edit of this one: less than half of its lines are left. */
+function overwritten(before: string, after: string) {
+  const old = letterLines(before), next = new Set(letterLines(after));
+  return old.length > 0 && old.filter(line => next.has(line)).length < old.length / 2;
+}
+/**
+ * An autosaved 원고 that is another one (붙여 넣기, or 지우고 새로) becomes a version like the others, and the one before it is kept; an edit
+ * of a few lines makes no version.
+ */
+export function keepReplaced(outline: YpOutline, before: string, by: string, at: string): YpOutline {
+  const script = outline.script, last = outline.versions.at(-1)?.md, had = scriptChars(before) > 0;
+  if (!scriptChars(script)) return had && last !== before ? { ...withScriptVersion({ ...outline, script: before }, before, by, at, "kept"), script } : outline;
+  if (had ? !overwritten(before, script) : !outline.versions.length || last === script) return outline;
+  return withScriptVersion({ ...outline, script: before }, script, by, at, "manual");
 }
 
 /** Where a note's passage is in the 원고: found once (start index), or why it is not safe to change. */
@@ -743,7 +764,8 @@ export function applyScriptNotes(outline: YpOutline, ids: string[], by: string, 
   if (picked.some((item, index) => index > 0 && item.to > picked[index - 1].from)) throw new Error("서로 겹치는 수정안은 하나씩 반영해 주세요.");
   let script = outline.script;
   for (const item of picked) script = script.slice(0, item.from) + item.proposal.text + script.slice(item.to);
-  const next = withScriptVersion(outline, script, by, at, "ai", picked[0].proposal.model);
+  // Passages mended, however short the 원고: one version, nothing set aside (script on both sides).
+  const next = withScriptVersion({ ...outline, script }, script, by, at, "ai", picked[0].proposal.model);
   const went = (note: YpScriptNote) => { const span = noteSpan(outline.script, note); return span ? picked.find(item => spansMeet(item, span)) : undefined; };
   return { ...next, notes: notes.map(item => {
     if (picked.some(p => p.note.id === item.id)) return { ...item, state: "applied" as const, appliedAt: at };

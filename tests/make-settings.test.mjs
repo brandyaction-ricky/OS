@@ -31,7 +31,7 @@ test("the start takes the settings and the confirms stop asking", () => {
   assert.match(run, /export async function confirmMyinClips\(actor: RequestActor, runId: string, note: string, place\?: "pc" \| "local"\)/);
   const route = read("app/api/v1/content/youtube-automation/myin/route.ts");
   assert.match(route, /action: z\.literal\("settings"\), runId: z\.string\(\)\.uuid\(\), place: z\.enum\(\["pc", "local"\]\), voice: z\.enum\(\["pc", "local"\]\)\.optional\(\), screenCheck: z\.boolean\(\)/);
-  assert.match(route, /createMyinRun\(actor, input\.sourceId, input\.styleId, input\.settings, input\.paidOk\)/, "the paid steps approved once at the start (로건 11-13)");
+  assert.match(route, /createMyinRun\(actor, input\.sourceId, input\.styleId, input\.settings, input\.paidOk, input\.asked\)/, "the paid steps approved once at the start (로건 11-13)");
   const panel = read("components/myin-v13-panel.tsx");
   assert.doesNotMatch(panel, /DraftPlacePicker/, "no step asks where any more");
   assert.match(panel, /settings: short \? \{ \.\.\.settings, place: "pc" \} : settings/);

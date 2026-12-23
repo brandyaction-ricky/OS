@@ -14,7 +14,7 @@ import type { InboxView } from "@/lib/youtube-process/result-inbox";
 import type { OvJob, OvThread } from "@/lib/youtube-process/overview";
 import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, roleMissing, roleMovable, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpRole, type YpTrashed } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
-import { columnSignature, confirmPlan, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
+import { columnSignature, confirmPlan, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, keepReplaced, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
 import { directionKey, directionOpen, nextDirection, withPromise, type YpDirection } from "@/lib/youtube-process/direction";
 import type { YpRefFacts, YpSource } from "@/lib/youtube-process/sources";
@@ -657,13 +657,13 @@ function demoClient(): YpClient {
       const now = new Date().toISOString();
       let data = { ...current.data, ...patch } as YpStageData[typeof kind];
       if (kind === "outline") {
-        const { saveVersion, restore, note, noteState, applyNote, applyNotes, pdCheck, viewpoint, ...fields } = patch as { saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean; pair?: string } } & YpNotePatch;
+        const { saveVersion, restore, note, noteState, applyNote, applyNotes, pdCheck, viewpoint, ...fields } = patch as { script?: string; saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean; pair?: string } } & YpNotePatch;
         const outline = { ...current.data, ...fields } as YpStageData["outline"];
         if (viewpoint) { const old = outline.viewpoint, same = old?.md === viewpoint.md.trim(); const role = ypPurposeNow(project.yp.topic.role, stages.plan.data, old), page = same && old ? { md: old.md, by: old.by, at: old.at, model: old.model, role: old.role, keyForm: old.keyForm } : { md: viewpoint.md.trim(), by: "리키", at: now, role, ...(role === "판매형" ? { keyForm: outline.keyForm } : {}) };
           outline.viewpoint = viewpoint.confirm ? { ...page, ...(viewpoint.pair ? { pair: viewpoint.pair } : {}), confirmedAt: now, confirmedBy: "리키" } : same ? old : page; }
         if (pdCheck) outline.pdCheck = { ...pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: "리키" };
         const versioned = restore ? withScriptVersion(outline, outline.versions.find(item => item.v === restore)?.md ?? outline.script, "리키", now, "restore")
-          : saveVersion ? withScriptVersion(outline, outline.script, "리키", now, "manual") : outline;
+          : saveVersion ? withScriptVersion(outline, outline.script, "리키", now, "manual") : fields.script !== undefined ? keepReplaced(outline, (current.data as YpStageData["outline"]).script, "리키", now) : outline;
         data = withNotePatch(versioned, { note, noteState, applyNote, applyNotes }, "리키", now, crypto.randomUUID().slice(0, 8)) as YpStageData[typeof kind];
       }
       if (kind === "make") {

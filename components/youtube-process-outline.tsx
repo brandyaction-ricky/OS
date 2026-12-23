@@ -23,7 +23,7 @@ import { CanonFeedback } from "./canon-feedback";
 import { ScriptNotes } from "./youtube-script-notes";
 import { ScriptListen } from "./youtube-script-listen";
 import { ScriptSteps, StepNoteField, StepRecord } from "./youtube-script-steps";
-import { aiReviewed, bracketLines, bracketMissing, review2Missing, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
+import { aiReviewed, bracketLines, bracketMissing, review2Missing, reviewOf, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
 import { BracketLines, ViewpointPanel } from "./youtube-viewpoint";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
@@ -51,7 +51,7 @@ function noteRangesIn(box: HTMLElement, notes: YpScriptNote[]) {
   });
 }
 
-const WHY: Record<string, string> = { manual: "", ai: " · 내 AI", make: " · 제작 시작", restore: " · 되돌림" };
+const WHY: Record<string, string> = { manual: "", ai: " · 내 AI", make: " · 제작 시작", restore: " · 되돌림", kept: " · 새 원고 넣기 전" };
 
 /** S4 구성안: 영상 스펙 · 원고 (versions, 예상 길이, 내 AI 원고). No 대표 컨펌; [다음: 제작] moves on (4-5). */
 export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
@@ -112,7 +112,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
 
   // The 2.5 s autosave and the blur save can overlap: each save reads the latest version (a stale one was a false "먼저 고쳤어요"),
   // and a save asked for while one is running runs right after it with the newest text.
-  const latest = useRef(outline), latestForm = useRef(form), again = useRef(false);
+  const latest = useRef(outline), latestForm = useRef(form), again = useRef(false), noteTurn = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => { latest.current = outline; }, [outline]);
   useEffect(() => { latestForm.current = form; }, [form]);
   // 클립 준비 rides along, so a clip saved while another save is on its way is sent again with it (never dropped).
@@ -188,9 +188,9 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const acting = useMemo(() => spokenOnly ? actingMissing(actingLines(myinCleanScript(spoken(script)).spoken)) : "", [spokenOnly, script, spoken]);
   const noChapter = spokenOnly && scriptChars(script) && !news && ypR16(page.bundle?.stages.plan.data) ? chapterMissing(script) : "";
   const review2Now = page.bundle?.stages.review2.data, keyNow = scriptKey(script);
-  const reviewed = Boolean(review2Now && ((review2Now.state === "done" && review2Now.key === keyNow) || review2Now.history?.some(item => item.key === keyNow)));
+  const judgedFor = reviewOf(review2Now, keyNow, form?.notes, script), reviewed = judgedFor === "this", olderReview = judgedFor === "older";
   const missing = form ? outlineMissing(form) || (notRead ? "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요" : "") || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
-    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || acting || noChapter || (news ? "" : scriptTooShort(myinCleanScript(spoken(script)).spoken, runtime)) || (view ? viewStepsMissing(form, reviewed) : stepNotesMissing(form.stepNotes)) || review2Missing(review2Now, keyNow, form.notes, script) : "") : "";
+    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || acting || noChapter || (news ? "" : scriptTooShort(myinCleanScript(spoken(script)).spoken, runtime)) || (view ? viewStepsMissing(form, reviewed, olderReview) : stepNotesMissing(form.stepNotes)) || review2Missing(review2Now, keyNow, form.notes, script) : "") : "";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
   const viewing = viewV && viewV !== current ? form?.versions.find(item => item.v === viewV) ?? null : null;
@@ -287,14 +287,21 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
     return () => { watch.disconnect(); window.clearTimeout(timer); };
   }, [form?.notes, viewing]);
   // Notes save with the 원고 as it is on screen, so a note never points at text the server has not seen.
-  const notePatch = async (patch: Record<string, unknown>, remount = false) => {
-    if (!form) return false;
-    if (timer.current) window.clearTimeout(timer.current);
-    setNoteBusy(true);
-    const ok = await save({ spec: form.spec, script: form.script, ...patch }, form);
-    setNoteBusy(false);
-    if (ok && remount) setEditorKey(key => key + 1);
-    return ok;
+  const notePatch = (patch: Record<string, unknown>, remount = false) => {
+    // One at a time, in the order pressed, each after the save already on its way: a press while one was saving was dropped (제작 QA 12-23).
+    const turn = noteTurn.current.then(async () => {
+      while (saving.current) await new Promise(resolve => setTimeout(resolve, 100));
+      const now = latestForm.current;
+      if (!now) return false;
+      if (timer.current) window.clearTimeout(timer.current);
+      setNoteBusy(true);
+      const ok = await save({ spec: now.spec, script: now.script, ...patch }, now);
+      setNoteBusy(false);
+      if (ok && remount) setEditorKey(key => key + 1);
+      return ok;
+    });
+    noteTurn.current = turn.catch(() => false);
+    return turn;
   };
   // 〔 〕 잠금: the settled sentence takes the 낭독 line's place in the 원고 (the editor reopens on the new text).
   const replaceLine = (line: string, next: string) => {
@@ -350,7 +357,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           const readLine = form.ai?.review?.split("\n").find(line => line.includes("읽은 절"))?.trim();
           return n === 6 ? <StepRecord rows={[[Boolean(form.viewpoint), form.viewpoint ? `관점 한 장 · ${form.viewpoint.by}` : "관점 한 장이 아직 없어요 (아래 「관점 한 장」)"], [Boolean(form.viewpoint?.confirmedAt), form.viewpoint?.confirmedAt ? `확인 · ${form.viewpoint.confirmedBy}` : "확인 전 (담당자가 확인)"]]} />
             : n === 7 ? <StepRecord rows={[[Boolean(form.ai?.jobId), form.ai?.jobId ? `내 AI가 쓴 원고 · ${form.ai.by} · ${form.ai.model}` : "내 AI 쓰기 기록이 아직 없어요"], [Boolean(readLine), readLine ?? "읽은 절 보고가 없어요"]]} />
-            : n === 8 ? <StepRecord rows={[[scriptChars(script) > 0 && readLines > 0 && !styled.length && !checked.length, machineLine], [reviewed || aiReviewed(form.ai?.review), reviewed ? "따로 검사: 이 원고의 두 번째 검수 기록이 있어요" : aiReviewed(form.ai?.review) ? "따로 검사: 내 AI의 검사 기록이 있어요 (아래 「AI 작업 기록 보기」)" : "따로 검사 기록이 없어요"]]} />
+            : n === 8 ? <StepRecord rows={[[scriptChars(script) > 0 && readLines > 0 && !styled.length && !checked.length, machineLine], [reviewed || aiReviewed(form.ai?.review), reviewed ? "따로 검사: 두 번째 검수 기록이 있어요" : aiReviewed(form.ai?.review) ? "따로 검사: 내 AI의 검사 기록이 있어요 (아래 「AI 작업 기록 보기」)" : olderReview ? "따로 검사: 원고를 고치기 전 판의 두 번째 검수예요. 남은 지적을 정리하거나 「다시 검수」를 눌러 주세요" : "따로 검사 기록이 없어요"]]} />
             : n === 9 ? <StepRecord rows={[[!brackets.length, brackets.length ? `〔 〕가 남은 낭독 줄 ${brackets.length}개` : "〔 〕 남은 줄 없음"], [project.yp.stage !== "outline", "담당자가 읽고 「다음: 제작」을 누르면 끝나요"]]} />
             : null;
         }} /> : null}
@@ -441,7 +448,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             <p className="yp-hint">규칙은 OS 문서 「원고 말투 기계 검사 규칙」에 있어요. 통과해도 좋은 원고라는 뜻은 아니에요. PD 체크표는 그대로 봐요.</p></details> : null}
           {keeps?.length && !viewing ? <details className="yp-card yp-stylekeeps"><summary>말투 기계 검사에서 그대로 둔 줄 {keeps.length}개</summary>
             <ul>{keeps.map(keep => <li key={keep.line}>{keep.line} <span className="yp-muted">· {keep.by} {new Date(keep.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></li>)}</ul></details> : null}
-          {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty || noteBusy} saveDecision={notePatch} inJob={inJob} onRewrite={askFor} /> : null}
+          {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty} saving={noteBusy} saveDecision={notePatch} inJob={inJob} onRewrite={askFor} /> : null}
           {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} lines={news ? "news" : undefined} script={form.script} editable={editable} busy={noteBusy} save={notePatch} projectId={project.id} format={ypFormat(plan)}
             lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}
           {!viewing && form.script.trim() && project ? <div className="yp-row-btns"><CanonFeedback projectId={project.id} format={ypFormat(plan)} label="원고 피드백을 정본에 반영" /></div> : null}
