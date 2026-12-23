@@ -389,6 +389,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   const isClips = (n: string) => n.startsWith("배경 영상");   // the OS's own lines on the clips (r16-storyboard-job.ts), shown open; the AI's stay folded
   const aboutClips = board?.notes.filter(isClips), aiNotes = board?.notes.filter((n) => !isClips(n)) ?? [];
   const who = pd || "담당자";
+  // The company GPT never takes over where clips are picked with broll_search (handOffStaleStoryboards), so no screen may say it will.
+  const handoff = recycled || ["broll", "basic", "r16"].includes(run?.renderer ?? "") ? undefined : 10;
   /** What draws this video, and whether it stops at the editor screen (장면 그림 → 「완성」). */
   const engine = run && !run.scriptChanged ? run.renderer ?? null : planRenderer;
   const pictures = !short && !engine;
@@ -459,9 +461,9 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         head = gate ? `2/5 렌더 전 관문 · 내 AI가 고치는 중 (${run.gateRounds ?? 1}회차)` : carry ? "2/5 장면 기획표 · 원고 고친 장면만 내 AI가 고쳐요" : "2/5 장면 기획표 · 내 AI가 써요";
         const other = run.storyboardJob && !run.storyboardJob.mine ? run.storyboardJob : null;
         body = <>{gate || carry ? <p className="yt-note">{run.review!.note}</p> : null}
-          {other ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={other.status === "active" ? "scheduled" : "waiting"}>{other.gpt ? "회사 GPT" : `${other.name}님 AI`} · {other.status === "active" ? "쓰는 중" : other.gpt ? "곧 시작해요" : "가져가기를 기다리는 중 · 10분 넘게 안 가져가면 회사 GPT가 대신 써요"}</span>
+          {other ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={other.status === "active" ? "scheduled" : "waiting"}>{other.gpt ? "회사 GPT" : `${other.name}님 AI`} · {other.status === "active" ? "쓰는 중" : other.gpt ? "곧 시작해요" : `가져가기를 기다리는 중${handoff ? ` · ${handoff}분 넘게 안 가져가면 회사 GPT가 대신 써요` : ""}`}</span>
             {other.status === "active" && other.claimedAt ? <WaitBar minutes={Math.floor((Date.now() - Date.parse(other.claimedAt)) / 60_000)} typical={storyboardMinutes(run)} /> : null}</div></div>
-            : <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={recycled || run.renderer === "broll" || run.renderer === "basic" || run.renderer === "r16" ? undefined : 10} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />}</>;
+            : <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={handoff} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />}</>;
       }
     } else if (stepNo === 3) {
       if (run.stage === "clips_review" && run.stills) {
@@ -565,7 +567,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <p>{short ? `${recycled ? "GPT" : "내 AI"}가 ${ad ? "광고 영상" : "숏폼"} 화면 규칙과 장면 목록으로 기획표를 써요. 첫 화면에는 확정한 헤드 카피가 떠요.` : "내 AI가 영상 제작 매뉴얼·기획표 문서와 음악 창고 목록을 읽고, 위 받아쓰기의 철자 그대로 장면 기획표와 사진 후보를 만듭니다. OS가 문구 위치와 형식을 검사합니다."}</p>
         {recycled && run.review?.decision !== "revise" ? <p className="yt-note">받아쓰기가 끝나면 OS가 회사 GPT로 기획표를 바로 써요(사진은 롱폼에서 쓴 사진). OS 검사를 통과하면 저절로 확인돼 미리보기로 넘어가요. 미리보기는 롱폼의 「쇼츠 · 칼럼 › 한눈에 확인」에서 봐요.</p> : null}
         {!recycled && autoMode && run.review?.decision !== "revise" ? <p className="yt-note">받아쓰기가 끝나면 OS가 시작한 분의 내 AI에 기획표를 바로 보내요. OS 검사를 통과하면 저절로 확인돼 장면 그림으로 넘어가요(제작 설정 · 기획표 확인 「자동」).</p> : null}
-        <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={recycled || run.renderer === "broll" || run.renderer === "basic" || run.renderer === "r16" ? undefined : 10} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />
+        <StaffDesign status={job} busy={busy === "send"} typical={storyboardMinutes(run)} gpt={recycled} handoff={handoff} onSend={() => void act("send", () => recycled ? post("/myin", "PATCH", { action: "storyboard_gpt", runId: run.id }) : post("/ai-jobs", "POST", { task: "storyboard", sourceId }))} />
       </> : null}
       {board && run && run.stage !== "words_ready" ? <>
         <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={run.review?.decision === "confirmed" ? "approved" : "review"}>{run.review?.decision === "confirmed" ? "기획표 확인 완료" : `${who} 확인 대기`}</span>

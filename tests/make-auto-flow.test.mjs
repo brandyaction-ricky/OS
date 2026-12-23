@@ -76,7 +76,7 @@ test("whoever opens the video sees whose AI has the storyboard, not a button tha
   assert.match(run, /storyboardJob: record\.stage === "words_ready" \? await storyboardJobNow\(sourceId, actor\.id\)\.catch\(\(\) => null\) : null/);
   const panel = read("components/myin-v13-panel.tsx");
   assert.match(panel, /const other = run\.storyboardJob && !run\.storyboardJob\.mine \? run\.storyboardJob : null;/);
-  assert.match(panel, /\{other\.gpt \? "회사 GPT" : `\$\{other\.name\}님 AI`\} · \{other\.status === "active" \? "쓰는 중" : other\.gpt \? "곧 시작해요" : "가져가기를 기다리는 중/);
+  assert.match(panel, /\{other\.gpt \? "회사 GPT" : `\$\{other\.name\}님 AI`\} · \{other\.status === "active" \? "쓰는 중" : other\.gpt \? "곧 시작해요" : `가져가기를 기다리는 중/);
 });
 
 test("a 숏폼 cut from a longform gets its storyboard from GPT every time it is back at 받아쓰기 끝, from its longform's photos only", () => {
