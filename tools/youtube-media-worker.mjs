@@ -791,7 +791,7 @@ const ctaAtVoicePace = (speaker, work) => {
 
 export async function processMyinWords() {
   if (!myinPkg || (local && !localVoice())) return false;
-  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...pcField }) });
+  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1196,9 +1196,23 @@ export async function newsSplice(job, work, videoDir, video) {
   if (code !== 0) throw Object.assign(new Error(`news splice exited with ${code}`), { code: "WORKER_NEWS_FAILED" });
   renameSync(out, video);
 }
+// 관점 전달형 「익숙한 화면」 (2026-12-23): a B-roll run drawn as a chat, phone settings, a receipt … by the 베이직한 생각 화면 엔진, kept outside
+// the repository like r16's; tools/screen/render.py calls it. Only a render PC whose SCREEN_ENGINE folder holds it says `screen` when it claims.
+const screenRoot = local ? "" : process.env.SCREEN_ENGINE ?? "";
+const screenClaim = screenRoot && existsSync(path.join(screenRoot, "engine", "render.py")) ? { screen: true } : {};
+const screenScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "screen", "render.py");
+/** mode: [] for the video, ["--preview"] for a 960×540 one, ["--sheets", dir] for the sheets. Same exit codes as webShort. */
+export async function screen(job, work, videoDir, out, mode = []) {
+  const story = path.join(videoDir, "screen_storyboard.json");
+  writeFileSync(story, JSON.stringify(job.storyboard));
+  const code = await runCode(myinPython, [screenScript, story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--engine", screenRoot, ...mode],
+    { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
+  if (code !== 0 && code !== 2) throw Object.assign(new Error(`screen renderer exited with ${code}`), { code: "WORKER_SCREEN_FAILED" });
+  try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+}
 /** The 1.3 s opening clip comes before the voice in a 베마이 video: its YouTube subtitles move by as much. */
 export const BASIC_OPENING_SECONDS = 1.3;
-const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? broll : job.renderer === "r16" ? r16 : webShort;
+const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? (job.storyboard?.look === "screen" ? screen : broll) : job.renderer === "r16" ? r16 : webShort;
 const ownRenderer = (job) => job.renderer === "web" || job.renderer === "broll" || job.renderer === "basic" || job.renderer === "r16";
 const srtTime = (s) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3_600_000)).padStart(2, "0")}:${String(Math.floor(ms / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`; };
 export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${i + 1}\n${srtTime(a)} --> ${srtTime(b)}\n${text}\n`).join("\n");
@@ -1210,7 +1224,7 @@ export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${
  */
 export async function processMyinPrep() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_prep_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }) });
+  const job = await call({ action: "myin_prep_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1370,7 +1384,7 @@ async function oldSheets(previous, videoDir, myinDir, style) {
 export async function processMyinRedraw() {
   if (!myinPkg || !existsSync(redrawScript)) return false;
   // An OS without this step (or one that fails to answer) never holds up the preparation after it; a changed engine still stops here.
-  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }) })
+  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) })
     .catch((error) => { if (error.code === "MYIN_ENGINE_DIFFERENT") throw error; console.error(`myin sheets redraw claim: ${error.message}`); return { idle: true }; });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
@@ -1532,7 +1546,7 @@ async function drawStills(job, lease, { videoDir, myinDir }, drawEnv) {
 export async function processMyinClips() {
   if (!myinPkg) return false;
   const stills = stillsReady() ? { stills: true } : {};
-  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }), ...stills });
+  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }), ...stills });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1663,7 +1677,7 @@ async function patchFinal(job, work, videoDir) {
 
 export async function processMyinFinal() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...pcField }) });
+  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
   if (job.idle) return false;
   stamp("claimed", job.runId);
   current = { step: "drawing", runId: job.runId };

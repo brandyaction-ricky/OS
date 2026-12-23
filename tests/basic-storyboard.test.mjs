@@ -120,15 +120,15 @@ test("베마이 r11 도식: the OS table and the renderer's SPEC are the same, e
 test("베마이: drawn only on a render PC with its art — routing, voice and the my-computer place", () => {
   const run = readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(run, /\(basic \|\| run\.renderer !== "basic"\)/, "draws() and the voice claim skip 베마이 runs on a PC without BASIC_ASSETS");
-  assert.equal((run.match(/draws\(short, broll, basic, r16\)\(run\)/g) ?? []).length, 4, "prep, redraw, clips and final");
+  assert.equal((run.match(/draws\(short, broll, basic, r16, screen\)\(run\)/g) ?? []).length, 4, "prep, redraw, clips and final");
   assert.match(run, /if \(run\.renderer !== "broll" && run\.renderer !== "basic"\) return renderStory\(story\);/, "a 베마이 story carries stage 1's subtitles");
   assert.equal(settingsPlace({ place: "local" }, { renderer: "basic", words: { voice: {} } }), "pc");
   assert.equal(settingsPlace({ place: "local" }, { words: { voice: {} } }), "local");
   const route = readFileSync(new URL("../app/api/v1/content/youtube-automation/media/route.ts", import.meta.url), "utf8");
-  assert.equal((route.match(/Boolean\(input\.basic\), Boolean\(input\.r16\)\)/g) ?? []).length, 5);
+  assert.equal((route.match(/Boolean\(input\.basic\), Boolean\(input\.r16\), Boolean\(input\.screen\)\)/g) ?? []).length, 5);
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /const basicClaim = basicRoot && existsSync\(path\.join\(basicRoot, "host", "poses\.json"\)\) \? \{ basic: true \} : \{\};/);
-  assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.pcField/g) ?? []).length, 5);
+  assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField/g) ?? []).length, 5);
   assert.match(worker, /const shift = job\.renderer === "basic" \? BASIC_OPENING_SECONDS : 0;/, "YouTube subtitles move past the 1.3 s opening");
   const ai = readFileSync(new URL("../lib/server/youtube-process-ai.ts", import.meta.url), "utf8");
   assert.match(ai, /ypPullStyle\(stages\.plan\.data\) === "basic" \? \{ renderer: "basic" as const \} : \{\}/);

@@ -44,7 +44,7 @@ export async function sceneNoteInputs(supabase: RequestActor["supabase"], source
   // B-roll 에세이형 the same way: 「이 클립 바꿔줘」 goes back with [수정 요청], and the staff AI picks again with broll_search.
   if (run.renderer === "r16") throw new ApiError(409, "R16_SCENE_NOTES", "r16 엔진 영상은 장면별 수정안 대신, 의견(예: s012 장면 틀 바꿔줘)을 남기고 [수정 요청]을 누르면 내 AI가 설계를 다시 써요.");
   if (run.renderer === "basic") throw new ApiError(409, "BASIC_SCENE_NOTES", "베마이 영상은 장면별 수정안 대신, 의견(예: 3번 장면 말풍선 바꿔줘)을 남기고 [수정 요청]을 누르면 내 AI가 장면표를 다시 써요.");
-  if (run.renderer === "broll") throw new ApiError(409, "BROLL_SCENE_NOTES", "B-roll 영상은 장면별 수정안 대신, 의견(예: 3번 장면 클립 바꿔줘)을 남기고 [수정 요청]을 누르면 내 AI가 클립을 다시 골라요.");
+  if (run.renderer === "broll") throw new ApiError(409, "BROLL_SCENE_NOTES", "관점 전달형 영상은 장면별 수정안 대신, 의견(예: 3번 장면 바꿔줘)을 남기고 [수정 요청]을 누르면 내 AI가 의견대로 기획표를 다시 써요.");
   const { data, error } = await supabase.from("os_records").select("*").in("id", ids).eq("parent_id", sourceId).eq("record_type", "content_feedback").is("archived_at", null);
   if (error) throw new ApiError(500, "SCENE_NOTES_READ_FAILED", "장면 의견을 읽지 못했어요.");
   const rows = ((data ?? []) as OsRecord[]).filter((row) => {

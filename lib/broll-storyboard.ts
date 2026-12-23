@@ -27,7 +27,8 @@ export interface BrollStory {
 // 감성 유지판 (대표 2026-12-09 「롱폼 퀄리티업 규격 v3」, 2026-12-12 「지금의 버전과 뉴 버전을 구분해서 2개 다 쓸 수 있게」): the same B-roll
 // with big bottom subtitles and one yellow keyword, Myeongjo number cards with a page-turn sound, Myeongjo quote cards on black for a
 // researcher's or a book's words, and short scenes through an enumeration. Picked per video in 제작 설정 (run.settings.look).
-export const BROLL_LOOKS = { gamsung: "감성 유지판" } as const;
+// 익숙한 화면 (대표 2026-12-23): no footage at all — a chat, phone settings, a receipt; its own list and check (lib/screen-storyboard.ts), drawn by another engine.
+export const BROLL_LOOKS = { gamsung: "감성 유지판", screen: "익숙한 화면" } as const;
 export type BrollLook = keyof typeof BROLL_LOOKS;
 export const BROLL_LOOK_KEYS = Object.keys(BROLL_LOOKS) as [BrollLook, ...BrollLook[]];
 export const brollLookName = (look?: string | null) => BROLL_LOOKS[look as BrollLook] ?? "기본";
@@ -82,11 +83,13 @@ export function brollFill(id: string, offset: number, need: number, clips: Map<s
 /** The B-roll storyboard as the renderer takes it, or the problems for the staff AI (subtitles are added from stage 1's at the claim). */
 export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo>; resting?: Set<string>; look?: BrollLook }) {
   const issues: string[] = [], fuzzy: string[] = [];
-  const look = input.look && input.look in BROLL_LOOKS ? input.look : undefined;
+  const look = input.look === "gamsung" ? input.look : undefined;
   const board = (value ?? {}) as { scenes?: unknown; hand?: unknown; music?: unknown; hl?: unknown };
   const scenes = Array.isArray(board.scenes) ? board.scenes as Record<string, unknown>[] : [];
   const hands = Array.isArray(board.hand) ? board.hand as Record<string, unknown>[] : [];
   if (scenes.length < 2) return { issues: ["scenes가 비었거나 하나뿐이에요."], story: null, fuzzy };
+  // The look was changed from 「익숙한 화면」 while an AI held the job: its card was for that one (lib/screen-storyboard.ts says the same the other way).
+  if (scenes.every((sc) => typeof sc.type === "string")) return { issues: ["이 영상의 화면 스타일이 실사 클립으로 바뀌었어요 — list부터 다시 확인해 claim하면 새 지시서가 나와요."], story: null, fuzzy };
   const find = myinCueFinder(input.words), idx = wordIndex(input.words);
   const second = (phrase: string, pos: number, limit: number, where: string) => {
     const hit = find(phrase, pos, limit);
