@@ -22,6 +22,8 @@ from difflib import SequenceMatcher
 ENGINE = os.environ.get("R16_ENGINE", "")
 RULES = ["plan_prompt.md", "장면_설계_규칙.md", "plan_examples.json", "free_prompt.md"]
 norm = lambda s: re.sub(r"[^0-9A-Za-z가-힣]", "", s).lower()
+TAIL = 0.2        # a sentence sounds up to 0.15 s past its last word's aligned end (63 of 130 sentences, 2026-12-23)
+EDGE = 0.4        # the engine's own margin (timeline.py EDGE): the sound around a paragraph that its pauses are counted from
 MIN_MATCH = 0.6   # share of a sentence's letters found in the voice; below it the 원고 and the voice differ
 
 
@@ -45,21 +47,52 @@ def voice_items(structure, words):
 
 
 def chapter_voice(structure, words, wav, voice_dir):
-    """voice.json with one sound file per chapter, cut from the OS voice: inside a chapter the voice keeps its own gaps, between
+    """voice.json with one sound file per paragraph, cut from the OS voice inside its chapter: a paragraph keeps the voice's own gaps, between
     chapters the engine puts its paragraph gap (the OS voice's 1.25 s section pause is its 「말 끊김」, 2026-12-21 시험)."""
-    chapter = {s["id"]: b.get("chapter", "") for b in structure["blocks"] if b["type"] == "par" for s in b["sents"]}
-    rows, groups = voice_items(structure, words), []
-    for s, ws in rows:
-        if not groups or chapter[s["id"]] != chapter[groups[-1][0][0]["id"]]: groups.append([])
-        groups[-1].append((s, ws))
-    items = []
-    for n, group in enumerate(groups):
-        a, b = max(0.0, group[0][1][0][0] - 0.05), group[-1][1][-1][1] + 0.15
-        name = f"ch{n:02d}.wav"
+    of = {s["id"]: (b.get("chapter", ""), n) for n, b in enumerate(structure["blocks"]) if b["type"] == "par" for s in b["sents"]}
+    rows, items = voice_items(structure, words), []
+    following = {s["id"]: ws[0][0] for (s, _), (_, ws) in zip(rows, rows[1:])}
+    for n in dict.fromkeys(of[s["id"]][1] for s, _ in rows):
+        group = [(s, ws) for s, ws in rows if of[s["id"]][1] == n]
+        chapter = [ws for s, ws in rows if of[s["id"]][0] == of[group[0][0]["id"]][0]]
+        a = max(0.0, chapter[0][0][0] - 0.05, group[0][1][0][0] - EDGE)
+        b = min(chapter[-1][-1][1] + 0.15, group[-1][1][-1][1] + EDGE)
+        name = f"par{n:03d}.wav"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", wav, "-c:a", "pcm_s16le", os.path.join(voice_dir, name)], check=True)
         items += [{"id": s["id"], "text": s["text"], "file": name, "start": round(ws[0][0] - a, 3), "end": round(ws[-1][1] - a, 3),
-                   "words": [[w[2], round(w[0] - a, 3)] for w in ws]} for s, ws in group]
+                   "until": round(min(following.get(s["id"], b), b) - a, 3), "words": [[w[2], round(w[0] - a, 3)] for w in ws]} for s, ws in group]
     return {"version": 1, "source": "brandy-os", "tempo": 1.0, "items": items}
+
+
+def with_tails(voice):
+    """The voice with each sentence's sound kept until it has died away, never into the next sentence or past its file (`until`).
+    A gap of 1.5 s or more inside a paragraph is left: there the engine counts its own pause from the end."""
+    return {**voice, "items": [it if it["until"] - it["end"] >= 1.5 else {**it, "end": round(max(it["end"], min(it["end"] + TAIL, it["until"])), 3)} for it in voice["items"]]}
+
+
+def cut_voice(work, ep):
+    """voice/said.json: where each sentence is said. voice.json, which the engine reads, is made from it (timed)."""
+    structure = json.load(open(os.path.join(ep, "structure.json"), encoding="utf-8"))
+    words = json.load(open(os.path.join(work, "voice", "os_myin", "words.json"), encoding="utf-8"))
+    try: voice = chapter_voice(structure, words, os.path.join(work, "voice", "os_voice", "voice.wav"), os.path.join(ep, "voice"))
+    except ValueError as e: print(e, file=sys.stderr); sys.exit(3)
+    json.dump(voice, open(os.path.join(ep, "voice", "said.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def timed(ep):
+    """The engine's sound and timeline, in two runs: it cuts a sentence's sound at its `end`, and also spreads the subtitles over start~end.
+    So the sound is mixed with the tails, then the timeline is written again (`marks`: no sound) from where the words are said — with the
+    tails in it the subtitles came up to 0.47 s late. Every sentence starts at the same time in both."""
+    path, said = os.path.join(ep, "voice", "voice.json"), os.path.join(ep, "voice", "said.json")
+    json.dump(with_tails(json.load(open(said, encoding="utf-8"))), open(path, "w", encoding="utf-8"), ensure_ascii=False)
+    code = engine(ep, "voice", "time")
+    shutil.copyfile(said, path)
+    return code or tool("timeline.py", ep, "marks")
+
+
+def cut_short(ep):
+    """An episode timed before 2026-12-23, or stopped between the two runs of `timed`: only the run that mixes writes the sound's numbers."""
+    return '"sound": {' in open(os.path.join(ep, "build", "timeline.js"), encoding="utf-8").read()
 
 
 def browser_env():
@@ -69,9 +102,12 @@ def browser_env():
             **({"PW_EXE": os.environ["CHROME_PATH"]} if os.environ.get("CHROME_PATH") and not os.environ.get("PW_EXE") else {})}
 
 
-def engine(ep, *steps):
+def tool(name, *args):
     py = os.environ.get("R16_PYTHON") or os.path.join(ENGINE, ".venv", "bin", "python3")
-    return subprocess.run([py, "-X", "utf8", os.path.join(ENGINE, "tools", "run.py"), ep, *steps], cwd=ENGINE, env=browser_env()).returncode
+    return subprocess.run([py, "-X", "utf8", os.path.join(ENGINE, "tools", name), *args], cwd=ENGINE, env=browser_env()).returncode
+
+
+def engine(ep, *steps): return tool("run.py", ep, *steps)
 
 
 def caught(ep):
@@ -129,13 +165,10 @@ def prepare(work, fmt, out, news_file=""):
     if engine(ep, "parse"): sys.exit("r16: 원고 읽기에서 멈춤")
     structure = json.load(open(os.path.join(ep, "structure.json"), encoding="utf-8"))
     if news: take_clips(ep, structure, news["clips"])
-    words = json.load(open(os.path.join(work, "voice", "os_myin", "words.json"), encoding="utf-8"))
-    try: voice = chapter_voice(structure, words, os.path.join(work, "voice", "os_voice", "voice.wav"), os.path.join(ep, "voice"))
-    except ValueError as e: print(e, file=sys.stderr); sys.exit(3)
-    json.dump(voice, open(os.path.join(ep, "voice", "voice.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    cut_voice(work, ep)
     plan = os.path.join(ep, "build", "plan.json")
     if os.path.exists(plan): os.remove(plan)            # the plan step writes plan_input only when there is no plan yet
-    if engine(ep, "voice", "time", "plan"): sys.exit("r16: 시각표에서 멈춤")
+    if timed(ep) or engine(ep, "plan"): sys.exit("r16: 시각표에서 멈춤")
     rules = {name: open(os.path.join(ENGINE, "rules", name), encoding="utf-8").read() for name in RULES}
     json.dump({"input": json.load(open(os.path.join(ep, "build", "plan_input.json"), encoding="utf-8")), "rules": rules},
               open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
@@ -194,9 +227,11 @@ def put_plan(work, plan_file):
     path = os.path.join(ep, "assets.json")
     assets = json.load(open(path, encoding="utf-8"))
     kept = [s for s in assets.get("stock", []) if not s.get("broll")]
-    if kept + stock != assets.get("stock", []):
-        json.dump({**assets, "stock": kept + stock}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
-        if engine(ep, "time"): sys.exit("r16: 창고 클립을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
+    changed, old = kept + stock != assets.get("stock", []), cut_short(ep)
+    if changed: json.dump({**assets, "stock": kept + stock}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
+    if old: cut_voice(work, ep)
+    if changed or old:
+        if timed(ep): sys.exit("r16: 창고 클립을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
     return ep, empty_pictures(plan)
 
 

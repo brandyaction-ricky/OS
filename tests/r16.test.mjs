@@ -35,6 +35,46 @@ except ValueError as e: assert "p0s1" in str(e)
   assert.equal(run.status, 0, run.stderr);
 });
 
+// 말끝이 끊겨요 (요청 2026-12-23): the last word's aligned end comes up to 0.15 s before its sound dies away, and the engine cuts there.
+test("r16 voice: a sentence keeps its last sound, never the next one's first; the timeline is written from where the words are said", () => {
+  const script = `
+import json, os, sys, tempfile; sys.path.insert(0, "tools/r16")
+import r16
+from types import SimpleNamespace
+par = lambda n, chapter, *texts: {"type": "par", "chapter": chapter, "sents": [{"id": f"p{n}s{i}", "text": t} for i, t in enumerate(texts)]}
+st = {"blocks": [par(0, "하나", "가나다", "라마바", "사아자"), par(1, "하나", "차카타"), par(2, "둘", "파하", "거너")]}
+words = [[1, 2, "가나다"], [2.5, 3, "라마바"], [3.1, 4, "사아자"], [4.1, 5, "차카타"], [7, 8, "파하"], [9.6, 10, "거너"]]
+cuts = []
+r16.subprocess = SimpleNamespace(run=lambda cmd, **k: cuts.append((cmd[-1], float(cmd[5]), float(cmd[7]))))
+work = tempfile.mkdtemp(); ep = os.path.join(work, "r16")
+for d in ("r16/voice", "r16/build", "voice/os_myin"): os.makedirs(os.path.join(work, d))
+json.dump(st, open(os.path.join(ep, "structure.json"), "w")); json.dump(words, open(os.path.join(work, "voice", "os_myin", "words.json"), "w"))
+r16.cut_voice(work, ep)
+# one file per paragraph with the engine's own margin around it, inside its chapter
+assert [(os.path.basename(f), round(a, 2), round(b, 2)) for f, a, b in cuts] == [("par000.wav", .95, 4.4), ("par001.wav", 3.7, 5.15), ("par002.wav", 6.95, 10.15)], cuts
+load = lambda name: json.load(open(os.path.join(ep, "voice", name)))["items"]
+start = {"par000.wav": .95, "par001.wav": 3.7, "par002.wav": 6.95}
+real = lambda items, key: [round(i[key] + start[i["file"]], 2) for i in items]
+assert real(load("said.json"), "end") == [2, 3, 4, 5, 8, 10]
+ran = []
+def tool(name, *args): ran.append((name, args[1:], real(load("voice.json"), "end"), real(load("voice.json"), "start"))); return 0
+r16.tool = tool
+assert r16.timed(ep) == 0
+mix, marks = ran
+# 0.2 s more; a next sentence 0.1 s away is not entered, in the same paragraph (3.1) or the next (4.1); the chapter's file ends at 5.15; a long gap is the engine's own
+assert mix[:3] == ("run.py", ("voice", "time"), [2.2, 3.1, 4.1, 5.15, 8, 10.15]), mix
+assert marks[:3] == ("timeline.py", ("marks",), [2, 3, 4, 5, 8, 10]) and marks[3] == mix[3] == [1, 2.5, 3.1, 4.1, 7, 9.6], marks
+# an episode timed before (or stopped between the two runs) is told by the sound's numbers, which the second run does not write
+tl = os.path.join(ep, "build", "timeline.js")
+open(tl, "w").write('window.TL = {"subs": [{"t": "\\\\"sound\\\\": {"}], "sound": {"mix": -14}};'); assert r16.cut_short(ep)
+open(tl, "w").write('window.TL = {"subs": [{"t": "\\\\"sound\\\\": {"}]};'); assert not r16.cut_short(ep)
+r16.tool = lambda *a: 1
+assert r16.timed(ep) == 1 and load("voice.json") == load("said.json")
+`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});
+
 // 최신정보형 on r16 (대표 2026-12-21 「정보형도 바로 진행」): the OS editor's 「\[클립 1]」 marks reach the engine as 「**[클립 1]**」.
 test("r16 정보형: the OS 원고's escaped marks become the engine's markup; 낭독 lines and quotes are untouched", () => {
   const script = `
