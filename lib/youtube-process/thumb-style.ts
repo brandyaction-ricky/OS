@@ -4,7 +4,7 @@ import type { YpKind } from "./project.ts";
 
 export type ThumbTool = "flow" | "chatgpt";
 /** The frames a candidate can be set in besides the 기본형: 인물형 (2026-11-24), 콜라주형 (2026-11-28), 규격형 (정본, 2026-12-08), 베마이형 (2026-12-14)
- *  and the 브랜디액션 글자 규격 (정본 v1 2026-12-18): 레드 박스형 (A) and 레드 글자형 (D). */
+ *  and the 브랜디액션 글자 규격 (정본 v1.1 2026-12-23): 레드 박스형 (A) and 레드 글자형 (D). */
 export const THUMB_FRAMES = ["person", "collage", "spec", "basic", "redbox", "redtext"] as const;
 export type ThumbFrameKind = typeof THUMB_FRAMES[number];
 export const isRedFrame = (frame?: string | null): frame is "redbox" | "redtext" => frame === "redbox" || frame === "redtext";
@@ -71,11 +71,21 @@ export interface ThumbEdit {
   block?: { x: number; y: number; scale: number };
   /** 콜라주형: the 속마음 한마디 on its own spot (left · top px), e.g. beside the person's head — the AI's pick, or moved in 다듬기. */
   kickerAt?: { x: number; y: number };
+  /** 브랜디액션 규격 C: black letters without a shadow, where the photo behind the 소문구 is bright. */
+  kickerInk?: "black";
+  /** 브랜디액션 규격 E 받쳐주는 라벨. */
+  label?: ThumbNumberLabel;
+  /** 브랜디액션 규격: a screen of an article or a post the PD put on the photo. */
+  card?: ThumbCard;
   /** 콜라주형: each line's own size, weight, tracking, width and the gap before its closing mark. */
   tune?: Partial<Record<ThumbCollageLine, ThumbLineTune>>;
   /** 콜라주형 조립 설정: the channel's (채널 카드) or this video's (「이 편만 바꾸기」 · 다듬기). */
   look?: ThumbLook;
 }
+/** 받쳐주는 라벨 (정본 v1.1 E): the number that says why to watch. source = where the number comes from (never drawn); x · y (px, its top-left) once moved. */
+export interface ThumbNumberLabel { big: string; front?: string; source?: string; x?: number; y?: number }
+/** image: its path in the media bucket; its place and size on the frame (px, before the tilt). */
+export interface ThumbCard { image: string; x: number; y: number; w: number; h: number }
 export type ThumbCollageLine = "kicker" | "sub" | "main";
 export interface ThumbLineTune { size?: number; weight?: ThumbWeight; tracking?: number; width?: number; endGap?: number }
 /**
@@ -129,11 +139,11 @@ export interface ThumbLayout { lines: string[]; size: number; titleTop: number; 
   collage?: { kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null; main: { text: string; top: number; size: number };
     left?: number };
   /** 규격형: one line (밝은 사진) or two (어두운 사진) with the 소문구 above; tops are the line boxes' tops (px), kicker.left absent = right-aligned. */
-  spec?: { kind: "one" | "two"; /** 브랜디액션 규격: the 아랫줄 in a red box, or in red letters. */ red?: "box" | "text"; kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null;
+  spec?: { kind: "one" | "two"; /** 브랜디액션 규격: the 아랫줄 in a red box, or in red letters. */ red?: "box" | "text"; label?: { big: string; front?: string; top: number; left?: number; /** Its right edge, once a card is up. */ right?: number } | null; kicker: { text: string; top: number; size: number; left?: number } | null; sub: { text: string; top: number; size: number } | null;
     main: { text: string; top: number; size: number } };
   /** 베마이형: the white band and the two lines, each a box whose centre sits at (cx, cy) and is turned, slanted and narrowed there. */
   basic?: { band: ThumbBox; lines: { text: string; size: number; top: number; cx: number; scaleX: number; skew: number; outline: number; fatten: number; onBand: boolean }[] } }
-export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "limit" | "extras" | "inside"; ok: boolean; text: string }
+export interface ThumbCheck { id: "bottom" | "phone" | "lines" | "chars" | "limit" | "extras" | "inside" | "label"; ok: boolean; text: string }
 
 /** Glyph width in em (Pretendard Black): Hangul and wide symbols ≈ 1, Latin and digits narrower, spaces a third. */
 const glyph = (ch: string) => /\s/.test(ch) ? 0.3 : /[가-힣ㄱ-ㅎㅏ-ㅣ一-龥]/.test(ch) ? 1 : /[A-Z0-9%?!]/.test(ch) ? 0.66 : 0.56;
@@ -288,32 +298,62 @@ export function specKickerAt(spot: { x: number; y: number } | undefined, copy: T
 }
 
 /**
- * 브랜디액션 글자 규격 (정본 「[BRANDYACTION] 유튜브 썸네일 글자 규격 정본 v1」 2026-12-18), 1280×720. A = 레드 박스형: 윗줄 지마켓 산스 Medium 85
+ * 브랜디액션 글자 규격 (정본 「[BRANDYACTION] 유튜브 썸네일 글자 규격 정본 v1.1」 2026-12-23), 1280×720. A = 레드 박스형: 윗줄 지마켓 산스 Medium 85
  * white, 아랫줄 Pretendard Bold 140 white in a red box (left 50, bottom y 670, 164 high), 29 between them. D = 레드 글자형: the 아랫줄 in bright red
- * letters down to y 670, 30 between the lines, both with the shadow. One line (B): white with one red word, centred. The dark fade runs from
- * y 310 to 88 % at y 630; red sits in one place only and there is no yellow or blue. 9 letters are 140, 10 are 120, from 11 the copy is cut.
+ * ExtraBold letters down to y 670, 30 between the lines, both with the shadow. One line (B): white with one red ExtraBold word, centred. The dark
+ * fade runs from y 310 to 88 % at y 630; red sits in one place of the title and in the label, and there is no yellow or blue. 9 letters are 140,
+ * 10 are 120, from 11 the copy is cut. One supporting line at most: C = 소문구, ‘quoted’ 부크크 명조 45 at y 125 in the middle of the left or the
+ * right half (a first line in quotes is it, so one line can have it too); E = 라벨, a number in a red box with a white edge, turned 2° down to
+ * the right — its right end 40 beyond the card's, or without a card at the title's left edge.
  * The canon gives where the letters' ink starts and ends; lsb · ink are where each font draws a Hangul letter in its box (em, measured). right is ours: the canon limits letters, not the right edge, so only a line that would
  * touch the frame is sent back.
  */
 export const THUMB_RED = {
   right: 24, tracking: -0.02, bottom: 670,
-  sub: { font: "GmarketSans", weight: 500, px: 85, color: "#FFFFFF", baselineK: 0.8, inkBottom: 0.105, lsb: 0.07 },
+  sub: { font: "GmarketSans", weight: 500, px: 85, maxChars: 12, color: "#FFFFFF", baselineK: 0.8, inkBottom: 0.105, lsb: 0.07 },
   main: { weight: 700, px: 140, px10: 120, color: "#FFFFFF", maxChars: 10, baselineK: 0.8555, inkTop: 0.8, inkBottom: 0.09, lsb: 0.03 },
   box: { left: 50, height: 164, pad: 24, color: "#E11D2E", subLeft: 74, gap: 29 },
-  text: { left: 78, color: "#FF3B47", gap: 30 },
-  kicker: { color: "#FFFFFF" },
+  text: { left: 78, weight: 800, color: "#FF1F2D", gap: 30 },
+  kicker: { color: "#FFFFFF", black: "#000000", shadow: "1px 1px 6px rgba(0,0,0,0.85)", maxChars: 14 },
+  label: { height: 108, border: 5, padX: 26, gap: 14, turn: 2, top: { box: 232, other: 262 }, beyond: 40, clear: 40,
+    big: { px: 76, weight: 800, maxChars: 6 }, front: { px: 38, weight: 700, maxChars: 4 } },
+  // The canon gives the card its square corners and its tilt; where it starts and how wide it is are read off its drawing.
+  card: { turn: -2, x: 40, y: 44, w: 560, maxH: 260 },
   shadow: "5px 5px 10px rgba(0,0,0,0.4)",
   shade: "linear-gradient(180deg, rgba(10,12,18,0) 43.06%, rgba(10,12,18,0.88) 87.5%, rgba(10,12,18,0.88) 100%)",
   prompt: "가로 16:9 유튜브 썸네일 배경이 될 실제 사진 한 장. 이 영상의 이야기가 한눈에 읽히는 실제 순간이나 물건 — 장소 · 행동이 읽히게. 사람이나 물건은 화면 오른쪽이나 가운데 위쪽에 크게, 화면 아래 절반은 글자가 올라갈 자리라 어둡고 차분하게 이어지게. 노란색 · 파란색이 큰 면적으로 들어가지 않게. 실존 인물 · 회사 로고 · 유튜브 화면 · 글자 없이. 실사, 전체 컬러.",
   rules: [
-    "사진 한 장 + 문구. 두 줄(윗줄 · 아랫줄, 맨 위에 소문구를 더하면 세 줄)이나 한 줄이고, 사진은 모두 어두운 쪽이에요.",
-    "레드는 한 썸네일에 한 곳만 — 두 줄이면 아랫줄, 한 줄이면 핵심 단어 하나. 문구와 사진에 노랑 · 파랑 강조를 쓰지 않아요.",
+    "사진 한 장 + 문구. 두 줄(윗줄 · 아랫줄)은 질문 · 불안으로 여는 영상에 어두운 사진, 한 줄은 선언 · 정리하는 영상에 써요(한 줄은 사진 밝기 상관없음).",
+    "레드는 제목에 한 곳(두 줄이면 아랫줄, 한 줄이면 뒤쪽 핵심 단어 하나) + 라벨 한 곳까지. 문구와 사진에 노랑 · 파랑 강조를 쓰지 않아요.",
+    "받쳐 주는 글은 하나만 — 보여 줄 실제 숫자가 있으면 라벨, 속마음이면 소문구. 둘을 함께 쓰지 않아요.",
     "실사 · 전체 컬러. 실존 인물을 AI로 만들지 않고 회사 로고를 넣지 않아요. 그림에는 글자를 넣지 않아요 — 문구는 OS가 정본 규격(지마켓 산스 · 프리텐다드 · 부크크 명조)으로 얹어요.",
     "아랫줄(한 줄이면 그 줄)은 9자까지 140, 10자는 120. 11자부터는 크기를 줄이지 않고 글자를 줄여요.",
   ],
 } as const;
 /** 지마켓 산스 · Pretendard Bold widths in em (measured 2026-12-22): Hangul 0.962 · 0.864, a space 0.28 · 0.23. */
 const redGlyph = (hangul: number, space: number) => (ch: string) => /\s/.test(ch) ? space : /[가-힣ㄱ-ㅎㅏ-ㅣ一-龥]/.test(ch) ? hangul : /[A-Z0-9%]/.test(ch) ? 0.7 : 0.6;
+/** ‘속마음’ as the canon writes it: single quotes around, whatever was typed. */
+const quoted = (line: string) => /^[‘'’].*[’'‘]$/.test(line.trim()), bare = (line: string) => line.trim().replace(/^[‘'’]+|[’'‘]+$/g, "").trim();
+/** A copy's 소문구 on the 브랜디액션 frames: the first of three lines, or a first line in quotes over one line. */
+const redKickerText = (rows: string[]) => rows.length >= 3 || (rows.length === 2 && quoted(rows[0])) ? `‘${bare(rows[0])}’` : null;
+export const RED_KICKER_X = { left: 320, right: 960 } as const;
+/** 정본 v1.1 C: the 소문구 stands in the middle of the left or the right half at y 125 (px, its top-left), or null when the copy has none. */
+export function redKickerAt(side: keyof typeof RED_KICKER_X, copy: ThumbCopy) {
+  const text = redKickerText(collageRows(copy.text));
+  return text ? { x: kickerLeftAt(text, RED_KICKER_X[side]), y: THUMB_SPEC.kicker.top } : null;
+}
+/** Where a 소문구 centred on x starts. */
+const kickerLeftAt = (text: string, x: number) => Math.round(x - specKickerWidth(text) / 2);
+/** Pretendard ExtraBold as measured: digits narrower, % as wide as Hangul. */
+const labelGlyph = (ch: string) => /\s/.test(ch) ? 0.224 : /[.,:]/.test(ch) ? 0.3 : /[0-9]/.test(ch) ? 0.63 : /[A-Za-z]/.test(ch) ? 0.7 : /%/.test(ch) ? 1 : 0.864;
+/** The label's width: both texts, the gap, the paddings and the white edge. */
+export const thumbLabelWidth = (label: { big: string; front?: string }) => { const L = THUMB_RED.label, em = (text: string) => specEm(text, labelGlyph);
+  return Math.round(em(label.big) * L.big.px + (label.front ? em(label.front) * L.front.px + L.gap : 0) + 2 * (L.padX + L.border)); };
+/** A card as it first lies: the canon drawing's place, the picture's own shape. */
+export function thumbCardStart(image: string, size: { width: number; height: number }): ThumbCard {
+  const C = THUMB_RED.card, k = Math.min(C.w / size.width, C.maxH / size.height);
+  return { image, x: C.x, y: C.y, w: Math.round(size.width * k), h: Math.round(size.height * k) };
+}
 function redLines(kind: "one" | "two", red: "box" | "text", subText: string | null, mainText: string) {
   const R = THUMB_RED, M = R.main, U = R.sub, size = specLetters(mainText) <= 9 ? M.px : M.px10;
   // the box holds the line in its middle; letters stand on y 670
@@ -322,11 +362,18 @@ function redLines(kind: "one" | "two", red: "box" | "text", subText: string | nu
   return { size, main: Math.round(mainTop), sub: Math.round(above - (U.inkBottom + U.baselineK) * U.px), mainWidth: specEm(mainText, redGlyph(0.864, 0.23)) * size + (red === "box" && kind === "two" ? 2 * R.box.pad : 0),
     subWidth: subText ? specEm(subText, redGlyph(0.962, 0.28)) * U.px : 0, room: 1280 - R.right - (red === "box" ? R.box.left : R.text.left) };
 }
+/** The label: its box (px, as if it lay straight) and where the frame hangs it — by its right end over a card, else by its left. */
+function labelPlace(label: ThumbNumberLabel, red: "box" | "text", kind: "one" | "two", mainWidth: number, card?: ThumbCard) {
+  const L = THUMB_RED.label, width = thumbLabelWidth(label), top = label.y ?? (red === "box" && kind === "two" ? L.top.box : L.top.other);
+  const right = label.x === undefined && card ? card.x + card.w + L.beyond : undefined;
+  const left = label.x ?? (right !== undefined ? right - width : kind === "one" ? Math.round((1280 - mainWidth) / 2) : red === "box" ? THUMB_RED.box.left : THUMB_RED.text.left);
+  return { width, left, top, at: { big: label.big, ...(label.front ? { front: label.front } : {}), top, ...(right !== undefined ? { right } : { left }) } };
+}
 
 function specLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): ThumbLayout {
   const red = edit?.frame === "redbox" ? "box" as const : edit?.frame === "redtext" ? "text" as const : undefined;
   const S = THUMB_SPEC, rows = collageRows(copy.text), specRoom = style.width - S.left - S.right;
-  const kickerText = rows.length >= 3 ? rows[0] : null, rest = kickerText ? rows.slice(1) : rows;
+  const kickerText = red ? redKickerText(rows) : rows.length >= 3 ? rows[0] : null, rest = kickerText ? rows.slice(1) : rows;
   const kind = rest.length >= 2 ? "two" as const : "one" as const;
   const [subText, mainText] = kind === "two" ? [rest[0], rest[1]] : [null, rest[0] ?? ""];
   const R = red ? redLines(kind, red, subText, mainText) : null, room = R?.room ?? specRoom;
@@ -334,25 +381,28 @@ function specLayout(copy: ThumbCopy, style: ThumbStyle, edit?: ThumbEdit): Thumb
   const main = { text: mainText, size, top: R?.main ?? Math.round(S.main.baseline - S.baselineK * size) };
   const sub = subText ? { text: subText, size: S.sub.px, top: R?.sub ?? Math.round(S.sub.baseline - S.baselineK * S.sub.px) } : null;
   const K = S.kicker, kickerWidth = kickerText ? specEm(kickerText, bookkGlyph) * K.px : 0;
-  const kicker = kickerText ? edit?.kickerAt ? { text: kickerText, size: K.px, left: edit.kickerAt.x, top: edit.kickerAt.y } : { text: kickerText, size: K.px, top: K.top } : null;
+  const kicker = kickerText ? edit?.kickerAt ? { text: kickerText, size: K.px, left: edit.kickerAt.x, top: edit.kickerAt.y } : { text: kickerText, size: K.px, top: K.top, ...(red ? { left: kickerLeftAt(kickerText, 960) } : {}) } : null;
   const mainWidth = R?.mainWidth ?? specEm(mainText) * size, subWidth = R?.subWidth ?? (subText ? specEm(subText) * S.sub.px : 0);
   const kickerLeft = kicker ? kicker.left ?? style.width - K.right - kickerWidth : 0;
   const outside = kicker && (kickerLeft < 0 || kicker.top < 0 || kickerLeft + kickerWidth > style.width || kicker.top + K.px > style.height) ? ["소문구"] : [];
   const phonePx = size * style.phone.widthPx / style.width;
-  const lineName = kind === "two" ? "아랫줄" : "한 줄";
+  const lineName = kind === "two" ? "아랫줄" : "한 줄", subMax = red ? THUMB_RED.sub.maxChars : S.sub.maxChars;
+  const label = red && edit?.label ? labelPlace(edit.label, red, kind, mainWidth, edit.card) : null;
   const checks: ThumbCheck[] = [
-    { id: "lines", ok: rows.length >= 1 && rows.length <= S.maxLines && !(kind === "one" && kickerText), text: `${rows.length}줄 (${red ? "브랜디액션 규격: 1줄 · 2줄" : "규격형: 1줄(밝은 사진) · 2줄(어두운 사진)"} · 맨 위 소문구를 더한 3줄)` },
-    { id: "chars", ok: specLetters(mainText) <= S.main.maxChars && mainWidth <= room && (!subText || ((red || specLetters(subText) <= S.sub.maxChars) && subWidth <= room)) && kickerWidth <= room,
+    { id: "lines", ok: rows.length >= 1 && rows.length <= S.maxLines && !(kind === "one" && kickerText && !red), text: `${rows.length}줄 (${red ? "브랜디액션 규격: 1줄 · 2줄, 맨 위에 ‘소문구’ 한 줄 더 가능)" : "규격형: 1줄(밝은 사진) · 2줄(어두운 사진) · 맨 위 소문구를 더한 3줄)"}` },
+    { id: "chars", ok: specLetters(mainText) <= S.main.maxChars && mainWidth <= room && (!subText || (specLetters(subText) <= subMax && subWidth <= room)) && kickerWidth <= room,
       text: specLetters(mainText) > S.main.maxChars ? `${lineName} ${specLetters(mainText)}자 — 정본은 11자부터 크기를 줄이지 않고 글자를 줄여요(10자까지)`
-        : mainWidth > room ? `${lineName}이 화면에 다 안 들어가요 — 줄여 주세요` : subText && !red && specLetters(subText) > S.sub.maxChars ? `윗줄 ${specLetters(subText)}자 — 10자까지 줄여 주세요`
+        : mainWidth > room ? `${lineName}이 화면에 다 안 들어가요 — 줄여 주세요` : subText && specLetters(subText) > subMax ? `윗줄 ${specLetters(subText)}자 — ${subMax}자까지 줄여 주세요`
         : subText && subWidth > room ? "윗줄이 화면에 다 안 들어가요 — 줄여 주세요" : kickerWidth > room ? "소문구가 길어 화면에 다 안 들어가요 — 줄여 주세요" : `${lineName} ${size}px` },
     { id: "phone", ok: phonePx >= S.phoneMinPx, text: `휴대폰 피드 글자 ${Math.round(phonePx)}px (기준 ${S.phoneMinPx}px 이상)` },
-    ...(outside.length ? [{ id: "inside" as const, ok: false, text: "소문구가 화면 밖으로 나가요 — 옮기거나 줄여 주세요" }] : []),
+    ...(red && kickerText && specLetters(bare(kickerText)) > THUMB_RED.kicker.maxChars ? [{ id: "inside" as const, ok: false, text: `소문구 ${specLetters(bare(kickerText))}자 — ${THUMB_RED.kicker.maxChars}자까지 줄여 주세요` }]
+      : outside.length ? [{ id: "inside" as const, ok: false, text: "소문구가 화면 밖으로 나가요 — 옮기거나 줄여 주세요" }] : []),
+    ...(label ? [labelCheck(edit!.label!, label, Boolean(kickerText), sub?.top ?? main.top, style)] : []),
     ...(edit?.extras?.length ? [extrasCheck(edit.extras, style)] : []),
   ];
   const photoBox = scalePhoto({ left: 0, top: 0, width: style.width, height: style.height }, edit?.photo, null);
   return { lines: [...(kicker ? [kicker.text] : []), ...(sub ? [sub.text] : []), mainText], size, titleTop: kicker?.top ?? sub?.top ?? main.top,
-    subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height, checks, spec: { kind, ...(red ? { red } : {}), kicker, sub, main } };
+    subjectBox: { top: 0, height: style.height }, photoBox, clipBottom: style.height, checks, spec: { kind, ...(red ? { red } : {}), kicker, sub, main, ...(label ? { label: label.at } : {}) } };
 }
 
 /**
@@ -551,6 +601,16 @@ function scalePhoto(box: ThumbBox, photo: ThumbEdit["photo"], subject?: ThumbSub
     width: Math.round(box.width * photo.scale), height: Math.round(box.height * photo.scale) };
 }
 
+/** 정본 v1.1 E: one supporting line only, its letters, inside the frame and clear of the title, and a number has its source. */
+function labelCheck(label: ThumbNumberLabel, at: { width: number; left: number; top: number }, kicker: boolean, titleTop: number, style: ThumbStyle): ThumbCheck {
+  const L = THUMB_RED.label, big = specLetters(label.big), front = specLetters(label.front ?? "");
+  const wrong = kicker ? "라벨과 소문구는 함께 쓰지 않아요 — 하나만 남겨 주세요" : big > L.big.maxChars ? `라벨 큰 글자 ${big}자 — ${L.big.maxChars}자까지 줄여 주세요`
+    : front > L.front.maxChars ? `라벨 앞말 ${front}자 — ${L.front.maxChars}자까지 줄여 주세요`
+    : /\d/.test(label.big) && !label.source?.trim() ? "라벨 숫자의 출처를 적어 주세요 — 출처를 댈 수 있는 숫자만 써요(화면에는 안 나와요)"
+    : at.left < 0 || at.top < 0 || at.left + at.width > style.width ? "라벨이 화면 밖으로 나가요 — 옮겨 주세요"
+    : at.top + L.height + L.clear > titleTop + 8 && at.top < titleTop ? "라벨이 제목에 너무 붙어요 — 조금 위로 옮겨 주세요" : at.top >= titleTop ? "라벨은 제목 위에 둬요" : "";
+  return { id: "label", ok: !wrong, text: wrong || `라벨 「${[label.front, label.big].filter(Boolean).join(" ")}」` };
+}
 /** Added lines stay inside the frame and above the 50 px bottom (their width is read like the title's). */
 function extrasCheck(extras: ThumbExtra[], style: ThumbStyle): ThumbCheck {
   const out = extras.filter((x) => x.x < 0 || x.y < 0 || x.x + thumbLineEm(x.text, style.title.tracking) * x.size > style.width || x.y + x.size * style.title.lineHeight > style.height - style.title.bottomPx);
@@ -566,10 +626,21 @@ export function cleanThumbEdit(edit: ThumbEdit | undefined, style: ThumbStyle): 
   return {
     ...(person || collage || spec || basic ? { frame: edit.frame } : {}), ...(person && edit.flip ? { flip: true } : {}),
     ...(spec && edit.kickerAt ? { kickerAt: { x: Math.round(clamp(edit.kickerAt.x, THUMB_TUNE_LIMITS.move)), y: Math.round(clamp(edit.kickerAt.y, THUMB_TUNE_LIMITS.move)) } } : {}),
+    ...(isRedFrame(edit.frame) ? cleanRedParts(edit) : {}),
     ...(edit.size && !spec && !basic ? { size: clamp(Math.round(edit.size), sizes) } : {}),
     ...(edit.photo ? { photo: { scale: clamp(edit.photo.scale, L.scale), x: Math.round(clamp(edit.photo.x, L.x)), y: Math.round(clamp(edit.photo.y, L.y)), brightness: clamp(edit.photo.brightness, L.brightness) } } : {}),
     ...(edit.extras?.length ? { extras: edit.extras.slice(0, 4).map((x) => ({ ...x, size: clamp(Math.round(x.size), [36, 140]), x: Math.round(x.x), y: Math.round(x.y) })) } : {}),
     ...(collage ? cleanCollageTune(edit) : {}),
+  };
+}
+/** 브랜디액션 규격's own parts: moves in whole px; a card keeps its shape and stays between a fifth and the whole of the frame. */
+function cleanRedParts({ kickerInk, label, card }: ThumbEdit): Pick<ThumbEdit, "kickerInk" | "label" | "card"> {
+  const px = (value: number) => Math.round(clamp(value, THUMB_TUNE_LIMITS.move)), k = card ? clamp(card.w, [256, 1280]) / card.w : 1;
+  return {
+    ...(kickerInk === "black" ? { kickerInk } : {}),
+    ...(label?.big.trim() ? { label: { big: label.big.trim(), ...(label.front?.trim() ? { front: label.front.trim() } : {}), ...(label.source?.trim() ? { source: label.source.trim() } : {}),
+      ...(label.x !== undefined && label.y !== undefined ? { x: px(label.x), y: px(label.y) } : {}) } } : {}),
+    ...(card ? { card: { image: card.image, x: px(card.x), y: px(card.y), w: Math.round(card.w * k), h: Math.round(card.h * k) } } : {}),
   };
 }
 /** 콜라주형 다듬기: moves in whole px, sizes and gaps in range, weights the renderer has; empty settings left out. */

@@ -60,14 +60,14 @@ test("the AI hands each picture in while it holds the job, and a confirm carries
   assert.match(read("app/api/v1/content/youtube-automation/ai-jobs/worker/route.ts"), /input\.action === "upload" \|\| input\.action === "add" \? await thumbJobStep\(actor, input\)/);
   const thumbs = read("lib/server/youtube-thumbs.ts");
   assert.match(thumbs, /THUMB_NOT_UPLOADED/);
-  assert.match(thumbs, /new ImageResponse\(createElement\(ThumbFrame, \{ style: withChannelAccent\(style, card\?\.thumbAccent\), image, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
+  assert.match(thumbs, /new ImageResponse\(createElement\(ThumbFrame, \{ style: withChannelAccent\(style, card\?\.thumbAccent\), image, card: cardImage, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
   const stages = read("lib/server/youtube-process-stages.ts");
   assert.match(stages, /if \(project\.yp\.topic\.type === "anim"\) await pickedThumbsToMake\(service, actor, project, stages\.make, plan, now\);/);
   assert.match(stages, /draftMissing\(stages\.plan\.data, project\.yp\.topic\.type\)/);
   // a reopened 기획안 confirmed again replaces the slots that still hold its own copy; slots 제작 filled itself stay
   assert.match(stages, /if \(\(thumbs\[slot\] && thumbs\[slot\]!\.name !== `기획안 \$\{slot\}`\) \|\| picked\?\.mode !== "img"/);
   assert.match(stages, /if \(SLOTS\.some\(slot => thumbs\[slot\] !== make\.data\.thumbs\[slot\]\)\)/);
-  assert.match(read("next.config.ts"), /"\/api\/v1\/content\/youtube\/projects\/\[id\]\/thumbs": \["\.\/lib\/cardnews\/fonts\/Pretendard-900\.otf", /);
+  assert.match(read("next.config.ts"), /"\/api\/v1\/content\/youtube\/projects\/\[id\]\/thumbs": \["\.\/lib\/cardnews\/fonts\/Pretendard-800\.otf", "\.\/lib\/cardnews\/fonts\/Pretendard-900\.otf", /);
 });
 
 test("the picker keeps a picture's first link, and 제작 picks again from the 기획안 without 공식대로 다시 뽑기", () => {
@@ -132,7 +132,7 @@ test("the AI's subject box puts the subject as tall as the room above the title,
   assert.ok(Math.abs(zoomed.photoBox.left + (576 + 840) / 2 * zk - 640) <= 1, "사진 크기 grows around the subject");
   const server = read("lib/server/youtube-thumbs.ts");
   assert.match(server, /subject: z\.object\(\{ box: z\.tuple\(\[px, px, px, px\]\), size: z\.tuple\(\[px, px\]\) \}\)\.strict\(\)/);
-  assert.match(server, /createElement\(ThumbFrame, \{ style: withChannelAccent\(style, card\?\.thumbAccent\), image, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
+  assert.match(server, /createElement\(ThumbFrame, \{ style: withChannelAccent\(style, card\?\.thumbAccent\), image, card: cardImage, copy, edit: input\.edit, subject, collageAssets: assets \}\)/);
   assert.match(read("components/youtube-thumb-picker.tsx"), /subject=\{current\.subject\}/);
 });
 
@@ -314,12 +314,12 @@ test("역할별 배치 (썸네일 요청 2026-12-01, 대표 2026-12-06 D안 기�
   assert.doesNotMatch(read("lib/youtube-process/thumb-frame.tsx"), /silhouette/, "no OS silhouette over the photo");
   // The picker sets it on the shown candidate and the pick carries it into 제작's 다듬기.
   const picker = read("components/youtube-thumb-picker.tsx");
-  assert.match(picker, /const voice = frame === "collage" && style && aiSpot \? collageKickerAt\(current\?\.kicker, copy, style\) : isSpecFrame\(frame\) && style \? specKickerAt\(current\?\.kicker, copy, style\) : null;/);
+  assert.match(picker, /const voice = frame === "collage" && style && aiSpot \? collageKickerAt\(current\?\.kicker, copy, style\)\s*: isRedFrame\(frame\) \? redKickerAt\([^\n]*?, copy\) : isSpecFrame\(frame\) && style \? specKickerAt\(current\?\.kicker, copy, style\) : null;/);
   assert.match(picker, /\.\.\.\(look\.kickerAt \? \{ kickerAt: look\.kickerAt \} : \{\}\)/);
   const { pickFrame } = await import("../lib/youtube-process/stages.ts");
   assert.deepEqual(pickFrame({ candidate: "c", frame: "collage", kickerAt: { x: 730, y: 108 } }), { frame: "collage", kickerAt: { x: 730, y: 108 } });
   assert.deepEqual(pickFrame({ candidate: "c", frame: "person", kickerAt: { x: 730, y: 108 } }), { frame: "person" });
-  assert.match(read("lib/server/youtube-process-stages.ts"), /extras: thumbEditSchema\.shape\.extras, kickerAt: thumbEditSchema\.shape\.kickerAt, look: thumbEditSchema\.shape\.look \}\)\.strict\(\)\.optional\(\)/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /extras: thumbEditSchema\.shape\.extras, kickerAt: thumbEditSchema\.shape\.kickerAt, look: thumbEditSchema\.shape\.look, label: thumbEditSchema\.shape\.label, kickerInk: thumbEditSchema\.shape\.kickerInk \}\)\.strict\(\)\.optional\(\)/);
 });
 
 // 콜라주형 조립 설정 (대표 2026-12-17 2안 「하나의 틀로 고정하지 말고, 유도리 있게」): channel default, this video only, and 다듬기.
@@ -382,13 +382,13 @@ test("조립 설정 reaches the job, the candidate, the picker, 다듬기 and th
   assert.match(jobs, /input\.frame === "collage" && input\.look \? \{ thumbLook: input\.look \}/);
   assert.match(jobs, /v1ThumbsCard\(state, minutes, thumbTool\(m\), m\.targetMinutes \?\? 6, m\.market, thumbFrame\(m\), thumbLook\(m\)\)/);
   assert.match(jobs, /input\.candidate, thumbFrame\(m\), thumbLook\(m\)\);/);
-  assert.match(thumbs, /thumbLayout\(copy, style, frame \? \{ frame, \.\.\.\(look \? \{ look \} : \{\}\) \} : undefined\)/, "the AI's copies are checked against the look's letter limit");
-  assert.match(thumbs, /\.\.\.\(look \? \{ look \} : \{\}\),\n\s+n: Math\.max/);
+  assert.match(thumbs, /thumbLayout\(copy, style, frame \? \{ frame, \.\.\.\(look \? \{ look \} : \{\}\), \.\.\.\(input\.label \? \{ label: input\.label \} : \{\}\) \} : undefined\)/, "the AI's copies are checked against the look's letter limit");
+  assert.match(thumbs, /\.\.\.\(look \? \{ look \} : \{\}\),\n[^\n]+\n\s+n: Math\.max/);
   assert.match(thumbs, /- 공통 블록: \$\{L\.prompt\}/);
   assert.match(picker, /onMake\(tool, count, makeFrame \|\| undefined, makeFrame === "collage" \? thumbLook : undefined\)/);
   assert.match(picker, /\.\.\.\(look\.look \? \{ look: look\.look \} : \{\}\)/);
   assert.match(picker, /const voice = frame === "collage" && style && aiSpot \?/, "the AI's spot is used only when the look leaves the 속마음 to it");
   assert.match(read("components/youtube-thumb-editor.tsx"), /"tune", "look"\] as const/);
   assert.match(read("components/youtube-channel-styles.tsx"), /\.\.\.\(thumbLook \? \{ thumbLook \} : \{\}\)/);
-  assert.match(read("lib/server/youtube-process-stages.ts"), /kickerAt: thumbEditSchema\.shape\.kickerAt, look: thumbEditSchema\.shape\.look \}/);
+  assert.match(read("lib/server/youtube-process-stages.ts"), /kickerAt: thumbEditSchema\.shape\.kickerAt, look: thumbEditSchema\.shape\.look, label: thumbEditSchema\.shape\.label,/);
 });
