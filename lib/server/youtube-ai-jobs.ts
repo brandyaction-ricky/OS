@@ -1422,7 +1422,8 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
       : myin.run.renderer === "basic"
       ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, look: myin.run.basicLook })
       : myin.run.renderer === "broll" && myin.run.settings?.look === "screen"
-      ? checkScreenResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds })
+      ? await checkScreenResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, saved: myin.run.storyboardLook === "screen" ? myin.run.storyboard?.assets : undefined,
+          before: myin.run.storyboardLook === "screen" ? ((await storyboardJson(service(), myin.run).catch(() => null))?.asked as { assets?: unknown } | undefined)?.assets : undefined })
       : myin.run.renderer === "broll"
       ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look })
       : myin.run.renderer === "web"

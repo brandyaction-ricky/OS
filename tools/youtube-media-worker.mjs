@@ -1205,7 +1205,8 @@ const screenScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "sc
 export async function screen(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "screen_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
-  const code = await runCode(myinPython, [screenScript, story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--engine", screenRoot, ...mode],
+  const code = await runCode(myinPython, [screenScript, story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--engine", screenRoot,
+    "--photos", path.join(work, "assets", "situations"), "--captures", path.join(videoDir, "captures"), ...mode],
     { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`screen renderer exited with ${code}`), { code: "WORKER_SCREEN_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
@@ -1214,6 +1215,7 @@ export async function screen(job, work, videoDir, out, mode = []) {
 export const BASIC_OPENING_SECONDS = 1.3;
 const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? (job.storyboard?.look === "screen" ? screen : broll) : job.renderer === "r16" ? r16 : webShort;
 const ownRenderer = (job) => job.renderer === "web" || job.renderer === "broll" || job.renderer === "basic" || job.renderer === "r16";
+const hasPhotos = (job) => job.renderer === "web" || job.storyboard?.look === "screen";
 const srtTime = (s) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3_600_000)).padStart(2, "0")}:${String(Math.floor(ms / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`; };
 export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${i + 1}\n${srtTime(a)} --> ${srtTime(b)}\n${text}\n`).join("\n");
 
@@ -1236,7 +1238,7 @@ export async function processMyinPrep() {
     const myinDir = path.join(work, "tools", "myin_pipeline");
     const env = layoutEnv(myinEnv(), job.layout);
     if (ownRenderer(job)) {
-      const missingPhotos = job.renderer === "web" ? await fetchPhotos(job, work, videoDir, env) : [];
+      const missingPhotos = hasPhotos(job) ? await fetchPhotos(job, work, videoDir, env) : [];
       current.step = "drawing";
       const { sheets, cells, lines } = await webShortSheets(job, work, videoDir);
       const bundle = path.join(videoDir, "myin-prep.json");
@@ -1393,7 +1395,7 @@ export async function processMyinRedraw() {
     const { work, videoDir, myinDir } = myinDirs(job.runId);
     const env = layoutEnv(myinEnv(), job.layout);
     if (ownRenderer(job)) {
-      if (job.renderer === "web") await fetchPhotos(job, work, videoDir, env);
+      if (hasPhotos(job)) await fetchPhotos(job, work, videoDir, env);
       const { sheets, cells, lines } = await webShortSheets(job, work, videoDir);
       await call({ action: "myin_redraw_complete", ...lease, sheets, cells, drawn: cells, lines: lines.slice(0, 60) });
       console.log(`myin sheets drawn again (${job.renderer}): ${job.runId}`);

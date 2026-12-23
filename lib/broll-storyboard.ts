@@ -89,7 +89,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
   const hands = Array.isArray(board.hand) ? board.hand as Record<string, unknown>[] : [];
   if (scenes.length < 2) return { issues: ["scenes가 비었거나 하나뿐이에요."], story: null, fuzzy };
   // The look was changed from 「익숙한 화면」 while an AI held the job: its card was for that one (lib/screen-storyboard.ts says the same the other way).
-  if (scenes.every((sc) => typeof sc.type === "string")) return { issues: ["이 영상의 화면 스타일이 실사 클립으로 바뀌었어요 — list부터 다시 확인해 claim하면 새 지시서가 나와요."], story: null, fuzzy };
+  if (scenes.every((sc) => sc.cols !== undefined || sc.chapter !== undefined)) return { issues: ["이 영상의 화면 스타일이 실사 클립으로 바뀌었어요 — list부터 다시 확인해 claim하면 새 지시서가 나와요."], story: null, fuzzy };
   const find = myinCueFinder(input.words), idx = wordIndex(input.words);
   const second = (phrase: string, pos: number, limit: number, where: string) => {
     const hit = find(phrase, pos, limit);

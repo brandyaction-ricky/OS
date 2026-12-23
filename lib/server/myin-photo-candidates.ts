@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/http";
 import type { RequestActor } from "@/lib/server/auth";
 import { fromUnsplash, fromWikimedia, PHOTO_TYPES as TYPES, unsplashSource, type MyinPhotoCandidate, type UnsplashPhoto, type WikiPage } from "@/lib/myin-photo-sources";
+import { screenLicenseOk } from "@/lib/screen-stock";
 import { myinOurImageUpload, saveMyinOurImage } from "@/lib/server/myin-run";
 
 // 사진 후보 찾기 (유쓰 요청 2/8 보완, 2026-11-03 · 대표: Unsplash + 위키미디어, 0원): candidates for one photo file of a v13 run from the
@@ -43,12 +44,12 @@ export async function findMyinPhotoCandidates(query: string) {
  * 롱폼에서 나온 숏폼의 GPT 기획표 (대표 11-21): GPT cannot look photos up, so it writes search words and the OS finds the photo — the first
  * portrait Unsplash photo (its download told, as the API asks), else the first Wikimedia photo that needs only a credit line. None = null.
  */
-export async function myinPhotoForQuery(query: string): Promise<{ url: string; source: string; license: string } | null> {
+export async function myinPhotoForQuery(query: string, orientation: "portrait" | "landscape" = "portrait"): Promise<{ url: string; source: string; license: string } | null> {
   const words = query.trim().slice(0, 100);
   if (!words) return null;
   if (unsplashKey()) {
     const auth = { authorization: `Client-ID ${unsplashKey()}`, "accept-version": "v1" };
-    const page = await getJson(`https://api.unsplash.com/search/photos?${new URLSearchParams({ query: words, per_page: "1", orientation: "portrait", content_filter: "high" })}`, auth).catch(() => null);
+    const page = await getJson(`https://api.unsplash.com/search/photos?${new URLSearchParams({ query: words, per_page: "1", orientation, content_filter: "high" })}`, auth).catch(() => null);
     const photo = (page?.results as UnsplashPhoto[] | undefined)?.[0];
     if (photo) {
       await getJson(photo.links.download_location, auth).catch(() => undefined);
@@ -62,6 +63,16 @@ export async function myinPhotoForQuery(query: string): Promise<{ url: string; s
     if (candidate && info && !candidate.check) return { url: info.thumburl ?? info.url, source: `위키미디어 공용 · ${candidate.author}`, license: candidate.license };
   }
   return null;
+}
+
+/** 「익숙한 화면」 (2026-12-23): the exact picture of a person or thing, by the Commons file name the AI found — its maker and licence are read
+ *  here, never taken from the AI. A sentence = why it cannot be used. */
+export async function myinCommonsPhoto(title: string): Promise<{ url: string; source: string; license: string } | string> {
+  const page = await wikiQuery({ titles: `File:${title.replace(/^\s*(file|파일):/i, "").trim()}` }).catch(() => null);
+  const found = Object.values(((page?.query as { pages?: Record<string, WikiPage> })?.pages) ?? {})[0], photo = found ? fromWikimedia(found) : null;
+  if (!photo) return `위키미디어 공용에 「${title}」 사진이 없어요`;
+  if (!screenLicenseOk(photo.license)) return `「${title}」의 사용 조건(${photo.license})으로는 쓸 수 없어요`;
+  return { url: photo.page, source: photo.author.slice(0, 60), license: photo.license };
 }
 
 /** The chosen candidate, looked up again by id: the address to fetch (2400 px wide) and its credit line. */

@@ -543,7 +543,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {/* B-roll 에세이형: the staff AI picks from the clip warehouse; people keep a clip out there (빼 두기). */}
       {run?.renderer === "basic" ? <p className="yp-hint">이 영상은 베마이 관점형이라 내 AI가 장면마다 가운데 문장 · 캐릭터 자세 · 말풍선을 정해요. 화면은 검은 바탕에 빨간 자막 띠로 그려져요.</p> : null}
       {run?.renderer === "r16" ? <p className="yp-hint">이 영상은 풀링 r16 엔진(시험)이라 내 AI가 엔진 규칙대로 장면을 설계해요. 엔진 점검에 걸린 곳은 점검 시트 아래에 줄로 보여요.</p> : null}
-      {run?.renderer === "broll" && (run.storyboardLook ?? run.settings?.look) === "screen" ? <p className="yp-hint">이 영상은 화면 스타일 「익숙한 화면」이라 내 AI가 말마다 카톡 · 설정 · 영수증 같은 화면과 그 안의 글자를 정해요. 대화와 숫자는 설명용 예시라는 한 줄이 유튜브 설명란에 저절로 붙어요.</p>
+      {run?.renderer === "broll" && (run.storyboardLook ?? run.settings?.look) === "screen" ? <p className="yp-hint">이 영상은 화면 스타일 「익숙한 화면」이라 내 AI가 말마다 카톡 · 설정 · 영수증 같은 화면과 사진 · 움짤 · 웹페이지를 정해요. 대화와 숫자는 설명용 예시라는 한 줄과 사진 · 웹페이지 출처가 유튜브 설명란에 저절로 붙어요.</p>
         : run?.renderer === "broll" ? <p className="yp-hint">이 영상은 관점 전달형이라 내 AI가 대표의 실사 클립에서 장면을 골라요. <Link className="yp-lnk" href="/content/broll">클립 창고 보기 · 빼 두기 →</Link></p> : null}
       {run?.stage === "words_ready" ? <>
         {run.review?.decision === "revise" ? <div className="yt-note yt-warn"><strong>{run.review.name === "렌더 전 관문" ? "렌더 전 관문 · 자동 수정 요청" : run.review.name === "원고 고친 곳" ? "원고를 고친 곳만 내 AI에게" : `${personName(run.review.name)} 수정 요청`} · {when(run.review.at)}</strong><p>{run.review.note}</p>
@@ -565,9 +565,9 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <details className="yt-details" open={run.stage === "storyboard_review"}><summary>한 장 정리</summary>
           {board.summary ? <><strong>{board.summary.title}</strong><ul className="yt-list">{board.summary.points.map((p) => <li key={p}>{p}</li>)}</ul></> : <p>없음</p>}
           <p className="yt-note">{board.reasons.summary}</p></details></>}
-        <details className="yt-details"><summary>사진 후보 {board.assets.filter((a) => a.kind !== "bgm").length}개</summary>
+        <details className="yt-details"><summary>{run.storyboardLook === "screen" ? "사진 · 움짤 · 웹페이지 출처" : "사진 후보"} {board.assets.filter((a) => a.kind !== "bgm").length}개</summary>
           <ul className="yt-list">{board.assets.filter((a) => a.kind !== "bgm").map((a) => a.ai ? <li key={a.file}>AI 사진 · {a.file} · {a.desc} — {a.use}</li>
-            : <li key={a.file}>{KIND[a.kind] ?? a.kind} · {a.file} · {a.source} · {a.license} — {a.use} <a href={a.url} target="_blank" rel="noreferrer">출처</a></li>)}</ul></details>
+            : <li key={a.file}>{a.file.includes(":") ? "" : `${KIND[a.kind] ?? a.kind} · `}{a.file} · {a.source} · {a.license} — {a.use} <a href={a.url} target="_blank" rel="noreferrer">출처</a></li>)}</ul></details>
         {run.aiPhotos ? <div className={`yt-note${run.aiPhotos.state === "failed" ? " yt-warn" : ""}`} role="status">{run.aiPhotos.state === "drawing" && Date.now() - Date.parse(run.aiPhotos.at) < 5 * 60_000
           ? `AI 사진 ${run.aiPhotos.files.length}장을 만들고 있어요(1분쯤). 다 되면 기획표가 저절로 이어져요.`
           : <>AI 사진 {run.aiPhotos.files.length}장을 {run.aiPhotos.state === "drawing" ? "5분 넘게 만들지 못하고 있어요" : "만들지 못했어요"}: {run.aiPhotos.files.join(", ")} <button type="button" className="secondary-button" disabled={Boolean(busy)}
