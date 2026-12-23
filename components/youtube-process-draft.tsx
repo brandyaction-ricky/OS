@@ -261,7 +261,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               : look === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문을 두고, 쇼릴은 없어요."
               : look === "broll" ? "훅 질문으로 열고 브랜딩 개념 하나로 끌고 가요(공백 빼고 3,500자 이상). 원고는 「[공통] 집필 — 관점 전달형」으로 쓰고, 화면은 클립 창고의 실사 영상 · 손글씨 문장이에요."
               : drafting ? "영상의 모습 하나를 골라 주세요. 풀링 · 키풀링 · 키는 형식이 아니라 목적이라 주제에서 골라요." : `예전 형식 이름(${ypFormat(form) === "key" ? "키형" : "키풀링형"})으로 만든 영상이에요. 그대로 두었어요.`}{drafting && role === "판매형" ? " 키콘텐츠는 관점형으로만 만들어요." : ""}</p>
-            <p className="yp-hint">{look === "view" || look === "broll" ? "영상 목소리는 담백하고 또렷한 말투예요." : "영상 목소리는 확신 있고 또렷한 말투예요."} 문단을 한 번에 읽혀, 원고와 똑같이 읽은 판을 고르고 쉼을 짧게 맞춰요. 음성은 영상 만드는 컴퓨터에서만 만들어요.</p></div> : null}
+            <p className="yp-hint">{look === "view" || look === "broll" || look === "basic" ? "영상 목소리는 담백하고 또렷한 말투예요." : "영상 목소리는 확신 있고 또렷한 말투예요."} 문단을 한 번에 읽혀, 원고와 똑같이 읽은 판을 고르고 쉼을 짧게 맞춰요. 음성은 영상 만드는 컴퓨터에서만 만들어요.</p></div> : null}
           <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.opening}</b><span className="yp-gq">맨 위 「영상 방향」에 적은 약속이에요</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <p className="yp-purpose">{form.opening || "아직 안 적었어요. 맨 위 「영상 방향」에서 적어 주세요."}</p>
             <p className="yp-hint">어떤 장면으로 열지는 원고가 정해요</p></div>

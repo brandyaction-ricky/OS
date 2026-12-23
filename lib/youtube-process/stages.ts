@@ -141,9 +141,11 @@ export type YpVoiceStyle = "base" | "bright" | "m2" | "l2" | "calm" | "plain" | 
  *  except B-roll 에세이형, which reads in 담백판 (대표 2026-12-21: 차분판 「음성이 너무 차분한 것 같애」 → 견본 B 「B안으로 하되 속도는 지금 차분판
  *  속도 그대로」: 할 말은 하는 사람처럼 담백하고 또렷하게 · 화내지 않고, 1.0배, 쉼은 통일판과 같음, 문장별 연기 지시 없음). A new style name, so
  *  no 차분판 paragraph is lent to it (voiceDonors). A voice already made keeps its own style (the render PC's voice_style.txt).
- *  관점형 reads in 담백판 at 1.05 (대표 2026-12-23 「담백판 1.05배로 하자」, three samples of 「애매한 재능이 잔인한 이유」), also without 문장별 연기 지시. */
-export const ypVoiceStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined): "m2" | "plain" | "plain105" =>
-  ypFormat(plan) === "broll" ? "plain" : ypPullStyle(plan) === "view" ? "plain105" : "m2";
+ *  관점형 reads in 담백판 at 1.05 (대표 2026-12-23 「담백판 1.05배로 하자」, three samples of 「애매한 재능이 잔인한 이유」), also without 문장별 연기 지시;
+ *  베마이 관점형 too, and 베이직한 생각 stays at 1.0 whatever the look (대표 2026-12-23 「베이직한 생각만 1.0 그대로」).
+ *  channelLongform: the channel card's 롱폼 기본 형식 — "broll" is 베이직한 생각. */
+export const ypVoiceStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined, channelLongform?: string): "m2" | "plain" | "plain105" =>
+  ypFormat(plan) === "broll" ? "plain" : ypPullStyle(plan) === "basic" ? "plain105" : ypPullStyle(plan) !== "view" ? "m2" : channelLongform === "broll" ? "plain" : "plain105";
 /** gives: what that video does for its viewers (해 주는 일, 영상 방향 2026-12-22). */
 export type YpPlanRef = YpRef & { gives?: string };
 export interface YpPlan {
