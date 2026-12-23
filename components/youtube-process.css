@@ -2001,6 +2001,8 @@
 .linear-shell .ui-v2.yp .yp-xs-pair{display:inline-flex;gap:2px}
 .linear-shell .ui-v2.yp .yp-xs-hint{margin:8px 0 0}
 .linear-shell .ui-v2.yp .yp-xs-gap{margin-top:16px}
+.linear-shell .ui-v2.yp .yp-xs-hint:has(+.yp-field){margin-bottom:12px}
+.linear-shell .ui-v2.yp .yp-xs-orig{margin:8px 0 14px;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:14px;line-height:1.6;color:var(--text);overflow-wrap:anywhere}
 .linear-shell .ui-v2.yp .yp-xs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
 .linear-shell .ui-v2.yp .yp-xs-grid>.yp-field{margin:0}
 /* 말투 기계 검사 (구성안 2026-12-15): caught 낭독 lines and the lines the owner kept as they are */

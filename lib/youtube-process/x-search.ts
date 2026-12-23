@@ -1,5 +1,6 @@
 // 주제 찾기 › X 글 (직원 요청 2026-12-14, 대표: API 없이 X에서 검색만): OS builds the search address and opens it in the staff
-// member's own browser, where they are signed in to X. Nothing is fetched or stored on the server; no X login lives in the OS.
+// member's own browser, where they are signed in to X. No X login or X API key lives in the OS; a pasted post's words come from X's public
+// embed answer (xPostFacts, 직원 요청 2026-12-23), and its 조회수 · 좋아요 · 북마크 are not in there.
 export const X_BUNDLES: { name: string; ko: string[]; en: string[] }[] = [
   { name: "일·직업", ko: ["직업", "직장", "일잘러"], en: ["job", "work"] },
   { name: "커리어", ko: ["커리어", "이직", "퇴사"], en: ["career", "\"quit my job\""] },
@@ -25,5 +26,27 @@ export function xSearchUrl(input: { words: string; days: number; minLikes: numbe
 /** A pasted X post address (x.com or twitter.com …/status/123), cleaned to https://x.com/<user>/status/<id>; null when it is not one. */
 export function xPostUrl(text: string) {
   const found = text.trim().match(/^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d{5,25})/);
-  return found ? { url: `https://x.com/${found[1]}/status/${found[2]}`, author: `@${found[1]}` } : null;
+  return found ? { url: `https://x.com/${found[1]}/status/${found[2]}`, author: `@${found[1]}`, id: found[2] } : null;
+}
+
+/** 글 첫머리 채우기 (직원 요청 2026-12-23): what X's public embed answer (publish.x.com/oembed, no key and no login) says about one post.
+ *  It gives the words and their language only; the day comes from the post number itself, which carries the time it was made. */
+export function xPostFacts(html: string, id: string) {
+  const p = html.match(/<p\b([^>]*)>([\s\S]*?)<\/p>/i);
+  const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+  const text = (p?.[2] ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
+    .replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (all, dec, hex, name) => dec || hex ? String.fromCodePoint(Math.min(0x10ffff, parseInt(dec || hex, dec ? 10 : 16))) : named[name.toLowerCase()] ?? all)
+    .replace(/(?:https?:\/\/t\.co\/|pic\.(?:twitter|x)\.com\/)\w+/g, "").replace(/[ \t]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{2,}/g, "\n").trim();
+  // Numbers before November 2010 (1, 2, 3 …) carry no time.
+  const made = Math.floor(Number(id) / 2 ** 22), day = made > 0 ? new Date(made + 1_288_834_974_657 + 9 * 3_600_000).toISOString().slice(0, 10) : "";
+  return { text, lang: p?.[1].match(/\blang="([a-z-]{2,8})"/i)?.[1].toLowerCase() ?? "", date: day };
+}
+/** Mostly Hangul: kept as written. X's own language mark is wrong on short posts, so the letters decide. */
+export const isKorean = (text: string) => { const letters = text.match(/\p{L}/gu) ?? []; return !letters.length || letters.filter(letter => /[가-힣]/.test(letter)).length * 3 >= letters.length; };
+/** One line of at most `most` letters, cut after a sentence where there is one. */
+export function headOf(text: string, most = 200) {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= most) return line;
+  const cut = line.slice(0, most - 1), end = Math.max(...[". ", "? ", "! ", "。", "？", "！"].map(mark => cut.lastIndexOf(mark)));
+  return end > most / 2 ? cut.slice(0, end + 1).trim() : `${cut.trim()}…`;
 }
