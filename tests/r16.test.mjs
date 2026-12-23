@@ -211,3 +211,26 @@ assert draws() == 7
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
 });
+
+// 배경음악이 하나도 안 들어가요 (요청 2026-12-23): the engine found no song folder and made the video without a word.
+test("r16 music: the PD is told each song and its terms, or that there is none; neither holds the video", () => {
+  const script = `
+import json, os, sys, tempfile; sys.path.insert(0, "tools/r16")
+from r16 import music
+ep = tempfile.mkdtemp(); os.makedirs(ep + "/build"); songs = tempfile.mkdtemp()
+json.dump([{"file": "music_06_a.mp3", "role": "opening", "start": 0, "note": "Last Sunrise · 작가 (표기 불필요)"}], open(songs + "/음악목록.json", "w"))
+os.environ["MUSIC_DIRS"] = songs
+head = "| 구간 | 시간 | 역할 | 곡 | 곡 길이 |\\n|---|---|---|---|---|\\n"
+put = lambda rows: open(ep + "/build/음악_배치표.md", "w", encoding="utf-8").write(head + rows)
+print(json.dumps(music(ep)))
+put("곡이 없습니다 — MUSIC_DIRS 를 주세요\\n\\n[]"); print(json.dumps(music(ep)))
+put("| 도입 · 본론 | 0:00.1~2:30.9 | opening | list · music_06_a.mp3 | 3:26.8 |\\n| 끝 | 12:30.9~13:32.3 | body | os · 2_본론_긴 이름.mp3 | 3:07.1 |\\n"); print(json.dumps(music(ep)))
+`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const [unmade, none, laid] = run.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  assert.match(none[0], /^배경음악이 없어요/); assert.deepEqual(unmade, none);
+  assert.deepEqual(laid, ["배경음악 0:00~2:30 Last Sunrise · 작가 (표기 불필요)", "배경음악 12:30~13:32 2_본론_긴 이름.mp3 · 출처 기록 없음"]);
+  // as the worker sends them
+  assert.deepEqual(r16Notes([...none, ...laid].map((line) => `그리기 오류 ${line}`)), { misses: [], notes: [...none, ...laid] });
+});

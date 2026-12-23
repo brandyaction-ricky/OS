@@ -116,6 +116,20 @@ def caught(ep):
         [f"{int(r['t'] // 60)}:{r['t'] % 60:04.1f} 「{p['text']}」 {LOOK_WORDS.get(p['kind'], p['kind'])}" for r in bad_rows(ep, "look", "look.json") for p in r["probs"]]
 
 
+def music(ep):
+    """What plays under this video, told to the PD (lib/r16-plan.ts r16Notes): each song, where it plays and its terms as the song folder's
+    음악목록.json has them. The engine makes the video without a word when it finds no song (2026-12-23)."""
+    try: table = open(os.path.join(ep, "build", "음악_배치표.md"), encoding="utf-8").read()
+    except OSError: table = ""
+    known = {}
+    for d in filter(None, os.environ.get("MUSIC_DIRS", "").split(os.pathsep)):
+        try: known.update({r["file"]: r.get("note", "") for r in json.load(open(os.path.join(d, "음악목록.json"), encoding="utf-8"))})
+        except (OSError, ValueError): pass
+    rows = re.findall(r"^\|[^|]*\| (\d+:\d\d)[.\d]*~(\d+:\d\d)[.\d]* \|[^|]*\| \w+ · ([^|]+\.(?:mp3|wav)) \|", table, re.M)
+    return [f"배경음악 {a}~{b} {known.get(f) or f + ' · 출처 기록 없음'}" for a, b, f in rows] or \
+        ["배경음악이 없어요. 영상 만드는 컴퓨터가 곡을 찾지 못해 목소리와 효과음만 들어가요. 개발 요청으로 알려 주세요"]
+
+
 LOOK_WORDS = {"얼굴 가림": "글자가 얼굴을 가려요", "대비": "글자가 배경에 묻혀 잘 안 보여요", "칸 넘침": "글자가 칸을 넘쳐요", "화면 밖": "글자가 화면 밖으로 나가요"}
 
 
@@ -292,7 +306,7 @@ def sheets(work, plan_file, out_dir):
             sheet.paste(tile, ((i % 4) * 480, (i // 4) * 270))
         names.append(f"preview_{k // 12 + 1:02d}.png"); sheet.save(os.path.join(out_dir, names[-1]))
     json.dump({"sheets": names, "cells": list(range(1, len(shots) + 1)), "scenes": len(shots)}, open(os.path.join(out_dir, "sheets.json"), "w"))
-    qa(os.path.join(out_dir, "check.mp4"), [f"{i}: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요" for i in empty] + notes + caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
+    qa(os.path.join(out_dir, "check.mp4"), [f"{i}: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요" for i in empty] + notes + music(ep) + caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
 
 
 def srt(ep, out):
