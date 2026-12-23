@@ -10,7 +10,7 @@ import type { YpKind, YpRef, YpRole } from "./project";
 import type { YpSource } from "./sources";
 import type { YpFit } from "./direction";
 import type { ThumbSavedEdit } from "./thumb-edit.ts";
-import { isSpecFrame, THUMB_STYLES, thumbLayout, type ThumbExtra, type ThumbFrameKind, type ThumbLook } from "./thumb-style.ts";
+import { isRedFrame, isSpecFrame, THUMB_STYLES, thumbLayout, type ThumbExtra, type ThumbFrameKind, type ThumbLook, type ThumbNumberLabel } from "./thumb-style.ts";
 import type { AdResult } from "./ad-results";
 import type { CardDraft, CardFormatId } from "../cardnews/formats.ts";
 import { narrationFromMarkdown } from "../youtube-narration-document.ts";
@@ -39,11 +39,11 @@ export const slotOf = (index: number): YpSlot | "예비" => index < SLOTS.length
 
 /** pick: a 롱폼 애니메이션 썸네일 picked from the AI's candidates — which picture, the copy and its blue word set on it, and what A and B
  *  differ in (카피 · 그림 · 배치) — so 제작 can set it again. path is then the composite PNG. */
-export interface YpThumbPick { candidate: string; accent?: string; diff?: "카피" | "그림" | "배치"; frame?: ThumbFrameKind; flip?: boolean; extras?: ThumbExtra[]; kickerAt?: { x: number; y: number }; look?: ThumbLook }
+export interface YpThumbPick { candidate: string; accent?: string; diff?: "카피" | "그림" | "배치"; frame?: ThumbFrameKind; flip?: boolean; extras?: ThumbExtra[]; kickerAt?: { x: number; y: number }; look?: ThumbLook; label?: ThumbNumberLabel; kickerInk?: "black" }
 /** The frame a picked thumbnail was made in, carried into 제작's 다듬기 (인물형 2026-11-24) — with a collage's 이름표 (2026-11-29) and its 속마음 spot (2026-12-06). */
 export const pickFrame = (pick?: YpThumbPick | null) => pick?.frame ? { frame: pick.frame, ...(pick.frame === "person" && pick.flip ? { flip: true } : {}),
   ...(pick.frame === "collage" && pick.extras?.length ? { extras: pick.extras } : {}), ...((pick.frame === "collage" || isSpecFrame(pick.frame)) && pick.kickerAt ? { kickerAt: pick.kickerAt } : {}),
-  ...(pick.frame === "collage" && pick.look ? { look: pick.look } : {}) } : {};
+  ...(pick.frame === "collage" && pick.look ? { look: pick.look } : {}), ...(isRedFrame(pick.frame) && pick.label ? { label: pick.label } : {}), ...(isRedFrame(pick.frame) && pick.kickerInk ? { kickerInk: pick.kickerInk } : {}) } : {};
 export interface YpThumb { id: string; mode: "img" | "text"; path?: string; screen?: string; copy?: string; pick?: YpThumbPick; source?: YpSource; fit?: YpFit }
 export interface YpPick { title: string; thumb: YpThumb | null }
 /** One national figure the staff AI read from KOSIS for the 기획안 (owner decision 2026-11-01): the PD keeps or removes it,
