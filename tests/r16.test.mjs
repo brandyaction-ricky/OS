@@ -142,7 +142,7 @@ import json, os, sys, tempfile; sys.path.insert(0, "tools/r16")
 import r16
 work = tempfile.mkdtemp(); ep = os.path.join(work, "r16"); build = os.path.join(ep, "build"); out = os.path.join(work, "out.mp4"); plan = os.path.join(work, "plan.json")
 put = lambda name, text: (os.makedirs(os.path.dirname(os.path.join(build, name)), exist_ok=True), open(os.path.join(build, name), "w").write(text))
-for f in ("index.html", "scenes.js", "tpl.js", "render.js", "media/mix.mp3", "fonts/a.woff2"): put(f, f)
+for f in ("index.html", "scenes.js", "tpl.js", "render.js", "media/mix.mp3", "media/stills/s001.jpg", "fonts/a.woff2"): put(f, f)
 put("timeline.js", 'const TL={"subs": [{"s": 0, "e": 1, "t": "가"}]};'); put("plan.json", '{"scenes": []}'); put("check.json", '{"bad": []}')
 json.dump({"scenes": []}, open(plan, "w"))
 ran = []
@@ -161,10 +161,12 @@ assert [s for s in ran if "check" in s and "look" in s].__len__() == 3, "every c
 r16.video(work, plan, out); assert draws() == 2, "the file was handed over: drawn anew"
 r16.video(work, plan, out, "--small"); put("media/mix.mp3", "other sound")
 r16.video(work, plan, out); assert draws() == 4, "a changed sound is drawn"
+r16.video(work, plan, out, "--small"); put("media/stills/s001.jpg", "other picture")
+r16.video(work, plan, out); assert draws() == 6, "a changed still picture is drawn"
 r16.video(work, plan, out, "--small"); put("check.json", '{"bad": [["자막", "넘침"]]}')
 try: r16.video(work, plan, out); raise SystemExit("no stop")
 except SystemExit as e: assert e.code == 5, e.code
-assert draws() == 5
+assert draws() == 7
 `;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);

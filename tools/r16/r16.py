@@ -272,8 +272,8 @@ def srt(ep, out):
 def drawn_from(ep):
     """One fingerprint of everything build/r16.mp4 is drawn from: the page, its scripts, and the pictures, sound and fonts it opens."""
     build, h = os.path.join(ep, "build"), hashlib.sha256()
-    files = ["index.html", "scenes.js", "timeline.js", "tpl.js", "render.js"] + [os.path.join(d, f) for d in ("media", "fonts") for f in sorted(os.listdir(os.path.join(build, d)))]
-    for f in files:
+    opened = [os.path.relpath(os.path.join(at, f), build) for d in ("media", "fonts") for at, _, names in os.walk(os.path.join(build, d)) for f in names]
+    for f in ["index.html", "scenes.js", "timeline.js", "tpl.js", "render.js", *sorted(opened)]:
         with open(os.path.join(build, f), "rb") as body: h.update(f"{f} {hashlib.sha256(body.read()).hexdigest()}\n".encode())
     return h.hexdigest()
 
