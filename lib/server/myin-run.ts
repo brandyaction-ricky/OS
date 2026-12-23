@@ -128,7 +128,7 @@ const runSchema = z.object({
   // 낭독 D (대표 2026-11-25): a longform voice made 1.1× with short paragraph gaps; runs from before keep their old pace.
   voiceTempo: z.literal("1.1").optional(),
   // 영상 목소리 (대표 2026-12-07, 시안 C): a 풀링형 · 키형 voice in the B-roll model read brightly, at the run's own pace (낭독 D).
-  voiceStyle: z.enum(["bright", "m2", "l2", "calm", "plain"]).optional(),
+  voiceStyle: z.enum(["bright", "m2", "l2", "calm", "plain", "plain105"]).optional(),
   // 문장별 연기 지시 (대표 2026-12-16, 음성 로직 정본 §2): picked by the AI once when the voice started, [지시, 문장] per sentence of each
   // paragraph (p00 …); the render PC puts 「[지시] 」 in front of each sentence it sends to Fish. Absent = no sentence directions.
   voiceDirs: z.object({ canon: z.object({ id: z.string().uuid(), version: z.number().int().min(0) }).strict(),
@@ -301,7 +301,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll" | "basic" | "r16"; shortFormat?: WebShortFormat; voiceStyle?: "bright" | "m2" | "l2" | "calm" | "plain"; headCopy?: string; screenScript?: string;
+  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll" | "basic" | "r16"; shortFormat?: WebShortFormat; voiceStyle?: MyinRun["voiceStyle"]; headCopy?: string; screenScript?: string;
     recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
@@ -795,8 +795,8 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const kit = pinKit(channel, kitScopeOf(input, input.layout || input.renderer ? null : await pullingProject(sourceId).catch(() => null)));
   const onPc = myinVoiceOnRenderPc() || Boolean(recycled);
   // 문장별 연기 지시: a longform voice only (a 숏폼 or one cut from a longform keeps its own); on and off are two runs of the same 원고.
-  // B-roll 에세이형 never (차분판 · 담백판, 대표 2026-12-21), whatever the saved setting says.
-  const dirsOn = Boolean(settings?.voiceDirs) && !input.layout && !recycled && input.renderer !== "web" && input.renderer !== "broll";
+  // Never in 담백판 (관점 전달형, 대표 2026-12-21 · 관점형, 대표 2026-12-23), whatever the saved setting says.
+  const dirsOn = Boolean(settings?.voiceDirs) && !input.layout && !recycled && input.renderer !== "web" && !input.voiceStyle?.startsWith("plain") && input.renderer !== "broll";
   const keyOf = (hash: string) => digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, hash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : []), ...(dirsOn ? ["sentence-dirs"] : [])]);
   // The same words in a 원고 saved with escapes (before 2026-12-22): its run is this one, never a second voice of the same text.
   const savedHash = sha(input.asSaved.markdown);

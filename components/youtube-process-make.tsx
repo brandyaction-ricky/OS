@@ -11,7 +11,7 @@ import { chapterMissing, myinCleanScript, myinScriptMarkdown } from "@/lib/myin-
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { newsVoiceMarkdown } from "@/lib/youtube-process/news-format";
 import { personName, projectName, topicKeywords, stepHref } from "@/lib/youtube-process/project";
-import { finalPair, MAKE_STEPS, pickFrame, SLOTS, thumbsMissing, ypFormat, ypPullStyle, ypR16, type YpMake, type YpPlan, type YpSlot } from "@/lib/youtube-process/stages";
+import { finalPair, MAKE_STEPS, pickFrame, SLOTS, thumbsMissing, ypFormat, ypPullStyle, ypR16, ypVoiceStyle, type YpMake, type YpPlan, type YpSlot } from "@/lib/youtube-process/stages";
 import { MyinV13Panel } from "./myin-v13-panel";
 import { FormulaNote, JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { GateBanner, gateSub, md, stepAction, Subject, useYpBundle, YpFrame, YpSection, LockedStep, type YpPage } from "./youtube-process-frame";
@@ -183,7 +183,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
         {finals.length ? <ul className="yp-hist" style={{ marginBottom: 10 }}>{[...finals].reverse().map(final => <li key={final.v}><time>v{final.v}{final.v === finals.length ? " 최신" : ""}</time>{confirmedAt && final.at > confirmedAt ? <span className="yp-tag yp-warn">컨펌 뒤 올림</span> : null}
           <span>{final.source === "myin" ? final.quick ? "빠른 미리보기 540p" : "자동 제작" : final.name} · {md(final.at)} · {sizeLabel(final.bytes)}{final.durationSeconds ? ` · ${Math.floor(final.durationSeconds / 60)}분 ${Math.round(final.durationSeconds % 60)}초` : ""}</span></li>)}</ul> : null}
         {auto && page.demo ? <div className="yp-note yp-gray"><div>데모에서는 자동 제작을 하지 않아요.</div></div> : null}
-        {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={finalTitle || projectName(project)} pd={page.members.find(member => member.id === project.assigneeId)?.name} planRenderer={short ? null : planRenderer} inReview={project.yp.stage === "review"} embedded ad={project.yp.topic.purpose === "ad"} format={short ? shortScript?.shortFormat : undefined} onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"}
+        {auto && !page.demo ? <MyinV13Panel sourceId={project.id} title={finalTitle || projectName(project)} pd={page.members.find(member => member.id === project.assigneeId)?.name} planRenderer={short ? null : planRenderer} inReview={project.yp.stage === "review"} embedded ad={project.yp.topic.purpose === "ad"} format={short ? shortScript?.shortFormat : undefined} onFinal={onFinal} short={short} channel={project.yp.topic.channel} recycled={Boolean(project.yp.recycle)} pulling={ypFormat(page.bundle?.stages.plan.data) === "pulling"} broll={ypFormat(page.bundle?.stages.plan.data) === "broll"} plainVoice={!short && ypVoiceStyle(plan) !== "m2"}
           folded={!short} finals={finals.some(final => final.source === "myin") ? finals.length : 0}
           cannotStart={!short && planRenderer === "r16" && ypPullStyle(plan) !== "news" ? chapterMissing(bundle.stages.outline.data.script) : ""}
           voiceText={shortScript ? scriptLines(shortScript.text).map(line => line.text).join(" ") : myinCleanScript(ypPullStyle(bundle.stages.plan.data) === "news" ? newsVoiceMarkdown(bundle.stages.outline.data.script) : myinScriptMarkdown(null, narrationFromMarkdown(bundle.stages.outline.data.script))).spoken.join("\n")}
