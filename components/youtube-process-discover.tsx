@@ -48,7 +48,7 @@ export const DEMO_VIDEOS: DiscoverVideo[] = ([
   ["단점을 고치지 마세요 · 강점 심리학", "예시 채널 E", 230_000, 41_000, 52_000], ["잘하는 것과 좋아하는 것 사이에서", "예시 채널 F", 18_000, 160_000, 9_000],
 ] as const).map(([title, channelTitle, viewCount, subscribers, median], index) => ({ id: `demo-${index}`, title, channelId: `demo-ch-${index}`, channelTitle, viewCount, subscribers,
   durationSeconds: 600 + index * 60, publishedAt: new Date(Date.now() - (index + 1) * 20 * 86_400_000).toISOString(), thumbnail: "", url: "https://www.youtube.com/", median,
-  ratio: Math.round(viewCount / median * 10) / 10, viewSubscriberRatio: Math.round(viewCount / subscribers * 100) / 100, query: "A" }));
+  ratio: Math.round(viewCount / median * 10) / 10, viewSubscriberRatio: Math.round(viewCount / subscribers * 100) / 100, query: "A", ...(index === 3 ? { blocked: true as const } : {}) }));
 const DEMO_CHANNELS: DiscoverChannel[] = DEMO_VIDEOS.map(video => ({ id: video.channelId, title: video.channelTitle, url: "https://www.youtube.com/", subscribers: video.subscribers,
   median: video.median, breakouts: isBreakout(video) ? 2 : 0, best: isBreakout(video) ? video.ratio : null, top: isBreakout(video) ? [video] : [] }));
 const DEMO_BOARD: Board = { boardId: "00000000-0000-5000-a000-000000000000", pool: 6, at: new Date().toISOString(), by: "예시", model: "예시", settled: [], clusters: [

@@ -21,8 +21,8 @@ interface YpSourceVideo { url: string; videoId: string; title?: string; channel?
  */
 export interface YpSource extends YpSourceVideo, YpWhy { at?: string; copy?: string; ai?: YpWhyField[]; same?: YpSourceVideo[] }
 export const SAME_MAX = 12;
-/** What YouTube says about a reference now; median = that channel's normal views (null when unknown, or for a Short). */
-export interface YpRefFacts { videoId: string; title: string; channel: string; views: number; subscribers: number | null; median: number | null }
+/** What YouTube says about a reference now; median = that channel's normal views (null when unknown, or for a Short); blocked = it plays on YouTube only. */
+export interface YpRefFacts { videoId: string; title: string; channel: string; views: number; subscribers: number | null; median: number | null; blocked?: true }
 
 type Rows = Pick<YpPlan, "titles" | "thumbs">;
 /** 몇 배, one decimal; null when there is nothing to divide by. */

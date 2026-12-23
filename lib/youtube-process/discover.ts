@@ -72,6 +72,8 @@ export interface DiscoverVideo {
   publishedAt: string | null; thumbnail: string; url: string;
   /** The channel's normal: median views of its recent long uploads; ratio = views ÷ that. */
   median: number | null; ratio: number | null; viewSubscriberRatio: number | null; query?: string;
+  /** It plays on YouTube only (embedding turned off, or age-restricted). */
+  blocked?: true;
 }
 export interface DiscoverChannel { id: string; title: string; url: string; subscribers: number | null; median: number | null; breakouts: number; best: number | null; top: DiscoverVideo[] }
 
