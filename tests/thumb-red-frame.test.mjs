@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { isRedFrame, isSpecFrame, specKickerAt, THUMB_RED, THUMB_STYLES, thumbLayout } from "../lib/youtube-process/thumb-style.ts";
+import { cleanThumbEdit, isRedFrame, isSpecFrame, redKickerAt, specKickerAt, THUMB_RED, THUMB_STYLES, thumbCardStart, thumbLabelWidth, thumbLayout } from "../lib/youtube-process/thumb-style.ts";
+import { pickFrame } from "../lib/youtube-process/stages.ts";
+import { thumbEditSchema } from "../lib/youtube-process/thumb-edit.ts";
 import { channelStyleInput } from "../lib/youtube-process/channel-style.ts";
 
-// 브랜디액션 글자 규격 (정본 「[BRANDYACTION] 유튜브 썸네일 글자 규격 정본 v1」 2026-12-18, 개발요청 2026-12-22): the request's own numbers.
+// 브랜디액션 글자 규격 (정본 「[BRANDYACTION] 유튜브 썸네일 글자 규격 정본 v1.1」 2026-12-23): the request's own numbers.
 const style = THUMB_STYLES.anim, read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const at = (frame, text, accent = "") => thumbLayout({ text, accent }, style, { frame });
 const M = THUMB_RED.main, U = THUMB_RED.sub;
@@ -58,4 +60,44 @@ test("red whatever the channel's 강조색 is, the picker · 다듬기 offer bot
 
 test("「큰 글자」 shows the line breaks as typed and wraps a line longer than its box", () => {
   assert.match(read("components/youtube-process.css"), /\.yp-thumb \.yp-tl\{[^}]*white-space:pre-line;overflow-wrap:anywhere/);
+});
+
+// v1.1 (2026-12-23): the red letters brighter and heavier, the 소문구 in the middle of a half, and the 받쳐주는 라벨.
+test("v1.1: red letters are #FF1F2D ExtraBold, the box and its white letters stay as they were", () => {
+  assert.deepEqual([THUMB_RED.text.color, THUMB_RED.text.weight, THUMB_RED.main.weight, THUMB_RED.box.color], ["#FF1F2D", 800, 700, "#E11D2E"]);
+  assert.doesNotMatch(read("lib/youtube-process/thumb-style.ts"), /#FF3B47/);
+  assert.match(read("lib/server/youtube-thumbs.ts"), /Pretendard-800\.otf/);
+  assert.match(read("next.config.ts"), /\[id\]\/thumbs": \[[^\]]*Pretendard-800\.otf/);
+});
+
+test("C 소문구: quoted, in the middle of the left or right half at y 125, 14 letters, on one line too", () => {
+  const copy = { text: "실력은 내가 더 나은데..\n몸값 오르는 사람\n이것이 다릅니다" };
+  const [left, right] = ["left", "right"].map((side) => redKickerAt(side, copy));
+  assert.deepEqual([right.x - left.x, left.y, right.y], [640, 125, 125]);
+  assert.equal(at("redbox", copy.text).spec.kicker.text, "‘실력은 내가 더 나은데..’");
+  const one = at("redtext", "'왜 나만 그대로지'\n나는 왜 제자리일까", "제자리");
+  assert.ok(one.spec.kind === "one" && one.spec.kicker.text === "‘왜 나만 그대로지’" && one.checks.every((check) => check.ok));
+  assert.equal(at("redtext", "버핏이 지금\n이걸 왜 팔까?").spec.kicker, null, "two plain lines stay two lines");
+  assert.match(at("redbox", "이렇게까지 길어지면 읽히지 않는 혼잣말이다\n윗줄\n아랫줄").checks.find((check) => !check.ok).text, /소문구 \d+자 — 14자까지/);
+});
+
+test("E 라벨: over the card's lower right or at the title's left, one supporting line, a number with its source", () => {
+  const two = "몸값 오르는 사람\n이것이 다릅니다", label = { front: "조회수", big: "2039만", source: "보기" };
+  const with_ = (frame, text, edit) => thumbLayout({ text, accent: "" }, style, { frame, ...edit });
+  const bad = (layout) => layout.checks.filter((check) => !check.ok).map((check) => check.text).join();
+  assert.deepEqual([with_("redbox", two, { label }).spec.label, with_("redtext", two, { label }).spec.label].map((x) => [x.top, x.left]), [[232, 50], [262, 78]]);
+  const card = thumbCardStart("c", { width: 560, height: 260 });
+  assert.equal(with_("redtext", two, { label, card }).spec.label.right, card.x + card.w + 40);
+  // 27 to each side of the ink and the 5 px edge, as measured in the drawing: 429 px for 「조회수 2039만」.
+  assert.ok(Math.abs(thumbLabelWidth(label) - 429) <= 8, String(thumbLabelWidth(label)));
+  assert.equal(bad(with_("redbox", two, { label })), "");
+  assert.match(bad(with_("redbox", "속마음\n" + two, { label })), /함께 쓰지 않아요/);
+  assert.match(bad(with_("redbox", two, { label: { big: "2039만" } })), /출처/);
+  assert.match(bad(with_("redbox", two, { label: { big: "일곱글자입니다", source: "x" } })), /6자까지/);
+  assert.match(bad(with_("redbox", two, { label: { ...label, x: 60, y: 330 } })), /너무 붙어요/);
+  assert.match(bad(with_("redbox", two, { label: { ...label, x: 1100, y: 200 } })), /화면 밖/);
+  // other frames drop the red parts; a pick carries the label and the black letters into 제작
+  assert.deepEqual(cleanThumbEdit({ frame: "spec", label, card, kickerInk: "black" }, style), { frame: "spec" });
+  assert.deepEqual(pickFrame({ candidate: "c", frame: "redbox", label, kickerInk: "black" }), { frame: "redbox", label, kickerInk: "black" });
+  assert.ok(thumbEditSchema.safeParse({ frame: "redbox", label, card, kickerInk: "black" }).success);
 });

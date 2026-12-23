@@ -5,7 +5,7 @@ import { apiRequest } from "@/lib/api-client";
 import { SLOTS, type YpSlot, type YpThumbPick } from "@/lib/youtube-process/stages";
 import type { YpFit } from "@/lib/youtube-process/direction";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
-import { collageKickerAt, collageLabelExtras, isRedFrame, isSpecFrame, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, withChannelAccent, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbLook, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
+import { collageKickerAt, collageLabelExtras, isRedFrame, isSpecFrame, redKickerAt, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, withChannelAccent, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbLook, type ThumbNumberLabel, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { FitLine } from "./youtube-process-direction";
 import type { useYpBundle } from "./youtube-process-frame";
 import { channelOf } from "@/lib/youtube-process/channel-style";
@@ -15,7 +15,7 @@ import { ThumbLookFields } from "./youtube-thumb-look";
 // 롱폼 애니메이션 썸네일 고르기 (요청 2026-11-09): a YouTube home feed with the PD's candidate among the market videos the AI read.
 // Picture ‹ › and copy ‹ › turn apart; 고정 keeps the copy while the pictures turn. 고르기 makes the PNG with the same frame.
 type Copy = ThumbCopy & { fit?: YpFit };
-type Candidate = { id: string; n: number; at: string; by: string; path: string; url: string | null; scene: string; why: string; refs: string[]; copies: Copy[]; tool: ThumbTool; subject?: ThumbSubject; frame?: ThumbFrameKind; flip?: boolean; labels?: ThumbLabel[]; kicker?: { x: number; y: number }; look?: ThumbLook };
+type Candidate = { id: string; n: number; at: string; by: string; path: string; url: string | null; scene: string; why: string; refs: string[]; copies: Copy[]; tool: ThumbTool; subject?: ThumbSubject; frame?: ThumbFrameKind; flip?: boolean; labels?: ThumbLabel[]; kicker?: { x: number; y: number }; look?: ThumbLook; label?: ThumbNumberLabel; kickerInk?: "black" };
 type Feed = { id: string; title: string; channel: string; views: number; thumbnail: string };
 type View = { style: string | null; feed: Feed[]; candidates: Candidate[]; kickerFont?: string | null };
 export type ThumbPicked = { path: string; name: string; copy: ThumbCopy; fit?: YpFit; pick: YpThumbPick };
@@ -73,6 +73,7 @@ export function ThumbPicker({ page, title, planCopies, dirKey = "", picked, can,
   useEffect(() => { if (channel) { setMakeFrame(channel.thumbFrame ?? "spec"); setThumbLook(channel.thumbLook); } }, [channel]);
   const [frame, setFrame] = useState<FrameKey>("");
   const [flip, setFlip] = useState(false);
+  const [noLabel, setNoLabel] = useState(false);
   const [refNote, setRefNote] = useState("");
   const [busy, setBusy] = useState<YpSlot | "">("");
   const [error, setError] = useState("");
@@ -109,14 +110,18 @@ export function ThumbPicker({ page, title, planCopies, dirKey = "", picked, can,
   // A candidate opens in the frame it was made for (and mirror) — the PD can still switch.
   // The look as text: each 15 s poll brings new objects, and the PD's change here must not be undone by one.
   const madeLook = current?.look ? JSON.stringify(current.look) : "";
-  useEffect(() => { setFrame(current?.frame ?? ""); setFlip(Boolean(current?.flip)); if (madeLook) setThumbLook(JSON.parse(madeLook) as ThumbLook); }, [current?.id, current?.frame, current?.flip, madeLook]);
+  useEffect(() => { setFrame(current?.frame ?? ""); setFlip(Boolean(current?.flip)); setNoLabel(false); if (madeLook) setThumbLook(JSON.parse(madeLook) as ThumbLook); }, [current?.id, current?.frame, current?.flip, madeLook]);
   const turnCopy = (step: number) => { if (!copies.length || pinned) return; setCpy((cpy + step + copies.length) % copies.length); };
   // A collage shows the AI's 이름표 and puts the 속마음 at the spot the AI picked in its picture (역할별 배치, 2026-12-06); both go with
   // the pick, so 제작's 다듬기 can move them.
   const tags = frame === "collage" && style ? collageLabelExtras(current?.labels, style) : [];
   const aiSpot = !thumbLook?.kicker || thumbLook.kicker === "spot";
-  const voice = frame === "collage" && style && aiSpot ? collageKickerAt(current?.kicker, copy, style) : isSpecFrame(frame) && style ? specKickerAt(current?.kicker, copy, style) : null;
+  const voice = frame === "collage" && style && aiSpot ? collageKickerAt(current?.kicker, copy, style)
+    : isRedFrame(frame) ? redKickerAt((current?.kicker?.x ?? 75) < 50 ? "left" : "right", copy) : isSpecFrame(frame) && style ? specKickerAt(current?.kicker, copy, style) : null;
+  // 브랜디액션 규격 (정본 v1.1): the candidate's number label, unless this copy already has a 소문구 — one supporting line only.
+  const label = isRedFrame(frame) && !voice ? current?.label : undefined;
   const look: ThumbEdit | undefined = frame ? { frame, ...(frame === "person" && flip ? { flip: true } : {}), ...(tags.length ? { extras: tags } : {}), ...(voice ? { kickerAt: voice } : {}),
+    ...(label && !noLabel ? { label } : {}), ...(isRedFrame(frame) && voice && current?.kickerInk ? { kickerInk: current.kickerInk } : {}),
     ...(frame === "collage" && thumbLook ? { look: thumbLook } : {}) } : undefined;
   const checks = style ? thumbLayout(copy, style, look).checks : [];
   const pick = async (slot: YpSlot) => {
@@ -125,7 +130,7 @@ export function ThumbPicker({ page, title, planCopies, dirKey = "", picked, can,
     try {
       const made = await apiRequest<{ path: string; name: string }>(`/api/v1/content/youtube/projects/${projectId}/thumbs`, { method: "POST", token: page.accessToken,
         body: JSON.stringify({ candidate: current.id, copy: { text: copy.text, accent: copy.accent ?? "" }, kind: onMake ? "plan_thumb" : "thumb", ...(look ? { edit: look } : {}) }) });
-      await onPick(slot, { ...made, copy, ...(copy.fit ? { fit: copy.fit } : {}), pick: { candidate: current.id, ...(copy.accent ? { accent: copy.accent } : {}), ...(look?.frame ? { frame: look.frame, ...(look.flip ? { flip: true } : {}), ...(look.extras ? { extras: look.extras } : {}), ...(look.kickerAt ? { kickerAt: look.kickerAt } : {}), ...(look.look ? { look: look.look } : {}) } : {}) } });
+      await onPick(slot, { ...made, copy, ...(copy.fit ? { fit: copy.fit } : {}), pick: { candidate: current.id, ...(copy.accent ? { accent: copy.accent } : {}), ...(look?.frame ? { frame: look.frame, ...(look.flip ? { flip: true } : {}), ...(look.extras ? { extras: look.extras } : {}), ...(look.kickerAt ? { kickerAt: look.kickerAt } : {}), ...(look.look ? { look: look.look } : {}), ...(look.label ? { label: look.label } : {}), ...(look.kickerInk ? { kickerInk: look.kickerInk } : {}) } : {}) } });
     } catch (reason) { setError(reason instanceof Error ? reason.message : "고르지 못했어요."); } finally { setBusy(""); }
   };
   // 콜라주형 참고 그림 (admin): one picture every collage job attaches, replaced here.
@@ -175,6 +180,7 @@ export function ThumbPicker({ page, title, planCopies, dirKey = "", picked, can,
         <button type="button" className={`yp-btn yp-sm${pinned ? " yp-on" : ""}`} aria-pressed={Boolean(pinned)} onClick={() => setPinned(pinned ? null : copy)}><Pin size={13} /> 문구 고정</button>
         <div className="yp-seg2 yp-sm" role="group" aria-label="틀">{FRAMES.map(([key, label]) => <button key={label} type="button" className={frame === key ? "yp-on" : ""} onClick={() => setFrame(key)}>{label}</button>)}</div>
         {frame === "person" ? <button type="button" className={`yp-btn yp-sm${flip ? " yp-on" : ""}`} aria-pressed={flip} onClick={() => setFlip(!flip)}>사진 좌우 뒤집기</button> : null}
+        {label ? <button type="button" className={`yp-btn yp-sm${noLabel ? "" : " yp-on"}`} aria-pressed={!noLabel} onClick={() => setNoLabel(!noLabel)}>라벨 「{label.big}」 {noLabel ? "넣기" : "빼기"}</button> : null}
         <span className="yp-sp" />
         <div className="yp-seg2 yp-sm" role="group" aria-label="보기">{([["feed", "피드"], ["large", "크게"], ["phone", "휴대폰"], ["archive", "보관함"]] as const).map(([key, label]) => <button key={key} type="button" className={mode === key ? "yp-on" : ""} onClick={() => setMode(key)}>{label}</button>)}</div>
       </div>
@@ -186,7 +192,7 @@ export function ThumbPicker({ page, title, planCopies, dirKey = "", picked, can,
         {checks.map(check => <span key={check.id} className={`yp-tag ${check.ok ? "yp-good" : "yp-bad"}`}>{check.text}</span>)}</div>
       <FitLine name="이 문구" text={copy.text} fit={copy.fit} dirKey={dirKey} />
       {can ? <div className="yp-tp-pick"><span>이 조합을</span>{SLOTS.map(slot => <button key={slot} type="button" className={`yp-btn yp-sm${picked[slot] === current?.id ? " yp-on" : ""}`} disabled={Boolean(busy) || !current || checks.some(c => !c.ok)} onClick={() => void pick(slot)}>{busy === slot ? "만드는 중…" : `${slot}에 넣기`}</button>)}</div> : null}
-      {current ? <div className="yp-tp-why"><b>장면</b> {current.scene}{current.why ? <><br /><b>왜 눌릴지</b> {current.why}</> : null}
+      {current ? <div className="yp-tp-why"><b>장면</b> {current.scene}{current.why ? <><br /><b>왜 눌릴지</b> {current.why}</> : null}{label?.source ? <><br /><b>라벨 숫자 출처</b> {label.source}</> : null}
         {current.refs.length ? <div className="yp-tp-refs"><b>근거 레퍼런스</b>{current.refs.map(ref => { const item = feed.find(row => row.id === ref); return item
           // eslint-disable-next-line @next/next/no-img-element -- YouTube's own thumbnail address
           ? <a key={ref} href={`https://www.youtube.com/watch?v=${ref}`} target="_blank" rel="noreferrer" title={item.title}><img src={item.thumbnail} alt={item.title} /></a>

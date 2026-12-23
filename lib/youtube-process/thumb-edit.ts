@@ -7,6 +7,8 @@ const lineTune = z.object({ size: z.number().optional(), weight: z.union([z.lite
   tracking: z.number().optional(), width: z.number().optional(), endGap: z.number().optional() }).strict().optional();
 const keys = <K extends string>(record: Record<K, string>) => Object.keys(record) as [K, ...K[]];
 const lookColor = z.enum(keys<ThumbLookColor>(THUMB_LOOK_COLORS)).optional();
+/** 받쳐주는 라벨 (브랜디액션 규격 정본 v1.1 E). */
+export const thumbLabelSchema = z.object({ big: z.string().trim().min(1).max(12), front: z.string().trim().max(8).optional(), source: z.string().trim().max(120).optional(), x: z.number().optional(), y: z.number().optional() }).strict();
 /** 콜라주형 조립 설정 (대표 2026-12-17 2안) — kept with the channel card, the job, the candidate and the saved edit. */
 export const thumbLookSchema = z.object({
   picture: z.enum(keys<ThumbLookPicture>(THUMB_LOOK_PICTURES)).optional(), kicker: z.enum(keys<ThumbLookKicker>(THUMB_LOOK_KICKERS)).optional(),
@@ -22,6 +24,8 @@ export const thumbEditSchema = z.object({
   // 콜라주형 다듬기 (썸네일 요청 2026-12-01): the two lines moved and scaled together, the 한마디 apart, each line tuned. Ranges: cleanThumbEdit.
   block: z.object({ x: z.number(), y: z.number(), scale: z.number() }).strict().optional(),
   kickerAt: z.object({ x: z.number(), y: z.number() }).strict().optional(),
+  kickerInk: z.literal("black").optional(), label: thumbLabelSchema.optional(),
+  card: z.object({ image: z.string().max(200), x: z.number(), y: z.number(), w: z.number().positive(), h: z.number().positive() }).strict().optional(),
   tune: z.object({ kicker: lineTune, sub: lineTune, main: lineTune }).strict().optional(),
   look: thumbLookSchema.optional(),
 }).strict();
