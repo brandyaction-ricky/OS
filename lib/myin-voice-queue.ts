@@ -9,15 +9,19 @@ const REREAD_SENTENCES = 15;
 const reread = (run: StepRun, sentences: number) => sentences * (0.15 + 0.045 * run.seconds / Math.max(1, run.paragraphs));
 /** Full video, minutes a video minute (median of 26 days on the four render PCs, 2026-12-22). */
 const FINAL_RATE: Record<string, number> = { broll: 1.2, basic: 0.3 };
+/** 풀링 r16: the preview already draws the whole 1080p video, minutes a video minute; ④ then checks again and takes that file (tools/r16/r16.py). */
+const R16_PREVIEW_RATE = 4;
 /**
  * About how many minutes a render PC spends on a step, counted from what the last videos really took (2026-11-26 ~ 12-22): the step bar and
- * the queue read this one table. ponytail: 베마이's full-video rate is from one video; count again when there are a few more.
+ * the queue read this one table. ponytail: 베마이's full-video rate and r16's are from one video each; count again when there are a few more.
  */
 export function stepMinutes(run: StepRun): number {
   const minutes = run.seconds / 60;
   if (run.stage === "words_pending") return run.short ? 8
     : run.fixes ? Math.max(3, Math.ceil(reread(run, run.fixes)))
     : Math.max(3, Math.ceil((2.5 * minutes + reread(run, REREAD_SENTENCES)) * (run.make ?? run.paragraphs) / Math.max(1, run.paragraphs)));
+  if (run.renderer === "r16" && run.stage === "clips_pending") return Math.max(3, Math.ceil(minutes * R16_PREVIEW_RATE));
+  if (run.renderer === "r16" && run.stage === "final_pending") return 4;
   if (run.stage === "final_pending") return run.short ? 8 : Math.max(2, Math.ceil(minutes * (FINAL_RATE[run.renderer ?? ""] ?? 1) * (run.quick ? 0.45 : 1)));
   return { breath_pending: 5, cta_pending: 2, prep_pending: 3, clips_pending: run.short ? 5 : 3 }[run.stage ?? ""] ?? 5;
 }

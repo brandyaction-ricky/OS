@@ -28,4 +28,8 @@ test("a longform voice lease grows with the script, so four takes a sentence are
     const said = stepMinutes({ stage: "words_pending", paragraphs, seconds: minutes * 60 });
     assert.ok(Math.abs(said - took) <= took * 0.2, `${paragraphs}문단 ${minutes}분: ${said}분이라고 했는데 ${took}분 걸렸어요`);
   }
+  // 풀링 r16: the preview draws the whole video (8.8 minutes took 36 on 2026-12-23) and ④ takes that file; the other screens stay as they were.
+  const r16 = (stage) => stepMinutes({ stage, renderer: "r16", paragraphs: 40, seconds: 530 });
+  assert.equal(r16("clips_pending"), 36); assert.equal(r16("final_pending"), 4);
+  assert.equal(stepMinutes({ stage: "clips_pending", renderer: "broll", paragraphs: 40, seconds: 530 }), 3);
 });

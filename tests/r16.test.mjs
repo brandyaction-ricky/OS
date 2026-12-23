@@ -134,3 +134,38 @@ test("r16 pictures: a clip the engine already left out is told, not counted — 
   const prep = run.slice(run.indexOf("export async function completeMyinPrep"), run.indexOf("export async function failMyinPrep"));
   assert.ok(prep.indexOf("bundle.misses = misses;") > 0 && prep.indexOf("bundle.misses = misses;") < prep.indexOf("const gate ="), "taken out before the 렌더 전 관문 and the stage");
 });
+
+// The engine has one quality, so ③ already draws the whole 1080p video (36 minutes for 8.8, 2026-12-23): ④ checks again and takes it.
+test("r16 full video: taken from the preview when nothing it is drawn from changed; one changed file, or a check that catches something, is never skipped", () => {
+  const script = `
+import json, os, sys, tempfile; sys.path.insert(0, "tools/r16")
+import r16
+work = tempfile.mkdtemp(); ep = os.path.join(work, "r16"); build = os.path.join(ep, "build"); out = os.path.join(work, "out.mp4"); plan = os.path.join(work, "plan.json")
+put = lambda name, text: (os.makedirs(os.path.dirname(os.path.join(build, name)), exist_ok=True), open(os.path.join(build, name), "w").write(text))
+for f in ("index.html", "scenes.js", "tpl.js", "render.js", "media/mix.mp3", "fonts/a.woff2"): put(f, f)
+put("timeline.js", 'const TL={"subs": [{"s": 0, "e": 1, "t": "가"}]};'); put("plan.json", '{"scenes": []}'); put("check.json", '{"bad": []}')
+json.dump({"scenes": []}, open(plan, "w"))
+ran = []
+def engine(ep, *steps):
+    ran.append(steps)
+    if "mp4" in steps: put("r16.mp4", "drawn %d" % len(ran))
+    return 0
+r16.engine, r16.put_plan = engine, lambda work, plan_file: (ep, [])
+r16.subprocess.run = lambda cmd, **k: open(cmd[-1], "w").write("small")
+draws = lambda: sum("mp4" in s for s in ran)
+r16.video(work, plan, out, "--small"); assert draws() == 1 and open(out).read() == "small"
+r16.video(work, plan, out, "--small"); assert draws() == 1, "the same preview again"
+first = open(os.path.join(build, "r16.mp4")).read()
+r16.video(work, plan, out); assert draws() == 1 and open(out).read() == first, "the full video is the preview's own file"
+assert [s for s in ran if "check" in s and "look" in s].__len__() == 3, "every check ran each time"
+r16.video(work, plan, out); assert draws() == 2, "the file was handed over: drawn anew"
+r16.video(work, plan, out, "--small"); put("media/mix.mp3", "other sound")
+r16.video(work, plan, out); assert draws() == 4, "a changed sound is drawn"
+r16.video(work, plan, out, "--small"); put("check.json", '{"bad": [["자막", "넘침"]]}')
+try: r16.video(work, plan, out); raise SystemExit("no stop")
+except SystemExit as e: assert e.code == 5, e.code
+assert draws() == 5
+`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});

@@ -111,7 +111,7 @@ export function ChannelStyleEditor() {
             {style.canonId && !mine ? <option value={style.canonId}>목록에 없는 문서</option> : null}</select></label>
           {mine ? <Link className="yp-lnk" href={`/knowledge?document=${mine.id}`}>「{mine.title}」 열기</Link> : null}
           <label><span>올릴 유튜브 채널 <span className="yp-hint">내 계정에서 연결한 채널</span></span><select className="yp-in" value={style.youtube} onChange={event => set(index, { youtube: event.target.value })}>
-            <option value="">이름으로 찾기 · 없으면 첫 연결</option>{youtube.map(item => <option key={item.channelId} value={item.channelId}>{item.accountName}</option>)}
+            <option value="">{index === 0 ? "이름으로 찾기 · 없으면 첫 연결" : "이름으로 찾기 · 없으면 연결 안 함"}</option>{youtube.map(item => <option key={item.channelId} value={item.channelId}>{item.accountName}</option>)}
             {style.youtube && !youtube.some(item => item.channelId === style.youtube) ? <option value={style.youtube}>연결이 끊긴 채널</option> : null}</select></label>
           <label><span>설명란 틀 <span className="yp-hint">{index === 0 ? "선택 · 비우면 지금 쓰는 마이인 틀" : "선택 · 이 채널 영상의 설명란이 이 틀로 시작해요"}</span></span>
             <textarea className="yp-in" rows={5} maxLength={3000} value={style.desc} placeholder={DESC_TEMPLATE.trim()} onChange={event => set(index, { desc: event.target.value })} /></label>
