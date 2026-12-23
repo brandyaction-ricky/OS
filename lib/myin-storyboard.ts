@@ -596,7 +596,7 @@ export function myinPhotoFetchUrl(link: string) {
   let url: URL;
   try { url = new URL(link); } catch { return null; }
   if (url.protocol !== "https:") return null;
-  if (url.hostname === "images.unsplash.com" || url.hostname === "upload.wikimedia.org") return link;
+  if (["images.unsplash.com", "upload.wikimedia.org", "thumb.wikimedia.org"].includes(url.hostname)) return link;   // thumb.: where Commons keeps its resized copies (2026-11)
   // 다음 영상 카드 (영상 시스템 피드백 8번, 2026-12-01): our own video's thumbnail, which the OS puts in the end card itself.
   if (url.hostname === "i.ytimg.com" && /^\/vi\/[\w-]{11}\/(hq|sd|maxres)default\.jpg$/.test(url.pathname)) return link;
   if (url.hostname === "commons.wikimedia.org" && url.pathname.startsWith("/wiki/File:")) return `https://commons.wikimedia.org/wiki/Special:FilePath/${url.pathname.slice("/wiki/File:".length)}`;
@@ -616,6 +616,7 @@ export function myinPhotoFolders(storyboard: unknown) {
   const walk = (o: unknown) => {
     if (Array.isArray(o)) o.forEach(walk);
     else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
+      if (k === "asked") continue;   // 「익숙한 화면」: the list as the AI wrote it, kept for a 수정 요청 — its photos are names, not files
       if (k === "photo" && v && typeof v === "object") add((v as { file?: unknown }).file, "people");
       else if (k === "photo" && typeof v === "string") add(v, "situations");   // 웹 숏폼: every scene's photo is a file name
       else if (k === "image") add(v, "situations");
@@ -633,6 +634,7 @@ export function myinPrepPhotos(folders: Map<string, string[]>, listed: { kind: s
   ours: Record<string, string>) {
   const photos: { kind: string; file: string; url: string }[] = [];
   for (const asset of listed) {
+    if (asset.file.includes(":")) continue;   // 「익숙한 화면」: a source to name (움짤:… 캡처:… 사진:…), not a file to bring
     const url = !ours[asset.file] && usable(asset.file) ? myinPhotoFetchUrl(asset.url) : null;
     // A photo used in both places is sent twice.
     if (url) for (const kind of folders.get(asset.file) ?? [asset.kind]) photos.push({ kind, file: asset.file, url });
@@ -741,7 +743,7 @@ type CreditRun = { renderer?: string; storyboard?: { assets?: { kind: string; fi
 /** The listed photos a video shows, as credit lines: those a person approved at ④ — or, for a 웹 숏폼 (no ④, nothing to approve), every
  *  listed photo (11-21: auto-made shorts went out with no credits at all). A listed photo replaced by ours is not used, so not credited. */
 export function myinPhotoCreditLines(run: CreditRun) {
-  return (run.storyboard?.assets ?? []).filter((a) => a.kind !== "bgm" && !run.ours?.[a.file] && (run.renderer === "web" || run.assets?.[a.file]?.decision === "approved"))
+  return (run.storyboard?.assets ?? []).filter((a) => a.kind !== "bgm" && !run.ours?.[a.file] && (run.renderer === "web" || a.file.includes(":") || run.assets?.[a.file]?.decision === "approved"))
     .map((a) => `${a.file} — ${a.source} · ${a.license} · ${a.url}`);
 }
 

@@ -22,7 +22,7 @@ test("생산성 1번: the storyboard loan keeps going past problems the earlier 
   assert.match(loan, /const before = new Set\(checkMyinStory\(structuredClone\(story\), earlier\.words, types, earlier\.speech \?\? ""\)\.issues\.map\(myinIssueKind\)\);/, "the earlier storyboard against its own voice");
   assert.match(loan, /if \(!n\) \{ if \(before\.has\(myinIssueKind\(issue\)\)\) continue; skip\(`issue \$\{issue\}`\);/);
   assert.match(loan, /issue\.replace\(MYIN_ISSUE_SCENE, ""\)/);
-  assert.equal((loan.match(/skip\(/g) ?? []).length, 4, "every stop is logged");
+  assert.equal((loan.match(/skip\(/g) ?? []).length, 5, "every stop is logged");
   assert.match(loan, /event: "myin_storyboard_loan_skipped"/);
 });
 

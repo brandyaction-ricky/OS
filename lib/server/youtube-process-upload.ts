@@ -12,6 +12,7 @@ import { auditChannelAction } from "./channel-access";
 import { authorizeYoutubeConnection, getYoutubeAccessToken, youtubeConnectionStatus } from "./youtube-oauth";
 import { youtubeUploadPublication, youtubeUploadRecordId } from "./youtube-upload-result";
 import { conflict, getYoutubeProject } from "./youtube-process";
+import { screenNotice } from "@/lib/screen-storyboard";
 import { confirmedClip } from "./youtube-process-short";
 import { MEDIA_BUCKET, readFinals, readStages, writeStage, ypUuid } from "./youtube-process-stages";
 import { ledgerUploadLink } from "./utm-links";
@@ -66,7 +67,9 @@ export async function startYoutubeUpload(actor: RequestActor, id: string, input:
   let credits = "";
   if (final.source === "myin" && final.runId) {
     const { data } = await createServiceSupabase().from("os_records").select("metadata").eq("id", final.runId).maybeSingle();
-    credits = myinCreditsBlock((((data?.metadata as { prepared?: { credits?: string[] } } | undefined)?.prepared?.credits) ?? []).slice(0, 40)).slice(0, 2500);
+    const run = data?.metadata as { prepared?: { credits?: string[] }; storyboardLook?: string } | undefined;
+    // 「익숙한 화면」: its chats, prices and shop names are made up, and the description says so (화면 스타일 정본 10절).
+    credits = (run?.storyboardLook === "screen" ? `\n\n${screenNotice}` : "") + myinCreditsBlock((run?.prepared?.credits ?? []).slice(0, 40)).slice(0, 2500);
   }
   // 로건 요청 10/30: the 이어서 볼 영상 and 다른 유입처 of 1번 always reach the description, also when it was written before they were.
   const description = youtubeDesc(upload.desc, upload.utm, utmCode(project.id)).slice(0, 5000 - credits.length) + credits;

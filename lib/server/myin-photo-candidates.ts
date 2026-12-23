@@ -1,6 +1,7 @@
 import { ApiError } from "@/lib/http";
 import type { RequestActor } from "@/lib/server/auth";
 import { fromUnsplash, fromWikimedia, PHOTO_TYPES as TYPES, unsplashSource, type MyinPhotoCandidate, type UnsplashPhoto, type WikiPage } from "@/lib/myin-photo-sources";
+import { screenLicenseOk } from "@/lib/screen-stock";
 import { myinOurImageUpload, saveMyinOurImage } from "@/lib/server/myin-run";
 
 // 사진 후보 찾기 (유쓰 요청 2/8 보완, 2026-11-03 · 대표: Unsplash + 위키미디어, 0원): candidates for one photo file of a v13 run from the
@@ -46,15 +47,8 @@ export async function findMyinPhotoCandidates(query: string) {
 export async function myinPhotoForQuery(query: string): Promise<{ url: string; source: string; license: string } | null> {
   const words = query.trim().slice(0, 100);
   if (!words) return null;
-  if (unsplashKey()) {
-    const auth = { authorization: `Client-ID ${unsplashKey()}`, "accept-version": "v1" };
-    const page = await getJson(`https://api.unsplash.com/search/photos?${new URLSearchParams({ query: words, per_page: "1", orientation: "portrait", content_filter: "high" })}`, auth).catch(() => null);
-    const photo = (page?.results as UnsplashPhoto[] | undefined)?.[0];
-    if (photo) {
-      await getJson(photo.links.download_location, auth).catch(() => undefined);
-      return { url: `${photo.urls.raw}&w=2400&fm=jpg&q=85`, source: unsplashSource(photo), license: "Unsplash 라이선스" };
-    }
-  }
+  const photo = await myinUnsplashPhoto(words, "portrait");
+  if (photo) return photo;
   const page = await wikiQuery({ generator: "search", gsrsearch: `${words} filetype:bitmap`, gsrnamespace: "6", gsrlimit: "6", iiurlwidth: "2400" }).catch(() => null);
   const pages = Object.values(((page?.query as { pages?: Record<string, WikiPage> })?.pages) ?? {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   for (const found of pages) {
@@ -62,6 +56,28 @@ export async function myinPhotoForQuery(query: string): Promise<{ url: string; s
     if (candidate && info && !candidate.check) return { url: info.thumburl ?? info.url, source: `위키미디어 공용 · ${candidate.author}`, license: candidate.license };
   }
   return null;
+}
+
+/** The first Unsplash photo for the words. 「익숙한 화면」 stops here: a Commons search by words brings pictures that only share a word (a steam
+ *  carriage for shoes, 2026-12-23), so its AI names the Commons file itself (below) or tries other words. */
+export async function myinUnsplashPhoto(words: string, orientation: "portrait" | "landscape"): Promise<{ url: string; source: string; license: string } | null> {
+  if (!unsplashKey()) return null;
+  const auth = { authorization: `Client-ID ${unsplashKey()}`, "accept-version": "v1" };
+  const page = await getJson(`https://api.unsplash.com/search/photos?${new URLSearchParams({ query: words, per_page: "1", orientation, content_filter: "high" })}`, auth).catch(() => null);
+  const photo = (page?.results as UnsplashPhoto[] | undefined)?.[0];
+  if (!photo) return null;
+  await getJson(photo.links.download_location, auth).catch(() => undefined);
+  return { url: `${photo.urls.raw}&w=2400&fm=jpg&q=85`, source: unsplashSource(photo), license: "Unsplash 라이선스" };
+}
+
+/** 「익숙한 화면」 (2026-12-23): the exact picture of a person or thing, by the Commons file name the AI found — its maker and licence are read
+ *  here, never taken from the AI. A sentence = why it cannot be used. */
+export async function myinCommonsPhoto(title: string): Promise<{ url: string; source: string; license: string } | string> {
+  const page = await wikiQuery({ titles: `File:${title.replace(/^\s*(file|파일):/i, "").trim()}` }).catch(() => null);
+  const found = Object.values(((page?.query as { pages?: Record<string, WikiPage> })?.pages) ?? {})[0], photo = found ? fromWikimedia(found) : null;
+  if (!photo) return `위키미디어 공용에 「${title}」 사진이 없어요`;
+  if (!screenLicenseOk(photo.license)) return `「${title}」의 사용 조건(${photo.license})으로는 쓸 수 없어요`;
+  return { url: photo.page, source: photo.author.slice(0, 60), license: photo.license };
 }
 
 /** The chosen candidate, looked up again by id: the address to fetch (2400 px wide) and its credit line. */

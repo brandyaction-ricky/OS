@@ -20,7 +20,7 @@ test("the OS keeps the style on the run, hands it only to a render PC with the B
   assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2", "calm", "plain"\]\)\.optional\(\),/);
   assert.match(run, /\.\.\.\(input\.voiceStyle \? \{ voiceStyle: input\.voiceStyle \} : \{\}\),/);
   assert.match(run, /const brollModel = \(run: Pick<MyinRun, "renderer" \| "voiceStyle">\) => run\.renderer === "broll" \|\| Boolean\(run\.voiceStyle\);/);
-  assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && \(basic \|\| run\.renderer !== "basic"\) && \(r16 \|\| run\.renderer !== "r16"\) && voiceFilter\(owner\)\(run\)/);
+  assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && \(basic \|\| run\.renderer !== "basic"\) && \(r16 \|\| run\.renderer !== "r16"\) && \(screen \|\| !onScreens\(run\)\) && voiceFilter\(owner\)\(run\)/);
   assert.match(run, /\.\.\.\(run\.voiceStyle \? \{ voiceStyle: run\.voiceStyle \} : \{\}\), \.\.\.\(dictionary\?\.exists/);
   assert.match(run, /\(m\.voiceStyle \?\? null\) === \(like\.voiceStyle \?\? null\) && Boolean\(m\.voiceDirs\) === Boolean\(like\.voiceDirs\)\);/);
   assert.match(run, /\.\.\.\(!brollModel\(input\) && await voiceHere\(/, "never given to a member's computer at the start");

@@ -66,6 +66,7 @@ import { BROLL_WRITING_ROLE, SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE }
 import { checkR16Result, r16StoryboardCard, type R16Part } from "@/lib/server/r16-storyboard-job";
 import { r16ClipIds } from "@/lib/r16-plan";
 import { basicStoryboardCard, checkBasicResult } from "./basic-storyboard-job";
+import { checkScreenResult, screenCanon, screenStoryboardCard } from "./screen-storyboard-job";
 import { addThumbCandidate, assertV1ThumbsInputs, keepThumbFeed, THUMB_TOOLS, thumbsByJob, thumbsMadeCount, thumbUploadUrl, v1ThumbsCard, v1ThumbsInputKey } from "./youtube-thumbs";
 import { channelContext } from "./channel-canon";
 import { assertCardJobOpen, cardCanon, cardDesignSource, cardRequiredProcedures, cardFormatsSchema, cardInputKey, cardJobCard, cardJobSource, checkCardResult, saveCardDrafts, MYIN_CANON_TITLES, voiceCanon, WEBTOON_CAST_TITLE } from "./youtube-process-card-job";
@@ -988,6 +989,10 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     if (myin.run.renderer === "basic") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: basicStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, look: myin.run.basicLook }) };
+    if (myin.run.renderer === "broll" && myin.run.settings?.look === "screen") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
+      instructions: screenStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
+        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await screenCanon(service()),
+        previous: myin.run.review?.decision === "revise" && myin.run.storyboardLook === "screen" ? (await storyboardJson(service(), myin.run).catch(() => null))?.asked : undefined }) };
     if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: kitSection + brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()), look: myin.run.settings?.look }) };
@@ -1416,6 +1421,9 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
       ? await checkR16Result(input.result, r16Of(myin))
       : myin.run.renderer === "basic"
       ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, look: myin.run.basicLook })
+      : myin.run.renderer === "broll" && myin.run.settings?.look === "screen"
+      ? await checkScreenResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, saved: myin.run.storyboardLook === "screen" ? myin.run.storyboard?.assets : undefined,
+          before: myin.run.storyboardLook === "screen" ? ((await storyboardJson(service(), myin.run).catch(() => null))?.asked as { assets?: unknown } | undefined)?.assets : undefined })
       : myin.run.renderer === "broll"
       ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look })
       : myin.run.renderer === "web"

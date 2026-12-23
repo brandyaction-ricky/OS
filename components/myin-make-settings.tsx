@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
-import { brollLookName, type BrollLook } from "@/lib/broll-storyboard";
+import { BROLL_LOOKS, brollLookName, type BrollLook } from "@/lib/broll-storyboard";
 import { localVoiceBlocker, placeName, type LocalRenderStatus } from "@/lib/myin-local";
 import { CostTag } from "./cost-notice";
 import { DraftPlacePicker, type DraftPlace } from "./myin-local-render";
@@ -22,7 +22,7 @@ export function lastSettings(): MakeSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<MakeSettings> | null;
     return { place: saved?.place === "local" ? "local" : "pc", voice: saved?.voice === "local" ? "local" : "pc", screenCheck: saved?.screenCheck !== false, confirm: saved?.confirm === "person" ? "person" : "auto",
-      ...(saved?.look === "gamsung" ? { look: "gamsung" as const } : {}), voiceDirs: saved?.voiceDirs !== false };
+      ...(saved?.look && saved.look in BROLL_LOOKS ? { look: saved.look } : {}), voiceDirs: saved?.voiceDirs !== false };
   } catch { return { place: "pc", voice: "pc", screenCheck: true, confirm: "auto", voiceDirs: true }; }
 }
 export function rememberSettings(settings: MakeSettings) {
@@ -94,6 +94,8 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
           기본 <small>지금까지의 B-roll 화면 그대로예요.</small></label>
         <label><input type="radio" name={`myin-look-${sourceId}`} checked={value.look === "gamsung"} onChange={() => onChange({ ...value, look: "gamsung" })} />
           감성 유지판 <small>큰 아래 자막에 노랑 핵심어 · 명조 번호 카드와 종이 넘기는 소리 · 연구자 말은 검은 바탕 인용 카드 · 나열하는 말은 짧은 장면 여러 개.</small></label>
+        <label><input type="radio" name={`myin-look-${sourceId}`} checked={value.look === "screen"} onChange={() => onChange({ ...value, look: "screen" })} />
+          익숙한 화면 <small>실사 클립 대신 카톡 · 휴대폰 설정 · 영수증 같은 화면과 사진 · 옛날 영화 움짤 · 실제 웹페이지가 말에 맞춰 나와요. 사진과 웹페이지는 OS가 찾아 넣고 출처도 적어요. 아래 자막 · 음악은 화면에 넣지 않아요(자막 파일은 따로 나와요).</small></label>
         {run?.storyboardLook != null && run.storyboardLook !== (value.look ?? "") ? <small className="yt-warn">지금 기획표는 「{brollLookName(run.storyboardLook)}」으로 만들었어요. 바꾼 스타일은 기획표를 다시 받아야(미리보기 확인의 「수정 요청」) 영상에 나와요.</small> : null}
       </fieldset> : null}
       {short ? <small>사람이 확인하는 단계 · 기획표 확인 · 미리보기 확인</small>
