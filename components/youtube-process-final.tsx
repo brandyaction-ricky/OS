@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, ChevronDown, ChevronUp, Columns2, Download, Eraser, MapPin, Maximize, MessageSquare, Minimize, Paperclip, Pause, Pencil, Play, Search, Square, ThumbsUp, Trash2, Upload, Waypoints } from "lucide-react";
 import { personName, stepHref } from "@/lib/youtube-process/project";
 import { finalPair, reviewOkAt, SLOTS, uploadFinal, type YpSlot } from "@/lib/youtube-process/stages";
+import { DirectionCard } from "./youtube-process-direction";
 import { GateBanner, gateAction, gateSub, LockedStep, ReplyForm, Subject, useGate, useYpBundle, YpFrame } from "./youtube-process-frame";
 import { CardReviewScreen } from "./youtube-process-card";
 import type { SceneMark, YpFeedbackView } from "./youtube-process-data";
@@ -278,6 +279,7 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
       <GateBanner page={page} gate="review" okExtra={project.yp.stage === "upload" ? <> · <Link className="yp-lnk" href={stepHref(5, project.id)}>{short ? "내보내기로" : "업로드로"} →</Link></> : null} />
       <ReplyForm control={control} />
       <Subject page={page} />
+      <DirectionCard page={page} />
       {short ? null : <ReviewersBar page={page} />}
       <div className="yp-rvbar"><span style={{ flex: 1 }} />
         <button type="button" className="yp-btn yp-sm yp-pc-only" onClick={() => setHidePanel(value => !value)}>{hidePanel ? "피드백 보이기" : "피드백 숨기기"}</button>

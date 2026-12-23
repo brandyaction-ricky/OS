@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
 import { brollLookName, type BrollLook } from "@/lib/broll-storyboard";
-import { localVoiceBlocker, type LocalRenderStatus } from "@/lib/myin-local";
+import { localVoiceBlocker, placeName, type LocalRenderStatus } from "@/lib/myin-local";
 import { CostTag } from "./cost-notice";
 import { DraftPlacePicker, type DraftPlace } from "./myin-local-render";
 import { EarlierStylePick } from "./myin-run-record";
@@ -29,18 +29,12 @@ export function rememberSettings(settings: MakeSettings) {
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private window: next video starts from the defaults */ }
 }
 
-/** Where the next steps are made, as the screen says it: a staff computer only for a longform whose voice was left for staff Macs. */
-export function placeName(settings: RunSettings | null | undefined, run: { localReady: boolean; layout?: string | null } | null) {
-  if (settings?.place !== "local" || run?.layout) return "영상 만드는 컴퓨터";
-  return run && !run.localReady ? "영상 만드는 컴퓨터 (이 영상은 내 컴퓨터용 음성이 없어요)" : `${settings.name}님 컴퓨터`;
-}
-
 /** 장면 그림 (편집 화면에서 「완성」) is for the longform engine only; the others stop twice for a person. */
 export const TWO_PRESSES = "미리보기가 나오면 「미리보기 확인 완료」, 그다음 「전체 영상 만들기」 — 이렇게 두 번은 사람이 눌러요";
 type Style = { id: string; name: string; version: number };
 export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, onEditing, styles, styleId, onStyle, broll = false, pd = "담당자", pictures = true, dirsAmount = null, value, onChange, localPc, onLocalConnected, onSaved }: {
   sourceId: string; token: string | null; short: boolean;
-  run: { id: string; localReady: boolean; layout?: string | null; settings?: RunSettings | null; style?: { name: string; version: number } | null; storyboardLook?: string | null } | null;
+  run: { id: string; localReady: boolean; layout?: string | null; renderer?: string | null; news?: boolean; settings?: RunSettings | null; style?: { name: string; version: number } | null; storyboardLook?: string | null } | null;
   /** B-roll 에세이형: asks 화면 스타일. */ broll?: boolean;
   /** Who checks the 기획표 (담당 PD). */ pd?: string; /** The video stops at the editor screen (장면 그림 → 「완성」). */ pictures?: boolean;
   /** 문장별 연기 지시 for this 원고, 원. */ dirsAmount?: number | null;

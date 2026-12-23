@@ -6,6 +6,7 @@ import { z } from "zod";
 import { WEB_SHORT_FORMATS, type WebShortFormat } from "../web-short-formats.ts";
 import { formatOfWebScope, WEB_KIT_SCOPES, webKitScope, type ThemeValue } from "../web-short-theme.ts";
 import { VIEW_BUNDLE } from "../myin-parts.ts";
+import { plain } from "./sources.ts";
 import { thumbLookSchema } from "./thumb-edit.ts";
 import { THUMB_FRAMES } from "./thumb-style.ts";
 
@@ -150,7 +151,8 @@ export const keepsDefault = (prev: Pick<ChannelStyle, "id">[], input: Pick<Chann
 
 /** The list saved: a card that changed gets the next version; an unchanged one keeps its version. */
 export function nextStyles(prev: ChannelStyle[], input: ChannelStyleInput[], by: string, at: string): ChannelStyle[] {
-  const look = (style: ChannelStyle | ChannelStyleInput) => JSON.stringify([style.name, style.channel, style.tone, style.ending, style.logo,
+  // plain: the database gives an object's keys back in its own order, which is not a change (thumbLook · tone).
+  const look = (style: ChannelStyle | ChannelStyleInput) => plain([style.name, style.channel, style.tone, style.ending, style.logo,
     style.purpose ?? "", style.concept ?? "", style.topics ?? "", channelFormats(style), style.voice ?? "", style.youtube ?? "",
     style.desc ?? "", style.pinned ?? "", style.column ?? "myin", style.thumbFrame ?? "spec", style.thumbAccent ?? "", style.longform ?? "", style.discover ?? "", style.canonId ?? "", style.thumbLook ?? null]);
   return input.map((style) => {

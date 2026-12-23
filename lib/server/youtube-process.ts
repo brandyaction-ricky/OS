@@ -17,6 +17,7 @@ import { dueReviewers, kstDay, type YpReviewer } from "@/lib/youtube-process/rev
 import { readChannelStyles } from "./youtube-channel-styles";
 import { channelAdSetup } from "@/lib/ad-quick-start";
 import { channelOf } from "@/lib/youtube-process/channel-style";
+import { directionOpen, GIVES_MAX, nextDirection, PROMISE_MAX, type YpDirection } from "@/lib/youtube-process/direction";
 import { randomUUID } from "node:crypto";
 
 const COLUMNS = "id,version,title,assignee_id,owner_id,updated_at,metadata";
@@ -31,6 +32,8 @@ const topicFields = {
   refsWhy: z.string().max(2000),
   purpose: z.enum(["ad"]).nullable(),
   role: z.enum(["유입형", "전환형", "판매형"]).nullable(),
+  /** 영상 방향: only the parts sent change; a blank clears one. */
+  direction: z.object({ gives: z.string().trim().max(GIVES_MAX), promise: z.string().trim().max(PROMISE_MAX) }).partial().strict(),
   /** The 채널 카드 (다채널 1단계); null puts it back on the 기본 채널. */
   channel: z.string().uuid().nullable(),
   assigneeId: z.string().uuid().nullable(),
@@ -153,8 +156,9 @@ async function defaultAdSetup(actor: RequestActor, channel: string | null | unde
 export async function createYoutubeProject(actor: RequestActor, input: z.infer<typeof projectCreateSchema>) {
   await assertAssignee(actor, input.assigneeId);
   await assertChannel(input.channel);
+  const direction = input.direction ? nextDirection(undefined, input.direction) : undefined;
   const topic: YpTopic = { type: input.kind ?? null, target: input.target ?? "", note: input.note ?? "", refs: input.refs ?? [], ...(input.refsWhy ? { refsWhy: input.refsWhy } : {}),
-    ...(input.purpose ? { purpose: input.purpose } : {}), ...(input.channel ? { channel: input.channel } : {}), ...(input.role ? { role: input.role } : {}) };
+    ...(input.purpose ? { purpose: input.purpose } : {}), ...(input.channel ? { channel: input.channel } : {}), ...(input.role ? { role: input.role } : {}), ...(direction ? { direction } : {}) };
   // 4-2: no PD picked means the person who wrote the topic.
   const meta = newProjectMeta(topic, new Date().toISOString());
   if (input.adSetup) {
@@ -186,7 +190,9 @@ export async function updateYoutubeProject(actor: RequestActor, id: string, inpu
   // 4-1: anyone may change the PD; topic fields lock while a confirm waits or after it, and after 수정 요청 only the ticked ones open.
   // 채널 옮기기 (대표 2026-12-14 「3개 채널을 다 관리할 수 있게」): the channel is where a video is filed, so its maker · PD · an admin may
   // move it at any step before upload (a video made under 브랜디액션 before its channel had a card goes to its own channel).
-  const locked = keys.filter(key => !topicFieldEditable(project, key) && !(key === "channel" && channelMovable(project, actor.ownerId, actor.role === "admin")) && !(key === "role" && roleMovable(project)));
+  const directionParts = Object.keys(fields.direction ?? {}) as (keyof YpDirection)[], open = directionOpen(project);
+  if (directionParts.some(part => !open.includes(part))) throw new ApiError(409, "DIRECTION_LOCKED", "기획안 컨펌 뒤에는 비어 있는 「해 주는 일」만 채울 수 있어요. 방향을 바꾸려면 기획안을 다시 열어 주세요.");
+  const locked = keys.filter(key => key !== "direction" && !topicFieldEditable(project, key) && !(key === "channel" && channelMovable(project, actor.ownerId, actor.role === "admin")) && !(key === "role" && roleMovable(project)));
   if (locked.length) {
     const gate = project.yp.gates.topic;
     throw gate.state === "wait" ? new ApiError(409, "GATE_WAITING", "대표 컨펌을 기다리는 중이라 고칠 수 없어요. 요청을 취소하면 고칠 수 있어요.")
@@ -197,11 +203,12 @@ export async function updateYoutubeProject(actor: RequestActor, id: string, inpu
   await assertChannel(fields.channel);
   const topic = project.yp.topic;
   const purpose = fields.purpose !== undefined ? fields.purpose : topic.purpose, channel = fields.channel !== undefined ? fields.channel : topic.channel, role = fields.role !== undefined ? fields.role : topic.role;
+  const direction = fields.direction ? nextDirection(topic.direction, fields.direction) : topic.direction;
   const yp: YpMeta | undefined = keys.length ? {
     ...project.yp,
     topic: { type: fields.kind !== undefined ? fields.kind : topic.type, target: fields.target ?? topic.target, note: fields.note ?? topic.note, refs: fields.refs ?? topic.refs,
       ...((fields.refsWhy ?? topic.refsWhy) ? { refsWhy: fields.refsWhy ?? topic.refsWhy } : {}),
-      ...(purpose ? { purpose } : {}), ...(channel ? { channel } : {}), ...(role ? { role } : {}) },
+      ...(purpose ? { purpose } : {}), ...(channel ? { channel } : {}), ...(role ? { role } : {}), ...(direction ? { direction } : {}) },
     contentUpdatedAt: new Date().toISOString(),
   } : undefined;
   // 「숏폼 쓰임: 광고」 picked on a 숏폼 with no product yet: the channel's 기본 상품 (D3). One chosen before is kept.

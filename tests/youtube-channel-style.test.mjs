@@ -15,6 +15,10 @@ test("a changed look gets the next version; an unchanged one keeps it", () => {
   const first = nextStyles([], [style], "유쓰", "2026-11-02T01:00:00Z");
   assert.equal(first[0].version, 1);
   assert.equal(nextStyles(first, [style], "유쓰", "x")[0], first[0], "saving the same look keeps version and time");
+  // The database keeps an object's keys in its own order: that is not a change.
+  const look = { kicker: "spot", card: "left" }, saved = nextStyles([], [{ ...style, thumbLook: look }], "담당", "x");
+  assert.equal(nextStyles(saved, [{ ...style, tone: Object.fromEntries(Object.entries(style.tone).reverse()), thumbLook: { card: "left", kicker: "spot" } }], "담당", "y")[0], saved[0]);
+  assert.equal(nextStyles(saved, [{ ...style, thumbLook: { ...look, card: "right" } }], "담당", "y")[0].version, 2);
   const second = nextStyles(first, [{ ...style, logo: false }], "로건", "2026-11-02T02:00:00Z");
   assert.equal(second[0].version, 2); assert.equal(second[0].by, "로건");
   assert.deepEqual(Object.keys(pinStyle(second[0])).sort(), ["channel", "ending", "id", "logo", "name", "tone", "version"]);

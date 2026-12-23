@@ -2,16 +2,18 @@
 // a thumbnail's wording came from. It lives inside its candidate, so it moves with it and goes with it.
 import { sameRef, type YpRef } from "./project.ts";
 import { isOutlier, REF_GATE } from "./ref-gate.ts";
-import type { YpPlan } from "./stages";
+import type { YpFit } from "./direction";
+import type { YpPlan, YpPlanRef } from "./stages";
 
 /** 왜 눌렸나 (요청 2026-12-22): one biggest reason and the ones that helped. */
 export const LEADS = ["문구", "이미지", "권위", "주제"] as const;
 export type YpLead = (typeof LEADS)[number];
 export const LEAD_NAME: Record<YpLead, string> = { 문구: "문구", 이미지: "이미지", 권위: "권위(출연자)", 주제: "주제" };
 /** The lines a person or the PD's own AI fills in; ai = the ones still exactly as the AI wrote them. */
-export const WHY_FIELDS = ["lead", "helped", "basis", "structure", "cannot"] as const;
+export const WHY_FIELDS = ["lead", "helped", "basis", "structure", "cannot", "gives"] as const;
 export type YpWhyField = (typeof WHY_FIELDS)[number];
-export interface YpWhy { lead?: YpLead; helped?: YpLead[]; basis?: string; structure?: string; cannot?: string }
+/** gives = what that video does for its viewers (해 주는 일, 영상 방향 2026-12-22): the ones that do the same as ours come first. */
+export interface YpWhy { lead?: YpLead; helped?: YpLead[]; basis?: string; structure?: string; cannot?: string; gives?: string }
 interface YpSourceVideo { url: string; videoId: string; title?: string; channel?: string; views?: number; subscribers?: number | null; median?: number | null }
 /**
  * views · subscribers · median (그 채널의 평소 조회수) as read when it was linked (at). structure = 우리가 가져올 것 한 줄, cannot = 가져올 수 없는 것,
@@ -29,7 +31,7 @@ export const sourceFrom = (ref: YpRef, facts: YpRefFacts | undefined, at: string
   ...(facts ? { title: facts.title.slice(0, 200), channel: facts.channel.slice(0, 120), views: facts.views, subscribers: facts.subscribers, median: facts.median, at } : ref.title ? { title: ref.title } : {}) });
 export const sourceVideos = (source: YpSource): YpSourceVideo[] => [source, ...(source.same ?? [])];
 /** Every video a candidate stands on, the ones with the same structure included. */
-export const planSources = (plan: Rows): YpSourceVideo[] => [...plan.titles, ...plan.thumbs].flatMap(row => row.source ? sourceVideos(row.source) : []);
+export const planSources = (plan: Rows): (YpSourceVideo & { gives?: string })[] => [...plan.titles, ...plan.thumbs].flatMap(row => row.source ? sourceVideos(row.source) : []);
 
 /** 근거 = the videos with this structure that pass 관문 1 (구독자 3배 · 5만 회); under five it is a 시험 후보. It never blocks. */
 export function evidence(source: YpSource) {
@@ -39,7 +41,7 @@ export function evidence(source: YpSource) {
 /** 「구독자 대비 6.8배 · 채널 평소 대비 확인 불가」: both, because a big channel's ordinary video can be many times its subscribers. */
 export const ratiosText = (row: YpSourceVideo) => ([["구독자", row.subscribers], ["채널 평소", row.median]] as const).map(([name, base]) => { const ratio = times(row.views, base); return `${name} 대비 ${ratio === null ? "확인 불가" : `${ratio}배`}`; }).join(" · ");
 const filled = (value: unknown) => Array.isArray(value) ? value.length > 0 : Boolean(value);
-export const whyFilled = (source: YpSource) => WHY_FIELDS.some(field => filled(source[field]));
+export const whyFilled = (source: YpSource) => WHY_FIELDS.some(field => field !== "gives" && filled(source[field]));
 /** A person's edit: the fields they touched are theirs from now on. */
 export function editWhy(source: YpSource, patch: YpWhy): YpSource {
   const { ai, ...rest } = source, left = (ai ?? []).filter(field => !(field in patch));
@@ -55,34 +57,36 @@ export function fillWhy(source: YpSource, value: YpWhy): YpSource {
 }
 
 /**
- * The AI filled in 「왜 눌렸나」 while the PD was typing elsewhere: theirs = the saved plan now, base = the one the screen started from.
+ * The AI filled in 「왜 눌렸나」 or 「방향 맞음 · 벗어남」 while the PD was typing elsewhere: theirs = the saved plan now, base = the one the screen started from.
  * When nothing but those lines moved, mine with them laid in; null when somebody changed something else (then the screen asks to reload).
  */
 export function withTheirWhy<P extends Rows>(mine: P, theirs: P, base: P): P | null {
-  const rows = [...theirs.titles, ...theirs.thumbs];
+  const rows = [...theirs.titles, ...theirs.thumbs], before = [...base.titles, ...base.thumbs];
   // Only the lines the AI wrote are left out of the comparison: another person's words count as a change.
-  const bareRow = <T extends { id: string; source?: YpSource }>(row: T) => {
-    const written: readonly string[] = ["ai", ...(rows.find(item => item.id === row.id)?.source?.ai ?? [])];
-    return row.source ? { ...row, source: Object.fromEntries(Object.entries(row.source).filter(([key]) => !written.includes(key))) } : row;
+  const bareRow = <T extends { id: string; source?: YpSource; fit?: YpFit }>(row: T) => {
+    const their = rows.find(item => item.id === row.id), written: readonly string[] = ["ai", ...(their?.source?.ai ?? [])];
+    return { ...row, ...(their?.fit?.ai ? { fit: undefined } : {}), ...(row.source ? { source: Object.fromEntries(Object.entries(row.source).filter(([key]) => !written.includes(key))) } : {}) };
   };
   const bare = (plan: Rows) => plain({ ...plan, titles: plan.titles.map(bareRow), thumbs: plan.thumbs.map(bareRow) });
   if (bare(theirs) !== bare(base)) return null;
-  const lay = <T extends { id: string; source?: YpSource }>(list: T[]) => list.map(row => {
-    const their = rows.find(item => item.id === row.id)?.source;
-    return row.source && their?.ai?.length && their.videoId === row.source.videoId ? { ...row, source: fillWhy(row.source, Object.fromEntries(their.ai.map(field => [field, their[field]]))) } : row;
+  const lay = <T extends { id: string; source?: YpSource; fit?: YpFit }>(list: T[]) => list.map(row => {
+    const found = rows.find(item => item.id === row.id), their = found?.source;
+    // A judgement I touched on this screen stays mine.
+    const judged = found?.fit?.ai && plain(row.fit) === plain(before.find(item => item.id === row.id)?.fit) ? { ...row, fit: found.fit } : row;
+    return judged.source && their?.ai?.length && their.videoId === judged.source.videoId ? { ...judged, source: fillWhy(judged.source, Object.fromEntries(their.ai.map(field => [field, their[field]]))) } : judged;
   });
   return { ...mine, titles: lay(mine.titles), thumbs: lay(mine.thumbs) };
 }
 /** Key order does not matter: a row read back from the database has its keys in another order. */
-const plain = (value: unknown) => JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item);
+export const plain = (value: unknown) => JSON.stringify(value, (_, item) => item && typeof item === "object" && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : 1)) : item);
 /** The sources with the candidate they belong to, for the staff AI's card. */
 export const structureSources = (plan: Rows) => ([["제목", plan.titles], ["썸네일", plan.thumbs]] as const).flatMap(([name, rows]) => (rows as Rows["titles"]).flatMap((row, index) => row.source
   ? [{ slot: `${name} ${"ABC"[index] ?? "예비"}`, title: row.source.title ?? "", url: row.source.url, thumbnail: `https://i.ytimg.com/vi/${row.source.videoId}/hqdefault.jpg`, structure: row.source.structure ?? "",
     ...(row.source.lead ? { why: [row.source.lead, ...(row.source.helped ?? [])] } : {}), ...(row.source.basis ? { basis: row.source.basis } : {}), ...(row.source.cannot ? { cannot: row.source.cannot } : {}),
-    ...(row.source.copy ? { copy: row.source.copy } : {}), ...(row.source.same?.length ? { sameStructure: row.source.same.map(item => item.title ?? item.url) } : {}) }] : []));
+    ...(row.source.gives ? { gives: row.source.gives } : {}), ...(row.source.copy ? { copy: row.source.copy } : {}), ...(row.source.same?.length ? { sameStructure: row.source.same.map(item => item.title ?? item.url) } : {}) }] : []));
 /** An AI draft replaces every candidate: the videos linked to the old ones stay in the 기획안's own list instead of vanishing. */
-export const refsKept = (plan: Rows & Pick<YpPlan, "extraRefs">): YpRef[] => planSources(plan).reduce<YpRef[]>((list, source) => list.length >= 50 || list.some(ref => sameRef(ref, source)) ? list
-  : [...list, { url: source.url, videoId: source.videoId, ...(source.title ? { title: [source.title, source.channel].filter(Boolean).join(" · ").slice(0, 200) } : {}) }], plan.extraRefs);
+export const refsKept = (plan: Rows & Pick<YpPlan, "extraRefs">): YpPlanRef[] => planSources(plan).reduce<YpPlanRef[]>((list, source) => list.length >= 50 || list.some(ref => sameRef(ref, source)) ? list
+  : [...list, { url: source.url, videoId: source.videoId, ...(source.title ? { title: [source.title, source.channel].filter(Boolean).join(" · ").slice(0, 200) } : {}), ...(source.gives ? { gives: source.gives } : {}) }], plan.extraRefs);
 
 export type Part = { text: string; on: boolean };
 const LETTER = "[\\p{L}\\p{N}]";

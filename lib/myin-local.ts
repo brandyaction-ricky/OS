@@ -54,9 +54,16 @@ export function localVoiceBlocker(status: LocalRenderStatus | null) {
 
 /** 제작 설정 (직원 요청 2026-11-05): where a confirm that brings no choice of its own places the next step. A staff computer only for a
  *  longform whose stage 1 left the voice for staff Macs; otherwise the render PC. */
-export function settingsPlace(settings: { place: "pc" | "local" } | undefined, run: { layout?: string | null; renderer?: string; news?: true; words?: { voice?: unknown } | null }) {
-  // B-roll · 베마이 are drawn only on a render PC that keeps their clips or art (a member's computer never claims them)
-  return settings?.place === "local" && !run.layout && !run.renderer && !run.news && run.words?.voice ? "local" as const : "pc" as const;
+export function settingsPlace(settings: { place: "pc" | "local" } | undefined, run: RunKind & { words?: { voice?: unknown } | null }) {
+  return settings?.place === "local" && !renderPcOnly(run) && run.words?.voice ? "local" as const : "pc" as const;
+}
+type RunKind = { layout?: string | null; renderer?: string | null; news?: boolean };
+/** 숏폼 · B-roll · 베마이 · r16 · 최신정보형 are drawn only on a render PC that keeps their engine, clips or art (a member's computer never claims them). */
+const renderPcOnly = (run: RunKind) => Boolean(run.layout || run.renderer || run.news);
+/** Where the next steps are made, as the screen says it — the same rule as settingsPlace. */
+export function placeName(settings: { place: "pc" | "local"; name: string } | null | undefined, run: RunKind & { localReady: boolean } | null) {
+  if (settings?.place !== "local" || (run && renderPcOnly(run))) return "영상 만드는 컴퓨터";
+  return run && !run.localReady ? "영상 만드는 컴퓨터 (이 영상은 내 컴퓨터용 음성이 없어요)" : `${settings.name}님 컴퓨터`;
 }
 
 /** 재작업 정리 (대표 2026-12-08): only a later full video landed from this time on clears older folders; folders made before stay. */

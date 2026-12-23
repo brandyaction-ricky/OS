@@ -3,8 +3,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ChevronLeft, ChevronRight, ImagePlus, Pin, Sparkles } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { SLOTS, type YpSlot, type YpThumbPick } from "@/lib/youtube-process/stages";
+import type { YpFit } from "@/lib/youtube-process/direction";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
 import { collageKickerAt, collageLabelExtras, isRedFrame, isSpecFrame, specKickerAt, THUMB_SPEC, THUMB_STYLES, thumbLayout, withChannelAccent, type ThumbCopy, type ThumbEdit, type ThumbFrameKind, type ThumbLabel, type ThumbLook, type ThumbSubject, type ThumbTool } from "@/lib/youtube-process/thumb-style";
+import { FitLine } from "./youtube-process-direction";
 import type { useYpBundle } from "./youtube-process-frame";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
@@ -12,10 +14,11 @@ import { ThumbLookFields } from "./youtube-thumb-look";
 
 // 롱폼 애니메이션 썸네일 고르기 (요청 2026-11-09): a YouTube home feed with the PD's candidate among the market videos the AI read.
 // Picture ‹ › and copy ‹ › turn apart; 고정 keeps the copy while the pictures turn. 고르기 makes the PNG with the same frame.
-type Candidate = { id: string; n: number; at: string; by: string; path: string; url: string | null; scene: string; why: string; refs: string[]; copies: ThumbCopy[]; tool: ThumbTool; subject?: ThumbSubject; frame?: ThumbFrameKind; flip?: boolean; labels?: ThumbLabel[]; kicker?: { x: number; y: number }; look?: ThumbLook };
+type Copy = ThumbCopy & { fit?: YpFit };
+type Candidate = { id: string; n: number; at: string; by: string; path: string; url: string | null; scene: string; why: string; refs: string[]; copies: Copy[]; tool: ThumbTool; subject?: ThumbSubject; frame?: ThumbFrameKind; flip?: boolean; labels?: ThumbLabel[]; kicker?: { x: number; y: number }; look?: ThumbLook };
 type Feed = { id: string; title: string; channel: string; views: number; thumbnail: string };
 type View = { style: string | null; feed: Feed[]; candidates: Candidate[]; kickerFont?: string | null };
-export type ThumbPicked = { path: string; name: string; copy: ThumbCopy; pick: YpThumbPick };
+export type ThumbPicked = { path: string; name: string; copy: ThumbCopy; fit?: YpFit; pick: YpThumbPick };
 
 /** 틀: 규격형 (새 후보의 기본, 정본 「유튜브 썸네일 글자 규격」 2026-12-08) · 콜라주형 (D안) · 기본형 (흰 바탕 + 아래 제목) · 인물형 (사진 가득 + 파랑 · 검정 박스) · 베마이형 (2026-12-14). */
 const FRAMES = [["spec", "규격형", "정본 글자 규격 · 2줄(어두운 사진) · 1줄(밝은 사진)"], ["redbox", "레드 박스형", "브랜디액션 글자 규격 A · 아랫줄 레드 박스(한 줄이면 핵심 단어만 레드)"], ["redtext", "레드 글자형", "브랜디액션 글자 규격 D · 아랫줄 레드 글자"], ["collage", "콜라주형", "고민하는 뒷모습 + 속마음 · 두 줄"], ["", "기본형", "흰 바탕 피사체"], ["person", "인물형", "상황 사진"], ["basic", "베마이형", "어두운 사진 · 흰 띠 위 줄 + 빨강 강조 아래 줄"]] as const;
@@ -39,8 +42,10 @@ export function Scaled({ children }: { children: React.ReactNode }) {
   return <div ref={box} className="yp-tp-frame"><div ref={stage} className="yp-tp-stage">{children}</div></div>;
 }
 
-export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onPick, onMake }: {
-  page: ReturnType<typeof useYpBundle>; title: string; planCopies: ThumbCopy[];
+export function ThumbPicker({ page, title, planCopies, dirKey = "", picked, can, busyJob, onPick, onMake }: {
+  page: ReturnType<typeof useYpBundle>; title: string; planCopies: Copy[];
+  /** 기획안 only: the direction each copy is judged against (영상 방향). */
+  dirKey?: string;
   /** What each slot holds now (candidate ids), to mark them on the feed. */
   picked: Partial<Record<YpSlot, string>>;
   can: boolean; busyJob: boolean;
@@ -53,7 +58,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   const urls = useRef(new Map<string, string>());
   const [img, setImg] = useState(0);
   const [cpy, setCpy] = useState(0);
-  const [pinned, setPinned] = useState<ThumbCopy | null>(null);
+  const [pinned, setPinned] = useState<Copy | null>(null);
   const [mode, setMode] = useState<"feed" | "large" | "phone" | "archive">("feed");
   const [onlyPicked, setOnlyPicked] = useState(false);
   const [tool, setTool] = useState<ThumbTool>(() => { try { return localStorage.getItem("yp-thumb-tool") === "chatgpt" ? "chatgpt" : "flow"; } catch { return "flow"; } });
@@ -92,11 +97,11 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
   const current = list[Math.min(img, Math.max(0, list.length - 1))];
   // 영상 QA 6/7: this picture's copies in the order the AI sent them, then the 기획안's (it put the 기획안 A first before).
   const copies = useMemo(() => {
-    const seen = new Set<string>(), out: ThumbCopy[] = [];
+    const seen = new Set<string>(), out: Copy[] = [];
     for (const copy of [...(current?.copies ?? []), ...planCopies]) if (copy.text.trim() && !seen.has(copy.text)) { seen.add(copy.text); out.push(copy); }
     return out;
   }, [planCopies, current]);
-  const copy = pinned ?? copies[Math.min(cpy, Math.max(0, copies.length - 1))] ?? { text: title };
+  const copy: Copy = pinned ?? copies[Math.min(cpy, Math.max(0, copies.length - 1))] ?? { text: title };
   // 영상 QA 6/7: turning the picture keeps the copy on screen when the next picture has it too (else its first).
   const keep = useRef("");
   const turnImage = (step: number) => { if (!list.length) return; keep.current = copy.text; setImg((img + step + list.length) % list.length); };
@@ -120,7 +125,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
     try {
       const made = await apiRequest<{ path: string; name: string }>(`/api/v1/content/youtube/projects/${projectId}/thumbs`, { method: "POST", token: page.accessToken,
         body: JSON.stringify({ candidate: current.id, copy: { text: copy.text, accent: copy.accent ?? "" }, kind: onMake ? "plan_thumb" : "thumb", ...(look ? { edit: look } : {}) }) });
-      await onPick(slot, { ...made, copy, pick: { candidate: current.id, ...(copy.accent ? { accent: copy.accent } : {}), ...(look?.frame ? { frame: look.frame, ...(look.flip ? { flip: true } : {}), ...(look.extras ? { extras: look.extras } : {}), ...(look.kickerAt ? { kickerAt: look.kickerAt } : {}), ...(look.look ? { look: look.look } : {}) } : {}) } });
+      await onPick(slot, { ...made, copy, ...(copy.fit ? { fit: copy.fit } : {}), pick: { candidate: current.id, ...(copy.accent ? { accent: copy.accent } : {}), ...(look?.frame ? { frame: look.frame, ...(look.flip ? { flip: true } : {}), ...(look.extras ? { extras: look.extras } : {}), ...(look.kickerAt ? { kickerAt: look.kickerAt } : {}), ...(look.look ? { look: look.look } : {}) } : {}) } });
     } catch (reason) { setError(reason instanceof Error ? reason.message : "고르지 못했어요."); } finally { setBusy(""); }
   };
   // 콜라주형 참고 그림 (admin): one picture every collage job attaches, replaced here.
@@ -179,6 +184,7 @@ export function ThumbPicker({ page, title, planCopies, picked, can, busyJob, onP
       </div> : <div className={mode === "phone" ? "yp-tp-phonewrap" : "yp-tp-large"}>{ours}</div>}
       <div className="yp-tp-copy">「{copy.text.replace(/\n/g, " / ")}」{copy.accent ? <span className="yp-muted"> · {frame === "collage" ? "노랑" : frame === "basic" || isRedFrame(frame) ? "빨강" : "파랑"} 「{copy.accent}」</span> : null}
         {checks.map(check => <span key={check.id} className={`yp-tag ${check.ok ? "yp-good" : "yp-bad"}`}>{check.text}</span>)}</div>
+      <FitLine name="이 문구" text={copy.text} fit={copy.fit} dirKey={dirKey} />
       {can ? <div className="yp-tp-pick"><span>이 조합을</span>{SLOTS.map(slot => <button key={slot} type="button" className={`yp-btn yp-sm${picked[slot] === current?.id ? " yp-on" : ""}`} disabled={Boolean(busy) || !current || checks.some(c => !c.ok)} onClick={() => void pick(slot)}>{busy === slot ? "만드는 중…" : `${slot}에 넣기`}</button>)}</div> : null}
       {current ? <div className="yp-tp-why"><b>장면</b> {current.scene}{current.why ? <><br /><b>왜 눌릴지</b> {current.why}</> : null}
         {current.refs.length ? <div className="yp-tp-refs"><b>근거 레퍼런스</b>{current.refs.map(ref => { const item = feed.find(row => row.id === ref); return item
