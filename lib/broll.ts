@@ -58,7 +58,7 @@ export function brollExcludeReason(t: BrollTags, size?: { w: number; h: number }
 /** The one line the search reads: the AI's sentence, then the tags. */
 export const brollTagText = (t: BrollTags) => [t.summary, t.place, t.action, t.time, t.mood, t.people, t.shaky ? "흔들림" : ""].filter(Boolean).join(" · ").slice(0, 600);
 
-export interface BrollRow { id: string; tag_text: string; used: { runId: string; at: string; video?: string }[]; width: number; height: number; start_s: number; end_s: number }
+export interface BrollRow { id: string; file?: string; tag_text: string; used: { runId: string; at: string; video?: string }[]; width: number; height: number; start_s: number; end_s: number }
 
 type Page<T> = { data: T[] | null; error: unknown; count?: number | null };
 /** Every row of a select, 1,000 at a time (a select returns at most 1,000 rows; 2026-12-12 the warehouse passed that many usable clips many
@@ -89,6 +89,10 @@ export function restingOrigins(rows: Pick<BrollRow, "id" | "used">[], except?: s
   return new Set(rows.filter((r) => (r.used ?? []).some((u) => videos.includes(key(u)))).map((r) => brollOrigin(r.id)));
 }
 
+/** Where a clip comes from: stock footage sits in the warehouse's stock/ folder, everything else was filmed by us. */
+export type BrollKind = "stock" | "own";
+export const brollKind = (file?: string): BrollKind => file?.startsWith("stock/") ? "stock" : "own";
+
 // Korean search words lose a trailing particle (「체중계를」 → 「체중계」) so they meet the tags.
 const PARTICLE = /(에서|으로|에게|한테|까지|부터|처럼|이랑|을|를|이|가|은|는|에|로|와|과|도|의|만)$/;
 const searchWords = (query: string) => query.split(/[\s,·/]+/).map((w) => w.trim()).filter(Boolean).map((w) => (w.length > 2 ? w.replace(PARTICLE, "") : w));
@@ -100,7 +104,7 @@ const mix = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imu
  * first. A 촬영본 resting (restingOrigins) does not come at all, nor one `skip` (clips already on this storyboard) already holds
  * BROLL_ORIGIN_MAX times; one 촬영본 fills at most three places in a list, so 30 places show ten shoots or more.
  */
-export function rankBrollClips(rows: BrollRow[], query: string, opts: { limit?: number; skip?: string[]; except?: string } = {}) {
+export function rankBrollClips(rows: BrollRow[], query: string, opts: { limit?: number; skip?: string[]; except?: string; kind?: BrollKind } = {}) {
   const words = searchWords(query);
   const resting = restingOrigins(rows, opts.except);   // except: the video being changed (장면 클립 바꾸기) rests none of its own 촬영본s
   const skip = new Set(opts.skip ?? []);
@@ -108,11 +112,11 @@ export function rankBrollClips(rows: BrollRow[], query: string, opts: { limit?: 
   for (const id of skip) onBoard.set(brollOrigin(id), (onBoard.get(brollOrigin(id)) ?? 0) + 1);
   const everUsed = new Set(rows.filter((r) => r.used?.length).map((r) => brollOrigin(r.id)));
   const perOrigin = new Map<string, number>();
-  return rows.filter((r) => !skip.has(r.id) && !resting.has(brollOrigin(r.id)) && (onBoard.get(brollOrigin(r.id)) ?? 0) < BROLL_ORIGIN_MAX).map((r) => {
+  return rows.filter((r) => (!opts.kind || brollKind(r.file) === opts.kind) && !skip.has(r.id) && !resting.has(brollOrigin(r.id)) && (onBoard.get(brollOrigin(r.id)) ?? 0) < BROLL_ORIGIN_MAX).map((r) => {
     const hits = words.filter((w) => r.tag_text.includes(w)).length;
     const fresh = !everUsed.has(brollOrigin(r.id));
     return { r, hits, fresh, score: hits * 10 + (fresh ? 3 : 0) + (r.width >= r.height ? 2 : 0), tie: mix(query + brollOrigin(r.id)) };
   }).filter((x) => x.hits > 0 || !words.length).sort((a, b) => b.score - a.score || a.tie - b.tie || a.r.id.localeCompare(b.r.id))
     .filter(({ r }) => { const o = brollOrigin(r.id), n = perOrigin.get(o) ?? 0; perOrigin.set(o, n + 1); return n < 3; }).slice(0, opts.limit ?? 12)
-    .map(({ r, fresh }) => ({ id: r.id, scene: r.tag_text, seconds: Math.round((Number(r.end_s) - Number(r.start_s)) * 10) / 10, portrait: r.height > r.width, fresh }));
+    .map(({ r, fresh }) => ({ id: r.id, kind: brollKind(r.file) === "stock" ? "스톡" : "직접 촬영", scene: r.tag_text, seconds: Math.round((Number(r.end_s) - Number(r.start_s)) * 10) / 10, portrait: r.height > r.width, fresh }));
 }

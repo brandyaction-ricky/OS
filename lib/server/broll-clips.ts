@@ -140,7 +140,7 @@ export async function brollVideoOf(runIds: string[], client = createServiceSupab
 /** Usable clips (tagged, not 빼 둠) as the ranking reads them, every page, each use marked with its video (restingOrigins counts videos).
  * ponytail: the whole table per search; a trigram index / SQL search if it gets slow. */
 export async function usableBrollRows(client = createServiceSupabase()) {
-  const { rows, error } = await brollAllPages((from, to, count) => client.from("os_broll_clips").select("id,tag_text,used,width,height,start_s,end_s", count ? { count: "exact" } : undefined)
+  const { rows, error } = await brollAllPages((from, to, count) => client.from("os_broll_clips").select("id,file,tag_text,used,width,height,start_s,end_s", count ? { count: "exact" } : undefined)
     .eq("excluded", false).not("tagged_at", "is", null).order("id").range(from, to));
   if (error) throw new ApiError(500, "BROLL_READ_FAILED", "클립 창고를 읽지 못했습니다.");
   const videos = await brollVideoOf((rows as BrollRow[]).flatMap((r) => (r.used ?? []).map((u) => u.runId)), client);

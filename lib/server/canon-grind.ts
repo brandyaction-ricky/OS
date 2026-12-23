@@ -24,7 +24,8 @@ import type { RequestActor } from "./auth";
 import { getPersonalRecord } from "./content-automation-v07";
 import { generateContentText } from "./content-model";
 import { readPipeline } from "./content-pipeline";
-import { roleDoc } from "./canon-roles";
+import { roleDoc, type RoleDoc } from "./canon-roles";
+import { VIEW_CANON_ROLE } from "./youtube-script-canon";
 import { cardJobCard, checkCardResult, voiceCanon } from "./youtube-process-card-job";
 import { cardDocs, PREFACE, unwrap } from "./youtube-gpt-jobs";
 import { getYoutubeProject } from "./youtube-process";
@@ -102,9 +103,11 @@ export async function readGrind(kind: GrindKind) {
 /** 롱폼 원고 정본 다듬기 (설계서 §9): every 원고's 두 번째 검수 with the 정본 묶음 its writer submitted — nothing is drawn, nothing costs. */
 export async function readScriptCanon() {
   const db = service();
-  const [reviews, canon, outlines] = await Promise.all([
+  const [reviews, canon, viewCanon, outlines] = await Promise.all([
     db.from("os_records").select("parent_id,review:metadata->yp").eq("record_type", "content_package").eq("metadata->>packageKind", "yp_review2").is("archived_at", null).limit(500),
     roleDoc(db, "youtube.writing", true),
+    // 관점형 영상 is written from its own canon (제작 QA 12-23: the screen named only the 키풀링 one).
+    roleDoc(db, VIEW_CANON_ROLE, true),
     // PD 체크표 (PD 개발요청 2026-12-01): only the check is read from each 구성안, never its 원고.
     db.from("os_records").select("parent_id,pd:metadata->yp->pdCheck").eq("record_type", "content_script").eq("metadata->>scriptKind", "yp_outline").is("archived_at", null).order("updated_at", { ascending: false }).limit(1000),
   ]);
@@ -134,7 +137,8 @@ export async function readScriptCanon() {
   const unique = [...new Map(verdicts.sort((a, b) => a.at.localeCompare(b.at)).map(row => [row.projectId + "/" + row.bundle, row])).values()];
   const pd: PdVerdict[] = checks.filter(row => title.has(row.projectId) && row.check.lines !== "news").map(({ projectId, check }) =>
     ({ projectId, title: title.get(projectId)!, at: check.at, by: check.by, rows: check.rows, bundle: scriptBundle(check.bundle) }));
-  return { verdicts: unique, pd, excluded: eligible.length - verdicts.length, canon: { id: canon.id, title: canon.title, version: canonVersion(String(canon.content_md ?? ""), Number(canon.current_version ?? 0)) } };
+  const named = (doc: RoleDoc) => ({ id: doc.id, title: doc.title, version: canonVersion(String(doc.content_md ?? ""), Number(doc.current_version ?? 0)) });
+  return { verdicts: unique, pd, excluded: eligible.length - verdicts.length, canon: named(canon), viewCanon: named(viewCanon) };
 }
 
 export const grindKindSchema = z.enum(["card", "short", "threads", "column"]);

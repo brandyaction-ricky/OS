@@ -273,6 +273,8 @@ const runSchema = z.object({
   /** 채널 스타일 보드: the channel's confirmed bundle for this video's format when its voice started (later 확정 never reach it). */
   kit: z.object({ channel: z.string().uuid(), name: z.string(), scope: z.enum(KIT_SCOPES), version: z.number().int().min(1),
     parts: z.array(z.object({ id: z.string(), note: z.string() }).strict()).max(40), defaults: kitDraftSchema.shape.defaults, theme: kitDraftSchema.shape.theme }).strict().optional(),
+  /** What the start button showed before this run was queued (제작 QA 12-23): the cost, who, when. */
+  asked: z.object({ krw: z.number().int().min(0), upTo: z.boolean(), name: z.string(), at: z.string().datetime() }).strict().optional(),
   lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional() }).strict().optional(),
 }).strict();
 type MyinRun = z.infer<typeof runSchema>;
@@ -357,7 +359,7 @@ export function presentMyinRun(record: OsRecord) {
     photoCredits: Object.fromEntries(Object.entries(run.ours ?? {}).map(([file, image]) => [file, image.credit ? { source: image.credit.source, license: image.credit.license, url: image.credit.url }
       : { source: `우리 이미지 · ${image.name}`, license: "", url: null }])), localReady: Boolean(run.words?.voice) && !run.layout,
     // 로건 피드백 10/26-8: when the render PC took this step, so the screen can say how long it has been working.
-    workingSince: record.status === "in_progress" ? startedAt(run) : null, pc: run.pc ?? null };
+    workingSince: record.status === "in_progress" ? startedAt(run) : null, pc: run.pc ?? null, asked: run.asked ?? null };
 }
 
 /**
@@ -607,9 +609,11 @@ export async function localFishVoice(ownerId: string, runId: string, token: stri
  * 원고를 고쳐 다시 누른 영상 (로건 11-16): a newer run of the same video exists, so the render PC stops this one. The render PC kept
  * making the old script's voice for an hour while the new one waited behind it.
  */
-export async function myinRunReplaced(runId: string, service: Service = createServiceSupabase()) {
-  const { data: run } = await service.from("os_records").select("parent_id, created_at").eq("id", runId).eq("record_type", "ai_job").maybeSingle();
+export async function myinRunReplaced(runId: string, cancels = false, service: Service = createServiceSupabase()) {
+  const { data: run } = await service.from("os_records").select("parent_id, created_at, stop:metadata->lastError->>code, lease:metadata->lease->>token").eq("id", runId).eq("record_type", "ai_job").maybeSingle();
   if (!run?.parent_id) return false;
+  // 작업 취소: only for a worker that forgets the stop once its work ends (cancels), or the same run started again would stop too.
+  if (cancels && !run.lease && run.stop === CANCELLED) return true;
   const { data } = await service.from("os_records").select("id").eq("parent_id", run.parent_id).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .is("archived_at", null).gt("created_at", run.created_at).limit(1);
   return Boolean(data?.length);
@@ -769,7 +773,7 @@ async function recycleFrom(recycle: { runId: string; cuts: [number, number][] })
   return { recycle: { from: recycle.runId, cuts: recycle.cuts }, pc: run.pc };
 }
 
-export async function createMyinRun(actor: RequestActor, sourceId: string, styleId?: string, settings?: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person"; look?: BrollLook; voiceDirs?: boolean }, paidOk = false) {
+export async function createMyinRun(actor: RequestActor, sourceId: string, styleId?: string, settings?: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person"; look?: BrollLook; voiceDirs?: boolean }, paidOk = false, asked?: { krw: number; upTo: boolean }) {
   const input = await currentInput(actor.supabase, sourceId);
   const cards = (await readChannelStyles()).styles;
   const picked = styleId ? cards.find((style) => style.id === styleId) : undefined;
@@ -809,7 +813,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
     voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(basicLook ? { basicLook } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
-    ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}), ...(voiceDirs ? { voiceDirs } : {}),
+    ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}), ...(voiceDirs ? { voiceDirs } : {}), ...(asked ? { asked: { ...asked, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
     ...(settings ? { settings: { ...Object.fromEntries(Object.entries(settings).filter(([key]) => key !== "voiceDirs")) as Omit<typeof settings, "voiceDirs">, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(!brollModel(input) && await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
@@ -829,10 +833,25 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   if (!existing) throw new ApiError(409, "MYIN_RUN_CONFLICT", "기존 v13 작업을 확인할 수 없습니다.");
   if (existing.status !== "blocked") return presentMyinRun(existing as OsRecord);
   const prior = parse(existing as OsRecord);
-  const resumed: MyinRun = { ...prior, attempts: 0 }; delete resumed.lease; delete resumed.voiceSince;
+  const resumed: MyinRun = { ...prior, attempts: 0 }; delete resumed.lease; delete resumed.voiceSince; delete resumed.lastError;
   const stage = prior.voiceOn || prior.paragraphs.every((p) => p.status === "ready") ? "words_pending"
     : prior.paragraphs.some((p) => p.status === "pending" && !p.breath) ? "breath_pending" : "voice_pending";
   return presentMyinRun(await save(createServiceSupabase(), existing as OsRecord, "backlog", stage, resumed));
+}
+
+const CANCELLED = "MYIN_CANCELLED";
+/**
+ * 작업 취소 (제작 QA 12-23): the step now waiting or at work stops here, and everything finished before it stays. Without its lease the
+ * worker's result is refused; the 다시 하기 of a stopped step starts it again. A voice fix goes back to where the video was.
+ */
+export async function cancelMyinRun(actor: RequestActor, runId: string) {
+  const { record, run } = await visibleRun(actor, runId);
+  if (!record.stage?.endsWith("_pending") || record.status === "blocked") throw new ApiError(409, "MYIN_CANCEL_NOTHING", "지금 하고 있는 작업이 없어요.");
+  const next: MyinRun = { ...run, attempts: 0, lastError: { code: CANCELLED, at: new Date().toISOString() } }; delete next.lease;
+  const service = createServiceSupabase();
+  if (!run.voiceFixes?.length || !run.words) return presentMyinRun(await save(service, record, "blocked", record.stage, next));
+  delete next.voiceFixes; delete next.voiceResume; delete next.voicePatch;
+  return presentMyinRun(await save(service, record, "done", run.voiceResume === "draft" ? "clips_review" : run.voiceResume ?? "words_ready", next));
 }
 
 /** Drop a run whose script changed after it started; the owner starts a new one. */
@@ -1695,7 +1714,7 @@ export async function requestMyinVoiceFix(actor: RequestActor, runId: string, me
   const patch = record.stage === "final_ready" && Boolean(run.final) && !run.layout && run.renderer !== "web";
   const next: MyinRun = { ...run, attempts: 0, voiceFixes: fixes.slice(0, 20).map((fix) => ({ ...fix, ...(video ? { video: true as const } : {}), by: actor.id, name: actor.name, at })),
     ...(back ? { voiceResume: back } : {}), ...(patch ? { voicePatch: true as const } : {}) };
-  delete next.takes;
+  delete next.takes; delete next.lastError;
   if (!video) delete next.voiceCheck;
   return presentMyinRun(await save(service, record, "backlog", "words_pending", next));
 }

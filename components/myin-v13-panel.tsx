@@ -52,6 +52,7 @@ interface MyinRun { id: string; status: string; stage: string;
   screenCheckAuto?: boolean;
   final: { bytes: number; durationSeconds: number; lufs: number; peak: number; at: string; sizes?: boolean; quick?: boolean } | null; feedSizes?: boolean; shortFormat?: WebShortFormat | null;
   /** 빠른 미리보기 (540p 10fps) being made now. */ quickFinal?: boolean; scriptChanged?: boolean; workingSince?: string | null; pc?: string | null;
+  /** The cost confirmed when this run was queued, by whom and when. */ asked?: { krw: number; upTo: boolean; name: string; at: string } | null;
   /** 고친 문장만 다시 (2026-11-16): with a changed script, how many paragraphs the earlier voice already has, and the text to make. */
   voiceReuse?: { keep: number; make: number; text: string } | null;
   sound: { report: string; at: string; edited?: { name: string; at: string } } | null; local: { by: string; name: string } | null; localFinish?: { by: string; name: string } | null; localReady: boolean;
@@ -77,6 +78,7 @@ const SettledNotes = ({ notes }: { notes?: string[] }) => notes?.length ? <div c
   <ul className="yt-list">{notes.map((line) => <li key={line}>{line}</li>)}</ul></div> : null;
 // What a stop means and what 다시 하기 redoes, so a staff member knows whether pressing again can help (2026-10-26: three presses hit
 // the same stop; 유쓰 요청 3/8 2026-11-02: every code in plain words, with what is kept).
+const stopLabel = (run: MyinRun) => run.lastErrorCode === "MYIN_CANCELLED" ? "취소함" : `멈춤 · 오류 코드 ${run.lastErrorCode ?? "없음"}`;
 function StopNote({ run }: { run: MyinRun }) {
   if (run.status !== "blocked" && !run.lastErrorCode) return null;
   const stop = myinStop(run.lastErrorCode);
@@ -109,7 +111,7 @@ const KIND: Record<string, string> = { people: "인물 사진", situations: "상
 /** The stage pill, with how long the render PC has been at it, or what a stop means. */
 function RunState({ run }: { run: MyinRun }) {
   return <>
-    <span className="status-pill" data-status={run.status === "blocked" ? "failed" : "scheduled"}>{run.status === "blocked" ? `멈춤 · 오류 코드 ${run.lastErrorCode ?? "없음"}` : phaseLabel(run)}</span>
+    <span className="status-pill" data-status={run.status === "blocked" ? "failed" : "scheduled"}>{run.status === "blocked" ? stopLabel(run) : phaseLabel(run)}</span>
     <RunWait run={run} />
   </>;
 }
@@ -352,7 +354,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     setEditingSettings(true);
     window.setTimeout(() => document.getElementById("myin-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
-  const phase = run ? run.status === "blocked" ? `멈춤 · 오류 코드 ${run.lastErrorCode ?? "없음"}` : phaseLabel(run) : null;
+  const phase = run ? run.status === "blocked" ? stopLabel(run) : phaseLabel(run) : null;
   const start = async () => {
     const pick = styleId ?? run?.style?.id ?? channelOf(styles, channel)?.id ?? "";
     const fresh = !(run && !run.scriptChanged);
@@ -364,7 +366,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     if (fresh && !(together ? await askStart(text, voiceOnPc, kept) : await askVoice(text, `${kept}같은 원고로 다시 누르면 들지 않아요`, voiceOnPc))) return;
     rememberSettings(settings);
     startedFrom.current = run?.id ?? null;
-    await act("start", () => post("/myin", "POST", { sourceId, ...(pick ? { styleId: pick } : {}), settings: short ? { ...settings, place: "pc" } : settings, ...(together ? { paidOk: true } : {}) }));
+    await act("start", () => post("/myin", "POST", { sourceId, ...(pick ? { styleId: pick } : {}), settings: short ? { ...settings, place: "pc" } : settings, ...(together ? { paidOk: true } : {}),
+      ...(fresh && !recycled ? { asked: { krw: together ? startCost(text).amount : voiceEstimate(text, myinVoice).krw, upTo: together } } : {}) }));
   };
   // 장면 그림 → 「완성」: the paid steps approved at the start ask nothing more (로건 11-13); a video started before that asks as it did.
   const finishDraft = async (target: MyinRun) => {
@@ -382,6 +385,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   /** 영상 QA 음성 3번: where one sentence is read again, opened from the card on top. */
   const openVoice = () => { openStep(1); window.setTimeout(() => { const box = document.getElementById("myin-voice-check") as HTMLDetailsElement | null; if (box) { box.open = true; box.scrollIntoView({ behavior: "smooth", block: "start" }); } }, 160); };
   const board = run?.storyboard;
+  const isClips = (n: string) => n.startsWith("배경 영상");   // the OS's own lines on the clips (r16-storyboard-job.ts), shown open; the AI's stay folded
+  const aboutClips = board?.notes.filter(isClips), aiNotes = board?.notes.filter((n) => !isClips(n)) ?? [];
   const who = pd || "담당자";
   /** What draws this video, and whether it stops at the editor screen (장면 그림 → 「완성」). */
   const engine = run && !run.scriptChanged ? run.renderer ?? null : planRenderer;
@@ -418,10 +423,18 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   const look = (n: number, label: string) => <div className="yt-actions"><button type="button" className="secondary-button compact" onClick={() => openStep(n)}>{label}</button></div>;
   const voiceLook = run?.words && run.voiceOnPc && run.voiceFixable && !short ? <div className="yt-actions"><button type="button" className="secondary-button compact" onClick={openVoice}>이상하게 들리는 문장 다시 읽기</button></div> : null;
   const stopStart = cannotStart ? <p className="yt-note yt-warn" role="status">{cannotStart}. 구성안에서 고치고 저장하면 시작할 수 있어요.</p> : null;
+  // 작업 취소 (제작 QA 12-23): the step waiting or at work now, with what was queued and the cost confirmed for it.
+  const pending = Boolean(run?.stage.endsWith("_pending") && run.status !== "blocked");
+  const cancel = async (target: MyinRun) => {
+    if (!await cost.confirm({ text: "지금 하는 작업을 멈출까요? 끝난 단계는 그대로 남고, 하던 단계는 다시 시작할 때 이어서 해요. 이미 만든 음성 · 그림 비용은 돌아오지 않아요.", ok: "작업 멈추기" })) return;
+    await act("cancel", () => post("/myin", "PATCH", { action: "cancel", runId: target.id }));
+  };
+  const jobLine = run && pending ? <div className="yt-actions"><button type="button" className="secondary-button compact" disabled={Boolean(busy)} onClick={() => void cancel(run)}>{busy === "cancel" ? "멈추는 중…" : "작업 취소"}</button>
+    {run.asked ? <small>{when(run.asked.at)}에 새 작업을 걸었어요 · 확인한 비용 {run.asked.upTo ? "최대 " : ""}약 {run.asked.krw.toLocaleString("ko-KR")}원 · {run.asked.name}</small> : null}</div> : null;
   const nowCard = !folded ? null : (() => {
     let head = "", body: ReactNode = null;
     if (!run || run.scriptChanged || (run.status === "blocked" && !run.words)) {
-      head = run?.scriptChanged ? "원고가 바뀌었어요 · 새로 만들기" : run ? "음성에서 멈췄어요 · 다시 시작" : "영상 만들기 시작";
+      head = run?.scriptChanged ? "원고가 바뀌었어요 · 새로 만들기" : run ? run.lastErrorCode === "MYIN_CANCELLED" ? "음성 작업을 취소했어요 · 다시 시작" : "음성에서 멈췄어요 · 다시 시작" : "영상 만들기 시작";
       body = <>{run?.status === "blocked" ? <StopNote run={run} /> : null}
         <p>{!autoMode ? "누르면 음성과 받아쓰기 · 자막을 만들어요. 기획표는 사람이 확인해야 넘어가요(제작 설정)."
           : pictures ? "한 번 누르면 음성 → 장면 기획표 → 장면 그림까지 저절로 가고, 다 되면 여기에 편집 화면이 열려요. 비용은 지금 한 번만 확인해요."
@@ -431,18 +444,18 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
           {recycled ? <small>롱폼 음성을 잘라 써요 · 음성 비용 0원</small> : <CostTag kind="paid" amount={startAmount} upTo={autoMode} />}</div>
         {busy === "start" ? <small role="status">{settings.voiceDirs && !broll ? "문장마다 연기 지시를 고르는 중이에요(1~4분). " : ""}시작되면 이 화면이 저절로 바뀌어요.</small> : null}</>;
     } else if (run.status === "blocked") {
-      head = `멈췄어요 · ${stepNo}단계`;
+      head = `${stepNo}/5 ${run.lastErrorCode === "MYIN_CANCELLED" ? "작업을 취소했어요" : "멈췄어요"}`;
       body = <><StopNote run={run} />{look(stepNo, "그 단계 열어서 다시 하기")}</>;
     } else if (stepNo === 1) {
-      head = "1/4 음성 · 받아쓰기 · 자막";
+      head = "1/5 음성 · 받아쓰기 · 자막";
       body = <div className="yt-run-head"><span className="status-pill" data-status="scheduled">{phase}</span>
         {run.stage === "voice_pending" ? <progress max={run.paragraphs} value={run.paragraphsReady} aria-label="음성 진행" /> : <RunWait run={run} />}</div>;
     } else if (stepNo === 2) {
       const gate = run.review?.decision === "revise" && run.review.name === "렌더 전 관문";
       const carry = run.review?.decision === "revise" && run.review.name === "원고 고친 곳";
-      if (run.stage === "storyboard_review") { head = `2/4 기획표 확인 대기 (${who})`; body = look(2, "기획표 보고 확인하기"); }
+      if (run.stage === "storyboard_review") { head = `2/5 기획표 확인 대기 (${who})`; body = look(2, "기획표 보고 확인하기"); }
       else {
-        head = gate ? `2/4 렌더 전 관문 · 내 AI가 고치는 중 (${run.gateRounds ?? 1}회차)` : carry ? "2/4 장면 기획표 · 원고 고친 장면만 내 AI가 고쳐요" : "2/4 장면 기획표 · 내 AI가 써요";
+        head = gate ? `2/5 렌더 전 관문 · 내 AI가 고치는 중 (${run.gateRounds ?? 1}회차)` : carry ? "2/5 장면 기획표 · 원고 고친 장면만 내 AI가 고쳐요" : "2/5 장면 기획표 · 내 AI가 써요";
         const other = run.storyboardJob && !run.storyboardJob.mine ? run.storyboardJob : null;
         body = <>{gate || carry ? <p className="yt-note">{run.review!.note}</p> : null}
           {other ? <div className="yt-run"><div className="yt-run-head"><span className="status-pill" data-status={other.status === "active" ? "scheduled" : "waiting"}>{other.gpt ? "회사 GPT" : `${other.name}님 AI`} · {other.status === "active" ? "쓰는 중" : other.gpt ? "곧 시작해요" : "가져가기를 기다리는 중 · 10분 넘게 안 가져가면 회사 GPT가 대신 써요"}</span>
@@ -451,16 +464,16 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       }
     } else if (stepNo === 3) {
       if (run.stage === "clips_review" && run.stills) {
-        head = "편집 화면에서 보고 「완성」";
+        head = "3/5 편집 화면에서 보고 「완성」";
         body = <>{run.prepared?.needsPerson?.length ? <div className="yt-note yt-warn"><strong>여기서 사람 확인 필요 · 관문에서 {run.gateRounds ?? 0}번 넘게 걸린 곳</strong>
           <ul className="yt-list">{run.prepared.needsPerson.map((line) => <li key={line}>{line}</li>)}</ul></div> : null}
           {run.clipsStale?.length ? <p className="yt-note yt-warn">장면 그림을 만든 뒤 {run.clipsStale.join(" · ")}이(가) 바뀌었어요. 3단계에서 다시 만든 뒤 완성해 주세요.</p> : null}
           <p>위 편집 화면에서 끌거나 AI 채팅으로 고치고, 다 됐으면 「완성」을 눌러요. {maker(run)}가 움직이는 첫 최종본(v1)까지 이어서 만들어요.</p>
           <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy) || Boolean(run.clipsStale?.length)} onClick={() => void finishDraft(run)}>{busy === "clips" ? "시작하는 중…" : "완성 · 움직이는 첫 최종본 만들기"}</button>
             {run.paidOk ? <small>비용은 시작할 때 확인했어요.</small> : <CostTag kind="paid" />}</div>{voiceLook}</>;
-      } else if (run.stage === "clips_review") { head = `3/4 미리보기 확인 대기 (${who})`; body = <><p>미리보기를 보고 「미리보기 확인 완료」를 눌러야 다음으로 넘어가요.</p>{look(3, "미리보기 보고 확인하기")}{voiceLook}</>; }
-      else if (run.stage === "prep_ready") { head = "3/4 점검에서 걸린 곳이 있어요"; body = <>{run.prepared?.misses.length ? <ul className="yt-list">{run.prepared.misses.slice(0, 8).map((m) => <li key={m}>{m}</li>)}</ul> : null}{look(3, "3단계 열기")}</>; }
-      else { head = "3/4 장면 그림 만드는 중"; body = <><div className="yt-run-head"><span className="status-pill" data-status="scheduled">{phase}</span><RunWait run={run} /></div>{draftWaiting ? placeButtons(run) : null}</>; }
+      } else if (run.stage === "clips_review") { head = `3/5 미리보기 확인 대기 (${who})`; body = <><p>미리보기를 보고 「미리보기 확인 완료」를 눌러야 다음으로 넘어가요.</p>{look(3, "미리보기 보고 확인하기")}{voiceLook}</>; }
+      else if (run.stage === "prep_ready") { head = "3/5 점검에서 걸린 곳이 있어요"; body = <>{run.prepared?.misses.length ? <ul className="yt-list">{run.prepared.misses.slice(0, 8).map((m) => <li key={m}>{m}</li>)}</ul> : null}{look(3, "3단계 열기")}</>; }
+      else { head = "3/5 장면 그림 만드는 중"; body = <><div className="yt-run-head"><span className="status-pill" data-status="scheduled">{phase}</span><RunWait run={run} /></div>{draftWaiting ? placeButtons(run) : null}</>; }
     } else if (run.stage === "final_ready" && run.final) {
       head = `완성 · ${Math.floor(run.final.durationSeconds / 60)}분 ${Math.round(run.final.durationSeconds % 60)}초`;
       body = <>{outputs?.video ? <video className="yt-now-video" src={outputs.video} controls preload="metadata" /> : null}
@@ -475,16 +488,16 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     } else if (run.stage === "prep_ready") {
       // 영상 QA 4단계 12번: the one button that is left was inside the folded step 4.
       const ready = !run.prepared?.misses.length;
-      head = !ready ? "4/4 자료 점검에서 걸린 곳이 있어요" : run.sound ? "4/4 사운드 확인 뒤 전체 영상" : "4/4 전체 영상 만들기";
+      head = !ready ? "4/5 자료 점검에서 걸린 곳이 있어요" : run.sound ? "4/5 사운드 확인 뒤 전체 영상" : "4/5 자료 준비 끝 · 전체 영상 만들기";
       body = <>{ready ? <><p>{run.sound ? "사운드를 고칠 곳이 있으면 4단계에서 먼저 고치고, 없으면 바로 만들어요." : "자료가 다 준비됐어요. 누르면 완성 영상까지 이어서 만들어요."} {finalWhere(run)}.</p>
         <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy)} onClick={() => void makeFinal(run)}>{busy === "final" ? "시작하는 중…" : "전체 영상 만들기"}</button>
           <button type="button" className="secondary-button" onClick={() => openStep(4)}>{run.sound ? "4단계 열어서 사운드 고치기" : "4단계 열기"}</button></div>{voiceLook}</> : look(4, "4단계 열기")}{swapPhotos}</>;
     }
     else {
-      head = run.stage === "final_pending" ? "4/4 완성본 만드는 중 · 전체 영상" : "4/4 완성본 만드는 중 · 자료 준비";
+      head = run.stage === "final_pending" ? "5/5 전체 영상 만드는 중" : "4/5 자료 준비 중";
       body = <><div className="yt-run-head"><span className="status-pill" data-status="scheduled">{phase}</span><RunWait run={run} /></div>{finishWaiting && !run.workingSince ? placeButtons(run) : null}{swapPhotos}</>;
     }
-    return <section className="panel yt-now" aria-label="지금 단계"><div className="panel-pad-lg"><h2>{head}</h2>{body}</div></section>;
+    return <section className="panel yt-now" aria-label="지금 단계"><div className="panel-pad-lg"><h2>{head}</h2>{body}{jobLine}</div></section>;
   })();
   const allSteps = (inner: ReactNode) => folded ? <details className="yt-details yt-steps-fold" open={stepsOpen} onToggle={(event) => setStepsOpen((event.target as HTMLDetailsElement).open)}>
     <summary>단계별로 보기 · 내려받기 · 자막 · 음성 확인 · 장면 의견 · 사운드</summary><div className="yt-steps">{inner}</div></details> : inner;
@@ -501,7 +514,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       broll={broll || run?.renderer === "broll"} value={settings} onChange={setSettings} localPc={localPc} onLocalConnected={() => void reloadLocal()} onSaved={() => void load()} />
 
     {folded && pictures ? <EditorScreenEntry token={accessToken} projectId={sourceId} title={title} onFinal={() => { onFinal?.(); void load(); }} finals={finals} inline paidOk={Boolean(run?.paidOk)} /> : null}
-    {nowCard}
+    {nowCard ?? jobLine}
     {allSteps(<>
     <Step index={0} state={step1} title="음성과 받아쓰기·자막" idBase="myin-step">
       <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? `확정한 대본을 ${hasOwnVoice(run?.shortFormat ?? format) ? "이 포맷의 목소리(회사 목소리가 아닌 포맷 전용 음성)" : "대표 목소리"}로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요.` : "승인된 원고를 대표 목소리(drama-3)로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
@@ -581,8 +594,9 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {board.reading?.length ? <details className="yt-details"><summary>참고할 장면 {board.reading.length}개 · 읽을 시간 · 12초 넘게 그대로인 화면 (막지 않아요)</summary>
           <ul className="yt-list">{board.reading.map((line) => <li key={line}>{line}</li>)}</ul>
           <p className="yt-note">화면 글자 수를 그 장면이 머무는 시간(음성 기준)으로 나눠 1초에 8자를 넘는 곳이에요. 음성 · 자막 · 장면 시간은 바꾸지 않아요.</p></details> : null}
-        {board.notes.length ? <details className="yt-details"><summary>AI가 남긴 제안 {board.notes.length}개</summary>
-          <ul className="yt-list">{board.notes.map((n) => <li key={n}>{n}</li>)}</ul></details> : null}
+        <SettledNotes notes={aboutClips} />
+        {aiNotes.length ? <details className="yt-details"><summary>AI가 남긴 제안 {aiNotes.length}개</summary>
+          <ul className="yt-list">{aiNotes.map((n) => <li key={n}>{n}</li>)}</ul></details> : null}
         {/* Every stage the server takes a 수정 요청 in, the preview clips included (로건 피드백 A-7: the button was gone at 시안 확인). */}
         {["storyboard_review", "storyboard_confirmed", "cta_pending", "prep_pending", "prep_ready", "clips_pending", "clips_review"].includes(run.stage) ? <div className="yt-note">
           <strong>{run.stage === "storyboard_review" ? `${who} 확인` : "기획표 다시 고치기"}</strong>
