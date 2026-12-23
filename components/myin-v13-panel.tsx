@@ -44,7 +44,7 @@ interface MyinRun { id: string; status: string; stage: string;
   words: { words: number; subtitleLines: number; durationSeconds: number } | null; storyboard: Storyboard | null;
   review: { decision: "confirmed" | "revise"; name: string; note: string; at: string } | null;
   assetDecisions: Record<string, { decision: "approved" | "excluded" }>; ctaReady: string | null;
-  prepared: { misses: string[]; sheets: number; credits: string[]; at: string; redraw?: "pending" | "drawing" | "failed" | null; redrawnAt?: string | null; standIns?: string[]; needsPerson?: string[] } | null;
+  prepared: { misses: string[]; sheets: number; credits: string[]; at: string; redraw?: "pending" | "drawing" | "failed" | null; redrawnAt?: string | null; standIns?: string[]; needsPerson?: string[]; notes?: string[] } | null;
   /** 로건 11-13 자동 흐름: the storyboard confirms itself; the paid steps were approved at the start; 렌더 전 관문 sends in a row. */ autoConfirm?: boolean; paidOk?: boolean; gateRounds?: number; pauseRounds?: number;
   /** Whose AI has the storyboard now (waiting or at work), while the run is at words_ready. */ storyboardJob?: { name: string; status: string; claimedAt: string | null; mine: boolean; gpt?: boolean } | null;
   clips: { name: string; label: string }[] | null; clipsReview: { name: string; note: string; at: string } | null; finalStart?: { name: string; at: string } | null;
@@ -72,6 +72,9 @@ const finalWhere = (run: MyinRun) => run.localFinish ? `${run.localFinish.name}�
 // How long the full video takes once it starts, before it is asked for; the step at work comes with its minutes from the OS (run.stepMinutes).
 const finalMinutes = (run: MyinRun, quick = false) => stepMinutes({ stage: "final_pending", renderer: run.renderer, paragraphs: run.paragraphs, seconds: run.words?.durationSeconds ?? 780, quick });
 const quickMinutes = (run: MyinRun) => finalMinutes(run, true);
+/** What the engine settled by itself: worth knowing, nothing to fix. */
+const SettledNotes = ({ notes }: { notes?: string[] }) => notes?.length ? <div className="yt-note"><strong>알아 두세요 · 고치지 않아도 영상은 만들어져요</strong>
+  <ul className="yt-list">{notes.map((line) => <li key={line}>{line}</li>)}</ul></div> : null;
 // What a stop means and what 다시 하기 redoes, so a staff member knows whether pressing again can help (2026-10-26: three presses hit
 // the same stop; 유쓰 요청 3/8 2026-11-02: every code in plain words, with what is kept).
 function StopNote({ run }: { run: MyinRun }) {
@@ -602,6 +605,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.prepared && !materials ? <div className="yt-run">
         <div className="yt-run-head"><span className="status-pill" data-status={run.prepared.misses.length ? "failed" : "approved"}>문구 못 찾음 {run.prepared.misses.length}개</span><small>{when(run.prepared.at)}</small></div>
         {run.prepared.misses.length ? <ul className="yt-list">{run.prepared.misses.map((m) => <li key={m}>{m}</li>)}</ul> : null}
+        <SettledNotes notes={run.prepared.notes} />
       </div> : null}
       {/* ③ and ④ both prepare new sheets; the screen check reads each set, the last chance being before the full video. */}
       {run?.prepared ? <MyinScreenCheck runId={run.id} preparedAt={run.prepared.at} token={accessToken} onScene={(scene) => void showSheet(scene)}
@@ -664,6 +668,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.prepared && materials && run.stage === "prep_ready" ? <div className="yt-run">
         <div className="yt-run-head"><span className="status-pill" data-status={run.prepared.misses.length ? "failed" : "approved"}>{run.prepared.misses.length ? `문구 못 찾음 ${run.prepared.misses.length}개` : "사진 · 구독 대사 준비 완료"}</span><small>{when(run.prepared.at)}</small></div>
         {run.prepared.misses.length ? <ul className="yt-list">{run.prepared.misses.map((m) => <li key={m}>{m}</li>)}</ul> : null}
+        <SettledNotes notes={run.prepared.notes} />
       </div> : null}
       {run && materials && run.stage === "prep_ready" && !run.prepared?.misses.length ? <>
         {short ? null : run.sound ? <MyinSoundEditor runId={run.id} token={accessToken} editable={!busy} onSaved={load} />
