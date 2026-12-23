@@ -188,8 +188,7 @@ def put_plan(work, plan_file):
         return out
 
     plan = json.load(open(plan_file, encoding="utf-8"))
-    without = [s["id"] for s in plan["scenes"] if s.get("broll") and faces(ep).get(s["id"]) == s["broll"]]
-    plan, stock = place_broll(plan, cut, without)
+    plan, stock = place_broll(plan, cut, left_out(plan, faces(ep)))
     plan["scenes"] = [unmark(s) if s.get("type") in PLAIN else s for s in plan["scenes"]]
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
     path = os.path.join(ep, "assets.json")
@@ -205,6 +204,11 @@ def faces(ep):
     """{scene: clip} whose letters covered a face in the clip, kept with the episode so the sheets and both videos drop the same ones."""
     try: return json.load(open(os.path.join(ep, "broll", "faces.json"), encoding="utf-8"))
     except (OSError, ValueError): return {}
+
+
+def left_out(plan, was):
+    """The scenes still asking for the clip that covered a face; one that has another clip or template since has nothing left out."""
+    return [s["id"] for s in plan["scenes"] if s.get("broll") and was.get(s["id"]) == s["broll"]]
 
 
 def covered(plan, rows):
@@ -224,7 +228,7 @@ def draw(work, plan_file, ep, *steps):
         json.dump({**faces(ep), **found}, open(os.path.join(ep, "broll", "faces.json"), "w", encoding="utf-8"))
         put_plan(work, plan_file)
         code = engine(ep, *steps)
-    return code, [f"{i}: 글자가 클립 속 얼굴을 가려서 배경 영상을 빼고 글만 보여요. 영상을 넣고 싶으면 수정 요청에 다른 클립을 부탁해 주세요" for i in faces(ep)]
+    return code, [f"{i}: 글자가 클립 속 얼굴을 가려서 배경 영상을 빼고 글만 보여요. 영상을 넣고 싶으면 수정 요청에 다른 클립을 부탁해 주세요" for i in left_out(json.load(open(plan_file, encoding="utf-8")), faces(ep))]
 
 
 def qa(out, lines):
