@@ -5,10 +5,11 @@ type R16Scene = { id?: unknown; type?: unknown; need?: unknown; broll?: unknown;
 const scenesOf = (plan: unknown) => { const s = (plan as { scenes?: unknown } | null)?.scenes; return Array.isArray(s) ? s as R16Scene[] : []; };
 
 /** B-roll warehouse clips the plan puts behind its scenes. */
-/** The check's lines apart: what the engine already settled itself (a clip left out because letters covered a face — tools/r16/r16.py `draw`)
- *  is told to the PD, not counted as something to fix: counted, it sent the storyboard back each round and kept the full video from starting. */
+/** The check's lines apart: what the engine already settled itself (a clip left out because letters covered a face — tools/r16/r16.py `draw` —
+ *  and the music it laid, or that it found none — r16.py `music`) is told to the PD, not counted as something to fix: counted, it sent the
+ *  storyboard back each round and kept the full video from starting. */
 export function r16Notes(lines: string[]) {
-  const settled = (line: string) => line.includes("배경 영상을 빼고 글만 보여요");
+  const settled = (line: string) => line.includes("배경 영상을 빼고 글만 보여요") || /^(그리기 오류 )?배경음악/.test(line);
   return { misses: lines.filter((line) => !settled(line)), notes: lines.filter(settled).map((line) => line.replace(/^그리기 오류 /, "")) };
 }
 export const r16ClipIds = (plan: unknown) => scenesOf(plan).flatMap((s) => typeof s.broll === "string" && s.broll ? [s.broll] : []);
