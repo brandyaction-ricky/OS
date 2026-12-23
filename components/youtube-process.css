@@ -2356,7 +2356,7 @@
 .linear-shell .ui-v2.yp .yp-dir{margin-bottom:12px;padding:10px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;background:var(--card)}
 .linear-shell .ui-v2.yp .yp-dir-row{display:flex;align-items:flex-start;gap:12px}
 .linear-shell .ui-v2.yp .yp-dir-t{flex:none;font-size:14px;line-height:1.6}
-.linear-shell .ui-v2.yp .yp-dir dl{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,5fr);gap:4px 18px;flex:1;min-width:0;margin:0}
+.linear-shell .ui-v2.yp .yp-dir dl{display:grid;grid-template-columns:minmax(0,3fr) fit-content(230px) minmax(0,5fr);gap:4px 18px;flex:1;min-width:0;margin:0}
 .linear-shell .ui-v2.yp .yp-dir dl>div{display:flex;gap:8px;min-width:0}
 .linear-shell .ui-v2.yp .yp-dir dt{flex:none;color:var(--muted);font-size:13px;line-height:1.7}
 .linear-shell .ui-v2.yp .yp-dir dd{min-width:0;margin:0;font-size:14px;line-height:1.6}

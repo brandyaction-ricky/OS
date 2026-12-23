@@ -61,11 +61,12 @@ export function DirectionCard({ page, pin = false, flush, onSaved }: { page: YpP
 }
 
 const FIT = { again: ["yp-warn", "다시 확인"], open: ["", "방향 확인 전"], on: ["yp-ok", "방향 맞음"], off: ["yp-bad", "벗어남"] } as const;
-/** 방향 맞음 · 벗어남 for one 제목 · 썸네일 문구, with its reason. The AI's guess says so until a person touches it. It never blocks anything. */
-export function FitLine({ name, text, fit, dirKey, can = false, onChange }: { name: string; text?: string; fit?: YpFit; dirKey: string; can?: boolean; onChange?: (fit: YpFit, now?: boolean) => void }) {
+/** 방향 맞음 · 벗어남 for one 제목 · 썸네일 문구, with its reason. The AI's guess says so until a person touches it. It never blocks anything.
+    can: true = it can be decided here · false = the 기획안 is closed, so nobody is asked to look again · left out = shown elsewhere (컨펌 창 · 썸네일 고르기). */
+export function FitLine({ name, text, fit, dirKey, can, onChange }: { name: string; text?: string; fit?: YpFit; dirKey: string; can?: boolean; onChange?: (fit: YpFit, now?: boolean) => void }) {
   const [editing, setEditing] = useState(false);
   const state = fitState(text, fit, dirKey);
-  if (!state || (!can && state === "open")) return null;
+  if (!state || (!can && state === "open") || (can === false && state === "again")) return null;
   const judged = state === "on" || state === "off", choose = can && (editing || !judged);
   const write = (patch: Partial<YpFit>, now?: boolean) => onChange?.({ dir: dirKey, text, ...(judged ? { on: fit!.on, why: fit!.why } : {}), ...patch }, now);
   return <div className="yp-fit" role="group" aria-label={`${name} 방향`}>
