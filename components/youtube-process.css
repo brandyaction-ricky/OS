@@ -1129,6 +1129,20 @@
 .linear-shell .ui-v2.yp .yp-rside .yp-open-list{max-height:none;overflow:visible}
 .linear-shell .ui-v2.yp .yp-rside.yp-refside{position:static;max-height:none;overflow:visible;display:grid;gap:12px;align-content:start}
 .linear-shell .ui-v2.yp .yp-open-list li.yp-refline{align-items:flex-start}
+/* 레퍼런스 영상 played in its own row (요청 2026-12-23): the open player takes the whole width, and the list keeps no scroll of its own to cut it. */
+.linear-shell .ui-v2.yp .yp-open-list.yp-refplays{max-height:none;overflow:visible}
+.linear-shell .ui-v2.yp .yp-open-list li.yp-refplay{flex-wrap:wrap;gap:8px 10px}
+.linear-shell .ui-v2.yp .yp-refplay>details[open]{flex:1 0 100%;scroll-margin:130px 0 16px}
+.linear-shell .ui-v2.yp .yp-refplay summary{list-style:none;cursor:pointer}
+.linear-shell .ui-v2.yp .yp-refplay summary::-webkit-details-marker{display:none}
+.linear-shell .ui-v2.yp .yp-refplay summary::before{content:none}
+.linear-shell .ui-v2.yp .yp-refplay .yp-ref-th{display:grid;place-items:center;color:var(--media-text)}
+.linear-shell .ui-v2.yp .yp-refplay .yp-ref-th svg{box-sizing:content-box;padding:6px;border-radius:999px;background:color-mix(in srgb,var(--media-shadow) 65%,transparent)}
+.linear-shell .ui-v2.yp .yp-refplay iframe{display:block;width:100%;aspect-ratio:16/9;margin-top:8px;border:0;border-radius:8px;background:var(--media-bg)}
+.linear-shell .ui-v2.yp .yp-refplay>div{display:grid;gap:4px;flex:1 1 170px;min-width:0;font-size:14px;line-height:1.45;overflow-wrap:anywhere;word-break:keep-all}
+.linear-shell .ui-v2.yp .yp-refplay>div .yp-muted{font-size:13px}
+.linear-shell .ui-v2.yp .yp-refplay>div .yp-muted a{text-decoration:underline;text-underline-offset:3px}
+.linear-shell .ui-v2.yp .yp-refplay-b{display:flex;gap:4px;margin-left:auto}
 .linear-shell .ui-v2.yp .yp-refline>div{display:grid;gap:4px;min-width:0;flex:1;font-size:14px;line-height:1.45}
 .linear-shell .ui-v2.yp .yp-refline a,.linear-shell .ui-v2.yp .yp-src-b a{overflow-wrap:anywhere;word-break:keep-all}
 .linear-shell .ui-v2.yp .yp-refline .yp-muted,.linear-shell .ui-v2.yp .yp-src .yp-muted{font-size:13px}

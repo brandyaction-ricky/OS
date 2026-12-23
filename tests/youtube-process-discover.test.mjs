@@ -53,6 +53,25 @@ test("첫 진입과 기간 변경은 저장 결과만 읽고 명시적 검색만
   assert.equal(writes.length, 1);
 });
 
+test("a reference that plays on YouTube only comes back as blocked; the look-up is still one videos call", async () => {
+  const requests = [];
+  const row = (id, more) => ({ id, snippet: { title: id, channelId: "c1", channelTitle: "채널" }, statistics: { viewCount: "10" }, contentDetails: { duration: "PT10M" }, ...more });
+  const modules = {
+    "node:crypto": { createHash }, zod: { z }, "@/lib/http": { ApiError: Error }, "@/lib/html-entities": { decodeHtmlEntities: text => text }, "@/lib/supabase/server": {},
+    "@/lib/youtube-process/discover": discover, "./youtube-niche": {}, "./youtube-channel-styles": {},
+  };
+  const source = readFileSync(new URL("../lib/server/youtube-discover.ts", import.meta.url), "utf8");
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const exports = {};
+  runInNewContext(code, { exports, require: name => modules[name], URLSearchParams, AbortSignal, process: { env: { YOUTUBE_API_KEY: "mock" } },
+    fetch: async input => { const url = new URL(input); requests.push(url); return Response.json({ items: url.pathname.endsWith("/videos") ? [row("plays", { status: { embeddable: true } }), row("off", { status: { embeddable: false } }),
+      row("aged", { status: { embeddable: true }, contentDetails: { duration: "PT10M", contentRating: { ytRating: "ytAgeRestricted" } } })] : [] }); } });
+  const facts = await exports.referenceFacts(["plays", "off", "aged"], false);
+  assert.deepEqual([...facts.map(item => item.blocked ?? false)], [false, true, true]);
+  assert.equal(requests.filter(url => url.pathname.endsWith("/videos")).length, 1);
+  assert.ok(requests[0].searchParams.get("part").split(",").includes("status"));
+});
+
 test("a channel's normal is the median of five or more long uploads; Shorts and short videos do not count", () => {
   assert.equal(channelNormal([upload(1000), upload(2000), upload(3000), upload(4000), upload(100_000), upload(9, 50), upload(9, 600, "하루 루틴 #shorts")]), 3000);
   assert.equal(channelNormal([upload(1000), upload(2000), upload(3000), upload(4000), upload(5000, 100)]), null);

@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Sparkles, X } from "lucide-react";
+import { ChevronUp, ExternalLink, Play, Sparkles, X } from "lucide-react";
 import { GIVES } from "@/lib/youtube-process/direction";
 import { isOutlier, REF_GATE } from "@/lib/youtube-process/ref-gate";
 import { parseYoutubeRef, type YpRef } from "@/lib/youtube-process/project";
@@ -9,7 +9,7 @@ import { editWhy, evidence, LEAD_NAME, LEADS, ratiosText, SAME_MAX, sharedMarks,
 import { parseTitleRules, titleHits, type TitleRule, type YpTitleRules } from "@/lib/youtube-process/title-rules";
 import type { YpClient } from "./youtube-process-data";
 
-const videoIdOf = (ref: YpRef) => ref.videoId ?? parseYoutubeRef(ref.url)?.videoId ?? "";
+export const videoIdOf = (ref: YpRef) => ref.videoId ?? parseYoutubeRef(ref.url)?.videoId ?? "";
 const viewsText = (views: number) => `조회수 ${views >= 10_000 ? `${(Math.round(views / 1_000) / 10).toLocaleString("ko-KR")}만` : views.toLocaleString("ko-KR")}회`;
 const Picture = ({ id, url }: { id: string; url: string }) => id ? <a href={url} target="_blank" rel="noreferrer" className="yp-ref-th" style={{ backgroundImage: `url(https://i.ytimg.com/vi/${id}/mqdefault.jpg)` }} aria-hidden="true" tabIndex={-1} /> : null;
 const Marked = ({ parts }: { parts: Part[] }) => <>{parts.map((part, index) => part.on ? <mark key={index} className="yp-taken">{part.text}</mark> : part.text)}</>;
@@ -27,8 +27,27 @@ export function useRefFacts(client: YpClient | null | undefined, refs: YpRef[], 
   return (ref: YpRef): YpRefFacts | undefined => facts[videoIdOf(ref)];
 }
 
+/**
+ * A reference in a list (요청 2026-12-23): its picture and, pressed, the video right there. The player is asked for only then, and one is open
+ * at a time (the shared name folds the other). A video that plays on YouTube only keeps its picture and says so.
+ */
+export function RefPlay({ id, url, title, blocked = false, line, children }: { id: string; url: string; title: string; blocked?: boolean; line?: ReactNode; children?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (open) box.current?.scrollIntoView({ block: "nearest" }); }, [open]);
+  const picture = { backgroundImage: `url(https://i.ytimg.com/vi/${id}/mqdefault.jpg)` };
+  return <li className="yp-refplay">
+    {!id ? null : blocked ? <a href={url} target="_blank" rel="noreferrer" className="yp-ref-th" style={picture} aria-hidden="true" tabIndex={-1}><ExternalLink size={16} /></a>
+      : <details ref={box} name="yp-refplay" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+        <summary className={open ? "yp-btn yp-sm" : "yp-ref-th"} style={open ? undefined : picture} aria-label={`${title} ${open ? "접기" : "여기서 재생"}`}>{open ? <><ChevronUp size={14} aria-hidden="true" /> 접기</> : <Play size={16} aria-hidden="true" />}</summary>
+        {open ? <iframe src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`} title={title} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /> : null}</details>}
+    <div><a href={url} target="_blank" rel="noreferrer">{title}</a>{line}
+      {blocked ? <span className="yp-muted">여기서는 재생이 막힌 영상이에요. <a href={url} target="_blank" rel="noreferrer">유튜브에서 보기</a></span> : null}</div>
+    {children ? <span className="yp-refplay-b">{children}</span> : null}</li>;
+}
+
 /** One reference: its picture, title, channel and — for the 주제 참고 영상 — how many times its channel's normal it was watched. */
-export function RefLine({ item, facts, children }: { item: YpRef; facts?: YpRefFacts; children?: React.ReactNode }) {
+export function RefLine({ item, facts, children }: { item: YpRef; facts?: YpRefFacts; children?: ReactNode }) {
   const normal = times(facts?.views, facts?.median);
   return <li className="yp-refline"><Picture id={videoIdOf(item)} url={item.url} />
     <div><a href={item.url} target="_blank" rel="noreferrer">{facts?.title ?? item.title ?? item.url}</a>

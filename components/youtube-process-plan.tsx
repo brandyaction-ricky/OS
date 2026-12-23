@@ -24,6 +24,7 @@ import { YoutubeDraftScreen } from "./youtube-process-draft";
 import { YoutubeOutlineScreen } from "./youtube-process-outline";
 import { ShortTopicResearch } from "./youtube-process-short-script";
 import { TopicFormulas, TopicRefSearch } from "./youtube-process-topic-research";
+import { RefPlay, useRefFacts, videoIdOf } from "./youtube-process-refs";
 import { noteWithPick } from "@/lib/youtube-process/topic-research";
 import { channelFormats, channelOf, formatOfKind } from "@/lib/youtube-process/channel-style";
 import { useImageProductCatalog } from "./use-image-product-catalog";
@@ -87,6 +88,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
   const [conflict, setConflict] = useState(false);
   const [created, setCreated] = useState<YpProject[]>([]);
   const [refUrl, setRefUrl] = useState("");
+  const refFacts = useRefFacts(client, form.kind === "short" ? [] : form.refs);   // which of them play on YouTube only
   const [refError, setRefError] = useState("");
   const [reuseQuery, setReuseQuery] = useState("");
   const [reuseLimit, setReuseLimit] = useState(5);
@@ -356,14 +358,13 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
         {short ? null : <Field n={longform ? 5 : 4} title="레퍼런스 영상" question="키워드로 찾거나 유튜브 링크를 붙여 넣어요" need={longform} rev={rev("topic.refs")}>
           <div className="yp-max720">
             <TopicRefSearch initial={lines[0] ? topicKeywords(lines[0], form.target) : ""} refs={form.refs} can={open("refs")} onAdd={ref => editAndSave({ refs: [...form.refs, ref] }, true)} />
-            {form.refs.length ? <ul className="yp-open-list">{form.refs.map((ref, index) => <li key={`${ref.url}-${index}`}>
-              <a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? ref.url}</a><span className="yp-sp" />
+            {form.refs.length ? <ul className="yp-open-list yp-refplays">{form.refs.map((ref, index) => <RefPlay key={`${ref.url}-${index}`} id={videoIdOf(ref)} url={ref.url} title={ref.title ?? refFacts(ref)?.title ?? ref.url} blocked={refFacts(ref)?.blocked}>
               {open("refs") ? <>
                 <button type="button" className="yp-ib" aria-label="위로" disabled={!index} onClick={() => { const refs = [...form.refs]; [refs[index - 1], refs[index]] = [refs[index], refs[index - 1]]; editAndSave({ refs }); }}><ArrowUp size={14} /></button>
                 <button type="button" className="yp-ib" aria-label="아래로" disabled={index === form.refs.length - 1} onClick={() => { const refs = [...form.refs]; [refs[index + 1], refs[index]] = [refs[index], refs[index + 1]]; editAndSave({ refs }); }}><ArrowDown size={14} /></button>
                 <button type="button" className="yp-ib" aria-label="빼기" onClick={() => editAndSave({ refs: form.refs.filter((_, at) => at !== index) })}><X size={14} /></button>
               </> : null}
-            </li>)}</ul> : !editable ? <span className="yp-hint">없음{project && canReopen(project, "topic") ? " · 위 [다시 열기]를 누르면 넣을 수 있어요" : ""}</span> : null}
+            </RefPlay>)}</ul> : !editable ? <span className="yp-hint">없음{project && canReopen(project, "topic") ? " · 위 [다시 열기]를 누르면 넣을 수 있어요" : ""}</span> : null}
             {open("refs") ? <form className="yp-savebar" onSubmit={async event => {
               event.preventDefault();
               const ref = parseYoutubeRef(refUrl);
@@ -387,12 +388,12 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
             </label> : null}
           </div>
         </Field>}
-        {!short && project ? <TopicFormulas project={project} onPick={(topic, formula) => editAndSave({ title: topic.title, note: noteWithPick(form.note, topic, formula),
+        {!short && project ? <TopicFormulas n={longform ? 6 : 5} project={project} onPick={(topic, formula) => editAndSave({ title: topic.title, note: noteWithPick(form.note, topic, formula),
           // 영상 QA 5/7: a new 주제 takes its formula's videos as 레퍼런스 — the old topic's video stayed in every job card.
           ...(formula?.refs.length ? { refs: formula.refs.flatMap(ref => { const row = parseYoutubeRef(ref.url); return row ? [{ ...row, title: ref.title }] : []; }) } : {}) })} /> : null}
         {/* 전달 사항 is optional: folded until someone wants it (or it already holds something). */}
         <details className="yp-more-fields" open={Boolean((!quickAd && form.note) || rev("topic.note"))}><summary>전달 사항 더 쓰기 (선택)</summary>
-        <Field n={6} title="전달 사항" question="더 설명할 게 있으면 써 주세요" need={false} rev={rev("topic.note")}>
+        <Field n={longform ? 7 : 6} title="전달 사항" question="더 설명할 게 있으면 써 주세요" need={false} rev={rev("topic.note")}>
           {/* 직원 요청 11-16: two rows were too small to write in or check — it starts tall and grows with what is written. */}
           <textarea className="yp-in yp-max720 yp-autogrow yp-note-area" id="yp-topic-note" rows={8} aria-label="전달 사항" readOnly={!open("note")} value={form.note} onChange={event => edit({ note: event.target.value })} />
         </Field>

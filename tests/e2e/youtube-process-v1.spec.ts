@@ -55,6 +55,30 @@ test.describe("유튜브 공정 v1 smoke", () => {
     for (const line of lines) await expect(page.getByRole("button").filter({ hasText: line })).toBeVisible();
   });
 
+  test("a 레퍼런스 영상 plays in its own row when its picture is pressed, one at a time (요청 2026-12-23)", async ({ page }) => {
+    await page.route(/youtube-nocookie\.com|ytimg\.com/, route => route.abort());
+    await page.goto("/content/plan?project=demo-p8&view=topic");
+    for (const id of ["dQw4w9WgXcQ", "jNQXAC9IVRw"]) {
+      await page.getByLabel("레퍼런스 영상 주소").fill(`https://youtu.be/${id}`);
+      await page.getByRole("button", { name: "추가", exact: true }).click();
+      await expect(page.locator(".yp-refplay .yp-ref-th").last()).toHaveAttribute("style", new RegExp(id));
+    }
+    const rows = page.locator(".yp-refplay"), players = page.locator(".yp-refplay iframe");
+    await expect(players).toHaveCount(0);
+    await rows.nth(0).locator("summary").click();
+    await expect(players).toHaveAttribute("src", /dQw4w9WgXcQ/);
+    await rows.nth(1).locator("summary").click();
+    await expect(players).toHaveCount(1);
+    await expect(players).toHaveAttribute("src", /jNQXAC9IVRw/);
+    await rows.nth(1).getByText("접기").click();
+    await expect(players).toHaveCount(0);
+    // A video that plays on YouTube only has no player, and says where to watch it.
+    await page.getByRole("button", { name: "레퍼런스 영상 찾기" }).click();
+    const blocked = rows.filter({ hasText: "여기서는 재생이 막힌 영상이에요" });
+    await expect(blocked.getByRole("link", { name: "유튜브에서 보기" })).toBeVisible();
+    await expect(blocked.locator("summary")).toHaveCount(0);
+  });
+
   test("the PD can edit after a review, and an unchanged re-request requires a reply before approval", async ({ page }) => {
     await page.goto("/content/plan?project=demo-p8&view=topic");
     await expect(page.getByRole("textbox", { name: "주제", exact: true })).toBeEditable();

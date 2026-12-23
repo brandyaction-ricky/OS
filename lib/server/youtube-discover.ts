@@ -29,7 +29,7 @@ export const discoverSchema = z.object({
 }).refine(input => Boolean(input.category) !== Boolean(input.q), "분류나 검색어 하나를 골라 주세요.");
 
 type Snippet = { title?: string; categoryId?: string; channelId?: string; channelTitle?: string; publishedAt?: string; liveBroadcastContent?: string; thumbnails?: { medium?: { url?: string }; high?: { url?: string } } };
-type Video = { id?: string; snippet?: Snippet; statistics?: { viewCount?: string; likeCount?: string }; contentDetails?: { duration?: string }; liveStreamingDetails?: unknown };
+type Video = { id?: string; snippet?: Snippet; statistics?: { viewCount?: string; likeCount?: string }; contentDetails?: { duration?: string; contentRating?: { ytRating?: string } }; status?: { embeddable?: boolean }; liveStreamingDetails?: unknown };
 type Channel = { id?: string; snippet?: { title?: string; customUrl?: string }; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean }; contentDetails?: { relatedPlaylists?: { uploads?: string } } };
 export const seconds = (value = "") => { const match = value.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/); return match ? Number(match[1] ?? 0) * 3600 + Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0) : 0; };
 export async function youtube<T>(path: string, params: Record<string, string>, key: string) {
@@ -39,14 +39,16 @@ export async function youtube<T>(path: string, params: Record<string, string>, k
   return body;
 }
 export const chunks = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, index) => list.slice(index * size, index * size + size));
-const VIDEO_PARTS = "snippet,statistics,contentDetails,liveStreamingDetails";
+const VIDEO_PARTS = "snippet,statistics,contentDetails,liveStreamingDetails,status";
 const asVideo = (video: Video, channel: { subscribers: number | null; median: number | null } | undefined, query?: string): DiscoverVideo => {
   const id = video.id ?? ""; const viewCount = Number(video.statistics?.viewCount ?? 0);
   const subscribers = channel?.subscribers ?? null; const median = channel?.median ?? null;
   return { id, title: decodeHtmlEntities(video.snippet?.title ?? "제목 없음"), channelId: video.snippet?.channelId ?? "", channelTitle: decodeHtmlEntities(video.snippet?.channelTitle ?? ""),
     viewCount, subscribers, durationSeconds: seconds(video.contentDetails?.duration), publishedAt: video.snippet?.publishedAt ?? null,
     thumbnail: video.snippet?.thumbnails?.high?.url ?? video.snippet?.thumbnails?.medium?.url ?? "", url: `https://www.youtube.com/watch?v=${id}`,
-    median, ratio: median ? Math.round(viewCount / median * 10) / 10 : null, viewSubscriberRatio: subscribers ? Math.round(viewCount / subscribers * 100) / 100 : null, ...(query ? { query } : {}) };
+    median, ratio: median ? Math.round(viewCount / median * 10) / 10 : null, viewSubscriberRatio: subscribers ? Math.round(viewCount / subscribers * 100) / 100 : null, ...(query ? { query } : {}),
+    // Its owner turned embedding off, or it is age-restricted: it plays on YouTube only.
+    ...(video.status?.embeddable === false || video.contentDetails?.contentRating?.ytRating === "ytAgeRestricted" ? { blocked: true as const } : {}) };
 };
 
 /** A reference pasted by address on 주제 (로건 피드백 10/26-3): its title · channel, written like a 주제 찾기 reference (1 unit). */
@@ -78,7 +80,7 @@ export async function referenceFacts(ids: string[], normal: boolean): Promise<Yp
       const video = asVideo(row, channels.get(row.snippet?.channelId));
       // A channel's normal is counted from its long videos, so a Short has none to compare with.
       factsKept.set(`${normal}:${video.id}`, { until: Date.now() + CACHE_HOURS * 3_600_000, facts: { videoId: video.id, title: video.title, channel: video.channelTitle, views: video.viewCount, subscribers: video.subscribers,
-        median: isLongform(video) ? video.median : null } });
+        median: isLongform(video) ? video.median : null, ...(video.blocked ? { blocked: true as const } : {}) } });
     }
   }
   return ids.flatMap(id => kept(id) ?? []);
