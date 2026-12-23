@@ -4,13 +4,14 @@ import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import { KEY_FORMS, keyFormOf, purposeName, scriptKey, ypFormat, ypPurpose, ypViewFamily, type YpReview2 } from "@/lib/youtube-process/stages";
 import { processBundle } from "@/lib/youtube-process/canon-trace";
 import { GPT_TIERS, type GptTier } from "@/lib/youtube-process/gpt-draft";
-import { mergeDelta, numberedScript, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_SALE_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
+import { mergeDelta, numberedScript, paragraphKeysOf, parseReview2, reviewDelta, review2Prompt, review2Schema, REVIEW2_GATES, REVIEW2_SALE_GATES, REVIEW2_VIEW_GATES } from "@/lib/youtube-script-review2";
 import type { RequestActor } from "./auth";
 import { generateContentText } from "./content-model";
 import { creditTier } from "./openai-credit";
 import { tokenEstimate } from "@/lib/cost";
 import { readStages, writeStage } from "./youtube-process-stages";
-import { brollWritingText, scriptCanonDocs, viewCanonText } from "./youtube-script-canon";
+import { brollWritingText, scriptCanonDocs, SPEAKER_ROLE, viewCanonText } from "./youtube-script-canon";
+import { roleDoc } from "./canon-roles";
 import { channelContext } from "./channel-canon";
 
 // 원고 「두 번째 검수」 (owner 2026-10-29, 방식 A): runs by itself when the first staff AI 원고 lands (영상 QA 2/7, 대표 2026-12-21: only
@@ -47,7 +48,7 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   if (current.data.state === "done" && current.data.key === key && sameSource && sameGates) return current;
   if (current.data.state === "running" && current.data.key === key && sameSource && Date.now() - Date.parse(current.data.at) < RUNNING_MS) return current;
   const lines = numberedScript(script).text.split("\n\n").filter(line => /^\[\d+\]/.test(line));
-  const paragraphKeys = lines.map(line => scriptKey(line.replace(/^\[\d+\] /, "")));
+  const paragraphKeys = paragraphKeysOf(script);
   // 다시 검수 (영상 QA 1/7): only the paragraphs that changed, a new AI 판 too; a whole rewrite still gets a full judgement.
   const delta = !sameGates ? null : reviewDelta(current.data, paragraphKeys);
   const history = [...(current.data.history ?? [])];
@@ -64,6 +65,7 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
   try {
     // 관점형 is judged on 관점형 정본 alone: the four old 원고 정본 are not opened, so their state cannot stop it.
     const canons = view ? null : await scriptCanonDocs(who.supabase);
+    const speaker = await roleDoc(who.supabase, SPEAKER_ROLE, true);
     const pick = stages.plan.data.confirmed?.A;
     const channel = await channelContext(project.id);
     const { data: canon } = channel?.canon ? await who.supabase.from("os_documents").select("content_md").eq("id", channel.canon.id).maybeSingle() : { data: null };
@@ -74,7 +76,8 @@ export async function reviewScript(who: Who, project: YpProject, tier: GptTier, 
       sale ? { purpose: purposeName(purpose), ...(form ? { form: KEY_FORMS[form].name } : {}) } : undefined,
       // B-roll 에세이형 (대표 2026-12-21): judged on its own 집필 정본, with 관점형 where that document points.
       view && ypFormat(stages.plan.data) === "broll" ? await brollWritingText().then(text => text || Promise.reject(new ApiError(503, "BROLL_CANON_MISSING", "「[공통] 집필 — 관점 전달형」 문서를 찾지 못했어요."))) : undefined,
-      outline.viewpoint?.confirmedAt ? outline.viewpoint.md : undefined);
+      outline.viewpoint?.confirmedAt ? outline.viewpoint.md : undefined,
+      { title: speaker.title, content: String(speaker.content_md ?? "") });
     const scope = delta ? `${prompt.split("=== 원고 (")[0]}=== 바뀐 문단 ===\n${delta.changed.map(n => lines[n - 1]).join("\n\n")}\n위 번호의 문단만 검수합니다. 제공되지 않은 문단에 대해 추측하지 마세요. 이 문단들은 담당자가 앞 검수의 교정안대로 고친 것일 수 있습니다. 교정안대로 고친 문장을 다른 이유로 다시 걸지 말고, 그 문장에는 상 등급 결함만 짚습니다.` : prompt;
     const text = await generateContentText({ model, cachedPrefix: prefix, prompt: scope, jsonSchema: review2Schema(want), maxTokens: 32_000, effort, timeoutMs,
       onUsage: ({ input, output }) => { paid = true; billed = tokenEstimate(model, input, output) ?? 0; } });

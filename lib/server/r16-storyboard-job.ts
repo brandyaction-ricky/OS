@@ -2,7 +2,8 @@
 // (tools/r16/r16.py prepare → the words bundle's r16); the staff AI writes the engine's plan.json from them. This check only sees the
 // shape (the chain of scenes, known templates); the engine's own checks run on the render PC when it draws the sheets (③).
 import { ApiError } from "@/lib/http";
-import { r16ClipIds, r16LengthIssues, r16PictureIssues, r16PlanIssues } from "@/lib/r16-plan";
+import { brollKind } from "@/lib/broll";
+import { r16ClipIds, r16LengthIssues, r16PictureIssues, r16PlainNotes, r16PlanIssues, r16WordIssues } from "@/lib/r16-plan";
 import { brollClipRows } from "./broll-storyboard-job";
 
 export type R16Part = { input: { templates?: Record<string, unknown> } & Record<string, unknown>; rules: Record<string, string> };
@@ -19,9 +20,11 @@ export function r16StoryboardCard(input: { r16: R16Part; note?: string; leaseMin
 ## 배경 그림은 지금 고릅니다 — 클립 창고
 OS에는 설계가 끝난 뒤에 그림을 채워 주는 사람이 없습니다. 그림 자리가 하나라도 비면(need만 있으면) 엔진이 영상을 만들지 않습니다. 지시문의 「B롤 먼저」 순서를 이 작업 안에서 끝냅니다.
 - 그림이 필요한 장면마다 need(무슨 그림)를 적고, 그 말을 broll_search에 넣어 맞는 클립을 찾아 그 장면의 "broll"에 클립 id를 적습니다. 사물 · 행동 · 장소를 명사로 찾고, 한 장면에 찾는 말을 두세 가지로 바꿔 봅니다. 렌더 컴퓨터가 그 클립을 잘라 장면의 video로 넣습니다(video · img는 직접 적지 않습니다).
-- 배경 영상은 그것을 보여 주는 틀(vtext · silq · frameq · card)에서만 보입니다. say처럼 영상이 없는 틀에는 need · broll을 적지 않습니다.
+- 스톡을 먼저 씁니다: 분위기 · 일반적인 상황 · 시청자 이야기는 broll_search에 kind: "stock"을 넣어 스톡에서 찾습니다. 직접 촬영한 영상(강의 · 행사)은 원고가 우리 이야기나 우리 사례를 말하는 장면에만 kind: "own"으로 찾아 씁니다. 스톡에 없다고 직접 촬영한 영상으로 채우지 않습니다.
+- 배경 영상은 그것을 보여 주는 틀(vtext · silq · frameq · card)에서만 보입니다. silq · frameq · card는 그림 없이 쓰지 않습니다. say처럼 영상이 없는 틀에는 need · broll을 적지 않습니다.
 - 큰 글자가 얼굴을 가리면 그 장면은 배경 영상 없이 글만 나옵니다. 사람이 뒷모습 · 손·몸 일부 · 없음인 클립부터 고릅니다(검색 결과 scene 끝에 적혀 있습니다).
 - 가로 클립(portrait false)만, 길이(seconds)가 장면보다 긴 것부터 고릅니다. 같은 촬영본(id 앞 12자리)은 한 편에 한 번입니다. 지금까지 고른 id를 skip에 넣으면 겹치지 않습니다.
+- 작은 윗줄 eb는 배경 영상이 있는 vtext에서는 ["시각", "글"], 배경 영상이 없는 vtext와 say에서는 "글"만 적습니다. card의 손글씨는 lines에 ["시각", "글", "ink"]로 적습니다.
 - 맞는 클립이 없으면 억지로 고르지 않습니다. 그 장면을 그림이 필요 없는 틀로 바꾸고 need를 뺍니다. 어떤 클립이 있으면 좋겠는지는 notes에 한 줄로 적습니다.
 - 인물 사진(need: "인물: …")은 아직 OS가 받아 오지 못합니다. 그 장면도 그림이 필요 없는 틀로 짭니다.
 
@@ -44,12 +47,14 @@ result = {"storyboard": {"format": "${input.r16.input.format === "info" ? "info"
 export async function checkR16Result(value: unknown, r16: R16Part) {
   const result = (value ?? {}) as { storyboard?: unknown; notes?: unknown };
   const clips = await brollClipRows([...new Set(r16ClipIds(result.storyboard))]);
-  const issues = [...r16PlanIssues(result.storyboard, Object.keys(r16.input.templates ?? {})), ...r16PictureIssues(result.storyboard, clips, r16.input.templates), ...r16LengthIssues(result.storyboard, r16.input as Parameters<typeof r16LengthIssues>[1])];
+  const issues = [...r16PlanIssues(result.storyboard, Object.keys(r16.input.templates ?? {})), ...r16PictureIssues(result.storyboard, clips, r16.input.templates), ...r16WordIssues(result.storyboard), ...r16LengthIssues(result.storyboard, r16.input as Parameters<typeof r16LengthIssues>[1])];
   if (issues.length) throw new ApiError(422, "MYIN_STORYBOARD_ISSUES", `장면 설계 검사에서 걸린 곳 ${issues.length}개: ${issues.join(" / ")}`);
+  const stock = [...clips.values()].filter((c) => brollKind(c.file) === "stock").length;
   const notes = Array.isArray(result.notes) ? result.notes.map(String).filter(Boolean).slice(0, 20) : [];
+  const told = [...(clips.size ? [`배경 영상 ${clips.size}개: 스톡 ${stock} · 직접 촬영 ${clips.size - stock}`] : []), ...r16PlainNotes(result.storyboard)];
   // where each clip sits in the warehouse, for the render PC (tools/r16/r16.py place_broll)
   const broll_clips = Object.fromEntries([...clips].map(([id, c]) => [id, { file: c.file, start: c.start, end: c.end }]));
   return { storyboard: { ...(result.storyboard as Record<string, unknown> & { scenes: unknown[] }), broll_clips }, assets: [], fuzzy: [] as string[],
     reasons: { metaphors: "r16 엔진은 비유 장면 대신 엔진의 틀로 그려요.", cta: "r16 엔진 영상은 구독 대사를 따로 넣지 않아요.", summary: "r16 엔진은 한 장 정리를 따로 두지 않아요." },
-    notes: notes.map((s) => `설계 메모: ${s}`) };
+    notes: [...told, ...notes.map((s) => `설계 메모: ${s}`)] };
 }

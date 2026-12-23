@@ -36,7 +36,7 @@ test("the staff route hands out and takes back voices, and the worker claims the
   assert.match(worker, /local && process\.env\.MYIN_LOCAL_VOICE === "on" && existsSync\(process\.env\.MYIN_VOICE_PYTHON/);
   assert.match(worker, /stage_voice\.py"\)\)\.includes\("FISH_TTS_URL"\)/, "only an engine whose voice script can ask Fish through the OS");
   assert.match(worker, /if \(!myinPkg \|\| \(local && !localVoice\(\)\)\) return false;/);
-  assert.match(worker, /\.\.\.\(local \? \{ voice: localVoice\(\) \} : \{\}\)/);
+  assert.match(worker, /\.\.\.\(local \? \{ voice: localVoice\(\) \} : \{ cancels: true \}\)/);
 });
 
 test("키 없이 Fish: the staff computer sends its staff key to the OS relay, which calls Fish only for the voice it leased", () => {

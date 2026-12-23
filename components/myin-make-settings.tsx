@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
 import { BROLL_LOOKS, brollLookName, type BrollLook } from "@/lib/broll-storyboard";
-import { localVoiceBlocker, placeName, type LocalRenderStatus } from "@/lib/myin-local";
+import { localVoiceBlocker, placeName, renderPcName, type LocalRenderStatus } from "@/lib/myin-local";
 import { CostTag } from "./cost-notice";
 import { DraftPlacePicker, type DraftPlace } from "./myin-local-render";
 import { EarlierStylePick } from "./myin-run-record";
@@ -34,7 +34,7 @@ export const TWO_PRESSES = "미리보기가 나오면 「미리보기 확인 완
 type Style = { id: string; name: string; version: number };
 export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, onEditing, styles, styleId, onStyle, broll = false, pd = "담당자", pictures = true, dirsAmount = null, value, onChange, localPc, onLocalConnected, onSaved }: {
   sourceId: string; token: string | null; short: boolean;
-  run: { id: string; localReady: boolean; layout?: string | null; renderer?: string | null; news?: boolean; settings?: RunSettings | null; style?: { name: string; version: number } | null; storyboardLook?: string | null } | null;
+  run: { id: string; localReady: boolean; layout?: string | null; renderer?: string | null; news?: boolean; pc?: string | null; localVoice?: { name: string } | null; settings?: RunSettings | null; style?: { name: string; version: number } | null; storyboardLook?: string | null } | null;
   /** B-roll 에세이형: asks 화면 스타일. */ broll?: boolean;
   /** Who checks the 기획표 (담당 PD). */ pd?: string; /** The video stops at the editor screen (장면 그림 → 「완성」). */ pictures?: boolean;
   /** 문장별 연기 지시 for this 원고, 원. */ dirsAmount?: number | null;
@@ -67,7 +67,7 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
   return <section className="yt-note" id="myin-settings" aria-label="제작 설정">
     <div className="yt-run-head"><strong>제작 설정</strong>
       {!open && run ? <button type="button" className="secondary-button compact" onClick={() => onEditing(true)}>바꾸기</button> : null}</div>
-    {!open && run ? <small>{run.style ? `채널 모양 ${run.style.name} · v${run.style.version} · ` : ""}만드는 곳 {placeName(current, run)}{short ? "" : ` · 음성 ${current?.voice === "local" ? `${current.name}님 컴퓨터` : "영상 만드는 컴퓨터"}`} · GPT 화면 검사 {(current?.screenCheck ?? true) ? "켬" : "끔"}
+    {!open && run ? <small>{run.style ? `채널 모양 ${run.style.name} · v${run.style.version} · ` : ""}만드는 곳 {placeName(current, run)}{short ? "" : ` · 음성 ${run.localVoice ? `${run.localVoice.name}님 컴퓨터` : renderPcName(run)}`} · GPT 화면 검사 {(current?.screenCheck ?? true) ? "켬" : "끔"}
       {short ? "" : ` · 기획표 확인 ${(current?.confirm ?? "auto") === "auto" ? "자동" : "사람이 확인"}`}
       {broll ? ` · 화면 스타일 ${brollLookName(current?.look)}` : ""}
       {current ? "" : " · 이 영상은 제작 설정 전에 시작해서 기본값을 따라요"}</small> : null}

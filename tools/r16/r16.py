@@ -204,7 +204,17 @@ def place_broll(plan, cut, without=()):
         stock[key] = {"key": key, "file": file, "broll": cid}
         s["video"] = key
         for k in ("need", "need_q", "img"): s.pop(k, None)
+    for s in plan["scenes"]: small_line(s)
     return plan, list(stock.values())
+
+
+def small_line(s):
+    """vtext's small line above (eb) is [when, words] over a video, words alone on the plain page (tpl.js T.vtext → T.say): the other shape
+    puts the anchor on screen (「p1s9,제가…」). A clip left out changes the page after the plan was written, so it is set here."""
+    eb = s.get("eb")
+    if s.get("type") != "vtext" or not eb: return
+    if s.get("video") and isinstance(eb, str): s["eb"] = [s["from"], eb]
+    elif not s.get("video") and isinstance(eb, list): s["eb"] = str(eb[-1])
 
 
 def empty_pictures(plan):
