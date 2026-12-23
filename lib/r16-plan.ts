@@ -53,3 +53,40 @@ export function r16PlanIssues(plan: unknown, templates: string[]) {
   if (last.type !== "end" || last.from !== "end" || last.to !== "END") issues.push("마지막 장면은 end 틀(from end, to END)입니다");
   return issues.slice(0, 30);
 }
+
+type R16Sent = { id?: string; t?: number[]; words?: [string, number][] };
+type R16Input = { dur?: number; blocks?: { id?: string; t?: number | number[]; sents?: R16Sent[] }[] };
+
+/** Seconds of a scene boundary from the plan input (the engine's R() for what the input holds); null for a pause mark (p1s2@1) or an unknown one. */
+export function r16Moment(input: R16Input, anchor: unknown): number | null {
+  if (anchor === "start") return 0;
+  if (anchor === "end" || anchor === "END") return typeof input.dur === "number" ? input.dur - (anchor === "end" ? 3 : 0) : null;
+  const m = /^([a-z0-9]+)(\$)?(?::([^+\-#*]+)(?:#(\d))?)?(?:\*([\d.]+))?((?:[+-][\d.]+)*)$/i.exec(String(anchor));
+  if (!m) return null;
+  const sent = input.blocks?.flatMap((b) => b.sents ?? []).find((s) => s.id === m[1]);
+  const block = input.blocks?.find((b) => b.id === m[1]);
+  const [from, to] = sent?.t ?? [Array.isArray(block?.t) ? block.t[0] : block?.t, undefined];
+  let at = m[2] ? to : m[3] ? sent?.words?.filter(([w]) => w.includes(m[3]))[Number(m[4] ?? 1) - 1]?.[1] : from;
+  if (typeof at !== "number") return null;
+  if (m[5]) at += ((to ?? at) - at) * Number(m[5]);
+  return at + (m[6].match(/[+-][\d.]+/g) ?? []).reduce((sum, x) => sum + Number(x), 0);
+}
+
+const OWN_LENGTH = new Set(["clip", "freeze", "article", "side", "end"]);   // as long as what they show
+const bare = (s: Record<string, unknown>) => s.type === "vtext" && !(s.lines as unknown[] | undefined)?.length && !s.eb && !(s.chips as unknown[] | undefined)?.length;
+
+/** Scene lengths in numbers (로건 2026-12-23: 96 scenes at 5.5 s on average still felt slow — 41 of them ran past 6 s): 4–6 s on average and no
+ *  more than a quarter past 6 s; a scene of only the background video 2–4 s. */
+export function r16LengthIssues(plan: unknown, input: R16Input) {
+  const timed = scenesOf(plan).flatMap((scene) => {
+    const s = scene as Record<string, unknown>, from = r16Moment(input, s.from), to = r16Moment(input, s.to);
+    return from === null || to === null || OWN_LENGTH.has(String(s.type)) ? [] : [{ id: String(s.id ?? "?"), sec: to - from, bare: bare(s) }];
+  });
+  const issues = timed.filter((s) => s.bare && (s.sec < 1.95 || s.sec > 4.05)).map((s) => `${s.id}: 배경 영상만 나오는 장면이 ${s.sec.toFixed(1)}초입니다. 2~4초로 맞춥니다`);
+  const worded = timed.filter((s) => !s.bare);
+  if (worded.length < 8) return issues;
+  const mean = worded.reduce((sum, s) => sum + s.sec, 0) / worded.length, long = worded.filter((s) => s.sec > 6.05).sort((a, b) => b.sec - a.sec);
+  if (mean < 4 || mean > 6) issues.push(`장면 길이 평균이 ${mean.toFixed(1)}초입니다. 4~6초로 맞춥니다`);
+  if (long.length > worded.length / 4) issues.push(`6초를 넘는 장면이 ${worded.length}개 중 ${long.length}개입니다. 4분의 1(${Math.floor(worded.length / 4)}개) 안으로 줄입니다 — 긴 것부터 문장 시작이나 쉼에서 나눕니다: ${long.slice(0, 12).map((s) => `${s.id} ${s.sec.toFixed(1)}초`).join(" · ")}`);
+  return issues.slice(0, 20);
+}
