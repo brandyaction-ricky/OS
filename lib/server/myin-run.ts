@@ -11,6 +11,7 @@ import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { pauseFixes as pauseFixesOf, planVoiceFix } from "@/lib/myin-voice-plan";
 import { cutSubtitles } from "@/lib/basic-storyboard-r11";
+import { r16Notes } from "@/lib/r16-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
 import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
@@ -206,6 +207,7 @@ const runSchema = z.object({
     storyboardPath: z.string().optional(), cells: z.array(z.number().int().min(1).max(400)).max(600).optional(), storyAt: z.string().max(40).optional(),
     /** 우리 이미지 nobody uploaded, drawn as a gray 「사진 자리」 at ④ (로건 11-13): the video goes on and names them as 바꿀 사진. */ standIns: z.array(z.string().max(200)).max(60).optional(),
     /** 렌더 전 관문 lines still there after MYIN_GATE_ROUNDS fixes: shown on the editor as 「여기서 사람 확인 필요」 (로건 11-13). */ needsPerson: z.array(z.string().max(300)).max(60).optional(),
+    /** What the r16 engine settled itself, told to the PD (r16Notes). */ notes: z.array(z.string().max(300)).max(60).optional(),
     drawn: z.object({ at: z.string().datetime(), scenes: z.array(z.number().int().min(1).max(400)).max(600), lines: z.array(z.string().max(300)).max(60) }).strict().optional(),
     redraw: z.object({ state: z.enum(["pending", "drawing", "failed"]), at: z.string().datetime(), attempts: z.number().int().min(0).max(20), token: z.string().uuid().optional(),
       expiresAt: z.string().datetime().optional(), storyboardAt: z.string().max(40).optional(), path: z.string().optional(), code: z.string().max(80).optional() }).strict().optional(),
@@ -335,7 +337,7 @@ export function presentMyinRun(record: OsRecord) {
     ctaReady: run.cta ? `${run.cta.filter((c) => c.status === "ready").length}/${run.cta.length}` : null,
     prepared: run.prepared ? { misses: run.prepared.misses, sheets: run.prepared.sheets.length, credits: run.prepared.credits.length ? run.prepared.credits : myinPhotoCreditLines(run), at: run.prepared.at,
       redraw: run.prepared.redraw?.state ?? null, redrawnAt: run.prepared.drawn?.at ?? null, standIns: (run.prepared.standIns ?? []).filter((file) => !run.ours?.[file]),
-      needsPerson: run.prepared.needsPerson ?? [] } : null,
+      needsPerson: run.prepared.needsPerson ?? [], notes: run.prepared.notes ?? [] } : null,
     clips: run.clips ? run.clips.items.map(({ name, label }) => ({ name, label })) : null, clipsReview: run.clipsReview ?? null, finalStart: run.finalStart ?? null, sound: run.sound ?? null,
     stills: run.stills ? { at: run.stills.at, files: run.stills.files } : null, screenCheckAuto: !run.screenCheckOff,
     final: run.final ? { bytes: run.final.bytes, durationSeconds: run.final.durationSeconds, lufs: run.final.lufs, peak: run.final.peak, at: run.final.at, sizes: Boolean(run.final.sizes), quick: Boolean(run.final.quick) } : null,
@@ -1872,6 +1874,8 @@ export async function completeMyinPrep(input: { runId: string; lease: string }, 
     storyboard: z.record(z.unknown()).optional(), soundReport: z.string().optional(), cells: z.array(z.number().int().min(1).max(400)).max(600).nullish(),
     kept: z.array(z.tuple([z.number().int().min(1).max(400), z.number().int().min(1).max(400)])).max(600).optional(),
     missingPhotos: z.array(z.string().max(200)).max(200).optional() }).passthrough().parse(JSON.parse(await data.text()));
+  const { misses, notes } = r16Notes(bundle.misses);
+  bundle.misses = misses;
   const draft = !run.clipsReview;
   let { storyboard, sound } = run;
   if (draft && bundle.storyboard) {
@@ -1890,7 +1894,7 @@ export async function completeMyinPrep(input: { runId: string; lease: string }, 
     ...bundle.musicCredits.slice(0, 30)];
   const next: MyinRun = { ...run, storyboard, sound, attempts: 0, prepared: { path: prepBundlePath(record, run, input.lease), misses: bundle.misses.slice(0, 60),
     sheets: Array.from({ length: bundle.sheets }, (_, i) => sheetPath(record, run, input.lease, i + 1)), credits, at: new Date().toISOString(), ...drewWith(run),
-    ...(bundle.cells ? { cells: bundle.cells } : {}) } };
+    ...(bundle.cells ? { cells: bundle.cells } : {}), ...(notes.length ? { notes: notes.slice(0, 60) } : {}) } };
   if (!draft) { const standIns = ourStandIns(run, myinPhotoFolders(await storyboardJson(service, run))); if (standIns.length) next.prepared!.standIns = standIns.slice(0, 60); }
   next.prepared!.used = materials(next);
   if (bundle.kept?.length && run.lastPrep) { next.prepared!.kept = bundle.kept; next.prepared!.from = { runId: run.lastPrep.runId, at: run.lastPrep.at }; }

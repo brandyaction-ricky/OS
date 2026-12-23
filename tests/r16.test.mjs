@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { r16ClipIds, r16PictureIssues, r16PlanIssues } from "../lib/r16-plan.ts";
+import { r16ClipIds, r16Notes, r16PictureIssues, r16PlanIssues } from "../lib/r16-plan.ts";
 
 const T = ["say", "split", "end"];
 const good = { format: "view", vtone: "bw", scenes: [
@@ -118,4 +118,16 @@ test("r16 pictures: only a PC with the clip warehouse takes an r16 video, and an
   assert.match(worker, /code === 4 \? "R16_PICTURES_MISSING" : code === 5 \? "R16_CHECKS_CAUGHT"/);
   const { myinStop } = await import("../lib/myin-stop.ts");
   for (const code of ["R16_PICTURES_MISSING", "R16_CHECKS_CAUGHT"]) assert.match(myinStop(code).next, /수정 요청/);
+});
+
+test("r16 pictures: a clip the engine already left out is told, not counted — it neither sends the storyboard back nor holds the full video", async () => {
+  const { readFile } = await import("node:fs/promises");
+  // the line exactly as tools/r16/r16.py writes it and the worker sends it
+  const r16 = await readFile(new URL("../tools/r16/r16.py", import.meta.url), "utf8");
+  const words = r16.match(/f"\{i\}: (글자가 클립 속 얼굴을 가려서[^"]*)"/)[1];
+  assert.deepEqual(r16Notes([`그리기 오류 s016: ${words}`, "그리기 오류 0:12.0 「업」 글자가 칸을 넘쳐요", "그리기 오류 s004: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요"]),
+    { misses: ["그리기 오류 0:12.0 「업」 글자가 칸을 넘쳐요", "그리기 오류 s004: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요"], notes: [`s016: ${words}`] });
+  const run = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  const prep = run.slice(run.indexOf("export async function completeMyinPrep"), run.indexOf("export async function failMyinPrep"));
+  assert.ok(prep.indexOf("bundle.misses = misses;") > 0 && prep.indexOf("bundle.misses = misses;") < prep.indexOf("const gate ="), "taken out before the 렌더 전 관문 and the stage");
 });
