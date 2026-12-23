@@ -63,7 +63,7 @@ const v1ThumbCopy = (stages: ReturnType<typeof v1Stages>) => finalPair(stages.pl
 
 // ── ③ 마이인 v13 voice: the 구성안 원고 ──
 /** The automation input for a v1 project: the current 구성안 원고, once the project is in 제작 (or later). */
-export function v1AutomationInput(state: Pipeline) {
+export function v1AutomationInput(state: Pipeline, channelLongform?: string) {
   const stages = v1Stages(state);
   if (stages.project.yp.topic.type === "short") return v1ShortInput(state, stages);
   const outline = state.records.find(row => row.id === stages.outline.id) ?? null;
@@ -73,7 +73,7 @@ export function v1AutomationInput(state: Pipeline) {
   const scriptText = narrationFromMarkdown(markdown);
   const open = ["make", "review"].includes(stages.project.yp.stage);
   const ready = Boolean(open && outline && scriptText);
-  const voiceStyle = ypVoiceStyle(stages.plan.data);
+  const voiceStyle = ypVoiceStyle(stages.plan.data, channelLongform);
   const r16 = ypR16(stages.plan.data);
   const missing = !open ? ["구성안을 마치고 제작 단계로 넘어오기"] : !scriptText ? ["구성안 원고"] : [];
   return {
