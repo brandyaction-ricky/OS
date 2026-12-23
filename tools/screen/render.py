@@ -86,7 +86,7 @@ def materials(story, page, stock, photos, captures):
 def lay(story, engine, page):
     """The page the engine draws: its own scripts, then ours."""
     (page / "story.js").write_text("window.SCREEN=" + json.dumps(story, ensure_ascii=False), encoding="utf-8")
-    (page / "index.html").write_text(f'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="file://{engine}/style.css"><style>.lb.w{{box-shadow:0 0 0 3px #111}}</style><div id="stage"></div>'
+    (page / "index.html").write_text(f'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="file://{engine}/style.css"><div id="stage"></div>'
         + "".join(f'<script src="{s}"></script>' for s in ["story.js"] + [f"file://{engine}/{x}" for x in ("engine.js", "lib.js", "parts.js", "templates.js")] + [f"file://{HERE}/blocks.js"]), encoding="utf-8")
 
 

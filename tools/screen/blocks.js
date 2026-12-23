@@ -163,7 +163,7 @@ const POSN = { right: "r", left: "l", top: "t", bottom: "b", center: "c" }, SHAD
 // Where a label goes when the scene does not say: beside a row or a message (my own bubble: its left), inside the lower edge of a picture.
 function labelOf(l, where) { const at = where.get(l.on.split(">")[0]) || {}, inside = at.picture, side = l.side || (inside ? "bottom" : at.me ? "left" : at.row ? "right" : "bottom");
   const gap = l.gap ?? (inside ? (side === "bottom" || side === "top" ? -100 : -60) : side === "right" || side === "left" ? (at.row ? 56 : 34) : 22);
-  return [l.at, l.end ?? 1e9, tx(l.text), target(l.on), POSN[side] || "r", SHADE[l.tone] || "w", gap]; }
+  return [l.at, l.end ?? 1e9, tx(l.text), target(l.on), POSN[side] || "r", (SHADE[l.tone] || "w") + (at.page ? " page" : ""), gap]; }
 const target = (on) => on.includes(">") ? "#" + on.split(">")[0] + "_w" + [...on.split(">")[1]].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 99991, 7) : "#" + on;
 // 「id>낱말」: that word inside the element gets its own box to point at.
 function wordsIn(html, ons) { const t = document.createElement("template"); t.innerHTML = html;
@@ -172,10 +172,10 @@ function wordsIn(html, ons) { const t = document.createElement("template"); t.in
     while ((node = walk.nextNode())) { const i = node.data.indexOf(word); if (i < 0) continue; const tail = node.splitText(i); tail.splitText(word.length); const b = document.createElement("span"); b.id = target(on).slice(1); tail.replaceWith(b); b.append(tail); break; } }
   return t.innerHTML; }
 function placesOf(s) { const m = new Map(), put = (o, x) => o?.id && m.set(o.id, x);
-  const visit = (p) => { put(p, { picture: p.kind === "clip" || p.kind === "photo" }); p.rows?.forEach((r) => { put(r, { row: 1 }); r.items?.forEach((x) => put(x, {})); }); p.messages?.forEach((r) => put(r, { me: r.who === "me", row: r.who !== "me" && r.who !== "sys" })); p.items?.forEach((x) => put(x, {})); p.then?.forEach(visit); if (p.left) visit(p.left); };
+  const visit = (p) => { put(p, { picture: p.kind === "clip" || p.kind === "photo", page: p.kind === "web" }); p.find?.forEach((x) => put(x, { page: 1 })); p.rows?.forEach((r) => { put(r, { row: 1 }); r.items?.forEach((x) => put(x, {})); }); p.messages?.forEach((r) => put(r, { me: r.who === "me", row: r.who !== "me" && r.who !== "sys" })); p.items?.forEach((x) => put(x, {})); p.then?.forEach(visit); if (p.left) visit(p.left); };
   [s.top, ...s.cols.flat(), s.bottom].filter(Boolean).forEach(visit); return m; }
 
-document.head.insertAdjacentHTML("beforeend", "<style>.same>.win{display:flex;flex-direction:column}.same>.win>:last-child{margin-block:auto}</style>");
+document.head.insertAdjacentHTML("beforeend", "<style>.lb.w.page{box-shadow:0 0 0 3px #111}.same>.win{display:flex;flex-direction:column}.same>.win>:last-child{margin-block:auto}</style>");
 window.storyErrors = [];
 for (const s of window.SCREEN.scenes) {
   if (s.chapter) { scene(s.from, s.to, C(`<h1 data-type="${s.from + 0.05},.5" data-caret="${s.from + 0.6}">${hx(s.chapter)}</h1>`), { cut: 1 }); continue; }
