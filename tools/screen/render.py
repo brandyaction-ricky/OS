@@ -81,7 +81,7 @@ def main():
         voice = Path(a.voice).resolve()
         if not a.sheets and not a.preview:   # the longform's loudness, as every other renderer ends
             loud = tmp / "voice.wav"
-            subprocess.run([ENV["FFMPEG"], "-nostdin", "-v", "error", "-y", "-i", voice, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", loud], check=True)
+            subprocess.run([ENV["FFMPEG"], "-nostdin", "-v", "error", "-y", "-i", voice, "-af", "pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", loud], check=True)
             voice = loud
         # its check runs with the sheets too, drawing its own small sheets into the temporary folder
         mode = ["--sheets", tmp / "own"] if a.sheets else ["--preview"] if a.preview else []
