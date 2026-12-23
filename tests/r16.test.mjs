@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { r16ClipIds, r16Notes, r16PictureIssues, r16PlanIssues } from "../lib/r16-plan.ts";
+import { r16ClipIds, r16LengthIssues, r16Moment, r16Notes, r16PictureIssues, r16PlanIssues } from "../lib/r16-plan.ts";
 
 const T = ["say", "split", "end"];
 const good = { format: "view", vtone: "bw", scenes: [
@@ -207,6 +207,33 @@ r16.video(work, plan, out, "--small"); put("check.json", '{"bad": [["자막", "�
 try: r16.video(work, plan, out); raise SystemExit("no stop")
 except SystemExit as e: assert e.code == 5, e.code
 assert draws() == 7
+`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});
+
+test("r16 lengths: seconds come from the plan input; scenes past 6 s are counted, a scene of only video keeps 2–4 s", () => {
+  const sents = Array.from({ length: 12 }, (_, i) => ({ id: `p0s${i}`, t: [i * 5, i * 5 + 4], words: [["가게", i * 5], ["가게를", i * 5 + 2]] }));
+  const input = { dur: 63, blocks: [{ type: "par", id: "p0", sents }, { type: "clip", id: "c1", t: 60 }] };
+  for (const [at, sec] of [["start", 0], ["p0s2", 10], ["p0s2$", 14], ["p0s2:가게#2", 12], ["p0s2*0.5+0.3", 12.3], ["c1", 60], ["end", 60], ["END", 63], ["p0s2@1", null], ["p9s0", null]]) assert.equal(r16Moment(input, at), sec, at);
+  const chain = (cuts, extra = {}) => ({ scenes: cuts.slice(1).map((to, i) => ({ id: `s${i}`, type: "say", from: cuts[i], to, ...extra[i] })) });
+  const even = [...sents.map((s) => s.id), "end"];
+  assert.deepEqual(r16LengthIssues(chain(even), input), []);
+  const long = ["p0s0", "p0s2", "p0s4", "p0s6", "p0s7", "p0s8", "p0s9", "p0s10", "p0s11", "end"];
+  assert.match(r16LengthIssues(chain(long), input).join(), /6\.7초입니다.*9개 중 3개입니다\. 4분의 1\(2개\).*s0 10\.0초/);
+  assert.match(r16LengthIssues(chain(even, { 1: { type: "vtext", broll: "a" } }), input).join(), /s1: 배경 영상만 나오는 장면이 5\.0초/);
+  assert.deepEqual(r16LengthIssues(chain(even, { 1: { type: "vtext", broll: "a", lines: [["p0s1", "가게"]] } }), input), []);
+});
+
+test("r16 clips: pictures are drawn in between only where the clip repeats or runs out before its scene", () => {
+  const script = `
+import sys; sys.path.insert(0, "tools/r16")
+from r16 import moment, motion
+assert motion(30, 180, 180, 6, 5) == "fps=30" and motion(59.94, 360, 358, 6, 6) == "fps=30"
+for rate, frames, kept, need in ((25, 150, 150, 5), (23.98, 144, 144, 5), (30, 180, 144, 5), (30, 180, 180, 8)): assert "minterpolate=fps=30" in motion(rate, frames, kept, 6, need), (rate, need)
+assert "setpts=1.0000*PTS" in motion(25, 150, 150, 6, 5) and "setpts=1.3667*PTS" in motion(30, 180, 180, 6, 8)
+tl = {"iv": {"dur": 9, "marks": {"start": 0, "p0s1": 2, "p0s1$": 6, "p0s1@1": 3}}, "words": {"p0s1": [["가게", 2], ["가게를", 4]]}}
+assert [moment(tl, a) for a in ("start", "p0s1", "p0s1$", "p0s1@1", "p0s1:가게#2", "p0s1*0.5+0.5", "END", "p0s1:없음", "p9")] == [0, 2, 6, 3, 4, 4.5, 9, None, None]
 `;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);

@@ -2,6 +2,7 @@
 """풀링 r16 HTML 엔진 (2026-12-21) on a render PC: the OS's voice in, the engine's plan input out, then its
 sheets and its video. The engine itself is not in git (fonts · sounds · media): R16_ENGINE is its folder, with its own python
 (R16_PYTHON, else <engine>/.venv/bin/python3), node with playwright, ffmpeg and Chrome (PW_EXE).
+Changes to it are kept as patches in tools/r16/engine/, put on a copy of the folder.
 
   python3 r16.py prepare <work> <view|info> <out.json> [news.json]   원고 + OS voice → episode <work>/r16, plan input + the engine's rules
   python3 r16.py sheets  <work> <plan.json> <dir>        the plan drawn and checked: one still per scene, twelve to a sheet
@@ -10,13 +11,14 @@ sheets and its video. The engine itself is not in git (fonts · sounds · media)
 <work> is the run's clone: voice/os_voice/{script.md,voice.wav} and voice/os_myin/words.json from the OS voice stage.
 sheets and video leave <out>.qa.json {lines} with what the engine's checks caught. Exit 3: the voice does not match the 원고.
 The plan's background videos are the B-roll warehouse's (scene `broll` = a clip id, `broll_clips` = where each sits in BROLL_ROOT, added by
-the OS): each piece is cut into the episode and becomes the scene's `video`. Exit 4: a picture the plan asks for (`need`) is not there.
+the OS): each piece is cut into the episode at 30 pictures a second and its scene's length, and becomes the scene's `video`. Exit 4: a picture the plan asks for (`need`) is not there.
 A vtext whose letters cover a face in its clip is drawn without the clip (said in the lines). Exit 5: the engine's checks caught something
 else, so it made no video.
 news.json (최신정보형): {script: the whole 원고, clips: [{n, url, start, end, label}]} — each clip's part is taken from its address
 (tools/news/splice.py, as the 기본 화면 does) into the episode before it is timed. Exit 40+n: clip n could not be taken.
 """
 import hashlib, json, os, re, shutil, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
 ENGINE = os.environ.get("R16_ENGINE", "")
@@ -205,23 +207,65 @@ def unmark(x):
     return [unmark(v) for v in x] if isinstance(x, list) else {k: unmark(v) for k, v in x.items()} if isinstance(x, dict) else x
 
 
+def timeline(ep):
+    tl = open(os.path.join(ep, "build", "timeline.js"), encoding="utf-8").read()
+    return json.loads(tl[tl.index("{"):tl.rindex("}") + 1])
+
+
+def moment(tl, at):
+    """Seconds of an anchor (p3s1 · p3s1$ · p3s1@1 · p3s1:낱말#2 · p3s1*0.5 · +0.3 · END), as the engine's R(); None when it is not in the timeline."""
+    marks = tl["iv"]["marks"]
+    if at == "END": return tl["iv"]["dur"]
+    m = re.match(r"^([a-z0-9@$]+)(?::([^+\-#*]+)(?:#(\d))?)?(?:\*([\d.]+))?((?:[+-][\d.]+)*)$", str(at), re.I)
+    if not m or m.group(1) not in marks: return None
+    t = marks[m.group(1)]
+    if m.group(2):
+        said = [w[1] for w in tl["words"].get(m.group(1), []) if m.group(2) in w[0]]
+        if len(said) < int(m.group(3) or 1): return None
+        t = said[int(m.group(3) or 1) - 1]
+    if m.group(4): t += (marks.get(m.group(1) + "$", t) - t) * float(m.group(4))
+    return t + sum(float(x) for x in re.findall(r"[+-][\d.]+", m.group(5)))
+
+
+def motion(rate, frames, kept, seconds, need):
+    """The filter that makes a clip `need` seconds of 30 pictures a second (the mp4's rate). A 24·25 fps clip shown at 30 repeats a picture
+    five or six times a second, one already padded to 30 the same (kept < frames: pictures left without the repeats), and one shorter than its
+    scene stood still at the end: those are drawn in between, slowed to the scene's length. The rest only drop to 30."""
+    if rate >= 29 and need <= seconds + 0.03 and kept >= frames * 0.95: return "fps=30"
+    slow = max(1.0, (need + 0.2) / seconds)   # the in-between pictures stop a little before the clip's end
+    return f"mpdecimate=max=1,setpts={slow:.4f}*PTS,minterpolate=fps=30:mi_mode=mci:mc_mode=obmc:me_mode=bilat:me=epzs:scd=none"
+
+
+def cut_clip(folder, cid, clip, need):
+    """The warehouse clip cut for a scene of `need` seconds, with its length in the name: an episode drawn before keeps no old cut."""
+    out = os.path.join(folder, f"br_{cid.replace('-', '_')}_{round(need * 30)}.mp4")
+    if os.path.exists(out): return out
+    os.makedirs(folder, exist_ok=True)
+    src = ["-ss", str(clip["start"]), "-t", f"{clip['end'] - clip['start']:.3f}", "-i", os.path.join(os.environ.get("BROLL_ROOT", ""), clip["file"])]
+    counts = [subprocess.run(["ffmpeg", "-nostats", "-progress", "-", "-v", "error", *src, "-an", "-vf", "scale=640:-2" + extra, "-fps_mode", "passthrough", "-f", "null", os.devnull],
+                             capture_output=True, text=True).stdout for extra in ("", ",mpdecimate=max=1")]
+    try:
+        frames, kept = (int(re.findall(r"^frame=\s*(\d+)", c, re.M)[-1]) for c in counts)
+        seconds = clip["end"] - clip["start"]
+        ok = not subprocess.run(["ffmpeg", "-y", "-v", "error", *src, "-an", "-vf", "scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,setsar=1," +
+                                 motion(frames / seconds, frames, kept, seconds, need), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                                 "-g", "15", "-movflags", "+faststart", out + ".part.mp4"]).returncode
+    except IndexError: ok = False   # nothing decoded: the file is not there or not a video
+    if not ok: print(f"r16: 창고 클립 {cid}을 자르지 못했습니다", file=sys.stderr); return None
+    os.replace(out + ".part.mp4", out)
+    return out
+
+
 def put_plan(work, plan_file):
     ep = os.path.join(work, "r16")
-    folder, root = os.path.join(ep, "broll"), os.environ.get("BROLL_ROOT", "")
-
-    def cut(cid, clip):
-        out = os.path.join(folder, f"br_{cid.replace('-', '_')}.mp4")
-        if os.path.exists(out): return out
-        os.makedirs(folder, exist_ok=True)
-        got = subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(clip["start"]), "-t", f"{clip['end'] - clip['start']:.3f}", "-i", os.path.join(root, clip["file"]), "-an", "-vf",
-                              "scale=1920:1080:force_original_aspect_ratio=increase:flags=lanczos,crop=1920:1080,setsar=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-                              "-g", "15", "-movflags", "+faststart", out + ".part.mp4"])
-        if got.returncode: print(f"r16: 창고 클립 {cid}을 자르지 못했습니다", file=sys.stderr); return None
-        os.replace(out + ".part.mp4", out)
-        return out
-
     plan = json.load(open(plan_file, encoding="utf-8"))
-    plan, stock = place_broll(plan, cut, left_out(plan, faces(ep)))
+    out, clips, tl = left_out(plan, faces(ep)), plan.get("broll_clips") or {}, timeline(ep)
+    need = {}
+    for s in plan["scenes"]:
+        a, b = moment(tl, s.get("from")), moment(tl, s.get("to"))
+        if s.get("broll") in clips and s["id"] not in out: need[s["broll"]] = max(need.get(s["broll"], 0), b - a if a is not None and b is not None else 0)
+    with ThreadPoolExecutor(4) as pool: files = dict(zip(need, pool.map(lambda cid: cut_clip(os.path.join(ep, "broll"), cid, clips[cid], need[cid]), need)))
+    plan, stock = place_broll(plan, lambda cid, clip: files.get(cid), out)
     plan["scenes"] = [unmark(s) if s.get("type") in PLAIN else s for s in plan["scenes"]]
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
     path = os.path.join(ep, "assets.json")
@@ -298,8 +342,7 @@ def sheets(work, plan_file, out_dir):
 def srt(ep, out):
     """The engine's own subtitle chunks (timeline.js TL.subs) as SRT for YouTube: its timeline, not the OS voice's, since the chapters
     were joined with the engine's gap."""
-    tl = open(os.path.join(ep, "build", "timeline.js"), encoding="utf-8").read()
-    subs = json.loads(tl[tl.index("{"):tl.rindex("}") + 1])["subs"]
+    subs = timeline(ep)["subs"]
     stamp = lambda t: "%02d:%02d:%02d,%03d" % (t // 3600, t // 60 % 60, t % 60, round(t * 1000) % 1000)
     open(out, "w", encoding="utf-8").write("\n".join(f"{i}\n{stamp(x['s'])} --> {stamp(x['e'])}\n{x['t']}\n" for i, x in enumerate(subs, 1)))
 
