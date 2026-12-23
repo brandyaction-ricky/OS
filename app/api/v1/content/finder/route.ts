@@ -5,6 +5,7 @@ import { youtubeActor } from "@/lib/server/youtube-process";
 import { analyzeChannel, channelGain, hotChannels, hotVideos, ourChannels, searchChannels, videoComments, videoInfo, watchedChannels } from "@/lib/server/youtube-finder-channels";
 import { similarThumbs } from "@/lib/server/youtube-finder-thumbs";
 import { listStructures, removeStructure, saveStructure, splitTitles } from "@/lib/server/youtube-finder-titles";
+import { readXPost } from "@/lib/server/x-post";
 import { addFinder, finderCollected, finderHidden, finderHistory, finderPostSchema, keepFinder, markFinder, measureFinder, openFinderHistory, searchFinder } from "@/lib/server/youtube-finder";
 
 export const runtime = "nodejs";
@@ -15,7 +16,8 @@ const headers = { "cache-control": "private, no-store" };
 /**
  * 영상 찾기: ?view=history (검색 내역) · collected (수집한 영상) · hidden (제거한 것) · watched (채널 분석: 우리 채널과 추가한 채널) · hot (핫 비디오, &country &date) ·
  * hot_channels (핫 채널, &country) · structures (구조 보관함) ·
- * ?history=<id> reopens a saved search · ?channel=<id> 채널 분석 · ?comments=<video id> 댓글 모으기 · ?video=<id> 영상 상세의 설명 · 태그 · 채널.
+ * ?history=<id> reopens a saved search · ?channel=<id> 채널 분석 · ?comments=<video id> 댓글 모으기 · ?video=<id> 영상 상세의 설명 · 태그 · 채널 ·
+ * ?xpost=<X 글 주소> 글 첫머리(외국어면 한국어로) · 올린 날.
  */
 export async function GET(request: Request) {
   try {
@@ -26,6 +28,8 @@ export async function GET(request: Request) {
       if (!/^[0-9a-f-]{36}$/.test(history)) throw new ApiError(400, "FINDER_INPUT_INVALID", "검색 내역을 다시 골라 주세요.");
       return NextResponse.json(await openFinderHistory(actor, history), { headers });
     }
+    const xpost = query.get("xpost");
+    if (xpost !== null) return NextResponse.json(await readXPost(xpost), { headers });
     const channel = query.get("channel"), comments = query.get("comments"), video = query.get("video");
     if (video) {
       if (!/^[\w-]{11}$/.test(video)) throw new ApiError(400, "FINDER_INPUT_INVALID", "영상을 다시 골라 주세요.");

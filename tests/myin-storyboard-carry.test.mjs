@@ -63,7 +63,7 @@ test("the new run borrows the storyboard, our images and subtitle edits; an edit
   assert.match(job, /s\.who === "원고 고친 곳"/);
   assert.match(run, /review\.name === MYIN_CARRY_NAME \? `원고를 고친 곳 \$\{review\.scenes\?\.length \?\? 0\}장면만 내 AI가 고쳐요/, "the editor chat's news says so");
   const panel = read("components/myin-v13-panel.tsx");
-  assert.match(panel, /carry \? "2\/4 장면 기획표 · 원고 고친 장면만 내 AI가 고쳐요"/);
+  assert.match(panel, /carry \? "2\/5 장면 기획표 · 원고 고친 장면만 내 AI가 고쳐요"/);
   assert.match(panel, /전 작업 기획표 그대로\(바뀐 문단 \$\{board\.carried\.changed\}개/);
   assert.match(panel, /run\.review\.name === "원고 고친 곳" \? "원고를 고친 곳만 내 AI에게"/);
 });

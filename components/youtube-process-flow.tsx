@@ -47,7 +47,7 @@ export function YoutubeFlow({ project, view, action: mainAction, mobileAction }:
       })}
     </ol>
     <button type="button" className="yp-fl-m" aria-expanded={open} onClick={() => setOpen(value => !value)}>
-      {shown.name} ({flow.indexOf(shown) + (ad?2:1)}/{flow.length+(ad?1:0)}) <ChevronDown size={16} aria-hidden="true" /><span className="yp-nm">단계 모두 보기</span>
+      {shown.name} · 전체 {flow.length+(ad?1:0)}단계 중 {flow.indexOf(shown) + (ad?2:1)}번째 <ChevronDown size={16} aria-hidden="true" /><span className="yp-nm">단계 모두 보기</span>
     </button>
     {open ? <div className="yp-pop" role="menu">{ad && <button type="button" className="yp-pop-i" onClick={()=>{setProductOpen(!productOpen);setOpen(false);}}>1. 상품</button>}{flow.map(({ index, name: step }, at) => index <= current
       ? <Link key={step} role="menuitem" className={`yp-pop-i${index === view ? " yp-on" : ""}`} href={stepHref(index, project.id)} onClick={() => setOpen(false)}>{at+(ad?2:1)}. {step}<small>{index < current ? "✓ 끝남" : "지금"}</small></Link>

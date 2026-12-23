@@ -12,13 +12,15 @@ const WAIT_MS = 12 * 60_000;
 
 /** 구성안 원고 칸: GPT's 두 번째 검수 (관문 2~6). Since 2026-12-20 다음: 제작 needs it passed for the current 원고. */
 /** onRewrite: the notes to send to 내 AI as one job (fresh: 「새로 받기」 over a 수정안 that came); inJob: notes a waiting job holds. */
-export function ScriptReview2({ page, outline, editable, dirty, saveDecision, inJob, onRewrite }: { page: ReturnType<typeof useYpBundle>; outline: YpOutline; editable: boolean; dirty: boolean; saveDecision: (patch: Record<string, unknown>) => Promise<boolean>; inJob: string[]; onRewrite: (ids: string[], fresh?: boolean) => void }) {
+export function ScriptReview2({ page, outline, editable, dirty, saving = false, saveDecision, inJob, onRewrite }: { page: ReturnType<typeof useYpBundle>; outline: YpOutline; editable: boolean; dirty: boolean; /** A note or decision is on its way: pressing 채택 on the next one still counts (they are saved in turn). */ saving?: boolean; saveDecision: (patch: Record<string, unknown>) => Promise<boolean>; inJob: string[]; onRewrite: (ids: string[], fresh?: boolean) => void }) {
   const review = page.bundle?.stages.review2;
   const cost = useCostConfirm();
   const [editing, setEditing] = useState<{ issue: string; action: "ignore" | "revise" } | null>(null);
   /** The 「무시」 지적 being decided again (결정 고치기). */
   const [redo, setRedo] = useState("");
   const [memo, setMemo] = useState("");
+  /** 지적 pressed and not saved yet: 채택 pressed fast on four kept only the first (제작 QA 12-23). */
+  const [onWay, setOnWay] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [tier, setTier] = useState<GptTier>("precise");
   const data = review?.data;
@@ -54,8 +56,12 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
     const anchor = action === "ignore" ? { quote: item.quote || "검수 지적", before: "", after: "" } : quoteFromSelection(outline.script, item.quote, "");
     if ("problem" in anchor) { page.fail(new Error(anchor.problem)); return; }
     const text = action === "adopt" ? item.fix || item.reason : memo.trim();
-    if (!text || !await saveDecision({ note: { ...anchor, text, decision: { key: data.key, issue, action, gate, reason: item.reason.slice(0, 1000) } } })) return;
-    setEditing(null); setMemo(""); setRedo("");
+    if (!text) return;
+    setOnWay(now => [...now, issue]);
+    const saved = await saveDecision({ note: { ...anchor, text, decision: { key: data.key, issue, action, gate, reason: item.reason.slice(0, 1000) } } }).finally(() => setOnWay(now => now.filter(id => id !== issue)));
+    if (!saved) return;
+    if (editing?.issue === issue) { setEditing(null); setMemo(""); }
+    setRedo(now => now === issue ? "" : now);
   };
   /** What a decided 지적's row offers: its rewrite, or why not (being written · a 수정안 already came · done). */
   const next = (note: YpScriptNote) => {
@@ -75,7 +81,7 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
     if (!projectId || !page.client) return;
     const client = page.client;
     const model = GPT_TIERS[tier].model;
-    const ok = await cost.confirm({ model, amount: tokenEstimate(model, 40_000 + outline.script.length, 20_000), upTo: true, detail: "원고와 정본 두 편(검수 · 말투)을 함께 보내요",
+    const ok = await cost.confirm({ model, amount: tokenEstimate(model, 50_000 + outline.script.length, 20_000), upTo: true, detail: "원고와 판정 정본 · 화자 설정집을 함께 보내요",
       note: "GPT 크레딧(매달 500달러)에서 나가요.", ok: "검수하기" });
     if (!ok) return;
     setBusy(true);
@@ -85,7 +91,7 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
     } catch (reason) { page.fail(reason); } finally { setBusy(false); }
   };
   const label = data.state === "none" ? "GPT 검수 받기" : "다시 검수";
-  const blocked = !editable ? "구성안이 닫혀 있어요" : dirty ? "저장된 뒤에 검수할 수 있어요" : waiting ? "검수하는 중이에요" : data.state === "done" && !stale ? "원고가 그대로예요" : "";
+  const blocked = !editable ? "구성안이 닫혀 있어요" : dirty || saving ? "저장된 뒤에 검수할 수 있어요" : waiting ? "검수하는 중이에요" : data.state === "done" && !stale ? "원고가 그대로예요" : "";
   return <section className="yp-card" style={{ marginTop: 8 }} aria-label="GPT 두 번째 검수">
     <div className="yp-card-h">
       <b style={{ fontSize: 14 }}>GPT 두 번째 검수</b>
@@ -97,13 +103,13 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
       <span className="yp-sp" />
       {editable ? <details><summary>더 보기</summary><select className="yp-in yp-sel1" aria-label="검수 모델" value={tier} disabled={Boolean(blocked)} onChange={event => setTier(event.target.value as GptTier)}>
         {(Object.keys(GPT_TIERS) as GptTier[]).map(key => <option key={key} value={key}>{GPT_TIERS[key].label} · {modelName(GPT_TIERS[key].model)}</option>)}</select></details> : null}
-      {editable ? <button type="button" className="yp-btn yp-sm" disabled={Boolean(blocked)} title={blocked || undefined} onClick={() => void run()}>{label} <CostTag kind="paid" amount={tokenEstimate(GPT_TIERS[tier].model, 40_000 + outline.script.length, 20_000)} upTo /></button> : null}
+      {editable ? <button type="button" className="yp-btn yp-sm" disabled={Boolean(blocked)} title={blocked || undefined} onClick={() => void run()}>{label} <CostTag kind="paid" amount={tokenEstimate(GPT_TIERS[tier].model, 50_000 + outline.script.length, 20_000)} upTo /></button> : null}
     </div>
     {data.state === "failed" && !waiting ? <div className="yp-card-b" style={{ fontSize: 14 }}>{data.error}</div> : null}
     {data.state === "done" ? <div className="yp-card-b" style={{ fontSize: 14, display: "grid", gap: 6 }}>
       <strong>검수 지적 결정 {decided.filter(Boolean).length}/{total}</strong>
       {editable && rows.length ? <span className="yp-hint">「채택」은 표시만 해요. 원고는 「이 구간 다시 쓰기」로 내 AI 수정안을 받아 아래 구간 의견에서 「원고에 반영」해야 바뀌어요.</span> : null}
-      {editable && !dirty && !stale && sendable.length > 1 ? <div className="yp-chips">
+      {editable && !dirty && !saving && !stale && sendable.length > 1 ? <div className="yp-chips">
         <button className="yp-btn yp-sm yp-pri" onClick={() => onRewrite(sendable.slice(0, 20))}>채택한 지적 한 번에 다시 쓰기 ({Math.min(sendable.length, 20)}곳)</button>
         <span className="yp-muted">같은 문단 지적은 한 구간으로 묶어 보내요{waiting2.length > sendable.length ? ` · 수정안이 있거나 고치는 중인 ${waiting2.length - sendable.length}곳은 빼요` : ""}{sendable.length > 20 ? " · 한 번에 20곳까지" : ""}</span></div> : null}
       {data.reviewedParagraphs && <span>바뀐 문단 {data.reviewedParagraphs.join(", ")}번 재검수</span>}
@@ -119,8 +125,8 @@ export function ScriptReview2({ page, outline, editable, dirty, saveDecision, in
           <span className={`yp-tag${item.grade === "상" ? " yp-bad" : ""}`}>{item.paragraph}번 문단 · {item.grade}</span> “{item.quote}”
           <div>{item.reason}</div>{item.fix ? <div className="yp-muted">→ {item.fix}</div> : null}
           {decision ? <div className="yp-chips"><b>{decision.decision?.action === "ignore" ? "무시" : decision.decision?.action === "revise" ? "수정 요청" : decision.state === "applied" ? "채택 · 반영함" : decision.state === "proposed" ? "채택 · 수정안 도착" : "채택 · 아직 원고 그대로"}</b> {decision.text}
-            {editable && !dirty && !stale && next(decision)}</div>
-            : editable && !dirty && choose}
+            {editable && !dirty && !saving && !stale && next(decision)}</div>
+            : editable && !dirty && (onWay.includes(issue) ? <span className="yp-muted" role="status">결정을 저장하는 중이에요…</span> : choose)}
           {decision?.decision?.action === "ignore" && editable && !dirty && (redo === issue ? choose
             : <button type="button" className="yp-btn yp-sm" onClick={() => { setRedo(issue); setEditing(null); }}>결정 고치기</button>)}
           </li>})}</ul></details>)}

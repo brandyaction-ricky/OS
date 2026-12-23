@@ -93,8 +93,8 @@ export async function POST(request: Request) {
     // 생산성 3번 (2026-12-07): a heartbeat also hands storyboards no AI took in 10 minutes to the company GPT, after it is answered.
     if (input.action === "heartbeat") after(() => import("@/lib/server/youtube-ai-jobs").then((jobs) => jobs.handOffStaleStoryboards()).then(() => undefined, (error) => console.error(`storyboard handoff failed: ${error instanceof Error ? error.message : error}`)));
     const result = isImageMacAction(input) ? await imageMacWork({target:"render-pc"},input)
-      // stopRun: the render PC is working on a run a newer one replaced; it stops it (and the run stops as stale).
-      : input.action === "heartbeat" ? { ...await saveRenderPcSignal(input), ...(input.job?.runId && await myinRunReplaced(input.job.runId) ? { stopRun: input.job.runId } : {}) }
+      // stopRun: the render PC is working on a run a newer one replaced or a person cancelled; it stops it (and the run stops as stale).
+      : input.action === "heartbeat" ? { ...await saveRenderPcSignal(input), ...(input.job?.runId && await myinRunReplaced(input.job.runId, input.cancels) ? { stopRun: input.job.runId } : {}) }
       : input.action === "engine_upload" ? await engineUploadUrls(input)
       : input.action === "engine_ready" ? await saveEngineManifest(input)
       : input.action === "assets_upload" ? await assetsUploadUrls(input)

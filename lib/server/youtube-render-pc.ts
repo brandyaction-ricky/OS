@@ -32,6 +32,8 @@ export const renderPcSignalSchema = z.object({
   pc: z.string().regex(RENDER_PC_NAME).optional(),
   // 음성도 내 컴퓨터에서 (로건 요청 11-16): a staff computer that can make a video's voice says so.
   voice: z.boolean().optional(),
+  // 작업 취소: this worker forgets a stop once its work ends, so the OS may also stop a run a person cancelled.
+  cancels: z.boolean().optional(),
 }).strict();
 // since: when a named PC began reporting its current engine.
 type Signal = Omit<z.infer<typeof renderPcSignalSchema>, "action" | "pc"> & { at: string; since?: string };

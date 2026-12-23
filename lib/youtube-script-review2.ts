@@ -2,7 +2,7 @@
 // the 원고 and the two canons the gates name (검수 정본; 말투 정본 for 관문 6), never the writing notes, the design or earlier verdicts.
 import { z } from "zod";
 import { myinCleanScript } from "./myin-script.ts";
-import type { YpReview2 } from "./youtube-process/stages.ts";
+import { scriptKey, type YpReview2 } from "./youtube-process/stages.ts";
 
 export const REVIEW2_GATES = [2, 3, 4, 5, 6] as const;
 /** 관점형 family (관점형·최신정보형·베마이·B-roll 에세이형, 대표 2026-12-15): judged by 관점형 정본 1절 입말 · 9-4 · 12절 instead.
@@ -64,14 +64,17 @@ const VIEW_RULES = VIEW_HEAD + VIEW_KEEP, BROLL_RULES = BROLL_HEAD + VIEW_KEEP;
 /** The stable part first (rules and canons: OpenAI caches a repeated prefix), then this video's 제목 and 원고. */
 /** channel (다채널 3단계): a video of another channel is judged with its channel and 목적 정본 too, which win where they differ.
  *  sale: the 영상 목적's name when it is a 판매가 들어가는 편 (관문 10), and a 키콘텐츠's 키 포맷 (its order stays in the canon's 3절). broll: the 관점 전달형 집필 정본's body, for a B-roll 에세이형 원고. */
+const SPEAKER_RULE = "원고의 1인칭(대표 자신의 경험 · 생각)은 이 문서와 대조합니다. 여기에 [실제]로 적힌 경험이 원고에 그 범위 안에서 나오면 이미 확인된 것이니 「경험 확인 여부를 모른다」 · 「출처 없는 1인칭 경험」으로 짚지 않고, 확인해 볼 것에도 적지 않습니다. [설정]은 지어낸 것이라 사실로 쓰였으면 짚습니다. 여기에 없거나 [실제]에 없는 금액 · 시점 · 상대 · 대사가 보태졌으면 어느 문장의 무엇이 이 문서에 없는지 적어 짚습니다.";
 export function review2Prompt(canons: { review: string; tone: string }, video: { title: string; thumbCopy: string; script: string },
-  channel?: { text: string; title: string; content: string }, view?: string, sale?: { purpose: string; form?: string }, broll?: string, viewpoint?: string) {
+  channel?: { text: string; title: string; content: string }, view?: string, sale?: { purpose: string; form?: string }, broll?: string, viewpoint?: string,
+  /** 화자 설정집 (제작 QA 12-23): which 1인칭 experiences are true, so a confirmed one is not flagged again and again. */ speaker?: { title: string; content: string }) {
   const numbered = numberedScript(video.script);
   const saleGate = sale ? `\n\n관문 10 판매 선: 이 영상의 목적은 ${sale.purpose}입니다. 판매가 들어가는 편입니다. ${broll ? "관점형 " : ""}정본 3절 「목적별 차이」에서 이 목적의 줄(말로 권하는 횟수와 자리)과 「판매가 들어가는 편(키풀링·키)에서 지키는 선」 1~11에 어긋나는 곳을 짚습니다. 사유에 몇 번 선인지 적습니다. 가격·할인·환불(4번), 재촉·가짜 마감(5번), 상품 사실 정본에 없는 상품 숫자(6번), 〔권유〕 초안 자리 밖에서 확정된 말로 쓴 권유 문장(10번)은 상입니다. 무엇을 권하는지는 아래 채널 정본의 「맺음의 권유」를 따릅니다.${sale.form ? ` 이 편은 ${sale.form}입니다. 정본 3절 「키 세 포맷 짜임」의 ${sale.form} 순서대로 흘러가는지, 첫 권유가 진단이 필요한 까닭이 나온 바로 뒤에 있는지, 두 번째 권유가 맺음에 있는지도 봅니다. 순서가 다르거나 권유 자리가 다르면 그 문단을 짚고, 권유가 두 번을 넘으면 상입니다.` : ""}` : "";
   return {
     prefix: (view && broll ? `${BROLL_RULES}${saleGate}\n\n=== [공통] 집필 — 관점 전달형 ===\n${broll}\n\n=== [공통] 집필 — 관점형 (관점 전달형 정본 9절에 적은 번호만) ===\n${view}`
       : view ? `${VIEW_RULES}${saleGate}\n\n=== [공통] 집필 — 관점형 ===\n${view}` : `${RULES}\n\n=== [기록] 원고 검수 정본 ===\n${canons.review}\n\n=== [기록] 원고 말투 정본 ===\n${canons.tone}`)
-      + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : ""),
+      + (channel ? `\n\n=== [이 영상의 채널] ===\n${channel.text}\n\n=== [${channel.title}] ===\n${channel.content}` : "")
+      + (speaker ? `\n\n=== [${speaker.title}] ===\n${SPEAKER_RULE}\n\n${speaker.content}` : ""),
     // 영상 QA 1/7: the 관점 한 장 the 대표 confirmed travels with the 원고, so the judgement keeps its words.
     prompt: `=== 이 영상 ===\n제목: ${video.title || "(없음)"}\n썸네일 카피: ${video.thumbCopy || "(없음)"}\n\n${viewpoint?.trim() ? `=== 대표가 확인한 관점 한 장 ===\n${viewpoint.trim().slice(0, 6000)}\n\n` : ""}=== 원고 (문단 ${numbered.paragraphs}개) ===\n${numbered.text}`,
     paragraphs: numbered.paragraphs,
@@ -105,6 +108,8 @@ export function parseReview2(text: string, paragraphs: number, want: readonly nu
   return { pass: kept.every((row) => row.pass), gates: kept, doubts: parsed.doubts.slice(0, 5).map(cut) };
 }
 
+/** One key per spoken paragraph, in order: which paragraphs a judgement was made on. */
+export const paragraphKeysOf = (script: string) => numberedScript(script).text.split("\n\n").filter(line => /^\[\d+\]/.test(line)).map(line => scriptKey(line.replace(/^\[\d+\] /, "")));
 /** Match unchanged paragraphs only when their position or unique content is unambiguous. */
 export function reviewDelta(previous: YpReview2, keys: string[]) {
   const old = previous.paragraphKeys;

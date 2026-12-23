@@ -3,7 +3,7 @@ import { z, ZodError } from "zod";
 import { BROLL_LOOK_KEYS } from "@/lib/broll-storyboard";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinSubtitleChangeSchema, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
+import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, cancelMyinRun, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinSubtitleChangeSchema, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
 import { findMyinPhotoCandidates, applyMyinPhotoCandidate } from "@/lib/server/myin-photo-candidates";
 import { readLocalRenderStatus } from "@/lib/server/youtube-render-pc";
 import { checkMyinScreens, myinScreenCheck } from "@/lib/server/myin-screen-check";
@@ -101,6 +101,7 @@ const patchSchema = z.discriminatedUnion("action", [
   // ④ 자료 준비 (2026-10-27): the full video after the sound check, ⑤ → ④ for another sound pass, and the sound plan itself.
   z.object({ action: z.literal("final"), runId: z.string().uuid(), sizes: z.literal(true).optional(), quick: z.literal(true).optional() }),
   z.object({ action: z.literal("reopen"), runId: z.string().uuid() }),
+  z.object({ action: z.literal("cancel"), runId: z.string().uuid() }),
   // 장면 클립 바꾸기 (대표 2026-12-14): other clips on scenes of a finished B-roll video; the full video is made again with them.
   z.object({ action: z.literal("broll_swap"), runId: z.string().uuid(), swaps: z.array(z.object({ n: z.number().int().min(1).max(400), clip: z.string().regex(/^[0-9a-f]{12}-\d{3}$/),
     in: z.number().min(0).max(600).optional() }).strict()).min(1).max(20) }),
@@ -139,6 +140,7 @@ export async function PATCH(request: Request) {
       : input.action === "screen_check" ? await myinScreenCheck(actor, input.runId).then(() => checkMyinScreens(input.runId, input.tier)).then((stage) => ({ check: stage?.data ?? null }))
       : input.action === "final" ? { run: await startMyinFinal(actor, input.runId, input.sizes, input.quick) }
       : input.action === "reopen" ? { run: await reopenMyinMaterials(actor, input.runId) }
+      : input.action === "cancel" ? { run: await cancelMyinRun(actor, input.runId) }
       : input.action === "broll_swap" ? { run: await swapMyinBrollClips(actor, input.runId, input.swaps) }
       : input.action === "voice_fix" ? { run: await requestMyinVoiceFix(actor, input.runId, input.fixes) }
       : input.action === "voice_fix_plan" ? await myinVoiceFixPlan(actor, input.runId, input.fixes)
@@ -164,9 +166,10 @@ export async function POST(request: Request) {
   try {
     pilot();
     const actor = await authenticateRequest(request, { allowAgent: false });
-    const input = z.object({ sourceId: z.string().uuid(), styleId: z.string().uuid().optional(), settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), look: z.enum(BROLL_LOOK_KEYS).optional(), voiceDirs: z.boolean().optional() }).strict().optional(), paidOk: z.boolean().optional() })
+    const input = z.object({ sourceId: z.string().uuid(), styleId: z.string().uuid().optional(), settings: z.object({ place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), look: z.enum(BROLL_LOOK_KEYS).optional(), voiceDirs: z.boolean().optional() }).strict().optional(), paidOk: z.boolean().optional(),
+      /** The cost the person confirmed, kept on the new run. */ asked: z.object({ krw: z.number().int().min(0).max(10_000_000), upTo: z.boolean() }).strict().optional() })
       .passthrough().parse(await parseJson(request, 1_000));
-    return NextResponse.json({ run: await createMyinRun(actor, input.sourceId, input.styleId, input.settings, input.paidOk) }, { status: 202, headers });
+    return NextResponse.json({ run: await createMyinRun(actor, input.sourceId, input.styleId, input.settings, input.paidOk, input.asked) }, { status: 202, headers });
   } catch (error) {
     if (error instanceof ZodError) return apiErrorResponse(new ApiError(400, "INVALID_MYIN_INPUT", "콘텐츠를 확인해 주세요."));
     return apiErrorResponse(error);

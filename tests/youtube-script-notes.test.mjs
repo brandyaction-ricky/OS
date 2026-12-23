@@ -47,7 +47,7 @@ test("a 수정안 is saved beside its note and never written into the 원고; th
   assert.match(body, /\{ \.\.\.stages\.outline\.data, notes \}/);
   assert.doesNotMatch(body, /script:/);
   const screen = readFileSync("components/youtube-process-outline.tsx", "utf8");
-  assert.match(screen, /save\(\{ spec: form\.spec, script: form\.script, \.\.\.patch \}, form\)/);
+  assert.match(screen, /save\(\{ spec: now\.spec, script: now\.script, \.\.\.patch \}, now\)/);
   // U is a letter while typing: inputs, textareas and the editor keep it.
   assert.match(screen, /closest\("input, textarea, select, \[contenteditable='true'\], \[contenteditable=''\]"\)/);
   assert.match(screen, /event\.isComposing \|\| event\.keyCode === 229/);

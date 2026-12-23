@@ -369,11 +369,11 @@ function ColumnDraftView({ draft, title }: { draft: ColumnDraft; title: string }
   </>;
 }
 
-interface ScriptView { excluded?: number; verdicts: ScriptVerdict[]; pd?: PdVerdict[]; canon: { id: string; title?: string; version: string } | null; me: string }
+interface ScriptView { excluded?: number; verdicts: ScriptVerdict[]; pd?: PdVerdict[]; canon: { id: string; title?: string; version: string } | null; /** 관점형 영상의 집필 정본. */ viewCanon?: { id: string; title?: string; version: string } | null; me: string }
 const DEMO_VERDICT = (projectId: string, title: string, at: string, bundle: string, failed: (2 | 3 | 4 | 5 | 6)[]): ScriptVerdict => ({ projectId, title, at, by: "[예시] 유쓰", bundle,
   pass: !failed.length, gates: ([2, 3, 4, 5, 6] as const).map(gate => ({ gate, pass: !failed.includes(gate),
     items: failed.includes(gate) ? [{ paragraph: gate * 3, quote: "[예시] 문장", grade: "상" as const, reason: `[예시] 관문 ${gate}에서 비었던 것`, fix: "" }] : [] })) });
-const DEMO_SCRIPT: ScriptView = { canon: { id: "demo", title: "[기록] 원고 공정 정본 (키풀링, 12-17까지)", version: "v2.5" }, me: "demo", verdicts: [
+const DEMO_SCRIPT: ScriptView = { canon: { id: "demo", title: "[기록] 원고 공정 정본 (키풀링, 12-17까지)", version: "v2.5" }, viewCanon: { id: "demo-view", title: "[공통] 집필 — 관점형", version: "v1.6" }, me: "demo", verdicts: [
   DEMO_VERDICT("demo-1", "[예시] 연봉 보고 옮겼는데 또 힘들다면", "2026-10-30T09:23:00Z", "v2.5", [4, 5]),
   DEMO_VERDICT("demo-2", "[예시] 해야 하는 걸 알면서도 실행을 못 하는 이유", "2026-10-30T04:58:00Z", "v2.5", [2, 5, 6]),
   DEMO_VERDICT("demo-3", "[예시] 내가 진짜 원하는 것을 알아내는 방법", "2026-10-27T05:00:00Z", "v2.4", []),
@@ -398,8 +398,8 @@ export function ScriptCanonScreen() {
   const graduated = scriptGraduated(bundles);
   return <>
     <section className="yp-card yp-grind-canon"><div className="yp-card-b">
-      <b>지금 정본: {view.canon?.title ?? "원고 공정 정본"} {view.canon?.version ?? "없음"}</b>
-      {view.canon && !demo ? <Link className="yp-lnk" href={`/knowledge/doc/${view.canon.id}`}>정본 열기 →</Link> : null}
+      {([["관점형", view.viewCanon], ["그 밖의 영상", view.canon]] as const).map(([name, canon]) => canon ? <span key={name}><b>지금 정본 · {name}: {canon.title ?? "원고 공정 정본"} {canon.version}</b>
+        {!demo ? <> <Link className="yp-lnk" href={`/knowledge/doc/${canon.id}`}>정본 열기 →</Link></> : null}</span> : null)}
       <span className={graduated ? "yp-tag yp-ok" : "yp-tag"}>{graduated ? "졸업 기준 충족 · 다음 정본 승인 요청" : `졸업: 두 정본 묶음 연속, 원고 ${GRADUATION.passRate * 100}% 이상이 관문 2~6을 모두 통과`}</span>
     </div></section>
 

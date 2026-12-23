@@ -2,13 +2,14 @@
 // 지도」 (its 1절 table, and the 2절 table for what differs per channel), so the screen follows the document when it changes.
 
 import { scriptKey } from "./youtube-process/stages.ts";
+import { paragraphKeysOf } from "./youtube-script-review2.ts";
 
 export interface ScriptStep { n: number; title: string; owner: boolean; leak: boolean; open: string; task: string; leave: string; who: string }
 export interface ScriptStepNotes { read?: string; review?: string }
 
 type Item = { paragraph?: number; quote?: string; grade: string; reason?: string; fix?: string };
 type Judgement = { key: string; pass?: boolean; gates: { gate?: number; pass: boolean; items: Item[] }[] };
-type Review = Judgement & { state: string; history?: Judgement[] };
+type Review = Judgement & { state: string; history?: Judgement[]; paragraphKeys?: string[] };
 type DecisionNote = { id?: string; quote: string; text: string; state: string; past?: string; decision?: { key: string; issue: string; action: string; reason?: string } };
 /** The GPT 두 번째 검수 of this very 원고 (its key): the current judgement, else the latest kept one with that key. */
 export function review2For(review: Review | undefined, key: string) {
@@ -85,8 +86,19 @@ export const bracketMissing = (lines: string[]) => lines.length ? `〔 〕가 �
  *  separate check, or the GPT 두 번째 검수 of this 원고) — a note typed in a box no longer opens 다음: 제작. */
 /** 영상 QA 5/7: the AI's review counts as a 따로 검사 only with something under its two fixed top lines (읽은 절 · 점검). */
 export const aiReviewed = (review?: string) => (review ?? "").split("\n").some(line => line.trim() && !/^\s*(읽은 절|점검)\s*[:：]/.test(line));
-export function viewStepsMissing(outline: { viewpoint?: { confirmedAt?: string }; ai?: { review?: string } }, reviewed: boolean) {
+/** Which 원고 the GPT 두 번째 검수 on file is for (제작 QA 12-23: applying an adopted 지적 locked the step again as 「기록이 없어요」).
+ *  "this": this very 원고, or an earlier 판 mended since — at most half its paragraphs changed and every 지적 settled (대표 2026-12-21 「모두
+ *  정리되면 다시 검수하지 않아도 열려요」). "older": an earlier 판 with 지적 left, or one mostly written anew. */
+export function reviewOf(review: Review | undefined, key: string, notes: DecisionNote[] = [], script = ""): "this" | "older" | "none" {
+  if (review2For(review, key)) return "this";
+  if (review?.state !== "done" && !review?.history?.length) return "none";
+  const was = new Set(review.paragraphKeys), now = paragraphKeysOf(script);
+  const mended = review.state === "done" && was.size > 0 && now.filter(k => was.has(k)).length >= now.length / 2;
+  return mended && !review2Missing(review, key, notes, script) ? "this" : "older";
+}
+export function viewStepsMissing(outline: { viewpoint?: { confirmedAt?: string }; ai?: { review?: string } }, reviewed: boolean, older = false) {
   if (!outline.viewpoint?.confirmedAt) return "6단계 관점 한 장을 담당자가 확인해야 해요";
+  if (!reviewed && older && !aiReviewed(outline.ai?.review)) return "두 번째 검수가 원고를 고치기 전 판의 것이에요. 남은 지적을 정리하거나(채택해 반영 · 무시와 이유) 「다시 검수」를 눌러 주세요";
   if (!reviewed && !aiReviewed(outline.ai?.review)) return "8단계 따로 검사 기록이 없어요. 내 AI로 원고를 쓰거나 두 번째 검수를 돌려 주세요";
   return "";
 }

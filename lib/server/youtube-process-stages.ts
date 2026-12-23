@@ -10,7 +10,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject, type YpRole } from "@/lib/youtube-process/project";
-import { AI_NOTE_MAX, oneArrow, pickFrame,
+import { AI_NOTE_MAX, keepReplaced, oneArrow, pickFrame,
   confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, ypR16, ypViewFamily, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
   lookMissing, lookPlan, pageMismatch, startLook, ypPurposeNow,
@@ -25,7 +25,7 @@ import { GateError } from "@/lib/youtube-process/confirm";
 import { markReviewed, MAX_REVIEWERS, reviewerInput, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
-import { review2Missing, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
+import { review2Missing, reviewOf, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
 import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
 import { projectCard } from "./channel-canon";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -216,11 +216,13 @@ function nextPlan(current: YpPlan, patch: Patch<"plan">, projectId: string): YpP
 }
 function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: RequestActor, now: string, purpose: YpRole): YpOutline {
   let outline: YpOutline = { ...current, ...(patch.spec ? { spec: patch.spec } : {}), ...(patch.script !== undefined ? { script: oneArrow(patch.script) } : {}), ...(patch.clips ? { clips: patch.clips } : {}) };
+  // 원고 전체를 새로 붙이면 (제작 QA 12-23) the one it replaces is kept as a version, and the new one becomes the current version.
+  if (patch.script !== undefined && !patch.restore) outline = keepReplaced(outline, current.script, actor.name, now);
   if (patch.restore) {
     const version = outline.versions.find(item => item.v === patch.restore);
     if (!version) throw new ApiError(404, "SCRIPT_VERSION_NOT_FOUND", "그 버전을 찾지 못했어요.");
     outline = withScriptVersion(outline, version.md, actor.name, now, "restore");
-  } else if (patch.saveVersion) outline = withScriptVersion(outline, outline.script, actor.name, now, "manual");
+  } else if (patch.saveVersion && outline.versions === current.versions) outline = withScriptVersion(outline, outline.script, actor.name, now, "manual");
   if (patch.note || patch.noteState || patch.applyNote || patch.applyNotes) {
     try { outline = withNotePatch(outline, patch, actor.name, now, randomUUID().slice(0, 8)); }
     catch (error) { throw new ApiError(409, "NOTE_NOT_SAVED", error instanceof Error ? error.message : "의견을 저장하지 못했어요."); }
@@ -533,8 +535,8 @@ export async function moveYoutubeStage(actor: RequestActor, id: string, input: z
     if (project.yp.topic.type === "anim") {
       // 관점형 원고 (대표 2026-12-16): 관점 한 장 확인 and 따로 검사 from their records; the others keep the two notes.
       const outline = stages.outline.data, key = scriptKey(outline.script), review = stages.review2.data;
-      const reviewed = (review.state === "done" && review.key === key) || Boolean(review.history?.some(item => item.key === key));
-      const notes = ypViewFamily(stages.plan.data) ? viewStepsMissing(outline, reviewed) : stepNotesMissing(outline.stepNotes);
+      const judgedFor = reviewOf(review, key, outline.notes, outline.script);
+      const notes = ypViewFamily(stages.plan.data) ? viewStepsMissing(outline, judgedFor === "this", judgedFor === "older") : stepNotesMissing(outline.stepNotes);
       need(!notes, notes);
       // 두 번째 검수 (대표 2026-12-20 · 12-21): no judgement, or 상 · 중 지적 nobody settled, stops 제작 too.
       const judged = review2Missing(review, key, outline.notes, outline.script);

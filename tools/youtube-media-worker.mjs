@@ -71,10 +71,10 @@ const diskFreeGb = () => { const { bavail, bsize } = statfsSync(mindmapDir || os
 export async function heartbeat() {
   const answer = await call({ action: "heartbeat", diskFreeGb: diskFreeGb(), memUsedGb: gb(os.totalmem() - os.freemem()), memTotalGb: gb(os.totalmem()), job: current,
     packageName: (process.env.MINDMAP_PACKAGE_NAME || path.basename(path.resolve(local ? myinPkg : mindmapDir, ".."))).slice(0, 80),
-    ...(engine() ? { engine: engine() } : {}), ...pcField, ...(local ? { voice: localVoice() } : {}) }).catch((error) => { console.error(`heartbeat: ${error.message}`); return null; });
+    ...(engine() ? { engine: engine() } : {}), ...pcField, ...(local ? { voice: localVoice() } : { cancels: true }) }).catch((error) => { console.error(`heartbeat: ${error.message}`); return null; });
   if (answer?.stopRun && answer.stopRun === current?.runId && stopping !== answer.stopRun) {
     stopping = answer.stopRun;
-    console.error(`newer run of this video: stopping ${stopping}`);
+    console.error(`cancelled, or a newer run of this video: stopping ${stopping}`);
     for (const child of children) { try { killTree(child.pid); } catch (error) { console.error(`stop: ${error.message}`); } }
   }
   if (answer && Boolean(answer.engineHeld) !== held) {
@@ -1912,6 +1912,7 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).h
       return step.processed;
     }).finally(() => { current = null; })).then(rendered=>rendered||processShortform()).then(rendered=>rendered||processImageAds()))
       .catch((error) => { console.error(error.message); return false; });
+    stopping = null; // a cancelled run that is started again is new work
     if (process.argv.includes("--once")) break;
     if (!worked) await new Promise((resolve) => setTimeout(resolve, 30_000));
   } while (true);
