@@ -1166,9 +1166,9 @@ export async function takeSongs(job, work) {
   return songs;
 }
 /**
- * 기본 화면: Logan's match decides where the song changes (his 구간), the store's songs play there — 오프닝 · 엔딩 in theirs, the 본론 songs spread
- * over the parts between (fewer songs than parts: neighbours share one, which bgm_mix plays on without starting over). A slot with no store song keeps his pick.
- * Returns the storyboard and his report with the songs that play.
+ * 기본 화면: the engine's match decides where the song changes (its 구간), the store's songs play there — 오프닝 · 엔딩 in theirs, the 본론 songs spread
+ * over the parts between (fewer songs than parts: neighbours share one, which bgm_mix plays on without starting over). A slot with no store song keeps the match's pick.
+ * Returns the storyboard and the match's report with the songs that play.
  */
 export function storeMusic(story, report, songs) {
   const roleOf = (sc) => /^오프닝/.test(sc.music.why ?? "") ? "opening" : /^엔딩/.test(sc.music.why ?? "") ? "ending" : "body";

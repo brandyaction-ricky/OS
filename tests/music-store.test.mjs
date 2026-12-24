@@ -79,7 +79,7 @@ test("the render PC fetches a video's songs once and drops the list when the vid
   assert.deepEqual(worker.songsOf(work), []);
 });
 
-test("기본 화면: the store's songs play in the parts Logan's match cut, his own song stays where none was decided", () => {
+test("기본 화면: the store's songs play in the parts the engine's match cut, its own song stays where none was decided", () => {
   const scene = (why, key) => ({ type: "bars", music: { key, start: 4, why } });
   const story = { scenes: [scene("오프닝 · 밝음", "music_01"), { type: "bars" }, scene("1 사례 · 밝음", "music_02"), scene("5 연구 · 중간", "music_03"), scene("6 방법 · 밝음", "music_04"), scene("엔딩 · 밝음", "music_05")] };
   const report = ["| 곡 키 | 시각 |", ...story.scenes.filter((s) => s.music).map((s) => `| ${s.music.key} | 0:00 | 40초 | ${s.music.why.split(" · ")[0]} | 밝음 | 옛 곡 · 옛 작가 (4초) | 이유 |`)].join("\n");

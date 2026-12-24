@@ -29,7 +29,7 @@ const demoSong = (n: number, title: string, artist: string, slots: string[]): Mu
 const DEMO: Data = { places: [{ key: "00000000-0000-4000-8000-000000000001:view", channel: "예시 채널", look: "관점형" }, { key: "00000000-0000-4000-8000-000000000002:broll", channel: "둘째 채널", look: "관점 전달형" }], moods: {},
   songs: [demoSong(1, "예시 곡 하나", "만든 사람", ["00000000-0000-4000-8000-000000000001:view:opening"]), demoSong(2, "예시 곡 둘", "만든 사람", ["00000000-0000-4000-8000-000000000001:view:body", "00000000-0000-4000-8000-000000000002:broll:body"]), demoSong(3, "아직 안 정한 곡", "", [])] };
 
-/** 음악 창고 (로건 요청 2026-12-24): put songs in, listen, and give each its place per channel · 형식; new videos play only these. */
+/** 음악 창고 (직원 요청 2026-12-24): put songs in, listen, and give each its place per channel · 형식; new videos play only these. */
 export function YoutubeMusicScreen() {
   const { accessToken, demo } = useSession();
   const [data, setData] = useState<Data | null>(null), [error, setError] = useState(""), [busy, setBusy] = useState("");

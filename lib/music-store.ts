@@ -1,4 +1,4 @@
-// OS 음악 창고 (로건 요청 2026-12-24, 대표 2026-12-24 「각 포맷별 엔진이 그 음악창고를 읽을 수 있게 하자」): the songs people put in and
+// OS 음악 창고 (직원 요청 2026-12-24, 대표 2026-12-24 「각 포맷별 엔진이 그 음악창고를 읽을 수 있게 하자」): the songs people put in and
 // where each may play — a place is a channel's 롱폼 형식, a slot is 오프닝 · 본론 · 엔딩 in it. A song nobody gave a slot is 판정 대기 and
 // never reaches a video. The OS picks the songs for a video once (③) and every engine gets the same list; how they are laid stays the engine's.
 import { z } from "zod";
@@ -92,7 +92,7 @@ export function placeSummary(songs: MusicSong[], at: string) {
   return { opening: of("opening").length, body: of("body").length, ending: of("ending").length, bodySeconds: Math.round(of("body").reduce((sum, song) => sum + playable(song), 0)) };
 }
 
-/** A song as one video has it. `key` is the name Logan's v13 engine reads (his own songs are music_01~39). */
+/** A song as one video has it. `key` is the name the 기본 화면 engine reads (its own songs are music_01~39). */
 export interface RunSong { key: string; id: string; role: MusicRole; title: string; artist: string; source: string; path: string; seconds: number; start: number }
 export interface RunMusic { place: string; at: string; songs: RunSong[]; /** The songs do not fill the video: the PC's present songs make up the rest where the engine cannot repeat one. */ short?: true }
 const BODY_MOST = 12;
