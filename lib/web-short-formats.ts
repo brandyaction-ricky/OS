@@ -68,6 +68,8 @@ export type WebShortFormat = keyof typeof WEB_SHORT_FORMATS;
 /** Formats that close on their own button (the one-sheet loops): no ending card is added, in a short or in an ad. */
 export const endsOnOwnButton = (f: WebShortFormat | null | undefined) => f === "listloop" || f === "table" || f === "venn" || f === "checklist";
 export const isVoicelessFormat = (f: WebShortFormat) => "voiceless" in WEB_SHORT_FORMATS[f];
+/** Formats read in 담백판 1.2 (대표 2026-12-24): every narrated one but 브이로그 자막 (its own voice) and 어두운 사진 명언 (low and heavy). Unset = 기본. */
+export const isPlainVoiceFormat = (f: WebShortFormat | null | undefined) => !f || (!isVoicelessFormat(f) && !hasOwnVoice(f) && f !== "kinetic");
 /** Formats read in a voice of their own (브이로그 자막), not the channel's. */
 export const hasOwnVoice = (f: WebShortFormat | null | undefined) => Boolean(f && "voice" in WEB_SHORT_FORMATS[f]);
 export const WEB_SHORT_FORMAT_KEYS = Object.keys(WEB_SHORT_FORMATS) as [WebShortFormat, ...WebShortFormat[]];

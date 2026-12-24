@@ -10,6 +10,7 @@ import { projectFromRecord, projectName, type YpTopic } from "@/lib/youtube-proc
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { DIRECTION_RULE, directionForAi, directionKey, FIT_WHY_MAX, fitOpen, GIVES, GIVES_MAX, promiseOf, sameFirst, withPromise, type YpDirection, type YpFit } from "@/lib/youtube-process/direction";
 import { fillWhy, LEADS, planSources, refsKept, structureSources, times, WHY_FIELDS, whyOpen, type YpSource } from "@/lib/youtube-process/sources";
+import { isPlainVoiceFormat } from "@/lib/web-short-formats";
 import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, LOOK_NAME, PLAN_FIELD, PLAN_FIELD_KEY, purposeName, oneArrow, SLOTS, slotOf, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypLook, ypNarrated, ypPace, ypPullStyle, ypR16, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpPlan, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
@@ -113,6 +114,8 @@ function v1ShortInput(state: Pipeline, stages: ReturnType<typeof v1Stages>) {
     renderer: "web" as const,
     // 숏폼 포맷 (대표 2026-12-08): the format picked on the 대본 step draws the whole short (story.look); classic when none was picked.
     ...(confirmed?.shortFormat && confirmed.shortFormat !== "classic" ? { shortFormat: confirmed.shortFormat } : {}),
+    // 숏폼 목소리 (대표 2026-12-24 「담백판 1.2로」). Not in the inputKey: a short already voiced keeps its voice.
+    ...(!stages.project.yp.recycle && isPlainVoiceFormat(confirmed?.shortFormat) ? { voiceStyle: "plain12" as const } : {}),
     // 롱폼에서 나온 숏폼 (정본 §1): the longform's voice, cut on the render PC that holds it — no new voice.
     ...(stages.project.yp.recycle ? { recycle: stages.project.yp.recycle } : {}),
     headCopy: confirmed?.headCopy ?? script.data.headCopy, screenScript: confirmed?.text ?? "",
