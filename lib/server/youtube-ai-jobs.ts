@@ -61,6 +61,7 @@ import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
 import { thumbLookSchema } from "@/lib/youtube-process/thumb-edit";
 import { brollCanon, brollStoryboardCard, checkBrollResult, markBrollUsed } from "./broll-storyboard-job";
+import { brollTracks } from "./music-store";
 import { roleDocs } from "./canon-roles";
 import { BROLL_WRITING_ROLE, SCRIPT_CANON_ROLES, SPEAKER_ROLE, VIEW_CANON_ROLE } from "./youtube-script-canon";
 import { checkR16Result, r16StoryboardCard, type R16Part } from "@/lib/server/r16-storyboard-job";
@@ -995,7 +996,8 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
         previous: myin.run.review?.decision === "revise" && myin.run.storyboardLook === "screen" ? (await storyboardJson(service(), myin.run).catch(() => null))?.asked : undefined }) };
     if (myin.run.renderer === "broll") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: kitSection + brollStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
-        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()), look: myin.run.settings?.look }) };
+        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await brollCanon(service()), look: myin.run.settings?.look,
+        tracks: (await brollTracks(service(), myin.run)).offer }) };
     if (myin.run.renderer === "web") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: webShortCard({ title: myin.title, headCopy: myin.headCopy, screenScript: myin.screenScript, script: webShortScript(myin.markdown), words: myin.words,
         durationSeconds: myin.run.words!.durationSeconds, ad: await adBrief(myin.run.sourceId), note: sceneNotes ? undefined : note, sceneNotes, leaseMinutes: minutes, docIds: await myinCardDocIds(WEB_SHORT_CARD_DOCS),
@@ -1425,7 +1427,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
       ? await checkScreenResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, saved: myin.run.storyboardLook === "screen" ? myin.run.storyboard?.assets : undefined,
           before: myin.run.storyboardLook === "screen" ? ((await storyboardJson(service(), myin.run).catch(() => null))?.asked as { assets?: unknown } | undefined)?.assets : undefined })
       : myin.run.renderer === "broll"
-      ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look })
+      ? await checkBrollResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, runId: myin.record.id, look: myin.run.settings?.look, tracks: (await brollTracks(service(), myin.run)).known })
       : myin.run.renderer === "web"
       ? recycledWebShort(checkWebShortResult(queried ? queried.result : input.result, { words: myin.words, script: webShortScript(myin.markdown), headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, ad: Boolean(ad), format: myin.run.shortFormat, ...(ad ? { adCard: { name: ad.product, line: ad.appeal } } : {}) }),
         photos && [...photos, ...queried!.found.map((url) => ({ url }))], queried?.issues)

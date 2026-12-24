@@ -1146,6 +1146,61 @@ async function webShortSheets(job, work, videoDir) {
   for (const [i, name] of sent.entries()) await upload(job.sheetUploadUrls[i], path.join(dir, name), "image/png");
   return { sheets: sent.length, cells, lines: lines.map((line) => `그리기 오류 ${line}`.slice(0, 300)) };
 }
+/**
+ * 음악 창고 (대표 2026-12-24 「각 포맷별 엔진이 그 음악창고를 읽을 수 있게」): the songs the OS picked for a video, fetched into its work folder
+ * once (at ③ and again at ④) with their list, music/songs.json. Every engine reads that one list and lays the songs its own way: r16.py by
+ * itself, 기본 화면 through storeMusic, 관점 전달형 through storeTracks, 베마이 through render.py --music. No list = the engine's own songs.
+ */
+const songList = (work) => path.join(work, "music", "songs.json");
+export const songsOf = (work) => { try { return JSON.parse(readFileSync(songList(work), "utf8")).songs; } catch { return []; } };
+export async function takeSongs(job, work) {
+  if (!job.music) { rmSync(songList(work), { force: true }); return []; }
+  mkdirSync(path.dirname(songList(work)), { recursive: true });
+  const songs = [];
+  for (const { url, ext, ...song } of job.music.songs) {
+    const file = path.join(work, "music", `${song.key}_${song.id.slice(0, 8)}.${ext}`);
+    if (!existsSync(file)) { await fetchTo(url, `${file}.part`); renameSync(`${file}.part`, file); }
+    songs.push({ ...song, file });
+  }
+  writeFileSync(songList(work), JSON.stringify({ songs, ...(job.music.short ? { short: true } : {}) }));
+  return songs;
+}
+/**
+ * 기본 화면: the engine's match decides where the song changes (its 구간), the store's songs play there — 오프닝 · 엔딩 in theirs, the 본론 songs spread
+ * over the parts between (fewer songs than parts: neighbours share one, which bgm_mix plays on without starting over). A slot with no store song keeps the match's pick.
+ * Returns the storyboard and the match's report with the songs that play.
+ */
+export function storeMusic(story, report, songs) {
+  const roleOf = (sc) => /^오프닝/.test(sc.music.why ?? "") ? "opening" : /^엔딩/.test(sc.music.why ?? "") ? "ending" : "body";
+  const turns = story.scenes.filter((sc) => sc.music && typeof sc.music === "object"), of = (role) => songs.filter((song) => song.role === role);
+  const picked = new Map(["opening", "body", "ending"].flatMap((role) => {
+    const at = turns.filter((sc) => roleOf(sc) === role), pool = of(role);
+    return pool.length ? at.map((sc, i) => [sc, pool[at.length > pool.length ? Math.floor(i * pool.length / at.length) : i]]) : [];
+  }));
+  let row = -1;
+  return {
+    story: { ...story, scenes: story.scenes.map((sc) => picked.has(sc) ? { ...sc, music: { ...sc.music, key: picked.get(sc).key, start: picked.get(sc).start } } : sc) },
+    report: report.split("\n").map((line) => {
+      if (!/^\| music_\d+ \|/.test(line)) return line;
+      const song = picked.get(turns[row += 1]);
+      if (!song) return line;
+      const cells = line.split("|");
+      cells[1] = ` ${song.key} `; cells[6] = ` ${[song.title, song.artist].filter(Boolean).join(" · ").replaceAll("|", "/")} (${song.start}초) `;
+      return cells.join("|");
+    }).join("\n"),
+  };
+}
+/** The store's songs beside the engine's own, in its list, so its mix finds them by key (bgm_mix keyed_cues) here and at the full video. */
+export function addToBgm(work, songs) {
+  const dir = path.join(work, "assets", "bgm"), list = path.join(dir, "catalog.json");
+  const own = JSON.parse(existsSync(list) ? readFileSync(list, "utf8") : "[]").filter((song) => !song.store);
+  for (const song of songs) copyFileSync(song.file, path.join(dir, path.basename(song.file)), fsConstants.COPYFILE_FICLONE);
+  writeFileSync(list, JSON.stringify([...own, ...songs.map((song) => ({ no: Number(song.key.split("_")[1]), file: path.basename(song.file), title: song.title, artist: song.artist, slot: { opening: "오프닝", ending: "엔딩" }[song.role] ?? "9 홀드",
+    kind: "B", bright: "중간", sec: song.seconds, start: song.start, peak: song.start, quiet: null, mood: [], store: true }))]));
+}
+/** 관점 전달형: the 기획표 names a store song `song_<id>`; render.py takes a file's whole path as it is. */
+export const storeTracks = (story, songs) => story.music?.length && songs.length ? { ...story, music: story.music.map((m) => ({ ...m, track: songs.find((song) => m.track === `song_${song.id.slice(0, 8)}`)?.file ?? m.track })) } : story;
+
 // B-roll 에세이형 (2026-11-29): a longform drawn by tools/broll from the owner's own clips — only on a render PC whose BROLL_ROOT holds the
 // clip warehouse (it says `broll` when it claims; the OS sends such runs nowhere else). Fonts: the engine package's (Pretendard) plus
 // BROLL_FONTS (a stable folder with Nanum Pen Script); music: the package bgm closest to the reference videos (2026-11-30: a quiet, dark
@@ -1163,7 +1218,7 @@ function brollMusic(runId) {
 /** mode: [] for the video, ["--preview"] for a quick half-size one, ["--sheets", dir] for the sheets. Same exit codes as webShort. */
 export async function broll(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "broll_storyboard.json");
-  writeFileSync(story, JSON.stringify(job.storyboard));
+  writeFileSync(story, JSON.stringify(storeTracks(job.storyboard, songsOf(work))));
   const code = await runCode(myinPython, [path.join(brollDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--clips", brollRoot,
     "--fonts", path.join(myinPkg, "assets", "fonts"), ...(process.env.BROLL_FONTS ? ["--fonts", process.env.BROLL_FONTS] : []), ...(mode[0] === "--sheets" ? [] : ["--music-dir", path.join(myinPkg, "assets", "bgm"), ...brollMusic(job.runId)]),
     // the full video keeps each scene's finished stretch: made again with one clip changed (장면 클립 바꾸기) it makes two stretches and glues,
@@ -1183,7 +1238,8 @@ const basicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "basic"
 export async function basic(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "basic_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
-  const code = await runCode(myinPython, [path.join(basicDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--assets", basicRoot, ...mode],
+  const code = await runCode(myinPython, [path.join(basicDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--assets", basicRoot,
+    ...(songsOf(work).length ? ["--music", songList(work)] : []), ...mode],
     { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
   if (code !== 0 && code !== 2) throw Object.assign(new Error(`basic renderer exited with ${code}`), { code: "WORKER_BASIC_FAILED" });
   try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
@@ -1272,7 +1328,7 @@ export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${
  */
 export async function processMyinPrep() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_prep_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
+  const job = await call({ action: "myin_prep_claim", music: true, ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1283,6 +1339,7 @@ export async function processMyinPrep() {
     const videoDir = path.join(work, "voice", "os_myin");
     const myinDir = path.join(work, "tools", "myin_pipeline");
     const env = layoutEnv(myinEnv(), job.layout);
+    const songs = await takeSongs(job, work);
     if (ownRenderer(job)) {
       const missingPhotos = hasPhotos(job) ? await fetchPhotos(job, work, videoDir, env) : [];
       current.step = "drawing";
@@ -1304,6 +1361,11 @@ export async function processMyinPrep() {
       try {
         await runAsync(myinPython, ["music_match.py", "os_myin", "--write"], { cwd: myinDir, env });
         soundReport = existsSync(path.join(videoDir, "음악매칭.md")) ? readFileSync(path.join(videoDir, "음악매칭.md"), "utf8") : "";
+        if (songs.length) {
+          const laid = storeMusic(JSON.parse(readFileSync(storyFile, "utf8")), soundReport, songs);
+          soundReport = laid.report;
+          writeFileSync(storyFile, JSON.stringify(laid.story, null, 1));
+        }
       } catch (error) {
         console.error(`myin music match failed: ${job.runId}: ${error.message}`);
         writeFileSync(storyFile, JSON.stringify(job.storyboard, null, 1));
@@ -1314,6 +1376,7 @@ export async function processMyinPrep() {
     mkdirSync(bgmDir, { recursive: true });
     if (existsSync(path.join(myinLibrary, "bgm"))) for (const name of readdirSync(path.join(myinLibrary, "bgm")).filter((n) => n.endsWith(".mp3")))
       copyFileSync(path.join(myinLibrary, "bgm", name), path.join(bgmDir, name), fsConstants.COPYFILE_FICLONE);
+    if (songs.length) addToBgm(work, songs);
     const music = [...Object.values(job.storyboard.music_cues ?? {}).map((cue) => cue.file), ...(job.storyboard.bgm ?? []).map((b) => b.file)].filter(Boolean);
     const missingMusic = [...new Set(music)].filter((file) => !existsSync(path.join(bgmDir, file))).map((file) => `음악 파일 없음(음악 창고에 없는 곡): ${file}`);
     const ctaDir = path.join(videoDir, "cta");

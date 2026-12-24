@@ -440,7 +440,7 @@ test("B-roll 감성 유지판 (대표 2026-12-12): quote cards, yellow keywords 
     "the word as the subtitle spells it, on the subtitle shown when it is said");
   const card = read("lib/server/broll-storyboard-job.ts");
   assert.match(card, /\$\{input\.look === "gamsung" \? gamsungRules\(\) : ""\}/, "only a 감성 유지판 video's card asks for quote and hl");
-  assert.match(read("lib/server/youtube-ai-jobs.ts"), /look: myin\.run\.settings\?\.look \}\) \};/);
+  assert.match(read("lib/server/youtube-ai-jobs.ts"), /look: myin\.run\.settings\?\.look,\s+tracks: \(await brollTracks\(service\(\), myin\.run\)\)\.offer \}\) \};/);
   assert.match(read("lib/server/myin-run.ts"), /brollMarkSubtitles\(subtitles, \(story as \{ hl\?: BrollStory\["hl"\] \}\)\.hl\)/);
   assert.match(read("lib/server/youtube-process-ai.ts"), /const voiceKey = \(style\?: string\) => digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(style \? \[style\] : \[\]\), \.\.\.\(r16 \? \["r16"\] : \[\]\)\]\)/,
     "the look lives in the run's 제작 설정, no part of the voice's input key: choosing it never makes a new voice");

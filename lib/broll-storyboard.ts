@@ -6,6 +6,7 @@
 import { myinCueFinder, myinNorm } from "./myin-storyboard.ts";
 import { subtitleLines } from "./myin-subtitles.ts";
 import { BROLL_AMBIENCE_FILES, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, BROLL_TRACKS, brollOrigin } from "./broll.ts";
+import type { BrollTrack } from "./music-store.ts";
 
 type Words = [number, number, string][];
 export interface BrollClipInfo { file: string; start: number; end: number; place: string; excluded: boolean; reason: string; tagged?: boolean }
@@ -81,7 +82,7 @@ export function brollFill(id: string, offset: number, need: number, clips: Map<s
 }
 
 /** The B-roll storyboard as the renderer takes it, or the problems for the staff AI (subtitles are added from stage 1's at the claim). */
-export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo>; resting?: Set<string>; look?: BrollLook }) {
+export function checkBroll(value: unknown, input: { words: Words; durationSeconds: number; clips: Map<string, BrollClipInfo>; resting?: Set<string>; look?: BrollLook; tracks?: BrollTrack[] }) {
   const issues: string[] = [], fuzzy: string[] = [];
   const look = input.look === "gamsung" ? input.look : undefined;
   const board = (value ?? {}) as { scenes?: unknown; hand?: unknown; music?: unknown; hl?: unknown };
@@ -200,7 +201,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
   const plan = Array.isArray(board.music) ? board.music as Record<string, unknown>[] : [];
   if (plan.length > BROLL_MUSIC.most) issues.push(`[곡] 곡은 ${BROLL_MUSIC.most}번까지 바꿔요(지금 ${plan.length}개).`);
   plan.slice(0, BROLL_MUSIC.most).forEach((m, k) => {
-    const where = `[곡 ${k + 1}]`, track = BROLL_TRACKS.find((t) => t.file === String(m.track ?? "")), at = String(m.at ?? "");
+    const where = `[곡 ${k + 1}]`, track = [...BROLL_TRACKS, ...(input.tracks ?? [])].find((t) => t.file === String(m.track ?? "")), at = String(m.at ?? "");
     if (!track) { issues.push(`${where} 목록에 없는 곡: ${String(m.track ?? "(비어 있음)")}`); return; }
     const s = k === 0 ? { at: 0 } : second(at, 0, 1e9, where);
     if (!s) return;
