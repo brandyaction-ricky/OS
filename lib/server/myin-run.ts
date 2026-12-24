@@ -304,8 +304,8 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const input = await readYoutubeAutomationInput(supabase, sourceId);
   const { state, plan, scriptText, title } = input;
   // 숏폼: the head copy and the 대본 with its [관계] · [사람] screen hints go to the storyboard card.
-  const { layout, renderer, shortFormat, voiceStyle, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll" | "basic" | "r16"; shortFormat?: WebShortFormat; voiceStyle?: MyinRun["voiceStyle"]; headCopy?: string; screenScript?: string;
-    recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
+  const { layout, renderer, shortFormat, voiceStyle, voiceKey, headCopy = "", screenScript = "", recycle } = input as { layout?: "short"; renderer?: "web" | "broll" | "basic" | "r16"; shortFormat?: WebShortFormat; voiceStyle?: MyinRun["voiceStyle"]; headCopy?: string; screenScript?: string;
+    voiceKey?: (style?: string) => string; recycle?: { projectId: string; runId: string; cuts: [number, number][] } };
   if (!plan.inputKey || !plan.script || !scriptText) throw new ApiError(409, "AUTOMATION_INPUT_CHANGED", "승인된 원고와 패키징을 먼저 확인해 주세요.");
   const script = state.records.find((record) => record.id === plan.script?.id);
   const saved = typeof script?.metadata.manuscript === "string" ? script.metadata.manuscript : null;
@@ -321,7 +321,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   // 말투 기계 검사: the lines the owner kept, saved with the 구성안 on this same record.
   const styleKeeps = (script?.metadata.yp as { styleKeeps?: { line: string }[] } | undefined)?.styleKeeps ?? [];
   return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, asSaved, noChapter: renderer === "r16" && !news ? chapterMissing(markdown) : "", title, styleKeeps, ...(news ? { news } : {}), view: Boolean((input as { view?: true }).view),
-    subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
+    subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, voiceKey, headCopy, screenScript, recycle };
 }
 
 async function save(service: Service, record: OsRecord, status: string, stage: string, run: MyinRun) {
@@ -724,10 +724,10 @@ export async function latestMyinRun(actor: RequestActor, sourceId: string) {
     .eq("metadata->>kind", MYIN_RUN_KIND).is("archived_at", null).order("created_at", { ascending: false }).limit(1);
   const record = data?.[0] as OsRecord | undefined;
   if (!record) return null;
-  const changed = await scriptChanged(actor.supabase, parse(record));
-  return { ...presentMyinRun(record), scriptChanged: changed, voiceQueue: await voiceQueue(createServiceSupabase(), record).catch(() => null),
+  const now = await runNow(actor.supabase, parse(record));
+  return { ...presentMyinRun(record), ...now, voiceQueue: await voiceQueue(createServiceSupabase(), record).catch(() => null),
     stepMinutes: await stageMinutes(createServiceSupabase(), record, parse(record)).catch(() => null),
-    ...(changed ? { voiceReuse: await voiceReuse(createServiceSupabase(), sourceId, parse(record)).catch(() => null) } : {}),
+    ...(now.scriptChanged ? { voiceReuse: await voiceReuse(createServiceSupabase(), sourceId, parse(record)).catch(() => null) } : {}),
     storyboardJob: record.stage === "words_ready" ? await storyboardJobNow(sourceId, actor.id).catch(() => null) : null };
 }
 
@@ -860,16 +860,21 @@ export async function cancelMyinRun(actor: RequestActor, runId: string) {
 /** Drop a run whose script changed after it started; the owner starts a new one. */
 async function assertCurrent(supabase: Service | RequestActor["supabase"], run: MyinRun) {
   const input = await currentInput(supabase, run.sourceId);
-  const read = [input, input.asSaved].find((text) => myinRunMatchesScript(run, { inputKey: input.inputKey, markdownHash: sha(text.markdown), spokenHashes: text.spoken.map(sha) }));
+  // A voice already made goes on when its format is given another voice later (대표 2026-12-24); drawn by another engine it is another video.
+  const inputKey = input.voiceKey && run.renderer === input.renderer ? input.voiceKey(run.voiceStyle) : input.inputKey;
+  const read = [input, input.asSaved].find((text) => myinRunMatchesScript(run, { inputKey, markdownHash: sha(text.markdown), spokenHashes: text.spoken.map(sha) }));
   if (!read) throw new ApiError(409, "MYIN_RUN_STALE", "원고가 바뀌었습니다. v13 음성을 다시 시작해 주세요.");
   // The run's paragraphs are counted in the text it was started from, so it goes on with that same text.
   return { ...input, markdown: read.markdown, spoken: read.spoken, subtitles: read.subtitles };
 }
 
 /** The ③ panel offers a new run once the 원고 was edited under this one; outside 제작 (no input to compare) it does not. */
-async function scriptChanged(supabase: RequestActor["supabase"], run: MyinRun) {
-  try { await assertCurrent(supabase, run); return false; }
-  catch (error) { return error instanceof ApiError && error.code === "MYIN_RUN_STALE"; }
+async function runNow(supabase: RequestActor["supabase"], run: MyinRun): Promise<{ scriptChanged: boolean; newVoice?: true }> {
+  try {
+    const { voiceStyle } = await assertCurrent(supabase, run);
+    // Its format reads in another voice now: a start makes a new run in that voice, which is paid for (the panel's 「새 목소리로 다시 만들기」).
+    return { scriptChanged: false, ...(!run.layout && run.voiceStyle !== voiceStyle ? { newVoice: true as const } : {}) };
+  } catch (error) { return { scriptChanged: error instanceof ApiError && error.code === "MYIN_RUN_STALE" }; }
 }
 
 /** A render PC's claim (`pc`, its name; none from a worker that sends no name). A member's own computer passes none. */
