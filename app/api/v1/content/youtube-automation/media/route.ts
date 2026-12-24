@@ -51,7 +51,7 @@ const inputSchema = z.discriminatedUnion("action", [
   // 내 컴퓨터로 ④ (2026-11-03): the 구독 대사 lines a member's own computer cannot make.
   z.object({ action: z.literal("myin_cta_claim"), short: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_cta_complete"), runId: z.string().uuid(), lease: z.string().uuid() }).strict(),
-  z.object({ action: z.literal("myin_prep_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), basic: z.literal(true).optional(), r16: z.literal(true).optional(), screen: z.literal(true).optional(), pc }).strict(),
+  z.object({ action: z.literal("myin_prep_claim"), music: z.literal(true).optional(), short: z.literal(true).optional(), broll: z.literal(true).optional(), basic: z.literal(true).optional(), r16: z.literal(true).optional(), screen: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_prep_complete"), runId: z.string().uuid(), lease: z.string().uuid() }).strict(),
   z.object({ action: z.literal("myin_prep_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
   // 바뀐 장면만 다시 그리기 (직원 요청 11-13): the ③ sheets again after a 장면 수정안, on the PC holding the video's folder.
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
       : input.action === "myin_voice_backfill_complete" ? await completeMyinVoiceBackfill(input)
       : input.action === "myin_cta_claim" ? await claimMyinCta(undefined, Boolean(input.short), input.pc)
       : input.action === "myin_cta_complete" ? await completeMyinCta(input)
-      : input.action === "myin_prep_claim" ? await claimMyinPrep(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.broll), Boolean(input.basic), Boolean(input.r16), Boolean(input.screen))
+      : input.action === "myin_prep_claim" ? await claimMyinPrep(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.broll), Boolean(input.basic), Boolean(input.r16), Boolean(input.screen), Boolean(input.music))
       : input.action === "myin_prep_complete" ? await completeMyinPrep(input)
       : input.action === "myin_prep_fail" ? await failMyinPrep(input)
       : input.action === "myin_redraw_claim" ? await claimMyinRedraw(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.broll), Boolean(input.basic), Boolean(input.r16), Boolean(input.screen))

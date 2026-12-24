@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
 
 ENGINE = os.environ.get("R16_ENGINE", "")
+PC_SONGS = os.environ.get("MUSIC_DIRS", "")   # this PC's own song folders; store_songs puts a video's in their place
 RULES = ["plan_prompt.md", "장면_설계_규칙.md", "plan_examples.json", "free_prompt.md"]
 norm = lambda s: re.sub(r"[^0-9A-Za-z가-힣]", "", s).lower()
 TAIL = 0.2        # a sentence sounds up to 0.15 s past its last word's aligned end (63 of 130 sentences, 2026-12-23)
@@ -118,6 +119,37 @@ def caught(ep):
         [f"{int(r['t'] // 60)}:{r['t'] % 60:04.1f} 「{p['text']}」 {LOOK_WORDS.get(p['kind'], p['kind'])}" for r in bad_rows(ep, "look", "look.json") for p in r["probs"]]
 
 
+def store_songs(work):
+    """음악 창고 (대표 2026-12-24): the songs the OS picked for this video (<work>/music/songs.json) as the engine's own 음악목록.json, whose
+    folder then replaces MUSIC_DIRS. A part of the video no store song was decided for keeps this PC's songs, and when the store's songs
+    do not fill the video this PC's 본론 songs come after them (the engine never plays a song twice). Returns the list's text, "" for none."""
+    try: got = json.load(open(os.path.join(work, "music", "songs.json"), encoding="utf-8"))
+    except (OSError, ValueError): return ""
+    mine = [{"file": s["file"], "role": s["role"], "start": s["start"], "len": s["seconds"], "src": "list",
+             "note": " · ".join(filter(None, [s["title"], s["artist"], s["source"]]))} for s in got["songs"]]
+    has, here = {s["role"] for s in mine}, []
+    for d in filter(None, PC_SONGS.split(os.pathsep)):
+        try: here += [{**r, "file": os.path.join(d, r["file"])} for r in json.load(open(os.path.join(d, "음악목록.json"), encoding="utf-8"))]
+        except (OSError, ValueError): pass
+    for r in here:
+        part = r["role"] if r["role"] in ("opening", "ending") else "body"
+        if part not in has: mine.append({**r, "src": "list"})
+        elif part == "body" and got.get("short"): mine.append({**r, "src": "os"})   # the engine takes "os" songs last
+    folder = os.path.join(work, "music", "r16")
+    os.makedirs(folder, exist_ok=True)
+    text = json.dumps(mine, ensure_ascii=False)
+    open(os.path.join(folder, "음악목록.json"), "w", encoding="utf-8").write(text)
+    os.environ["MUSIC_DIRS"] = folder
+    return text
+
+
+def new_songs(ep, text):
+    """Whether the episode was timed with other songs than these (the engine lays the music in its timeline); a video with no store songs
+    before or now is left alone. put_plan keeps the list once the timeline is made."""
+    try: return open(os.path.join(ep, "build", "store_songs.json"), encoding="utf-8").read() != text
+    except OSError: return bool(text)
+
+
 def music(ep):
     """What plays under this video, told to the PD (lib/r16-plan.ts r16Notes): each song, where it plays and its terms as the song folder's
     음악목록.json has them. The engine makes the video without a word when it finds no song (2026-12-23)."""
@@ -125,7 +157,7 @@ def music(ep):
     except OSError: table = ""
     known = {}
     for d in filter(None, os.environ.get("MUSIC_DIRS", "").split(os.pathsep)):
-        try: known.update({r["file"]: r.get("note", "") for r in json.load(open(os.path.join(d, "음악목록.json"), encoding="utf-8"))})
+        try: known.update({os.path.basename(r["file"]): r.get("note", "") for r in json.load(open(os.path.join(d, "음악목록.json"), encoding="utf-8"))})
         except (OSError, ValueError): pass
     rows = re.findall(r"^\|[^|]*\| (\d+:\d\d)[.\d]*~(\d+:\d\d)[.\d]* \|[^|]*\| \w+ · ([^|]+\.(?:mp3|wav)) \|", table, re.M)
     return [f"배경음악 {a}~{b} {known.get(f) or f + ' · 출처 기록 없음'}" for a, b, f in rows] or \
@@ -290,7 +322,7 @@ def cut_clip(folder, cid, clip, need):
 
 
 def put_plan(work, plan_file):
-    ep = os.path.join(work, "r16")
+    ep, songs = os.path.join(work, "r16"), store_songs(work)
     plan = json.load(open(plan_file, encoding="utf-8"))
     out, clips, tl = left_out(plan, faces(ep)), plan.get("broll_clips") or {}, timeline(ep)
     need = {}
@@ -308,8 +340,9 @@ def put_plan(work, plan_file):
     if changed: json.dump({**assets, "stock": kept + stock}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
     if old: cut_voice(work, ep)
     again = take_dropped(work, ep)
-    if changed or old or again:
-        if timed(ep): sys.exit("r16: 창고 클립을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
+    if changed or old or again or new_songs(ep, songs):
+        if timed(ep): sys.exit("r16: 창고 클립이나 곡을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
+        open(os.path.join(ep, "build", "store_songs.json"), "w", encoding="utf-8").write(songs)
     return ep, empty_pictures(plan)
 
 

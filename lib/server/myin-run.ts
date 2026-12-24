@@ -15,7 +15,7 @@ import { r16Notes } from "@/lib/r16-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
 import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
-import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundPlan } from "@/lib/myin-storyboard";
+import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundItem, type MyinSoundPlan } from "@/lib/myin-storyboard";
 import { diagramCatalogTypes } from "@/lib/diagram-catalog";
 import { checkMyinStory } from "./myin-storyboard-job";
 import { WEB_SHORT_FORMAT_KEYS, WEB_SHORT_FORMATS, type WebShortFormat } from "@/lib/web-short-formats";
@@ -26,6 +26,8 @@ import type { RequestActor } from "./auth";
 import { MYIN_VOICE_TUNING, synthesizeFishWav } from "./fish-audio";
 import { readDiagramCatalog } from "./diagram-catalog";
 import { readSoundCatalog } from "./sound-catalog";
+import { MUSIC_ROLE_KEYS, MUSIC_ROLES, songLabel } from "@/lib/music-store";
+import { musicFiles, musicForRun } from "./music-store";
 import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { fasterPcIdle, readLocalRenderStatus, RENDER_PC_NAME, renderPcEngine, renderPcGone, renderPcJobs } from "./youtube-render-pc";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -276,6 +278,9 @@ const runSchema = z.object({
     parts: z.array(z.object({ id: z.string(), note: z.string() }).strict()).max(40), defaults: kitDraftSchema.shape.defaults, theme: kitDraftSchema.shape.theme }).strict().optional(),
   /** What the start button showed before this run was queued (제작 QA 12-23): the cost, who, when. */
   asked: z.object({ krw: z.number().int().min(0), upTo: z.boolean(), name: z.string(), at: z.string().datetime() }).strict().optional(),
+  /** 음악 창고 (2026-12-24): the songs this video plays, picked when it is first drawn (③) and kept for ④ and the full video. */
+  music: z.object({ place: z.string(), at: z.string().datetime(), short: z.literal(true).optional(), songs: z.array(z.object({ key: z.string(), id: z.string().uuid(), role: z.enum(MUSIC_ROLE_KEYS),
+    title: z.string(), artist: z.string(), source: z.string(), path: z.string(), seconds: z.number(), start: z.number() }).strict()).min(1).max(20) }).strict().optional(),
   lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional() }).strict().optional(),
 }).strict();
 type MyinRun = z.infer<typeof runSchema>;
@@ -1845,17 +1850,24 @@ const previewStale = (run: MyinRun) => { const made = run.clips ?? run.stills; r
 const drawnWith = (run: MyinRun) => run.layout ? Promise.resolve(undefined) : renderPcEngine();
 
 /** Render PC (or, with `owner`, that member's own Mac for a ③ draft): storyboard, approved files, CTA voice and where the sheets and report go. */
-export async function claimMyinPrep(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false, basic = false, r16 = false, screen = false) {
+export async function claimMyinPrep(service: Service = createServiceSupabase(), owner?: string, short = false, pc?: string, broll = false, basic = false, r16 = false, screen = false, music = false) {
   // A member's computer takes ④ only once every 구독 대사 line is a file it can use (it cannot make one).
   const claimed = await claim(service, "prep_pending", WORDS_LEASE_MS, (run) => placeFilter(owner)(run) && (!owner || Boolean(run.words?.voice)) && draws(short, broll, basic, r16, screen)(run)
     && (!owner || !run.clipsReview || (run.cta ?? []).every((c) => c.path)), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
-  const { record, run, lease } = claimed;
+  const { lease } = claimed; let { record, run } = claimed;
   try {
     const story = await storyboardJson(service, run);
     // ③ 시안 (no drafts confirmed yet): the storyboard's photos are fetched for the drafts too (대표 2026-10-27: the drafts are for judging
     // quality), not yet approved; no CTA voice (paid). A gray 「사진 자리」 stands in only where a photo cannot be fetched.
     const draft = !run.clipsReview;
+    if (draft && music) {
+      const songs = await musicForRun(service, run, record.id, ((story as { music?: { track?: string }[] }).music ?? []).map((m) => String(m?.track ?? "")));
+      if (JSON.stringify(songs) !== JSON.stringify(run.music ?? null)) {
+        const next: MyinRun = { ...run, music: songs ?? undefined }; if (!songs) delete next.music;
+        record = await save(service, record, record.status, record.stage ?? "", next); run = parse(record);
+      }
+    }
     const folders = myinPhotoFolders(story);
     // 우리 이미지 (2026-11-03): an ours_ photo nobody uploaded stopped Logan's engine at ④ with FileNotFoundError, and then (until 11-16) the
     // OS stopped ④ by name. 로건 11-13: go on to the end with a gray 「사진 자리」 and name it as 바꿀 사진; uploading it prepares ④ again.
@@ -1879,7 +1891,7 @@ export async function claimMyinPrep(service: Service = createServiceSupabase(), 
     const prior = run.lastPrep && run.lastPrep.engine === lease.engine ? run.lastPrep : undefined;
     const previous = prior ? await priorSheets(service, run, prior).catch(() => null) : null;
     return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), draft, placeholders, ...(previous ? { previous } : {}), storyboard: await drawStory(service, run, story), assets, cta, ...(cta.some((c) => !c.url) ? { fishVoice: fishVoice(run) } : {}), siteCapture: story.scenes.some((sc) => sc.type === "site_ad"),
-      sheetUploadUrls: sheetUploads, bundleUploadUrl: bundle.signedUrl, ...(owner ? { seed: await localSeed(service, run) } : await seedFor(service, run)), ...await subtitlesFor(service, run), ...styleFor(run) };
+      sheetUploadUrls: sheetUploads, bundleUploadUrl: bundle.signedUrl, ...(owner ? { seed: await localSeed(service, run) } : await seedFor(service, run)), ...await subtitlesFor(service, run), ...styleFor(run), ...(music ? await musicFiles(service, run.music) : {}) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_PREP_CLAIM_FAILED");
     throw error;
@@ -2424,12 +2436,15 @@ export async function reopenMyinMaterials(actor: RequestActor, runId: string) {
   return presentMyinRun(await save(service, record, "done", "prep_ready", { ...run }));
 }
 
+/** The sounds a video may use: this render PC's, and the 음악 창고 songs the video was given. */
+const soundsOf = (run: MyinRun, items: MyinSoundItem[]): MyinSoundItem[] => [...(run.music?.songs ?? []).map((song) => ({ kind: "music" as const, key: song.key, title: songLabel(song), note: `음악 창고 · ${MUSIC_ROLES[song.role]}` })), ...items];
+
 /** ④ 사운드: the storyboard's music, ambience and effect lines as the editor shows them, with the scenes and the sounds this render PC has. */
 export async function myinSoundState(actor: RequestActor, runId: string) {
   const service = createServiceSupabase();
   const { run } = await visibleRun(actor, runId);
   const story = await storyboardJson(service, run);
-  return { plan: myinSoundPlan(story), catalog: (await readSoundCatalog())?.items ?? [],
+  return { plan: myinSoundPlan(story), catalog: soundsOf(run, (await readSoundCatalog())?.items ?? []),
     scenes: story.scenes.map((sc, i) => ({ scene: i + 1, type: String(sc.type), at: String(sc.at ?? (sc.at_time !== undefined ? `${sc.at_time}초` : "")) })) };
 }
 
@@ -2447,7 +2462,8 @@ export async function saveMyinSound(actor: RequestActor, runId: string, plan: My
   const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words.path);
   if (!data) throw new ApiError(409, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
   const words = (JSON.parse(await data.text()) as { words: [number, number, string][] }).words;
-  const issues = myinSoundIssues(parsed.data, words, (await readSoundCatalog())?.items ?? null);
+  const sounds = (await readSoundCatalog())?.items;
+  const issues = myinSoundIssues(parsed.data, words, sounds ? soundsOf(run, sounds) : null);
   if (issues.length) throw new ApiError(422, "MYIN_SOUND_INVALID", issues.slice(0, 8).join(" · "));
   const at = new Date().toISOString();
   const saved: MyinRun = { ...run, storyboard: await putStoryboard(service, record, run, next),
@@ -2584,6 +2600,7 @@ export async function myinRecord(actor: RequestActor, runId: string) {
       review: run.review ? { decision: run.review.decision, name: run.review.name, at: run.review.at } : null } : null,
     photos: [...approved.map((a) => ({ file: a.file, from: `${a.source} · ${a.license}`, url: a.url, kept: null as boolean | null })),
       ...Object.entries(run.ours ?? {}).map(([file, image]) => ({ file, from: `우리 이미지 · ${image.name}`, url: null, kept: kept(ours, image.path) }))],
+    music: run.music?.songs.map((song) => ({ role: MUSIC_ROLES[song.role], name: songLabel(song), source: song.source })) ?? [],
     sound: run.sound ? { at: run.sound.at, edited: run.sound.edited ? { name: run.sound.edited.name, at: run.sound.edited.at } : null } : null,
     prepared: run.prepared ? { at: run.prepared.at, sheets: run.prepared.sheets.length, sheetsKept: run.prepared.sheets.filter((path) => sheets.has(path)).length, changed: changedSince(run.prepared.used, run) } : null,
     clips: run.clips ? { at: run.clips.at, count: run.clips.items.length, kept: run.clips.items.filter((item) => video.has(item.path)).length, changed: changedSince(run.clips.used, run),
