@@ -50,9 +50,12 @@ export function myinStop(code: string | null) {
 }
 
 /** What 다시 하기 redoes from a stopped stage, and what it keeps. */
-export function myinRetryScope(run: { stage: string; clipsReview?: unknown; prepared?: unknown }) {
+export function myinRetryScope(run: { stage: string; clipsReview?: unknown; prepared?: unknown; words?: unknown; newVoice?: boolean }) {
   switch (run.stage) {
-    case "breath_pending": case "voice_pending": case "words_pending": return "1단계 음성 · 받아쓰기부터 다시 해요. 같은 원고면 이미 만든 문단 음성은 이어 써요.";
+    case "breath_pending": case "voice_pending": case "words_pending":
+      // Stopped before its words, it starts as a new run — in the voice its format reads in now (「새 목소리」, #949).
+      if (run.newVoice && !run.words) return "1단계 음성부터 지금 쓰는 목소리로 새로 만들어요. 예전 목소리로 만든 음성은 이어 쓰지 않아요.";
+      return "1단계 음성 · 받아쓰기부터 다시 해요. 같은 원고면 이미 만든 문단 음성은 이어 써요.";
     case "cta_pending": return "4단계 구독 대사 음성부터 다시 해요. 이미 만든 대사 음성은 그대로 써요.";
     case "prep_pending": return run.clipsReview ? "4단계 자료 준비부터 다시 해요. 음성 · 기획표 · 미리보기 확인은 그대로 써요." : "3단계 미리보기 준비부터 다시 해요. 음성 · 기획표는 그대로 써요.";
     case "clips_pending": return run.prepared ? "미리보기 영상만 다시 만들어요. 끝난 미리보기 준비(사진 · 선곡 · 점검)는 그대로 써요." : "3단계 미리보기 준비부터 다시 해요. 음성 · 기획표는 그대로 써요.";
