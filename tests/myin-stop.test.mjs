@@ -17,6 +17,9 @@ test("다시 하기 names the step it redoes and what it keeps", () => {
   assert.match(myinRetryScope({ stage: "clips_pending" }), /미리보기 준비부터/);
   assert.match(myinRetryScope({ stage: "prep_pending", clipsReview: {} }), /4단계 자료 준비부터/);
   assert.match(myinRetryScope({ stage: "words_pending" }), /이어 써요/);
+  // 2026-12-24: a video stopped in the older voice starts again in the new one, so nothing already voiced is reused.
+  assert.match(myinRetryScope({ stage: "words_pending", newVoice: true }), /지금 쓰는 목소리로 새로 만들어요/);
+  assert.match(myinRetryScope({ stage: "words_pending", newVoice: true, words: {} }), /이어 써요/, "its words are there: a sentence voiced again keeps its voice");
 });
 
 test("a stop at the clips keeps the finished preparation", async () => {
