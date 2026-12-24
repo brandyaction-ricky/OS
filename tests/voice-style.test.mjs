@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -23,7 +23,7 @@ test("영상 목소리 「밝은 B-roll 목소리」 (owner 2026-12-07, draft C)
 
 test("the OS keeps the style on the run, hands it only to a render PC with the B-roll model and never lends a voice across styles", () => {
   const run = read("lib/server/myin-run.ts");
-  assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2", "calm", "plain", "plain105"\]\)\.optional\(\),/);
+  assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2", "calm", "plain", "plain105", "plain12"\]\)\.optional\(\),/);
   assert.match(run, /\.\.\.\(input\.voiceStyle \? \{ voiceStyle: input\.voiceStyle \} : \{\}\),/);
   assert.match(run, /const brollModel = \(run: Pick<MyinRun, "renderer" \| "voiceStyle">\) => run\.renderer === "broll" \|\| Boolean\(run\.voiceStyle\);/);
   assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && \(basic \|\| run\.renderer !== "basic"\) && \(r16 \|\| run\.renderer !== "r16"\) && \(screen \|\| !onScreens\(run\)\) && voiceFilter\(owner\)\(run\)/);
@@ -82,6 +82,18 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   // 담백판 1.05 (owner 2026-12-23): only the speed differs
   assert.deepEqual(worker.VOICE_STYLES.plain105, { ...plain, VOICE_SPEED: "1.05" });
   assert.equal(worker.jobVoiceStyle({ renderer: "r16", voiceStyle: "plain105", voiceTempo: "1.1" }), "plain105");
+  // 숏폼 담백판 1.2 (owner 2026-12-24): the speed and one short gap for every sentence, never 1.25× on top; the format's own voice gives way
+  assert.deepEqual(worker.VOICE_STYLES.plain12, { ...plain, VOICE_SPEED: "1.2", VOICE_SENT_GAP: "0.10,0.14" });
+  assert.equal(worker.VOICE_STYLES.plain12.VOICE_TEMPO, "1");
+  assert.equal(worker.jobVoiceStyle({ renderer: "web", layout: "short", shortFormat: "letterbox", voiceStyle: "plain12" }), "plain12");
+  const work = mkdtempSync(path.join(os.tmpdir(), "voice-short-")), tools = path.join(work, "tools");
+  for (const d of ["voice_timing", "mindmap_pipeline", "plain_voice/voice_timing"]) mkdirSync(path.join(tools, d), { recursive: true });
+  writeFileSync(path.join(tools, "voice_timing", "old.py"), ""); writeFileSync(path.join(tools, "mindmap_pipeline", "stage_voice.py"), "old");
+  assert.throws(() => worker.plainShortVoice(work), { code: "MYIN_SHORT_VOICE_MISSING" }, "a package without it never reads in another voice");
+  writeFileSync(path.join(tools, "plain_voice", "voice_timing", "voice_logic.py"), ""); writeFileSync(path.join(tools, "plain_voice", "stage_voice.py"), "new");
+  worker.plainShortVoice(work); worker.plainShortVoice(work);
+  assert.equal(readFileSync(path.join(tools, "mindmap_pipeline", "stage_voice.py"), "utf8"), "new");
+  assert.deepEqual(readdirSync(path.join(tools, "voice_timing")), ["voice_logic.py"]);
   const dir = mkdtempSync(path.join(os.tmpdir(), "voice-style-"));
   assert.equal(worker.voiceStyleOf(dir), "");
   writeFileSync(path.join(dir, "voice_style.txt"), "bright");
@@ -96,4 +108,13 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   assert.doesNotMatch(ui, /aria-label="영상 목소리"/, "통일판: nothing to pick");
   assert.match(ui, /look && look !== "lecture" \? "영상 목소리는 담백하고 또렷한 말투예요\."/);
   delete process.env.BROLL_FISH_VOICE_ID; delete process.env.BROLL_VOICE_EQ;
+});
+
+test("the narrated short formats read in 담백판 1.2; 브이로그 자막, 어두운 사진 명언 and the music-only ones do not", async () => {
+  const { WEB_SHORT_FORMAT_KEYS, isPlainVoiceFormat } = await import("../lib/web-short-formats.ts");
+  assert.equal(isPlainVoiceFormat(undefined), true, "unset is 기본");
+  assert.deepEqual(WEB_SHORT_FORMAT_KEYS.filter(isPlainVoiceFormat), ["classic", "letterbox", "toon", "listcard", "explainer", "quiz"]);
+  const ai = read("lib/server/youtube-process-ai.ts");
+  assert.match(ai, /!stages\.project\.yp\.recycle && isPlainVoiceFormat\(confirmed\?\.shortFormat\) \? \{ voiceStyle: "plain12" as const \}/, "one cut from a longform keeps that voice");
+  assert.match(ai, /digest\(\["yp-v1-short-voice", stages\.project\.id, digest\(confirmed!\.text\), \.\.\.\(stages\.project\.yp\.recycle/, "a short already voiced is still current");
 });

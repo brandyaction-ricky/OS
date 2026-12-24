@@ -128,7 +128,7 @@ const runSchema = z.object({
   // 낭독 D (대표 2026-11-25): a longform voice made 1.1× with short paragraph gaps; runs from before keep their old pace.
   voiceTempo: z.literal("1.1").optional(),
   // 영상 목소리 (대표 2026-12-07, 시안 C): a 풀링형 · 키형 voice in the B-roll model read brightly, at the run's own pace (낭독 D).
-  voiceStyle: z.enum(["bright", "m2", "l2", "calm", "plain", "plain105"]).optional(),
+  voiceStyle: z.enum(["bright", "m2", "l2", "calm", "plain", "plain105", "plain12"]).optional(),
   // 문장별 연기 지시 (대표 2026-12-16, 음성 로직 정본 §2): picked by the AI once when the voice started, [지시, 문장] per sentence of each
   // paragraph (p00 …); the render PC puts 「[지시] 」 in front of each sentence it sends to Fish. Absent = no sentence directions.
   voiceDirs: z.object({ canon: z.object({ id: z.string().uuid(), version: z.number().int().min(0) }).strict(),

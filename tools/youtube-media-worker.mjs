@@ -773,14 +773,25 @@ export const VOICE_STYLES = {
   plain: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_DIRECTION: PLAIN_DIRECTION, VOICE_SPEED: "1.0", VOICE_PARA_GAP: "0.6,0.75" },
   // 담백판 at 1.05 (대표 2026-12-23 「담백판 1.05배로 하자」): 관점형 longforms. Its own name, so the two speeds never lend each other paragraphs.
   plain105: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_DIRECTION: PLAIN_DIRECTION, VOICE_SPEED: "1.05", VOICE_PARA_GAP: "0.6,0.75" },
+  // 숏폼 담백판 (대표 2026-12-24 「담백판 1.2로」, sample 2_담백판_1.2_짧은쉼): 1.2 with every sentence gap 0.10–0.14 s, and no 1.25× after it.
+  plain12: { ...COMMON_VOICE, VOICE_LOGIC: "M2", VOICE_DIRECTION: PLAIN_DIRECTION, VOICE_SPEED: "1.2", VOICE_PARA_GAP: "0.6,0.75", VOICE_SENT_GAP: "0.10,0.14" },
 };
+/** 숏폼 담백판: the short package's own stage_voice cannot read a paragraph whole (VOICE_LOGIC). The longform's, carried beside it
+ *  (tools/plain_voice), takes its place in this one video's folder, so the other short voices keep the engine they were tuned on. */
+export function plainShortVoice(work) {
+  const tools = path.join(work, "tools"), from = path.join(tools, "plain_voice");
+  if (!existsSync(path.join(from, "stage_voice.py"))) throw Object.assign(new Error("this short package has no tools/plain_voice"), { code: "MYIN_SHORT_VOICE_MISSING" });
+  rmSync(path.join(tools, "voice_timing"), { recursive: true, force: true });
+  cpSync(path.join(from, "voice_timing"), path.join(tools, "voice_timing"), { recursive: true });
+  cpSync(path.join(from, "stage_voice.py"), path.join(tools, "mindmap_pipeline", "stage_voice.py"));
+}
 const D_TEMPO = "1.1", D_PARA_GAP = "0.27";   // 낭독 D: 0.3 s between paragraphs before the 1.1× (the sample the owner chose)
 /** The CTA lines of a run are voiced at its narration's pace (stage_cta → the same make_paragraph). */
 // A voice folder made in a style says which (voice_style.txt), so a later 「이 문장 다시」 take, a CTA line or a voice fix speaks in the same
 // style, and a voice made before it is never re-voiced in it. "" = the OS's voice.
 export const voiceStyleOf = (voiceDir) => { try { const style = readFileSync(path.join(voiceDir, "voice_style.txt"), "utf8").trim(); return Object.hasOwn(VOICE_STYLES, style) ? style : ""; } catch { return ""; } };
-/** The style a fresh voice is made in: the OS's longform style (m2 · l2 · calm · plain · plain105), else B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
-export const jobVoiceStyle = (job) => ["m2", "l2", "calm", "plain", "plain105"].includes(job.voiceStyle) ? job.voiceStyle
+/** The style a fresh voice is made in: the OS's own style (m2 · l2 · calm · plain · plain105, 숏폼 plain12), else B-roll 에세이형 calm unless its 영상 목소리 is bright, else the run's 영상 목소리. */
+export const jobVoiceStyle = (job) => ["m2", "l2", "calm", "plain", "plain105", "plain12"].includes(job.voiceStyle) ? job.voiceStyle
   : job.renderer === "broll" ? job.voiceStyle === "bright" ? "broll-bright" : "broll"
   : Object.hasOwn(VOICE_STYLES, `short-${job.shortFormat}`) ? `short-${job.shortFormat}` : job.voiceStyle === "bright" ? "bright" : "";
 /** voice_tag.txt (voiceDonor): the model, and the style when it is not the first B-roll one, so a bright voice never lends to a calm one. */
@@ -813,6 +824,7 @@ export async function processMyinWords() {
     const tempo = made ? voiceTempoOf(voiceDir) : VOICE_STYLES[style]?.VOICE_TEMPO ?? (job.renderer === "broll" ? "1" : job.voiceTempo === D_TEMPO || job.pulling ? D_TEMPO : "1");
     if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
     if (style) Object.assign(speaker.env, VOICE_STYLES[style]);
+    if (!made && style === "plain12") plainShortVoice(work);
     // 문장별 연기 지시 (대표 2026-12-16): the OS's [지시, 문장] rows for this voice; the engine puts 「[지시] 」 before each sentence it
     // sends to Fish and drops takes where a direction was read aloud. A voice keeps the rows it was made with (fixes, CTA lines).
     const sentDirs = path.join(voiceDir, "sent_dirs.json");
