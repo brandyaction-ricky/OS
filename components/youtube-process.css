@@ -19,7 +19,9 @@
 .linear-shell .ui-v2.yp{color:var(--text);font-size:14px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;min-width:0}
 .linear-shell .ui-v2.yp h1{font-size:22px;font-weight:700;margin:0;letter-spacing:-.01em}
 .linear-shell .ui-v2.yp h2:where(:not(.panel-header h2)){font-size:15px;margin:0}
-.linear-shell .ui-v2.yp a{color:var(--accent-2);text-decoration:none}
+.linear-shell .ui-v2.yp a{text-decoration:none}
+/* 링크로 된 진한 단추는 단추 글자색 그대로 (「최종 검토에서 보고 컨펌하기」가 어두운 바탕에 묻혔음, 2026-12-24) */
+.linear-shell .ui-v2.yp a:where(:not(.primary-button)){color:var(--accent-2)}
 .linear-shell .ui-v2.yp button{cursor:pointer}
 /* 키트 단추(.primary-button · .secondary-button)는 키트 글자 크기를 그대로 쓴다 (스타일 점검 P2). */
 .linear-shell .ui-v2.yp :is(button,input,select,textarea):not(:where(.primary-button,.secondary-button)){font:inherit;color:inherit}
