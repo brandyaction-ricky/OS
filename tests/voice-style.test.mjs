@@ -18,7 +18,8 @@ test("영상 목소리 「밝은 B-roll 목소리」 (owner 2026-12-07, draft C)
   assert.equal(ypVoiceStyle({ format: "broll" }, "broll"), "plain");
   assert.match(read("lib/server/youtube-automation-input.ts"), /v1AutomationInput\(state, channel \? \(await readChannelStyles\(\)\)/);
   const ai = read("lib/server/youtube-process-ai.ts");
-  assert.match(ai, /digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(voiceStyle \? \[voiceStyle\] : \[\]\), \.\.\.\(r16 \? \["r16"\] : \[\]\)\]\)/, "unset keeps every existing key; a switch asks for a new voice");
+  assert.match(ai, /digest\(\["yp-v1-voice", stages\.project\.id, digest\(markdown\), \.\.\.\(style \? \[style\] : \[\]\), \.\.\.\(r16 \? \["r16"\] : \[\]\)\]\)/, "unset keeps every existing key");
+  assert.match(ai, /inputKey: ready \? voiceKey\(voiceStyle\) : null/, "a start after a switch makes a new voice");
 });
 
 test("the OS keeps the style on the run, hands it only to a render PC with the B-roll model and never lends a voice across styles", () => {
@@ -96,4 +97,40 @@ test("the render PC reads brightly in the B-roll model at the pulling pace, and 
   assert.doesNotMatch(ui, /aria-label="영상 목소리"/, "통일판: nothing to pick");
   assert.match(ui, /look && look !== "lecture" \? "영상 목소리는 담백하고 또렷한 말투예요\."/);
   delete process.env.BROLL_FISH_VOICE_ID; delete process.env.BROLL_VOICE_EQ;
+});
+
+// 2026-12-24: 관점형 got another voice (담백판 1.05), and every video voiced before it said 「원고가 바뀌었어요」 and could not go on.
+test("a voice already made goes on when its format gets another voice; a changed 원고 or another engine still asks for a new one", async () => {
+  const { default: ts } = await import("typescript"), vm = await import("node:vm"), { createHash } = await import("node:crypto");
+  const { ypVoiceStyle } = await import("../lib/youtube-process/stages.ts"), { myinRunMatchesScript } = await import("../lib/myin-script.ts");
+  const cut = (source, from) => { const at = source.indexOf(from); assert.ok(at >= 0, from); return source.slice(at, source.indexOf("\n}\n", at) + 3); };
+  const ai = read("lib/server/youtube-process-ai.ts"), run = read("lib/server/myin-run.ts"), sha = (value) => createHash("sha256").update(value).digest("hex");
+  class ApiError extends Error { constructor(status, code, message) { super(message); this.code = code; } }
+  let video;
+  const world = vm.createContext({ ApiError, sha, myinRunMatchesScript, ypVoiceStyle, digest: (value) => sha(JSON.stringify(value)),
+    v1Stages: () => ({ project: { id: "v", yp: { topic: { type: "long" }, stage: "review" } }, outline: { id: "o", data: { script: video.script } }, plan: { data: video.plan }, make: {} }),
+    v1Title: () => "제목", v1ThumbCopy: () => "", narrationFromMarkdown: (text) => text, newsVoiceMarkdown: (text) => text, newsJobInserts: () => [], ypViewFamily: () => false,
+    ypPullStyle: (plan) => plan.pullStyle, ypFormat: (plan) => plan.format, ypR16: (plan) => plan.engine === "r16",
+    currentInput: async () => { const { plan, ...input } = world.v1AutomationInput({ records: [{ id: "o", version: 1 }] }); const text = { markdown: video.script, spoken: [video.script], subtitles: "" }; return { ...input, inputKey: plan.inputKey, ...text, asSaved: text }; } });
+  vm.runInContext(ts.transpileModule([cut(ai, "export function v1AutomationInput").replace("export ", ""), cut(run, "async function assertCurrent"), cut(run, "async function runNow")].join("\n"),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText, world);
+  const voiced = (voiceStyle, renderer, script = "원고", layout) => ({ sourceId: "v", voiceStyle, renderer, layout, scriptMarkdownHash: sha(script), paragraphs: [{ textHash: sha(script) }],
+    inputKey: sha(JSON.stringify(["yp-v1-voice", "v", sha(JSON.stringify(script)), ...(voiceStyle ? [voiceStyle] : []), ...(renderer === "r16" ? ["r16"] : [])])) });
+  const now = async (plan, made, script = "원고") => { video = { plan, script }; return JSON.parse(JSON.stringify(await world.runNow(null, made))); };
+  const view = { format: "pulling", pullStyle: "view", engine: "r16" }, goesOn = { scriptChanged: false, newVoice: true }, stale = { scriptChanged: true };
+  assert.deepEqual(await now(view, voiced("m2", "r16")), goesOn, "voiced in 통일판 before the switch");
+  assert.deepEqual(await now(view, voiced("plain105", "r16")), { scriptChanged: false }, "voiced after it: no other voice to offer");
+  assert.deepEqual(await now({ format: "pulling", pullStyle: "basic" }, voiced("m2", "basic")), goesOn);
+  assert.deepEqual(await now({ format: "broll" }, voiced(undefined, "broll")), goesOn, "made before voices had a name");
+  assert.deepEqual(await now(view, voiced("m2", "r16"), "고친 원고"), stale, "a changed 원고");
+  assert.deepEqual(await now({ format: "broll" }, voiced("m2", "r16")), stale, "a changed format, drawn by another engine");
+  assert.deepEqual(await now({ ...view, engine: undefined }, voiced("m2", "r16")), stale, "the other 관점형 engine");
+});
+
+test("the screen offers the new voice as its own button, asks its price first, and keeps the music list after the video is made", () => {
+  const panel = read("components/myin-v13-panel.tsx");
+  assert.match(panel, /const anew = !run \|\| Boolean\(run\.scriptChanged \|\| run\.newVoice\);/, "a voice stopped before it was made starts again in the new voice, so its price is asked too");
+  assert.match(panel, /if \(anew && !\(together \? await askStart/);
+  assert.match(panel, /run\?\.newVoice && run\.words && !pending \? [\s\S]{0,600}새 목소리로 다시 만들기[\s\S]{0,120}<CostTag kind="paid" amount=\{startAmount\}/);
+  assert.match(panel, /run\.stage === "final_ready" && run\.final\) \{[\s\S]{0,1800}<SettledNotes notes=\{run\.prepared\?\.notes\} \/>/);
 });

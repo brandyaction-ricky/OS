@@ -90,5 +90,5 @@ test("a 관점형 원고 for the r16 engine without 장 titles is stopped before
   assert.match(read("lib/server/myin-run.ts"), /renderer === "r16" && !news \? chapterMissing\(markdown\)/);
   assert.match(read("lib/server/myin-run.ts"), /if \(input\.noChapter\) throw new ApiError\(422, "SCRIPT_CHAPTERS_MISSING"/);
   assert.match(read("lib/server/youtube-process-stages.ts"), /need\(!chapters, chapters\)/);
-  assert.equal((read("components/myin-v13-panel.tsx").match(/disabled=\{Boolean\(busy \|\| cannotStart\)\}/g) ?? []).length, 2);
+  assert.equal((read("components/myin-v13-panel.tsx").match(/disabled=\{Boolean\(busy \|\| cannotStart\)\}/g) ?? []).length, 3);
 });

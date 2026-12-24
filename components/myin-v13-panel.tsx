@@ -51,7 +51,7 @@ interface MyinRun { id: string; status: string; stage: string;
   /** 장면 그림 v0 (편집기 3차 요청 11-09): a longform's ③ as each scene's finished picture, on the editor screen. */ stills?: { at: string; files: number } | null;
   screenCheckAuto?: boolean;
   final: { bytes: number; durationSeconds: number; lufs: number; peak: number; at: string; sizes?: boolean; quick?: boolean } | null; feedSizes?: boolean; shortFormat?: WebShortFormat | null;
-  /** 빠른 미리보기 (540p 10fps) being made now. */ quickFinal?: boolean; scriptChanged?: boolean; workingSince?: string | null; pc?: string | null;
+  /** 빠른 미리보기 (540p 10fps) being made now. */ quickFinal?: boolean; scriptChanged?: boolean; /** The format reads in another voice now than this one. */ newVoice?: boolean; workingSince?: string | null; pc?: string | null;
   /** The cost confirmed when this run was queued, by whom and when. */ asked?: { krw: number; upTo: boolean; name: string; at: string } | null;
   /** 고친 문장만 다시 (2026-11-16): with a changed script, how many paragraphs the earlier voice already has, and the text to make. */
   voiceReuse?: { keep: number; make: number; text: string } | null;
@@ -73,6 +73,7 @@ const finalWhere = (run: MyinRun) => run.localFinish ? `${run.localFinish.name}�
 // How long the full video takes once it starts, before it is asked for; the step at work comes with its minutes from the OS (run.stepMinutes).
 const finalMinutes = (run: MyinRun, quick = false) => stepMinutes({ stage: "final_pending", renderer: run.renderer, paragraphs: run.paragraphs, seconds: run.words?.durationSeconds ?? 780, quick });
 const quickMinutes = (run: MyinRun) => finalMinutes(run, true);
+const settingsOf = (saved: RunSettings): MakeSettings => ({ place: saved.place, voice: saved.voice ?? "pc", screenCheck: saved.screenCheck, confirm: saved.confirm ?? "auto", look: saved.look });
 /** What the engine settled by itself: worth knowing, nothing to fix. */
 const SettledNotes = ({ notes }: { notes?: string[] }) => notes?.length ? <div className="yt-note"><strong>알아 두세요 · 고치지 않아도 영상은 만들어져요</strong>
   <ul className="yt-list">{notes.map((line) => <li key={line}>{line}</li>)}</ul></div> : null;
@@ -351,24 +352,26 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {!blocker ? <button type="button" className="secondary-button compact" disabled={Boolean(busy)} onClick={() => void act("voice_place", () => post("/myin", "PATCH", { action: "voice_place", runId: target.id, place: "local" }))}>내 컴퓨터로 돌리기</button> : null}</div>;
   };
   const openSettings = () => {
-    if (run?.settings) setSettings({ place: run.settings.place, voice: run.settings.voice ?? "pc", screenCheck: run.settings.screenCheck, confirm: run.settings.confirm ?? "auto", look: run.settings.look });
+    if (run?.settings) setSettings(settingsOf(run.settings));
     setEditingSettings(true);
     window.setTimeout(() => document.getElementById("myin-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
   const phase = run ? run.status === "blocked" ? stopLabel(run) : phaseLabel(run) : null;
+  // What a start makes is new, and paid for: no run yet, a changed 원고, or a format that reads in another voice now (with this video's own settings).
+  const anew = !run || Boolean(run.scriptChanged || run.newVoice);
+  const startSettings = run?.newVoice && run.settings ? { ...settings, ...settingsOf(run.settings) } : settings;
   const start = async () => {
     const pick = styleId ?? run?.style?.id ?? channelOf(styles, channel)?.id ?? "";
-    const fresh = !(run && !run.scriptChanged);
-    const together = fresh && !short && settings.confirm === "auto";
+    const together = anew && !short && startSettings.confirm === "auto";
     // 고친 문장만 다시 (2026-11-16): only the paragraphs the earlier voice lacks are paid for; the rest is that voice as it was.
     const reuse = run?.scriptChanged ? run.voiceReuse : null;
     const kept = reuse ? `바뀐 문단 ${reuse.make}개만 새로 만들어요(안 바뀐 ${reuse.keep}문단은 전에 만든 음성 그대로) · ` : "";
     const text = reuse ? reuse.text : voiceText ?? "";
-    if (fresh && !(together ? await askStart(text, voiceOnPc, kept) : await askVoice(text, `${kept}같은 원고로 다시 누르면 들지 않아요`, voiceOnPc))) return;
+    if (anew && !(together ? await askStart(text, voiceOnPc, kept) : await askVoice(text, `${kept}같은 원고로 다시 누르면 들지 않아요`, voiceOnPc))) return;
     rememberSettings(settings);
     startedFrom.current = run?.id ?? null;
-    await act("start", () => post("/myin", "POST", { sourceId, ...(pick ? { styleId: pick } : {}), settings: short ? { ...settings, place: "pc" } : settings, ...(together ? { paidOk: true } : {}),
-      ...(fresh && !recycled ? { asked: { krw: together ? startCost(text).amount : voiceEstimate(text, myinVoice).krw, upTo: together } } : {}) }));
+    await act("start", () => post("/myin", "POST", { sourceId, ...(pick ? { styleId: pick } : {}), settings: short ? { ...settings, place: "pc" } : startSettings, ...(together ? { paidOk: true } : {}),
+      ...(anew && !recycled ? { asked: { krw: together ? startCost(text).amount : voiceEstimate(text, myinVoice).krw, upTo: together } } : {}) }));
   };
   // 장면 그림 → 「완성」: the paid steps approved at the start ask nothing more (로건 11-13); a video started before that asks as it did.
   const finishDraft = async (target: MyinRun) => {
@@ -396,7 +399,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   const pictures = !short && !engine;
   // 다시 시작하는 영상 (원고가 바뀜) pays only for the paragraphs it has to make.
   const startText = run?.scriptChanged && run.voiceReuse ? run.voiceReuse.text : voiceText ?? "";
-  const startAmount = !startText.trim() || (run && !run.scriptChanged) ? null : settings.confirm === "auto" && !short ? startCost(startText).amount : voiceEstimate(startText, myinVoice).krw;
+  const startAmount = !startText.trim() || !anew ? null : startSettings.confirm === "auto" && !short ? startCost(startText).amount : voiceEstimate(startText, myinVoice).krw;
   const startParagraphs = startText.split("\n").filter((line) => line.trim());
   const startMinutes = short || !startParagraphs.length ? null : stepMinutes({ stage: "words_pending", renderer: engine, paragraphs: startParagraphs.length, seconds: voiceSeconds(startText, broll) });
   const makeFinal = async (target: MyinRun) => {
@@ -487,6 +490,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         {/* 영상 QA 4단계 11번: where the PD watches the finished video and says it is done. */}
         {inReview && !run.final.quick ? <div className="yt-actions"><Link className="primary-button" href={`/content/final-check?project=${encodeURIComponent(sourceId)}&tab=video`}>최종 검토에서 보고 컨펌하기</Link>
           <small>{who} 차례예요. 처음부터 끝까지 보고 고칠 곳은 그 시간에 의견을 남기고, 다 됐으면 컨펌해요.</small></div> : null}
+        <SettledNotes notes={run.prepared?.notes} />
         {voiceLook}{swapPhotos}</>;
     } else if (run.stage === "prep_ready") {
       // 영상 QA 4단계 12번: the one button that is left was inside the folded step 4.
@@ -518,6 +522,9 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
 
     {folded && pictures ? <EditorScreenEntry token={accessToken} projectId={sourceId} title={title} onFinal={() => { onFinal?.(); void load(); }} finals={finals} inline paidOk={Boolean(run?.paidOk)} /> : null}
     {nowCard ?? jobLine}
+    {run?.newVoice && run.words && !pending ? <div className="yt-note"><span>예전 목소리로 만든 영상이에요. 이 목소리 그대로 계속 만들고 고칠 수 있어요. 지금 쓰는 목소리로 바꾸면 음성부터 새로 만들고, 기획표와 미리보기 확인도 다시 거쳐요.</span>
+      <div className="yt-actions"><button type="button" className="secondary-button compact" disabled={Boolean(busy || cannotStart)} onClick={() => void start()}>{busy === "start" ? "시작하는 중…" : "새 목소리로 다시 만들기"}</button>
+        <CostTag kind="paid" amount={startAmount} upTo={startSettings.confirm === "auto"} /></div></div> : null}
     {allSteps(<>
     <Step index={0} state={step1} title="음성과 받아쓰기·자막" idBase="myin-step">
       <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? `확정한 대본을 ${hasOwnVoice(run?.shortFormat ?? format) ? "이 포맷의 목소리(회사 목소리가 아닌 포맷 전용 음성)" : "대표 목소리"}로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요.` : "승인된 원고를 대표 목소리(drama-3)로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
@@ -722,6 +729,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.final ? <div className="yt-run"><div className="yt-run-head">
         <span className="status-pill" data-status={run.final.quick ? "review" : Math.abs(run.final.lufs + 14) <= 1 && run.final.peak <= -1 ? "approved" : "review"}>{run.final.quick ? "빠른 미리보기 540p" : "완성"} · {short ? `${Math.round(run.final.durationSeconds)}초` : `${Math.floor(run.final.durationSeconds / 60)}분 ${Math.round(run.final.durationSeconds % 60)}초`}</span>
         <small>{(run.final.bytes / 1e6).toFixed(1)}MB · 음량 {run.final.lufs} LUFS · 최대 {run.final.peak} dB · {when(run.final.at)}</small></div></div> : null}
+      {run?.final && !folded ? <SettledNotes notes={run.prepared?.notes} /> : null}
       {outputs?.video && !folded ? <video ref={finalVideo} src={outputs.video} controls preload="metadata" style={short ? { width: "100%", maxWidth: 360, aspectRatio: "9 / 16", borderRadius: 8, background: "#000" } : { width: "100%", borderRadius: 8, background: "#000" }} /> : null}
       {run?.final && outputs ? <ul className="yt-list">
         {outputs.summary ? <li><a href={outputs.summary} target="_blank" rel="noreferrer">한 장 정리 이미지 (PNG)</a></li> : null}

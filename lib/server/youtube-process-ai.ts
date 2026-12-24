@@ -76,8 +76,10 @@ export function v1AutomationInput(state: Pipeline, channelLongform?: string) {
   const voiceStyle = ypVoiceStyle(stages.plan.data, channelLongform);
   const r16 = ypR16(stages.plan.data);
   const missing = !open ? ["구성안을 마치고 제작 단계로 넘어오기"] : !scriptText ? ["구성안 원고"] : [];
+  const voiceKey = (style?: string) => digest(["yp-v1-voice", stages.project.id, digest(markdown), ...(style ? [style] : []), ...(r16 ? ["r16"] : [])]);
   return {
     state, scriptText: ready ? scriptText : null, title: v1Title(stages), thumbnailCopy: v1ThumbCopy(stages),
+    /** This 원고's key as another voice reads it: a voice already made goes on in its own (assertCurrent). */ voiceKey,
     // B-roll 에세이형 (대표 2026-11-29): the run is drawn from the clip warehouse (tools/broll), not Logan's engine.
     ...(ypFormat(stages.plan.data) === "broll" ? { renderer: "broll" as const } : {}),
     // 베마이 관점형 (2026-12-14): drawn by tools/basic (GPT 인계본: 검은 바탕 · 가운데 문장 · 캐릭터 · 빨간 자막 띠).
@@ -87,10 +89,10 @@ export function v1AutomationInput(state: Pipeline, channelLongform?: string) {
     ...(news ? { news: newsJobInserts(stages.outline.data.script, stages.outline.data.clips) } : {}),
     // 관점형 원고: the voice check keeps only the 제출 형식 rules (대표 2026-12-16).
     ...(ypViewFamily(stages.plan.data) ? { view: true as const } : {}),
-    // 영상 목소리 (대표 2026-12-07): the voice is part of the input, so switching it asks for a new voice like a changed 원고 does.
+    // 영상 목소리 (대표 2026-12-07): the voice is part of the input, so a start after it changed makes a new voice; one already made goes on.
     ...(voiceStyle ? { voiceStyle } : {}),
     plan: { format: "narrated_visual" as const, privacyStatus: "private" as const, judgmentMode: "advisory_only" as const, sourceId: stages.project.id,
-      inputKey: ready ? digest(["yp-v1-voice", stages.project.id, digest(markdown), ...(voiceStyle ? [voiceStyle] : []), ...(r16 ? ["r16"] : [])]) : null, currentStage: ready ? "ready_for_voice" as const : "needs_input" as const,
+      inputKey: ready ? voiceKey(voiceStyle) : null, currentStage: ready ? "ready_for_voice" as const : "needs_input" as const,
       missing, script: ready && outline ? { id: outline.id, version: outline.version } : null, packaging: null, kit: null },
   };
 }

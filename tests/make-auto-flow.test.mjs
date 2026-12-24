@@ -42,7 +42,7 @@ test("past three gate rounds the video goes on and marks what is left for a pers
 test("the paid steps are approved once at the start, by a person, and 「완성」 asks no more", () => {
   assert.match(run, /\.\.\.\(paidOk && actor\.type === "user" \? \{ paidOk: \{ by: actor\.ownerId, name: actor\.name, at: new Date\(\)\.toISOString\(\) \} \} : \{\}\)/, "never an AI key");
   const panel = read("components/myin-v13-panel.tsx");
-  assert.match(panel, /const together = fresh && !short && settings\.confirm === "auto";/);
+  assert.match(panel, /const together = anew && !short && startSettings\.confirm === "auto";/);
   assert.match(panel, /\.\.\.\(together \? \{ paidOk: true \} : \{\}\)/);
   assert.match(panel, /const finishDraft = async \(target: MyinRun\) => \{\n\s+if \(!target\.paidOk\) \{/);
   assert.match(read("components/editor-screen.tsx"), /if \(beforeFinal\.current && !paidOk && !await cost\.confirm\(/);
