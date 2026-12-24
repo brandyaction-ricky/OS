@@ -33,6 +33,7 @@ import { channelOf, channelToneSchema, KIT_SCOPES, kitDraftSchema, kitScopeOf, p
 import { assertSpokenScript } from "./youtube-script-canon";
 import { notify } from "./youtube-process";
 import { drawImageBytes } from "./card-draw";
+import { assertNewsClips } from "./youtube-news-clips";
 import { digestVoiceValue, voiceRunId, YOUTUBE_VOICE_BUCKET, YOUTUBE_VOICE_TIMING_BUCKET } from "./youtube-voice-run";
 import { readVoiceDictionary, reportVoiceDictionary } from "./youtube-voice-dictionary";
 import { dictionaryFiles, type VoiceDictionaryFiles } from "@/lib/youtube-process/voice-dictionary";
@@ -309,7 +310,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   const script = state.records.find((record) => record.id === plan.script?.id);
   const saved = typeof script?.metadata.manuscript === "string" ? script.metadata.manuscript : null;
   // 최신정보형: the 원고 as its voice reads it (낭독 lines and their 「↳ 자막」 only).
-  const news = (input as { news?: unknown[] }).news;
+  const news = (input as { news?: ReturnType<typeof newsJobInserts> }).news;
   const manuscript = saved && news ? newsVoiceMarkdown(saved) : saved;
   const markdown = myinScriptMarkdown(manuscript, scriptText);
   const { spoken } = myinCleanScript(markdown);
@@ -319,7 +320,7 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
   if (!spoken.length) throw new ApiError(409, "MYIN_SCRIPT_EMPTY", "읽을 문단이 없는 원고입니다.");
   // 말투 기계 검사: the lines the owner kept, saved with the 구성안 on this same record.
   const styleKeeps = (script?.metadata.yp as { styleKeeps?: { line: string }[] } | undefined)?.styleKeeps ?? [];
-  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, asSaved, noChapter: renderer === "r16" && !news ? chapterMissing(markdown) : "", title, styleKeeps, ...(news ? { news: true as const } : {}), view: Boolean((input as { view?: true }).view),
+  return { state, inputKey: plan.inputKey, script: plan.script, markdown, spoken, asSaved, noChapter: renderer === "r16" && !news ? chapterMissing(markdown) : "", title, styleKeeps, ...(news ? { news } : {}), view: Boolean((input as { view?: true }).view),
     subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, headCopy, screenScript, recycle };
 }
 
@@ -781,6 +782,8 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   // A 원고 edited after 제작 started reaches the voice here. ponytail: length is left to the 구성안 → 제작 check (no runtime here).
   // A 숏폼's 대본 passed its own check (숏폼 대본 정본 §10) at 대본 확정 and cannot change after it.
   if (!input.layout) await assertSpokenScript(actor.supabase, input.markdown, null, Boolean(input.news), input.styleKeeps, input.view);
+  // 클립 원문 대조 (대표 2026-12-24): a 원고 or clip changed after 제작 started is held here too, before the voice is paid for.
+  if (input.news) await assertNewsClips(sourceId, input.news);
   // 관점형 on the r16 engine: said here, before the voice is paid for, not after it.
   if (input.noChapter) throw new ApiError(422, "SCRIPT_CHAPTERS_MISSING", input.noChapter);
   const channel = channelOf(cards, (input.state.source.metadata?.yp as { topic?: { channel?: string } } | undefined)?.topic?.channel);

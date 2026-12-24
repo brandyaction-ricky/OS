@@ -492,6 +492,31 @@ export async function processShortRefs() {
   return true;
 }
 
+/** 클립 원문 대조 (대표 2026-12-24): what is said in each part a person confirmed in 클립 준비 (tools/news/hear.py takes the sound and deletes
+ *  it); the OS compares it with the 원고's 원문 before 제작. Render PC only, as 레퍼런스 받기. */
+export async function processNewsClips() {
+  const job = await call({ action: "news_clips_claim" }).catch(() => ({ idle: true }));
+  if (job.idle) return false;
+  const lease = { jobId: job.jobId, lease: job.lease };
+  current = { step: "news_clips" };
+  const dir = mkdtempSync(path.join(os.tmpdir(), "news-clips-"));
+  try {
+    const clips = path.join(dir, "clips.json"), out = path.join(dir, "heard.json");
+    writeFileSync(clips, JSON.stringify(job.clips));
+    const code = await runCode(myinPython, [path.join(newsDir, "hear.py"), clips, out], { env: { ...withTools(process.env), PYTHONIOENCODING: "utf-8" } });
+    if (code !== 0) throw Object.assign(new Error(`hear.py exited with ${code}`), { code: "WORKER_NEWS_CLIPS_FAILED" });
+    const saved = await call({ action: "news_clips_complete", ...lease, results: JSON.parse(readFileSync(out, "utf8")) });
+    console.log(`news clips heard: ${job.jobId} (${saved.ok}/${saved.of})`);
+  } catch (error) {
+    console.error(`news clips failed: ${job.jobId}: ${error.message}`);
+    await call({ action: "news_clips_fail", ...lease, code: String(error.code ?? "WORKER_NEWS_CLIPS_FAILED") }).catch(() => {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    current = null;
+  }
+  return true;
+}
+
 // 내 컴퓨터로 시안: his processed voice leaves the render PC byte for byte in parts under the voice bucket's 12 MB limit.
 const VOICE_PART_BYTES = 10_000_000;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -1181,6 +1206,12 @@ async function r16Prepare(work, news) {
   if (code !== 0) r16Fail(code, "prepare");
   return JSON.parse(readFileSync(file, "utf8"));
 }
+/** 최신정보형: once the video is in the OS, the parts taken for it go (대표 2026-12-24); r16.py takes them again when it is drawn again. */
+export function dropR16Clips(work) {
+  const ep = path.join(work, "r16"), media = path.join(ep, "build", "media");
+  rmSync(path.join(ep, "media", "src"), { recursive: true, force: true });
+  for (const name of existsSync(media) ? readdirSync(media) : []) if (/^c\d+(\.webm|\.webm\.json|_start\.jpg|_end\.jpg)$/.test(name)) rmSync(path.join(media, name), { force: true });
+}
 /** mode: [] for the video, ["--preview"] for the ③ clip at 960×540, ["--sheets", dir] for the sheets; the plan is job.storyboard.
  *  The engine draws a video only when its checks all pass; what they caught comes back as lines either way. */
 export async function r16(job, work, videoDir, out, mode = []) {
@@ -1755,6 +1786,7 @@ export async function processMyinFinal() {
     stamp("uploaded", job.runId);
     await call({ action: "myin_final_complete", ...lease, bytes: readFileSync(video).length, durationSeconds: seconds(video), lufs, peak, ...(sizes.length ? { sizes: true } : {}) });
     console.log(`myin final ready: ${job.runId} (${lufs} LUFS, peak ${peak})`);
+    if (job.renderer === "r16") dropR16Clips(work);
     if (!local) void dropSupersededFolders();   // this render PC at once; the others within the hour (staff computers keep theirs)
   } catch (error) {
     console.error(`myin final failed: ${job.runId}: ${error.message}${error.cause ? ` · cause: ${error.cause.code ?? error.cause.message}` : ""}`);
@@ -1918,7 +1950,7 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).h
   setInterval(() => void dropSupersededFolders(), 60 * 60_000).unref();
   do {
     // No render ready? Advance the voice queue one step (review or one paragraph) so no separate scheduler is needed.
-    const worked = held ? false : await (shortsOnly?processShortform():processOne().then((rendered) => rendered || processMyinBreath()).then((rendered) => rendered || processShortRefs()).then((rendered) => rendered || processMyinWords()).then((rendered) => rendered || processMyinTakes()).then((rendered) => rendered || processMyinSay()).then((rendered) => rendered || processMyinCta()).then((rendered) => rendered || processMyinRedraw()).then((rendered) => rendered || processMyinPrep())
+    const worked = held ? false : await (shortsOnly?processShortform():processOne().then((rendered) => rendered || processMyinBreath()).then((rendered) => rendered || processShortRefs()).then((rendered) => rendered || processNewsClips()).then((rendered) => rendered || processMyinWords()).then((rendered) => rendered || processMyinTakes()).then((rendered) => rendered || processMyinSay()).then((rendered) => rendered || processMyinCta()).then((rendered) => rendered || processMyinRedraw()).then((rendered) => rendered || processMyinPrep())
       .then((rendered) => rendered || processMyinClips()).then((rendered) => rendered || processMyinFinal()).then((rendered) => rendered || (current = { step: "voice" }, call(runId ? { runId } : {}, "worker")).then((step) => {
       if (step.processed) console.log(`voice step: ${JSON.stringify(step).slice(0, 300)}`);
       return step.processed;

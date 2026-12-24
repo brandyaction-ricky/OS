@@ -3,8 +3,11 @@
 // 대목, and the 자료 표 · 근거 표 at the end. Checks and length count only what 안저 reads.
 import { actingOnly, myinSpokenLine } from "../myin-script.ts";
 
-/** A 원고 saved by the editor escapes markdown marks (「\\[클립 1]」, 「\\>」): read each line without them. */
-const plain = (raw: string) => raw.trim().replace(/\\([\\`*_{}[\]()#+\-.!>|])/g, "$1");
+/**
+ * A 원고 saved by the editor escapes markdown marks (「\\[클립 1]」, 「\\>」): read each line without them. Pasting can also drop the 「>」 of a
+ * 원문 · 자막 · 화면 번역 · 출처 line (버핏 편, 2026-12-24); it is still that line, not something 안저 reads aloud. r16.py engine_markup does the same.
+ */
+const plain = (raw: string) => raw.trim().replace(/\\([\\`*_{}[\]()#+\-.!>|])/g, "$1").replace(/^(?=(?:원문|자막|화면 번역|출처)\s*[:：])/, "> ");
 /** Sections that carry no 낭독: the reading key at the top and the tables at the end. */
 const QUIET_SECTION = /^(읽는 법|자료 표|원고에 쓴 숫자|근거)|출처/;
 /** Lines that are shown or noted, never read. */
@@ -105,4 +108,84 @@ export function newsJobInserts(script: string, clips: NewsClip[] | undefined) {
     const clip = clips?.find(row => row.n === item.n);
     return { ...item, url: clip?.url ?? "", start: clip?.start ?? 0, end: clip?.end ?? 0, label: clip?.label || item.head.split("·").slice(0, 2).join("·").trim() };
   });
+}
+
+/**
+ * 클립 원문 대조 (대표 2026-12-24, 요청 74b81a89): before anything is paid for, a render PC takes the sound of each part a person confirmed,
+ * writes down what is said in it, and 제작 waits until every 「> 원문:」 is what was heard. One check per part (address · start · end), so a
+ * changed link or time asks for the 확인 again, while a changed 원문 is compared with what was already heard.
+ */
+export interface NewsClipCheck {
+  url: string; start: number; end: number;
+  /** Who confirmed the link and part, and when. */
+  by: string; name: string; at: string;
+  state: "waiting" | "heard" | "failed";
+  /** What each listening model wrote down; a word counts as different only when every model heard it differently. */
+  heard: string[];
+  /** 「들어서 확인함」: the 원문 a person passed after listening, by whom and when. */
+  passes?: { original: string; by: string; name: string; at: string }[];
+}
+type JobInsert = ReturnType<typeof newsJobInserts>[number];
+export interface HeardWord { text: string; ok: boolean }
+
+const FILLERS = /\b(?:u+h+|u+m+|e+r+m?|a+h+|h+m+|m+h*m+|you know)\b/gi;
+/** Words of Latin and other spaced scripts; Hangul, Kana and Han by the letter (their spacing differs by who writes it down). */
+const HEARD_WORD = /[\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]|[\p{L}\p{N}']+/gu;
+const heardWords = (text: string) => text.replace(/[‘’`]/g, "'").replace(/%/g, " percent ").replace(FILLERS, value => " ".repeat(value.length)).toLowerCase().match(HEARD_WORD) ?? [];
+/** A part may cut into the word before or after the quote. */
+const EDGE_WORDS = 2;
+
+/** The words of `a` that `b` has in the same order (longest common subsequence), and how many words of `b` sit between them. */
+function align(a: string[], b: string[]) {
+  const table = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  const said = a.map(() => false), extra = Array.from({ length: a.length + 1 }, () => 0), used = b.map(() => false);
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { said[i++] = true; used[j++] = true; }
+    else if (j >= b.length || i < a.length && table[i + 1][j] >= table[i][j + 1]) i += 1;
+    else { extra[i] += 1; j += 1; }
+  }
+  return { said, extra, used };
+}
+
+/** The 원고's 원문 against what was heard: same = nothing missing, nothing else said inside it, at most a cut word at either end. */
+export function compareHeard(original: string, heard: string[]) {
+  const words = heardWords(original), runs = heard.map(text => align(words, heardWords(text)));
+  const ok = words.map((_, index) => runs.some(run => run.said[index]));
+  const inside = words.some((_, index) => index > 0 && runs.length > 0 && runs.every(run => run.extra[index] > 0));
+  const edge = runs.length > 0 && [0, words.length].some(index => runs.every(run => run.extra[index] > EDGE_WORDS));
+  // The last model is the larger one: its words are the ones shown.
+  const shown = heardWords(heard.at(-1) ?? ""), used = runs.at(-1)?.used ?? [];
+  return { same: words.length > 0 && runs.length > 0 && ok.every(Boolean) && !inside && !edge,
+    original: words.map((text, index) => ({ text, ok: ok[index] })), heard: shown.map((text, index) => ({ text, ok: used[index] ?? false })) };
+}
+
+const unfilled = (item: { head: string; original: string[]; text: string[] }) => !item.original.join("").trim() || [item.head, ...item.original, ...item.text].some(line => line.includes("〔"));
+export type NewsClipState = "fill" | "part" | "confirm" | "waiting" | "failed" | "different" | "same" | "passed";
+export interface NewsClipRow { n: number; place: number; original: string; url: string; start: number; end: number; state: NewsClipState; check: NewsClipCheck | null; compared: ReturnType<typeof compareHeard> | null; pass: { name: string; at: string } | null }
+
+/** Every [클립 n] of the 원고 in order, with where its 대조 stands. The same number twice is two rows: one part, two 원문. */
+export function newsClipRows(inserts: JobInsert[], checks: NewsClipCheck[]): NewsClipRow[] {
+  return inserts.filter(item => item.kind === "clip").map((item, place) => {
+    const { url = "", start = 0, end = 0 } = item as { url?: string; start?: number; end?: number };
+    const original = item.original.join(" ").trim(), check = checks.find(row => row.url === url && row.start === start && row.end === end) ?? null;
+    const compared = check?.state === "heard" ? compareHeard(original, check.heard) : null;
+    const passed = check?.passes?.find(row => row.original === original) ?? null;
+    const state: NewsClipState = unfilled(item) ? "fill" : !/^https?:\/\//.test(url) || !(end - start >= 0.5 && end - start <= NEWS_CLIP_MAX_SEC) ? "part" : !check ? "confirm"
+      : check.state === "waiting" ? "waiting" : check.state === "failed" ? "failed" : compared?.same ? "same" : passed ? "passed" : "different";
+    return { n: item.n, place, original, url, start, end, state, check, compared, pass: state === "passed" && passed ? { name: passed.name, at: passed.at } : null };
+  });
+}
+
+/** What still stops 제작 at the 원문: an empty or 〔 〕 원문 (클립 · 글), a part nobody confirmed, one not heard yet, or other words than the 원고's. */
+export function newsClipCheckMissing(inserts: JobInsert[], checks: NewsClipCheck[]) {
+  const empty = [...new Set(inserts.filter(item => item.kind !== "note" && unfilled(item)).map(item => `${item.kind === "clip" ? "클립" : "글"} ${item.n}`))];
+  if (empty.length) return `원고의 ${empty.join(" · ")}번을 채워 주세요 (원문이 비었거나 〔 〕가 남아 있어요)`;
+  const rows = newsClipRows(inserts, checks), of = (state: NewsClipState) => [...new Set(rows.filter(row => row.state === state).map(row => row.n))].join(" · ");
+  return of("part") ? `클립 준비에서 클립 ${of("part")}번의 영상 주소와 구간을 넣어 주세요`
+    : of("different") ? `클립 ${of("different")}번은 원고 원문과 들린 말이 달라요. 클립 준비에서 확인해 주세요`
+    : of("failed") ? `클립 ${of("failed")}번은 그 주소에서 소리를 받지 못했어요. 클립 준비에서 주소와 구간을 확인해 주세요`
+    : of("confirm") ? `클립 준비에서 클립 ${of("confirm")}번의 링크와 구간을 확인하고 [확인]을 눌러 주세요`
+    : of("waiting") ? `클립 ${of("waiting")}번의 소리를 원문과 맞춰 보는 중이에요` : "";
 }

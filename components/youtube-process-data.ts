@@ -24,6 +24,7 @@ import { columnMeta } from "@/lib/seo-column";
 import { markReviewed, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import { applyFeedback, cleanMarks, FEEDBACK_FILE_MAX, FEEDBACK_FILE_TYPES, FeedbackRuleError, type FeedbackAction, type FeedbackFile, type FeedbackMark, type FeedbackReply } from "@/lib/youtube-process/feedback";
 import { cutsFromScenes, scenesFromCuts, shortsAction, type YpShortAppeal, type YpShortBrief, type YpShortScene } from "@/lib/youtube-process/short";
+import { newsClipRows, newsJobInserts, type NewsClipCheck } from "@/lib/youtube-process/news-format";
 import { mondayFields } from "@/lib/cardnews/planning";
 import { cardListSummary, type CardCategory } from "@/lib/cardnews/categories";
 import { CardError, cardsMissing, finishedCardPublication, nextCards, type CardsPatch } from "@/lib/cardnews/cards";
@@ -153,6 +154,9 @@ export interface YpClient {
   titleRules(): Promise<YpTitleRules>;
   shortRefs(id: string): Promise<YpShortRefFetch | null>;
   fetchShortRefs(id: string): Promise<YpShortRefFetch>;
+  /** 클립 원문 대조 (최신정보형): what was heard in each confirmed part. */
+  newsClips(id: string): Promise<{ checks: NewsClipCheck[] }>;
+  newsClipAct(id: string, input: { action: "confirm"; n: number } | { action: "pass"; n: number; original: string }): Promise<{ checks: NewsClipCheck[] }>;
   /** A new 카드뉴스 (설계서 2026-10-30): from a topic, a finished longform · 숏폼, or an approved Threads post. */
   createCard(input: YpCardInput): Promise<YpProject>;
   cardSources(): Promise<CardSourceChoice[]>;
@@ -278,6 +282,8 @@ function apiClient(token: string): YpClient {
     refFacts: async (videoIds, normal) => (await apiRequest<{ refs: YpRefFacts[] }>(`/api/v1/content/youtube/discover?refs=${videoIds.join(",")}${normal ? "&normal=1" : ""}`, { token })).refs,
     shortRefs: async id => (await apiRequest<{ refs: YpShortRefFetch | null }>(`${base}/${id}/short-refs`, { token })).refs,
     fetchShortRefs: async id => (await apiRequest<{ refs: YpShortRefFetch }>(`${base}/${id}/short-refs`, { token, method: "POST" })).refs,
+    newsClips: id => apiRequest<{ checks: NewsClipCheck[] }>(`${base}/${id}/news-clips`, { token }),
+    newsClipAct: (id, input) => apiRequest<{ checks: NewsClipCheck[] }>(`${base}/${id}/news-clips`, { token, method: "POST", body: json(input) }),
     createCard: async input => (await apiRequest<{ project: YpProject }>("/api/v1/content/youtube/cards", { token, method: "POST", body: json(input) })).project,
     cardSources: async () => (await apiRequest<{ sources: CardSourceChoice[] }>("/api/v1/content/youtube/cards", { token })).sources,
     cardCovers: async ids => ids.length ? (await apiRequest<{ covers: Record<string, CardDraft> }>(`/api/v1/content/youtube/cards?covers=${ids.map(encodeURIComponent).join(",")}`, { token })).covers : {},
@@ -484,6 +490,7 @@ function exampleRefs(id: string, query: string): YpShortRefFetch {
       result: { ok: true, durationSeconds: 28, transcript: "0.0 [예시] 약속 잡아 놓고 취소하고 싶은 사람?", thumb: false, sheet: false, error: "", views: 480_000, likes: 31_000, followers: null }, thumbUrl: null, sheetUrl: null },
     below] };
 }
+const demoNewsClips = new Map<string, NewsClipCheck[]>();
 const demoRefs = new Map<string, YpShortRefFetch>([["demo-p12", exampleRefs("demo-p12", "주말 약속 피곤함")]]);
 const demoError = (status: number, code: string, message: string) => new ApiRequestError(message, code, status);
 const gateApply = (...args: Parameters<typeof applyGateAction>) => {
@@ -915,6 +922,19 @@ function demoClient(): YpClient {
       const refs = exampleRefs(id, find(id).title);
       demoRefs.set(id, refs);
       return structuredClone(refs);
+    },
+    // Example: the first clip is heard as written, the others with one word off.
+    newsClips: async id => ({ checks: structuredClone(demoNewsClips.get(id) ?? []) }),
+    newsClipAct: async (id, input) => {
+      const { script, clips } = stagesOf(find(id)).outline.data, now = new Date().toISOString(), who = { by: "demo", name: "로건", at: now };
+      let checks = demoNewsClips.get(id) ?? [];
+      const row = newsClipRows(newsJobInserts(script, clips), checks).find(item => item.n === input.n && (input.action === "confirm" || item.original === input.original));
+      if (!row) throw demoError(409, "NEWS_CLIP_CHANGED", "원고의 클립이 바뀌었어요.");
+      const same = (check: NewsClipCheck) => check.url === row.url && check.start === row.start && check.end === row.end;
+      checks = input.action === "pass" ? checks.map(check => same(check) ? { ...check, passes: [...(check.passes ?? []), { original: input.original, ...who }] } : check)
+        : [...checks.filter(check => !same(check)), { url: row.url, start: row.start, end: row.end, ...who, state: "heard", heard: [input.n === 1 ? row.original : row.original.replace(/\S+(?=\s*$)/, "something")] }];
+      demoNewsClips.set(id, checks);
+      return { checks: structuredClone(checks) };
     },
     review2: async (id, tier) => {
       const stages = stagesOf(find(id));

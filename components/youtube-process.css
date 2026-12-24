@@ -205,6 +205,28 @@
 .linear-shell .ui-v2.yp .yp-shots{width:calc(100% - 20px);margin:0 10px 8px;border-collapse:collapse;font-size:14px}
 .linear-shell .ui-v2.yp .yp-shots th,.linear-shell .ui-v2.yp .yp-shots td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .linear-shell .ui-v2.yp .yp-shots td:last-child{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 클립 원문 대조 (2026-12-24): the 원문 beside what was heard, under its clip */
+.linear-shell .ui-v2.yp .yp-heard-ok{color:var(--mint);font-weight:600}
+.linear-shell .ui-v2.yp .yp-heard-bad{color:var(--danger);font-weight:600}
+.linear-shell .ui-v2.yp .yp-shots td>.yp-btn{margin-left:8px}
+.linear-shell .ui-v2.yp .yp-shots .yp-heard-row td{max-width:none;overflow:visible;white-space:normal}
+@media (max-width:820px){
+  /* a phone: each clip is its own block (address over the times, the mark, the 대조), nothing wider than the screen */
+  .linear-shell .ui-v2.yp .yp-clips,.linear-shell .ui-v2.yp .yp-clips tbody{display:block}
+  .linear-shell .ui-v2.yp .yp-clips thead{display:none}
+  .linear-shell .ui-v2.yp .yp-clips tr{display:grid;grid-template-columns:28px 1fr 1fr;border-bottom:1px solid var(--line)}
+  .linear-shell .ui-v2.yp .yp-clips td{border:0;min-width:0}
+  .linear-shell .ui-v2.yp .yp-clips td:is(:nth-child(2),:nth-child(5),:nth-child(6)){grid-column:2/-1;max-width:none}
+  .linear-shell .ui-v2.yp .yp-clips td:nth-child(3){grid-column:2}
+  .linear-shell .ui-v2.yp .yp-clips td .yp-in{width:100%}
+  .linear-shell .ui-v2.yp .yp-clips .yp-heard-row td:first-child{display:none}
+  .linear-shell .ui-v2.yp .yp-clips .yp-heard-row td{grid-column:1/-1}
+}
+.linear-shell .ui-v2.yp .yp-heard{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 20px;font-size:14px;line-height:1.6}
+.linear-shell .ui-v2.yp .yp-heard p{margin:2px 0 0}
+.linear-shell .ui-v2.yp .yp-heard>p{grid-column:1/-1}
+.linear-shell .ui-v2.yp .yp-heard-act{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.linear-shell .ui-v2.yp .yp-heard-off{background:var(--danger-soft,color-mix(in srgb,var(--danger) 16%,transparent));color:var(--danger);font-weight:700;border-radius:3px;padding:0 3px}
 .linear-shell .ui-v2.yp .yp-tag.yp-shot-s{box-shadow:inset 3px 0 var(--accent)}
 .linear-shell .ui-v2.yp .yp-tag.yp-shot-b{box-shadow:inset 3px 0 var(--mint)}
 .linear-shell .ui-v2.yp .yp-tag.yp-shot-i{box-shadow:inset 3px 0 var(--warning)}
