@@ -34,7 +34,7 @@ test("the start takes the settings and the confirms stop asking", () => {
   assert.match(route, /createMyinRun\(actor, input\.sourceId, input\.styleId, input\.settings, input\.paidOk, input\.asked\)/, "the paid steps approved once at the start (로건 11-13)");
   const panel = read("components/myin-v13-panel.tsx");
   assert.doesNotMatch(panel, /DraftPlacePicker/, "no step asks where any more");
-  assert.match(panel, /settings: short \? \{ \.\.\.settings, place: "pc" \} : settings/);
+  assert.match(panel, /settings: short \? \{ \.\.\.settings, place: "pc" \} : startSettings/);
   assert.match(panel, /action: "clips_ok", runId: run\.id, note \}/);
   assert.match(read("components/myin-make-settings.tsx"), /localStorage\.getItem\(KEY\)/, "a new video starts from the last choice");
 });

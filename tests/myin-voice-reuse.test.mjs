@@ -50,7 +50,7 @@ test("the OS names earlier voices of the same video and voice, and the cost asks
   const run = read("lib/server/myin-run.ts");
   assert.match(run, /async function voiceDonors[\s\S]{0,900}m\.voiceOn && m\.words && m\.voiceModel === like\.voiceModel[\s\S]{0,120}m\.voiceReferenceFingerprint === like\.voiceReferenceFingerprint/);
   assert.match(run, /const earlier = run\.voiceOn && !run\.words && !run\.voiceFixes\?\.length \? \(await voiceDonors\(service, run\.sourceId, run, tempo, record\.created_at\)/);
-  assert.match(run, /\.\.\.\(changed \? \{ voiceReuse: await voiceReuse\(/);
+  assert.match(run, /\.\.\.\(now\.scriptChanged \? \{ voiceReuse: await voiceReuse\(/);
   // B-roll 에세이형 is voiced at 1 (never 낭독 D): its earlier voice is found at that pace, so the start confirm counts only new paragraphs
   assert.match(run, /voiceDonors\(service, sourceId, \{ \.\.\.run, voiceStyle \}, run\.renderer === "broll" \? "1" : LONGFORM_TEMPO\)/);
   const panel = read("components/myin-v13-panel.tsx");
