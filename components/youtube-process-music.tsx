@@ -12,7 +12,7 @@ const TABS: Record<MusicState, { label: string; empty: string }> = {
   waiting: { label: "판정 대기", empty: "기다리는 곡이 없어요. 「곡 올리기」로 올리면 여기에 들어와요." },
   out: { label: "빼 둔 곡", empty: "빼 둔 곡이 없어요." },
 };
-const clock = (n: number) => `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, "0")}`;
+const clock = (n: number) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, "0")}`;
 const wrong = (reason: unknown, text: string) => reason instanceof Error ? reason.message : text;
 const MAX_BYTES = 150_000_000;
 

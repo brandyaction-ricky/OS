@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -137,4 +137,15 @@ for songs in (S("opening", "body", "body", "ending"), S("body"), S("opening", "e
   assert.ok(all.every(([, a, b], i) => a % 7 === 0 && b > a && (i === 3 ? b === 400 : b === all[i + 1][1])));
   assert.deepEqual(one, [[0, 0, 400]]);
   assert.deepEqual([edges[0][1], edges[0][2] === edges[1][1], edges[1][2]], [0, true, 400]);
+});
+
+test("each company setting has a record of its own: the store once shared 콘텐츠 저장 위치's and wrote over it", () => {
+  const owners = new Map();
+  for (const file of readdirSync("lib/server", { recursive: true }).filter((name) => String(name).endsWith(".ts"))) {
+    for (const [, id] of readFileSync(path.join("lib/server", String(file)), "utf8").matchAll(/const (?:RECORD|STORE)_ID = "([0-9a-f-]{36})"/g)) owners.set(id, [...(owners.get(id) ?? []), String(file)]);
+  }
+  assert.ok(owners.size >= 4);
+  assert.deepEqual([...owners.values()].filter((files) => files.length > 1), []);
+  const server = readFileSync("lib/server/music-store.ts", "utf8");
+  assert.match(server, /\.update\(\{ metadata, updated_by: actor\.id \}\)\.eq\("id", RECORD_ID\)\.eq\("metadata->>kind", KIND\)/);
 });
