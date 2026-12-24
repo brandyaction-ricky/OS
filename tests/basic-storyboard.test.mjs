@@ -125,7 +125,7 @@ test("베마이: drawn only on a render PC with its art — routing, voice and t
   assert.equal(settingsPlace({ place: "local" }, { renderer: "basic", words: { voice: {} } }), "pc");
   assert.equal(settingsPlace({ place: "local" }, { words: { voice: {} } }), "local");
   const route = readFileSync(new URL("../app/api/v1/content/youtube-automation/media/route.ts", import.meta.url), "utf8");
-  assert.equal((route.match(/Boolean\(input\.basic\), Boolean\(input\.r16\), Boolean\(input\.screen\)\)/g) ?? []).length, 5);
+  assert.equal((route.match(/Boolean\(input\.basic\), Boolean\(input\.r16\), Boolean\(input\.screen\)[,)]/g) ?? []).length, 5);
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /const basicClaim = basicRoot && existsSync\(path\.join\(basicRoot, "host", "poses\.json"\)\) \? \{ basic: true \} : \{\};/);
   assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField/g) ?? []).length, 5);

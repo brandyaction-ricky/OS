@@ -20,7 +20,7 @@ const inputSchema = z.discriminatedUnion("action", [
   renderPcSignalSchema,
   // The installer asks which engine the render PC runs and where its bundle is.
   z.object({ action: z.literal("engine"), split: z.literal(true).optional() }).strict(),
-  z.object({ action: z.literal("myin_prep_claim"), engine }).strict(),
+  z.object({ action: z.literal("myin_prep_claim"), engine, music: z.literal(true).optional() }).strict(),
   z.object({ action: z.literal("myin_prep_complete"), ...lease }).strict(),
   z.object({ action: z.literal("myin_prep_fail"), ...lease, code: z.string().max(80) }).strict(),
   // 바뀐 장면만 다시 그리기 (직원 요청 11-13): the sheets of a video this computer made ③ for.
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     const result = isImageMacAction(input) ? await imageMacWork({target:"local",ownerId:actor.ownerId},input)
       : input.action === "heartbeat" ? await saveLocalRenderSignal(actor.ownerId, input)
       : input.action === "engine" ? await currentEngineDownload(await renderPcEngine(), Boolean(input.split))
-      : input.action === "myin_prep_claim" ? await claimMyinPrep(undefined, actor.ownerId)
+      : input.action === "myin_prep_claim" ? await claimMyinPrep(undefined, actor.ownerId, false, undefined, false, false, false, false, Boolean(input.music))
       : input.action === "myin_prep_complete" ? await completeMyinPrep(input)
       : input.action === "myin_prep_fail" ? await failMyinPrep(input)
       : input.action === "myin_redraw_claim" ? await claimMyinRedraw(undefined, actor.ownerId)

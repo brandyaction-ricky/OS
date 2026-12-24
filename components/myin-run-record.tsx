@@ -11,6 +11,7 @@ interface RunRecord {
   storyboard: { at: string; model: string; scenes: number; kept: boolean | null; review: { decision: string; name: string; at: string } | null } | null;
   photos: { file: string; from: string; url: string | null; kept: boolean | null }[];
   sound: { at: string; edited: { name: string; at: string } | null } | null;
+  music?: { role: string; name: string; source: string }[];
   prepared: { at: string; sheets: number; sheetsKept: number; changed?: string[] | null } | null;
   clips: { at: string; count: number; kept: number; changed?: string[] | null; review: { name: string; at: string } | null } | null;
   final: { at: string; durationSeconds: number; bytes: number; lufs: number; peak: number; changed?: string[] | null; files: { name: string; kept: boolean }[] } | null;
@@ -63,6 +64,7 @@ export function MyinRunRecord({ runId, token }: { runId: string; token: string |
         {record.storyboard.review ? ` · ${record.storyboard.review.decision === "confirmed" ? "확인" : "수정 요청"} ${personName(record.storyboard.review.name)} ${when(record.storyboard.review.at)}` : ""}</dd></> : null}
       {record.photos.length ? <><dt>사진 {record.photos.length}장</dt><dd><ul className="yt-list">{record.photos.map((photo) => <li key={photo.file}>{photo.file} · {photo.from}
         {photo.url ? <> · <a href={photo.url} target="_blank" rel="noreferrer">출처</a></> : null} <Kept value={photo.kept} /></li>)}</ul></dd></> : null}
+      {record.music?.length ? <><dt>음악 창고 곡</dt><dd>{record.music.map((song) => `${song.role} ${song.name} (${song.source})`).join(", ")}</dd></> : null}
       {record.sound ? <><dt>사운드</dt><dd>자동 선곡 {when(record.sound.at)}{record.sound.edited ? ` · ${personName(record.sound.edited.name)} 수정 ${when(record.sound.edited.at)}` : ""}</dd></> : null}
       {record.prepared ? <><dt>점검 시트</dt><dd>{when(record.prepared.at)} · {record.prepared.sheets}장 중 {record.prepared.sheetsKept}장 파일 있음 <Changed value={record.prepared.changed} /></dd></> : null}
       {record.clips ? <><dt>미리보기</dt><dd>{when(record.clips.at)} · {record.clips.count}개 중 {record.clips.kept}개 파일 있음{record.clips.review ? ` · 확인 ${personName(record.clips.review.name)} ${when(record.clips.review.at)}` : ""} <Changed value={record.clips.changed} /></dd></> : null}

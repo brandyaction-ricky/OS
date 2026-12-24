@@ -2424,4 +2424,33 @@
   .linear-shell .ui-v2.yp .yp-dir-pin:not(.yp-dir-open) dd{-webkit-line-clamp:1}
   .linear-shell .ui-v2.yp .yp-gives select{min-height:44px}
 }
+/* 음악 창고 (2026-12-24) */
+.linear-shell .ui-v2.yp .yp-music-pick{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.linear-shell .ui-v2.yp .yp-music-pick .yp-lbl{margin:0}
+.linear-shell .ui-v2.yp .yp-music-pick select{flex:1 1 240px;width:auto;max-width:380px;min-width:0}
+.linear-shell .ui-v2.yp .yp-music-sum{margin:12px 0 0;font-size:15px}
+.linear-shell .ui-v2.yp :is(.yp-music-mood,.yp-music-out){display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.linear-shell .ui-v2.yp :is(.yp-music-mood,.yp-music-out) .yp-in{flex:1 1 240px;width:auto;min-width:0}
+.linear-shell .ui-v2.yp .yp-music-mood label{flex:1 1 100%;font-size:13px;font-weight:700}
+.linear-shell .ui-v2.yp .yp-music-mood label span{font-weight:400}
+.linear-shell .ui-v2.yp .yp-music-out{flex:1 1 100%;align-items:center;margin-top:0}
+.linear-shell .ui-v2.yp .yp-music-out small{flex:1 1 100%;font-size:13px}
+.linear-shell .ui-v2.yp .yp-music-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 12px}
+.linear-shell .ui-v2.yp .yp-music-add{margin-bottom:12px}
+.linear-shell .ui-v2.yp .yp-music-add input[type=file]{max-width:100%;font-size:14px}
+.linear-shell .ui-v2.yp .yp-music-rows{display:grid;gap:4px;margin:12px 0 0;padding:0;list-style:none;font-size:14px}
+.linear-shell .ui-v2.yp .yp-music-rows li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px}
+.linear-shell .ui-v2.yp .yp-music-rows span{min-width:0;overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-music-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.linear-shell .ui-v2.yp .yp-music-song small{font-size:13px;line-height:1.5}
+.linear-shell .ui-v2.yp .yp-music-head{display:flex;align-items:flex-start;gap:12px}
+.linear-shell .ui-v2.yp .yp-music-head .yp-btn{flex:none}
+.linear-shell .ui-v2.yp .yp-music-name{display:flex;flex:1;flex-wrap:wrap;align-items:baseline;gap:2px 8px;min-width:0;font-size:15px;overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-music-name small{flex:1 1 100%}
+.linear-shell .ui-v2.yp .yp-music-play{display:block;width:100%;height:40px;margin-top:10px}
+.linear-shell .ui-v2.yp .yp-music-slots{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 0;font-size:13px}
+.linear-shell .ui-v2.yp .yp-music-edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 12px;margin-top:12px}
+.linear-shell .ui-v2.yp .yp-music-edit .yp-row-btns{grid-column:1/-1;margin-top:0}
+.linear-shell .ui-v2.yp .yp-music-field{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:700}
+.linear-shell .ui-v2.yp .yp-music-field .yp-in{font-weight:400}
 }

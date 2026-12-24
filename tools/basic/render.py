@@ -13,7 +13,7 @@ usage: python render.py story.json voice.wav out.mp4 --assets DIR [--sheets DIR]
 
 The 1.3 s opening clip comes first (39 frames), then the voice: N(t) = 39 + round(t × 30), a scene shows one frame before its first
 word. Only frames where something changes are drawn; ffmpeg holds each. Sound: the voice +2 dB, the opening sound at 0.4 s, the
-background loop from 1.3 s, fade out over the last second, brought to −14 LUFS. Cuts are instant.
+background loop (or --music, the songs the OS picked, as loud as the loop) from 1.3 s, fade out over the last second, brought to −14 LUFS. Cuts are instant.
 Writes out.qa.json { errors, lines }. Exit 1 when an asset is missing or ffmpeg fails, 2 when a scene could not be drawn (still renders)."""
 import argparse, hashlib, json, os, re, subprocess, sys, tempfile, wave
 from pathlib import Path
@@ -163,19 +163,60 @@ def sheets(cut, out):
     (out / "sheets.json").write_text(json.dumps({"sheets": names, "cells": list(range(1, len(cut.rows) + 1)), "scenes": len(cut.rows)}))
 
 
-def encode(cut, track, voice, assets, out, preview):
+EDGE_SONG = 45.0   # seconds the 오프닝 song plays at the start and the 엔딩 song at the end (at most a fifth of the video each)
+
+
+def song_plan(songs, seconds, starts):
+    """[(song, from, to)] for the 음악 창고's songs over a video of `seconds`: the 오프닝 song first, the 엔딩 song last, the 본론 songs in equal
+    shares between; a song changes where a scene starts (`starts`, seconds). A slot with no song goes to its neighbours."""
+    of = lambda role: [s for s in songs if s["role"] == role]
+    edge = min(EDGE_SONG, seconds / 5)
+    body = of("body")
+    a, b = (edge if of("opening") and (body or of("ending")) else 0.0), (seconds - edge if of("ending") and (body or of("opening")) else seconds)
+    if not body and of("opening") and of("ending"): a = b
+    cuts = [(s, 0.0) for s in of("opening")[:1]] + [(s, a + (b - a) * i / len(body)) for i, s in enumerate(body)] + [(s, b if len(songs) > 1 else 0.0) for s in of("ending")[:1]]
+    snap = lambda t: min(starts, key=lambda x: abs(x - t)) if t and starts else t
+    at = [0.0] + [snap(t) for _, t in cuts[1:]]
+    return [(s, x, y) for (s, _), x, y in zip(cuts, at, at[1:] + [seconds]) if y - x >= 5]
+
+
+def loudness(ffmpeg, file, start=0.0, length=600.0):
+    """Integrated loudness (LUFS) of the part that plays, as one channel (the mix is mono); None when it is silent."""
+    r = subprocess.run([ffmpeg, "-hide_banner", "-nostats", "-nostdin", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(file), "-af", "aformat=channel_layouts=mono,ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
+    return float(m[-1]) if m and float(m[-1]) > -70 else None
+
+
+def song_bed(ffmpeg, songs, seconds, starts, loop, first):
+    """(inputs, graph) for the 음악 창고's songs in the background loop's place ([bgm], from 1.3 s): each as loud as the loop itself, 2 s in and out
+    where they change. `first` is the number of the first song's input. A song shorter than its share comes round again."""
+    level, inputs, parts = loudness(ffmpeg, loop) or -50.0, [], []
+    plan = song_plan(songs, seconds, starts)
+    for i, (s, a, b) in enumerate(plan):
+        inputs += ["-stream_loop", "-1", "-ss", f"{s['start']:.3f}", "-i", s["file"]]
+        db = level - (loudness(ffmpeg, s["file"], s["start"], b - a) or -14.0)
+        parts.append(f"[{first + i}:a]aresample=48000,aformat=channel_layouts=mono,atrim=0:{b - a:.3f},asetpts=PTS-STARTPTS,volume={db:.2f}dB,afade=t=in:d={2 if i else 0.5},"
+                     f"afade=t=out:st={max(0.0, b - a - (2 if i < len(plan) - 1 else 1)):.3f}:d={2 if i < len(plan) - 1 else 1},adelay={round((a + 1.3) * 1000)}[s{i}];")
+    return inputs, "".join(parts) + "".join(f"[s{i}]" for i in range(len(plan))) + (f"amix=inputs={len(plan)}:normalize=0:duration=longest" if len(plan) > 1 else "anull") + "[bgm];"
+
+
+def encode(cut, track, voice, assets, out, preview, songs=()):
     seconds = cut.n / FPS
     ffmpeg = os.environ.get("FFMPEG", "ffmpeg")
+    loop = assets / "audio/bgm-loop.wav"
+    music, bed = song_bed(ffmpeg, songs, seconds - 1.3, [max(0.0, r["start"] / FPS - 1.3) for r in cut.rows], loop, 4) if songs else (
+        ["-stream_loop", "-1", "-i", str(loop)], f"[4:a]aresample=48000,atrim=0:{max(0.1, seconds - 1.3):.3f},adelay=1300,afade=t=out:st={max(0, seconds - 1):.3f}:d=1[bgm];")
     size = "scale=960:540," if preview else ""
     graph = (f"[0:v]scale=1920:1080,setsar=1,fps={FPS},trim=end_frame={OPENING},setpts=N/({FPS}*TB)[logo];"
              f"[1:v]fps={FPS},format=yuv420p,setsar=1,trim=end_frame={cut.n - OPENING},setpts=N/({FPS}*TB)[body];"
              f"[logo][body]concat=n=2:v=1:a=0,{size}format=yuv420p[v];"
              "[2:a]aresample=48000,pan=mono|c0=c0,adelay=1300,volume=2dB[voice];"
              "[3:a]aresample=48000,adelay=400[fx];"
-             f"[4:a]aresample=48000,atrim=0:{max(0.1, seconds - 1.3):.3f},adelay=1300,afade=t=out:st={max(0, seconds - 1):.3f}:d=1[bgm];"
+             f"{bed}"
              "[voice][fx][bgm]amix=inputs=3:duration=longest:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]")
     cmd = [ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(assets / "video/brandy-opening.mp4"), "-f", "concat", "-safe", "0", "-i", str(track),
-           "-i", str(voice), "-i", str(assets / "audio/brandy-opening.wav"), "-stream_loop", "-1", "-i", str(assets / "audio/bgm-loop.wav"),
+           "-i", str(voice), "-i", str(assets / "audio/brandy-opening.wav"), *music,
            "-filter_complex", graph, "-map", "[v]", "-map", "[a]", "-t", f"{seconds:.3f}", "-r", str(FPS), "-c:v", "libx264",
            "-preset", "veryfast", "-crf", "28" if preview else "18", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
            "-color_trc", "bt709", "-g", "120", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-movflags", "+faststart", str(out)]
@@ -186,6 +227,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("story"); ap.add_argument("voice"); ap.add_argument("out")
     ap.add_argument("--assets", required=True); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true")
+    ap.add_argument("--music", help="음악 창고: {songs: [{file, role, start, seconds}]} in place of the background loop")
     a = ap.parse_args()
     assets, out = Path(a.assets), Path(a.out)
     os.environ["BASIC_ASSETS"] = str(assets)
@@ -213,7 +255,7 @@ def main():
     else:
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                encode(cut, bake(cut, Path(tmp)), a.voice, assets, out, a.preview)
+                encode(cut, bake(cut, Path(tmp)), a.voice, assets, out, a.preview, json.loads(Path(a.music).read_text(encoding="utf-8"))["songs"] if a.music else ())
             except subprocess.CalledProcessError as error:
                 qa.write_text(json.dumps({"errors": [f"ffmpeg 실패: {error}"], "lines": []}, ensure_ascii=False)); sys.exit(1)
     lines = [cut.errors[k] for k in sorted(cut.errors)]
