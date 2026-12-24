@@ -79,7 +79,7 @@ export function NewsClipPrep({ script, clips, checks, busy, act, editable, save 
   return <>
     <p className="yp-hint">클립마다 영상 주소(X · 유튜브 등)와 쓸 구간(원본 기준, 15:51.2처럼 소수 첫째 자리까지)을 적어요. 파일은 내려받아 두지 않아요. 영상을 만들 때 영상 만드는 컴퓨터가 그 구간만 받아 쓰고, 다 만들면 지워요.</p>
     <p className="yp-hint">링크와 구간을 직접 확인한 뒤 [확인]을 누르면, 그 구간의 소리를 받아 적어 원고의 원문과 맞춰 봐요. 다르면 제작으로 넘어가지 않아요. 주소나 구간을 바꾸면 확인이 풀려요.</p>
-    <table className="yp-shots yp-clips"><thead><tr><th>클립</th><th>영상 주소</th><th>시작</th><th>끝</th><th>화면 출처 표기</th><th>원문 대조</th></tr></thead>
+    <div className="yp-clips-box"><table className="yp-shots yp-clips"><thead><tr><th>클립</th><th>영상 주소</th><th>시작</th><th>끝</th><th>화면 출처 표기</th><th>원문 대조</th></tr></thead>
       <tbody>{rows.map(row => { const head = inserts.find(item => item.n === row.n)?.head ?? "원고에 없는 클립"; const why = problem(row);
         const places = compared.filter(item => item.n === row.n), told = places.find(item => item.state !== "same" && item.state !== "passed") ?? places[0];
         return <Fragment key={row.n}><tr>
@@ -93,6 +93,6 @@ export function NewsClipPrep({ script, clips, checks, busy, act, editable, save 
           <td>{told ? <><span className={["same", "passed"].includes(told.state) ? "yp-heard-ok" : ["fill", "failed", "different"].includes(told.state) ? "yp-heard-bad" : "yp-muted"}>{TOLD[told.state]}</span>
             {editable && !why && (told.state === "confirm" || told.state === "failed") ? <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy} aria-label={`클립 ${row.n} 링크와 구간 확인`} onClick={() => act({ action: "confirm", n: row.n })}>확인</button> : null}</> : null}</td>
         </tr>
-        {places.filter(item => ["fill", "failed", "different", "passed"].includes(item.state)).map(item => <tr key={item.place} className="yp-heard-row"><td /><td colSpan={5}><ClipCompare row={item} editable={editable} busy={busy} act={act} /></td></tr>)}</Fragment>; })}</tbody></table>
+        {places.filter(item => ["fill", "failed", "different", "passed"].includes(item.state)).map(item => <tr key={item.place} className="yp-heard-row"><td /><td colSpan={5}><ClipCompare row={item} editable={editable} busy={busy} act={act} /></td></tr>)}</Fragment>; })}</tbody></table></div>
   </>;
 }
