@@ -9,12 +9,13 @@ import { readChannelStyles } from "./youtube-channel-styles";
 // OS 음악 창고: the song files in the private content bucket (music/…), the list in one company setting (fixed id). No table of its own.
 type Service = ReturnType<typeof createServiceSupabase>;
 const BUCKET = "os-content-media";
-const RECORD_ID = "c5ced000-0000-4000-8000-000000000002";
+const RECORD_ID = "c5ced000-0000-4000-8000-000000000003";
+const KIND = "music_store";
 /** Recent videos whose songs rest first (the pick takes the songs used longest ago). */
 const RECENT_RUNS = 30;
 
 async function readRecord(service: Service) {
-  const { data, error } = await service.from("os_records").select("version,metadata").eq("id", RECORD_ID).eq("record_type", "company_setting").maybeSingle();
+  const { data, error } = await service.from("os_records").select("version,metadata").eq("id", RECORD_ID).eq("metadata->>kind", KIND).maybeSingle();
   if (error) throw new ApiError(503, "MUSIC_STORE_READ_FAILED", "음악 창고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.");
   const saved = data?.metadata as Partial<MusicStore> | undefined;
   return { version: data ? Number(data.version) : null, store: { songs: saved?.songs ?? [], moods: saved?.moods ?? {} } as MusicStore };
@@ -42,9 +43,9 @@ export async function changeMusicStore(actor: RequestActor, change: MusicChange)
     let next: MusicStore;
     try { next = applyMusicChange(store, change, { name: actor.name, now: new Date().toISOString(), newId: randomUUID() }); }
     catch (error) { throw new ApiError(400, "MUSIC_CHANGE_INVALID", (error as Error).message); }
-    const metadata = { kind: "music_store", schemaVersion: 1, ...next };
+    const metadata = { kind: KIND, schemaVersion: 1, ...next };
     const query = version !== null
-      ? service.from("os_records").update({ metadata, updated_by: actor.id }).eq("id", RECORD_ID).eq("version", version)
+      ? service.from("os_records").update({ metadata, updated_by: actor.id }).eq("id", RECORD_ID).eq("metadata->>kind", KIND).eq("version", version)   // another setting's record is never written over
       : service.from("os_records").insert({ id: RECORD_ID, record_type: "company_setting", title: "음악 창고", description: "영상 배경음악의 곡 목록과 채널 · 형식별 자리",
           status: "active", priority: "normal", brand: "브랜디액션", team: "콘텐츠", tags: ["콘텐츠", "음악"], metadata, owner_id: actor.id, created_by: actor.id, updated_by: actor.id });
     const { data, error } = await query.select("id").maybeSingle();
