@@ -56,7 +56,9 @@ test("생산성 3번: a storyboard no AI took in 10 minutes goes to the company 
   assert.match(jobs, /if \(!last\?\.owner_id \|\| \(meta\(last\)\.executor && !meta\(last\)\.handoff\)\) return null;/);
   assert.match(read("lib/server/youtube-gpt-jobs.ts"), /\{ tier, handoff \}\);/);
   assert.match(read("app/api/v1/content/youtube-automation/media/route.ts"), /if \(input\.action === "heartbeat"\) after\(\(\) => import\("@\/lib\/server\/youtube-ai-jobs"\)\.then\(\(jobs\) => jobs\.handOffStaleStoryboards\(\)\)/);
-  assert.match(read("components/myin-v13-panel.tsx"), /handoff=\{recycled \|\| run\.renderer === "broll" \|\| run\.renderer === "basic" \|\| run\.renderer === "r16" \? undefined : 10\}/);
+  assert.match(read("components/myin-v13-panel.tsx"), /const handoff = recycled \|\| \["broll", "basic", "r16"\]\.includes\(run\?\.renderer \?\? ""\) \? undefined : 10;/);
+  // Another member's waiting job follows the same rule (2026-12-23: an r16 video promised a GPT takeover that never comes).
+  assert.match(read("components/myin-v13-panel.tsx"), /가져가기를 기다리는 중\$\{handoff \? /);
   assert.match(read("components/youtube-production-steps.tsx"), /분 넘게 안 가져가면 회사 GPT가 대신 써요/);
 });
 

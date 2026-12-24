@@ -64,7 +64,7 @@ interface ThumbLab { candidates: ThumbCandidate[]; feed: ThumbFeedRef[] }
 
 const candidatePath = (projectId: string) => new RegExp(`^youtube/${projectId}/thumb_cand/[0-9a-f-]{36}\\.(png|jpg)$`);
 
-async function readLab(service: Service, projectId: string) {
+export async function readLab(service: Service, projectId: string) {
   const { data, error } = await service.from("os_records").select("id,version,metadata").eq("parent_id", projectId).eq("record_type", LAB.recordType)
     .eq(`metadata->>${LAB.key}`, LAB.value).is("archived_at", null).order("created_at", { ascending: true }).limit(1);
   if (error) throw new ApiError(503, "THUMB_LAB_UNAVAILABLE", "썸네일 후보를 읽지 못했어요.");
@@ -76,7 +76,7 @@ export async function thumbCandidatePicture(service: Service, projectId: string,
   return (await readLab(service, projectId)).lab.candidates.find((candidate) => candidate.id === candidateId)?.path ?? null;
 }
 /** One writer at a time per project: a version mismatch reads again (the AI hands in candidates one after another). */
-async function changeLab(service: Service, project: { id: string; team?: string | null; ownerId: string }, change: (lab: ThumbLab) => ThumbLab) {
+export async function changeLab(service: Service, project: { id: string; team?: string | null; ownerId: string }, change: (lab: ThumbLab) => ThumbLab) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const current = await readLab(service, project.id), next = change(current.lab);
     const metadata = { [LAB.key]: LAB.value, projectId: project.id, yp: next };

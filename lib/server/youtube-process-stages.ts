@@ -15,6 +15,7 @@ import { AI_NOTE_MAX, keepReplaced, oneArrow, pickFrame,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
   lookMissing, lookPlan, pageMismatch, startLook, ypPurposeNow,
 } from "@/lib/youtube-process/stages";
+import { heldThumbs } from "@/lib/youtube-process/copy";
 import { checkColumnHtml, cleanColumnHtml, columnForMyin, columnShorts, type ColumnFill } from "@/lib/seo-column";
 import { shortsAction } from "@/lib/youtube-process/short";
 import { FIT_WHY_MAX, GIVES_MAX, withPromise } from "@/lib/youtube-process/direction";
@@ -209,7 +210,7 @@ function assertMakeEditable(project: YpProject, patch: Patch<"make">, uploaded: 
 }
 
 function nextPlan(current: YpPlan, patch: Patch<"plan">, projectId: string): YpPlan {
-  for (const thumb of patch.thumbs ?? []) if (thumb.path && !assetPath(projectId, "plan_thumb").test(thumb.path)) throw new ApiError(400, "ASSET_PATH_INVALID", "썸네일 후보 파일을 다시 올려 주세요.");
+  for (const thumb of patch.thumbs ?? []) if (thumb.path && !assetPath(projectId, "plan_thumb").test(thumb.path) && !current.thumbs.some(held => held.path === thumb.path)) throw new ApiError(400, "ASSET_PATH_INVALID", "썸네일 후보 파일을 다시 올려 주세요.");
   const { aiDraft, ...fields } = patch;
   // [이 초안으로 바꾸기] sends the draft's fields and aiDraft: null together.
   return { ...current, ...fields, ...(aiDraft === null ? { aiDraft: undefined } : {}) };
@@ -646,7 +647,7 @@ async function pickedThumbsToMake(service: Supabase, actor: RequestActor, projec
   const thumbs = { ...make.data.thumbs };
   for (const [index, slot] of SLOTS.entries()) {
     const picked = plan.thumbs[index];
-    if ((thumbs[slot] && thumbs[slot]!.name !== `기획안 ${slot}`) || picked?.mode !== "img" || !picked.path || !assetPath(project.id, "plan_thumb").test(picked.path)) continue;
+    if ((thumbs[slot] && thumbs[slot]!.name !== `기획안 ${slot}`) || picked?.mode !== "img" || !picked.path?.includes("/plan_thumb/")) continue;   // saved only as its own file, or as the original's in an older copy (nextPlan)
     if (picked.path.endsWith(".webp") || picked.path.endsWith(".gif")) continue;   // YouTube takes JPEG and PNG only: those wait for 제작
     const path = `youtube/${project.id}/thumb/${randomUUID()}.${picked.path.split(".").pop()}`;
     const { error } = await service.storage.from(MEDIA_BUCKET).copy(picked.path, path);
@@ -722,7 +723,11 @@ export async function createYoutubeAssetUpload(actor: RequestActor, id: string, 
 /** A short-lived link to one of this project's files (the project must be readable by the caller). */
 export async function youtubeAssetUrl(actor: RequestActor, id: string, path: string) {
   const project = await getYoutubeProject(actor, id);
-  if (!new RegExp(`^youtube/${project.id}/(plan_thumb|thumb|final|srt|column|card)/[0-9a-f-]{36}\\.[a-z0-9]+$`).test(path)) throw new ApiError(400, "ASSET_PATH_INVALID", "파일 주소를 확인해 주세요.");
+  if (!new RegExp(`^youtube/${project.id}/(plan_thumb|thumb|final|srt|column|card)/[0-9a-f-]{36}\\.[a-z0-9]+$`).test(path)) {
+    // A copy made before 2026-12-23 holds the original's thumbnails (lib/youtube-process/copy.ts).
+    const { plan, make } = await readStages(actor.supabase, project);
+    if (!heldThumbs(plan.data, make.data).includes(path)) throw new ApiError(400, "ASSET_PATH_INVALID", "파일 주소를 확인해 주세요.");
+  }
   const { data, error } = await createServiceSupabase().storage.from(MEDIA_BUCKET).createSignedUrl(path, 3600);
   if (error || !data) throw new ApiError(404, "ASSET_NOT_FOUND", "파일을 찾지 못했습니다.");
   return data.signedUrl;
