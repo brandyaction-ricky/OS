@@ -212,8 +212,8 @@
 .linear-shell .ui-v2.yp .yp-heard-bad{color:var(--danger);font-weight:600}
 .linear-shell .ui-v2.yp .yp-shots td>.yp-btn{margin-left:8px}
 .linear-shell .ui-v2.yp .yp-shots .yp-heard-row td{max-width:none;overflow:visible;white-space:normal}
-.linear-shell .ui-v2.yp .yp-clips-box{container-type:inline-size}
-@container (max-width:700px){
+.linear-shell .ui-v2.yp .yp-clips-box{container:yp-clips / inline-size}
+@container yp-clips (max-width:700px){
   /* a narrow card (a phone, or a window with the 기획안 beside it): each clip is its own block (address over the times, the mark, the 대조) */
   .linear-shell .ui-v2.yp .yp-clips,.linear-shell .ui-v2.yp .yp-clips tbody{display:block}
   .linear-shell .ui-v2.yp .yp-clips thead{display:none}
