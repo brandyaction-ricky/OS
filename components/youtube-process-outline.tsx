@@ -9,8 +9,8 @@ import { projectName } from "@/lib/youtube-process/project";
 import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, KEY_FORMS, keyFormOf, purposeClash, ypPurpose, ypPurposeNow, ypR16, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
-import { newsClipsMissing, newsSpoken } from "@/lib/youtube-process/news-format";
-import { NewsClipPrep } from "./youtube-news-clips";
+import { newsClipCheckMissing, newsClipsMissing, newsJobInserts, newsSpoken } from "@/lib/youtube-process/news-format";
+import { NewsClipPrep, useNewsClips, type NewsClipAct } from "./youtube-news-clips";
 import { KnowledgeRichEditor, type KnowledgeRichEditorMethods } from "./knowledge-rich-editor";
 import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { DirectionCard } from "./youtube-process-direction";
@@ -159,6 +159,13 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const spokenOnly = project?.yp.topic.type === "anim";
   // 최신정보형: only the 낭독 lines are checked and timed (news-format.ts); 제작 waits for every clip's address and part (클립 준비).
   const news = ypPullStyle(page.bundle?.stages.plan.data) === "news";
+  const newsClips = useNewsClips(page, news);
+  // The OS reads the saved 원고 and clips: what was just typed is saved first.
+  const actOnClip = async (input: NewsClipAct) => {
+    while (saving.current) await new Promise(done => window.setTimeout(done, 100));
+    if (latestForm.current && !await save(body(latestForm.current))) return;
+    await newsClips.act(input);
+  };
   // 관점형 원고 (대표 2026-12-16): only the 제출 형식 rules here; the 말투 is the 말투 기계 검사 below.
   const viewFamily = ypViewFamily(page.bundle?.stages.plan.data);
   const spoken = useCallback((md: string) => news ? newsSpoken(md) : md, [news]);
@@ -190,7 +197,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const review2Now = page.bundle?.stages.review2.data, keyNow = scriptKey(script);
   const judgedFor = reviewOf(review2Now, keyNow, form?.notes, script), reviewed = judgedFor === "this", olderReview = judgedFor === "older";
   const missing = form ? outlineMissing(form) || (notRead ? "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요" : "") || (checked.length ? `원고 형식 검사에서 걸린 곳 ${checked.length}건을 고쳐 주세요` : "")
-    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (spokenOnly ? bracketMissing(brackets) || acting || noChapter || (news ? "" : scriptTooShort(myinCleanScript(spoken(script)).spoken, runtime)) || (view ? viewStepsMissing(form, reviewed, olderReview) : stepNotesMissing(form.stepNotes)) || review2Missing(review2Now, keyNow, form.notes, script) : "") : "";
+    || (styled.length ? `말투 기계 검사에서 걸린 줄 ${styled.length}개를 고쳐 주세요` : "") || (news ? newsClipsMissing(form.script, form.clips) : "") || (news ? newsClipCheckMissing(newsJobInserts(form.script, form.clips), newsClips.checks) : "") || (spokenOnly ? bracketMissing(brackets) || acting || noChapter || (news ? "" : scriptTooShort(myinCleanScript(spoken(script)).spoken, runtime)) || (view ? viewStepsMissing(form, reviewed, olderReview) : stepNotesMissing(form.stepNotes)) || review2Missing(review2Now, keyNow, form.notes, script) : "") : "";
   const action = page.bundle ? stepAction(page, 2, project?.yp.stage === "outline" ? { kind: "button", label: "다음: 제작", reason: missing, busy: moving, onClick: () => void move() } : { kind: "status", status: "구성안 끝남" }) : null;
   const current = form?.versions.at(-1)?.v ?? 0;
   const viewing = viewV && viewV !== current ? form?.versions.find(item => item.v === viewV) ?? null : null;
@@ -372,8 +379,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           </div>
           {runtimeError(form.spec.runtimeMin) ? <div className="yp-errline">{runtimeError(form.spec.runtimeMin)}</div> : null}
         </YpSection>
-        {news ? <YpSection n={2} title="클립 준비" gq="원고의 [클립 n]마다 영상 주소 · 구간" need>
-          <NewsClipPrep script={form.script} clips={form.clips} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
+        {news ? <YpSection n={2} title="클립 준비" gq="원고의 [클립 n]마다 영상 주소 · 구간 · 원문 대조" need>
+          <NewsClipPrep script={form.script} clips={form.clips} checks={newsClips.checks} busy={newsClips.busy} act={input => void actOnClip(input)} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
         {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" gq="6단계 · 담당자 확인" need>
           <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} purpose={purpose} keyForm={form.keyForm} clash={form.viewpoint?.confirmedAt ? "" : clash} pickForm={keyForm => void notePatch({ keyForm })} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
             ask={() => setAskViewpoint(true)} save={(md, confirm, pair) => void notePatch({ viewpoint: { md, confirm, ...(pair ? { pair } : {}) } })} /></YpSection> : null}

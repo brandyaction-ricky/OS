@@ -146,6 +146,7 @@ def engine_markup(md):
     out = []
     for line in md.replace("\r", "").split("\n"):
         s = re.sub(r"\\([\\`*_{}\[\]()#+\-.!>|])", r"\1", line.strip())
+        if re.match(r"^(원문|자막|화면 번역|출처)\s*[:：]", s): s = "> " + s   # its 「>」 lost in pasting (news-format.ts plain())
         m = re.match(r"^\[(낭독|클립\s*\d+|글\s*\d+|쪽지)\]\s*(.*)$", s)
         out.append(f"**[{m.group(1)}]** {m.group(2)}".rstrip() if m else s)
     return "\n".join(out) + "\n"
@@ -169,6 +170,14 @@ def take_clips(ep, structure, clips):
         if not (sources.get(b["id"]) or {}).get("tag"): sources.setdefault(b["id"], {})["tag"] = item["label"]
     json.dump(assets, open(os.path.join(ep, "assets.json"), "w", encoding="utf-8"), ensure_ascii=False)
     json.dump(structure, open(os.path.join(ep, "structure.json"), "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def take_dropped(work, ep):
+    """A 최신정보형 video drawn again after it was finished: its parts were deleted then (대표 2026-12-24), so they are taken once more."""
+    clips = json.load(open(os.path.join(ep, "assets.json"), encoding="utf-8")).get("clips") or {}
+    if all(os.path.exists(c["src"]) for c in clips.values()): return False
+    take_clips(ep, json.load(open(os.path.join(ep, "structure.json"), encoding="utf-8")), json.load(open(os.path.join(work, "r16-news.json"), encoding="utf-8"))["clips"])
+    return True
 
 
 def prepare(work, fmt, out, news_file=""):
@@ -298,7 +307,8 @@ def put_plan(work, plan_file):
     changed, old = kept + stock != assets.get("stock", []), cut_short(ep)
     if changed: json.dump({**assets, "stock": kept + stock}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
     if old: cut_voice(work, ep)
-    if changed or old:
+    again = take_dropped(work, ep)
+    if changed or old or again:
         if timed(ep): sys.exit("r16: 창고 클립을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
     return ep, empty_pictures(plan)
 
