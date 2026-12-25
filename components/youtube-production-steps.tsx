@@ -12,7 +12,7 @@ import "./youtube-production-steps.css";
 
 interface Render { status: string; stage: string; lastErrorCode: string | null }
 interface VoiceRun { id: string; status: string; stage: string; segmentCount: number; segmentsReady: number; readyIndexes: number[]; needsAttention: string[]; lastErrorCode: string | null; createdAt: string; render: Render | null }
-export interface StaffJob { stage?: string; task?: string; tier?: "precise" | "saving"; id: string; status: string; executor?: "gpt" | "staff"; requestedAt: string; claimedAt: string | null; model: string | null; issues: string[]; failReason: string | null; processing: boolean; targetMinutes?: number | null; role?: string | null; slot?: string | null; notes?: string[] | null }
+export interface StaffJob { stage?: string; task?: string; tier?: "precise" | "saving"; id: string; status: string; executor?: "gpt" | "staff"; requestedAt: string; claimedAt: string | null; model: string | null; issues: string[]; failReason: string | null; processing: boolean; targetMinutes?: number | null; role?: string | null; slot?: string | null; notes?: string[] | null; /** GPT's storyboard waits for its photos (a photo site stopped it). */ kept?: boolean }
 export interface StaffJobStatus { gptConfigured?: boolean; job: StaffJob | null; myAi: { keys: number; lastUsedAt: string | null } }
 interface RenderPcOne { name: string; state: "online" | "offline"; ageSeconds: number | null; job: { step: string } | null; diskFreeGb: number; lowDisk: boolean; engineDifferent: boolean }
 interface RenderPc { state: "online" | "offline" | "unknown"; ageSeconds: number | null; diskFreeGb: number | null; lowDisk: boolean; job: { step: string } | null; queue: { voice: number; render: number }; averageRenderMinutes: number | null; pcs?: RenderPcOne[] }
@@ -264,8 +264,9 @@ export function StaffDesign({ status, busy, onSend, typical, gpt, handoff }: { s
   const lastSeen = sinceIso(status?.myAi.lastUsedAt ?? null);
   const connected = (status?.myAi.keys ?? 0) > 0;
   const open = job && ["backlog", "active"].includes(job.status);
+  const photosOnly = Boolean(gpt && job?.status === "blocked" && job.kept);
   const send = <div className="yt-actions">
-    <button type="button" className="primary-button" disabled={busy} onClick={onSend}>{busy ? "보내는 중…" : gpt ? (job?.status === "blocked" ? "GPT로 다시 만들기" : "GPT로 만들기") : job?.status === "blocked" ? "내 AI에 다시 보내기" : "내 AI에 보내기"}</button><CostTag kind={gpt ? "paid" : "ai"} />
+    <button type="button" className="primary-button" disabled={busy} onClick={onSend}>{busy ? "보내는 중…" : photosOnly ? "사진만 이어서 찾기" : gpt ? (job?.status === "blocked" ? "GPT로 다시 만들기" : "GPT로 만들기") : job?.status === "blocked" ? "내 AI에 다시 보내기" : "내 AI에 보내기"}</button><CostTag kind={gpt ? "paid" : "ai"} what={photosOnly ? "GPT가 고쳐 쓸 때만" : undefined} />
   </div>;
   return <>
     {!open ? send : null}
