@@ -16,6 +16,7 @@ import { useSession } from "./session-provider";
 import { XPostSearch } from "./youtube-process-x-search";
 import { channelBundles } from "@/lib/youtube-process/x-search";
 import { errorMessage } from "./youtube-process-data";
+import { useRows } from "./youtube-process-menu";
 import { useChannelCards } from "./youtube-channel-styles";
 
 // 주제 찾기 (owner decision 2026-10-21: the original 기획실 concept): ① 채널 모으기 → ② 터진 영상 (a channel's own normal ×2)
@@ -151,6 +152,7 @@ export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: b
   const foundBreakouts = foundVideos.filter(isBreakout);
   const base = source === "found" ? (onlyBreakouts ? foundBreakouts : foundVideos) : (source === "kept" ? kept : tracked).map(asVideo);
   const shown = base.slice().sort((a, b) => sort === "views" ? b.viewCount - a.viewCount : sort === "recent" ? (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") : (b.ratio ?? -1) - (a.ratio ?? -1));
+  const { rows, more } = useRows(shown, 24);
   const candidates = (found?.channels ?? []).filter(channel => foundChannelIds.has(channel.id) && (channel.median ?? 0) >= BREAKOUT.minMedian);
 
   const keep = async (video: DiscoverVideo) => {
@@ -223,7 +225,7 @@ export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: b
         <select className="yp-in yp-w-auto" aria-label="정렬" value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="ratio">평소 대비 높은 순</option><option value="views">조회수 높은 순</option><option value="recent">최신순</option></select>
       </div>
       {source === "found" && busy ? <p className="yp-pempty" role="status">유튜브에서 {label} 영상을 찾고 채널마다 평소 조회수를 재는 중이에요… {"category" in pick && pick.category === "all" ? "(전체는 20초쯤 걸려요)" : ""}</p>
-        : shown.length ? <div className="yp-ref-grid">{shown.map(video => <article key={video.id} className="yp-ref">
+        : shown.length ? <><div className="yp-ref-grid">{rows.map(video => <article key={video.id} className="yp-ref">
           <a className="yp-ref-thumb" href={video.url} target="_blank" rel="noreferrer" style={video.thumbnail ? { backgroundImage: `url(${video.thumbnail})` } : undefined} aria-label={`${video.title} 유튜브에서 보기`}>
             {video.durationSeconds ? <span>{durationLabel(video.durationSeconds)}</span> : null}</a>
           <div className="yp-ref-b">
@@ -238,7 +240,7 @@ export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: b
               {/* 로건 QA 10/30: the card's reason came over empty — the search words (or the video's title) start the 주제, its source the 메모. */}
               <Link className="yp-btn yp-sm" href={newVideoHref([video], { note: `참고 영상에서 시작: ${video.title} · ${video.channelTitle}`, channel: card?.id })}>새 영상으로 만들기</Link></div>
             {keepFailed[video.id] ? <span className="yp-errline" role="alert">담지 못했어요: {keepFailed[video.id]}</span> : null}
-          </div></article>)}</div>
+          </div></article>)}</div>{more}</>
         : <p className="yp-pempty">{source === "kept" ? "담아 둔 영상이 없어요. 찾은 영상에서 [틈새 재료로 담기]를 눌러요." : source === "tracked" ? "매일 보는 채널에서 평소보다 크게 나온 영상이 생기면 여기에 모여요. ① 채널 모으기에서 채널을 넣어요."
           : emptyCache ? "저장된 검색 결과가 없어요. 찾기를 눌러 첫 검색을 시작하세요." : onlyBreakouts && foundVideos.length ? `분류에 맞는 영상 ${foundVideos.length}개 중 평소의 ${BREAKOUT.ratio}배를 넘은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요.` : "찾은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요."}</p>}
     </> : null}

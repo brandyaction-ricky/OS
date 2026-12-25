@@ -1232,6 +1232,7 @@
 .linear-shell .ui-v2.yp .yp-mv-head h1{margin:0;font-size:22px}
 .linear-shell .ui-v2.yp .yp-mv-new{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border:1.5px solid var(--accent);background:var(--accent-soft);border-radius:10px;padding:12px;margin:0 0 14px}
 .linear-shell .ui-v2.yp .yp-mv-new .yp-in{flex:1;min-width:220px;height:40px;font-size:15px}
+.linear-shell .ui-v2.yp .yp-more-rows{display:flex;margin:14px auto 0}
 .linear-shell .ui-v2.yp .yp-mv-list{display:flex;flex-direction:column;gap:8px;container:yp-list / inline-size}
 .linear-shell .ui-v2.yp .yp-mv{display:grid;align-items:center;gap:20px;border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--card);grid-template-columns:minmax(0,1fr) 140px 92px 186px;transition:border-color .15s ease,box-shadow .15s ease}
 .linear-shell .ui-v2.yp .yp-mv:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line-soft));box-shadow:0 4px 14px color-mix(in srgb,var(--media-shadow) 8%,transparent)}
@@ -1793,6 +1794,11 @@
 .linear-shell .ui-v2.yp .yp-snote-pop.yp-snote-new{margin-top:0}
 .linear-shell .ui-v2.yp .yp-snote-pop .yp-snote-list{max-height:260px;overflow:auto}
 .linear-shell .ui-v2.yp .yp-snotes{margin-top:8px}
+.linear-shell .ui-v2.yp .yp-rte.yp-tall div:has(>div>[contenteditable]){max-height:72vh;overflow:auto}
+.linear-shell .ui-v2.yp .yp-snotes .yp-card-b>.yp-snote-list,
+.linear-shell .ui-v2.yp .yp-brackets ol,
+.linear-shell .ui-v2.yp .yp-stylecheck ul,
+.linear-shell .ui-v2.yp .yp-pd .yp-pd-list{max-height:60vh;overflow:auto}
 /* 아카이브 (텔레그램 레퍼런스 카드) */
 .linear-shell .ui-v2.yp .yp-arc{display:grid;gap:12px}
 .linear-shell .ui-v2.yp .yp-arc-topics{display:flex;flex-wrap:wrap;gap:6px}
@@ -1831,8 +1837,6 @@
 .linear-shell .ui-v2.yp .yp-arc-table table{width:100%;border-collapse:collapse;font-size:14px}
 .linear-shell .ui-v2.yp .yp-arc-table th,.linear-shell .ui-v2.yp .yp-arc-table td{padding:6px 8px;border-bottom:1px solid var(--line-soft);text-align:left;vertical-align:top}
 .linear-shell .ui-v2.yp .yp-arc-table th{color:var(--muted);font-weight:600;white-space:nowrap}
-.linear-shell .ui-v2.yp .yp-arc-new{width:100%;height:100%;min-height:160px;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--muted);font:inherit;font-size:15px;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
-.linear-shell .ui-v2.yp .yp-arc-new:hover{color:var(--text);border-color:var(--accent);background:var(--accent-soft)}
 .linear-shell .ui-v2.yp .yp-arc-page{max-width:720px}
 .linear-shell .ui-v2.yp .yp-arc-page .yp-modal-b{display:grid;gap:10px}
 .linear-shell .ui-v2.yp .yp-arc-page .yp-lbl{margin:0}

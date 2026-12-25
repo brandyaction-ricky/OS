@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Images, Plus, SlidersHorizontal, Table2, X } from "lucide-react";
-import { MoreMenu } from "./youtube-process-menu";
+import { MoreMenu, useRows } from "./youtube-process-menu";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
 import { instagramEmbed, threadsPicture } from "@/lib/instagram-embed";
@@ -237,6 +237,7 @@ export function YoutubeArchiveScreen() {
   const sortKey = (card: ArchiveCard) => { const grade = gradeOf(card);
     return sort === "views" ? Number(card.views) || -1 : sort === "likes" ? Number(card.likes) || -1 : sort === "perf" ? grade.perfRatio ?? -1 : grade.contribRatio ?? -1; };
   if (sort !== "new") shown.sort((a, b) => sortKey(b) - sortKey(a));
+  const { rows, more } = useRows(shown, 24);
   const gradeSelect = (label: string, value: GradeFilter, set: (next: GradeFilter) => void) => <label className="yp-arc-f"><span>{label}</span>
     <select className="yp-in" value={value} onChange={(event) => set(event.target.value as GradeFilter)}>{GRADE_FILTERS.map((option) => <option key={option}>{option}</option>)}</select></label>;
   const sortHead = (key: Sort, label: string) => <th aria-sort={sort === key ? "descending" : undefined}>
@@ -322,7 +323,7 @@ export function YoutubeArchiveScreen() {
     </div> : null}
     {!list ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : !shown.length ? <p className="yp-hint">{cards.length ? "조건에 맞는 카드가 없어요." : "아직 모인 링크가 없어요. 아카이브 방에 링크를 올리면 1분 안에 여기 나타나요."}</p>
-      : view === "gallery" ? <ul className="yp-arc-grid">{shown.map((card) => <li key={card.id} className="yp-arc-card">
+      : view === "gallery" ? <><ul className="yp-arc-grid">{rows.map((card) => <li key={card.id} className="yp-arc-card">
         {picture(card)}
         <div className="yp-arc-body">
           <b className="yp-arc-title">{nameOf(card)}</b>
@@ -336,15 +337,15 @@ export function YoutubeArchiveScreen() {
           {controls(card)}{ways(card)}
         </div>
       </li>)}
-        <li><button type="button" className="yp-arc-new" onClick={openPage}><Plus size={16} aria-hidden="true" /> 새 페이지</button></li></ul>
+      </ul>{more}</>
       : <div className="yp-arc-table"><table><thead><tr><th>제목</th><th>주제</th><th>형식</th><th>플랫폼</th>{sortHead("views", "조회수")}{sortHead("likes", "좋아요")}<th>팔로워</th>
         {sortHead("perf", "성과도")}{sortHead("contrib", "기여도")}<th>올린 사람</th><th>방</th><th>게시일</th><th>상태</th><th>원본</th></tr></thead>
-        <tbody>{shown.map((card) => { const grade = gradeOf(card);
+        <tbody>{rows.map((card) => { const grade = gradeOf(card);
           return <tr key={card.id}><td>{nameOf(card)}{card.mentions ? <small> · 추가 언급 {card.mentions}</small> : null}</td><td>{card.topic}</td><td>{card.format}</td>
           <td>{card.platform}</td><td>{count(card.views) || "–"}</td><td>{count(card.likes) || "–"}</td><td>{count(card.followers) || "–"}</td>
           <td>{grade.perf ? <Badge label={grade.basis} grade={grade.perf} /> : <small>수치 없음</small>}</td><td>{grade.contrib ? <Badge label={grade.basis} grade={grade.contrib} /> : <small>수치 없음</small>}</td>
           <td>{card.who}</td><td>{card.room}</td><td>{day(card.at || card.createdAt)}</td><td>{card.state}</td>
-          <td>{card.link ? <a href={card.link} target="_blank" rel="noreferrer">열기</a> : "–"}</td></tr>; })}</tbody></table></div>}
+          <td>{card.link ? <a href={card.link} target="_blank" rel="noreferrer">열기</a> : "–"}</td></tr>; })}</tbody></table>{more}</div>}
     {list?.truncated ? <p className="yp-hint">최근 2,000장까지 보여요.</p> : null}
     {list ? <details className="yp-arc-bounds">
       <summary>성과 등급은 어떻게 매기나요?</summary>

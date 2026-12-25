@@ -410,7 +410,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {noteOn ? <div className="yp-note yp-gray yp-snote-mode" role="status"><MessageSquare size={16} className="yp-i" aria-hidden="true" /><div>
             <b>의견 모드</b> · 고칠 글을 드래그하면 의견 칸이 열려요. 끝내려면 Esc.</div></div> : null}
           <div className="yp-snote-wrap" ref={noteWrap}>
-            <div className={`yp-rte yp-tall${noteOn ? " yp-noting" : ""}`} ref={editorBox} onMouseUp={peekAt} onKeyUp={capture} onBlur={() => { if (dirty) saveNow(); }}>
+            <div className={`yp-rte yp-tall${noteOn ? " yp-noting" : ""}`} ref={editorBox} onScrollCapture={() => setPeek(null)} onMouseUp={peekAt} onKeyUp={capture} onBlur={() => { if (dirty) saveNow(); }}>
               <KnowledgeRichEditor ref={editor} key={`${editorKey}-${viewing?.v ?? "cur"}`} markdown={viewing?.md ?? form.script} accessToken={page.accessToken} disabled={!editable || Boolean(viewing)}
                 onChange={markdown => { if (!viewing && markdown !== form.script) edit({ script: markdown }); }} onError={message => page.setError(message)} />
             </div>

@@ -1,5 +1,5 @@
 "use client";
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 /** 「⋯」: the actions a row needs now and then, so its one main button stays easy to find. Native popover: Esc and a click outside close it. */
@@ -15,4 +15,11 @@ export function MoreMenu({ label, children }: { label: string; children: ReactNo
   return <><button ref={button} type="button" className="yp-ib yp-menu-b" popoverTarget={id} aria-label={label} title="더 보기"><MoreHorizontal size={18} aria-hidden="true" /></button>
     <div id={id} popover="auto" className="yp-menu" onBeforeToggle={event => { if (event.newState === "open") place(event.currentTarget); }}
       onClick={event => { if ((event.target as HTMLElement).closest("button")) event.currentTarget.hidePopover(); }}>{children}</div></>;
+}
+
+/** A long list opens with `size` rows; one button brings the next ones. */
+export function useRows<T>(all: readonly T[], size: number): { rows: T[]; more: ReactNode } {
+  const [count, setCount] = useState(size);
+  return { rows: all.slice(0, count), more: all.length > count
+    ? <button type="button" className="yp-btn yp-more-rows" onClick={() => setCount(count + size)}>{all.length - count}개 더 보기</button> : null };
 }

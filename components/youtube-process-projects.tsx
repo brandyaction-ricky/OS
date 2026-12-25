@@ -15,7 +15,7 @@ import { useSession } from "./session-provider";
 import { useYoutubeCanConfirm } from "./use-youtube-confirm";
 import { errorMessage, youtubeProcessClient, type YpLegacyTopic, type YpMember } from "./youtube-process-data";
 import { md } from "./youtube-process-frame";
-import { MoreMenu } from "./youtube-process-menu";
+import { MoreMenu, useRows } from "./youtube-process-menu";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
 
@@ -134,6 +134,7 @@ export function YoutubeProjectsScreen() {
   const inView = searchProjects(sorted, query).filter(row => filter === "unpublished" ? unposted(row) : filter === "done" ? row.yp.stage === "done" && !unposted(row) : row.yp.stage !== "done" && (filter === "open" || row.assigneeId === profile?.id));
   const inCategory = (row: YpProject) => category === "all" || libraryCategory(row.yp.cardCategory, row.cardSummary) === category;
   const shown = inView.filter(inCategory);
+  const { rows, more } = useRows(shown, 30);
   const binSearch = trashedHere.filter(item => !query.trim() || projectName(item.project).toLocaleLowerCase("ko-KR").includes(query.trim().toLocaleLowerCase("ko-KR")));
   const binShown = binSearch.filter(item => inCategory(item.project));
   const legacyShown = filter === "unpublished" || filter === "done" || filter === "trash" || (platform && platform !== "longform") ? [] : legacy.filter(topic => !query.trim() || topic.title.toLocaleLowerCase("ko-KR").includes(query.trim().toLocaleLowerCase("ko-KR")));
@@ -192,7 +193,7 @@ export function YoutubeProjectsScreen() {
             </div>; })}
           {!binShown.length ? <p className="yp-pempty">{category !== "all" ? `휴지통에 ${LIBRARY_LABELS[category]} 카드뉴스가 없어요` : query ? "검색 결과가 없어요" : "휴지통이 비었어요"}</p> : null}
         </div> : <div className={`yp-mv-list${cardLibrary ? " yp-library-list" : ""}`}>
-          {shown.map(project => { const next = nextAction(project); const pd = pdName(project.assigneeId);
+          {rows.map(project => { const next = nextAction(project); const pd = pdName(project.assigneeId);
             // One grid per row (owner request 2026-10-25): title and next step · progress · PD · button line up down the list.
             // The platform as 주제 찾기 names it, in its colour: 롱폼 · 숏폼 · 릴스 · 광고.
             const platform = project.yp.topic.type ? projectPlatform(project.yp.topic) : null;
@@ -228,6 +229,7 @@ export function YoutubeProjectsScreen() {
                   {mayTrash(project, profile?.id, admin) ? <button type="button" className="yp-danger" onClick={() => openTrash(project)}><Trash2 size={15} aria-hidden="true" />휴지통으로</button> : null}
                 </MoreMenu></div>
             </div>; })}
+          {more}
           {legacyShown.map(topic => <div key={topic.id} className="yp-mv">
             <div className="yp-mv-m"><div className="yp-mv-t" title={topic.title}>{topic.title}</div><div className="yp-mv-s">이전 화면에서 하던 영상이에요</div></div>
             <div className="yp-mv-act"><button type="button" className="yp-btn yp-pri" onClick={() => { setMoving(topic); moveDialog.current?.showModal(); }}>옮겨서 이어 하기</button></div></div>)}
