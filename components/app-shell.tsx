@@ -263,12 +263,14 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   }, []);
 
   useEffect(() => {
+    // 한눈에 보기 exists only in the v1 menu; without it a first visit opens 콘텐츠.
+    const groupIds = youtubeV1Enabled ? SIDEBAR_STAGE_IDS : SIDEBAR_STAGE_IDS.filter(id => id !== "overview");
     try {
       const stored = JSON.parse(window.localStorage.getItem(GROUPS_STORAGE_KEY) ?? "{}");
-      setOpenGroups(restoreSidebarGroups(SIDEBAR_STAGE_IDS, activeStageId, stored));
+      setOpenGroups(restoreSidebarGroups(groupIds, activeStageId, stored));
       setCollapsed(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) === "true");
-    } catch { setOpenGroups(restoreSidebarGroups(SIDEBAR_STAGE_IDS, activeStageId, null)); }
-  }, [activeStageId]);
+    } catch { setOpenGroups(restoreSidebarGroups(groupIds, activeStageId, null)); }
+  }, [activeStageId, youtubeV1Enabled]);
 
   const toggleGroup = (id: string) => {
     const next = toggleSidebarGroup(openGroups, id);
