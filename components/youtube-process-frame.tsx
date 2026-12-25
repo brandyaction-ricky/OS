@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Clock, Info, PauseCircle } from "lucide-react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AlertTriangle, ArrowRight, Check, ChevronDown, ChevronUp, Clock, Info, PauseCircle } from "lucide-react";
 import { canReopen, editedSinceDecision, GATE_FIELDS, gateFields, gateName, reopenWhy } from "@/lib/youtube-process/confirm";
 import { mayTrash, projectHref, projectName, stepHref, stepName, YP_FLOW, kindLabel, YP_STAGE_INDEX, type YpGate, type YpProject } from "@/lib/youtube-process/project";
 import { setEditGuard } from "@/lib/api-client";
@@ -216,7 +216,7 @@ export function GateBanner({ page, gate, okExtra }: { page: YpPage; gate: YpGate
   if (info.state === "hold") return <div className="yp-note yp-bad" role="status"><PauseCircle size={16} className="yp-i" aria-hidden="true" /><div><b>보류됨 · {md(info.decidedAt)} · 대표</b><br />사유: “{info.reason}”<br />손본 뒤 컨펌할 수 있어요.</div></div>;
   if (info.state === "ok") return <div className="yp-note yp-ok" role="status"><Check size={16} className="yp-i" aria-hidden="true" /><div><b>{name} OK{info.decidedAt ? ` · ${md(info.decidedAt)}` : ""} · {info.self ? "PD 컨펌" : "대표"}</b>
     {canReopen(project, gate) && page.client ? <> <ReopenButton project={project} gate={gate} client={page.client} onDone={next => page.setBundle(current => current ? { ...current, project: next } : current)} onError={page.fail} /></>
-      : reopenWhy(project, gate) ? <><br /><span className="yp-hint">{reopenWhy(project, gate)}</span></> : null}
+      : reopenWhy(project, gate) ? <span className="yp-okwhy">{reopenWhy(project, gate)}</span> : null}
     {okExtra}<GateNotes project={project} gate={gate} /></div></div>;
   return <GateNotes project={project} gate={gate} />;
 }
@@ -256,8 +256,8 @@ export function ReplyForm({ control }: { control: ReturnType<typeof useGate> }) 
 }
 
 /** 영상 주제 card with 더 보기 (시안 subjHTML · moreHTML). */
-/** title: the confirmed 제목 A, shown instead of the topic line once there is one (제작). */
-export function Subject({ page, title }: { page: YpPage; title?: string }) {
+/** title: the confirmed 제목 A, shown instead of the topic line once there is one (제작). gate: the 컨펌 this step stands on, as a mark here instead of a strip of its own. */
+export function Subject({ page, title, gate }: { page: YpPage; title?: string; gate?: YpGate }) {
   const [open, setOpen] = useState(false);
   const project = page.bundle!.project;
   const [saving, setSaving] = useState(false);
@@ -265,9 +265,12 @@ export function Subject({ page, title }: { page: YpPage; title?: string }) {
   // 로건 QA 10/30: a 숏폼's references are kept on its 대본 step — 10 of them read 「없음」 here.
   const refs = [...project.yp.topic.refs, ...(page.bundle!.stages.shortScript?.data.refs ?? [])].filter((ref, at, all) => all.findIndex(row => row.url === ref.url) === at);
   return <>
-    <section className="yp-subj"><div className="yp-subj-m"><div className="yp-subj-k">{title ? "확정한 제목 A" : project.yp.topic.type === "card" ? "카드 주제" : "영상 주제"}</div><div className="yp-subj-t">{title || projectName(project)}</div>
-      <div className="yp-subj-meta"><span className="yp-tag">{kindLabel(project) || "유형 없음"}</span><span>담당 PD: {pd}</span></div></div>
-      <button type="button" className="yp-btn" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "접기" : "더 보기"} {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button></section>
+    <section className="yp-subj"><span className="yp-tag">{kindLabel(project) || "유형 없음"}</span>
+      <div className="yp-subj-t">{title ? <span className="yp-subj-k">확정한 제목 A</span> : null}{title || projectName(project)}</div>
+      {gate && project.yp.gates[gate].state === "ok" ? <span className="yp-tag yp-ok" title={reopenWhy(project, gate) || undefined}><Check size={12} aria-hidden="true" /> {gateName(gate, project.yp.topic.type)} OK</span> : null}
+      {gate && page.client && canReopen(project, gate) ? <ReopenButton project={project} gate={gate} client={page.client} onDone={next => page.setBundle(current => current ? { ...current, project: next } : current)} onError={page.fail} /> : null}
+      <span className="yp-subj-pd">담당 PD: {pd}</span>
+      <button type="button" className="yp-btn yp-sm" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? "접기" : "더 보기"} {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}</button></section>
     {open ? <section className="yp-card yp-more"><div className="yp-card-b"><dl className="yp-kv">
       {project.yp.topic.type === "card" && project.yp.stage === "draft" && project.yp.gates.draft.state === "none" && page.client && <><dt>카드 정보</dt><dd><form key={project.id} className="yp-row-btns" onSubmit={async event => {
         event.preventDefault();
@@ -292,37 +295,47 @@ export function Subject({ page, title }: { page: YpPage; title?: string }) {
 }
 
 /** Every step screen: progress line, page title, the step's own heading (시안 stageHead) and the shared notices. */
-export function YpFrame({ page, view, action, mobileAction, header, title, sub, savedAt, onSave, saveDisabled, todo, children }: {
-  page: YpPage; view: number; action: YpAction | null; mobileAction?: YpAction; header: ReactNode; title: string; sub: string; savedAt?: string; onSave?: () => void; saveDisabled?: boolean;
+export function YpFrame({ page, view, action, mobileAction, header, title, sub, savedAt, onSave, saveDisabled, tools, todo, children }: {
+  page: YpPage; view: number; action: YpAction | null; mobileAction?: YpAction; header: ReactNode; title: string; sub: string; savedAt?: string; onSave?: () => void; saveDisabled?: boolean; /** Buttons for the whole step (내 AI), beside 임시 저장. */ tools?: ReactNode;
   /** What this step still needs, shown with the next button at the end of the step (owner request 2026-10-21: no guide text). */
   todo?: { label: string; done: boolean }[]; children?: ReactNode;
 }) {
   if (!page.id) return <>{header}<p className="yp-hint" role="status">영상을 여는 중이에요…</p></>;
-  if (!page.bundle) return <>{header}{page.error ? <div className="yp-note yp-warn" role="alert"><div>{page.error} <button type="button" className="yp-lnk" onClick={() => void page.reload()}>다시 불러오기</button></div></div>
+  if (!page.bundle) return <>{header}{page.error ? <div className="yp-note yp-warn" role="alert"><div>{page.error} <button type="button" className="yp-btn yp-sm" onClick={() => void page.reload()}>다시 불러오기</button></div></div>
     : <p className="yp-hint" role="status">영상을 불러오는 중이에요…</p>}</>;
   return <>
-    {action ? <YoutubeFlow project={page.bundle.project} view={view} action={action} mobileAction={mobileAction} /> : null}
+    {action ? <YoutubeFlow project={page.bundle.project} view={view} action={action} /> : null}
     {/* The step is the page heading here (시안 stageHead); the menu name stays in the breadcrumb. */}
-    <header className="page-header"><div className="page-title-group"><h1 className="page-title" data-ui="page-title">{title}</h1><p>{sub}</p></div>
-      {onSave ? <div className="header-actions yp-stool">{savedAt ? <span className="yp-stamp"><i />저장됨 {savedAt}</span> : null}<button type="button" className="yp-btn yp-sm" disabled={saveDisabled} onClick={onSave}>임시 저장</button></div> : null}</header>
-    {page.conflict ? <div className="yp-note yp-warn" role="alert"><div>다른 사람이 먼저 고쳤어요. <button type="button" className="yp-lnk" onClick={() => void page.reload()}>새로 불러오기</button> (지금 쓴 내용은 사라져요)</div></div> : null}
+    <header className="page-header"><div className="page-title-group"><h1 className="page-title" data-ui="page-title">{title}</h1>{sub ? <p>{sub}</p> : null}</div>
+      {onSave || tools ? <div className="header-actions yp-stool">{tools}{onSave && savedAt ? <span className="yp-stamp"><i />저장됨 {savedAt}</span> : null}{onSave ? <button type="button" className="yp-btn yp-sm" disabled={saveDisabled} onClick={onSave}>임시 저장</button> : null}</div> : null}</header>
+    {page.conflict ? <div className="yp-note yp-warn" role="alert"><div>다른 사람이 먼저 고쳤어요. <button type="button" className="yp-btn yp-sm" onClick={() => void page.reload()}>새로 불러오기</button> (지금 쓴 내용은 사라져요)</div></div> : null}
     {page.error ? <div className="yp-note yp-warn" role="alert"><div>{page.error}</div></div> : null}
     {children}
-    {action ? <StepFooter action={action} todo={todo} /> : null}
+    {action ? <StepFooter action={action} mobileAction={mobileAction} todo={todo} /> : null}
   </>;
 }
 
-/** The end of every step: what is left (✓ done · ○ to do) and the same one button as the progress line. */
-export function StepFooter({ action, todo = [] }: { action: YpAction; todo?: { label: string; done: boolean }[] }) {
+/** The bar at the bottom of the window on every step: what is left (✓ done · ○ to do) and the step's one main button. */
+export function StepFooter({ action: mainAction, mobileAction, todo = [] }: { action: YpAction; mobileAction?: YpAction; todo?: { label: string; done: boolean }[] }) {
+  const mobile = useSyncExternalStore(watchMobile, () => window.matchMedia(mobileQuery).matches, () => false);
+  const action = mobile && mobileAction ? mobileAction : mainAction;
   const left = todo.filter(item => !item.done);
+  // A state with nothing to press is already on the progress line.
+  if (action.kind === "status" && !action.secondary) return null;
   return <div className="yp-foot">
     <div className="yp-foot-left">{action.kind === "status" ? <span>{action.status}</span> : todo.length ? <>
       <span>{left.length ? `남은 것 ${left.length}개` : "다 채웠어요"}</span>
-      {todo.map(item => <span key={item.label} className={item.done ? "yp-o" : "yp-x"}>{item.done ? "✓" : "○"} {item.label}</span>)}</> : action.kind === "button" && action.reason ? <span>{action.reason}</span> : null}</div>
-    {action.kind === "status" ? (action.secondary ? <button type="button" className="yp-btn" onClick={action.secondary.onClick}>{action.secondary.label}</button> : null)
-      : action.kind === "link" ? <Link className="yp-btn yp-pri yp-lg" href={action.href}>{action.label} →</Link>
-      : <>{action.extra}<button type="button" className="yp-btn yp-pri yp-lg" disabled={Boolean(action.reason) || action.busy} onClick={action.onClick}>{action.busy ? "처리 중…" : action.label} →</button></>}
+      {todo.map(item => <span key={item.label} className={item.done ? "yp-o" : "yp-x"}>{item.done ? "✓" : "○"} {item.label}</span>)}</> : action.kind === "button" && action.reason ? <span className="yp-x">{action.reason}</span> : null}</div>
+    <div className="yp-foot-act">{action.kind === "status" ? <button type="button" className="yp-btn yp-lg" onClick={action.secondary!.onClick}>{action.secondary!.label}</button>
+      : action.kind === "link" ? <Link className="yp-btn yp-pri yp-lg" href={action.href}>{action.label}<ArrowRight size={16} aria-hidden="true" /></Link>
+      : <>{action.notice}{action.extra}<button type="button" className="yp-btn yp-pri yp-lg" disabled={Boolean(action.reason) || action.busy} title={action.reason || undefined} onClick={action.onClick}>{action.busy ? "처리 중…" : action.label}<ArrowRight size={16} aria-hidden="true" /></button></>}</div>
   </div>;
+}
+const mobileQuery = "(max-width: 700px)";
+function watchMobile(listener: () => void) {
+  const media = window.matchMedia(mobileQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
 }
 
 /** A step not reached yet (시안 lockedPage). */

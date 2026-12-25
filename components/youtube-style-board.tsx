@@ -146,7 +146,7 @@ export function YoutubeStyleBoardScreen() {
             : <p className="yp-muted">{kit.confirmed ? `지금 쓰는 묶음: v${kit.confirmed.version} · ${kit.confirmed.by} · ${kit.confirmed.at.slice(0, 10)}` : "확정한 묶음이 없어 이 채널 영상은 지금처럼 만들어요."}</p>}
           {board.admin ? <button type="button" className="yp-btn yp-pri" disabled={busy || !(format ? themed.length || kit.confirmed : draft.parts.length) || confirmedSame} onClick={() => void save(true)}>{confirmedSame ? `확정됨 (v${kit.confirmed!.version})` : "확정하기"}</button>
             : <button type="button" className="yp-btn yp-pri" disabled={busy || !changed} onClick={() => void save(false)}>{changed ? "저장하기" : "저장됨"}</button>}
-          {board.admin && changed && !confirmedSame ? <button type="button" className="yp-lnk" disabled={busy} onClick={() => void save(false)}>확정하지 않고 저장만</button> : null}
+          {board.admin && changed && !confirmedSame ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => void save(false)}>확정하지 않고 저장만</button> : null}
           <p className="yp-hint yp-sb-flat">{confirmedSame ? format ? "확정돼 있어요. 이 채널의 다음 영상부터 이 값으로 그려요." : "확정돼 있어요. 이 채널의 새 영상 기획표가 이 묶음에서 먼저 골라요." : !board.admin ? "확정은 대표가 해요. 저장해 두면 대표가 보고 확정해요." : format ? "확정하면 이 채널의 다음 영상부터 이 값으로 그려요. 만들고 있는 영상은 그대로예요." : "확정하면 이 채널의 새 영상 기획표가 이 묶음에서 먼저 골라요. 만들고 있는 영상은 그대로예요."}</p>
           {saved ? <p className="yp-hint yp-sb-flat" role="status">{saved}</p> : null}
           {error ? <div className="yp-errline" role="alert">{error}</div> : null}

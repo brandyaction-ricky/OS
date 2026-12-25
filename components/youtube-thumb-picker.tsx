@@ -171,7 +171,7 @@ export function ThumbPicker({ page, title, planCopies, dirKey = "", picked, can,
     {(onMake && can && makeFrame === "collage") || frame === "collage" ? <details className="yp-look-box">
       <summary>콜라주형 조립 설정 · 이 편만 바꾸기 <span className="yp-hint">{JSON.stringify(thumbLook ?? null) === JSON.stringify(channel?.thumbLook ?? null) ? "지금은 채널 기본" : "이 편만 바꿈"} · 그림은 다음 후보부터, 색 · 자리 · 톤은 바로 보여요</span></summary>
       <ThumbLookFields look={thumbLook} onChange={setThumbLook} />
-      <div className="yp-row-btns"><button type="button" className="yp-lnk" onClick={() => setThumbLook(channel?.thumbLook)}>채널 기본으로</button></div>
+      <div className="yp-row-btns"><button type="button" className="yp-btn yp-sm" onClick={() => setThumbLook(channel?.thumbLook)}>채널 기본으로</button></div>
     </details> : null}
     {list.length ? <>
       <div className="yp-tp-bar">

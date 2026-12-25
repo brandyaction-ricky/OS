@@ -95,9 +95,9 @@ function PageHead({page,name}:{page:AutomationPage;name:string}){
   const scope=company?"회사 공통 · 구성원 전체에 적용":page==="threads"||page==="review"?"내 글은 나만 보임 · 팀 검토함은 사내 구성원 열람":"나만 보임";
   const info=PAGE_INFO[page],guide=PAGE_GUIDES[`/automation/${page}`];
   const process=info.title.match(/^([①-⑦])\s/),title=process?info.title.slice(2):info.title;
-  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {company?"회사 설정":`${name}의 작업 공간`} · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div><p>{company?"저장한 회사 비용·검토·발행 기준은 저장 이후의 작업에 적용됩니다.":selectedThread?"Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.":info.description}</p></div></header>
+  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {company?"회사 설정":`${name}의 작업 공간`} · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div>{company?<p>저장한 뒤의 작업부터 적용됩니다.</p>:selectedThread?<p>Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.</p>:guide?null:<p>{info.description}</p>}</div></header>
     {page==="cardnews"?<p className="ca-v07-guide">이전 자동화 자료 보관 영역입니다. 새 카드뉴스와 기존 제작 작업은 <Link href="/content/projects?platform=card">내 카드뉴스</Link>에서 확인하세요.</p>:null}
-    {selectedThread?null:<div className="ca-v07-guide"><strong>이 화면에서 할 일</strong><span>{guide.steps.map((step,i)=><span key={step}>{i+1}. {step}</span>)}</span>{page!=="topics"?<Link href={info.next}>다음 단계 →</Link>:null}</div>}</>;
+    {selectedThread?null:<div className="ca-v07-guide"><strong>이 화면에서 할 일</strong><span>{guide.steps.map((step,i)=><span key={step}>{i+1}. {step}</span>)}</span>{page!=="topics"?<Link className="secondary-button" href={info.next}>다음 단계</Link>:null}</div>}</>;
 }
 function Tabs({base,tabs,active,param="tab"}:{base:string;tabs:{id:string;label:string}[];active:string;param?:string}){
   return <div className="ca-v07-tabs" role="tablist">{tabs.map(tab=><Link key={tab.id} role="tab" aria-selected={active===tab.id} className={active===tab.id?"active":""} href={`${base}?${param}=${tab.id}`}>{tab.label}</Link>)}</div>;

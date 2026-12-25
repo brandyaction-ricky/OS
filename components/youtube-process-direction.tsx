@@ -14,15 +14,15 @@ export function DirectionFields({ value, can, onChange }: { value: YpDirection; 
   const [own, setOwn] = useState(false);
   const writing = own || Boolean(gives && !listed(gives));
   return <div className="yp-dir-fields">
-    <div><div className="yp-fld-h"><b>해 주는 일</b><span className="yp-gq">이 영상이 시청자에게 무엇을 해 주나요? 하나만 골라요</span></div>
+    <div><div className="yp-fld-h"><b>해 주는 일</b><span className="yp-gq">시청자에게 무엇을 해 주나요?</span></div>
       <div className="yp-dir-kinds" role="radiogroup" aria-label="해 주는 일">
         {GIVES.map(item => <button key={item.name} type="button" role="radio" aria-checked={!writing && gives === item.name} className={`yp-rc${!writing && gives === item.name ? " yp-on" : ""}`} disabled={!can("gives")}
           onClick={() => { setOwn(false); onChange({ gives: item.name }, true); }}><span><b>{item.name}</b><small>{item.line}</small></span></button>)}
         <button type="button" role="radio" aria-checked={writing} className={`yp-rc${writing ? " yp-on" : ""}`} disabled={!can("gives")} onClick={() => { setOwn(true); if (listed(gives)) onChange({ gives: "" }); }}><span><b>직접 쓰기</b><small>맞는 것이 없을 때 적어요</small></span></button></div>
       {writing ? <input className="yp-in" aria-label="해 주는 일 직접 쓰기" maxLength={GIVES_MAX} readOnly={!can("gives")} value={gives} placeholder="예) 실수를 미리 피하게 해 줌" onChange={event => onChange({ gives: event.target.value })} /> : null}</div>
-    <div><div className="yp-fld-h"><b>약속</b><span className="yp-gq">보고 나면 시청자가 무엇을 알거나 할 수 있나요?</span></div>
+    <div><div className="yp-fld-h"><b>약속</b><span className="yp-gq">보고 나면 무엇을 알거나 할 수 있나요? 한 문장으로 적어요</span></div>
       <textarea className="yp-in" rows={2} aria-label="약속" maxLength={PROMISE_MAX} readOnly={!can("promise")} value={value.promise ?? ""} placeholder="예) 마케팅이 무엇을 하는 일인지 한 문장으로 설명할 수 있다" onChange={event => onChange({ promise: event.target.value })} />
-      <p className="yp-hint">한 문장으로 적어요. 기획안 · 구성안 · 최종 검토에 이 문장이 그대로 나와요.</p></div>
+      </div>
   </div>;
 }
 
@@ -70,13 +70,12 @@ export function FitLine({ name, text, fit, dirKey, can, onChange }: { name: stri
   const judged = state === "on" || state === "off", choose = can && (editing || !judged);
   const write = (patch: Partial<YpFit>, now?: boolean) => onChange?.({ dir: dirKey, text, ...(judged ? { on: fit!.on, why: fit!.why } : {}), ...patch }, now);
   return <div className="yp-fit" role="group" aria-label={`${name} 방향`}>
-    <span className={`yp-tag ${FIT[state][0]}`}>{FIT[state][1]}</span>
+    <span className={`yp-tag ${FIT[state][0]}`} title={state === "again" ? "지금 방향을 정하기 전에 쓴 문구예요. 방향에 맞는지 다시 봐 주세요." : undefined}>{FIT[state][1]}</span>
     {judged && fit!.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 추정</span> : null}
     {choose ? <span className="yp-seg2 yp-sm" role="group" aria-label={`${name} 방향 정하기`}>{([[true, "방향 맞음"], [false, "벗어남"]] as const).map(([on, label]) => <button key={label} type="button" aria-pressed={judged && fit!.on === on} className={judged && fit!.on === on ? "yp-on" : ""}
       onClick={() => { setEditing(true); write({ on, ...(judged && fit!.on !== on ? { why: "" } : {}) }, true); }}>{label}</button>)}</span> : null}
     {choose && judged ? <input className="yp-in yp-sm2" aria-label={`${name} 이유`} maxLength={FIT_WHY_MAX} value={fit!.why ?? ""} placeholder={fit!.on ? "이유 한 줄 (선택)" : "예) 개념 이해 영상인데 할 일을 약속함"} onChange={event => write({ why: event.target.value })} />
-      : judged ? <span className="yp-fit-why">{fit!.why || "이유를 적지 않았어요"}</span>
-      : <span className="yp-muted">{state === "again" ? "지금 방향을 정하기 전에 쓴 문구예요. 방향에 맞는지 다시 봐 주세요." : "이 문구가 방향에 맞는지 정해 주세요."}</span>}
-    {can && judged ? <button type="button" className="yp-lnk" onClick={() => setEditing(value => !value)}>{editing ? "닫기" : "고치기"}</button> : null}
+      : judged ? <span className="yp-fit-why">{fit!.why || "이유를 적지 않았어요"}</span> : null}
+    {can && judged ? <button type="button" className="yp-btn yp-sm" onClick={() => setEditing(value => !value)}>{editing ? "닫기" : "고치기"}</button> : null}
   </div>;
 }

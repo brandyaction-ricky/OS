@@ -183,8 +183,8 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
           {collage ? <>
             <label className="yp-lbl">두 줄 함께 크기 {Math.round(blockScale * 100)}% <span className="yp-gq">옮기기는 미리보기에서 「두 줄」을 고르고 끌어요</span>
               <input type="range" min={70} max={150} value={Math.round(blockScale * 100)} onChange={(event) => change({ ...draft, block: { x: draft.block?.x ?? 0, y: draft.block?.y ?? 0, scale: Number(event.target.value) / 100 } })} /></label>
-            <div className="yp-row-btns">{draft.block ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, block: undefined })}>두 줄 제자리로</button> : null}
-              {draft.kickerAt ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, kickerAt: undefined })}>속마음을 두 줄 위로</button> : null}</div>
+            <div className="yp-row-btns">{draft.block ? <button type="button" className="yp-btn yp-sm" onClick={() => change({ ...draft, block: undefined })}>두 줄 제자리로</button> : null}
+              {draft.kickerAt ? <button type="button" className="yp-btn yp-sm" onClick={() => change({ ...draft, kickerAt: undefined })}>속마음을 두 줄 위로</button> : null}</div>
             <div className="yp-seg2 yp-sm" role="group" aria-label="조절할 줄">{(Object.keys(lineText) as ThumbCollageLine[]).map((key) =>
               <button key={key} type="button" className={shownLine === key ? "yp-on" : ""} onClick={() => setTuneLine(key)}>{LINE_NAME[key]}</button>)}</div>
             <label className="yp-lbl">크기 {lineText[shownLine]?.size}px<input type="range" min={24} max={240} value={lineText[shownLine]?.size ?? 100} onChange={(event) => setTune({ size: Number(event.target.value) })} /></label>
@@ -194,7 +194,7 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
             <label className="yp-lbl">가로 비율 {Math.round((shown.width ?? 1) * 100)}%<input type="range" min={70} max={110} value={Math.round((shown.width ?? 1) * 100)} onChange={(event) => setTune({ width: Number(event.target.value) / 100 })} /></label>
             {thumbEndMark(lineText[shownLine]?.text ?? "")[1] ? <label className="yp-lbl">끝 부호 「{thumbEndMark(lineText[shownLine]?.text ?? "")[1]}」 앞 간격 {shown.endGap ?? 0}px
               <input type="range" min={-30} max={60} value={shown.endGap ?? 0} onChange={(event) => setTune({ endGap: Number(event.target.value) })} /></label> : null}
-            {draft.tune?.[shownLine] ? <button type="button" className="yp-lnk" onClick={() => setTune(null)}>{LINE_NAME[shownLine]} 처음대로</button> : null}
+            {draft.tune?.[shownLine] ? <button type="button" className="yp-btn yp-sm" onClick={() => setTune(null)}>{LINE_NAME[shownLine]} 처음대로</button> : null}
             <details className="yp-look-box" open={Boolean(draft.look)}><summary>조립 설정 <span className="yp-hint">줄 색 · 속마음 자리 · 톤 · 글자 한도</span></summary>
               <ThumbLookFields look={draft.look} picture={false} onChange={(look) => change({ ...draft, look })} /></details>
           </> : basic ? <span className="yp-hint">크기 · 자리 · 기울기는 베마이 A안 그대로예요. 글자 수에 맞춰 OS가 줄을 칸에 맞춰요.</span> : red ? <>
@@ -202,11 +202,11 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
               return <button key={side} type="button" className={`yp-btn yp-sm${on ? " yp-on" : ""}`} aria-pressed={on} title={`가로 ${RED_KICKER_X[side]} 가운데`} onClick={() => at && change({ ...draft, kickerAt: at })}>소문구 {side === "left" ? "왼쪽" : "오른쪽"}</button>; })}
               <button type="button" className={`yp-btn yp-sm${draft.kickerInk ? " yp-on" : ""}`} aria-pressed={Boolean(draft.kickerInk)} onClick={() => change({ ...draft, kickerInk: draft.kickerInk ? undefined : "black" })}>검은 글자</button></div>
               <span className="yp-hint">소문구는 사람 반대쪽, 사진이 빈 쪽에 둬요. 그 자리 사진이 밝으면 검은 글자로 바꿔요.</span></> : null}
-            <span className="yp-hint">크기 · 자리는 브랜디액션 글자 규격 그대로예요. 숫자 라벨과 자료 카드는 「장치」에 있어요.</span></> : spec ? <div className="yp-row-btns">{draft.kickerAt ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, kickerAt: undefined })}>소문구를 오른쪽 위 기본 자리로</button> : null}
+            <span className="yp-hint">크기 · 자리는 브랜디액션 글자 규격 그대로예요. 숫자 라벨과 자료 카드는 「장치」에 있어요.</span></> : spec ? <div className="yp-row-btns">{draft.kickerAt ? <button type="button" className="yp-btn yp-sm" onClick={() => change({ ...draft, kickerAt: undefined })}>소문구를 오른쪽 위 기본 자리로</button> : null}
             <span className="yp-hint">크기 · 자리는 정본 규격 그대로예요. 소문구만 미리보기에서 끌어 옮겨요.</span></div> : <>
           <label className="yp-lbl">크기 {draft.size ? `${draft.size}px` : "자동"}
             <input type="range" min={sizeRange[0]} max={sizeRange[1]} value={draft.size ?? thumbLayout(draft.copy, style, editOf(draft)).size} onChange={(event) => change({ ...draft, size: Number(event.target.value) })} /></label>
-          {draft.size ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, size: undefined })}>크기 자동으로</button> : null}
+          {draft.size ? <button type="button" className="yp-btn yp-sm" onClick={() => change({ ...draft, size: undefined })}>크기 자동으로</button> : null}
           </>}
         </div> : null}
         {tab === "photo" ? <div className="yp-te-fields">
@@ -225,10 +225,10 @@ export function ThumbEditor({ page, slot, start, onSave, onClose }: {
             <input className="yp-in" maxLength={8} value={label.front ?? ""} placeholder="예) 조회수" onChange={(event) => setLabel({ front: event.target.value || undefined })} /></label>
           <label className="yp-lbl">숫자 출처 <span className="yp-gq">썸네일에는 안 나와요. 출처를 댈 수 있는 실제 숫자만 써요</span>
             <input className="yp-in" maxLength={120} value={label.source ?? ""} placeholder="예) 자료 이름이나 주소" onChange={(event) => setLabel({ source: event.target.value || undefined })} /></label>
-          <div className="yp-row-btns">{label.x !== undefined ? <button type="button" className="yp-lnk" onClick={() => setLabel({ x: undefined, y: undefined })}>라벨 제자리로</button> : null}
-            {draft.label ? <button type="button" className="yp-lnk" onClick={() => change({ ...draft, label: undefined })}>라벨 지우기</button> : null}
+          <div className="yp-row-btns">{label.x !== undefined ? <button type="button" className="yp-btn yp-sm" onClick={() => setLabel({ x: undefined, y: undefined })}>라벨 제자리로</button> : null}
+            {draft.label ? <button type="button" className="yp-btn yp-sm" onClick={() => change({ ...draft, label: undefined })}>라벨 지우기</button> : null}
             <label className="yp-btn yp-sm"><ImagePlus size={13} /> {busy === "card" ? "올리는 중…" : draft.card ? "자료 카드 바꾸기" : "자료 카드 넣기"}<input type="file" hidden accept="image/jpeg,image/png" onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void ownCard(file); }} /></label>
-            {draft.card ? <button type="button" className="yp-lnk" onClick={() => { change({ ...draft, card: undefined }); if (target === "card") setTarget("photo"); }}>자료 카드 빼기</button> : null}</div>
+            {draft.card ? <button type="button" className="yp-btn yp-sm" onClick={() => { change({ ...draft, card: undefined }); if (target === "card") setTarget("photo"); }}>자료 카드 빼기</button> : null}</div>
           {draft.card ? <label className="yp-lbl">자료 카드 크기 {draft.card.w}px<input type="range" min={256} max={900} value={draft.card.w} onChange={(event) => { const w = Number(event.target.value), card = draft.card!; change({ ...draft, card: { ...card, w, h: Math.round(card.h * w / card.w) } }); }} /></label>
             : <span className="yp-hint">자료 카드는 게시글이나 기사 화면 그림이에요. 넣으면 라벨이 카드 오른쪽 아래에 걸쳐요.</span>}
         </div> : null}

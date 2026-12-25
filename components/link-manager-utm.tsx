@@ -63,9 +63,10 @@ function OptionField({ kind, required, options, value, keep = [], onChange, onAd
     } catch (reason) { setError(errorMessage(reason)); }
   };
   return <label><span>{UTM_KIND_LABEL[kind]} <span className="yp-hint">utm_{kind}{required ? " · 필수" : " · 선택"}</span></span>
-    <input className="yp-in" list={`utm-${kind}`} value={text} onChange={event => pick(event.target.value)} placeholder={active.length ? "이름이나 코드로 찾기" : "아직 선택값이 없어요 · 아래에서 추가"} aria-label={UTM_KIND_LABEL[kind]} />
+    <span className="yp-utm-row"><input className="yp-in" list={`utm-${kind}`} value={text} onChange={event => pick(event.target.value)} placeholder={active.length ? "이름이나 코드로 찾기" : "아직 없어요 · 추가해 주세요"} aria-label={UTM_KIND_LABEL[kind]} />
+      {adding ? null : <button type="button" className="yp-btn" onClick={() => setAdding(true)}><Plus size={14} aria-hidden="true" /> 추가</button>}</span>
     <datalist id={`utm-${kind}`}>{active.map(option => <option key={option.id} value={optionText(option)} />)}</datalist>
-    {!adding ? <span><button type="button" className="yp-btn yp-sm" onClick={() => setAdding(true)}><Plus size={12} aria-hidden="true" /> 선택값 추가</button></span>
+    {!adding ? null
       : <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <input className="yp-in" style={{ flex: "1 1 140px" }} value={label} maxLength={80} onChange={event => setLabel(event.target.value)} placeholder="표시 이름 (예: 유튜브)" aria-label={`${UTM_KIND_LABEL[kind]} 표시 이름`} />
         <input className="yp-in" style={{ flex: "1 1 140px" }} value={code} maxLength={80} onChange={event => setCode(event.target.value)} placeholder={kind === "content" ? "URL 코드 (예: video_001 · 대소문자 그대로)" : "URL 코드 (예: youtube)"} aria-label={`${UTM_KIND_LABEL[kind]} URL 코드`} />
@@ -151,20 +152,21 @@ export function UtmLinkBuilder({ options, setOptions, prefill, editing, onCancel
     {editing ? <div className="yp-note yp-warn" role="status"><div><b>링크 고치는 중</b> · {editing.usage} <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => { reset(); onCancelEdit(); }}>고치기 취소</button>
       <br /><span className="yp-hint">링크 ID와 {editing.short_url ? `단축링크(${editing.short_url})` : "기록"}는 그대로예요.{editing.short_url ? " 주소나 UTM 값을 바꾸면 단축링크가 새 주소로 가요. 이미 붙인 단축링크도 고친 주소로 열려요." : ""}</span></div></div> : null}
     {fixed && !editing ? <div className="yp-note yp-ok" role="status"><div>{fixed}</div></div> : null}
-    <label><span>브랜드 <span className="yp-hint">필수{editing?.short_url ? " · 단축링크가 있어 바꿀 수 없어요" : ""}</span></span><select className="yp-in" value={form.brand} disabled={Boolean(editing?.short_url)} onChange={event => set({ brand: event.target.value })} aria-label="브랜드">
+    <div className="yp-g2"><label><span>브랜드 <span className="yp-hint">필수{editing?.short_url ? " · 단축링크가 있어 바꿀 수 없어요" : ""}</span></span><select className="yp-in" value={form.brand} disabled={Boolean(editing?.short_url)} onChange={event => set({ brand: event.target.value })} aria-label="브랜드">
       <option value="">고르세요</option>{UTM_BRANDS.map(row => <option key={row.brand} value={row.brand}>{row.label}</option>)}</select></label>
-    <label><span>원본 URL <span className="yp-hint">필수 · UTM을 붙일 실제 목적지. 주소에 개인정보·비밀번호를 넣지 마세요.</span></span>
+    <label><span>링크 사용처 <span className="yp-hint">필수 · 주소에는 안 붙어요</span></span>
+      <input className="yp-in" value={form.usage} maxLength={200} onChange={event => set({ usage: event.target.value })} placeholder="예: 10월 28일 유튜브 영상 고정댓글" aria-label="링크 사용처" /></label>
+    </div>
+    <label><span>원본 URL <span className="yp-hint">필수 · 개인정보 · 비밀번호는 넣지 마세요</span></span>
       <input className="yp-in" type="url" value={form.origin} maxLength={2000} onChange={event => set({ origin: event.target.value })} placeholder="https://www.myinlab.co.kr/…" aria-label="원본 URL" />
       {parsed && "error" in parsed ? <span className="yp-errline">{parsed.error}</span> : null}</label>
-    {UTM_KINDS.map(kind => <OptionField key={`${kind}-${generation}`} kind={kind} required={kind !== "content"} options={options} value={form.picks[kind]} keep={keep} onChange={id => set({ picks: { ...form.picks, [kind]: id } })} onAdded={added} />)}
-    <label><span>링크 사용처 <span className="yp-hint">필수 · 사람이 읽는 설명 (URL에는 안 붙어요)</span></span>
-      <input className="yp-in" value={form.usage} maxLength={200} onChange={event => set({ usage: event.target.value })} placeholder="예: 10월 28일 유튜브 영상 고정댓글" aria-label="링크 사용처" /></label>
+    <div className="yp-g2">{UTM_KINDS.map(kind => <OptionField key={`${kind}-${generation}`} kind={kind} required={kind !== "content"} options={options} value={form.picks[kind]} keep={keep} onChange={id => set({ picks: { ...form.picks, [kind]: id } })} onAdded={added} />)}</div>
     <details><summary className="yp-hint">관리 메모 더 쓰기 (선택 · URL에는 안 붙어요)</summary><div style={{ display: "grid", gap: 8, marginTop: 8 }}>
       <label>target · 대상 고객<input className="yp-in" value={form.target} maxLength={200} onChange={event => set({ target: event.target.value })} aria-label="target 대상 고객" /></label>
       <label>location · 게재 위치<input className="yp-in" value={form.location} maxLength={200} onChange={event => set({ location: event.target.value })} placeholder="예: 설명란, 프로필, 고정댓글" aria-label="location 게재 위치" /></label>
       <label>etc · 기타<input className="yp-in" value={form.etc} maxLength={500} onChange={event => set({ etc: event.target.value })} aria-label="etc 기타" /></label>
     </div></details>
-    <div className="yp-note yp-gray"><div><b>미리보기</b><br /><span style={{ wordBreak: "break-all" }}>{preview || "브랜드·원본 URL·필수 선택값 3개를 넣으면 완성 주소가 보여요."}</span>
+    <div className="yp-note yp-gray"><div><b>미리보기</b><br /><span style={{ wordBreak: "break-all" }}>{preview || "필수 칸을 채우면 완성 주소가 보여요."}</span>
       {moved ? <><br /><span className="yp-hint">저장하면 단축링크 {editing!.short_url}가 이 주소로 바뀌어요.</span></> : null}</div></div>
     {conflicts.length ? <div className="yp-note yp-warn" role="alert"><div>원본 주소에 이미 UTM 값이 있어요. 저장하면 아래처럼 바뀝니다.
       <ul style={{ margin: "6px 0" }}>{conflicts.map(row => <li key={row.key}>{row.key}: {row.before} → {row.after ?? "(지움)"}</li>)}</ul>
@@ -202,7 +204,7 @@ function LedgerRow({ link, editing, canDelete, onChange, onEdit, onDuplicate }: 
       {link.short_url ? <button type="button" className="yp-btn yp-sm" onClick={() => void copy(link.short_url!, "단축링크")}><Copy size={12} aria-hidden="true" /> {link.short_url}</button>
         : <button type="button" className="yp-btn yp-sm" disabled={busy === "short"} onClick={() => void run("short")}><Link2 size={12} aria-hidden="true" /> {busy === "short" ? "만드는 중…" : "단축링크 만들기"}</button>}
       <button type="button" className="yp-btn yp-sm" disabled={editing || demo} onClick={() => onEdit(link)}><Pencil size={12} aria-hidden="true" /> {editing ? "위에서 고치는 중" : "고치기"}</button>
-      <button type="button" className="yp-btn yp-sm" onClick={() => onDuplicate(link)}>복제하여 새 링크 만들기</button>
+      <button type="button" className="yp-btn yp-sm" onClick={() => onDuplicate(link)}>복제</button>
       {link.ledger_status !== "saved" ? <button type="button" className="yp-btn yp-sm" disabled={busy === "ledger"} onClick={() => void run("ledger")}>회사 문서 보관 다시 시도</button> : null}
       {canDelete ? <button type="button" className="yp-btn yp-sm" disabled={busy === "delete" || editing || demo} onClick={() => void remove()}><Trash2 size={12} aria-hidden="true" /> {busy === "delete" ? "지우는 중…" : "지우기"}</button> : null}
     </span>

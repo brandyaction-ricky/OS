@@ -16,6 +16,7 @@ import { useSession } from "./session-provider";
 import { XPostSearch } from "./youtube-process-x-search";
 import { channelBundles } from "@/lib/youtube-process/x-search";
 import { errorMessage } from "./youtube-process-data";
+import { useRows } from "./youtube-process-menu";
 import { useChannelCards } from "./youtube-channel-styles";
 
 // 주제 찾기 (owner decision 2026-10-21: the original 기획실 concept): ① 채널 모으기 → ② 터진 영상 (a channel's own normal ×2)
@@ -151,6 +152,7 @@ export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: b
   const foundBreakouts = foundVideos.filter(isBreakout);
   const base = source === "found" ? (onlyBreakouts ? foundBreakouts : foundVideos) : (source === "kept" ? kept : tracked).map(asVideo);
   const shown = base.slice().sort((a, b) => sort === "views" ? b.viewCount - a.viewCount : sort === "recent" ? (b.publishedAt ?? "").localeCompare(a.publishedAt ?? "") : (b.ratio ?? -1) - (a.ratio ?? -1));
+  const { rows, more } = useRows(shown, 24);
   const candidates = (found?.channels ?? []).filter(channel => foundChannelIds.has(channel.id) && (channel.median ?? 0) >= BREAKOUT.minMedian);
 
   const keep = async (video: DiscoverVideo) => {
@@ -180,23 +182,20 @@ export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: b
     {bare ? null : <div className="yp-mv-head"><h1 className="page-title" data-ui="page-title">주제 찾기</h1><span style={{ flex: 1 }} /><Link className="yp-btn" href="/content/projects">← 내 영상</Link></div>}
     <div className="yp-seg2 yp-disc-tabs" role="tablist" aria-label="주제 찾기 단계">{([["channels", `① 채널 모으기 ${channels.length}`], ["breakouts", `② 터진 영상 ${busy ? "" : foundBreakouts.length + tracked.length}`], ["niche", `③ 틈새 ${openNiches}`], ["x", "X 글"]] as const).map(([key, text]) =>
       <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "yp-on" : ""} onClick={() => setTab(key)}>{text}</button>)}</div>
-    <p className="yp-hint" style={{ margin: "8px 0 12px" }}>{TAB_HINT[tab]}</p>
+    {tab === "breakouts" ? null : <p className="yp-hint">{TAB_HINT[tab]}</p>}
     {cards.length > 1 && tab !== "x" ? <div className="yp-disc-bar"><label className="yp-check">채널
       <select className="yp-in yp-w-auto" aria-label="주제 찾기 채널" value={card?.id ?? ""} onChange={event => pickChannel(event.target.value)}>{cards.map((row, index) => <option key={row.id} value={row.id}>{row.name}{index === 0 ? " (기본)" : ""}</option>)}</select></label></div> : null}
     {searchable ? <>
       <form className="yp-disc-search" onSubmit={event => { event.preventDefault(); startSearch(); }}>
         <Search size={16} className="yp-i" aria-hidden="true" /><input className="yp-in" type="search" value={query} onChange={event => setQuery(event.target.value)} onFocus={event => event.currentTarget.select()} placeholder="키워드로 찾기 · 예) 직장인 강점 찾기" aria-label="키워드로 찾기" />
+        <select className="yp-in yp-w-auto" aria-label="기간" value={days} onChange={event => setDays(event.target.value)}><option value="30">최근 30일</option><option value="90">최근 90일</option><option value="365">최근 1년</option><option value="all">전체 기간</option></select>
         <button type="submit" className="yp-btn yp-pri" disabled={busy || query.trim().length === 1}>찾기</button><CostTag kind="youtube" /></form>
-      {noCategories ? <p className="yp-hint">이 채널은 아직 분류가 없어요. 키워드로 찾거나 링크관리 › 채널에서 이 채널의 「주제 찾기 분류」를 넣어 주세요.</p> : null}
+      {noCategories ? <p className="yp-hint">이 채널은 아직 분류가 없어요. 키워드로 찾거나 채널/링크 관리 › 채널에서 분류를 넣어 주세요.</p> : null}
       <div className="yp-chips" role="group" aria-label="분류" hidden={!categories.length}>
         <button type="button" className={`yp-chip${"category" in pick && pick.category === "all" ? " yp-on" : ""}`} onClick={() => { setQuery(""); setSource("found"); setPick({ category: "all" }); }}>전체</button>
         {categories.map(([letter, name]) => <button key={letter} type="button" className={`yp-chip${"category" in pick && pick.category === letter ? " yp-on" : ""}`} onClick={() => { setQuery(""); setSource("found"); setPick({ category: letter }); }}>{letter} {name}</button>)}
       </div>
-      <div className="yp-disc-bar">
-        <span className="yp-hint" style={{ margin: 0 }}>{demo ? "예시 영상" : found?.at ? `최근 검색 · ${new Date(found.at).toLocaleString("ko-KR")}` : "찾기를 누르면 유튜브에서 검색해요."}{hiddenCount > 0 ? ` · 분류 밖 영상 ${hiddenCount}개 제외` : ""}</span>
-        <span style={{ flex: 1 }} />
-        <select className="yp-in yp-w-auto" aria-label="기간" value={days} onChange={event => setDays(event.target.value)}><option value="30">최근 30일</option><option value="90">최근 90일</option><option value="365">최근 1년</option><option value="all">전체 기간</option></select>
-      </div>
+      <p className="yp-hint">{demo ? "예시 영상" : found?.at ? `최근 검색 · ${new Date(found.at).toLocaleString("ko-KR")}` : "찾기를 누르면 유튜브에서 검색해요."}{hiddenCount > 0 ? ` · 분류 밖 영상 ${hiddenCount}개 제외` : ""}</p>
     </> : null}
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error}</div></div> : null}
 
@@ -226,7 +225,7 @@ export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: b
         <select className="yp-in yp-w-auto" aria-label="정렬" value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="ratio">평소 대비 높은 순</option><option value="views">조회수 높은 순</option><option value="recent">최신순</option></select>
       </div>
       {source === "found" && busy ? <p className="yp-pempty" role="status">유튜브에서 {label} 영상을 찾고 채널마다 평소 조회수를 재는 중이에요… {"category" in pick && pick.category === "all" ? "(전체는 20초쯤 걸려요)" : ""}</p>
-        : shown.length ? <div className="yp-ref-grid">{shown.map(video => <article key={video.id} className="yp-ref">
+        : shown.length ? <><div className="yp-ref-grid">{rows.map(video => <article key={video.id} className="yp-ref">
           <a className="yp-ref-thumb" href={video.url} target="_blank" rel="noreferrer" style={video.thumbnail ? { backgroundImage: `url(${video.thumbnail})` } : undefined} aria-label={`${video.title} 유튜브에서 보기`}>
             {video.durationSeconds ? <span>{durationLabel(video.durationSeconds)}</span> : null}</a>
           <div className="yp-ref-b">
@@ -239,9 +238,9 @@ export function YoutubeDiscoverScreen({ bare = false, channel = "" }: { bare?: b
             <div className="yp-row-btns">
               {source !== "kept" ? <button type="button" className="yp-btn yp-sm" disabled={demo || keptIds.has(video.id) || saving === video.id} onClick={() => void keep(video)}>{keptIds.has(video.id) ? "담았어요" : saving === video.id ? "담는 중…" : keepFailed[video.id] ? "다시 담기" : "틈새 재료로 담기"}</button> : null}
               {/* 로건 QA 10/30: the card's reason came over empty — the search words (or the video's title) start the 주제, its source the 메모. */}
-              <Link className="yp-btn yp-sm yp-pri" href={newVideoHref([video], { note: `참고 영상에서 시작: ${video.title} · ${video.channelTitle}`, channel: card?.id })}>새 영상으로 만들기</Link></div>
+              <Link className="yp-btn yp-sm" href={newVideoHref([video], { note: `참고 영상에서 시작: ${video.title} · ${video.channelTitle}`, channel: card?.id })}>새 영상으로 만들기</Link></div>
             {keepFailed[video.id] ? <span className="yp-errline" role="alert">담지 못했어요: {keepFailed[video.id]}</span> : null}
-          </div></article>)}</div>
+          </div></article>)}</div>{more}</>
         : <p className="yp-pempty">{source === "kept" ? "담아 둔 영상이 없어요. 찾은 영상에서 [틈새 재료로 담기]를 눌러요." : source === "tracked" ? "매일 보는 채널에서 평소보다 크게 나온 영상이 생기면 여기에 모여요. ① 채널 모으기에서 채널을 넣어요."
           : emptyCache ? "저장된 검색 결과가 없어요. 찾기를 눌러 첫 검색을 시작하세요." : onlyBreakouts && foundVideos.length ? `분류에 맞는 영상 ${foundVideos.length}개 중 평소의 ${BREAKOUT.ratio}배를 넘은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요.` : "찾은 영상이 없어요. 기간을 늘리거나 다른 분류를 눌러 보세요."}</p>}
     </> : null}

@@ -237,8 +237,8 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
           <Icon size={18} aria-hidden="true" /><span><b>{group.label} {count(group.state)}</b><small>{group.sub}</small></span></button>; })}
       <Link className="yp-pf yp-ov-s-done" href="/content/projects?filter=done"><CheckCircle2 size={18} aria-hidden="true" /><span><b>끝 {done}</b><small>내 영상 › 끝난 영상</small></span></Link>
     </div>
-    {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
-    {data?.threads === null && <p className="yp-hint" role="status">내 스레드를 불러오지 못해 확인 건수에서 빠졌어요. <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></p>}
+    {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-btn yp-sm" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
+    {data?.threads === null && <p className="yp-hint" role="status">내 스레드를 불러오지 못해 확인 건수에서 빠졌어요. <button type="button" className="yp-btn yp-sm" onClick={() => void load()}>다시 불러오기</button></p>}
     {data && <WorkErrors rows={rows} incomplete={data.progress === null} />}
     {data?.inbox === null && <p className="yp-hint" role="status">내 보관함을 불러오지 못해 보관한 결과가 다시 보일 수 있습니다. 새로고침해 주세요.</p>}
     {only === "result" && data?.inbox && !includeTests && <ResultInboxTools inbox={data.inbox} results={results} archive={archive}
@@ -298,7 +298,7 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
           <div className="yp-ov-ph"><button type="button" className="yp-btn yp-sm yp-ghost" onClick={() => setChannel(null)} aria-label="지도 전체로 돌아가기"><ChevronLeft size={16} aria-hidden="true" /></button><div><h3>{TOPIC_PLATFORMS[ch].label}</h3><small>어제 · 오늘 · 다음</small></div></div>
           {[["어제", 1], ["오늘", 0]].map(([label, ago]) => { const log = data ? channelDay(mapRows, decisionsToday(data.projects, clock, ago as number, includeTests), ch, clock, ago as number) : [];
             return <div key={label} className="yp-map-day"><span className="yp-ov-k">{label}</span>{log.length ? <ul>{log.slice(0, 6).map(item => <li key={`${item.at}-${item.what}`}><small>{hhmm(item.at)}</small><span><b>{item.title}</b> · {item.what}</span></li>)}</ul> : <p className="yp-ov-empty">기록 없음</p>}</div>; })}
-          <div className="yp-map-day"><span className="yp-ov-k">다음</span>{channelNext(mapRows, ch).length ? <ul>{channelNext(mapRows, ch).map(row => <li key={row.id}><Dot state={row.state} /><button type="button" className="yp-lnk" onClick={() => selectWork(row.id)}><b>{row.title}</b> · {row.now}</button></li>)}</ul> : <p className="yp-ov-empty">이어질 일이 없어요</p>}</div>
+          <div className="yp-map-day"><span className="yp-ov-k">다음</span>{channelNext(mapRows, ch).length ? <ul>{channelNext(mapRows, ch).map(row => <li key={row.id}><Dot state={row.state} /><button type="button" className="yp-btn yp-sm" onClick={() => selectWork(row.id)}><b>{row.title}</b> · {row.now}</button></li>)}</ul> : <p className="yp-ov-empty">이어질 일이 없어요</p>}</div>
         </div> : <>
           <div className="yp-ov-ph"><div><h3>내 승인 필요 {approvals.length}</h3>
             <small>직접 컨펌할 요청만 표시합니다.</small></div></div>

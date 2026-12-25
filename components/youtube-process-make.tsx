@@ -145,16 +145,15 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
     {bundle && data && project ? ["topic", "draft", "outline"].includes(project.yp.stage) ? <LockedStep page={page} name="제작" /> : <>
       {project.yp.stage === "review" ? <GateBanner page={page} gate="review" /> : null}
       <Subject page={page} title={finalTitle} />
-      <AdOptional enabled={short && project.yp.topic.purpose === "ad"} title={data.editDue ? `제작 일정 · ${data.editDue}` : "제작 일정 (선택)"} open={changing || Boolean(data.editDue && dayDiff(data.editDue) < 0)}><YpSection n={++n} title="일정" need={data.editDue ? null : false}>
-        {!data.editDue || changing ? <div className="yp-duefirst"><div style={{ flexBasis: "100%", fontWeight: 700 }}>{data.editDue ? "편집 완료일 바꾸기" : "편집 완료일을 정하면 스케줄에 보여요"}</div>
-          <div><label className="yp-lbl" style={{ marginTop: 0 }}>편집 완료일</label><input className="yp-in" type="date" value={due || data.editDue} onChange={event => setDue(event.target.value)} aria-label="편집 완료일" disabled={!editable} /></div>
-          {data.editDue ? <div style={{ flex: 1, minWidth: 200 }}><label className="yp-lbl" style={{ marginTop: 0 }}>바꾸는 이유 (선택)</label><input className="yp-in" value={why} onChange={event => setWhy(event.target.value)} maxLength={200} /></div> : null}
-          <button type="button" className="yp-btn yp-pri" disabled={!editable || !(due || data.editDue) || Boolean(busy)} onClick={() => void save({ editDue: due || data.editDue, editDueWhy: why }, "due").then(ok => { if (ok) { setChanging(false); setWhy(""); setDue(""); } })}>정하기</button>
+      <AdOptional enabled={short && project.yp.topic.purpose === "ad"} title={data.editDue ? `제작 일정 · ${data.editDue}` : "제작 일정 (선택)"} open={changing || Boolean(data.editDue && dayDiff(data.editDue) < 0)}><YpSection n={++n} title="일정" gq={data.editDue ? undefined : "정하면 스케줄에 보여요"} need={data.editDue ? null : false} className="yp-compact">
+        {!data.editDue || changing ? <div className="yp-due-row"><label>편집 완료일 <input className="yp-in" type="date" value={due || data.editDue} onChange={event => setDue(event.target.value)} aria-label="편집 완료일" disabled={!editable} /></label>
+          {data.editDue ? <input className="yp-in yp-grow" value={why} placeholder="바꾸는 이유 (선택)" aria-label="바꾸는 이유 (선택)" onChange={event => setWhy(event.target.value)} maxLength={200} /> : null}
+          <button type="button" className="yp-btn" disabled={!editable || !(due || data.editDue) || Boolean(busy)} onClick={() => void save({ editDue: due || data.editDue, editDueWhy: why }, "due").then(ok => { if (ok) { setChanging(false); setWhy(""); setDue(""); } })}>정하기</button>
           {changing ? <button type="button" className="yp-btn" onClick={() => setChanging(false)}>취소</button> : null}</div>
-          : <><div className="yp-sched2 yp-one"><div className="yp-sdate"><span className="yp-k">편집 완료일</span><div className="yp-v"><span className={`yp-due-big${dayDiff(data.editDue) < 0 ? " yp-late" : ""}`}>{md2(data.editDue)}</span><DueChip date={data.editDue} /></div>
-            {editable ? <div><button type="button" className="yp-btn yp-sm" onClick={() => setChanging(true)}><CalendarDays size={14} /> 바꾸기</button></div> : null}</div></div>
+          : <><div className="yp-due-row"><span>편집 완료일 <b className={dayDiff(data.editDue) < 0 ? "yp-late" : undefined}>{md2(data.editDue)}</b></span><DueChip date={data.editDue} />
+            {editable ? <button type="button" className="yp-btn yp-sm" onClick={() => setChanging(true)}><CalendarDays size={14} /> 바꾸기</button> : null}</div>
             {dayDiff(data.editDue) < 0 && project.yp.stage === "make" ? <div className="yp-note yp-bad" style={{ margin: "10px 0 0" }}><div>편집 완료일이 지났어요. 날짜를 바꾸거나 제작을 마쳐 주세요.</div></div> : null}
-            {data.log.length ? <><div className="yp-lbl">바꾼 기록</div><ul className="yp-hist">{data.log.slice(0, 5).map(item => <li key={item.at}><time>{md(item.at)}</time><span>편집 완료 {item.from ? md2(item.from) : "없음"} → {md2(item.to)} · {personName(item.by)}{item.why ? ` · ${item.why}` : ""}</span></li>)}</ul></> : null}</>}
+            {data.log.length ? <><details className="yp-more-fields"><summary>바꾼 기록 {data.log.length}번</summary><ul className="yp-hist">{data.log.slice(0, 5).map(item => <li key={item.at}><time>{md(item.at)}</time><span>편집 완료 {item.from ? md2(item.from) : "없음"} → {md2(item.to)} · {personName(item.by)}{item.why ? ` · ${item.why}` : ""}</span></li>)}</ul></details></> : null}</>}
       </YpSection>
       </AdOptional>
       {/* The OS-made video moves on by itself; the manual 준비 · 편집 · 완료 buttons are for 실사. */}
@@ -167,7 +166,7 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
           {key === "done" ? <span className={`yp-ps${index === statusIndex ? " yp-on" : ""}`} aria-disabled="true">{label}<small>{data.statusAt[key] ? md(data.statusAt[key]).split(" ")[0] : "자동"}</small></span>
             : <button type="button" className={`yp-ps${index === statusIndex ? " yp-on" : index < statusIndex ? " yp-past" : ""}`} disabled={!editable || !data.editDue || Boolean(busy)} onClick={() => void save({ status: key }, "status")}>
             {index < statusIndex ? "✓ " : ""}{label}<small>{data.statusAt[key] ? md(data.statusAt[key]).split(" ")[0] : ""}</small></button>}</span>)}</div>
-        <p className="yp-hint">{editable && !data.editDue ? "위에서 편집 완료일을 먼저 정하면 상태를 바꿀 수 있어요." : "준비 · 촬영 · 편집 중은 눌러서 바꿔요. 최종본과 썸네일 A · B가 있으면 ‘완료’가 돼요."}</p>
+        <p className="yp-hint">{editable && !data.editDue ? "위에서 편집 완료일을 먼저 정하면 상태를 바꿀 수 있어요." : "눌러서 바꿔요. 최종본과 썸네일 A · B가 있으면 ‘완료’가 돼요."}</p>
       </YpSection>
       </>}
       {anim || short ? null : <YpSection n={++n} title="작업 자료"><div className="yp-mats">
@@ -190,15 +189,15 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
           finalNote={<p className="yt-note">최종본 v{finals.length || 1} 완성. {short ? "소리를 확인하고 [다음: 최종 검토]를 눌러요." : thumbsReady ? "소리를 확인하고 최종 검토로 넘어가요. 최종 썸네일 A · B는 준비됐어요." : "소리를 확인하고 최종 썸네일 A · B를 올려요."}</p>} /> : null}
         {/* 로건 11-13 「제작 탭 = 편집 화면 하나」: a 롱폼's editor screen sits inside the panel (folded), above where the video is now. */}
         {progress !== null ? <div className="yp-drop"><Upload size={22} aria-hidden="true" /><b>최종본 v{finals.length + 1} 올리는 중</b><div className="yp-dprog"><i style={{ width: `${progress}%` }} /></div><span style={{ fontSize: 13 }}>{progress}%, 다 올라갈 때까지 화면을 닫지 마세요</span></div>
-          : canFinal ? <div className={`yp-drop${finals.length ? " yp-ok" : ""}${dragging ? " yp-drop-on" : ""}`} style={auto ? { marginTop: 10 } : undefined} {...dropFinal}>{finals.length ? <Check size={22} aria-hidden="true" /> : <Film size={22} aria-hidden="true" />}
+          : canFinal ? <div className={`yp-drop yp-drop-row${finals.length ? " yp-ok" : ""}${dragging ? " yp-drop-on" : ""}`} style={auto ? { marginTop: 10 } : undefined} {...dropFinal}>{finals.length ? <Check size={22} aria-hidden="true" /> : <Film size={22} aria-hidden="true" />}
             <b>{finals.length ? `최종본 v${finals.length} 저장됨` : auto ? "직접 만든 영상이 있으면 올려요" : "영상 파일을 올려 주세요"}</b>
-            <span style={{ fontSize: 13 }}>{dragging ? "놓으면 바로 올라가요" : "mp4 · mov · m4v · webm · 파일을 여기로 끌어다 놓아도 돼요"}</span>
+            <span style={{ fontSize: 13 }}>{dragging ? "놓으면 바로 올라가요" : "여기로 끌어다 놓아도 돼요 (mp4 · mov · m4v · webm)"}</span>
             <div className="yp-row-btns" style={{ justifyContent: "center" }}><button type="button" className="yp-btn" onClick={() => finalInput.current?.click()}>{finals.length ? "새 버전 올리기" : "파일 올리기"}</button></div>
             {late ? <span style={{ fontSize: 13 }}>최종 검토는 컨펌됐어요. 새 버전을 올리면 업로드 때 그 버전이 올라가요.</span> : null}
             {finalError ? <p className="yp-unsaved" role="alert" style={{ fontSize: 13, margin: "8px 0 0" }}>{finalError}</p> : null}</div> : null}
         <input ref={finalInput} type="file" hidden accept="video/mp4,video/quicktime,video/x-m4v,video/webm" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void uploadFinal(file); }} />
       </YpSection>
-      {short ? null : <YpSection n={++n} title="최종 썸네일" gq="A · B 필수, C 선택" need>
+      {short ? null : <YpSection n={++n} title="최종 썸네일" gq="A · B 필수, C 선택" need extra={project.yp.topic.type === "anim" && canThumb ? <button type="button" className="yp-btn yp-sm" aria-expanded={repick} onClick={() => setRepick(open => !open)}>다른 후보 고르기</button> : undefined}>
         <div className="yp-g3">{SLOTS.map(slot => <FinalThumb key={slot} page={page} slot={slot} make={data} can={canThumb} fix={canThumb && !late} busy={busy === `thumb-${slot}`} job={redoJob} open={fixing === slot || editing === slot}
           onUpload={file => void uploadThumb(slot, file)} onFix={() => setFixing(slot)} onReset={() => void save({ pair: { slot, title: "", copy: "", reason: "" } }, "pair")}
           onEdit={project.yp.topic.type === "anim" && canThumb && frameEdit(page.bundle!.stages.plan.data, data, slot) ? () => { setFixing(null); setEditing(slot); } : undefined} />)}</div>
@@ -208,13 +207,13 @@ export function YoutubeMakeScreen({ header }: { header: ReactNode }) {
           onSave={(title, copy, reasonText) => save({ pair: { slot: fixing, title, copy, reason: reasonText } }, "pair").then(ok => { if (ok) setFixing(null); })}
           onRedo={project.yp.topic.type === "anim" ? undefined : reasonText => setRedoAsk({ slot: fixing, reason: reasonText })} /> : null}
         {project.yp.topic.type === "anim" ? <>
-          <p className="yp-hint">기획안에서 고른 썸네일이 들어와 있어요. 완성본을 직접 넣으려면 [다시 올리기], 다른 후보로 바꾸려면 <button type="button" className="yp-lnk" disabled={!canThumb} onClick={() => setRepick(open => !open)}>기획안에서 다시 고르기</button>. 바꾼 칸은 최종 검토에서 대표가 확인해요.</p>
+          <p className="yp-hint">기획안에서 고른 썸네일이에요. 바꾼 칸은 최종 검토에서 다시 확인해요.</p>
           {repick && canThumb ? <div className="yp-card yp-tp-repick">
             <ThumbPicker page={page} title={finalPair(page.bundle!.stages.plan.data, data, "A")?.title ?? ""} can busyJob={false}
               planCopies={SLOTS.flatMap(slot => { const thumb = page.bundle!.stages.plan.data.confirmed?.[slot]?.thumb; return thumb?.copy ? [{ text: thumb.copy, ...(thumb.pick?.accent ? { accent: thumb.pick.accent } : {}) }] : []; })}
               picked={{}} onPick={async (slot, value) => { if (await save({ thumb: { slot, path: value.path, name: value.name, edit: { candidate: value.pick.candidate, copy: { text: value.copy.text, accent: value.copy.accent ?? "" }, ...pickFrame(value.pick) } } }, `thumb-${slot}`)) setRepick(false); }} />
           </div> : null}
-        </> : <p className="yp-hint">jpg · png로 올려요. 마음에 안 들면 [고치기]에서 직접 고치거나 [공식대로 다시 뽑기]로 후보를 받아요. 바꾼 칸은 최종 검토에서 대표가 확인해요.</p>}
+        </> : <p className="yp-hint">jpg · png로 올려요. 바꾼 칸은 최종 검토에서 다시 확인해요.</p>}
         <SendDialog page={page} task="retitle" open={Boolean(redoAsk)} onClose={() => setRedoAsk(null)} job={redoJob} extra={redoAsk ?? undefined} queryDefault={topicKeywords(projectName(project), project.yp.topic.target)} />
       </YpSection>}</>}
     </> : null}
@@ -248,11 +247,11 @@ function FinalThumb({ page, slot, make, can, fix, busy, job, open, onUpload, onF
     {pair.changed ? <p className="yp-hint" style={{ margin: 0 }}>컨펌본: {confirmed.title}{confirmed.thumb?.copy && confirmed.thumb.copy !== pair.copy ? ` · 「${confirmed.thumb.copy}」` : ""}{pair.reason ? <><br />바꾼 이유: {pair.reason}</> : null}</p> : null}
     {job.status?.job?.slot === slot ? <JobLine job={job} onRetry={onFix} /> : null}
     {redo && fix && !open ? <button type="button" className="yp-btn yp-sm" onClick={onFix}><Sparkles size={14} /> 공식대로 뽑은 후보 {redo.titles.length + redo.copies.length}개 보기</button> : null}
-    {final?.edit?.full && onEdit ? <p className="yp-hint">완성본을 직접 넣었어요. <button type="button" className="yp-lnk" onClick={onEdit}>우리 틀로 돌아가기</button></p> : null}
-    {can ? <div className="yp-row-btns">{onEdit && !open ? <button type="button" className="yp-btn yp-sm yp-pri" onClick={onEdit}>다듬기</button> : null}
+    {final?.edit?.full && onEdit ? <p className="yp-hint">완성본을 직접 넣었어요. <button type="button" className="yp-btn yp-sm" onClick={onEdit}>우리 틀로 돌아가기</button></p> : null}
+    {can ? <div className="yp-row-btns">{onEdit && !open ? <button type="button" className="yp-btn yp-sm" onClick={onEdit}>다듬기</button> : null}
       <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => input.current?.click()}>{busy ? "올리는 중…" : onEdit ? "완성본 넣기" : final ? "다시 올리기" : "이미지 올리기"}</button>
-      {fix && !open ? <button type="button" className="yp-lnk" onClick={onFix}>{onEdit ? "제목 고치기" : "고치기"}</button> : null}
-      {fix && pair.changed ? <button type="button" className="yp-lnk" disabled={busy} onClick={onReset}>컨펌본으로 되돌리기</button> : null}
+      {fix && !open ? <button type="button" className="yp-btn yp-sm" onClick={onFix}>{onEdit ? "제목 고치기" : "고치기"}</button> : null}
+      {fix && pair.changed ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={onReset}>컨펌본으로 되돌리기</button> : null}
       {final ? <a className="yp-ib" aria-label="내려받기" href="#" onClick={async event => { event.preventDefault(); const url = await page.client?.assetUrl(page.bundle!.project.id, final.path); if (url) window.open(url, "_blank", "noopener"); }}><Download size={14} /></a> : null}</div> : null}
     <input ref={input} type="file" hidden accept="image/jpeg,image/png" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) onUpload(file); }} />
   </div>;
@@ -299,6 +298,6 @@ function PairPanel({ page, slot, make, job, saving, onClose, onSave, onRedo }: {
               {item.sub ? <span style={{ fontSize: 13 }}>{item.sub}</span> : null}
               <b style={{ fontSize: 15, lineHeight: 1.4 }}>{on ? <Check size={14} aria-hidden="true" /> : null} {field === "copy" ? `「${item.text}」` : item.text}</b>
               <span>{item.pattern ? <span className="yp-tag">공식 {item.pattern}</span> : null} <span className="yp-tag">{item.hook}</span> {item.why}</span></button>; })}</div></div>)}
-      </div></> : <p className="yp-hint" style={{ marginTop: 12 }}>[공식대로 다시 뽑기]를 누르면 내 AI가 시장 영상에서 제목 공식과 문구 공식을 따로 뽑아 제목 8개 · 문구 8개를 보내요. 이유를 적으면 그 점을 고쳐요.</p>}
+      </div></> : <p className="yp-hint" style={{ marginTop: 12 }}>[공식대로 다시 뽑기]는 시장 영상의 공식으로 제목 8개 · 문구 8개를 새로 뽑아요. 이유를 적으면 그 점을 고쳐요.</p>}
   </div>;
 }

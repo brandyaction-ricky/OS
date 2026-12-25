@@ -195,30 +195,32 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
   const started = Boolean(saved && (saved.text.trim() || saved.headCopy?.trim() || saved.ai));
   const firstLine = form?.text.split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? "";
   const head = form?.headCopy ?? "";
+  // A confirmed 대본 shows only the 포맷 it was confirmed with.
+  const formatOpen = Boolean(can && !form?.confirmed);
   // 포맷 (대표 12-08; 광고에도 12-09): one picker — a 숏폼 shows it among the 대본 fields, an ad above the AI button (its fields are folded)
-  const formats = form ? <YpSection n={0} title="포맷" gq="어떤 화면으로 만들까요? 고른 포맷 그대로 장면이 짜이고 그려져요.">
-          <div className="yp-chips" role="radiogroup" aria-label={ad ? "광고 포맷" : "숏폼 포맷"}>{(Object.entries(WEB_SHORT_FORMATS) as [WebShortFormat, (typeof WEB_SHORT_FORMATS)[WebShortFormat]][]).filter(([key]) => !ad || key !== "listloop").map(([key, f]) => {
+  const formats = form && (formatOpen || !ad || form.shortFormat) ? <YpSection n={0} title="포맷" gq="어떤 화면으로 만들까요?">
+          <div className="yp-fmts" role="radiogroup" aria-label={ad ? "광고 포맷" : "숏폼 포맷"}>{(Object.entries(WEB_SHORT_FORMATS) as [WebShortFormat, (typeof WEB_SHORT_FORMATS)[WebShortFormat]][]).filter(([key]) => (!ad || key !== "listloop") && (formatOpen || key === (ad ? form.shortFormat : form.shortFormat ?? "classic"))).map(([key, f]) => {
             // A 숏폼 left unpicked is 「기본」; an ad picks one (D4).
             const on = (ad ? form.shortFormat : form.shortFormat ?? "classic") === key;
-            return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-chip${on ? " yp-on" : ""}`} disabled={!can || Boolean(form.confirmed)} title={f.desc}
-              onClick={() => edit({ shortFormat: key }, true)}><b>{f.name}</b> {f.desc}</button>;
+            return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-fmt${on ? " yp-on" : ""}`} disabled={!formatOpen} title={f.desc}
+              onClick={() => edit({ shortFormat: key }, true)}><b>{f.name}</b><small>{f.desc}</small></button>;
           })}</div>
-          {ad ? <p className="yp-hint">포맷을 하나 골라야 대본을 확정할 수 있어요. 어떤 포맷이든 확정한 대본으로 광고 영상을 자동 제작하고(세로 · 1:1 · 4:5 한 번에), 끝에는 상품 · 한 줄 · 단추 카드가 붙어요. {(Object.keys(WEB_SHORT_FORMATS) as WebShortFormat[]).filter(key => endsOnOwnButton(key) && key !== "listloop").map(key => WEB_SHORT_FORMATS[key].name.replace(/ \(.*/, "")).join(" · ")} 포맷은 자체 버튼으로 끝나서 카드가 붙지 않아요.</p> : null}
-          {!ad && form.shortFormat && form.shortFormat !== "classic" && !endsOnOwnButton(form.shortFormat) ? <div className="yp-field"><div className="yp-fld-h"><b>끝 장면</b><span className="yp-gq">영상 스타일에 맞게 — 대본 마지막 줄이 이 선택을 따라가요</span></div>
+          {ad && formatOpen ? <p className="yp-hint">하나를 골라야 대본을 확정할 수 있어요. 끝에는 상품 카드가 붙어요({(Object.keys(WEB_SHORT_FORMATS) as WebShortFormat[]).filter(key => endsOnOwnButton(key) && key !== "listloop").map(key => WEB_SHORT_FORMATS[key].name.replace(/ \(.*/, "")).join(" · ")}는 자체 버튼으로 끝나요).</p> : null}
+          {!ad && form.shortFormat && form.shortFormat !== "classic" && !endsOnOwnButton(form.shortFormat) ? <div className="yp-field"><div className="yp-fld-h"><b>끝 장면</b><span className="yp-gq">대본 마지막 줄이 이 선택을 따라가요</span></div>
             <div className="yp-chips" role="radiogroup" aria-label="끝 장면">{(Object.entries(WEB_SHORT_ENDINGS) as [WebShortEnding, readonly [string, string]][]).map(([key, [name, desc]]) => {
               const on = (form.shortEnding ?? "auto") === key;
               return <button key={key} type="button" role="radio" aria-checked={on} className={`yp-chip${on ? " yp-on" : ""}`} disabled={!can || Boolean(form.confirmed)} title={desc}
                 onClick={() => edit({ shortEnding: key }, true)}><b>{name}</b> {desc}</button>;
             })}</div></div> : null}
         </YpSection> : null;
+  const canonRail = <CanonRail refs={saved?.ai?.trace} check={check && form?.text.trim() ? (check.problems.length + adIssues.length ? `자동 검사 · 수정 ${check.problems.length + adIssues.length}건` : "자동 검사 통과") : undefined} pending={!started} />;
   return <YpFrame page={page} view={1} action={action} header={header} title="대본"
     sub={gateSub(project, "draft", "첫 화면 문구와 대본을 쓰고 확정해요.", "대본을 확정했어요. 제작으로 넘어가요.")}
     savedAt={savedAt} onSave={can ? () => void save() : undefined} saveDisabled={!dirty}
     todo={form && can ? [{ label: "헤드 카피", done: !headCopyProblem(head) }, { label: "핵심 한 줄", done: Boolean(form.insight.trim()) }, { label: "대본", done: Boolean(form.text.trim()) }, { label: "검사 통과", done: Boolean(form.text.trim() && check && !check.problems.length && !adIssues.length) }] : undefined}>
     {page.bundle && form && project ? project.yp.stage === "topic" ? <LockedStep page={page} name="대본" /> : <div onBlur={() => { if (dirty && can) void save(); }}>
-      <GateBanner page={page} gate="draft" />
-      <CanonRail refs={saved?.ai?.trace} check={check && form?.text.trim() ? (check.problems.length + adIssues.length ? `자동 검사 · 수정 ${check.problems.length + adIssues.length}건` : "자동 검사 통과") : undefined} pending={!started} />
-      <Subject page={page} />
+      {project.yp.gates.draft.state === "ok" ? null : <GateBanner page={page} gate="draft" />}
+      <Subject page={page} gate="draft" />
       {project.yp.topic.purpose === "ad" ? <><AdBrief page={page} editable={can} onBrief={setAdBrief}/>{adIssues.length>0 && <ul role="status" aria-label="광고 규칙 검사">{adIssues.map(issue=><li key={issue}>{issue}</li>)}</ul>}{formats}</> : null}
       {from ? <div className="yp-note yp-gray"><div><b>롱폼에서 온 주제</b> · <Link className="yp-lnk" href={`/content/shorts?project=${from.projectId}`}>{from.title}</Link> · {from.scene}</div></div> : null}
 
@@ -231,7 +233,7 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
         : <div className="yp-row-btns" style={{ marginBottom: 10 }}><button type="button" className="yp-btn yp-sm" onClick={() => void askAi()}><Sparkles size={14} /> {form.ai ? "다시 쓰기" : "AI로 쓰기"}</button>
           {form.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> {draftTag(form.ai.by, form.ai.model)}</span> : null}</div>) : null}
       {form.aiDraft && can ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>{isGptModel(form.ai?.model) ? "GPT 대본이 왔어요." : "AI 대본이 왔어요."}</b> 이미 쓴 내용이 있어 바로 넣지 않았어요.
-        <button type="button" className="yp-lnk" onClick={() => void applyDraft()}>이 초안으로 바꾸기</button>
+        <button type="button" className="yp-btn yp-sm" onClick={() => void applyDraft()}>이 초안으로 바꾸기</button>
         <details><summary>초안 보기</summary><p style={{ fontSize: 14, margin: "6px 0" }}><b>헤드 카피</b> {form.aiDraft.headCopy}<br /><b>핵심 한 줄</b> {form.aiDraft.insight}</p><div style={{ whiteSpace: "pre-wrap", fontSize: 14 }}>{form.aiDraft.text}</div></details></div></div> : null}
 
       {ad && started && <section className="ad-script-preview" aria-label="광고 대본 미리보기"><span className="ad-auto-label">확인하고 확정하면 제작으로 넘어가요</span><h2>{head}</h2><p className="ad-script-insight">{form.insight}</p><p>{form.text}</p></section>}
@@ -265,8 +267,9 @@ export function ShortScriptScreen({ page, header }: { page: YpPage; header: Reac
         </AdOptional>
       </div>
       <AdOptional enabled={ad} title="참고 광고 확인 · 추가"><aside className="yp-rside"><section className="yp-card"><div className="yp-card-h">참고 영상 <span className="yp-opt">선택</span></div><div className="yp-card-b">
-        <ShortRefs page={page} form={form} can={can} refs={shortRefs.refs} working={shortRefs.working} onFetch={() => void shortRefs.fetch(savedFirst)} onEdit={edit} /></div></section></aside></AdOptional>
+        <ShortRefs page={page} form={form} can={can} refs={shortRefs.refs} working={shortRefs.working} onFetch={() => void shortRefs.fetch(savedFirst)} onEdit={edit} /></div></section>{ad ? null : canonRail}</aside></AdOptional>
       </div>
+      {ad ? canonRail : null}
       <SendDialog page={page} task="short-script" open={Boolean(send)} initialTab={send || undefined} onClose={() => setSend(false)} job={job} />
     </div> : null}
   </YpFrame>;
@@ -311,19 +314,19 @@ export function ShortTopicResearch({ project, onProject, onPick, onState, before
   };
   const askAi = async () => { if ((!beforeAi || await beforeAi()) && await saved()) setSend(true); };
   return <div onBlur={() => { if (dirty && can) void save(); }}>
-    {loaded.conflict ? <div className="yp-note yp-warn" role="alert"><div>참고 영상 · 공식을 다른 사람이 먼저 고쳤어요. <button type="button" className="yp-lnk" onClick={() => { setDirty(false); void reload(); }}>새로 불러오기</button></div></div> : null}
+    {loaded.conflict ? <div className="yp-note yp-warn" role="alert"><div>참고 영상 · 공식을 다른 사람이 먼저 고쳤어요. <button type="button" className="yp-btn yp-sm" onClick={() => { setDirty(false); void reload(); }}>새로 불러오기</button></div></div> : null}
     {loaded.error ? <div className="yp-note yp-warn" role="alert"><div>{loaded.error}</div></div> : null}
     <AdOptional enabled={canonAd} title="참고 광고 추가 (선택)"><YpSection n={4} title="참고 영상" gq={project.yp.topic.purpose === "ad" ? "오래 켜진 메타 광고를 넣어요" : "키워드나 링크로 비슷한 영상을 찾아요"} need>
-      <div className="yp-max720"><ShortRefs page={page} form={form} can={can} refs={shortRefs.refs} working={shortRefs.working} onFetch={() => void shortRefs.fetch(saved)} onEdit={edit} /></div>
+      <div><ShortRefs page={page} form={form} can={can} refs={shortRefs.refs} working={shortRefs.working} onFetch={() => void shortRefs.fetch(saved)} onEdit={edit} /></div>
     </YpSection>
     </AdOptional>
-    <YpSection n={canonAd ? undefined : 5} title={canonAd ? "AI 추천 광고 방향" : "공식 · 주제 후보"} gq={canonAd ? "정본에서 만든 초안 3개 중 하나를 선택하세요" : "먹힌 공식으로 어떤 주제를 할까요?"} need
+    <YpSection n={canonAd ? undefined : 5} title={canonAd ? "AI 추천 광고 방향" : "공식 · 주제 후보"} gq={canonAd ? "초안 3개 중 하나를 골라요" : "먹힌 공식으로 어떤 주제를 할까요?"} need
       extra={canPick && research && !job.open ? <button type="button" className="yp-btn yp-sm" onClick={() => void askAi()}><Sparkles size={14} /> {canonAd ? "다른 방향 추천받기" : "내 AI로 다시 뽑기"}</button> : null}>
-      <div className="yp-max720">
+      <div>
         {canPick && (job.open || job.status?.job?.status === "blocked") ? <JobLine job={job} onRetry={() => void askAi()} />
           : canPick && !research ? <div className="yp-ways" style={{ marginBottom: 0 }}>
             <button type="button" className="yp-way yp-rec" disabled={!found && !canonAd} onClick={() => void askAi()}><b><Sparkles size={14} aria-hidden="true" /> {canonAd ? "정본으로 광고 방향 추천받기" : "내 AI에게 맡기기"}</b>
-              <span>{canonAd ? "타겟·제공 내용·목표를 읽고 주제와 구성 방식을 함께 채워요. 비용 확인 후 시작합니다." : found ? "참고 영상에서 공식을 뽑고, 그 공식으로 주제 후보 3개를 내 줘요" : "먼저 4에서 참고 영상을 찾아요"}</span></button></div> : null}
+              <span>{canonAd ? "주제와 구성 방식을 함께 채워요. 비용을 확인하고 시작해요." : found ? "참고 영상에서 공식을 뽑고, 그 공식으로 주제 후보 3개를 내 줘요" : "먼저 4에서 참고 영상을 찾아요"}</span></button></div> : null}
         {canonAd && research?.trace && <CanonRail refs={research.trace} />}
         {research ? <ul className={canonAd ? "ad-topic-options" : "yp-hist"}>{research.topics.map(topic => {
           const chosen = topic.title === projectName(project) && topic.formula === form.formula.trim();
@@ -331,7 +334,7 @@ export function ShortTopicResearch({ project, onProject, onPick, onState, before
             <span style={{ flex: "1 1 260px", minWidth: 0 }}><b>{topic.title}</b><br /><span style={{ fontSize: 14 }}>{topic.insight}</span><br />
               <span className="yp-muted" style={{ fontSize: 13 }}>공식: {topic.formula}{topic.why ? ` · ${topic.why}` : ""}</span></span>
             {/* Not while a new run is open: a pick changes the 초안 주제 the run was asked with, and the run would be closed. */}
-            {chosen ? <span className="yp-tag yp-ok">고른 주제</span> : canPick && !job.open ? <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => void pick(topic)}>이 주제로</button> : null}
+            {chosen ? <span className="yp-tag yp-ok">고른 주제</span> : canPick && !job.open ? <button type="button" className="yp-btn yp-sm" onClick={() => void pick(topic)}>이 주제로</button> : null}
           </li>;
         })}</ul> : null}
         {research?.formulas.length ? <details className="yp-more-fields"><summary>뽑은 공식 {research.formulas.length}개</summary>
@@ -410,7 +413,7 @@ function ShortRefs({ page, form, can, refs, working, onFetch, onEdit }: {
     {copied ? <p className="yp-note" role="status" style={{ margin: "8px 0 0" }}>복사했어요. 브라우저 AI(Aside) 창에 붙여 넣으면 {copied === "ad" ? "오래 켜진 메타 광고" : "릴스 · 틱톡"}를 찾아 아래 「직접 넣은 링크」에 넣어 줘요.</p> : null}
     {working ? <p className="yp-hint" role="status">참고 영상을 가져오는 중이에요. 영상이 많으면 5~10분 걸려요.</p>
       : refs && refs.status !== "done" ? <p className="yp-errline">가져오지 못했어요. 다시 찾아 주세요.</p> : refs?.error ? <p className="yp-errline">{refs.error}</p> : null}
-    <p className="yp-hint" style={{ margin: "6px 0 0" }}>{ad ? "참고 신호 · 게재 30일 이상인 광고의 카피와 버전을 비교하세요. 측정 성과는 실제 클릭·전환·광고비로 확인해요." : `반응도 기준: ${SHORT_REF_BAR_TEXT}`}</p>
+    <p className="yp-hint" style={{ margin: "6px 0 0" }}>{ad ? "게재 30일 이상인 광고의 카피와 버전을 비교해요." : `반응도 기준: ${SHORT_REF_BAR_TEXT}`}</p>
     {items.length ? <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: 10, marginTop: 8 }}>{items.map(item => {
       const shown = open === item.url;
       const counts = refCounts(item);
@@ -449,7 +452,7 @@ function ShortRefs({ page, form, can, refs, working, onFetch, onEdit }: {
       {adLink ? null : <><div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
         {([["views", "조회수"], ["likes", "좋아요"], ["followers", "팔로워"]] as const).map(([key, label]) => <input key={key} className="yp-in" inputMode="decimal" placeholder={`${label} (선택)`} aria-label={label}
           value={nums[key]} onChange={event => setNums({ ...nums, [key]: event.target.value })} />)}</div>
-      <span className="yp-hint" style={{ margin: 0 }}>숫자는 화면 그대로 적어도 돼요(예: 12.5만). 영상 만드는 컴퓨터가 읽은 숫자가 있으면 그걸 써요.</span></>}
+      <span className="yp-hint" style={{ margin: 0 }}>숫자는 화면 그대로 적어도 돼요(예: 12.5만).</span></>}
       <div className="yp-row-btns"><button type="submit" className="yp-btn yp-sm yp-pri">넣기</button><button type="button" className="yp-btn yp-sm" onClick={() => { setAdding(false); setLink(blankRef); }}>취소</button></div></form>
       : <div className="yp-row-btns" style={{ marginTop: 10, flexWrap: "wrap" }}>
         <button type="button" className="yp-btn yp-sm" onClick={() => setAdding(true)}><Plus size={14} /> 링크 넣기</button>

@@ -80,7 +80,7 @@ export function ArchiveTopics({ onChannel }: { onChannel?: (id: string) => void 
   return <details className="yp-card yp-arct" open>
     <summary className="yp-card-h">아카이브에서 뽑은 주제 후보{row ? ` ${row.candidates.length}` : ""}</summary>
     <div className="yp-card-b yp-arct-body">
-      <p className="yp-hint yp-arct-m0">아카이브 카드(매일 리서치 · 인스타 저장함 · 인스타 아카이빙)를 AI가 묶은 주제 후보예요. 매일 아침 9시 30분에 새로 뽑아요.</p>
+      <details className="yp-arct-more yp-arct-set"><summary>{row ? `${when(row.at)} · 지난 ${row.days}일 · 카드 ${row.cards}장에서 뽑음` : "매일 아침 9시 30분에 뽑아요"} · 채널 · 기준 바꾸기</summary>
       <div className="yp-row-btns yp-arct-bar">
         <label className="yp-arc-f"><span>채널</span><select className="yp-in" value={chosen} onChange={(event) => { setChannel(event.target.value); onChannel?.(event.target.value); }}>
           {channels.map((card) => <option key={card.id} value={card.id}>{card.name}</option>)}</select></label>
@@ -90,7 +90,8 @@ export function ArchiveTopics({ onChannel }: { onChannel?: (id: string) => void 
           {TOPIC_BARS.map((value) => <option key={value} value={value}>{value === "Good 이상" ? "Good 이상 (평소 1.5배↑)" : value === "Great만" ? "Great만 (평소 3배↑)" : "Normal 이상 (평소 0.7배↑)"}</option>)}</select></label>
         <button type="button" className="yp-btn" disabled={!chosen || Boolean(busy) || demo} onClick={() => void rerun()}>{busy === "run" ? "뽑는 중… (1분쯤)" : "지금 다시 뽑기"} <CostTag kind="paid" /></button>
       </div>
-      {row ? <p className="yp-muted yp-arct-meta">{when(row.at)} · 지난 {row.days}일 · 카드 {row.cards}장을 읽었어요. 인스타 저장함 카드는 수치가 없어도 넣어요.</p> : null}
+        <p className="yp-hint yp-arct-m0">매일 아침 9시 30분에 새로 뽑아요. 인스타 저장함 카드는 수치가 없어도 넣어요.</p>
+      </details>
       {error ? <p className="yp-errline" role="alert">{error}</p> : null}
       {lists === null ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
         : !row?.candidates.length ? <p className="yp-pempty">{row ? "지금 고를 후보가 없어요. 기간을 늘리거나 기준을 낮춰 다시 뽑아 보세요." : "아직 뽑은 후보가 없어요. 「지금 다시 뽑기」를 누르거나 내일 아침을 기다려 주세요."}</p>
@@ -98,12 +99,12 @@ export function ArchiveTopics({ onChannel }: { onChannel?: (id: string) => void 
           <span className="yp-arct-tags"><span className={`yp-arc-grade ${VERDICT_CLASS[candidate.verdict]}`}>{candidate.verdict}</span><span className="yp-tag">추천 형식 · {TOPIC_FORMATS[candidate.format]}</span></span>
           <h3 className="yp-arct-title">{candidate.title}</h3>
           {candidate.reason ? <p className="yp-arct-reason">{candidate.reason}</p> : null}
+          <details className="yp-arct-more"><summary>독자 · 우리 각도 · 근거 카드 {candidate.evidence.length}장</summary>
           <dl className="yp-arct-dl">
             {candidate.reader ? <div><dt>독자</dt><dd>{candidate.reader}</dd></div> : null}
             {candidate.why ? <div><dt>왜 반응했나</dt><dd>{candidate.why}</dd></div> : null}
             {candidate.angle ? <div><dt>우리 각도</dt><dd>{candidate.angle}</dd></div> : null}
           </dl>
-          <details className="yp-arct-more"><summary>근거 카드 {candidate.evidence.length}장 · 확인한 범위</summary>
             <ul className="yp-arct-ev">{candidate.evidence.map((card) => <li key={card.id}>
               {card.link ? <a href={card.link} target="_blank" rel="noreferrer">{card.title} <ExternalLink size={11} aria-hidden="true" /></a> : card.title}
               <span className="yp-arct-evmeta"><span className="yp-muted">{card.room}</span> <Badge label="성과도" grade={card.perf} /> <Badge label="기여도" grade={card.contrib} /></span></li>)}</ul>

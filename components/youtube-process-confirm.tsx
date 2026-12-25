@@ -134,7 +134,7 @@ export function YoutubeConfirmScreen() {
 
   return <>
     <div className="yp-tabs" role="tablist" aria-label="컨펌 목록">{TABS.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={`yp-tab${tab === key ? " yp-on" : ""}`} onClick={() => go({ tab: key, item: null })}>{label}<em>{counts[key]}</em></button>)}</div>
-    {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
+    {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-btn yp-sm" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
     <div className={`yp-cf${selected ? " yp-detail" : ""}`}>
       <div className="yp-cf-list">
         {items === null && !error ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
