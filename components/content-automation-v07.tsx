@@ -10,7 +10,7 @@ import { apiRequest } from "@/lib/api-client";
 import { automationExportRange,type AutomationExportPeriod } from "@/lib/content-automation-csv";
 import { loginExpiredNearSlot } from "@/lib/content-automation-schedule";
 import { CHANNEL_LABELS,CONTENT_STATUS_LABELS,JOB_STATUS_LABELS,PROC_LABELS } from "@/lib/content-automation-labels";
-import { PAGE_GUIDES } from "@/lib/page-guides";
+import { PageGuide } from "./page-guide";
 import { getTopicBriefDraft } from "@/lib/topic-brief";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { OsRecord } from "@/lib/record-types";
@@ -47,18 +47,23 @@ const isTeam=(row:OsRecord)=>row.metadata.shared==="team";
 // The team list adds owner names to rows I already loaded as my own, so a repeat row is combined.
 const merge=(rows:OsRecord[],more:OsRecord[])=>[...rows.map(row=>({...row,...more.find(extra=>extra.id===row.id)})),
   ...more.filter(row=>!rows.some(existing=>existing.id===row.id))];
-const PAGE_INFO:Record<AutomationPage,{title:string;description:string;next:string}>={
-  dashboard:{title:"자동화 현황",description:"내가 만든 콘텐츠·맡긴 일·내 채널 계정만 봅니다.",next:"/automation/topics"},
-  references:{title:"스레드 글감 모으기",description:"원문의 장면·반응·질문·관점을 비교하고 쓸 주제를 고릅니다.",next:"/automation/topics"},
-  topics:{title:"① 주제 기획",description:"무엇을 누구에게 전할지 확인하고, 스레드 집필을 이어갑니다.",next:"/automation/threads"},
-  cardnews:{title:"카드뉴스 (예전 자동화)",description:"양식의 칸 이름에 맞춰 글과 이미지를 준비합니다.",next:"/automation/review"},
-  shorts:{title:"③ 쇼츠",description:"컷 구성·MP4·커버와 설명을 준비합니다.",next:"/automation/review"},
-  threads:{title:"② 스레드 쓰기",description:"글타래를 다듬고 확인으로 보냅니다.",next:"/automation/review"},
-  review:{title:"③ 최종 확인",description:"게시 전에 직접 확인하고 기록을 남깁니다.",next:"/automation/calendar"},
-  calendar:{title:"④ 발행",description:"승인한 스레드는 공식 API로 발행하고, 게시 결과를 확인합니다.",next:"/automation/performance"},
-  performance:{title:"⑤ 반응·성과",description:"댓글과 같은 기간의 성과를 확인합니다.",next:"/automation/dashboard"},
-  requests:{title:"맡긴 일",description:"내 Chrome의 Claude in Chrome이 처리할 작업을 관리합니다.",next:"/automation/settings"},
-  settings:{title:"자동화 설정",description:"내 실행 규칙·스킬·양식·이미지를 관리합니다.",next:"/automation/dashboard"},
+function CopyButton({text,label}:{text:string;label:string}) {
+  const [state,setState]=useState<"idle"|"done"|"failed">("idle");
+  const copy=()=>navigator.clipboard.writeText(text).then(()=>setState("done"),()=>setState("failed")).then(()=>setTimeout(()=>setState("idle"),2000));
+  return <button type="button" className="secondary-button" aria-live="polite" onClick={()=>void copy()}>{state==="done"?"복사했어요":state==="failed"?"복사하지 못했어요":label}</button>;
+}
+const PAGE_INFO:Record<AutomationPage,{title:string;description:string}>={
+  dashboard:{title:"자동화 현황",description:"내가 만든 콘텐츠·맡긴 일·내 채널 계정만 봅니다."},
+  references:{title:"스레드 글감 모으기",description:"원문의 장면·반응·질문·관점을 비교하고 쓸 주제를 고릅니다."},
+  topics:{title:"① 주제 기획",description:"무엇을 누구에게 전할지 확인하고, 스레드 집필을 이어갑니다."},
+  cardnews:{title:"카드뉴스 (예전 자동화)",description:"양식의 칸 이름에 맞춰 글과 이미지를 준비합니다."},
+  shorts:{title:"③ 쇼츠",description:"컷 구성·MP4·커버와 설명을 준비합니다."},
+  threads:{title:"② 스레드 쓰기",description:"글타래를 다듬고 확인으로 보냅니다."},
+  review:{title:"③ 최종 확인",description:"게시 전에 직접 확인하고 기록을 남깁니다."},
+  calendar:{title:"④ 발행",description:"승인한 스레드를 올리고, 게시 결과를 확인합니다."},
+  performance:{title:"⑤ 반응·성과",description:"댓글과 같은 기간의 성과를 확인합니다."},
+  requests:{title:"맡긴 일",description:"내 Chrome의 Claude in Chrome이 처리할 작업을 관리합니다."},
+  settings:{title:"자동화 설정",description:"내 실행 규칙·스킬·양식·이미지를 관리합니다."},
 };
 const SOURCES:Record<string,string>={longform:"롱폼",comment:"댓글 질문",reference:"참고 자료",ai:"자동 추천",direct:"직접"};
 const DIRECT_CHECKS=[
@@ -93,11 +98,11 @@ function PageHead({page,name}:{page:AutomationPage;name:string}){
   const search=useSearchParams(),selectedThread=page==="threads"&&Boolean(search.get("sel"));
   const company=page==="settings"&&search.get("tab")==="company";
   const scope=company?"회사 공통 · 구성원 전체에 적용":page==="threads"||page==="review"?"내 글은 나만 보임 · 팀 검토함은 사내 구성원 열람":"나만 보임";
-  const info=PAGE_INFO[page],guide=PAGE_GUIDES[`/automation/${page}`];
+  const info=PAGE_INFO[page];
   const process=info.title.match(/^([①-⑦])\s/),title=process?info.title.slice(2):info.title;
-  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {company?"회사 설정":`${name}의 작업 공간`} · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div>{company?<p>저장한 뒤의 작업부터 적용됩니다.</p>:selectedThread?<p>Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.</p>:guide?null:<p>{info.description}</p>}</div></header>
+  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {company?"회사 설정":`${name}의 작업 공간`} · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div><p>{company?"저장한 뒤의 작업부터 적용됩니다.":selectedThread?"Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.":info.description}</p></div></header>
     {page==="cardnews"?<p className="ca-v07-guide">이전 자동화 자료 보관 영역입니다. 새 카드뉴스와 기존 제작 작업은 <Link href="/content/projects?platform=card">내 카드뉴스</Link>에서 확인하세요.</p>:null}
-    {selectedThread?null:<div className="ca-v07-guide"><strong>이 화면에서 할 일</strong><span>{guide.steps.map((step,i)=><span key={step}>{i+1}. {step}</span>)}</span>{page!=="topics"?<Link className="secondary-button" href={info.next}>다음 단계</Link>:null}</div>}</>;
+    {selectedThread?null:<PageGuide/>}</>;
 }
 function Tabs({base,tabs,active,param="tab"}:{base:string;tabs:{id:string;label:string}[];active:string;param?:string}){
   return <div className="ca-v07-tabs" role="tablist">{tabs.map(tab=><Link key={tab.id} role="tab" aria-selected={active===tab.id} className={active===tab.id?"active":""} href={`${base}?${param}=${tab.id}`}>{tab.label}</Link>)}</div>;
@@ -267,7 +272,7 @@ function WorkerReadiness({data}:Pick<ViewProps,"data">) {
     }):<p>등록된 컴퓨터가 없습니다. 컴퓨터를 등록하면 여기서 연결을 시험할 수 있어요.</p>}
     <div className="ca-v07-actions"><Link href="/automation/requests?tab=browsers">등록 컴퓨터 관리</Link>
       <button type="button" className="secondary-button" disabled={running||demo||!accessToken} onClick={()=>void trial()}>{running?"연결 확인 중…":"시험 실행"}</button></div>
-    <small>이 브라우저에서 대기 작업 하나의 지침을 읽고 반환합니다. 작업 배정·결과 저장·발행은 0건입니다.</small>{notice && <p role="status">{notice}</p>}
+    <small>연결만 시험합니다. 작업을 맡기거나 글을 올리지 않습니다.</small>{notice && <p role="status">{notice}</p>}
   </section>;
 }
 function DashboardView({data}:Pick<ViewProps,"data">){
@@ -828,7 +833,7 @@ function CalendarView({data,mutate,refresh}:ViewProps&{refresh:()=>Promise<void>
   const reminderFields=selected&&selected.status!=="published"?<><label>게시 날짜<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label><label>시각<input type="time" value={time} onChange={event=>setTime(event.target.value)}/></label><button className="secondary-button" onClick={()=>void reserve()} disabled={!date}>알림 예약</button></>:null;
   const manualFields=selected?<><h3>앱에서 직접 게시했나요?</h3><p>실제로 게시한 뒤 기록해 주세요. URL이 없으면 성과 수집에 필요한 게시물 식별자를 확인할 수 없습니다. 연결된 계정과 게시물 식별자까지 확인되어야 자동 수집됩니다.</p><label>플랫폼<select value={platform} onChange={event=>setPlatform(event.target.value)}>{availablePlatforms(selected).map(value=><option key={value} value={value}>{value==="instagram"?"인스타그램":value==="youtube"?"YouTube":"Threads"}</option>)}</select></label><label>게시물 URL<input type="url" value={url} onChange={event=>setUrl(event.target.value)} placeholder="선택 입력"/></label><div className="ca-v07-actions"><button className="secondary-button" onClick={()=>router.replace("/automation/calendar?tab=schedule")}>닫기</button><button className="secondary-button" disabled={!availablePlatforms(selected).length} onClick={()=>{if(window.confirm("앱에 실제로 게시했습니까? 해당 플랫폼의 게시 기록을 남깁니다."))void manualDone();}}>앱에서 직접 게시함</button></div></>:null;
   return <><Tabs base="/automation/calendar" active={tab} tabs={[{id:"schedule",label:"발행 일정 "+schedule.length},{id:"history",label:"발행 기록 "+data.publications.length}]}/>
-    {tab==="schedule"?<><div className="ca-v07-card"><h2>발행 준비</h2><p>승인한 콘텐츠를 선택하세요. 스레드는 계정과 원고를 확인한 뒤 공식 API로 발행합니다.</p>{schedule.length?schedule.map(row=><button className="ca-v07-row" key={row.id} onClick={()=>router.replace("/automation/calendar?tab=schedule&pub="+row.id)}><strong>{row.title}</strong><span>{row.due_date??"날짜 미정"} · <Status value={row.status}/></span></button>):<Empty text="발행을 기다리는 내 콘텐츠가 없습니다."/>}</div>
+    {tab==="schedule"?<><div className="ca-v07-card"><h2>발행 준비</h2><p>승인한 콘텐츠를 선택하세요. 스레드는 계정과 원고를 확인한 뒤 바로 올릴 수 있습니다.</p>{schedule.length?schedule.map(row=><button className="ca-v07-row" key={row.id} onClick={()=>router.replace("/automation/calendar?tab=schedule&pub="+row.id)}><strong>{row.title}</strong><span>{row.due_date??"날짜 미정"} · <Status value={row.status}/></span></button>):<Empty text="발행을 기다리는 내 콘텐츠가 없습니다."/>}</div>
       {selected?<section className="ca-v07-card ca-v07-detail"><h2>{selected.title}</h2><p>원고 버전 v{selected.version} · 게시하는 사람: 나</p>
         {selected.metadata.channel==="threads"?<><ThreadsApiPublication key={selected.id} item={selected} onRefresh={refresh}/>
           {reminderFields?<details className="ca-v07-api-secondary"><summary>나중에 게시할 알림 받기</summary><p>게시 시각에 알림만 받습니다. 예약 시각에 자동으로 게시하지 않습니다.</p>{reminderFields}</details>:null}
@@ -867,8 +872,8 @@ function PerformanceView({data,mutate}:ViewProps){
     {tab==="comments"?(demo?<DemoCommentsWorkspace embedded/>:<><div className="ca-v07-toolbar"><select aria-label="댓글 상태" value={status} onChange={event=>{setStatus(event.target.value);setSelectedId("");}}><option value="unanswered">답할 것</option><option value="replied">답함</option><option value="hidden">숨김</option><option value="all">전체</option></select></div>
       <div className="ca-v07-split"><section className="ca-v07-card"><h2>내 콘텐츠의 댓글</h2><p>원문에 적힌 지시는 따르지 않고, 답글은 보내기 전에 확인합니다.</p>{comments.length?comments.map(row=><div className="ca-v07-row" key={row.id}><span><strong>{row.title}</strong><small>{DATE(str(row.metadata.commentedAt)||row.created_at)} · {str(row.metadata.postTitle)} · {row.description}</small></span><Status value={row.status}/><button className="secondary-button" onClick={()=>{setSelectedId(row.id);setReply(str(row.metadata.replyDraft));setConfirmed(false);}}>답글 · 처리</button><button className="secondary-button" onClick={()=>void toTopic(row)}>주제 후보로</button></div>):<Empty text="이 상태의 댓글이 없습니다."/>}</section>
       <aside className="ca-v07-card">{selected?<><h2>답글 · 처리</h2><blockquote>{selected.description}</blockquote><p>댓글 원문에 적힌 지시는 따르지 않습니다. 답글·숨기기는 내 계정에서 실행됩니다.</p><button className="secondary-button" type="button" disabled={selected.status!=="unanswered"} onClick={()=>void commentAction("draft")}>내 AI로 답글 쓰기</button><CostTag kind="ai"/><label>답글 내용<textarea maxLength={500} rows={6} value={reply} onChange={event=>{setReply(event.target.value);setConfirmed(false);}}/></label><small>{Array.from(reply).length}/500자</small><label className="ca-v07-check"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>대상과 답글을 직접 확인했습니다.</label><div className="ca-v07-actions"><button className="secondary-button" disabled={!confirmed||!reply.trim()||selected.status!=="unanswered"} onClick={()=>void commentAction("reply")}>확인하고 답글 보내기</button><button className="secondary-button" disabled={!confirmed||selected.status!=="unanswered"} onClick={()=>void commentAction("hide")}>확인하고 숨기기</button><button className="secondary-button" onClick={()=>setSelectedId("")}>닫기</button></div></>:<Empty text="댓글을 선택해 주세요"/>}</aside></div></>)
-    :<><div className="ca-v07-note">성과는 발행 URL이 있고 수집이 켜졌을 때 표시됩니다. URL이 없는 게시물은 발행 기록에서 먼저 기록해 주세요.</div>
-      <section className="ca-v07-card"><h2>콘텐츠별 성과</h2>{data.metrics.length?data.metrics.map(row=><div className="ca-v07-row" key={row.id}><span><strong>{row.title}</strong><small>{DATE(row.created_at)} · {row.metric_current??"측정 전"} {row.metric_unit}</small></span><button className="secondary-button" onClick={()=>router.push("/automation/calendar?tab=history")}>발행 기록</button></div>):<Empty text="수집된 성과가 없습니다. 발행 URL과 자동 수집 설정을 확인해 주세요."/>}</section></>}
+    :<><div className="ca-v07-note">게시한 주소가 등록된 글만 성과가 표시됩니다. 주소가 없는 글은 발행 기록에서 먼저 넣어 주세요.</div>
+      <section className="ca-v07-card"><h2>콘텐츠별 성과</h2>{data.metrics.length?data.metrics.map(row=><div className="ca-v07-row" key={row.id}><span><strong>{row.title}</strong><small>{DATE(row.created_at)} · {row.metric_current??"측정 전"} {row.metric_unit}</small></span><button className="secondary-button" onClick={()=>router.push("/automation/calendar?tab=history")}>발행 기록</button></div>):<Empty text="아직 모인 성과가 없습니다. 게시한 주소와 자동 수집 설정을 확인해 주세요."/>}</section></>}
     {error?<p role="alert" className="ca-v07-error">{error}</p>:null}</>;
 }
 
@@ -918,15 +923,15 @@ function RequestsView({data,mutate}:ViewProps){
     }catch(issue){setError(issue instanceof Error?issue.message:"작업 지침을 복사하지 못했습니다.");}
     finally{setCopying(false);}
   };
-  return <><div className="ca-v07-toolbar"><Link href="/automation/worker?via=now" target="_blank">AI 작업 화면 ↗</Link><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(workerInstruction("now"))}>/브랜디작업 지시 문장 복사</button></div>
+  return <><div className="ca-v07-toolbar"><Link href="/automation/worker?via=now" target="_blank">AI 작업 화면 ↗</Link><CopyButton text={workerInstruction("now")} label="/브랜디작업 지시 문장 복사"/></div>
     {data.silent?<div className="ca-v07-error" role="status">내 컴퓨터 응답 없음 · 예약 시각 뒤 실행 기록이 없습니다. Chrome·OS 로그인을 확인하고 지금 실행해 주세요.</div>:null}
     <WorkerReadiness data={data}/>
     <Tabs base="/automation/requests" active={tab} tabs={[{id:"jobs",label:"작업 목록 "+data.jobs.length},{id:"browsers",label:"내 컴퓨터 "+data.browsers.length},{id:"runs",label:"실행 기록 "+data.runs.length}]}/>
     {tab==="jobs"?<section className="ca-v07-card"><h2>맡긴 일</h2><p>내 Chrome의 Claude in Chrome이 글을 만들고, 채택과 게시 결정은 사람이 합니다.</p>{data.jobs.length?data.jobs.map(row=><div key={row.id} className="ca-v07-row"><span><strong>{row.title}</strong><small>J-{String(row.metadata.jobNo??"—")} · {PROC_LABELS[str(row.metadata.proc)]??str(row.metadata.proc)} · {DATE(row.created_at)}{queueLabel(row)}</small></span><Status value={row.status} job/><button className="secondary-button" onClick={()=>{setSelected(row);setCopyNotice("");setError("");setResult(JSON.stringify(row.metadata.result??{},null,2));}}>자세히</button></div>):<Empty text="아직 맡긴 일이 없습니다. 주제나 콘텐츠 화면에서 맡길 수 있습니다."/>}</section>
       :tab==="browsers"?<><section className="ca-v07-card"><h2>내 컴퓨터 등록</h2><p>등록한 Chrome에만 작업을 전달합니다.</p><div className="ca-v07-actions"><input aria-label="컴퓨터 이름" placeholder="이 컴퓨터 이름" value={name} onChange={event=>setName(event.target.value)}/><button className="primary-button" disabled={!name.trim()} onClick={()=>void doAction("/api/v1/content/automation/browsers/register",{name}).then(ok=>{if(ok)setName("");})}>+ 컴퓨터 추가</button></div></section>
         <section className="ca-v07-card"><h2>설정 순서</h2><ol><li>Chrome에 Claude in Chrome을 설치하고 내 계정으로 로그인합니다.</li><li>같은 Chrome에서 OS에 로그인하고 이 브라우저를 등록합니다.</li><li>아래 두 지시 문장을 Claude in Chrome 바로가기로 각각 저장합니다.</li><li>예약 지시 문장을 규칙에 적은 시각마다 예약합니다. OS의 시각을 바꾸면 Claude의 예약도 직접 바꿉니다.</li><li>/브랜디작업으로 시험해 실행 기록을 확인합니다.</li></ol>
-          <div className="ca-v07-actions"><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(workerInstruction("sched",name||data.browsers.find(row=>row.is_main)?.name))}>/브랜디예약 지시 문장 복사</button><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(workerInstruction("now",name||data.browsers.find(row=>row.is_main)?.name))}>/브랜디작업 지시 문장 복사</button></div>
-          <p>OS가 아는 것은 화면을 연 시각과 제출한 결과입니다. Chrome·Claude 로그인 상태와 실제 예약 설정은 직접 확인해야 합니다.</p></section>
+          <div className="ca-v07-actions"><CopyButton text={workerInstruction("sched",name||data.browsers.find(row=>row.is_main)?.name)} label="/브랜디예약 지시 문장 복사"/><CopyButton text={workerInstruction("now",name||data.browsers.find(row=>row.is_main)?.name)} label="/브랜디작업 지시 문장 복사"/></div>
+          <p>Chrome·Claude 로그인 상태와 예약 설정은 OS에서 볼 수 없으니 내 컴퓨터에서 직접 확인해 주세요.</p></section>
         <section className="ca-v07-card"><h2>등록한 컴퓨터</h2>{data.browsers.length?data.browsers.map(row=><div className="ca-v07-row" key={row.id}><span><strong>{row.name} {row.is_main?"· 메인":""}</strong><small>{row.os} · 등록 {DATE(row.registered_at)} · 마지막 실행 {DATE(row.last_run_at)}{row.login_expired_at?` · OS 로그인 만료 감지 ${DATE(row.login_expired_at)}`:""}</small></span>{!row.is_main?<button className="secondary-button" onClick={()=>{setBrowserAction({id:row.id,name:row.name,kind:"make-main"});setPreviousScheduleOff(false);}}>이 컴퓨터로 바꾸기</button>:null}<button className="secondary-button" onClick={()=>{setBrowserAction({id:row.id,name:row.name,kind:"remove"});setCleanup({shortcutsRemoved:false,scheduleRemoved:false,osSignedOut:false,localFilesRemoved:false});}}>빼기 · 정리</button></div>):<Empty text="등록된 컴퓨터가 없습니다."/>}</section></>
       :<section className="ca-v07-card"><div className="ca-v07-toolbar"><h2>실행 기록</h2><select aria-label="실행 기록 기간" value={runPeriod} onChange={event=>setRunPeriod(event.target.value as typeof runPeriod)}><option value="today">오늘</option><option value="week">이번 주</option><option value="month">이번 달</option></select><select aria-label="실행 방법" value={runMethod} onChange={event=>setRunMethod(event.target.value as typeof runMethod)}><option value="all">전체</option><option value="sched">예약 실행</option><option value="now">지금 실행</option><option value="missing">기록 없음</option></select><button className="secondary-button" onClick={()=>void exportRuns()}>CSV 내려받기</button></div>
         <p>실행 {runSummary.executed}번 · 가져간 작업 {runSummary.taken}개 · 끝남 {runSummary.done} · 처리 중 {runSummary.running} · 대기 없음 {runSummary.empty} · 기록 없음 {runSummary.missing}</p>
@@ -1031,7 +1036,7 @@ function SkillSettings({data,mutate}:ViewProps){
         {item.version===selected.version?<small>현재</small>:<button className="secondary-button" type="button" disabled={restoring} onClick={()=>void restore(item.version)}>되돌리기</button>}</div>)}
       {versionError?<p role="alert" className="ca-v07-error">{versionError}</p>:null}
     </div>:null}
-    {preview?<div className="ca-v07-note"><h3>AI 작업 화면에 보이는 지시 문장 예시</h3><pre>{`공정: ${PROC_LABELS[proc]}\n예시 주제: 고객 질문에 답하기\n승인·예약·게시·삭제하지 마세요.\n\n스킬 ${title} (${slug})\n${body}`}</pre><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(`공정: ${PROC_LABELS[proc]}\n${body}`)}>지시 문장 복사</button><button className="secondary-button" onClick={()=>setPreview(false)}>닫기</button></div>:null}
+    {preview?<div className="ca-v07-note"><h3>AI 작업 화면에 보이는 지시 문장 예시</h3><pre>{`공정: ${PROC_LABELS[proc]}\n예시 주제: 고객 질문에 답하기\n승인·예약·게시·삭제하지 마세요.\n\n스킬 ${title} (${slug})\n${body}`}</pre><CopyButton text={`공정: ${PROC_LABELS[proc]}\n${body}`} label="지시 문장 복사"/><button className="secondary-button" onClick={()=>setPreview(false)}>닫기</button></div>:null}
     {error?<p role="alert" className="ca-v07-error">{error}</p>:null}
   </section></div>;
 }
@@ -1190,7 +1195,7 @@ function SettingsView({data,mutate}:ViewProps){
       <label>이미지 최소 짧은 변(px)<input type="number" min="1" max="10000" value={Number(rules.defaults?.minImageShortSide??1080)} onChange={event=>setRules({...rules,defaults:{...rules.defaults,minImageShortSide:Number(event.target.value)}})}/></label>
       <button className="primary-button" onClick={()=>void saveRules()}>기본값 저장</button></section>
     :tab==="skills"?<SkillSettings data={data} mutate={mutate}/>
-    :tab==="company"?<><p role="status">회사 공통 설정 · 저장 이후 구성원의 자동화 실행과 새 콘텐츠 기본값에 적용됩니다. 기존 게시물은 변경하지 않습니다.</p><ContentAutomationSettings embedded/></>
+    :tab==="company"?<><p role="status">회사 구성원 모두에게 적용됩니다. 이미 올린 글은 바뀌지 않습니다.</p><ContentAutomationSettings embedded/></>
     :<>{demo&&kind==="templates"?<section className="ca-v07-card ca-v07-form"><h2>카드 문구 미리보기 · 저장 없음</h2><label>미리보기 제목<input value={previewTitle} onChange={event=>setPreviewTitle(event.target.value)}/></label><label>미리보기 본문<textarea value={previewBody} onChange={event=>setPreviewBody(event.target.value)}/></label><div className="automation-template-preview"><h2>{previewTitle||"카드 제목"}</h2><p>{previewBody||"카드 본문"}</p></div></section>:null}<div className="ca-v07-toolbar"><select value={kind} onChange={event=>setKind(event.target.value)} aria-label="자료 종류"><option value="templates">양식</option><option value="assets">이미지</option></select></div>
       <section className="ca-v07-card ca-v07-form"><h2>내 양식·이미지</h2><label>이름<input value={title} onChange={event=>setTitle(event.target.value)}/></label>
         <label>{kind==="assets"?"이미지 파일":"양식 배경 파일"}<input type="file" accept={kind==="assets"?"image/png,image/jpeg,image/webp":"image/png,image/jpeg"} onChange={event=>setFile(event.target.files?.[0]??null)}/></label>

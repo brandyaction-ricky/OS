@@ -27,7 +27,7 @@
 /* A wider right column while the board is there; below 1100px it stacks like the rest */
 @media (min-width: 1101px) { .linear-shell .ui-v2 .tm-root .tm-detail-grid:has(.tm-board) { grid-template-columns: minmax(0, 1fr) 380px; } }
 /* The paid-button tag and the cost confirm dialog, as on the YouTube screens */
-.linear-shell .ui-v2 .tm-root .yp-cost { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; vertical-align: middle; cursor: help; }
+.linear-shell .ui-v2 .tm-root .yp-cost { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; vertical-align: middle; cursor: help; }
 .linear-shell .ui-v2 .tm-root .yp-cost-company { background: var(--warning-soft); color: var(--warning); }
 .linear-shell .ui-v2 .tm-root dialog.yp-modal { border: 0; padding: 0; color: var(--text); background: var(--card); border-radius: 12px; width: min(440px, calc(100vw - 32px)); box-shadow: var(--shadow); }
 .linear-shell .ui-v2 .tm-root dialog.yp-modal::backdrop { background: color-mix(in srgb, var(--media-shadow) 45%, transparent); }

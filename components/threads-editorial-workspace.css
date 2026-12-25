@@ -29,7 +29,7 @@
 .te-facts .te-wide { grid-column: 1/-1; }
 .te-first-paragraph { padding: 16px; border-left: 3px solid var(--accent-2); background: var(--panel); border-radius: 0 8px 8px 0; }
 .te-facts dt { margin-bottom: 6px; color: var(--muted); font-size: 13px; }
-.te-facts dt span { margin-left: 6px; padding: 3px 6px; font-size: 11px; background: var(--panel-2); border-radius: 4px; }
+.te-facts dt span { margin-left: 6px; padding: 3px 6px; font-size: 12px; background: var(--panel-2); border-radius: 4px; }
 .te-facts dd { margin: 0; font-size: 15px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .te-person { color: var(--muted); font-size: 14px; }
 .te-sources { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 16px; }

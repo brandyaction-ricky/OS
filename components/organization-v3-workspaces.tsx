@@ -16,6 +16,7 @@ import {
   Plus,
   Sparkles,
   X,
+  Search,
 } from "lucide-react";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
@@ -315,7 +316,7 @@ export function AiOperationsWorkspace({ contentOnly = false }: { contentOnly?: b
           </div>
           <span className="count-badge">조회 전체 {jobTotal}</span>
         </div>
-        <div className="os-toolbar"><input aria-label="맡긴 일 검색" placeholder="제목·요청 내용 검색" value={jobQuery} onChange={event => { setJobQuery(event.target.value); setJobPage(0); }} /><select aria-label="작업 상태" value={jobStatus} onChange={event => { setJobStatus(event.target.value); setJobPage(0); }}><option value="">전체 상태</option><option value="backlog">수령 대기</option><option value="active">실행 중</option><option value="blocked">막힘</option><option value="review">검토</option><option value="done">완료</option></select><select aria-label="요청 범위" value={jobScope} onChange={event => { setJobScope(event.target.value); setJobPage(0); }}><option value="all">열람 가능한 전체 요청</option><option value="mine">내 요청</option></select><select aria-label="작업 정렬" value={jobAscending ? "oldest" : "newest"} onChange={event => { setJobAscending(event.target.value === "oldest"); setJobPage(0); }}><option value="newest">최근 수정 순</option><option value="oldest">오래된 수정 순</option></select></div>
+        <div className="os-toolbar panel-toolbar"><label className="os-search"><Search size={15} /><input aria-label="맡긴 일 검색" placeholder="제목·요청 내용 검색" value={jobQuery} onChange={event => { setJobQuery(event.target.value); setJobPage(0); }} /></label><select aria-label="작업 상태" value={jobStatus} onChange={event => { setJobStatus(event.target.value); setJobPage(0); }}><option value="">전체 상태</option><option value="backlog">수령 대기</option><option value="active">실행 중</option><option value="blocked">막힘</option><option value="review">검토</option><option value="done">완료</option></select><select aria-label="요청 범위" value={jobScope} onChange={event => { setJobScope(event.target.value); setJobPage(0); }}><option value="all">열람 가능한 전체 요청</option><option value="mine">내 요청</option></select><select aria-label="작업 정렬" value={jobAscending ? "oldest" : "newest"} onChange={event => { setJobAscending(event.target.value === "oldest"); setJobPage(0); }}><option value="newest">최근 수정 순</option><option value="oldest">오래된 수정 순</option></select></div>
         {jobLoading ? <p role="status">작업을 불러오는 중…</p> : null}
         <div className="activity-list" aria-busy={jobLoading}>
           {!jobLoading && jobs.map((job) => (
@@ -344,7 +345,7 @@ export function AiOperationsWorkspace({ contentOnly = false }: { contentOnly?: b
             </div>
           ) : null}
         </div>
-        <div className="os-toolbar"><button type="button" disabled={jobLoading || !jobPage} onClick={() => setJobPage(value => value - 1)}>이전</button><span>{jobTotal ? jobPage * 25 + 1 : 0}–{Math.min((jobPage + 1) * 25, jobTotal)} / {jobTotal}건{contentOnly ? " · 이 범위의 콘텐츠 요청만 표시" : ""}</span><button type="button" disabled={jobLoading || (jobPage + 1) * 25 >= jobTotal} onClick={() => setJobPage(value => value + 1)}>다음</button></div>
+        <div className="os-toolbar panel-toolbar"><button type="button" className="secondary-button compact" disabled={jobLoading || !jobPage} onClick={() => setJobPage(value => value - 1)}>이전</button><span>{jobTotal ? jobPage * 25 + 1 : 0}–{Math.min((jobPage + 1) * 25, jobTotal)} / {jobTotal}건{contentOnly ? " · 이 범위의 콘텐츠 요청만 표시" : ""}</span><button type="button" className="secondary-button compact" disabled={jobLoading || (jobPage + 1) * 25 >= jobTotal} onClick={() => setJobPage(value => value + 1)}>다음</button></div>
       </section>
       {selectedJob ? <div className="drawer-backdrop" onMouseDown={() => setSelectedJob(null)}>
         <aside className="record-drawer" role="dialog" aria-label="맡긴 일 자세히" onMouseDown={(event) => event.stopPropagation()}>

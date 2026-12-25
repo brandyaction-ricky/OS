@@ -23,7 +23,7 @@ for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
       const style = getComputedStyle(element);
       return { x: rect.x, width: rect.width, height: rect.height, textX: text.x, iconX: icon.x, iconWidth: icon.width, font: style.fontSize, line: style.lineHeight, margin: style.marginTop, border: style.borderTopWidth };
     }));
-    expect(metrics.length).toBeGreaterThanOrEqual(2); // Demo hides credential-changing actions (and 내 휴가 without HR); all use the same row class.
+    expect(metrics.length).toBeGreaterThanOrEqual(1); // Demo hides credential-changing actions (and 내 휴가 without HR), and the menu notice row is gone since 12-25.
     for (const metric of metrics) expect(metric).toEqual(metrics[0]);
     expect(metrics[0]).toMatchObject({ height: 40, iconWidth: 15, font: "13px", line: "20px", margin: "0px", border: "0px" });
     const separators = await menu.locator(".profile-menu-actions > * + *").evaluateAll(elements => elements.map(element => getComputedStyle(element, "::before").borderTopWidth));

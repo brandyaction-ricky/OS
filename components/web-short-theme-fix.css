@@ -29,7 +29,7 @@
 .linear-shell .ui-v2 .wsk-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
 .linear-shell .ui-v2 .wsk-tabs button { display: inline-flex; gap: 6px; align-items: center; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--text-2); font: inherit; cursor: pointer; }
 .linear-shell .ui-v2 .wsk-tabs button.wsk-on { border-color: var(--accent); background: var(--accent); color: var(--panel); }
-.linear-shell .ui-v2 .wsk-tabs b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--warning-soft); color: var(--text); font-size: 11px; line-height: 18px; text-align: center; }
+.linear-shell .ui-v2 .wsk-tabs b { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--warning-soft); color: var(--text); font-size: 12px; line-height: 18px; text-align: center; }
 .linear-shell .ui-v2 .wsk ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .linear-shell .ui-v2 .wsk li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 1.2fr) 92px 28px; gap: 12px; align-items: center; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel); }
 .linear-shell .ui-v2 .wsk li.wsk-on { border-color: var(--accent); background: var(--accent-soft); }

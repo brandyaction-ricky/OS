@@ -55,7 +55,7 @@ export function ConnectionEvidence() {
   const visible=displayed.filter(check=>filter==="all"||filter==="error"&&check.status==="error"||filter==="unverified"&&check.status!=="verified");
   const selected=visible.find(check=>check.id===selectedId)??visible[0];
   return <>
-    <div className="p2-toolbar"><p>서버 응답으로 확인한 범위만 표시합니다. 최근 24시간 실패 = 연결 테스트 + 기록 시작 이후 검색 준비·광고 불러오기 실패.</p><button className="secondary-button" disabled={loading || busy || demo} onClick={load}>상태 새로고침</button></div>
+    <div className="p2-toolbar"><p>최근 24시간 실패에는 연결 테스트, 검색 준비, 광고 불러오기 실패가 들어갑니다.</p><button className="secondary-button" disabled={loading || busy || demo} onClick={load}>상태 새로고침</button></div>
     {demo ? <p className="field-hint">데모 모드 · 실제 연결·이력·담당자는 확인하지 않습니다.</p> : null}
     {error && checks.length ? <p className="inline-alert danger" role="alert">{error}</p> : null}
     {notice ? <p role="status" className="inline-alert">{notice}</p> : null}

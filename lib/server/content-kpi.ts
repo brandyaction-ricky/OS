@@ -60,7 +60,7 @@ export async function kpiBoard(actor: RequestActor, now = new Date()): Promise<K
   await kpiReader(actor);
   const [state, feed, members] = await Promise.all([readSetting(STATE_ID), readVideos(now),
     createServiceSupabase().from("os_profiles").select("id,display_name,role,affiliation").eq("is_active", true).order("display_name")]);
-  return { state: stateOf(state?.metadata), ...feed, members: (members.data ?? []).filter(seesKpi).map(member => ({ id: String(member.id), name: String(member.display_name ?? "") })), me: { id: actor.id, admin: actor.role === "admin" } };
+  return { state: stateOf(state?.metadata), ...feed, members: (members.data ?? []).filter(member => member.role !== "admin" && seesKpi(member)).map(member => ({ id: String(member.id), name: String(member.display_name ?? "") })), me: { id: actor.id, admin: actor.role === "admin" } };
 }
 
 /** One change on the latest state (3 tries). 맞음 also makes the 굳힐 일 task; undoing it puts the task in the bin. */

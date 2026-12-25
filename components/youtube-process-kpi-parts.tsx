@@ -35,11 +35,11 @@ export function KpiAgenda() {
   if (!seesKpi(profile)) return null;
   if (!board) return <div className="ui-v2 yp"><Failed error={error} load={load} /></div>;
   const { state, videos, me } = board, { due, missing, idle, kept, down, week } = kpiAgenda(board, kstToday(Date.now())), names = (ids: KpiChannelId[]) => [...new Set(ids)].map(channelName).join(" · ");
-  const add = idle.filter(id => canKpi(state.settings, me, "hypothesis", id));
+  const add = canKpi(state.settings, me, "hypothesis") ? idle : [];
   const go = (label: string) => <Link className="yp-lnk" href={KPI_HREF}>{label}<ChevronRight size={14} aria-hidden="true" /></Link>;
   return <div className="ui-v2 yp"><div className="yp-kpi"><section className="yp-kpi-panel" aria-label="유튜브 KPI 안건"><div className="yp-kpi-ph"><h2>유튜브 KPI 안건</h2><span>{md(week)}(월) 주 · KPI에서 자동으로 채워요</span>{go("KPI 열기")}</div>
     {due.map((item, i) => { const values = valuesOf(state, videos, item); return <div key={item.id} className="yp-kpi-agenda"><span><b>가설 판정 · {channelName(item.channel)}</b><small>{item.change} · 모인 숫자 {values.map(({ value }) => formatKpi(item.metric, value)).join(", ")} / 기대 {formatKpi(item.metric, item.hope)}</small></span>
-      {canKpi(state.settings, me, "judge", item.channel) ? <button type="button" className={`yp-btn yp-sm${i ? "" : " yp-pri"}`} onClick={() => open({ kind: "judge", id: item.id })}>판정하기</button> : null}</div>; })}
+      {canKpi(state.settings, me, "judge") ? <button type="button" className={`yp-btn yp-sm${i ? "" : " yp-pri"}`} onClick={() => open({ kind: "judge", id: item.id })}>판정하기</button> : null}</div>; })}
     {missing.length ? <div className="yp-kpi-agenda"><span><b>아직 안 적은 유입 숫자 {missing.length}개</b><small>{names(missing.map(item => item.channel))}</small></span>{go("적으러 가기")}</div> : null}
     {idle.length ? <div className="yp-kpi-agenda"><span><b>새 가설이 필요한 채널 {idle.length}곳</b><small>{names(idle)}</small></span>{add.length ? <button type="button" className="yp-btn yp-sm" onClick={() => open({ kind: "add", channel: add[0] })}><Plus size={14} aria-hidden="true" />가설 추가</button> : null}</div> : null}
     {down ? <div className="yp-kpi-agenda"><span><b>기준선 아래로 내려간 숫자 {down}개</b><small>어느 채널의 무엇인지 KPI에서 봐요</small></span>{go("보기")}</div> : null}
@@ -69,7 +69,7 @@ export function KpiLedger() {
     .sort((a, b) => rank[a.stage] - rank[b.stage] || (b.item.judgedAt ?? b.item.at).localeCompare(a.item.judgedAt ?? a.item.at));
   const kinds = [["전체", all], ["진행 중", all.filter(({ item }) => !item.verdict)], ["맞음", all.filter(({ item }) => item.verdict === "맞음")], ["틀림", all.filter(({ item }) => item.verdict === "틀림")]] as const, list = kinds.find(([label]) => label === show)![1];
   return <div className="ui-v2 yp"><div className="yp-kpi"><section className="yp-kpi-panel" aria-label="가설 장부"><div className="yp-kpi-ph"><h2>가설 장부</h2><span>틀린 가설도 남겨서 같은 시험을 되풀이하지 않아요</span>
-      {KPI_CHANNELS.some(({ id }) => canKpi(state.settings, board.me, "hypothesis", id)) ? <button type="button" className="yp-btn yp-sm" onClick={() => open({ kind: "add" })}><Plus size={15} aria-hidden="true" />가설 추가</button> : null}</div>
+      {canKpi(state.settings, board.me, "hypothesis") ? <button type="button" className="yp-btn yp-sm" onClick={() => open({ kind: "add" })}><Plus size={15} aria-hidden="true" />가설 추가</button> : null}</div>
     <div className="yp-kpi-bar"><div className="yp-kpi-chips" role="group" aria-label="결과">{kinds.map(([label, items]) => <button key={label} type="button" aria-pressed={show === label} onClick={() => setShow(label)}>{label} {items.length}</button>)}</div>
       <div className="yp-kpi-chips" role="group" aria-label="채널"><button type="button" aria-pressed={!channel} onClick={() => setChannel("")}>모든 채널</button>{KPI_CHANNELS.map(({ id, name }) => <button key={id} type="button" aria-pressed={channel === id} onClick={() => setChannel(id)}>{name}</button>)}</div></div>
     {list.length ? <><HypothesisHead />{list.map(({ item, stage }) => <div key={item.id} className="yp-kpi-past"><HypothesisRow board={board} item={item} open={open} act={act} />

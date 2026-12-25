@@ -10,7 +10,7 @@ test("local demo renders the application shell and health contract", async ({ pa
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(/확인할 일 \d+건/);
   await expect(page.getByText("데모 · 실제 일정 연결 전", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "지식 찾기" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "문서 찾기" })).toBeVisible();
 
   const healthResponse = await request.get("/api/v1/health");
   expect(healthResponse.status()).toBe(200);

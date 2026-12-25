@@ -12,12 +12,11 @@ test("canonical list reads existing documents and keeps promotion in review",asy
   await page.getByLabel("정본 검색").press("Enter");
   // The list re-renders after the cleared search; click only once the empty notice is gone (a click on the old row went nowhere on CI).
   await expect(page.getByText("조건에 맞는 정본이 없습니다",{exact:true})).toHaveCount(0);
-  await page.getByRole("link",{name:"문서 작성 기준",exact:true}).click();
-  await expect(page).toHaveURL(/\/knowledge\/canon\/[^/?#]+$/);
+  // A press within ~30ms of that re-render can be dropped (1 in 50; none in 50 after 300ms), so press again as a person would.
+  await expect(async()=>{await page.getByRole("link",{name:"문서 작성 기준",exact:true}).click({timeout:2_000});await expect(page).toHaveURL(/\/knowledge\/canon\/[^/?#]+$/,{timeout:3_000});}).toPass({timeout:15_000});
   await expect(page.locator(".document-reader")).toContainText("목적과 근거",{timeout:15_000});
   await expect(page.getByRole("textbox",{name:"editable markdown"})).toHaveCount(0);
-  await page.getByRole("link",{name:"변경 제안",exact:true}).click();
-  await expect(page).toHaveURL(/\/propose$/);
+  await expect(async()=>{await page.getByRole("link",{name:"변경 제안",exact:true}).click({timeout:2_000});await expect(page).toHaveURL(/\/propose$/,{timeout:3_000});}).toPass({timeout:15_000});
   await expect(page.getByRole("textbox",{name:"editable markdown"})).toContainText("목적과 근거");
   // Approvers may approve their own proposals (owner decision 2026-10-18): no author-exclusion notice.
   await expect(page.getByText("작성자·문서 소유자는 이 제안을 승인할 수 없습니다.",{exact:true})).toHaveCount(0);

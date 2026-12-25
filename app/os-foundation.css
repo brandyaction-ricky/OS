@@ -136,6 +136,7 @@
   /* 2.2 도구 줄 · 필터 칩 · 찾기 칸 (팀 .tm-toolbar · .tm-chip · .tm-search 에서) */
   .os-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--os-space-4); min-width: 0; }
   .os-toolbar > .os-spacer { flex: 1; }
+  .panel-toolbar { padding: var(--os-space-5) var(--os-space-6); }
   .os-chip {
     display: inline-flex; align-items: center; gap: var(--os-space-3); min-height: var(--os-control-h-sm);
     padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--os-radius-pill); background: var(--card);
@@ -145,8 +146,7 @@
   .os-chip:has(.os-avatar) { padding-left: 4px; } /* 사람 동그라미가 든 칩 (팀 참석자 고르기) */
   .os-count { font-weight: var(--os-weight-regular); color: var(--muted); } /* 묶음 머리 · 열 머리 옆 개수 */
   .os-chip :is(b, .os-count) { font-weight: var(--os-weight-bold); color: var(--text); }
-  .os-chip:is([aria-pressed="true"], [aria-current="page"]) { background: var(--accent-soft); border-color: var(--accent-2); color: var(--accent-2); }
-  .os-chip:is([aria-pressed="true"], [aria-current="page"]) :is(b, .os-count) { color: var(--accent-2); }
+  .os-chip:is([aria-pressed="true"], [aria-current="page"]) { background: var(--accent-soft); border-color: var(--accent-2); color: var(--text); font-weight: var(--os-weight-bold); }
   .os-search {
     display: inline-flex; align-items: center; gap: var(--os-space-3); min-width: 200px; max-width: 320px; flex: 1;
     height: var(--os-input-h); min-height: var(--os-input-h); /* 세로 줄에서 flex 로 늘려도 납작해지지 않게 (11-02 팀 휴대폰 17px) */

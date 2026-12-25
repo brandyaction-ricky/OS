@@ -19,14 +19,14 @@
    vertical line that turns accent for the group you are in; the open page floats like a card. */
 .linear-shell.shell-v2 .nav-section-trigger { padding: 7px 10px; font-size: 13px; font-weight: 800; color: var(--text); }
 .linear-shell.shell-v2 .nav-section-trigger .nav-icon { color: var(--accent-2); }
-.linear-shell.shell-v2 .nav-section-trigger .nav-chevron { order: 9; width: auto; font-size: 11px; color: var(--muted); }
+.linear-shell.shell-v2 .nav-section-trigger .nav-chevron { order: 9; width: auto; font-size: 12px; color: var(--muted); }
 .linear-shell.shell-v2 .nav-section-pages { margin: 2px 0 0 17px; padding: 2px 0 2px 8px; border-left: 2px solid var(--line); }
 .linear-shell.shell-v2 .nav-section.active > .nav-section-pages { border-left-color: var(--accent); }
 .linear-shell.shell-v2 .nav-section-pages .page-link { min-height: 32px; padding: 6px 8px; gap: 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-2); }
 .linear-shell.shell-v2 .nav-section-pages .page-link svg { color: var(--muted); }
 .linear-shell.shell-v2 .nav-section-pages .page-link.active { background: var(--card); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent), 0 0 0 1px var(--line-soft); }
 .linear-shell.shell-v2 .nav-section-pages .page-link.active svg { color: var(--text); }
-.linear-shell.shell-v2 .nav-step-no { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 5px; background: var(--panel-3); color: var(--muted); font-size: 11px; font-weight: 700; }
+.linear-shell.shell-v2 .nav-step-no { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 5px; background: var(--panel-3); color: var(--muted); font-size: 12px; font-weight: 700; }
 .linear-shell.shell-v2 .page-link.active .nav-step-no { background: var(--accent); color: var(--on-accent); }
 .linear-shell.shell-v2 .page-link-row { display: flex; align-items: center; min-width: 0; }
 .linear-shell.shell-v2 .page-link-row .page-link { flex: 1; min-width: 0; }
@@ -43,17 +43,16 @@
 .linear-shell.shell-v2 .nav-section:first-child .page-link.nav-home.active { background: var(--surface-selected); box-shadow: none; }
 .linear-shell.shell-v2 .nav-section-trigger .nav-group-count { flex: none; margin-left: auto; }
 .linear-shell.shell-v2 .page-link > span:last-child { min-width: 0; }
-.linear-shell.shell-v2 .external-app-note { font-size: 11px; color: var(--muted); padding: 4px 10px 4px 30px; }
+.linear-shell.shell-v2 .external-app-note { font-size: 12px; color: var(--muted); padding: 4px 10px 4px 30px; }
 .linear-shell.shell-v2 .external-app-link { justify-content: space-between; }
 .linear-shell.shell-v2 .external-app-link.unavailable { color: var(--muted); cursor: default; }
-.linear-shell.shell-v2 .external-app-unconfigured { font-size: 11px; }
+.linear-shell.shell-v2 .external-app-unconfigured { font-size: 12px; }
 .linear-shell.shell-v2 .sidebar-foot { position: relative; }
 .linear-shell.shell-v2 .sidebar-foot .profile-copy { flex: 1; }
 .linear-shell.shell-v2 .sidebar-request { width: 100%; background: none; border: 0; cursor: pointer; }
 .linear-shell.shell-v2 .sidebar-status { margin: 0; }
 .linear-shell.shell-v2 .quick-add { min-height: 0; height: 28px; display: inline-flex; align-items: center; gap: 6px; }
 .linear-shell.shell-v2 .quick-record-menu { display: flex; align-items: center; gap: 2px; }
-.linear-shell.shell-v2 .quick-record-more { display: flex; align-items: center; justify-content: center; width: 20px; height: 28px; border: 1px solid var(--line); border-radius: 6px; color: var(--text-2); background: var(--card); cursor: pointer; }
 .linear-shell.shell-v2 .process-bar { margin: 0; min-height: 47px; gap: 10px; flex-wrap: nowrap; }
 .linear-shell.shell-v2 .process-bar > label { min-width: 0; flex: 0 1 auto; }
 .linear-shell.shell-v2 .process-bar .process-video { width: 220px; min-height: 0; }
@@ -96,8 +95,8 @@
   .linear-shell.shell-v2 .page-sidebar { width: min(286px, 88vw); }
   .linear-shell.shell-v2 .topbar { height: 48px; min-height: 48px; padding: 0 10px; }
   .linear-shell.shell-v2 .topbar-actions { gap: 5px; min-width: 0; }
-  .linear-shell.shell-v2 .command-trigger { width: 28px; height: 28px; padding: 6px; }
-  .linear-shell.shell-v2 .quick-add { width: 28px; padding: 6px; }
+  .linear-shell.shell-v2 :is(.command-trigger, .quick-add, .display-control, .topbar .development-notifications-trigger) { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .linear-shell.shell-v2 .quick-add svg + span + svg { display: none; }
   .linear-shell.shell-v2 .guidance-control { padding: 5px; gap: 3px; }
   .linear-shell .page-content.ui-v2 { padding: 18px 14px 80px; }
   .linear-shell.shell-v2 .process-bar { padding-inline: 14px; }

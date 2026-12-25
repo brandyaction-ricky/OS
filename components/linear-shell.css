@@ -21,7 +21,7 @@
   background: var(--panel-2);
   box-shadow: none;
   color: var(--text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 720;
   letter-spacing: -.04em;
 }
@@ -34,7 +34,7 @@
   color: var(--text-2);
   transition: background-color .12s ease, color .12s ease;
 }
-.linear-shell .stage-link span { font-size: 11px; font-weight: 540; }
+.linear-shell .stage-link span { font-size: 12px; font-weight: 540; }
 .linear-shell .stage-link:hover { color: var(--text-2); background: var(--panel-2); }
 .linear-shell .stage-link.active { color: var(--text-2); background: var(--panel-2); }
 .linear-shell .stage-link.active::before {
@@ -53,7 +53,7 @@
   box-shadow: none;
   color: var(--text-2);
 }
-.linear-shell .rail-avatar { width: 32px; height: 32px; font-size: 11px; }
+.linear-shell .rail-avatar { width: 32px; height: 32px; font-size: 12px; }
 
 .linear-shell .page-sidebar {
   left: var(--rail);
@@ -67,12 +67,12 @@
   border-bottom-color: var(--line-soft);
 }
 .linear-shell .sidebar-head h2 { margin-top: 1px; font-size: 14px; font-weight: 580; letter-spacing: -.02em; }
-.linear-shell .sidebar-head .eyebrow { color: var(--text-2); font-size: 11px; font-weight: 550; letter-spacing: .04em; }
+.linear-shell .sidebar-head .eyebrow { color: var(--text-2); font-size: 12px; font-weight: 550; letter-spacing: .04em; }
 .linear-shell .page-nav { padding: 8px; }
 .linear-shell .nav-group {
   padding: 16px 8px 5px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: none;
@@ -96,7 +96,7 @@
 }
 .linear-shell .page-link.active svg { color: var(--accent-2); }
 .linear-shell .sidebar-foot { padding: 9px 10px 12px; border-top-color: var(--line-soft); }
-.linear-shell .system-state { padding: 6px 5px 0; color: var(--text-2); font-size: 11px; }
+.linear-shell .system-state { padding: 6px 5px 0; color: var(--text-2); font-size: 12px; }
 .linear-shell .state-dot { width: 6px; height: 6px; box-shadow: none; }
 
 .linear-shell .app-main { padding-left: calc(var(--rail) + var(--sidebar)); background: var(--bg); }
@@ -109,7 +109,7 @@
   box-shadow: none;
   backdrop-filter: blur(18px) saturate(130%);
 }
-.linear-shell .breadcrumbs { color: var(--text-2); font-size: 11px; }
+.linear-shell .breadcrumbs { color: var(--text-2); font-size: 12px; }
 .linear-shell .breadcrumbs a { color: var(--text-2); }
 .linear-shell .breadcrumbs [aria-current="page"] { color: var(--text-2); font-weight: 520; }
 .linear-shell .topbar-actions { gap: 5px; }
@@ -131,7 +131,7 @@
   border-color: var(--line);
   border-radius: 5px;
   background: var(--panel-2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   box-shadow: none;
 }
@@ -143,8 +143,8 @@
 .linear-shell .profile-trigger { border-radius: 5px; }
 .linear-shell .profile-trigger:hover { background: var(--panel-2); }
 .linear-shell .profile-trigger .avatar { width: 27px; height: 27px; }
-.linear-shell .profile-copy strong { font-size: 11px; font-weight: 580; }
-.linear-shell .profile-copy small { font-size: 11px; }
+.linear-shell .profile-copy strong { font-size: 12px; font-weight: 580; }
+.linear-shell .profile-copy small { font-size: 12px; }
 
 .linear-shell .page-content { min-height: calc(100vh - 48px); padding: 22px 26px 48px; }
 .linear-shell .page-header {
@@ -177,14 +177,14 @@
 }
 .linear-shell .panel-header h2,
 .linear-shell .panel-header h3 { font-size: 12px; font-weight: 590; }
-.linear-shell .panel-header p { font-size: 11px; }
+.linear-shell .panel-header p { font-size: 12px; }
 .linear-shell .panel-body { padding: 14px; }
 
 .linear-shell :where(.primary-button, .secondary-button, .ghost-button, .danger-button) {
   min-height: 34px;
   padding: 7px 11px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 570;
   box-shadow: none;
   transform: none;
@@ -203,7 +203,7 @@
 .linear-shell :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), textarea, select) {
   border-color: var(--line);
   border-radius: 5px;
-  background-color: var(--panel-2);
+  background-color: var(--card);
   box-shadow: none;
 }
 .linear-shell :where(input, textarea, select):focus {

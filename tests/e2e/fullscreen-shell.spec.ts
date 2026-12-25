@@ -31,6 +31,7 @@ test("eight YouTube steps keep content selection; comments have a separate group
 test("quick record opens the request drawer without leaving the current screen", async ({ page }) => {
   await page.goto("/organization/tasks");
   await page.getByRole("button", { name: "빠른 기록", exact: true }).click();
+  await page.locator("#quick-record-options").getByRole("button", { name: "수정 요청" }).click();
   await expect(page.getByRole("dialog", { name: "수정 요청" })).toBeVisible();
   await expect(page).toHaveURL(/\/organization\/tasks$/);
 });

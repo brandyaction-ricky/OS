@@ -54,7 +54,6 @@ const THEME_STORAGE_KEY = "brandy-os-theme";
 const GUIDANCE_STORAGE_KEY = "brandy-os-guidance";
 const GROUPS_STORAGE_KEY = "brandy-os-nav-groups";
 const COLLAPSED_STORAGE_KEY = "brandy-os-nav-collapsed";
-const MENU_GUIDE_STORAGE_KEY = "brandy-os-menu-guide-final";
 function Initials({ name }: { name: string }) {
   return <span>{name.slice(0, 1).toUpperCase()}</span>;
 }
@@ -77,7 +76,7 @@ function WorkBadges({ work }: { work: WorkCounts | null }) {
   return <span className="nav-group-work" aria-hidden="true">
     {work.decide ? <span className={`${badge} is-alert`} title={`내 승인 필요 ${work.decide}건`}>승인 {work.decide}</span> : null}
     {work.result ? <span className={`${badge} is-result`} title={`AI 결과 도착 ${work.result}건`}>결과 {work.result}</span> : null}
-    {work.ai ? <span className="nav-group-count is-ai" title={`AI 처리 중 ${work.ai}건`}>AI {work.ai}</span> : null}
+    {work.ai && !work.decide && !work.result ? <span className="nav-group-count is-ai" title={`AI 처리 중 ${work.ai}건`}>AI {work.ai}</span> : null}
   </span>;
 }
 
@@ -157,7 +156,6 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ [activeStageId]: true });
   const groupOpen = (id: string) => Boolean(openGroups[id]);
   const [openSubmenus, setOpenSubmenus] = useState<Record<string, boolean>>({});
-  const [menuGuide, setMenuGuide] = useState(false);
   const [serverOk, setServerOk] = useState<boolean | null>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -273,7 +271,6 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
       const stored = JSON.parse(window.localStorage.getItem(GROUPS_STORAGE_KEY) ?? "{}");
       setOpenGroups(restoreSidebarGroups(groupIds, activeStageId, stored));
       setCollapsed(window.localStorage.getItem(COLLAPSED_STORAGE_KEY) === "true");
-      setMenuGuide(window.localStorage.getItem(MENU_GUIDE_STORAGE_KEY) !== "seen");
     } catch { setOpenGroups(restoreSidebarGroups(groupIds, activeStageId, null)); }
   }, [activeStageId, youtubeV1Enabled]);
 
@@ -288,10 +285,14 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
     setCollapsed(!collapsed);
     try { window.localStorage.setItem(COLLAPSED_STORAGE_KEY, String(!collapsed)); } catch { /* Keep in-memory preference. */ }
   };
-  const dismissGuide = () => {
-    setMenuGuide(false);
-    try { window.localStorage.setItem(MENU_GUIDE_STORAGE_KEY, "seen"); } catch { /* Keep in-memory preference. */ }
-  };
+  // Open the menu where I am: a long menu used to leave the current page below the fold.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const current = sidebarRef.current?.querySelector<HTMLElement>('.nav-section.active [aria-current="page"]');
+      current?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, openGroups, loading, menuAccess.loading]);
   useEffect(() => {
     if (!mobileOpen) return;
     const previousOverflow = document.body.style.overflow;
@@ -404,7 +405,7 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
                 <span className="nav-chevron" data-ui="nav-chevron" aria-hidden="true"><ChevronRight size={12} className={groupOpen(item.id) ? "expanded" : ""} /></span><span className="nav-icon"><Icon size={16} /></span><span className="nav-group-label">{groupLabel(item)}{item.id === "settings" && serverOk === false ? <small className="state-dot waiting" title="서버 확인 실패" aria-label="서버 확인 실패" /> : null}</span>{item.id === "ceo" ? <span className={`nav-group-count${confirmWaiting ? " is-alert" : ""}`} title={`컨펌 대기 ${confirmWaiting ?? 0}개`} aria-hidden="true">{confirmWaiting ?? ""}</span>
                   : item.id === "overview" ? <TodoBadge count={workCounts?.todo} group />
                   : isWorkGroup ? <WorkBadges work={work} />
-                  : <span className="nav-group-count" title={`하위 메뉴 ${item.pages.length}개`} aria-hidden="true">{item.pages.length}</span>}
+                  : null}
               </button> : null}
               {work ? <span id={`nav-work-${item.id}`} hidden>{workDescription(work)}</span> : null}
               <div id={`nav-${item.id}`} className="nav-section-pages" hidden={item.id !== "home" && !groupOpen(item.id)}>
@@ -446,7 +447,6 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
             <div className="profile-menu-actions">
               <Link className="profile-menu-action" href="/settings/account" onClick={()=>setProfileOpen(false)}><UserRound size={15} /><span>내 계정 · 채널 연결</span></Link>
               {hrEnabled && canOpenMenu(profile, "/hr/my-leave", menuAccess.allowed) ? <Link className="profile-menu-action" href="/hr/my-leave" onClick={()=>setProfileOpen(false)}><UserRound size={15} /><span>내 휴가</span></Link> : null}
-              <button className="profile-menu-action" onClick={() => { setMenuGuide(true); setProfileOpen(false); setMobileOpen(false); }}><CircleHelp size={15} /><span>메뉴 안내 다시 보기</span></button>
               {!demo ? <><button className="profile-menu-action" onClick={() => { setPasswordOpen(true); setProfileOpen(false); setMobileOpen(false); }}><KeyRound size={15} /><span>비밀번호 변경</span></button><button className="profile-menu-action" onClick={signOut}><LogOut size={15} /><span>로그아웃</span></button></> : null}
             </div>
           </div> : null}
@@ -456,14 +456,13 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
       <div className="app-main">
         <header className="topbar" data-ui="topbar">
           <button ref={mobileTriggerRef} className="icon-button mobile-only" aria-label="메뉴 열기" aria-expanded={mobileOpen} aria-controls="main-navigation" onClick={() => setMobileOpen(true)}><Menu size={19} /></button>
-          <nav className="breadcrumbs" data-ui="breadcrumbs" aria-label="현재 위치">{pathname !== "/settings/account" ? <><Link href={activeStage.href}>{activeStage.label}</Link><ChevronRight size={14} /></> : null}<span aria-current="page">{pageLabel}</span></nav>
+          <nav className="breadcrumbs" data-ui="breadcrumbs" aria-label="현재 위치">{pathname !== "/settings/account" && pathname !== "/home" ? <><Link href={activeStage.href}>{activeStage.label}</Link><ChevronRight size={14} /></> : null}<span aria-current="page">{pageLabel}</span></nav>
           <div className="topbar-actions">
             <button className="command-trigger" data-ui="search" aria-label="페이지·지식 검색" aria-haspopup="dialog" aria-expanded={paletteOpen} onClick={openPalette}><Search size={15} /><span>찾기</span><kbd data-ui="kbd"><Command size={11} />K</kbd></button>
             <button type="button" className={`display-control guidance-control${guidanceOn ? " active" : ""}`} data-ui={guidanceOn ? "guide-toggle-on" : "guide-toggle-off"} role="switch" aria-checked={guidanceOn} aria-label={`사용 가이드 ${guidanceOn ? "켜짐" : "꺼짐"}`} onClick={changeGuidance}><CircleHelp size={15} /><span>사용 가이드</span><em>{guidanceOn ? "ON" : "OFF"}</em></button>
             <button type="button" className="display-control theme-control" data-ui="theme-toggle" aria-label={`${theme === "dark" ? "라이트" : "다크"} 모드로 바꾸기`} title={`${theme === "dark" ? "라이트" : "다크"} 모드로 바꾸기`} onClick={changeTheme}>{theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}</button>
             <div className="quick-record-menu" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setQuickOpen(false);}} onKeyDown={event=>{if(event.key==="Escape"){setQuickOpen(false);event.currentTarget.querySelector<HTMLButtonElement>("button")?.focus();}}}>
-              <button className="quick-record-link quick-add" data-ui="quick-add" aria-label="빠른 기록" onClick={()=>{setQuickOpen(false);setRequestOpen(true);}}><NotebookPen size={16} /><span>빠른 기록</span></button>
-              <button className="quick-record-more" aria-label="기록 종류 선택" aria-expanded={quickOpen} aria-controls="quick-record-options" onClick={()=>setQuickOpen(!quickOpen)}><ChevronDown size={14}/></button>
+              <button className="quick-record-link quick-add" data-ui="quick-add" aria-label="빠른 기록" aria-expanded={quickOpen} aria-controls="quick-record-options" onClick={()=>setQuickOpen(!quickOpen)}><NotebookPen size={16} /><span>빠른 기록</span><ChevronDown size={14}/></button>
               {quickOpen ? <div id="quick-record-options" className="quick-record-options"><Link href="/knowledge/notes?new=1&tab=all" onClick={()=>setQuickOpen(false)}>메모</Link><Link href="/organization/tasks?new=1" onClick={()=>setQuickOpen(false)}>업무</Link><button onClick={()=>{setRequestOpen(true);setQuickOpen(false);}}>수정 요청</button></div> : null}
             </div>
             <DevelopmentRequestNotifications open={notificationsOpen} onOpenChange={changeNotificationsOpen} />
@@ -471,7 +470,6 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
         </header>
         <ContentWorkProvider youtubeV1={youtubeV1Enabled}><main className={`page-content${screen ? ` ui-v2 screen-${screen}` : ""}`}>
           <MovedMenuNotice />
-          {menuGuide && !(youtubeV1Enabled && pathname.startsWith("/content/")) ? <section className="menu-guide" aria-label="메뉴 안내"><div><strong>새 메뉴에서 내 일을 찾아보세요</strong><p>유튜브 제작은 {youtubeV1Enabled ? "유튜브 공정의 프로젝트에서" : "콘텐츠의 8단계에서"}, 채널 자동화와 댓글은 콘텐츠 자동화에서 확인합니다. 회사 정본은 전체 문서에서, 채널 연결은 내 계정에서 관리합니다.</p></div><button className="secondary-button" onClick={dismissGuide}>확인했어요</button></section> : null}
           {menuAccess.loading ? <section className="panel settings-loading-state" role="status">메뉴 권한을 확인하는 중입니다.</section> : menuAccess.error ? <section className="panel menu-access-denied" role="alert"><h1>메뉴 권한을 확인하지 못했습니다.</h1><p>{menuAccess.error}</p><button className="secondary-button" onClick={menuAccess.retry}>다시 확인</button></section> : canOpenMenu(profile, navigationPath, menuAccess.allowed) ? <ProjectLocationContext.Provider value={setProjectLocation}>{children}</ProjectLocationContext.Provider> : <section className="panel menu-access-denied"><ShieldCheck size={24} /><h1>이 메뉴에 접근 권한이 없습니다.</h1><p>관리자에게 메뉴 권한 설정을 요청해 주세요.</p><Link className="secondary-button" href="/home">내 할 일로 이동</Link></section>}
         </main></ContentWorkProvider>
       </div>
