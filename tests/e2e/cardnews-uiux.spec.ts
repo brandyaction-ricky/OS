@@ -475,6 +475,7 @@ for (const width of [1732, 1440, 390]) for (const theme of ["light", "dark"]) {
     await expect(status.getByRole("tab", { name: /만드는 중/ })).toHaveAttribute("aria-selected", "true");
     await page.screenshot({ path: info.outputPath(`catalog-${width}-${theme}.png`), fullPage: true });
     await page.goto("/content/projects?view=discover");
+    for (const selector of [".yp-pf-tabs", ".yp-ref-grid"]) await expect(page.locator(selector)).toBeVisible();
     const left = (await page.locator(".yp-pf-tabs").boundingBox())!.x;
     for (const selector of [".yp-pf-bar", ".yp-disc-tabs", ".yp-disc-search", ".yp-chips", ".yp-ref-grid"]) expect(Math.abs((await page.locator(selector).boundingBox())!.x - left)).toBeLessThan(1);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
