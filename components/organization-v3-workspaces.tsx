@@ -345,7 +345,7 @@ export function AiOperationsWorkspace({ contentOnly = false }: { contentOnly?: b
             </div>
           ) : null}
         </div>
-        <div className="os-toolbar panel-toolbar"><button type="button" disabled={jobLoading || !jobPage} onClick={() => setJobPage(value => value - 1)}>이전</button><span>{jobTotal ? jobPage * 25 + 1 : 0}–{Math.min((jobPage + 1) * 25, jobTotal)} / {jobTotal}건{contentOnly ? " · 이 범위의 콘텐츠 요청만 표시" : ""}</span><button type="button" disabled={jobLoading || (jobPage + 1) * 25 >= jobTotal} onClick={() => setJobPage(value => value + 1)}>다음</button></div>
+        <div className="os-toolbar panel-toolbar"><button type="button" className="secondary-button compact" disabled={jobLoading || !jobPage} onClick={() => setJobPage(value => value - 1)}>이전</button><span>{jobTotal ? jobPage * 25 + 1 : 0}–{Math.min((jobPage + 1) * 25, jobTotal)} / {jobTotal}건{contentOnly ? " · 이 범위의 콘텐츠 요청만 표시" : ""}</span><button type="button" className="secondary-button compact" disabled={jobLoading || (jobPage + 1) * 25 >= jobTotal} onClick={() => setJobPage(value => value + 1)}>다음</button></div>
       </section>
       {selectedJob ? <div className="drawer-backdrop" onMouseDown={() => setSelectedJob(null)}>
         <aside className="record-drawer" role="dialog" aria-label="맡긴 일 자세히" onMouseDown={(event) => event.stopPropagation()}>

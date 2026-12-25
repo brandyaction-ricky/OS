@@ -212,6 +212,7 @@
  .linear-shell .ui-v2 :is(.week-board,.task-board,.service-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); }
  .linear-shell .ui-v2 .personal-work-list > a { grid-template-columns: minmax(0,1fr) auto; }
  .linear-shell .ui-v2 .fullscreen-connection-list table { min-width: 560px; }
+ .linear-shell .ui-v2 .home-more-link { min-height: 40px; }
  .linear-shell .ui-v2 .dev-toolbar { flex-direction: column; align-items: stretch; }
  .linear-shell .ui-v2 .dev-search-tools { flex-wrap: wrap; }
  .linear-shell .ui-v2 .dev-filters { flex-wrap: wrap; }
