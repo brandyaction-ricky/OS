@@ -27,7 +27,7 @@ test("announcement runs only after a unique claim and saves just the verified ro
   const client = db(async (url, init) => {
     const table = new URL(url).pathname.split("/").pop();
     if (table === "os_records") return Response.json([{title:"브랜디에듀"}]);
-    if (table === "os_telegram_chats") return Response.json([{external_chat_id:"-25"}]);
+    if (table === "os_telegram_chats") return Response.json([{external_chat_id:"-70025"}]);
     if (table !== "os_release_notice_receipts") throw new Error("unexpected query");
     if (init.method === "POST") {
       calls.push("claim");
@@ -41,8 +41,8 @@ test("announcement runs only after a unique claim and saves just the verified ro
   });
   const { shareReleaseLog } = await load("development-comment-telegram",client,async (_url,init) => {
     calls.push("send");
-    assert.equal(JSON.parse(init.body).chat_id,"-25");
-    return Response.json({ok:true,result:{chat:{id:-25},message_id:7}});
+    assert.equal(JSON.parse(init.body).chat_id,"-70025");
+    return Response.json({ok:true,result:{chat:{id:-70025},message_id:7}});
   });
   assert.equal(await shareReleaseLog(log,"https://example.invalid"),1);
   assert.equal(await shareReleaseLog({...log,id:"duplicate"},"https://example.invalid"),0);
@@ -51,7 +51,7 @@ test("announcement runs only after a unique claim and saves just the verified ro
   assert.equal(receipt.deployment_id,"deploy");
   assert.equal(receipt.room,"edu");
   assert.deepEqual(receipt.message_ids,[7]);
-  assert.equal(JSON.stringify(receipt).includes("-25"),false);
+  assert.equal(JSON.stringify(receipt).includes("-70025"),false);
 });
 
 test("a missing token leaves failed evidence without a send", async () => {
