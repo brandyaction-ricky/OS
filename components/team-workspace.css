@@ -46,7 +46,6 @@
 
 /* 화면 안 탭: 기존 .workspace-tabs (fullscreen-operations.css:7-8, 밑줄형) 그대로.
    <a>로 만들 때도 같은 모양이 되도록 보강만 합니다. */
-.linear-shell .ui-v2 .tm-root .workspace-tabs { padding: 0; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; }  /* globals.css:642 상자 모양 끔 → 밑줄형 */
 .linear-shell .ui-v2 .tm-root .workspace-tabs > a {
   display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; font-size: 13px; color: var(--muted);
   text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;

@@ -6,8 +6,9 @@
 .linear-shell .ui-v2:is(.screen-home,.screen-meetings,.screen-decisions,.screen-tasks,.screen-schedule,.screen-leave,.screen-members,.screen-requests,.screen-updates,.screen-ai,.screen-settings,.screen-monitoring,.screen-channels,.screen-access,.screen-audit,.screen-company,.screen-account) .metric-top { margin: 0; font-size: 12px; }
 .linear-shell .ui-v2:is(.screen-home,.screen-meetings,.screen-decisions,.screen-tasks,.screen-schedule,.screen-leave,.screen-members,.screen-requests,.screen-updates,.screen-ai,.screen-settings,.screen-monitoring,.screen-channels,.screen-access,.screen-audit,.screen-company,.screen-account) .metric-value { font-size: 24px; margin: 5px 0; }
 .linear-shell .ui-v2:is(.screen-meetings,.screen-decisions,.screen-tasks,.screen-schedule,.screen-leave,.screen-members,.screen-ai,.screen-settings,.screen-monitoring,.screen-channels,.screen-access,.screen-audit,.screen-company,.screen-account) .panel-header { padding: 10px 12px; min-height: 0; }
-.linear-shell .ui-v2 .workspace-tabs { gap: 2px; margin: 0; border-bottom: 1px solid var(--line-soft); overflow-x: auto; }
-.linear-shell .ui-v2 .workspace-tabs > button { padding: 7px 10px; font-size: 13px; flex: none; min-height: 0; }
+.linear-shell .ui-v2 .workspace-tabs { gap: 2px; margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; overflow-x: auto; }
+.linear-shell .ui-v2 .workspace-tabs > button { padding: 7px 10px; font-size: 13px; flex: none; min-height: 0; border-radius: 0; border-bottom: 2px solid transparent; background: none; }
+.linear-shell .ui-v2 .workspace-tabs > button:is(.active, [aria-pressed="true"], [aria-current="page"]) { color: var(--text); font-weight: 700; border-bottom-color: var(--accent); }
 .linear-shell .ui-v2 .fullscreen-home-layout { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); gap: 12px; align-items: start; }
 .linear-shell .ui-v2 .personal-home-header { margin-bottom: 18px; }
 .linear-shell .ui-v2 .personal-home-header p { margin: 5px 0 0; }
@@ -32,7 +33,7 @@
 .linear-shell .ui-v2 .personal-work-more { width: 100%; min-height: 40px; border: 0; background: transparent; color: var(--accent-2); font: inherit; font-weight: 600; cursor: pointer; }
 .linear-shell .ui-v2 .personal-work-more:hover { background: var(--surface-hover); }
 .linear-shell .ui-v2 .fullscreen-home-main > .workspace-tabs { margin: 6px 0 -4px; }
-.linear-shell .ui-v2 .personal-work-list > a strong { font-size: 13.5px; font-weight: 600; }
+.linear-shell .ui-v2 .personal-work-list > a strong { color: var(--text); font-size: 13.5px; font-weight: 600; }
 .linear-shell .ui-v2 .personal-work-list > a :is(p,span,time) { font-size: 12px; }
 .linear-shell .ui-v2 .meeting-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
 .linear-shell .ui-v2 .meeting-card { padding: 10px 12px; }

@@ -49,7 +49,7 @@
 }
 .os-app .os-sidebar .nav-group-count.is-result { color: var(--os-nav-knowledge); background: color-mix(in srgb, var(--os-nav-knowledge) 12%, var(--os-nav-background)); }
 .os-app .os-sidebar .nav-entry-badge.is-result { color: var(--cyan); background: var(--cyan-soft); }
-.os-app .os-sidebar .nav-group-count.is-alert { color: color-mix(in srgb, var(--warning) 60%, var(--os-nav-text)); background: color-mix(in srgb, var(--warning) 15%, var(--os-nav-background)); }
+.os-app .os-sidebar :is(.nav-group-count, .nav-entry-badge).is-alert { color: color-mix(in srgb, var(--warning) 60%, var(--os-nav-text)); background: color-mix(in srgb, var(--warning) 15%, var(--os-nav-background)); }
 .os-app .os-sidebar .nav-group-count.is-ai { color: var(--os-nav-content); background: color-mix(in srgb, var(--purple) 15%, var(--os-nav-background)); }
 .os-app .os-sidebar .nav-step-no { background: var(--os-nav-hover); color: var(--os-nav-muted); }
 .os-app .os-sidebar .page-link.active .nav-step-no { background: transparent; color: inherit; }

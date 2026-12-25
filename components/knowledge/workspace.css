@@ -63,8 +63,8 @@
 .kw-modal footer { display: flex; justify-content: flex-end; gap: 8px; padding-top: 14px; border-top: 1px solid var(--kw-line); }
 .kw-space-options { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .kw-space-options legend { margin-bottom: 8px; font-weight: 600; }.kw-space-options label { border: 1px solid var(--kw-line); padding: 12px; border-radius: 10px; }.kw-space-options label:has(:checked) { border-color: var(--kw-accent); background: var(--kw-accent-soft); }
-.kw-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--kw-line); margin-bottom: 16px; padding-bottom: 8px; overflow-x: auto; }
-.kw-tabs a { padding: 7px 12px; border-radius: 8px; white-space: nowrap; }.kw-tabs a:where([class], :not(.linear-shell .ui-v2 *)) { color: var(--kw-muted); }.kw-tabs a[aria-current=page] { color: var(--accent-2); background: var(--kw-accent-soft); font-weight: 600; }
+.kw-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--kw-line); margin-bottom: 14px; overflow-x: auto; }
+.kw-tabs a { padding: 7px 10px; border-bottom: 2px solid transparent; white-space: nowrap; }.kw-tabs a:where([class], :not(.linear-shell .ui-v2 *)) { color: var(--kw-muted); }.kw-tabs a[aria-current=page] { color: var(--text); border-bottom-color: var(--accent); font-weight: 700; }
 .kw-db { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 16px; align-items: start; min-width:0; }
 .kw-db > * { min-width:0; }
 .kw-legacy-summary { margin-bottom: 16px; }
