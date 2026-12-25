@@ -10,7 +10,7 @@ export const gateName = (gate: YpGate, kind: YpProject["yp"]["topic"]["type"]) =
 const GATE_STAGE: Record<YpGate, YpStage> = { topic: "topic", draft: "draft", review: "review", shorts: "shorts" };
 const NEXT_STAGE: Record<YpGate, YpStage> = { topic: "draft", draft: "outline", review: "upload", shorts: "shorts" };
 /** A 숏폼 has no 구성안: its 대본 확정 opens 제작. A 카드뉴스 has no 제작 either: its 카드 확정 opens 최종 검토. */
-const nextStage = (gate: YpGate, yp: YpMeta): YpStage => gate === "draft" && yp.topic.type === "short" ? "make" : gate === "draft" && yp.topic.type === "card" ? "review" : NEXT_STAGE[gate];
+export const nextStage = (gate: YpGate, yp: YpMeta): YpStage => gate === "draft" && yp.topic.type === "short" ? "make" : gate === "draft" && yp.topic.type === "card" ? "review" : NEXT_STAGE[gate];
 /** Fields the approver can tick in 수정 요청, per gate (S10-1). */
 export const GATE_FIELDS: Record<YpGate, Record<string, string>> = {
   topic: { "topic.title": "주제", "topic.type": "유형", "topic.target": "정밀 타겟", "topic.refs": "참고 영상", "topic.note": "전달 사항" },
@@ -137,13 +137,16 @@ export function applyGateAction(project: Pick<YpProject, "yp">, gate: YpGate, ac
       if (!canReopen(project, gate)) throw new GateError("INVALID_TRANSITION", "바로 다음 단계에 있을 때 직접 컨펌한 단계만 다시 열 수 있어요.");
       return put({ state: "none", round: info.round, decidedAt: info.decidedAt, decidedBy: info.decidedBy }, GATE_STAGE[gate]);
     case "revert": {
-      if (info.state !== "ok") throw new GateError("INVALID_TRANSITION", "처리한 OK만 되돌릴 수 있어요.");
+      // 되돌리기 (KPI 기획서 2026-12-23 4쪽): a 수정 요청 or 보류 pressed by mistake goes back to the same waiting request, while nobody has moved on.
+      if ((info.state === "changes" || info.state === "hold") && info.requestedAt && yp.stage === GATE_STAGE[gate])
+        return put({ state: "wait", round: info.round, requestedAt: info.requestedAt, requestedBy: info.requestedBy, requestedTo: input.actor, remindAt: nextRemindAt(input.now), ...(info.revertedFrom ? { revertedFrom: info.revertedFrom } : {}) });
+      if (info.state !== "ok") throw new GateError("INVALID_TRANSITION", "이미 다음으로 넘어가 되돌릴 수 없어요.");
       // D20: 최종 검토 only until the upload starts (T10 adds the upload record).
       if (gate === "review" && !["upload", "review"].includes(yp.stage)) throw new GateError("INVALID_TRANSITION", "업로드를 시작한 뒤에는 최종 검토를 되돌릴 수 없어요.");
       // A step the PD confirmed goes back to the PD as a 수정 요청 (with the 대표's memo) to fix and confirm again — no reminders to the 대표.
       if (info.self) return put({ state: "changes", round: info.round, requestedAt: info.requestedAt, requestedBy: info.requestedBy, decidedAt: input.now, decidedBy: input.actor,
         fields: [], memo: input.memo?.trim().slice(0, 1000) || "대표가 이 단계로 되돌렸어요.", revertedFrom: yp.stage }, GATE_STAGE[gate]);
-      return put({ state: "wait", round: info.round, requestedAt: input.now, requestedBy: input.actor, remindAt: firstRemindAt(input.now), revertedFrom: yp.stage }, GATE_STAGE[gate]);
+      return put({ state: "wait", round: info.round, requestedAt: input.now, requestedBy: input.actor, requestedTo: input.actor, remindAt: firstRemindAt(input.now), revertedFrom: yp.stage }, GATE_STAGE[gate]);
     }
   }
 }

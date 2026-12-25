@@ -50,6 +50,8 @@ export interface NavPage {
   group?: string;
   aliases?: string[];
   description?: string;
+  /** A few words beside the label in the side menu. */
+  hint?: string;
   ready?: boolean;
   processNumber?: number;
   children?: { label: string; href: string }[];

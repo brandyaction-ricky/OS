@@ -61,7 +61,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     async function hydrate(nextSession: Session, requestGeneration: number, controller: AbortController) {
       const { data } = await client
         .from("os_profiles")
-        .select("id,email,display_name,role,team,must_change_password,is_active,finance_access,person_kind,is_shared_account")
+        .select("id,email,display_name,role,team,must_change_password,is_active,finance_access,person_kind,is_shared_account,affiliation")
         .eq("id", nextSession.user.id)
         .abortSignal(controller.signal)
         .maybeSingle();
@@ -83,6 +83,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         financeAccess: data?.finance_access === true,
         personKind: data?.person_kind ?? null,
         isSharedAccount: data?.is_shared_account === true,
+        affiliation: data?.affiliation ?? "",
       });
       setLoading(false);
     }

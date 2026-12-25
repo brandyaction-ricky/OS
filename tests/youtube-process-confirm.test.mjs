@@ -89,7 +89,17 @@ test("an approver can take back an OK; confirming again returns to where the pro
   assert.equal(reverted.yp.gates.topic.state, "wait");
   assert.throws(() => act(reverted, "cancel"), /취소할 수 없어요/);
   assert.equal(act(reverted, "ok", { actor: "ceo" }).yp.stage, "outline");
-  assert.throws(() => act(project(), "revert"), /OK만/);
+  assert.throws(() => act(project(), "revert"), /되돌릴 수 없어요/);
+});
+
+test("수정 요청 and 보류 pressed by mistake go back to the same waiting request, until the video moves on", () => {
+  const asked = act(project(), "request");
+  for (const [action, extra] of [["changes", { fields: ["topic.title"], memo: "제목" }], ["hold", { reason: "겹쳐요" }]]) {
+    const decided = act(asked, action, { actor: "ceo", ...extra }), back = act(decided, "revert", { actor: "ceo" }).yp.gates.topic;
+    assert.deepEqual([back.state, back.round, back.requestedAt, back.requestedBy, back.requestedTo, back.memo], ["wait", asked.yp.gates.topic.round, asked.yp.gates.topic.requestedAt, asked.yp.gates.topic.requestedBy, "ceo", undefined]);
+  }
+  const moved = act(asked, "hold", { actor: "ceo", reason: "겹쳐요" });
+  assert.throws(() => act({ ...moved, yp: { ...moved.yp, stage: "make" } }, "revert", { actor: "ceo" }), /되돌릴 수 없어요/);
 });
 
 test("reminders: 6 hours later, but never 22:00–08:00 KST (수용 7)", () => {

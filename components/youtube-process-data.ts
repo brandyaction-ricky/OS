@@ -72,7 +72,7 @@ export interface YpClient {
   overview(space?: "main" | "classroom"): Promise<{ projects: YpProject[]; jobs: OvJob[]; canConfirm: boolean; threads?: OvThread[] | null } & InboxView>;
   changeInbox(space: "main" | "classroom", change: InboxChange): Promise<OverviewInbox>;
   /** 채택 on 한눈에 보기: an AI result is taken and leaves the list. */
-  adoptJob(jobId: string, action?: "retry" | "close"): Promise<void>;
+  adoptJob(jobId: string, action?: "retry" | "close" | "undo"): Promise<void>;
   get(id: string): Promise<YpProject>;
   bundle(id: string): Promise<YpBundle>;
   create(input: YpTopicInput & {adSetup?: import("@/lib/ad-production").AdSetup; isTest?: boolean}): Promise<YpProject>;
@@ -599,7 +599,7 @@ function demoClient(): YpClient {
       demoInbox = applyInboxChange(demoInbox, change);
       return demoInbox;
     },
-    adoptJob: async (jobId, action) => { if (action) demoJobResolution.set(jobId, action); else demoAdopted.add(jobId); },
+    adoptJob: async (jobId, action) => { if (action === "undo") demoAdopted.delete(jobId); else if (action) demoJobResolution.set(jobId, action); else demoAdopted.add(jobId); },
     get: async id => structuredClone(find(id)),
     bundle: async id => { const project = find(id); return structuredClone({ project, stages: stagesOf(project), finals: demoFinals.get(id) ?? [] }); },
     create: async input => structuredClone(add(input.title ?? "", input)),

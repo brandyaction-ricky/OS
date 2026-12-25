@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changedRows, channelDay, channelNext, decisionsToday, mapBranches, overviewCounts, overviewRows } from "../lib/youtube-process/overview.ts";
+import { changedRows, channelDay, channelNext, decisionsToday, homeCounts, mapBranches, overviewCounts, overviewRows } from "../lib/youtube-process/overview.ts";
 import { newProjectMeta } from "../lib/youtube-process/project.ts";
 
 const NOW = Date.parse("2026-10-31T03:00:00Z");
@@ -36,7 +36,7 @@ test("undirected requests require both responsibility and approval rights; block
   assert.equal(staff.rows.find(row => row.id === "d").stage, "3/4 · 최종 검토");
   const approver = overviewRows(projects, jobs, { id: "boss", canConfirm: true }, NOW);
   assert.deepEqual(approver.rows.filter(row => row.state === "decide"), []);
-  assert.deepEqual(overviewCounts(approver.rows), { decide: 0, result: 0, ai: 1, by: { longform: { decide: 0, result: 0, ai: 1 } } });
+  assert.deepEqual(overviewCounts(approver.rows), { decide: 0, result: 0, ai: 1, todo: 0, by: { longform: { decide: 0, result: 0, ai: 1 } } });
   assert.deepEqual(approver.rows.filter(row => row.state === "wait").map(row => row.id), ["a", "d", "e"]);
 });
 
@@ -68,7 +68,7 @@ test("only my active Threads decisions count; samples are opt-in and failures st
   const rows = view(false);
   assert.deepEqual(rows.filter(r => r.state === "decide").map(r => r.id), ["own"]);
   assert.deepEqual(rows.filter(r => r.state === "result").map(r => r.id), ["fresh"]);
-  assert.deepEqual(overviewCounts(rows), { decide: 1, result: 1, ai: 0, by: { threads: { decide: 1, result: 1, ai: 0 } } });
+  assert.deepEqual(overviewCounts(rows), { decide: 1, result: 1, ai: 0, todo: 3, by: { threads: { decide: 1, result: 1, ai: 0 } } });
   assert.equal(rows.find(r => r.id === "failed").state, "blocked");
   assert.equal(overviewCounts(view(true)).decide, 2);
   assert.equal(overviewCounts(view(true)).result, 2);
@@ -147,7 +147,7 @@ test("an AI report is delivered to the sender or PD and drops out once the video
   const mine = overviewRows(projects, jobs, { id: "me", canConfirm: true }, NOW).rows;
   // q's topic was decided after the result came, so it is old news; r's newer open job wins over its older result.
   assert.deepEqual(mine.map(row => [row.id, row.state]), [["p", "result"], ["r", "ai"], ["q", "human"]]);
-  assert.deepEqual(overviewCounts(mine), { decide: 0, result: 1, ai: 1, by: { longform: { decide: 0, result: 1, ai: 1 } } });
+  assert.deepEqual(overviewCounts(mine), { decide: 0, result: 1, ai: 1, todo: 1, by: { longform: { decide: 0, result: 1, ai: 1 } } });
   assert.equal(mine[0].now, "AI 결과 도착 · 기획안");
   assert.equal(mine[0].job.report.conclusion, report.conclusion);
   const someone = overviewRows([projects[0]], [arrived("p", "other")], { id: "boss", canConfirm: true }, NOW).rows;
@@ -164,7 +164,7 @@ test("a pending approval wins over an AI report on the same item without double-
   const view = () => overviewRows([request], [job], { id: "me", canConfirm: true }, NOW).rows;
   const rows = view();
   assert.deepEqual(rows.map(row => row.state), ["decide"]);
-  assert.deepEqual(overviewCounts(rows), { decide: 1, result: 0, ai: 0, by: { longform: { decide: 1, result: 0, ai: 0 } } });
+  assert.deepEqual(overviewCounts(rows), { decide: 1, result: 0, ai: 0, todo: 1, by: { longform: { decide: 1, result: 0, ai: 0 } } });
   request.yp.gates.draft = { state: "none", round: 1 };
   assert.deepEqual(view().map(row => row.state), ["result"]);
   job.closedAt = ago(2);
@@ -265,4 +265,13 @@ test("멈춘 일 정리 groups stalled work by person, oldest first, and tags ol
   assert.deepEqual(result.groups.map(group => [group.assigneeId, group.items.map(item => item.row.id)]), [["p1", ["b", "a"]], ["p2", ["c"]], [null, ["e"]]]);
   assert.deepEqual(result.groups[1].items[0].tags, ["old", "test"]);
   assert.deepEqual([result.old, result.dup, result.test], [1, 2, 2]);
+});
+
+test("지금 할 일 lists people waiting first and the oldest wait on top; 홈 takes the first three", () => {
+  const row = (id, todo, since) => ({ id, channel: "longform", title: id, state: "human", todo, since });
+  const rows = [row("make", "make", "2026-12-01"), row("ok-new", "ok", "2026-12-24"), row("other", undefined, "2026-12-01"), row("result", "result", "2026-12-02"), row("ok-old", "ok", "2026-12-20")];
+  const home = homeCounts(rows);
+  assert.deepEqual(home.mine, ["ok-old", "ok-new", "result", "make"]);
+  assert.deepEqual(home.next.map(item => item.id), ["ok-old", "ok-new", "result"]);
+  assert.equal(home.todo, 4);
 });

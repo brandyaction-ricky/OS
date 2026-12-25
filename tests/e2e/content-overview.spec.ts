@@ -19,7 +19,7 @@ test("채널별 발행표에서 본편·쇼츠, 미달과 미확인을 구분하
   await expect(info).toContainText("마트 가격표");
   await matrix.getByRole("button", { name: /기초경제교실 · 12\/15 · 미확인/ }).click();
   await expect(info).toContainText("공개 여부를 확인하지 못했어요");
-  await page.getByRole("link", { name: "한눈에 보기로" }).click();
+  await page.getByRole("link", { name: "본 채널로" }).click();
   await page.getByRole("group", { name: "플랫폼 필터" }).getByRole("button", { name: /Threads/ }).click();
   await expect(matrix).not.toContainText("생활경제교실");
   await info.getByRole("button", { name: /진행·확인/ }).click();
@@ -163,8 +163,7 @@ test("모바일 어두운 테마에서 이전 영상과 진행 작업이 있는 
 
 // 한눈에 보기 (리키 관제실 시안 v0.1 P1, owner decision 2026-10-31).
 test("한눈에 보기 groups open work, confirms from the panel and switches to the board", async ({ page }) => {
-  await page.goto("/content/overview");
-  await page.getByRole("button", { name: "작업·컨펌" }).click();
+  await page.goto("/content/overview?view=list");
   const pane = page.getByRole("complementary", { name: "내 승인 필요" });
   await expect(pane.getByRole("heading", { name: "내 승인 필요 1" })).toBeVisible();
   await expect(page.getByRole("region", { name: "AI 일하는 중" })).toContainText("분째");
@@ -175,7 +174,7 @@ test("한눈에 보기 groups open work, confirms from the panel and switches to
   await page.getByText("오류 상세", { exact: true }).click();
   await expect(page.getByRole("complementary", { name: "고른 일" })).toContainText("참고 영상 주소를 열지 못했어요");
   await page.getByRole("button", { name: "상세 닫기" }).click();
-  await expect(page.getByRole("link", { name: /한눈에 보기/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "채널 현황", exact: true })).toBeVisible();
   // The state cards are 주제 찾기's platform cards; one narrows the list to its group.
   await page.getByRole("button", { name: /^사람 작업 중/ }).click();
   await expect(page.getByRole("region", { name: "AI 일하는 중" })).toHaveCount(0);
@@ -185,8 +184,9 @@ test("한눈에 보기 groups open work, confirms from the panel and switches to
   await expect(pane.getByRole("heading", { name: "내 승인 필요 0" })).toBeVisible();
   await expect(pane).toContainText("주제 컨펌 → 컨펌");
   await expect(pane.getByRole("button", { name: "채택" })).toHaveCount(0);
-  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge.is-alert')).toHaveCount(0);
-  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge.is-result')).toHaveText("결과 1");
+  // The menu counts what waits for me: the confirmed video now asks for its next step, so only the two decided things move it.
+  const todo = page.locator('a[href="/content/overview?view=now"] .nav-entry-badge');
+  await expect(todo).toHaveText(/^할 일 \d+$/);
   await page.getByRole("button", { name: /^AI 결과 도착 1/ }).click();
   const results = page.getByRole("complementary", { name: "AI 결과 도착" });
   await expect(results).toContainText("[예시] 초안 한 편 완성 · 고칠 곳 2군데만 보면 돼요");
@@ -195,7 +195,6 @@ test("한눈에 보기 groups open work, confirms from the panel and switches to
   await results.getByRole("button", { name: "채택", exact: true }).click();
   await expect(results.getByRole("heading", { name: "AI 결과 도착 0" })).toBeVisible();
   await expect(results).toContainText("새로 도착한 AI 결과가 없습니다.");
-  await expect(page.locator('a[href="/content/overview"] .nav-entry-badge')).toHaveCount(0);
   await page.getByRole("button", { name: "전체 보기" }).click();
 
   await page.getByRole("button", { name: "보드" }).click();
@@ -218,15 +217,16 @@ test("marking a project as a test hides it in decisions and schedules until each
   await card.getByRole("button", { name: /더 보기$/ }).click();
   await expect(card.getByRole("button", { name: "시험 표시 풀기" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
-  const overview = page.getByRole("link", { name: /^한눈에 보기/ }).first();
-  if (!await overview.isVisible()) await page.getByRole("button", { name: /^공통/ }).first().click();
-  await overview.click();
-  await page.getByRole("button", { name: "작업·컨펌" }).click();
+  const work = page.locator('a[href="/content/overview?view=now"]').first();
+  if (!await work.isVisible()) await page.getByRole("button", { name: /^한눈에 보기/ }).first().click();
+  await work.click();
+  await page.getByRole("button", { name: "목록" }).click();
   const decisions = page.locator(".yp-ov-list");
   await expect(decisions).toBeVisible();
   await expect(decisions).not.toContainText(title);
   await page.getByRole("checkbox", { name: "시험 포함" }).check();
   await expect(decisions).toContainText(title);
+  await page.getByRole("button", { name: /^공통/ }).first().click();
   await page.getByRole("link", { name: "스케줄", exact: true }).first().click();
   const undated = page.getByRole("complementary", { name: "날짜 없는 콘텐츠" });
   await expect(undated).toBeVisible();
@@ -237,7 +237,8 @@ test("marking a project as a test hides it in decisions and schedules until each
 
 test("지도 shows a branch per channel, zooms into one and watches for changes", async ({ page }) => {
   await page.goto("/content/overview");
-  await page.getByRole("button", { name: "작업·컨펌" }).click();
+  await page.getByRole("button", { name: /^작업·컨펌/ }).click();
+  await expect(page).toHaveURL(/view=now/);
   await page.getByRole("button", { name: "지도" }).click();
   await expect(page).toHaveURL(/view=map/);
   for (const name of ["롱폼", "숏폼 · 릴스", "광고", "카드뉴스", "스레드"]) await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
@@ -257,8 +258,7 @@ test("지도 shows a branch per channel, zooms into one and watches for changes"
 });
 
 test("새 일 시작하기 opens the right first step for each platform", async ({ page }) => {
-  await page.goto("/content/overview");
-  await page.getByRole("button", { name: "작업·컨펌" }).click();
+  await page.goto("/content/overview?view=list");
   await page.getByLabel("새로 만들 것").fill("월요일이 무거운 이유");
   await page.getByLabel("어디에").selectOption("short");
   await page.getByRole("button", { name: "시작하기" }).click();
@@ -291,15 +291,17 @@ test("메인 합계·검색·상세와 서브 채널 네 곳이 분리되고 작
   await expect(total).toHaveText("7");
   await expect(page.getByLabel("콘텐츠 검색")).toHaveValue("");
   await expect(table).toContainText("2 / 4 달성");
-  await page.getByRole("button", { name: "작업·컨펌" }).click();
-  await expect(page).toHaveURL(/space=classroom.*view=list/);
+  await page.getByRole("button", { name: /^작업·컨펌/ }).click();
+  await expect(page).toHaveURL(/space=classroom.*view=now/);
+  await expect(page.getByText("지금 내 차례인 일이 없어요")).toBeVisible();
+  await page.getByRole("button", { name: "목록" }).click();
   await expect(page.locator(".yp-ov-list")).toBeVisible();
   await expect(page.locator(".yp-ov-row")).toHaveCount(0);
   await page.getByRole("button", { name: "채널 현황" }).click();
   await expect(table).toContainText("2 / 4 달성");
   await page.reload();
   await expect(total).toHaveText("7");
-  await page.getByRole("link", { name: "한눈에 보기로" }).click();
+  await page.getByRole("link", { name: "본 채널로" }).click();
   await expect(total).toHaveText("3");
 });
 
@@ -328,9 +330,10 @@ test("모바일에서 인스타그램 계정마다 게시와 예약이 분리되
 
 test("내 승인과 도착한 결과는 각각 목록·보드·지도와 메뉴에서 별도로 집계한다", async ({ page }) => {
   await page.goto("/content/overview?view=list");
-  const menu = page.locator('a[href="/content/overview"]');
-  await expect(menu.locator(".nav-entry-badge.is-alert")).toHaveText("승인 1");
-  await expect(menu.locator(".nav-entry-badge.is-result")).toHaveText("결과 1");
+  // 한눈에 보기 counts 할 일; each platform's group keeps 승인 · 결과 apart.
+  const menu = page.locator(".nav-section-trigger", { hasText: "롱폼 유튜브" });
+  await expect(menu.locator(".nav-group-count.is-alert")).toHaveText("승인 1");
+  await expect(menu.locator(".nav-group-count.is-result")).toHaveText("결과 1");
   for (const [queue, title] of [["decide", "내 승인 필요"], ["result", "AI 결과 도착"]]) {
     const tab = page.getByRole("button", { name: new RegExp("^" + title + " 1") });
     await tab.click();
@@ -454,7 +457,7 @@ test("AI 결과 개인 보관을 취소·확정·복원해도 승인과 오류�
   const tools = page.getByRole("region", { name: "내 결과함 관리" });
   const toggle = tools.getByRole("switch", { name: "자동 정리" });
   const batch = tools.getByRole("button", { name: "현재 1건 보관" });
-  const badge = page.locator('a[href="/content/overview"] .nav-entry-badge.is-result');
+  const badge = page.locator(".nav-section-trigger", { hasText: "롱폼 유튜브" }).locator(".nav-group-count.is-result");
   await expect(toggle).not.toBeChecked();
   await batch.click();
   await tools.getByRole("button", { name: "취소" }).click();
@@ -474,4 +477,24 @@ test("AI 결과 개인 보관을 취소·확정·복원해도 승인과 오류�
   const errors = page.getByRole("region", { name: "작업 오류" });
   await errors.getByRole("button", { name: /작업 오류/ }).click();
   await expect(errors.getByRole("link").first()).toBeVisible();
+});
+
+// KPI and 지금 할 일 (리키 화면 기획서 2026-12-23): judge a hypothesis and take it back; confirm where the work is listed and take that back.
+test("KPI 판정과 지금 할 일 컨펌은 그 자리에서 끝나고 되돌릴 수 있다", async ({ page }) => {
+  await page.goto("/content/overview?view=kpi");
+  await expect(page.locator(".yp-kpi-card")).toHaveCount(4);
+  await page.getByRole("button", { name: "판정하기" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^맞음/ }).click();
+  await dialog.getByRole("button", { name: "맞음으로 확정" }).click();
+  await expect(page.getByRole("button", { name: "판정하기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "되돌리기" }).click();
+  await expect(page.getByRole("button", { name: "판정하기" })).toHaveCount(1);
+  await page.getByRole("button", { name: /^작업·컨펌/ }).click();
+  const count = page.getByRole("heading", { name: /^지금 할 일/ }), before = await count.textContent();
+  await page.getByRole("button", { name: "컨펌하기" }).click();
+  await expect(page.getByRole("region", { name: "오늘 내가 끝낸 일" })).toContainText("주제 컨펌");
+  await page.getByRole("region", { name: "오늘 내가 끝낸 일" }).getByRole("button", { name: "되돌리기" }).first().click();
+  await expect(count).toHaveText(before!);
+  await expect(page.getByRole("button", { name: "컨펌하기" })).toBeVisible();
 });
