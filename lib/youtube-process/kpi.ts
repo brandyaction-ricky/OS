@@ -26,9 +26,9 @@ export const isWeekly = (key: KpiKey): key is "inflow" | "landing" => key === "i
 export const SHOW_CHOICES: KpiKey[] = ["ctr", "avg", "reach", "hook", "press"];
 export const REP_CHOICES: KpiKey[] = ["inflow", "views", "landing"];
 
-export interface KpiSettings { rep: Record<KpiChannelId, KpiKey>; show: KpiKey[]; count: 5 | 10; band: 3 | 5 | 10; day: "월요일" | "금요일"; owners: Partial<Record<KpiChannelId, string>> }
+export interface KpiSettings { rep: Record<KpiChannelId, KpiKey>; show: KpiKey[]; count: 5 | 10; band: 3 | 5 | 10; day: "월요일" | "금요일"; owners: string[] }
 /** 대표 KPI: 리키 12-21 · 12-23. The rest are the plan's proposals. */
-export const DEFAULT_SETTINGS: KpiSettings = { rep: { brandy: "inflow", think: "views", marketing: "landing", ssam: "inflow" }, show: ["ctr", "avg", "reach"], count: 10, band: 5, day: "월요일", owners: {} };
+export const DEFAULT_SETTINGS: KpiSettings = { rep: { brandy: "inflow", think: "views", marketing: "landing", ssam: "inflow" }, show: ["ctr", "avg", "reach"], count: 10, band: 5, day: "월요일", owners: [] };
 
 export interface KpiVideo { id: string; title: string; url: string; published: string; reach?: number | null; hook?: number | null; ctr?: number | null; avg?: number | null; views?: number | null }
 export interface KpiHand { value: number; by: string; at: string }
@@ -162,9 +162,9 @@ export type KpiChange =
   | { action: "unjudge"; id: string }
   | { action: "settings"; settings: KpiSettings };
 export interface KpiActor { id: string; name: string; admin: boolean }
-/** 대표 do everything, any time; a channel's owner types its numbers, writes its hypotheses and judges them (대표 2026-12-25). */
-export const canKpi = (settings: KpiSettings, who: Pick<KpiActor, "id" | "admin">, what: "number" | "hypothesis" | "judge" | "settings", channel?: KpiChannelId) =>
-  who.admin || (what !== "settings" && Boolean(channel && who.id && settings.owners[channel] === who.id));
+/** 대표 do everything; the 담당자 (`owners`, several people) type numbers, write hypotheses and judge them on every channel (대표 2026-12-25). */
+export const canKpi = (settings: KpiSettings, who: Pick<KpiActor, "id" | "admin">, what: "number" | "hypothesis" | "judge" | "settings") =>
+  who.admin || (what !== "settings" && settings.owners.includes(who.id));
 /** 협업 담당자 (소속 「RS 협업」 · 「외부 협업」) do not see the KPI; every employee does (대표 2026-12-25). */
 export const seesKpi = (who: { role?: string; affiliation?: string | null } | null) => who?.role === "admin" || !/협업/.test(who?.affiliation ?? "");
 
@@ -184,20 +184,20 @@ export function hypothesisProblems(input: { change: string; hope: number }, base
 export function cleanSettings(raw: Partial<KpiSettings> | null | undefined): KpiSettings {
   const pick = <T,>(list: readonly T[], value: unknown, fallback: T) => list.includes(value as T) ? value as T : fallback;
   const show = Array.isArray(raw?.show) ? SHOW_CHOICES.filter(key => raw.show!.includes(key)).slice(0, 3) : DEFAULT_SETTINGS.show;
-  const owners = Object.fromEntries(CHANNEL_IDS.flatMap(id => { const owner = raw?.owners?.[id as KpiChannelId]; return typeof owner === "string" && /^[\w-]{1,64}$/.test(owner) ? [[id, owner]] : []; }));
+  const owners = Array.isArray(raw?.owners) ? [...new Set(raw.owners.filter(id => typeof id === "string" && /^[\w-]{1,64}$/.test(id)))].slice(0, 50) : [];
   return { rep: Object.fromEntries(CHANNEL_IDS.map(id => [id, pick(REP_CHOICES, raw?.rep?.[id as KpiChannelId], DEFAULT_SETTINGS.rep[id as KpiChannelId])])) as KpiSettings["rep"],
     show, count: pick([5, 10] as const, raw?.count, 10), band: pick([3, 5, 10] as const, raw?.band, 5), day: pick(["월요일", "금요일"] as const, raw?.day, "월요일"), owners };
 }
 
 /** The state after one change; throws KpiError with the sentence the person reads. The caller makes (or archives) the 굳힐 일 task. */
 export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor, videos: KpiVideos, now: { iso: string; today: string; id: string }): KpiState {
-  const allowed = (what: Parameters<typeof canKpi>[2], channel?: KpiChannelId) => canKpi(state.settings, who, what, channel) || refuse(what === "judge" ? "판정은 이 채널 담당과 대표님들이 확정해요." : what === "settings" ? "기준은 대표님들이 고쳐요." : "이 채널 담당만 할 수 있어요.", 403);
+  const allowed = (what: Parameters<typeof canKpi>[2]) => canKpi(state.settings, who, what) || refuse(what === "judge" ? "판정은 담당자와 대표님들이 확정해요." : what === "settings" ? "기준은 대표님들이 고쳐요." : "담당자와 대표님들만 할 수 있어요.", 403);
   const channelOk = (id: unknown) => CHANNEL_IDS.includes(String(id)) || refuse("채널을 골라 주세요.");
   const find = (id: string) => state.hypotheses.find(item => item.id === id) ?? refuse("이미 지워진 가설이에요. 새로고침해 주세요.", 404);
   const put = (next: KpiHypothesis) => ({ ...state, hypotheses: state.hypotheses.map(item => item.id === next.id ? next : item) });
   switch (change.action) {
     case "number": {
-      channelOk(change.channel); allowed("number", change.channel);
+      channelOk(change.channel); allowed("number");
       if (!isWeekly(change.metric) || !/^\d{4}-\d{2}-\d{2}$/.test(change.week) || mondayOf(change.week) !== change.week || change.week > now.today) refuse("적을 수 있는 주가 아니에요.");
       const key = handKey(change.channel, change.metric, change.week), hand = { ...state.hand };
       if (change.value === null) delete hand[key];
@@ -209,7 +209,7 @@ export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor
     }
     case "add": {
       const input = change.hypothesis;
-      channelOk(input?.channel); allowed("hypothesis", input.channel);
+      channelOk(input?.channel); allowed("hypothesis");
       if (!(input.metric in KPI_METRICS) || input.metric === "press" || input.metric === "views") refuse("객체를 골라 주세요.");
       if (input.need !== 3 && input.need !== 5) refuse("편수를 골라 주세요.");
       if (liveOf(state, input.channel)) refuse("이 채널은 진행 중인 가설이 있어요. 한 번에 하나만 봐요.", 409);
@@ -222,13 +222,13 @@ export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor
     }
     case "remove": {
       const item = find(change.id);
-      allowed("hypothesis", item.channel);
+      allowed("hypothesis");
       if (item.verdict || item.before) refuse("판정한 가설은 장부에 남겨요.", 409);
       return { ...state, hypotheses: state.hypotheses.filter(other => other.id !== item.id) };
     }
     case "judge": {
       const item = find(change.id);
-      allowed("judge", item.channel);
+      allowed("judge");
       if (item.verdict) refuse("이미 판정한 가설이에요. 새로고침해 주세요.", 409);
       const values = valuesOf(state, videos, item), why = String(change.why ?? "").trim();
       if (stageOf(item, values.length, now.today) !== "due") refuse("아직 판정할 숫자가 모이지 않았어요.", 409);
@@ -243,7 +243,7 @@ export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor
     }
     case "unjudge": {
       const item = find(change.id);
-      allowed("judge", item.channel);
+      allowed("judge");
       if (item.verdict) {
         if (liveOf(state, item.channel)) refuse("이 채널에 새 가설이 진행 중이라 되돌릴 수 없어요.", 409);
         return put({ ...item, verdict: undefined, why: undefined, values: undefined, judgedBy: undefined, judgedAt: undefined, taskId: undefined });
@@ -262,7 +262,7 @@ export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor
 }
 
 // ── What the store sends ──
-export interface KpiBoard { state: KpiState; videos: KpiVideos; through: string | null; members: { id: string; name: string }[]; me: { id: string; admin: boolean } }
+export interface KpiBoard { state: KpiState; videos: KpiVideos; through: string | null; /** 담당자로 고를 수 있는 직원 (대표 제외). */ members: { id: string; name: string }[]; me: { id: string; admin: boolean } }
 export interface MetricDayRow { day: string; video: string | null; channel: string | null; title: string | null; source_url: string | null; published: string | null; views: number | string | null; minutes: number | string | null; impressions: number | string | null; ctr: number | string | null }
 export type VideoExtra = Record<string, { reach: number | null; hook: number | null }>;
 /** One line per 롱폼 whose first 3 days are final. `publishedDay` is the Pacific day, like the rows'. */

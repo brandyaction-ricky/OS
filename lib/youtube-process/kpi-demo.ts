@@ -21,8 +21,8 @@ export function kpiDemo(today: string): KpiBoard {
   for (const [channel, metric, list] of typed) list.forEach((value, i) => { if (value !== null) hand[handKey(channel, metric, addDays(week, -7 * i))] = { value, by: "예시 PD", at }; });
   const base = { by: "예시 PD", byId: "demo-pd", at: `${addDays(week, -21)}T01:00:00.000Z` };
   return {
-    videos, through: addDays(week, -3), me: { id: "demo-ricky", admin: true }, members: [{ id: "demo-ricky", name: "리키" }, { id: "demo-logan", name: "로건" }, { id: "demo-pd", name: "예시 PD" }],
-    state: { settings: { ...DEFAULT_SETTINGS, owners: { brandy: "demo-logan" } }, hand, hypotheses: [
+    videos, through: addDays(week, -3), me: { id: "demo-ricky", admin: true }, members: [{ id: "demo-logan", name: "로건" }, { id: "demo-pd", name: "예시 PD" }],
+    state: { settings: { ...DEFAULT_SETTINGS, owners: ["demo-logan"] }, hand, hypotheses: [
       { ...base, id: "demo-h1", channel: "brandy", metric: "ctr", change: "제목을 질문형으로 바꾸면 클릭률이 오른다", base: 2.6, hope: 2.8, need: 3, keep: "제목 후보 3개 중 2개는 질문형으로", from: addDays(week, -11), due: week },
       { ...base, id: "demo-h2", channel: "ssam", metric: "avg", change: "첫 장면을 상황으로 열면 평균 시청이 는다", base: 118, hope: 135, need: 3, keep: "첫 장면은 늘 상황으로", from: addDays(week, -6), due: addDays(week, 14) },
       { ...base, id: "demo-h3", channel: "brandy", metric: "avg", change: "첫 10초에 결론을 먼저 말하면 평균 시청이 는다", base: 142, hope: 150, need: 3, keep: "원고 첫 문단에 결론 한 줄", from: addDays(week, -40), due: addDays(week, -14),
