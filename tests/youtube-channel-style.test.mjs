@@ -207,7 +207,7 @@ test("every AI job and the second review read the channel; the 기본 채널 and
   assert.match(jobs, /6\. \$\{process\} §8-2 = OS 제출 묶음 형식만\. 옛 키풀링 원고 정본 4편과 키형 정본은 \[기록\]이라 규칙으로 읽지 않습니다\./, "each canon named by its current title, read by role");
   assert.match(jobs, /1\. 원고\(풀링 · 키풀링 · 키 — 어느 형식이든, 옛 풀링형 강의형과 관점 전달형만 빼고\)의 말투/, "every 원고 is written from the 관점형 정본 (대표 2026-12-17)");
   assert.match(jobs, /관점 전달형 원고의 말투 · 짜임 · 낭독 · 검사 = \$\{broll\}/, "but B-roll from its own (대표 2026-12-21)");
-  assert.match(claim, /return byGpt \? \{ \.\.\.claimed, instructions \} : \{ \.\.\.claimed, instructions: `\$\{instructions\}\\n\\n\$\{REPORT_NOTE\}` \};/, "staff AI and GPT both");
+  assert.match(claim, /return byGpt \? \{ \.\.\.claimed, instructions, kept: meta\(job\)\.kept\?\.answer \} : \{ \.\.\.claimed, instructions: `\$\{instructions\}\\n\\n\$\{REPORT_NOTE\}` \};/, "staff AI and GPT both");
   assert.match(review, /const channel = await channelContext\(project\.id\);/);
   assert.match(review2, /=== \[이 영상의 채널\] ===/);
   const { review2Prompt } = await import("../lib/youtube-script-review2.ts");

@@ -125,8 +125,11 @@ const jobMetaSchema = z.object({
   direction: z.object({ gives: z.string(), promise: z.string() }).partial().optional(),
   /** A storyboard no staff AI took in time, written by the company GPT instead (생산성 3번, 2026-12-07). */
   handoff: z.boolean().optional(),
+  /** 롱폼에서 나온 숏폼: the photos found so far by search words, and GPT's (paid) answer when a photo site stopped the job before all were found. */
+  kept: z.object({ answer: z.record(z.unknown()).optional(), photos: z.array(z.object({ query: z.string(), url: z.string(), source: z.string(), license: z.string() })) }).optional(),
 }).passthrough();
 type JobMeta = z.infer<typeof jobMetaSchema>;
+type FoundPhoto = NonNullable<JobMeta["kept"]>["photos"][number];
 
 export const staffJobRequestSchema = z.discriminatedUnion("task", [
   z.object({ task: z.literal("image-creative"), sourceId: z.string().uuid(), target: renderTarget.optional(), guided: z.literal(true).optional(), request: imageJobRequestSchema }).strict(),
@@ -207,7 +210,7 @@ export function publicStaffJob(job: OsRecord) {
   const m = meta(job);
   return { id: job.id, status: job.status, task: m.task, stage: job.stage, inputKey: m.inputKey, requestedAt: m.requestedAt, claimedAt: m.claimedAt ?? null,
     model: m.model ?? null, issues: m.issues ?? [], failReason: m.failReason ?? null, doneAt: m.doneAt ?? null, processing: job.status === "active" && leaseLive(m.lease),
-    targetMinutes: m.targetMinutes ?? null, role: m.role ?? null, slot: m.slot ?? null, executor: m.executor ?? "staff", tier: m.tier ?? null, notes: m.noteIds ?? null };
+    targetMinutes: m.targetMinutes ?? null, role: m.role ?? null, slot: m.slot ?? null, executor: m.executor ?? "staff", tier: m.tier ?? null, notes: m.noteIds ?? null, kept: Boolean(m.kept?.answer) };
 }
 
 async function saveJob(job: OsRecord, changes: { status?: string; stage?: string; metadata: JobMeta }) {
@@ -235,21 +238,40 @@ async function openJobs(ownerId: string, sourceId?: string, task?: JobMeta["task
  * and one for older input is cancelled. The job is named after the adopted title so it reads the same as the screen.
  */
 /** 롱폼에서 나온 숏폼: assets GPT wrote as search words (query) get the photo the OS finds — first one this 숏폼 already has under the same
- *  file (no search), then Unsplash · 위키미디어. One with nothing found leaves the list (its scene reads 「사진 자리」) and goes back to GPT. */
-async function fillQueryPhotos(value: Record<string, unknown>, known: RecyclePhoto[]) {
+ *  file (no search), then Unsplash · 위키미디어. One with nothing found leaves the list (its scene reads 「사진 자리」) and goes back to GPT.
+ *  The same words are looked up once (`had`: found before for this job); a site that stopped is `closed`, with the photos found until then. */
+async function fillQueryPhotos(value: Record<string, unknown>, known: RecyclePhoto[], had: FoundPhoto[] = []) {
   const assets = Array.isArray(value.assets) ? value.assets as unknown[] : [];
-  const found: string[] = [], issues: string[] = [];
+  const found: string[] = [], issues: string[] = [], photos = [...had];
+  let closed: unknown;
+  const asked = new Map(had.map(({ query, ...photo }) => [query, Promise.resolve<Omit<FoundPhoto, "query"> | null>(photo)]));
+  const look = (query: string) => {
+    const before = asked.get(query);
+    if (before) return before;
+    const search = myinPhotoForQuery(query).then((photo) => { if (photo) photos.push({ query, ...photo }); return photo; });
+    asked.set(query, search);
+    return search;
+  };
   const filled = await Promise.all(assets.map(async (item) => {
     const a = item && typeof item === "object" ? item as Record<string, unknown> : null;
     if (!a || typeof a.query !== "string" || (typeof a.url === "string" && a.url)) return item;
     const same = known.find((p) => p.file === a.file);
-    const photo = same ? { url: same.url, source: same.source, license: same.license } : await myinPhotoForQuery(a.query);
+    const photo = same ? { url: same.url, source: same.source, license: same.license } : await look(a.query).catch((error: unknown) => { closed ??= error; return undefined; });
+    if (photo === undefined) return item;
     if (!photo) { issues.push(`사진 ${String(a.file ?? "")}: 「${a.query}」로 사진을 찾지 못했어요 — 다른 검색어로 써요.`); return null; }
     found.push(photo.url);
     const rest = { ...a }; delete rest.query;
     return { kind: "situations", use: String(a.file ?? "장면"), ...rest, ...photo };
   }));
-  return { result: { ...value, assets: filled.filter((item) => item !== null) }, found, issues };
+  return { result: { ...value, assets: filled.filter((item) => item !== null) }, found, issues, photos, closed };
+}
+
+/** What the last storyboard of the same words left when a photo site stopped it: the next one goes on from there. */
+async function keptStoryboard(sourceId: string, inputKey: string) {
+  const { data, error } = await service().from("os_records").select("metadata").eq("record_type", "ai_job").eq("metadata->>kind", STAFF_AI_JOB_KIND).eq("parent_id", sourceId)
+    .eq("metadata->>task", "storyboard").eq("metadata->>inputKey", inputKey).is("archived_at", null).order("created_at", { ascending: false }).limit(1);
+  if (error) throw dbError();
+  return data?.[0] ? jobMetaSchema.parse(data[0].metadata).kept : undefined;
 }
 
 /** 롱폼에서 나온 숏폼: every photo is its longform's or one the OS found, and every scene's photo is listed (no gray 사진 자리 left for later). */
@@ -473,6 +495,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     // The OS's own opening search is not one of the AI's ten sentences (대표 2026-12-17: the card's 10 is the real budget).
     .then(({ refs, dropped }) => ({ query: marketFor!.query, at: now, refs, ...(marketFor!.topic && marketOff(marketFor!.topic, refs.map(ref => ref.title)) ? { off: true } : {}), ...(gate ? { ...gate, tried: [1 as const], searches: 0, ...(dropped ? { dropped } : {}) } : {}) }))
     .catch((error: unknown) => ({ query: marketFor!.query, at: now, refs: [], error: error instanceof ApiError ? error.message : "유튜브 검색을 하지 못했어요.", ...(gate ? { ...gate, tried: [], searches: 0 } : {}) })) : undefined);
+  const kept = input.task === "storyboard" && gpt ? await keptStoryboard(input.sourceId, inputKey) : undefined;
   const metadata: JobMeta = { kind: STAFF_AI_JOB_KIND, task: input.task, sourceId: input.sourceId, inputKey, requestedAt: now,
     requestedStage: source.record_type === "content_topic" ? projectFromRecord({ ...source, owner_id: source.owner_id ?? "" })?.yp.stage : undefined, ...(market ? { market } : {}),
     ...(input.task === "scene-plan" ? { templateVersion: YOUTUBE_VISUAL_TEMPLATE_VERSION } : input.task === "storyboard" ? { myinRunId }
@@ -481,7 +504,7 @@ export async function requestStaffJob(actor: RequestActor, input: z.infer<typeof
     ...(input.task === "script-notes" ? { noteIds } : input.task === "scene-notes" ? { noteIds: [...new Set(input.notes)] } : {}),
     ...(input.task === "scene-notes" ? { myinRunId } : {}),
     ...(input.task === "image-creative" ? { space: "personal", ...(imagePhase ? {imagePhase} : {}), proc:"image-creative", targetId:input.sourceId, sub:"phase" in input.request ? "formats" : "copy", imageRequest: input.request, ...(input.target ? {target:input.target} : {}) } : {}),
-    ...(gpt ? { executor: "gpt" as const, tier: gpt.tier, ...(gpt.handoff ? { handoff: true } : {}) } : {}), ...(auto ? { auto: true } : {}) };
+    ...(gpt ? { executor: "gpt" as const, tier: gpt.tier, ...(gpt.handoff ? { handoff: true } : {}) } : {}), ...(auto ? { auto: true } : {}), ...(kept ? { kept } : {}) };
   const writer = input.task === "image-creative" ? service() : actor.supabase;
   const { data, error } = await writer.from("os_records").insert({
     id: randomUUID(), record_type: "ai_job", title: `${title} · ${taskName}`.slice(0, 240),
@@ -978,7 +1001,7 @@ export async function claimStaffJob(agent: RequestActor, jobId: string, byGpt = 
   const head = [channel?.text, order].filter(Boolean).join("\n\n");
   const instructions = head ? `${head}\n\n${claimed.instructions}` : claimed.instructions;
   // GPT answers one strict JSON schema, so only a staff AI gets the report note.
-  return byGpt ? { ...claimed, instructions } : { ...claimed, instructions: `${instructions}\n\n${REPORT_NOTE}` };
+  return byGpt ? { ...claimed, instructions, kept: meta(job).kept?.answer } : { ...claimed, instructions: `${instructions}\n\n${REPORT_NOTE}` };
 }
 
 async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
@@ -1449,7 +1472,14 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     const ad = myin.run.renderer === "web" ? await adBrief(myin.run.sourceId) : null;
     const photos = myin.run.renderer === "web" ? await myinRecyclePhotos(myin.run) : undefined;
     // 롱폼에서 나온 숏폼: photos GPT asked for by search words are found now (OS search), then checked like any other.
-    const queried = photos ? await fillQueryPhotos(input.result, photos) : null;
+    const queried = photos ? await fillQueryPhotos(input.result, photos, m.kept?.photos) : null;
+    if (queried?.closed) {
+      // GPT's answer is paid for: it waits on the job, and the next press looks up only the photos still missing.
+      const { closed } = queried;
+      const held = Boolean(m.executor) && await saveJob(job, { metadata: { ...m, kept: { answer: input.result, photos: queried.photos } } }).then(() => true, () => false);
+      throw held && closed instanceof ApiError ? new ApiError(closed.status, closed.code, `${closed.message} 써 둔 기획표는 보관했어요. 다시 누르면 남은 사진만 찾아요.`) : closed;
+    }
+    if (queried) m.kept = { photos: queried.photos };
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
     const checked = await keepIssues(job, m, async () => myin.run.renderer === "r16"
       ? await checkR16Result(input.result, r16Of(myin))
@@ -1470,7 +1500,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
       fuzzy: checked.fuzzy, notes: checked.notes, reading: (checked as { reading?: string[] }).reading, model: input.model });
     if (myin.run.renderer === "broll") await markBrollUsed(checked.storyboard, myin.record.id).catch(() => undefined);
     if (myin.run.renderer === "r16") await markBrollUsed({ scenes: r16ClipIds(checked.storyboard).map((id) => ({ id })) }, myin.record.id).catch(() => undefined);
-    await saveJob(job, { status: "done", stage: "done", metadata: { ...m, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
+    await saveJob(job, { status: "done", stage: "done", metadata: { ...m, kept: undefined, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });
     return { done: true, scenes: (checked.storyboard.scenes as unknown[]).length, fuzzyCues: checked.fuzzy.length, next: `${myin.run.settings?.confirm === "person" || myin.run.layout === "short" ? "담당자가 제작 화면에서 기획표를 확인합니다" : "OS 검사를 통과했으면 저절로 다음 단계로 갑니다"}. 미리보기가 나오면 담당자가 제작 화면에서 확인합니다.` };
   }
   const { automation, segments } = await currentInput(job);

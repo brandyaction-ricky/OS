@@ -58,7 +58,9 @@ export const unwrap = (value: unknown) => value && typeof value === "object" && 
 /** Takes the job, asks GPT (a second try with the OS's format problems), and completes or fails it like a staff AI would. */
 export async function runGptJob(jobId: string, owner: Owner, tier: GptTier) {
   const agent = gptActor(owner);
-  const claimed = await claimStaffJob(agent, jobId, true) as { task?: string; lease: string; instructions: string; documentRefs?: CanonTrace[] };
+  const claimed = await claimStaffJob(agent, jobId, true) as { task?: string; lease: string; instructions: string; documentRefs?: CanonTrace[]; kept?: Record<string, unknown> };
+  // The answer of a job a photo site stopped: it is tried again as it is, before GPT is asked (and paid) for another.
+  let kept = claimed.kept;
   const { model, effort: tierEffort } = GPT_TIERS[tier];
   // A long video's storyboard (92 paragraphs, 12-15) ran past 32k at high effort and came back unfinished, twice. It gets 48k and
   // medium effort so the thinking leaves room for the answer and the whole run stays inside the route's 800 s.
@@ -71,8 +73,9 @@ export async function runGptJob(jobId: string, owner: Owner, tier: GptTier) {
     const docs = claimed.task === "image-creative" ? "" : await cardDocs(claimed.instructions, claimed.documentRefs, ["short-formula", "short-script", "short"].includes(claimed.task ?? ""));
     for (let attempt = 0; attempt < 2; attempt++) {
       if (claimed.task === "card") await cardJobPhase(agent, jobId, claimed.lease, "card_writing");
-      const text = await generateContentText({ model, effort, maxTokens, timeoutMs, cachedPrefix: docs ? `${PREFACE}\n\n# 붙인 문서\n${docs}` : PREFACE,
+      const text = kept ? JSON.stringify(kept) : await generateContentText({ model, effort, maxTokens, timeoutMs, cachedPrefix: docs ? `${PREFACE}\n\n# 붙인 문서\n${docs}` : PREFACE,
         prompt: `# 작업 카드\n${claimed.instructions}${issues ? `\n\n## 지난 답에서 OS가 돌려준 고칠 점 (고쳐서 다시 답합니다)\n${issues}` : ""}` });
+      kept = undefined;
       if (claimed.task === "card") await cardJobPhase(agent, jobId, claimed.lease, "card_checking");
       lastText = text;
       let result: unknown;
