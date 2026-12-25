@@ -4,7 +4,7 @@ import { authenticateRequest } from "@/lib/server/auth";
 import { changeKpi, kpiBoard } from "@/lib/server/content-kpi";
 import type { KpiChange } from "@/lib/youtube-process/kpi";
 
-// 채널 KPI: anyone in the company reads it; who may change what is decided by applyKpiChange.
+// 채널 KPI: every employee reads it, 협업 담당자 do not; who may change what is decided by applyKpiChange.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 

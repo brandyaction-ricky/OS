@@ -16,7 +16,7 @@ import { ContentOriginFilter } from "./content-origin-filter";
 import { useSession } from "./session-provider";
 import { useKpiBoard } from "./use-content-kpi";
 import { KpiLedger, KpiWeeks } from "./youtube-process-kpi-parts";
-import { KPI_CHANNELS, formatKpi, type KpiChannelId } from "@/lib/youtube-process/kpi";
+import { KPI_CHANNELS, formatKpi, seesKpi, type KpiChannelId } from "@/lib/youtube-process/kpi";
 import { FOLDER_DEFAULTS } from "@/lib/content-locations";
 import { archiveRecord, createDocument, createRecord, getContentLocations, listAllRecordsOfType, listMetricSummary, listMetricWindow, recentAllRecordsOfType, recentMetricSummary, updateRecord } from "@/lib/api-client";
 import { summarizeDayRows, videoRows, viewsByDay, type MetricSummary, type SummaryDay } from "@/lib/content-metric-summary";
@@ -49,7 +49,7 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   const { accessToken, demo, profile } = useSession();
   const search = useSearchParams(), router = useRouter(), pathname = usePathname();
   const today = kstDay(), period = readPeriod(search, today), { from, to } = period;
-  const tabs = TABS.filter(([id]) => youtubeOnly && (fixedFormat ?? "all") === "all" || !KPI_TABS.includes(id));
+  const tabs = TABS.filter(([id]) => youtubeOnly && seesKpi(profile) && (fixedFormat ?? "all") === "all" || !KPI_TABS.includes(id));
   const tab: Tab = tabs.find(([id]) => id === search.get("tab"))?.[0] ?? "summary", kpiTab = KPI_TABS.includes(tab);
   // The tab and the period live in the address, so a reload, the back button or a shared link shows the same view.
   const setAddress = (changes: Record<string, string | null>) => {

@@ -14,6 +14,7 @@ import { PublishingDashboard } from "./youtube-process-publishing";
 import { OpenAiCreditCard } from "./openai-credit-panel";
 import { ConfirmActions } from "./youtube-process-confirm";
 import { StalledWork } from "./youtube-process-stalled";
+import { seesKpi } from "@/lib/youtube-process/kpi";
 import { KpiScreen } from "./youtube-process-kpi";
 import { NowWork } from "./youtube-process-now";
 import { errorMessage, youtubeProcessClient, type YpClient, type YpMember } from "./youtube-process-data";
@@ -62,8 +63,8 @@ export function YoutubeOverviewScreen() {
 
 /** The title and 채널 현황 · KPI · 작업·컨펌; the sub channels have no KPI. */
 function OverviewHead({ classroom = false, tab, todo }: { classroom?: boolean; tab: "channels" | "kpi" | "work"; todo?: number }) {
-  const router = useRouter(), space = classroom ? "space=classroom" : "";
-  const tabs: [typeof tab, string, string][] = [["channels", "채널 현황", space], ...(classroom ? [] : [["kpi", "KPI", "view=kpi"] as [typeof tab, string, string]]), ["work", "작업·컨펌", [space, "view=now"].filter(Boolean).join("&")]];
+  const router = useRouter(), { profile } = useSession(), space = classroom ? "space=classroom" : "";
+  const tabs: [typeof tab, string, string][] = [["channels", "채널 현황", space], ...(classroom || !seesKpi(profile) ? [] : [["kpi", "KPI", "view=kpi"] as [typeof tab, string, string]]), ["work", "작업·컨펌", [space, "view=now"].filter(Boolean).join("&")]];
   return <header className="yp-pulse-head">
     <h1>{classroom ? "서브 채널" : "한눈에 보기"}</h1>
     <div className="yp-seg2" role="group" aria-label="콘텐츠 보기">{tabs.map(([key, label, query]) => <button key={key} type="button" className={tab === key ? "yp-on" : ""} aria-pressed={tab === key}

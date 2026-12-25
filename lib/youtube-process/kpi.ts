@@ -162,9 +162,11 @@ export type KpiChange =
   | { action: "unjudge"; id: string }
   | { action: "settings"; settings: KpiSettings };
 export interface KpiActor { id: string; name: string; admin: boolean }
-/** 리키 · 대표 do everything; a channel's owner types its numbers and writes its hypotheses. */
+/** 대표 do everything, any time; a channel's owner types its numbers, writes its hypotheses and judges them (대표 2026-12-25). */
 export const canKpi = (settings: KpiSettings, who: Pick<KpiActor, "id" | "admin">, what: "number" | "hypothesis" | "judge" | "settings", channel?: KpiChannelId) =>
-  who.admin || ((what === "number" || what === "hypothesis") && Boolean(channel && who.id && settings.owners[channel] === who.id));
+  who.admin || (what !== "settings" && Boolean(channel && who.id && settings.owners[channel] === who.id));
+/** 협업 담당자 (소속 「RS 협업」 · 「외부 협업」) do not see the KPI; every employee does (대표 2026-12-25). */
+export const seesKpi = (who: { role?: string; affiliation?: string | null } | null) => who?.role === "admin" || !/협업/.test(who?.affiliation ?? "");
 
 export class KpiError extends Error { readonly status: number; constructor(message: string, status = 400) { super(message); this.status = status; } }
 const refuse = (message: string, status?: number): never => { throw new KpiError(message, status); };
@@ -189,7 +191,7 @@ export function cleanSettings(raw: Partial<KpiSettings> | null | undefined): Kpi
 
 /** The state after one change; throws KpiError with the sentence the person reads. The caller makes (or archives) the 굳힐 일 task. */
 export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor, videos: KpiVideos, now: { iso: string; today: string; id: string }): KpiState {
-  const allowed = (what: Parameters<typeof canKpi>[2], channel?: KpiChannelId) => canKpi(state.settings, who, what, channel) || refuse(what === "judge" ? "판정은 리키 님과 대표님이 확정해요." : what === "settings" ? "기준은 리키 님과 대표님이 고쳐요." : "이 채널 담당만 할 수 있어요.", 403);
+  const allowed = (what: Parameters<typeof canKpi>[2], channel?: KpiChannelId) => canKpi(state.settings, who, what, channel) || refuse(what === "judge" ? "판정은 이 채널 담당과 대표님들이 확정해요." : what === "settings" ? "기준은 대표님들이 고쳐요." : "이 채널 담당만 할 수 있어요.", 403);
   const channelOk = (id: unknown) => CHANNEL_IDS.includes(String(id)) || refuse("채널을 골라 주세요.");
   const find = (id: string) => state.hypotheses.find(item => item.id === id) ?? refuse("이미 지워진 가설이에요. 새로고침해 주세요.", 404);
   const put = (next: KpiHypothesis) => ({ ...state, hypotheses: state.hypotheses.map(item => item.id === next.id ? next : item) });
@@ -226,7 +228,7 @@ export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor
     }
     case "judge": {
       const item = find(change.id);
-      allowed("judge");
+      allowed("judge", item.channel);
       if (item.verdict) refuse("이미 판정한 가설이에요. 새로고침해 주세요.", 409);
       const values = valuesOf(state, videos, item), why = String(change.why ?? "").trim();
       if (stageOf(item, values.length, now.today) !== "due") refuse("아직 판정할 숫자가 모이지 않았어요.", 409);
@@ -241,7 +243,7 @@ export function applyKpiChange(state: KpiState, change: KpiChange, who: KpiActor
     }
     case "unjudge": {
       const item = find(change.id);
-      allowed("judge");
+      allowed("judge", item.channel);
       if (item.verdict) {
         if (liveOf(state, item.channel)) refuse("이 채널에 새 가설이 진행 중이라 되돌릴 수 없어요.", 409);
         return put({ ...item, verdict: undefined, why: undefined, values: undefined, judgedBy: undefined, judgedAt: undefined, taskId: undefined });

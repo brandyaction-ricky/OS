@@ -5,18 +5,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw, X, Youtube } from "lucide-react";
 import { addDays } from "@/lib/youtube-channel-analytics";
-import { KPI_CHANNELS, KPI_METRICS, KPI_OBJECTS, REP_CHOICES, SHOW_CHOICES, baseText, calculate, canKpi, cardRows, channelName, countTone, currentBase, dueDay, formatKpi, hypothesisProblems, isWeekly, kstToday, liveOf, md, mondayOf, parseKpi, reading, stageOf, status, valuesOf, weekVideos,
+import { KPI_CHANNELS, KPI_METRICS, KPI_OBJECTS, REP_CHOICES, SHOW_CHOICES, baseText, calculate, canKpi, cardRows, channelName, countTone, currentBase, dueDay, formatKpi, hypothesisProblems, isWeekly, kstToday, liveOf, md, mondayOf, seesKpi, parseKpi, reading, stageOf, status, valuesOf, weekVideos,
   type KpiBoard, type KpiChange, type KpiChannelId, type KpiHypothesis, type KpiKey, type KpiReading, type KpiSettings, type KpiTone } from "@/lib/youtube-process/kpi";
+import { KPI_HREF } from "@/lib/youtube-process/navigation";
+import { useSession } from "./session-provider";
 import { useKpiBoard } from "./use-content-kpi";
 
 // 채널 KPI (리키 화면 기획서 2026-12-23): 한눈에 보기 › KPI. The rules are lib/youtube-process/kpi.ts; this file only draws them.
 type Act = (change: KpiChange, done: string, undo?: (state: KpiBoard["state"]) => KpiChange | null) => Promise<boolean>;
 type Dialog = { kind: "judge"; id: string } | { kind: "add"; channel?: KpiChannelId; metric?: KpiKey } | { kind: "basis" } | { kind: "rights" };
-export const KPI_HREF = "/content/overview?view=kpi";
 export const Chip = ({ tone, children }: { tone: KpiTone; children: ReactNode }) => <span className="yp-kpi-chip" data-tone={tone}>{children}</span>;
 const No = ({ n }: { n: number }) => <i className="yp-kpi-no" aria-label={`객체 ${n}번`}>{n}</i>;
 const weekday = (day: string) => "일월화수목금토"[new Date(`${day}T00:00:00Z`).getUTCDay()];
-const ADMINS = "리키 님과 대표님";
+const ADMINS = "대표님들(안저 · 리키)";
 
 /** What just happened, with 되돌리기 for ten seconds. */
 export function UndoToast({ toast, busy, close, undo }: { toast: { text: string; bad?: boolean } | null; busy: boolean; close: () => void; undo?: () => void }) {
@@ -102,12 +103,12 @@ function ChannelCard({ board, channel, week, current, act }: { board: KpiBoard; 
 
 /** One hypothesis, the same line on the KPI screen and in the 장부. */
 export function HypothesisRow({ board, item, open, act, first = false }: { board: KpiBoard; item: KpiHypothesis; open: (dialog: Dialog) => void; act: Act; first?: boolean }) {
-  const { state, videos } = board, { can } = useWho(board), values = valuesOf(state, videos, item), stage = stageOf(item, values.length, kstToday(Date.now()));
-  const { result, verdict } = calculate(item, values), unit = isWeekly(item.metric) ? "주" : "편", judge = can("judge");
+  const { state, videos } = board, { can, owner } = useWho(board), values = valuesOf(state, videos, item), stage = stageOf(item, values.length, kstToday(Date.now()));
+  const { result, verdict } = calculate(item, values), unit = isWeekly(item.metric) ? "주" : "편", judge = can("judge", item.channel);
   return <div className="yp-kpi-hyp" data-stage={stage}><b className="yp-c1">{channelName(item.channel)}</b><span className="yp-c2"><No n={KPI_METRICS[item.metric].no} />{item.change}</span>
     <span className="yp-c3">{formatKpi(item.metric, item.base)} → {formatKpi(item.metric, item.hope)}</span><span className="yp-c4">{result === null ? <span className="yp-kpi-mut">아직 없음</span> : <b>{formatKpi(item.metric, result)}</b>} · {values.length}/{item.need}{unit}</span>
     <span className="yp-c5">{stage === "done" ? <Chip tone={item.verdict === "맞음" ? "up" : "down"}>{item.verdict}</Chip> : stage === "due" ? <Chip tone={verdict === "맞음" ? "up" : "down"}>{verdict === "맞음" ? "기대 넘음" : "기대 못 넘음"}</Chip> : <Chip tone="same">{item.more ? "더 보는 중" : "모으는 중"}</Chip>}</span>
-    <span className="yp-c6">{stage === "due" ? judge ? <button type="button" className={`yp-btn yp-sm${first ? " yp-pri" : ""}`} onClick={() => open({ kind: "judge", id: item.id })}>판정하기</button> : <span className="yp-kpi-mut">{ADMINS}이 확정</span>
+    <span className="yp-c6">{stage === "due" ? judge ? <button type="button" className={`yp-btn yp-sm${first ? " yp-pri" : ""}`} onClick={() => open({ kind: "judge", id: item.id })}>판정하기</button> : <span className="yp-kpi-mut">{owner(item.channel) ? `${owner(item.channel)} 님이` : "채널 담당이"} 확정</span>
       : <span className="yp-kpi-mut">{stage === "done" ? `${md(kstToday(Date.parse(item.judgedAt!)))} ${item.judgedBy}` : `${md(item.due)} 판정`}</span>}
       {(stage === "done" ? !liveOf(state, item.channel) : item.before) && judge ? <button type="button" className="yp-lnk" onClick={() => void act({ action: "unjudge", id: item.id }, "판정을 되돌렸어요.")}>되돌리기</button> : null}
       {stage === "run" && !item.before && can("hypothesis", item.channel) ? <button type="button" className="yp-lnk" onClick={() => { if (window.confirm("이 가설을 지울까요? 장부에 남지 않아요.")) void act({ action: "remove", id: item.id }, "가설을 지웠어요."); }}>지우기</button> : null}</span>
@@ -129,13 +130,14 @@ export function useKpiScreen() {
 /** 한눈에 보기 › KPI: 유튜브 채널 · 마이인 광고, or one channel (?ch=). */
 export function KpiScreen({ head }: { head: ReactNode }) {
   const params = useSearchParams(), router = useRouter();
-  const { board, error, load, act, open, layer } = useKpiScreen();
+  const { profile } = useSession(), { board, error, load, act, open, layer } = useKpiScreen();
   const latest = mondayOf(kstToday(Date.now())), asked = params.get("week") ?? "";
   const week = /^\d{4}-\d{2}-\d{2}$/.test(asked) && mondayOf(asked) === asked && asked < latest ? asked : latest;
   const channel = KPI_CHANNELS.find(item => item.id === params.get("ch"))?.id, ads = params.get("tab") === "ads";
   const go = (changes: Record<string, string | null>) => { const query = new URLSearchParams(params.toString()); for (const [key, value] of Object.entries(changes)) if (value === null) query.delete(key); else query.set(key, value); router.replace(`/content/overview?${query}`, { scroll: false }); };
   const setWeek = (next: string) => go({ week: next === latest ? null : next });
   const jump = (selector: string) => { const found = document.querySelector<HTMLElement>(selector); found?.scrollIntoView({ block: "center", behavior: "smooth" }); found?.closest(".yp-kpi-card")?.classList.add("yp-open"); found?.classList.add("yp-hit"); window.setTimeout(() => found?.classList.remove("yp-hit"), 1800); };
+  if (!seesKpi(profile)) return <div className="yp-kpi">{head}<p className="yp-kpi-empty">KPI는 직원만 볼 수 있어요.</p></div>;
   if (ads) return <div className="yp-kpi">{head}<Tabs ads /><AdsWaiting /></div>;
   if (!board) return <div className="yp-kpi">{head}{error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : <p className="yp-hint" role="status">불러오는 중이에요…</p>}</div>;
   if (channel) return <div className="yp-kpi"><ChannelKpi key={channel} board={board} channel={channel} week={week} latest={latest} setWeek={setWeek} act={act} open={open} />{layer}</div>;
@@ -193,7 +195,7 @@ function ChannelKpi({ board, channel, week, latest, setWeek, act, open }: { boar
       {lines.map(row => { const mine = live && KPI_METRICS[live.metric].no === row.no && row.key === live.metric, on = shown === row.key && Boolean(row.key);
         return <div key={`${row.no}-${row.label}`}><div className="yp-kpi-obj" data-rep={row.key === rep || undefined}><span>{row.key ? <button type="button" className="yp-kpi-open" aria-expanded={on} onClick={() => setShown(on ? null : row.key!)}><No n={row.no} />{KPI_OBJECTS[row.no]}<ChevronRight size={14} aria-hidden="true" /></button> : <b><No n={row.no} />{KPI_OBJECTS[row.no]}</b>}</span>
           <span className="yp-o2">{row.label}</span><strong>{row.value}</strong><span className="yp-o4">{row.base}</span><span className="yp-o5"><Chip tone={row.tone}>{row.text}</Chip></span><span className="yp-o6">{row.how}</span>
-          <span className="yp-o7 yp-kpi-up">{mine ? <>{live!.change} {stage === "due" && can("judge") ? <button type="button" className="yp-lnk" onClick={() => open({ kind: "judge", id: live!.id })}>판정하기</button> : <span className="yp-kpi-mut">· {md(live!.due)} 판정</span>}</>
+          <span className="yp-o7 yp-kpi-up">{mine ? <>{live!.change} {stage === "due" && can("judge", channel) ? <button type="button" className="yp-lnk" onClick={() => open({ kind: "judge", id: live!.id })}>판정하기</button> : <span className="yp-kpi-mut">· {md(live!.due)} 판정</span>}</>
             : !live && row.key && row.key !== "press" && row.key !== "views" && can("hypothesis", channel) && currentBase(state, videos, channel, row.key, kstToday(Date.now())).base !== null ? <button type="button" className="yp-lnk" onClick={() => open({ kind: "add", channel, metric: row.key })}><Plus size={13} aria-hidden="true" />가설</button> : null}</span></div>
           {on ? <Expanded board={board} channel={channel} metric={row.key!} week={week} /> : null}</div>; })}</section></>;
 }
@@ -273,7 +275,7 @@ function BasisDialog({ board, busy, act, close }: { board: KpiBoard; busy: boole
 function RightsDialog({ board, busy, act, close }: { board: KpiBoard; busy: boolean; act: Act; close: () => void }) {
   const { settings } = board.state, edit = canKpi(settings, board.me, "settings");
   return <KpiDialog title="권한 보기" close={close}><div className="yp-kpi-form">
-    <table className="yp-kpi-rights"><thead><tr><th>할 일</th><th>누가 하나요</th></tr></thead><tbody><tr><td>KPI 보기</td><td>모두</td></tr><tr><td>숫자 적기</td><td>채널 담당 · {ADMINS}</td></tr><tr><td>가설 추가</td><td>채널 담당(자기 채널) · {ADMINS}</td></tr><tr><td>가설 판정</td><td>{ADMINS}</td></tr><tr><td>기준 고치기</td><td>{ADMINS}</td></tr></tbody></table>
+    <table className="yp-kpi-rights"><thead><tr><th>할 일</th><th>누가 하나요</th></tr></thead><tbody><tr><td>KPI 보기</td><td>직원 모두 (협업 담당자 제외)</td></tr><tr><td>숫자 적기</td><td>채널 담당 · {ADMINS}</td></tr><tr><td>가설 추가</td><td>채널 담당(자기 채널) · {ADMINS}</td></tr><tr><td>가설 판정</td><td>채널 담당(자기 채널) · {ADMINS}</td></tr><tr><td>기준 고치기</td><td>{ADMINS}</td></tr></tbody></table>
     <fieldset><legend>채널 담당{edit ? " · 고르면 바로 저장돼요" : ""}</legend>{KPI_CHANNELS.map(({ id, name }) => <label key={id} className="yp-kpi-br"><b>{name}</b>{edit ? <select className="yp-in" disabled={busy} value={settings.owners[id] ?? ""} onChange={event => void act({ action: "settings", settings: { ...settings, owners: { ...settings.owners, [id]: event.target.value || undefined } } }, `${name} 담당을 바꿨어요.`, before => ({ action: "settings", settings: before.settings }))}>
       <option value="">아직 안 정함</option>{board.members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select> : <span>{board.members.find(member => member.id === settings.owners[id])?.name ?? "아직 안 정함"}</span>}</label>)}</fieldset></div></KpiDialog>;
 }

@@ -38,9 +38,10 @@ export const YOUTUBE_V1_STEP_PAGES: NavPage[] = [
 export const OVERVIEW_PAGE: NavPage = { label: "한눈에 보기", href: "/content/overview", icon: Activity, aliases: ["관제실", "진행 현황", "확인 필요", "AI 일하는 중", "맡긴 일 현황"], ready: true };
 /** 한눈에 보기 as a group (리키 화면 기획서 2026-12-23): its three views, each with a menu entry of its own. */
 export const WORK_NOW_HREF = `${OVERVIEW_PAGE.href}?view=now`;
+export const KPI_HREF = `${OVERVIEW_PAGE.href}?view=kpi`;
 export const YOUTUBE_V1_OVERVIEW_STAGE: NavStage = { id: "overview", label: "한눈에 보기", icon: Activity, href: OVERVIEW_PAGE.href, pages: [
   { ...OVERVIEW_PAGE, label: "채널 현황", icon: Youtube, aliases: ["한눈에 보기", "관제실", "발행 현황", "진행 현황"] },
-  { label: "KPI", href: `${OVERVIEW_PAGE.href}?view=kpi`, icon: TrendingUp, hint: "유튜브 · 광고", aliases: ["채널 KPI", "가설", "클릭률", "기준선"], ready: true },
+  { label: "KPI", href: KPI_HREF, icon: TrendingUp, hint: "유튜브 · 광고", aliases: ["채널 KPI", "가설", "클릭률", "기준선"], ready: true },
   { label: "작업·컨펌", href: WORK_NOW_HREF, icon: ListTodo, aliases: ["할 일", "컨펌", "확인 필요", "AI 결과", "AI 일하는 중", "맡긴 일 현황"], ready: true },
 ] };
 /** 아카이브 (수정 요청 2026-11-13): what the team drops in the Telegram archive rooms, as reference cards by topic folder. */
