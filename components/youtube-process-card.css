@@ -19,7 +19,13 @@
 .linear-shell .ui-v2.yp .yp-card-list { display: grid; gap: 8px; max-height: 760px; overflow-y: auto; }
 .linear-shell .ui-v2.yp .yp-card-list button { display: grid; gap: 4px; justify-items: start; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; font-size: 13px; text-align: left; }
 .linear-shell .ui-v2.yp .yp-card-list button.yp-on { border-color: var(--accent); }
-.linear-shell .ui-v2.yp .yp-card-fields h3 { margin: 0 0 10px; font-size: 15px; }
+.linear-shell .ui-v2.yp .yp-card-fields h3 { margin: 0; font-size: 15px; }
+.linear-shell .ui-v2.yp .yp-card-fields { display: grid; gap: 12px; }
+.linear-shell .ui-v2.yp .yp-card-fields > * { margin: 0; }
+.linear-shell .ui-v2.yp .yp-card-locks { gap: 16px; font-size: 14px; }
+.linear-shell .ui-v2.yp .yp-card-fields fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; padding: 0; border: 0; font-size: 14px; }
+.linear-shell .ui-v2.yp .yp-card-fields legend { margin-bottom: 6px; padding: 0; font-weight: 700; }
+.linear-shell .ui-v2.yp .yp-card-fields fieldset .yp-in { width: auto; }
 .linear-shell .ui-v2.yp .yp-card-n { margin-left: auto; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .linear-shell .ui-v2.yp .yp-card-n.yp-bad { color: var(--danger); font-weight: 700; }
 .linear-shell .ui-v2.yp .yp-card-checks { margin: 14px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
@@ -27,9 +33,7 @@
 .linear-shell .ui-v2.yp .yp-card-checks .yp-warn { color: var(--warning); }
 .linear-shell .ui-v2.yp .yp-card-grid { display: grid; grid-template-columns: repeat(auto-fill, 260px); gap: 12px; }
 .linear-shell .ui-v2.yp .yp-card-caption { white-space: pre-wrap; margin: 0 0 6px; }
-.linear-shell .ui-v2.yp .yp-card-src { margin: 0 0 14px; padding: 10px 14px; }
-.linear-shell .ui-v2.yp .yp-card-src summary { cursor: pointer; font-weight: 600; }
-.linear-shell .ui-v2.yp .yp-card-src pre { white-space: pre-wrap; max-height: 260px; overflow-y: auto; font: inherit; font-size: 14px; margin: 10px 0 0; }
+.linear-shell .ui-v2.yp .yp-card-src pre { white-space: pre-wrap; max-height: 260px; overflow-y: auto; font: inherit; font-size: 14px; margin: 0; padding: 0 16px 14px; }
 @media (max-width: 1100px) { .linear-shell .ui-v2.yp .yp-card-edit { grid-template-columns: 1fr; } .linear-shell .ui-v2.yp .yp-card-list { grid-auto-flow: column; grid-auto-columns: 96px; max-height: none; overflow-x: auto; } }
 /* 주제 찾기 다섯째 칸 · 카드뉴스 색 (테마 두 곳에 같은 값, 글자는 테마 색 그대로). */
 .linear-shell .ui-v2.yp .yp-pf-card { color: var(--platform-card); }
@@ -119,13 +123,19 @@
 .linear-shell .ui-v2.yp .yp-card-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .linear-shell .ui-v2.yp .yp-card-tools > .yp-hint { margin-left: auto; }
 .linear-shell .ui-v2.yp .yp-card-edit > * { min-width: 0; }
-.linear-shell .ui-v2.yp .yp-card-list .yp-card-item { display: grid; gap: 4px; padding: 2px; }
-.linear-shell .ui-v2.yp .yp-card-list .yp-card-item-actions { display: flex; gap: 3px; }
-.linear-shell .ui-v2.yp .yp-card-list .yp-card-item-actions button { display: grid; place-items: center; min-width: 28px; min-height: 28px; padding: 4px; border: 1px solid var(--line); }
-.linear-shell .ui-v2.yp .yp-card-list .yp-card-item-actions button:disabled { opacity: .35; cursor: not-allowed; }
+.linear-shell .ui-v2.yp .yp-card-list .yp-card-item { position: relative; display: grid; gap: 4px; padding: 2px; }
+/* Move and delete sit on the thumbnail: always on the open card and on touch screens, on hover elsewhere. */
+.linear-shell .ui-v2.yp .yp-card-list .yp-card-item-actions { position: absolute; left: 7px; bottom: 32px; display: flex; gap: 2px; opacity: 0; }
+.linear-shell .ui-v2.yp .yp-card-list .yp-card-item:is(:hover, :focus-within, :has(> .yp-on)) .yp-card-item-actions { opacity: 1; }
+@media (hover: none) { .linear-shell .ui-v2.yp .yp-card-list .yp-card-item-actions { opacity: 1; } }
+.linear-shell .ui-v2.yp .yp-card-list .yp-card-item-actions button { display: grid; place-items: center; min-width: 28px; min-height: 28px; padding: 4px; border: 1px solid var(--line); background: var(--card); }
+.linear-shell .ui-v2.yp .yp-card-list .yp-card-item-actions button:disabled { color: var(--line); cursor: not-allowed; }
 .linear-shell .ui-v2.yp .yp-card-list .yp-card-item[draggable=true] { cursor: grab; }
-.linear-shell .ui-v2.yp .yp-card-post { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
-.linear-shell .ui-v2.yp .yp-card-post h3 { margin: 0 0 8px; font-size: 15px; }
+.linear-shell .ui-v2.yp .yp-card-post { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px 16px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+.linear-shell .ui-v2.yp .yp-card-post h3 { grid-column: 1 / -1; margin: 0; font-size: 15px; }
+.linear-shell .ui-v2.yp .yp-card-post h3 .yp-hint { font-weight: 400; }
+.linear-shell .ui-v2.yp .yp-card-post .yp-field { margin: 0; }
+@media (max-width: 700px) { .linear-shell .ui-v2.yp .yp-card-post { grid-template-columns: minmax(0, 1fr); } }
 .linear-shell .ui-v2.yp .yp-card-fields textarea { white-space: pre-wrap; }
 .linear-shell .ui-v2.yp .yp-url-bookmarks { display: grid; gap: 8px; margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 .linear-shell .ui-v2.yp .yp-url-bookmarks .yp-row-btns > input, .linear-shell .ui-v2.yp .yp-url-bookmarks .yp-row-btns > select { flex: 1; min-width: 100px; }
@@ -201,10 +211,10 @@
 .linear-shell .ui-v2.yp .yp-grind-prompts label { display: grid; gap: 6px; }
 .linear-shell .ui-v2.yp .yp-grind-prompts pre, .linear-shell .ui-v2.yp .yp-grind-head pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.linear-shell .ui-v2.yp .yp-card-context { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--panel); font-size: 14px; overflow-wrap: anywhere; }
+.linear-shell .ui-v2.yp .yp-card-context { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 0 0 6px; padding: 0 4px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
 .linear-shell .ui-v2.yp .yp-card-lines { display: grid; gap: 4px 24px; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); margin: 10px 0 14px; padding-left: 24px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
-.linear-shell .ui-v2.yp .yp-card-issues:not(:empty) { display: grid; gap: 10px; margin-bottom: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; }
-.linear-shell .ui-v2.yp .yp-card-issues ul { margin: 6px 0 0; padding-left: 18px; }
+.linear-shell .ui-v2.yp .yp-card-issues:not(:empty) { display: grid; gap: 8px; margin-bottom: 12px; }
+.linear-shell .ui-v2.yp .yp-card-issues section, .linear-shell .ui-v2.yp .yp-card-issues ul { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; padding: 0; list-style: none; font-size: 14px; }
 .linear-shell .ui-v2.yp .yp-card-issues button { min-height: 28px; white-space: normal; text-align: start; }
 .linear-shell .ui-v2.yp :is(.yp-card-fields,.yp-card-post) :is(textarea,input):focus { outline: 2px solid var(--accent); outline-offset: 2px; scroll-margin-block: 80px; }
 .linear-shell .ui-v2.yp .yp-card-entry button[aria-pressed=true] { border-color: var(--accent); font-weight: 700; background: var(--panel-3); }
@@ -282,7 +292,8 @@
 .linear-shell .ui-v2.yp :is(.yp-start-actions,.yp-style-settings) a { color: var(--os-document-accent); font-size: 14px; }
 
 .linear-shell .ui-v2.yp .yp-quick-start { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
-.linear-shell .ui-v2.yp .yp-quick-start p { margin: 4px 0 0; }
+.linear-shell .ui-v2.yp .yp-production-block.yp-quick-start { padding: 12px 16px; }
+.linear-shell .ui-v2.yp .yp-quick-start :is(p, .yp-production-heading) { margin: 0; }
 .linear-shell .ui-v2.yp .yp-production-actions { flex-wrap: wrap; }
 .linear-shell .ui-v2.yp .yp-quick-manuscript { display: grid; gap: 12px; border-top: 1px solid var(--line-soft); }
 .linear-shell .ui-v2.yp .yp-slide-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
@@ -291,7 +302,7 @@
 @media (max-width: 520px) {
   .linear-shell .ui-v2.yp :is(.yp-production-actions,.yp-slide-nav) button { min-height: 44px; }
 }
-.linear-shell .ui-v2.yp .yp-production-settings > summary { padding: 12px 24px; border-top: 1px solid var(--line); cursor: pointer; }
+.linear-shell .ui-v2.yp .yp-production-settings > summary { padding: 12px 16px; border-top: 1px solid var(--line); cursor: pointer; }
 .linear-shell .ui-v2.yp .yp-start-options > summary { padding-block: 8px; cursor: pointer; }
 .linear-shell .ui-v2.yp .yp-start-options > label { padding-top: 8px; }
 .linear-shell .ui-v2.yp .yp-review-summary { display: grid; gap: 8px; padding: 16px; }

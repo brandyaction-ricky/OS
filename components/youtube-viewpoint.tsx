@@ -41,14 +41,14 @@ export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, edi
     {stale ? <p className="yp-note yp-warn" role="status">기획안이 이 한 장을 만든 뒤에 다시 컨펌됐어요 ({when(planAt!)}). 이 한 장은 그 전 기획안으로 만든 것이라, 새 기획안으로 다시 만들거나 고쳐 적은 뒤 확인해 주세요.</p> : null}
     {other ? <p className="yp-note yp-warn" role="status">{other}. 「내 AI로 다시 만들기」로 새로 만들거나, 고쳐 적은 뒤 확인해 주세요.</p> : null}
     <p className={viewpoint?.confirmedAt && !changed ? "yp-vp-state yp-vp-ok" : "yp-vp-state"} role="status">
-      {viewpoint?.confirmedAt && !changed ? <><Check size={14} aria-hidden="true" /> 확인 · {viewpoint.confirmedBy} {when(viewpoint.confirmedAt)} — 이 한 장으로 원고를 써요</>
-        : viewpoint ? "확인 전이에요. 담당자가 읽고 고쳐 적거나 「확인」을 누르면 원고 쓰기가 열려요."
-        : "원고를 쓰기 전에 약속 · 명제 · 논점 차례 · 재료(〔 〕로 남길 곳) · 감정 재료 · 맺음 · 확인 범위를 한 장으로 정해요."}</p>
+      {viewpoint?.confirmedAt && !changed ? <><Check size={14} aria-hidden="true" /> 확인 · {viewpoint.confirmedBy} {when(viewpoint.confirmedAt)} </>
+        : viewpoint ? "담당자가 읽고 「확인」을 누르면 원고 쓰기가 열려요."
+        : "원고를 쓰기 전에 약속부터 맺음까지 한 장으로 정해요."}</p>
     {running ? <JobLine job={job} onRetry={ask} /> : null}
-    {viewpoint && !writing && !pageChanged ? <ViewpointPage md={viewpoint.md} /> : <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
+    {viewpoint && !writing && !pageChanged ? locked ? <details className="yp-more-fields"><summary>한 장 보기</summary><ViewpointPage md={viewpoint.md} /></details> : <ViewpointPage md={viewpoint.md} /> : <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
       placeholder={"## 1. 약속\n## 2. 명제 한 문장과 개념어 쌍\n## 3. 논점 차례와 판정\n## 4. 재료 장부와 〔 〕\n## 5. 감정 재료 세 물음\n## 6. 맺음\n## 7. 확인 범위"}
       onChange={event => setDraft(event.target.value)} />}
-    {viewpoint || draft.trim() ? <label className="yp-field"><span className="yp-fld-h"><b>고른 개념어 쌍</b> <span className="yp-gq">2절 보기 가운데 하나 · 원고에는 이것만 넘어가요</span></span>
+    {viewpoint || draft.trim() ? <label className="yp-field"><span className="yp-fld-h"><b>고른 개념어 쌍</b> <span className="yp-gq">2번 보기 가운데 하나 · 원고에는 이것만 넘어가요</span></span>
       <input className="yp-in" value={pair} readOnly={!editable} disabled={busy} placeholder="예) 로고 ↔ 약속" aria-label="고른 개념어 쌍" onChange={event => setPair(event.target.value)} /></label> : null}
     {viewpoint && !changed ? <p className="yp-hint">{viewpoint.model ? `AI가 만든 한 장 · ${viewpoint.by} · ${viewpoint.model}` : `${viewpoint.by}가 적은 한 장`} · {when(viewpoint.at)}</p> : null}
     {editable ? <div className="yp-row-btns">
@@ -59,7 +59,7 @@ export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, edi
         title={!pair.trim() ? "고른 개념어 쌍을 적어야 확인할 수 있어요" : other && !pageChanged ? "지금 목적 · 포맷에 맞게 다시 만들거나 고쳐 적어야 확인할 수 있어요" : undefined} onClick={() => save(draft, true, pair.trim())}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
     </div> : null}
     {/* 영상 QA 5/7: whether the page on screen survives 「다시 만들기」 was not said. */}
-    {editable && viewpoint ? <p className="yp-hint">「내 AI로 다시 만들기」가 끝나면 지금 한 장은 새 한 장으로 바뀌고, 확인과 고른 개념어 쌍도 다시 해야 해요.</p> : null}
+    {editable && viewpoint ? <p className="yp-hint">다시 만들면 지금 한 장이 바뀌고, 확인과 개념어 쌍도 다시 해야 해요.</p> : null}
   </div>;
 }
 

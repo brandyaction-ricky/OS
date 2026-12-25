@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, FileText, Images, Plus, Table2, X } from "lucide-react";
+import { ExternalLink, Images, Plus, SlidersHorizontal, Table2, X } from "lucide-react";
+import { MoreMenu } from "./youtube-process-menu";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { newThreadsReference, type ThreadsReferenceItem } from "@/lib/threads-reference";
 import { instagramEmbed, threadsPicture } from "@/lib/instagram-embed";
@@ -78,6 +79,7 @@ export function YoutubeArchiveScreen() {
   const [topic, setTopic] = useState(ALL);
   const [pick, setPick] = useState({ room: ALL, who: ALL, platform: ALL, format: ALL, state: ALL });
   const [period, setPeriod] = useState<(typeof PERIODS)[number][0]>("all");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [query, setQuery] = useState("");
   // 성과도 · 기여도 · 정렬 (and 플랫폼) stay in the address, so a refresh or a shared link keeps them.
   const [perf, setPerf] = useState<GradeFilter>("전체");
@@ -220,6 +222,7 @@ export function YoutubeArchiveScreen() {
     finally { setBusy(""); }
   };
   const options = (key: keyof typeof pick) => [...new Set(cards.map((card) => card[key]).filter(Boolean))].sort();
+  const filtered = Object.values(pick).filter((value) => value !== ALL).length + [period !== "all", perf !== GRADE_FILTERS[0], contrib !== GRADE_FILTERS[0]].filter(Boolean).length;
   const since = period === "all" ? 0 : Date.now() - Number(period) * 86_400_000;
   const words = query.trim().toLowerCase();
   // 「보관」 cards (a person's 보관, or a 잡담 photo the room hook kept as 보관, 2026-12-09) stay out until 상태 「보관」 is chosen.
@@ -255,7 +258,7 @@ export function YoutubeArchiveScreen() {
   </span>;
   const pickButton = (card: ArchiveCard, kind: keyof typeof PICKS, text: string) => {
     const open = pickFor?.id === card.id && pickFor.kind === kind;
-    return <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} aria-expanded={open} onClick={() => open ? setPickFor(null) : void openPick(card, kind)}>{text}</button>;
+    return <button type="button" disabled={busy === card.id} onClick={() => open ? setPickFor(null) : void openPick(card, kind)}>{text}</button>;
   };
   const ways = (card: ArchiveCard) => {
     const video = Boolean(parseYoutubeRef(card.link)) && card.format !== "채널", short = card.format === "숏폼";
@@ -263,9 +266,13 @@ export function YoutubeArchiveScreen() {
       {video ? <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} onClick={() => void send(card, "kept")}>담아 둔 영상에 담기</button> : null}
       {short ? <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} onClick={() => void send(card, "short")}>숏폼으로 시작</button> : null}
       {/* 광고 영상 경로 통일 (수정 요청 2026-12-15): an ad starts from the 숏폼's 「숏폼 쓰임: 광고」 chip, not from here. */}
-      {/^https:\/\//.test(card.link) ? <button type="button" className="yp-btn yp-sm" disabled={busy === card.id} onClick={() => void send(card, "threads")}>스레드 글감으로</button> : null}
-      {video ? pickButton(card, "video", "썸네일 참고로") : null}
-      {pickButton(card, "meeting", "회의 안건으로")}
+      {card.link ? <a className="yp-btn yp-sm" href={card.link} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" /> 원본</a> : null}
+      <MoreMenu label={`${nameOf(card)} 더 보기`}>
+        {/^https:\/\//.test(card.link) ? <button type="button" disabled={busy === card.id} onClick={() => void send(card, "threads")}>스레드 글감으로</button> : null}
+        {video ? pickButton(card, "video", "썸네일 참고로") : null}
+        {pickButton(card, "meeting", "회의 안건으로")}
+        {demo ? null : <a href={`/knowledge?document=${encodeURIComponent(card.id)}`}>문서 열기</a>}
+      </MoreMenu>
       {pickFor?.id === card.id ? <span className="yp-arc-meeting">{pickFor.items === null ? <span className="yp-hint" role="status">{PICKS[pickFor.kind].finding}</span>
         : !pickFor.items.length ? <span className="yp-hint">{PICKS[pickFor.kind].none}</span>
         : <><select className="yp-in" aria-label={PICKS[pickFor.kind].label} value={pickFor.chosen} onChange={(event) => setPickFor({ ...pickFor, chosen: event.target.value })}>
@@ -286,35 +293,33 @@ export function YoutubeArchiveScreen() {
     // eslint-disable-next-line @next/next/no-img-element -- Threads' picture through our redirect (its own address expires)
     return <div className="yp-arc-pic yp-arc-nopic" aria-hidden="true">{card.platform} · {card.format}{threads ? <img className="yp-arc-th" src={threads} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}</div>;
   };
-  const links = (card: ArchiveCard) => <span className="yp-arc-links">
-    {card.link ? <a className="yp-btn yp-sm" href={card.link} target="_blank" rel="noreferrer"><ExternalLink size={12} aria-hidden="true" /> 원본</a> : null}
-    {demo ? null : <a className="yp-btn yp-sm" href={`/knowledge?document=${encodeURIComponent(card.id)}`}><FileText size={12} aria-hidden="true" /> 문서</a>}
-  </span>;
 
   return <div className="yp-arc">
-    <p className="yp-hint">텔레그램 아카이브 방(인스타 아카이빙 · 썸네일 아카이빙 · AI방)에 올라온 링크와 사진이 여기 모여요. 같은 링크는 한 장으로 합치고 「추가 언급」으로 세요.
-      주제 폴더는 AI가 먼저 고르고, 사람이 옮기면 그게 정답이에요. 「새로 만들기」로 제목·본문·영상 링크를 직접 써서 넣을 수도 있어요.</p>
+    <p className="yp-hint">텔레그램 아카이브 방에 올린 링크와 사진이 모여요. 폴더는 AI가 고르고, 옮기면 그대로 남아요.</p>
     {error ? <p className="yp-errline" role="alert">{error}</p> : null}
     {made ? <p className="yp-hint" role="status">{made}</p> : null}
-    {hidden > 0 && pick.state !== HIDDEN ? <p className="yp-hint">보관한 카드 {hidden}장은 빼고 보여요. 상태에서 「보관」을 고르면 보여요.</p> : null}
+    {hidden > 0 && pick.state !== HIDDEN ? <p className="yp-hint">보관한 카드 {hidden}장은 빼고 보여요. 필터 › 상태에서 「보관」을 고르면 보여요.</p> : null}
     <div className="yp-arc-topics" role="group" aria-label="주제 폴더">
       {[ALL, ...(list?.topics ?? [])].map((value) => { const n = value === ALL ? inView.length : inView.filter((card) => card.topic === value).length;
         return <button key={value} type="button" className={`yp-arc-topic${topic === value ? " yp-on" : ""}`} aria-pressed={topic === value} onClick={() => setTopic(value)}>{value} <b>{n}</b></button>; })}
     </div>
     <div className="yp-arc-filters">
-      {select("room", "방")}{select("who", "올린 사람")}{select("platform", "플랫폼")}{select("format", "형식")}{select("state", "상태")}
-      <label className="yp-arc-f"><span>기간</span><select className="yp-in" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)}>
-        {PERIODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      {gradeSelect("성과도", perf, setPerf)}{gradeSelect("기여도", contrib, setContrib)}
-      <label className="yp-arc-f"><span>정렬</span><select className="yp-in" value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
-        {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <label className="yp-arc-f yp-arc-q"><span>찾기</span><input className="yp-in" type="search" value={query} placeholder="제목 · 코멘트 · 채널 · 사람" onChange={(event) => setQuery(event.target.value)} /></label>
+      <label className="yp-arc-q"><input className="yp-in" type="search" value={query} placeholder="제목 · 코멘트 · 채널 · 사람으로 찾기" aria-label="찾기" onChange={(event) => setQuery(event.target.value)} /></label>
+      <button type="button" className="yp-btn" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={14} aria-hidden="true" /> 필터{filtered ? ` ${filtered}` : ""}</button>
+      <select className="yp-in yp-w-auto" aria-label="정렬" value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+        {SORTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
       <div className="yp-seg2" role="group" aria-label="보기">
         <button type="button" className={view === "gallery" ? "yp-on" : ""} aria-pressed={view === "gallery"} onClick={() => setView("gallery")}><Images size={13} aria-hidden="true" /> 갤러리</button>
         <button type="button" className={view === "table" ? "yp-on" : ""} aria-pressed={view === "table"} onClick={() => setView("table")}><Table2 size={13} aria-hidden="true" /> 표</button>
       </div>
       <button type="button" className="yp-btn yp-pri" disabled={!list} onClick={openPage}><Plus size={14} aria-hidden="true" /> 새로 만들기</button>
     </div>
+    {filtersOpen ? <div className="yp-arc-more">
+      {select("room", "방")}{select("who", "올린 사람")}{select("platform", "플랫폼")}{select("format", "형식")}{select("state", "상태")}
+      <label className="yp-arc-f"><span>기간</span><select className="yp-in" value={period} onChange={(event) => setPeriod(event.target.value as typeof period)}>
+        {PERIODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      {gradeSelect("성과도", perf, setPerf)}{gradeSelect("기여도", contrib, setContrib)}
+    </div> : null}
     {!list ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : !shown.length ? <p className="yp-hint">{cards.length ? "조건에 맞는 카드가 없어요." : "아직 모인 링크가 없어요. 아카이브 방에 링크를 올리면 1분 안에 여기 나타나요."}</p>
       : view === "gallery" ? <ul className="yp-arc-grid">{shown.map((card) => <li key={card.id} className="yp-arc-card">
@@ -328,7 +333,7 @@ export function YoutubeArchiveScreen() {
           <span className="yp-arc-chips">{reaction(card)}</span>
           {versusUsual(gradeOf(card).contribRatio) ? <span className="yp-arc-meta">{versusUsual(gradeOf(card).contribRatio)}</span> : null}
           {card.note ? <p className="yp-arc-note">{card.note}</p> : null}
-          {controls(card)}{ways(card)}{links(card)}
+          {controls(card)}{ways(card)}
         </div>
       </li>)}
         <li><button type="button" className="yp-arc-new" onClick={openPage}><Plus size={16} aria-hidden="true" /> 새 페이지</button></li></ul>
@@ -343,8 +348,7 @@ export function YoutubeArchiveScreen() {
     {list?.truncated ? <p className="yp-hint">최근 2,000장까지 보여요.</p> : null}
     {list ? <details className="yp-arc-bounds">
       <summary>성과 등급은 어떻게 매기나요?</summary>
-      <p className="yp-hint">성과도는 조회수를 팔로워(구독자) 수로, 기여도는 조회수를 그 계정 평균 조회수로 나눠요. 인스타 게시물(조회수를 받지 못한 릴스 포함)은 좋아요로 계산해요. 인스타 카드는 들어온 날·1일 뒤·7일 뒤에 수치를 다시 읽고, 7일 차 값이 확정값이에요(그 전엔 「집계 중」).
-        수치가 없는 카드는 「수치 없음」이에요.</p>
+      <p className="yp-hint">성과도 = 조회수 ÷ 팔로워 수, 기여도 = 조회수 ÷ 그 계정 평균 조회수예요. 인스타 게시물은 좋아요로 계산하고, 7일 차 값이 확정값이에요(그 전엔 「집계 중」).</p>
       <table><thead><tr><th>기준</th>{GRADES.slice(1).map((grade) => <th key={grade}>{grade} 부터</th>)}</tr></thead>
         <tbody>{BOUND_ROWS.map(([key, label]) => <tr key={key}><td>{label}</td>{(bounds ?? edges)[key].map((value, i) => <td key={i}>{bounds
           ? <input className="yp-in" type="number" step="any" min="0" aria-label={`${label} ${GRADES[i + 1]} 경계`} value={value}
