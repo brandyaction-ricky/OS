@@ -211,10 +211,13 @@ test("marking a project as a test hides it in decisions and schedules until each
   await page.goto("/content/projects?platform=card");
   const title = "[예시] 월요일마다 무거운 사람의 공통점";
   const card = page.locator(".yp-mv").filter({ hasText: title });
-  await card.getByRole("button", { name: "시험 표시", exact: true }).click();
+  await card.getByRole("button", { name: /더 보기$/ }).click();
+  await card.getByRole("button", { name: /^시험으로 표시/ }).click();
   await expect(card).toHaveCount(0);
   await page.getByRole("checkbox", { name: "시험·복사본 포함" }).check();
-  await expect(card.getByRole("button", { name: "시험 해제" })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("button", { name: /더 보기$/ }).click();
+  await expect(card.getByRole("button", { name: "시험 표시 풀기" })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
   const overview = page.getByRole("link", { name: /^한눈에 보기/ }).first();
   if (!await overview.isVisible()) await page.getByRole("button", { name: /^공통/ }).first().click();
   await overview.click();

@@ -23,7 +23,8 @@ export function YoutubeFlow({ project, view, action }: { project: YpProject; vie
   const card = project.yp.topic.type === "card";
   return <><div className="yp-flow">
     <Link className="yp-fl-proj" href={ad ? "/content/projects?platform=short" : card ? "/content/projects?platform=card" : "/content/projects"} title={ad ? "숏폼 필터로" : card ? "내 카드뉴스로" : "내 영상으로"}><Folder size={15} className="yp-i" aria-hidden="true" /><span>{name}</span></Link>
-    <ol className="yp-fl-steps" aria-label="공정 흐름">
+    {/* On a narrow window the steps scroll sideways: the one on screen is never the one cut off. */}
+    <ol className="yp-fl-steps" aria-label="공정 흐름" ref={list => { const now = list?.querySelector("[aria-current]"); if (list && now) list.scrollLeft += Math.max(0, now.getBoundingClientRect().right - list.getBoundingClientRect().right); }}>
       {ad && <li><button type="button" className="yp-fs yp-done" aria-expanded={productOpen} onClick={()=>setProductOpen(!productOpen)}>✓ 상품</button></li>}
       {flow.map(({ index, name: step }, at) => {
         const state = index < current ? "yp-done" : index === current ? "yp-now" : "";

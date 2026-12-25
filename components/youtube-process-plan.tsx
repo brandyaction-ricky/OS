@@ -328,7 +328,7 @@ function YoutubeTopicScreen({ header }: { header: ReactNode }) {
           {short && project && !kindOpen ? null : <div className="yp-radio-c yp-cols" role="radiogroup" aria-label="유형">
             {/* 다채널 1단계 (2026-11-07): only the kinds the video's channel runs show (the one already picked stays). */}
             {(["live", "anim", "short"] as const).filter(kind => kind === form.kind || channelFormats(channel).includes(formatOfKind(kind))).map(kind => <label key={kind} className={`yp-rc${form.kind === kind ? " yp-on" : ""}`}>
-              <input type="radio" name="yp-topic-kind" value={kind} checked={form.kind === kind} disabled={!open("kind")} onChange={() => editAndSave({ kind })} />
+              <input type="radio" name="yp-topic-kind" value={kind} checked={form.kind === kind} disabled={!open("kind")} onChange={() => { setKindOpen(true); editAndSave({ kind }); }} />
               <span><b>{YP_KIND_LABEL[kind]}</b><small>{kind === "live" ? "촬영 · 편집" : kind === "anim" ? "작화 · 이미지 만들기 · 편집" : "15 ~ 60초 세로 영상"}</small></span>
             </label>)}
           </div>}
