@@ -251,7 +251,7 @@ export function SettingsWorkspace({ page, embedded = false }: { page: Page; embe
     page === "connections"
       ? "비밀값을 노출하지 않고 무엇이·누가·어디에 연결됐는지 관리합니다."
       : page === "access"
-        ? "역할과 민감 데이터 접근 규칙을 실제 구성원 권한과 함께 확인합니다."
+        ? "누가 어떤 자료를 볼 수 있는지 확인합니다."
         : page === "company"
           ? "브랜드·표시이름·연차·지식 분류의 회사 공통 기준입니다."
           : "직원이 OS 지식을 쓰는 메시지 통로와 승인 상태를 확인합니다.";

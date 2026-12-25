@@ -7,7 +7,7 @@
   line-height: 1.5;
 }
 .hr-workspace {
-  padding: 20px 0 48px;
+  padding: 0 0 48px;
   min-width: 0;
   width: 100%;
   max-width: 1530px;
@@ -18,6 +18,10 @@
 }
 .hr-workspace a {
   color: var(--accent-2);
+}
+.hr-workspace td a {
+  display: inline-block;
+  padding: 5px 0;
 }
 .hr-workspace h1 {
   font-size: 22px;
@@ -110,7 +114,7 @@
 .hr-workspace th {
   text-align: left;
   background: color-mix(in srgb, var(--bg) 80%, transparent);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   font-weight: 600;
   padding: 7px 10px;
@@ -128,7 +132,7 @@
 .hr-workspace td small {
   display: block;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .hr-workspace td a {
   text-decoration: none;
@@ -198,7 +202,8 @@
 }
 .hr-button[aria-pressed="true"] {
   border-color: var(--accent);
-  color: var(--accent-2);
+  color: var(--text);
+  font-weight: 600;
   background: color-mix(in srgb, var(--accent) 8%, var(--panel));
 }
 .hr-workspace input,
@@ -298,7 +303,7 @@
 .hr-leave-type-option small {
   display: block;
   margin-top: 1px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -473,7 +478,7 @@
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   white-space: normal;
 }
 .hr-promo-steps > span.current {
@@ -556,7 +561,7 @@
   border-radius: 4px;
   color: inherit;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   padding: 3px 4px;
   margin: 3px 0;
   cursor: pointer;
@@ -601,7 +606,7 @@
   color: var(--bg);
   border-radius: 99px;
   padding: 0 5px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .hr-self-links {
   display: none;
@@ -621,14 +626,11 @@
   overflow: auto;
 }
 .hr-row-small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: normal;
 }
 @media (max-width: 800px) {
-  .hr-workspace {
-    padding-top: 16px;
-  }
   .hr-head {
     flex-wrap: wrap;
   }

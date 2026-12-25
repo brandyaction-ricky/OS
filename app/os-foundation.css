@@ -145,8 +145,7 @@
   .os-chip:has(.os-avatar) { padding-left: 4px; } /* 사람 동그라미가 든 칩 (팀 참석자 고르기) */
   .os-count { font-weight: var(--os-weight-regular); color: var(--muted); } /* 묶음 머리 · 열 머리 옆 개수 */
   .os-chip :is(b, .os-count) { font-weight: var(--os-weight-bold); color: var(--text); }
-  .os-chip:is([aria-pressed="true"], [aria-current="page"]) { background: var(--accent-soft); border-color: var(--accent-2); color: var(--accent-2); }
-  .os-chip:is([aria-pressed="true"], [aria-current="page"]) :is(b, .os-count) { color: var(--accent-2); }
+  .os-chip:is([aria-pressed="true"], [aria-current="page"]) { background: var(--accent-soft); border-color: var(--accent-2); color: var(--text); font-weight: var(--os-weight-bold); }
   .os-search {
     display: inline-flex; align-items: center; gap: var(--os-space-3); min-width: 200px; max-width: 320px; flex: 1;
     height: var(--os-input-h); min-height: var(--os-input-h); /* 세로 줄에서 flex 로 늘려도 납작해지지 않게 (11-02 팀 휴대폰 17px) */

@@ -15,7 +15,7 @@ test("every account action including password and logout uses the shared row lay
     ts.forEachChild(node, visit);
   };
   visit(ast);
-  assert.equal(actions.length, 5);
-  for (const label of ["내 계정 · 채널 연결", "내 휴가", "메뉴 안내 다시 보기", "비밀번호 변경", "로그아웃"]) assert.ok(actions.some(action => action.includes(label)), label);
+  assert.equal(actions.length, 4);
+  for (const label of ["내 계정 · 채널 연결", "내 휴가", "비밀번호 변경", "로그아웃"]) assert.ok(actions.some(action => action.includes(label)), label);
   for (const action of actions) assert.match(action, /<span>/, "Every row keeps icon and text in separate aligned columns");
 });

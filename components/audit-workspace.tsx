@@ -119,7 +119,7 @@ export function AuditWorkspace() {
       <header className="page-header">
         <div className="page-title-group">
           <PageTitle />
-          <p>운영 기록을 만들고·고치고·보관한 이력을 되돌릴 수 있는 근거로 남깁니다.</p>
+          <p>누가 언제 무엇을 만들고 고쳤는지 확인합니다.</p>
         </div>
       </header>
       {error ? (
@@ -127,7 +127,7 @@ export function AuditWorkspace() {
       ) : null}
       <div className={`fullscreen-audit-layout${selected ? " has-detail" : ""}`}><section className="panel audit-panel">
         <div className="panel-header">
-          <div><h2>변경 기록</h2><p>선택한 기간을 서버에서 조회하고, 권한이 있는 버전은 차이·복원을 확인합니다.</p></div>
+          <div><h2>변경 기록</h2><p>기간을 고르면 바뀐 내용을 보고, 권한이 있으면 이전 내용으로 되돌릴 수 있습니다.</p></div>
           <span className="count-badge">{loading ? "확인 중" : `${visible.length}/${events.length}${nextCursor ? "+" : ""}`}</span>
         </div>
         <div className="audit-filters">

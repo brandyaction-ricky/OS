@@ -42,7 +42,7 @@
 .ad-studio .ad-studio-help { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.6; margin: 6px 0; }
 .ad-studio .ad-studio-upload { border: 1px dashed var(--line); background: var(--panel); border-radius: 10px; padding: 20px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .ad-studio-upload input { width: 100%; font-size: 12px; font-weight: 400; }
-.ad-studio-upload small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.ad-studio-upload small { font-size: 12px; font-weight: 400; color: var(--muted); }
 .ad-studio-references { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .ad-studio-reference { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .ad-studio-reference img { width: 46px; height: 46px; object-fit: contain; border: 1px solid var(--line); border-radius: 6px; }
@@ -86,7 +86,7 @@
 .ad-studio-recent { border-top: 1px solid var(--line-soft); margin-top: 30px; padding-top: 14px; }
 .ad-studio-recent > div { max-height: 270px; overflow: auto; }
 .ad-studio-recent button { display: flex; width: 100%; gap: 12px; align-items: center; padding: 12px; border: 0; border-top: 1px solid var(--line-soft); background: var(--card); text-align: left; cursor: pointer; color: inherit; }
-.ad-studio-recent button span { color: var(--accent-2); font-size: 11px; white-space: nowrap; }
+.ad-studio-recent button span { color: var(--accent-2); font-size: 12px; white-space: nowrap; }
 .ad-studio-recent button strong { font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ad-studio-recent button small { color: var(--muted); white-space: nowrap; }
 .ad-studio-recent button.ad-studio-recent-active { background: var(--accent-soft); }

@@ -43,7 +43,7 @@ test("groups, collapse and display preferences persist, and old names remain sea
 test("quick record works when already in the document workspace", async ({ page }) => {
   await page.goto("/knowledge");
   await expect(page).toHaveURL(/\/knowledge\/vault$/);
-  await page.getByRole("button", { name: "기록 종류 선택", exact: true }).click();
+  await page.getByRole("button", { name: "빠른 기록", exact: true }).click();
   await page.getByRole("link", { name: "메모", exact: true }).click();
   const dialog=page.getByRole("dialog",{name:"새 문서",exact:true});
   await expect(dialog.getByRole("radio",{name:"내 노트 나만 봅니다. 메모·초안"})).toBeChecked();
@@ -86,5 +86,5 @@ test("HR routes and navigation stay disabled before rollout", async ({ page, req
   expect(response.status()).toBe(404);
   expect((await response.json()).error.code).toBe("HR_DISABLED");
   await page.goto("/hr/employees");
-  await expect(page.getByRole("heading", { name: "404", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "화면을 찾을 수 없습니다", exact: true })).toBeVisible();
 });

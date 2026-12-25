@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, RefreshCw } from "lucide-react";
 import { listDocuments, listRecords, recentRead, rememberRead } from "@/lib/api-client";
 import type { WorkItem, WorkTab } from "@/lib/personal-work";
+import { kstToday } from "@/lib/youtube-process/kpi";
 import type { KnowledgeDocument } from "@/lib/types";
 import type { OsRecord } from "@/lib/record-types";
 import { TodayContentOperations } from "./today-content-operations";
@@ -15,6 +16,9 @@ import { WORK_NOW_HREF } from "@/lib/youtube-process/navigation";
 import type { YoutubeV1Mode } from "@/lib/youtube-process/gate";
 import { WorkspaceSkeleton } from "./workspace-load-state";
 const TABS: Array<[WorkTab, string]> = [["received", "받은 일"], ["review", "검토·승인"], ["requested", "요청한 일"]];
+const KIND_LABELS: Record<string, string> = { task: "업무", meeting: "회의", decision: "결정", document: "회사 문서", ai_job: "AI 작업", content_publish: "발행 검토", content_topic: "콘텐츠", leave_request: "휴가" };
+const FIRST_ROWS = 15;
+const dueLabel = (date: string) => new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short", timeZone: "UTC" }).format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
 interface WorkResponse { tabs: Record<WorkTab, WorkItem[]>; truncated: boolean; checkedAt: string }
 export function PersonalWorkHome({ youtubeV1Mode = "off" }: { youtubeV1Mode?: YoutubeV1Mode }) {
   // 한눈에 보기 (owner decision 2026-10-31): its own menu, with a way in from 홈.
@@ -27,6 +31,7 @@ export function PersonalWorkHome({ youtubeV1Mode = "off" }: { youtubeV1Mode?: Yo
   // Links shared before the 유튜브 screens moved still end in /home#youtube (로건 QA 10/30): send them on to 주제 찾기.
   useEffect(() => { if (window.location.hash === "#youtube") window.location.replace("/content/projects?view=discover&platform=longform"); }, []);
   const [error, setError] = useState("");
+  const [shown, setShown] = useState(FIRST_ROWS);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [recentDocuments, setRecentDocuments] = useState<KnowledgeDocument[]>([]);
@@ -74,26 +79,27 @@ export function PersonalWorkHome({ youtubeV1Mode = "off" }: { youtubeV1Mode?: Yo
     });
     return () => { active = false; };
   }, [accessToken, demo, revision]);
-  const change = (key: string, value: string) => { const next = new URLSearchParams(params.toString()); next.set(key, value); window.history.replaceState(null, "", `/home?${next}`); };
+  const change = (key: string, value: string) => { setShown(FIRST_ROWS); const next = new URLSearchParams(params.toString()); next.set(key, value); window.history.replaceState(null, "", `/home?${next}`); };
   const pendingItems=data?[...new Map([...data.tabs.received,...data.tabs.review,...data.tabs.requested].map(item=>[`${item.kind}:${item.id}`,item])).values()]:[];
   const blocked=pendingItems.filter(item=>item.status==="막힘");
-  const nextDue=[...new Map((data?[...data.tabs.received,...data.tabs.review]:[]).map(item=>[`${item.kind}:${item.id}`,item])).values()].filter(item=>item.dueDate).sort((a,b)=>a.dueDate!.localeCompare(b.dueDate!)).slice(0,5);
+  const rows = data?.tabs[tab] ?? [], today = kstToday(Date.now());
   // 작업·컨펌 is added in; a video that is also in 받은 일 counts once.
   const activeCount = data ? new Set([...data.tabs.received, ...data.tabs.review].map((item) => item.id).concat(work?.mine ?? [])).size : 0;
   const displayName = profile?.displayName || "내";
   return <>
-    <header className="page-header personal-home-header"><div className="page-title-group"><h1>{displayName}님, 확인할 일 {loading || !data ? "…" : `${activeCount}건`}</h1><p>{new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(new Date())} {work?.todo ? <> · <Link className="text-link" href={WORK_NOW_HREF}>작업·컨펌 {work.todo}건</Link></> : " · 내게 온 일과 팀 운영 상황을 모았습니다."}</p></div></header>
+    <header className="page-header personal-home-header"><div className="page-title-group"><h1>{displayName}님, 확인할 일 {loading || !data ? "…" : `${activeCount}건`}</h1><p>{new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(new Date())} {work?.todo ? <> · <Link className="text-link" href={WORK_NOW_HREF}>작업·컨펌 {work.todo}건</Link></> : null}</p></div></header>
     <div className="fullscreen-home-layout"><section className="fullscreen-home-main">
       {contentOverview ? <KpiHome work={work} /> : null}
       <TodayContentOperations blockedCount={blocked.length} />
+      <nav className="workspace-tabs" aria-label="내 할 일 보기">{TABS.map(([id,label]) => <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => change("tab",id)}>{label} {loading || !data ? "…" : data.tabs[id].length}</button>)}</nav>
       {error ? <div className="inline-alert danger" role="alert">{error}<button className="secondary-button" onClick={() => setRevision(value => value + 1)}><RefreshCw size={14} /> 다시 불러오기</button></div> : loading || !data ? <WorkspaceSkeleton /> : <section className="panel personal-work-list" aria-label={TABS.find(([id])=>id===tab)?.[1]}>
-        <header><strong>{tab === "review" ? "검토·승인" : tab === "requested" ? "요청한 일" : "나에게 배정"} {data.tabs[tab].length}</strong><small>기한 빠른 순 · 위치 = 메뉴 이름</small></header>
-        {data.truncated && <p role="status">최근 1,000개 범위입니다. 전체 항목은 각 업무 화면에서 확인하세요.</p>}
-        {data.tabs[tab].map(item => <Link key={`${item.kind}-${item.id}`} href={item.href}><div><strong>{item.title}</strong><p>{item.nextAction}</p><small>{({task:"업무",meeting:"회의",decision:"결정",document:"회사 문서",ai_job:"AI 작업",content_publish:"발행 검토",content_topic:"콘텐츠",leave_request:"휴가"} as Record<string,string>)[item.kind] ?? "운영 기록"} · {item.dueDate ? `기한 ${item.dueDate}` : "기한 미정"}</small></div><span>{item.status}</span><time>{item.dueDate || "기한 미정"}</time><ArrowRight size={15} /></Link>)}
-        {!data.tabs[tab].length && <div className="empty-state"><div><CheckCircle2 /><h2>{tab === "received" ? "배정된 일이 없습니다" : tab === "review" ? "확인할 항목이 없습니다" : "남긴 요청이 없습니다"}</h2><p>업무가 생기면 이곳에서 바로 확인할 수 있습니다.</p></div></div>}
+        {data.truncated && <p role="status">최근 1,000건까지만 보여 드려요. 나머지는 업무 화면에서 볼 수 있어요.</p>}
+        {rows.slice(0, shown).map(item => { const late = Boolean(item.dueDate && item.dueDate < today); return <Link key={`${item.kind}-${item.id}`} href={item.href}><div><strong>{item.title}</strong>{item.nextAction ? <p>{item.nextAction}</p> : null}<small>{KIND_LABELS[item.kind] ?? "운영 기록"}</small></div><span>{item.status}</span><time dateTime={item.dueDate ?? undefined} data-late={late || undefined}>{item.dueDate ? `${dueLabel(item.dueDate)}${late ? " 지남" : ""}` : "기한 없음"}</time><ArrowRight size={15} /></Link>; })}
+        {rows.length > shown ? <button type="button" className="personal-work-more" onClick={() => setShown(rows.length)}>나머지 {rows.length - shown}건 더 보기</button> : null}
+        {!data.tabs[tab].length && <div className="empty-state"><div><CheckCircle2 /><h2>{tab === "received" ? "배정된 일이 없습니다" : tab === "review" ? "확인할 항목이 없습니다" : "남긴 요청이 없습니다"}</h2><p>새 일이 생기면 여기에 나옵니다.</p></div></div>}
       </section>}
-      {data && !error && blocked.length > 0 ? <section className="panel personal-work-blocked"><h2>⚠ 막혀 있는 일 {blocked.length}</h2>{blocked.slice(0, 3).map(item => <Link key={`${item.kind}:${item.id}`} href={item.href}><strong>{item.title}</strong><span>{item.nextAction}</span></Link>)}</section> : null}
-      <div className="personal-work-links">{contentOverview ? <Link href="/content/overview">콘텐츠 한눈에 보기 <ArrowRight size={14} /></Link> : null}<Link href="/organization/tasks">업무 열기 <ArrowRight size={14} /></Link><Link href="/knowledge/search">지식 찾기 <ArrowRight size={14} /></Link></div>
-    </section><aside className="fullscreen-home-side"><nav className="workspace-tabs" aria-label="내 할 일 보기">{TABS.map(([id,label]) => <button key={id} className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => change("tab",id)}>{label} {loading || !data ? "…" : data.tabs[id].length}</button>)}</nav><section className="panel home-next-work"><h2>내 다음 차례</h2>{data?.tabs[tab][0] ? <Link href={data.tabs[tab][0].href}><strong>{data.tabs[tab][0].title}</strong><small>{data.tabs[tab][0].nextAction}</small><span>열어보기 →</span></Link> : <p>지금 확인할 항목이 없습니다.</p>}</section><section className="panel home-week-issues"><h2>이번 주의 이슈 <small>팀 · 회의 결정</small></h2>{recentDecisions.length ? recentDecisions.map((item) => <Link key={item.id} href={`/organization/meetings?tab=decisions&record=${encodeURIComponent(item.id)}`}>{item.title}</Link>) : <p>최근 일주일간 확인 가능한 결정이 없습니다.</p>}<Link className="home-more-link" href="/organization/meetings?tab=decisions">결정 보기 →</Link></section><section className="panel home-recent-documents"><h2>최근 문서</h2>{recentDocuments.length ? recentDocuments.map((item) => <Link key={item.id} href={`/knowledge/doc/${encodeURIComponent(item.id)}`}>{item.title}<small>{new Date(item.updated_at).toLocaleDateString("ko-KR")}</small></Link>) : <p>표시할 문서가 없습니다.</p>}</section><section className="panel fullscreen-home-due"><header><h2>가까운 기한</h2><Link href="/organization/schedule">일정 보기 →</Link></header>{loading?<p role="status">기한 확인 중…</p>:error?<p>내 할 일을 다시 불러오면 기한을 확인할 수 있습니다.</p>:nextDue.length?nextDue.map(item=><Link key={`${item.kind}:${item.id}`} href={item.href}><time>{item.dueDate}</time><strong>{item.title}</strong><small>{item.status}</small></Link>):<p>기한이 등록된 내 업무가 없습니다.</p>}</section></aside></div>
+      {data && !error && blocked.length > 0 ? <section className="panel personal-work-blocked" id="home-blocked"><h2>막혀 있는 일 {blocked.length}건</h2>{blocked.slice(0, FIRST_ROWS).map(item => <Link key={`${item.kind}:${item.id}`} href={item.href}><strong>{item.title}</strong>{item.nextAction ? <span>{item.nextAction}</span> : null}</Link>)}</section> : null}
+      <div className="personal-work-links"><Link href="/organization/tasks">업무 모두 보기 <ArrowRight size={14} /></Link><Link href="/organization/schedule">팀 일정 <ArrowRight size={14} /></Link><Link href="/knowledge/search">문서 찾기 <ArrowRight size={14} /></Link></div>
+    </section><aside className="fullscreen-home-side"><section className="panel home-week-issues"><h2>이번 주에 정한 것</h2>{recentDecisions.length ? recentDecisions.map((item) => <Link key={item.id} href={`/organization/meetings?tab=decisions&record=${encodeURIComponent(item.id)}`}>{item.title}</Link>) : <p>최근 일주일 동안 회의에서 정한 것이 없습니다.</p>}<Link className="home-more-link" href="/organization/meetings?tab=decisions">결정 모두 보기 →</Link></section><section className="panel home-recent-documents"><h2>최근 문서</h2>{recentDocuments.length ? recentDocuments.map((item) => <Link key={item.id} href={`/knowledge/doc/${encodeURIComponent(item.id)}`}>{item.title}<small>{new Date(item.updated_at).toLocaleDateString("ko-KR")}</small></Link>) : <p>표시할 문서가 없습니다.</p>}</section></aside></div>
   </>;
 }

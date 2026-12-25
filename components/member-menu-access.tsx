@@ -98,8 +98,8 @@ export function MemberMenuAccess({ members, token, demo, isAdmin }: { members: O
   };
 
   return <section className="panel account-menu-access" aria-label="실제 계정 역할">
-    <div className="panel-header"><div><h2>실제 계정 역할</h2><p>계정별 역할과 접근 가능한 메뉴를 관리합니다.</p></div>{demo ? <span className="status-pill">가상 계정 미리보기</span> : null}</div>
-    <p className="account-menu-help">메뉴의 표시와 화면 접근을 설정합니다. 자료 열람·수정과 민감자료 권한은 기존 계정·문서 권한 기준을 따릅니다.</p>
+    <div className="panel-header"><div><h2>실제 계정 역할</h2><p>사람마다 역할과 볼 수 있는 메뉴를 정합니다.</p></div>{demo ? <span className="status-pill">가상 계정 미리보기</span> : null}</div>
+    <p className="account-menu-help">메뉴를 보일지 정합니다. 문서와 민감자료를 볼 수 있는지는 계정·문서 권한에 따라 정해집니다.</p>
     {!isAdmin ? <p className="account-menu-help">메뉴 권한 변경은 관리자만 할 수 있습니다.</p> : null}
     {notice ? <p className="account-menu-message" role="status"><Check size={15} />{notice}</p> : null}
     {error ? <div className="account-menu-message" role="alert">{error}<button className="secondary-button" onClick={() => void load()}>다시 불러오기</button></div> : null}

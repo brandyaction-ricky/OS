@@ -1,7 +1,6 @@
 @layer os.vendor, os.base, os.legacy, os.kit, os.screen;
 @layer os.legacy {
 .personal-work-list {padding:0;overflow:hidden}
-.personal-work-list > header {display:flex;justify-content:space-between;gap:16px;padding:18px 22px;color:var(--text-2);border-bottom:1px solid var(--line)}
 .personal-work-list > a {display:grid;grid-template-columns:minmax(0,1fr) 100px 110px 20px;gap:16px;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line);color:var(--text);text-decoration:none}
 .personal-work-list > a:hover {background:var(--panel-2)}
 .personal-work-list strong,.personal-work-list p {overflow-wrap:anywhere}
@@ -29,7 +28,7 @@
 .request-drawer .drawer-actions {display:flex;justify-content:flex-end;gap:12px;padding-top:16px}
 .request-discard {position:sticky;bottom:0;padding:16px;background:var(--panel-2);border:1px solid var(--line);box-shadow:none}
 .request-discard button {margin:8px 12px 0 0}.dev-plain-summary p {overflow-wrap:anywhere}
-@media(max-width:820px) {.personal-work-list > header {flex-direction:column;gap:6px}.personal-work-list > a {grid-template-columns:1fr auto;gap:8px}.personal-work-list > a > div{grid-column:1/-1}.personal-work-list > a > svg{display:none}.request-drawer{padding:20px}.request-drawer .form-grid{grid-template-columns:1fr}.personal-work-links{flex-wrap:wrap}}
+@media(max-width:820px) {.personal-work-list > a {grid-template-columns:1fr auto;gap:8px}.personal-work-list > a > div{grid-column:1/-1}.personal-work-list > a > svg{display:none}.request-drawer{padding:20px}.request-drawer .form-grid{grid-template-columns:1fr}.personal-work-links{flex-wrap:wrap}}
 
 .sidebar-request {background:transparent;border:0;width:100%;cursor:pointer;text-align:left}
 .request-drawer-backdrop{z-index:1000}

@@ -37,7 +37,7 @@
   .perf-table-wrap { overflow-x: auto; min-width: 0; }
   .perf-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .perf-sub { display: block; margin-top: var(--os-space-1); font-size: var(--os-text-caption); color: var(--muted); }
-  .perf-sort { all: unset; cursor: pointer; }
+  .perf-sort { all: unset; display: inline-flex; align-items: center; min-height: 28px; cursor: pointer; }
   .perf-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .perf-find { min-width: 200px; }
   .perf-row-actions { display: inline-flex; gap: var(--os-space-3); }
