@@ -91,7 +91,7 @@
 .linear-shell .ui-v2.yp .yp-card-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:11px 16px;background:var(--panel-2);border-bottom:1px solid var(--line-soft);border-radius:10px 10px 0 0;font-weight:700;font-size:14px}
 .linear-shell .ui-v2.yp .yp-card-h .yp-sp{flex:1}
 .linear-shell .ui-v2.yp .yp-card-b{padding:14px 16px}
-.linear-shell .ui-v2.yp .yp-tag{display:inline-flex;align-items:center;gap:4px;min-height:20px;padding:0 7px;border-radius:10px;font-size:13px;font-weight:600;background:var(--panel-3);color:var(--text-2);white-space:nowrap;vertical-align:middle}
+.linear-shell .ui-v2.yp .yp-tag{display:inline-flex;align-items:center;gap:4px;min-height:20px;padding:0 7px;border-radius:10px;font-size:13px;font-weight:600;background-color:var(--panel-3);color:var(--text-2);white-space:nowrap;vertical-align:middle}
 .linear-shell .ui-v2.yp .yp-tag.yp-ok{background:var(--mint-soft);color:var(--mint)}
 .linear-shell .ui-v2.yp .yp-tag.yp-warn{background:var(--warning-soft);color:var(--warning)}
 .linear-shell .ui-v2.yp .yp-tag.yp-bad{background:var(--danger-soft);color:var(--danger)}
@@ -1350,7 +1350,7 @@
 .linear-shell .ui-v2.yp .yp-btn:not(.yp-pri):not(.yp-ghost):not(:disabled):hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .linear-shell .ui-v2.yp :is(.yp-tag,.yp-need,.yp-opt,.yp-revtag,.yp-ai2,.yp-rec:not(.yp-way),.yp-chip){border-radius:999px}
 /* 채널 옮기기: the channel tag is a picker for the video's maker · PD · an admin */
-.linear-shell .ui-v2.yp .yp-mv-s select.yp-tag-pick{width:auto;height:auto;min-height:20px;border:0;font-family:inherit;cursor:pointer;max-width:190px;padding:0 20px 0 7px;background-position:right 5px center;background-size:12px}
+.linear-shell .ui-v2.yp .yp-mv-s select.yp-tag-pick{width:auto;field-sizing:content;height:auto;min-height:20px;border:0;font-family:inherit;cursor:pointer;max-width:100%;padding:0 20px 0 7px;background-position:right 5px center;background-size:12px}
 .linear-shell .ui-v2.yp .yp-mv-s select.yp-tag-pick:hover{color:var(--text)}
 /* The recommended way card shares yp-rec with the small badge; it wraps its sentence instead of running past the edge. */
 /* Room under every page title, and two-up fields start on the same line. */
@@ -1579,14 +1579,14 @@
 .linear-shell .ui-v2.yp .yp-ov-gh>span{color:var(--muted);font-weight:500}
 .linear-shell .ui-v2.yp .yp-ov-gh small{margin-left:4px;color:var(--muted);font-size:13px;font-weight:400}
 .linear-shell .ui-v2.yp .yp-ov-rows{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
-.linear-shell .ui-v2.yp .yp-ov-row{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,260px) 64px 14px;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:0;border-top:1px solid var(--line-soft);background:transparent;color:var(--text);text-align:left}
+.linear-shell .ui-v2.yp .yp-ov-row{display:grid;grid-template-columns:60px minmax(0,3fr) minmax(0,2fr) 60px 14px;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:0;border-top:1px solid var(--line-soft);background:transparent;color:var(--text);text-align:left}
 .linear-shell .ui-v2.yp .yp-ov-row:first-child{border-top:0}
 .linear-shell .ui-v2.yp .yp-ov-row:hover{background:var(--surface-hover)}
 .linear-shell .ui-v2.yp .yp-ov-row.yp-on,.linear-shell .ui-v2.yp .yp-ov-card.yp-on,.linear-shell .ui-v2.yp .yp-ov-dc.yp-on{background:var(--surface-selected)}
 .linear-shell .ui-v2.yp .yp-ov-ch,.linear-shell .ui-v2.yp .yp-ov-who{color:var(--text-2);font-size:13px}
 .linear-shell .ui-v2.yp .yp-ov-go{color:var(--muted)}
 .linear-shell .ui-v2.yp .yp-ov-main{display:flex;flex-direction:column;gap:2px;min-width:0}
-.linear-shell .ui-v2.yp .yp-ov-t{overflow:hidden;font-size:14px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-ov-t{font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
 .linear-shell .ui-v2.yp .yp-ov-stg,.linear-shell .ui-v2.yp .yp-ov-meta{color:var(--muted);font-size:13px}
 .linear-shell .ui-v2.yp .yp-ov-now{display:flex;align-items:center;gap:6px;min-width:0;color:var(--text-2);font-size:13px}
 .linear-shell .ui-v2.yp [data-s=ai]>.yp-ov-now{color:var(--purple)}
@@ -1598,7 +1598,6 @@
 .linear-shell .ui-v2.yp .yp-ov-card[data-s=ai],.linear-shell .ui-v2.yp .yp-ov-row[data-s=ai]{box-shadow:inset 3px 0 0 var(--purple)}
 .linear-shell .ui-v2.yp .yp-ov-card[data-s=decide],.linear-shell .ui-v2.yp .yp-ov-row[data-s=decide]{box-shadow:inset 3px 0 0 var(--warning)}
 .linear-shell .ui-v2.yp .yp-ov-card[data-s=blocked],.linear-shell .ui-v2.yp .yp-ov-row[data-s=blocked]{box-shadow:inset 3px 0 0 var(--danger)}
-.linear-shell .ui-v2.yp .yp-ov-card .yp-ov-t{white-space:normal}
 .linear-shell .ui-v2.yp .yp-ov-cmd{position:sticky;bottom:12px;display:grid;grid-template-columns:minmax(0,1fr) 140px auto;gap:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card);box-shadow:var(--shadow);z-index:4}
 .linear-shell .ui-v2.yp .yp-ov-pane{position:sticky;top:64px;display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 96px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .linear-shell .ui-v2.yp .yp-ov-ph{display:flex;align-items:flex-start;gap:8px}
@@ -1677,8 +1676,8 @@
 .linear-shell .ui-v2.yp .yp-map-leaves{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .linear-shell .ui-v2.yp .yp-map-none{align-self:center;color:var(--muted);font-size:13px}
 .linear-shell .ui-v2.yp .yp-map-leaf{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:6px;row-gap:2px;width:220px;max-width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);text-align:left}
-.linear-shell .ui-v2.yp .yp-map-leaf b{overflow:hidden;font-size:13px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
-.linear-shell .ui-v2.yp .yp-map-leaf small,.linear-shell .ui-v2.yp .yp-map-leaf em{grid-column:2;overflow:hidden;color:var(--muted);font-size:12px;font-style:normal;text-overflow:ellipsis;white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-map-leaf b{font-size:13px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-map-leaf small,.linear-shell .ui-v2.yp .yp-map-leaf em{grid-column:2;color:var(--muted);font-size:12px;font-style:normal;line-height:1.4;overflow-wrap:anywhere}
 .linear-shell .ui-v2.yp .yp-map-leaf em{color:var(--accent-2);font-weight:600}
 .linear-shell .ui-v2.yp .yp-map-leaf.yp-on{border-color:var(--accent)}
 .linear-shell .ui-v2.yp .yp-map-leaf[data-s=ai]{border-color:color-mix(in srgb,var(--purple) 45%,var(--line));box-shadow:0 0 0 3px var(--purple-soft)}
@@ -1957,12 +1956,12 @@
 .linear-shell .ui-v2.yp .yp-sb-part.yp-on{border-color:var(--accent);background:var(--accent-soft)}
 .linear-shell .ui-v2.yp .yp-sb-thumb{display:grid;place-items:center;height:28px;border-radius:6px;background:var(--panel-2);color:var(--text-2);font-weight:700;font-size:12px}
 .linear-shell .ui-v2.yp .yp-sb-part.yp-on .yp-sb-thumb{background:var(--accent);color:var(--on-accent)}
-.linear-shell .ui-v2.yp .yp-sb-name{font-size:14px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-sb-name{font-size:14px;line-height:1.3;overflow-wrap:anywhere}
 .linear-shell .ui-v2.yp .yp-sb-picked{list-style:none;margin:0;padding:0;display:grid}
 .linear-shell .ui-v2.yp .yp-sb-picked li{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1.1fr) 32px;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line-soft)}
 .linear-shell .ui-v2.yp .yp-sb-picked .yp-in{min-height:30px;padding:4px 8px;font-size:13px}
 .linear-shell .ui-v2.yp .yp-sb-id{font-weight:700;color:var(--accent-2);font-size:13px}
-.linear-shell .ui-v2.yp .yp-sb-pname{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.linear-shell .ui-v2.yp .yp-sb-pname{font-size:14px;line-height:1.3;overflow-wrap:anywhere}
 .linear-shell .ui-v2.yp .yp-sb-defaults{display:grid;gap:8px}
 .linear-shell .ui-v2.yp .yp-sb-defaults label{display:grid;gap:4px;font-size:14px}
 .linear-shell .ui-v2.yp .yp-sb-swatches{display:inline-flex;gap:4px;vertical-align:middle;margin-right:6px}
