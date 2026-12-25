@@ -116,6 +116,7 @@ export interface SessionProfile {
   memberKind?: "staff" | "partner";
   personKind?: "employee" | "owner" | "contractor" | null;
   isSharedAccount?: boolean;
+  affiliation?: string;
 }
 
 export interface ApiErrorBody {

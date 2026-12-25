@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EMPTY_STATE, applyKpiChange, baseText, calculate, canKpi, cardRows, cleanSettings, countTone, currentBase, dueDay, formatKpi, handKey, kpiAgenda, median, mondayOf, parseKpi, reading, stageOf, status, valuesOf, videosFromDays, weekVideos } from "../lib/youtube-process/kpi.ts";
+import { EMPTY_STATE, applyKpiChange, baseText, calculate, canKpi, cardRows, cleanSettings, countTone, currentBase, dueDay, formatKpi, handKey, kpiAgenda, median, mondayOf, parseKpi, reading, seesKpi, stageOf, status, valuesOf, videosFromDays, weekVideos } from "../lib/youtube-process/kpi.ts";
 import { addDays } from "../lib/youtube-channel-analytics.ts";
 
 const today = "2026-12-28"; // a Monday
@@ -66,7 +67,7 @@ test("one live hypothesis a channel, above the baseline, by an admin or the chan
   assert.throws(() => change(EMPTY_STATE, add, staff), /담당만/);
   const owned = { ...EMPTY_STATE, settings: cleanSettings({ owners: { brandy: "o" } }) };
   assert.equal(change(owned, add, owner).hypotheses.length, 1);
-  assert.ok(canKpi(owned.settings, owner, "number", "brandy") && !canKpi(owned.settings, owner, "number", "think") && !canKpi(owned.settings, owner, "judge"));
+  assert.ok(canKpi(owned.settings, owner, "number", "brandy") && !canKpi(owned.settings, owner, "number", "think") && canKpi(owned.settings, owner, "judge", "brandy") && !canKpi(owned.settings, owner, "judge", "think") && !canKpi(owned.settings, owner, "settings"));
   assert.ok(!canKpi(EMPTY_STATE.settings, { id: "", admin: false }, "number", "brandy"), "an unset owner is nobody");
   assert.deepEqual(change(first, { action: "remove", id: "h1" }).hypotheses, []);
 });
@@ -85,7 +86,11 @@ test("judging: calculation, 맞음 makes one task, 더 봄 once, and 되돌리�
   assert.deepEqual(calculate({ base: 2.5, hope: 4 }, values), { result: 4.1, verdict: "맞음", text: "기대값을 넘음" });
   assert.equal(calculate({ base: 2.5, hope: 5 }, values).text, "기준보다 좋아졌지만 기대값에는 못 미침");
   assert.equal(calculate({ base: 4.1, hope: 5 }, values).text, "기준선도 못 넘음");
-  assert.throws(() => run(started, { action: "judge", id: "h1", verdict: "맞음", why: "" }, owner), /리키 님과 대표님/);
+  assert.throws(() => run(started, { action: "judge", id: "h1", verdict: "맞음", why: "" }, owner), /채널 담당과 대표님들/);
+  // 대표 2026-12-25: the channel's own 담당 settles its hypothesis, and 대표 can too, any time.
+  const owned = { ...started, settings: cleanSettings({ owners: { brandy: "o" } }) };
+  assert.equal(run(owned, { action: "judge", id: "h1", verdict: "맞음", why: "" }, owner).hypotheses[0].verdict, "맞음");
+  assert.equal(run(owned, { action: "judge", id: "h1", verdict: "맞음", why: "" }).hypotheses[0].verdict, "맞음");
   const yes = run(started, { action: "judge", id: "h1", verdict: "맞음", why: "3편 중 2편" });
   assert.equal(yes.hypotheses[0].taskId, "t1");
   assert.equal(yes.hypotheses[0].values.length, 3);
@@ -103,7 +108,7 @@ test("settings keep only what the screen offers, and the preview counts with the
   const settings = cleanSettings({ rep: { brandy: "views", think: "nope" }, show: ["ctr", "avg", "reach", "hook"], count: 7, band: 3, owners: { brandy: "a b" } });
   assert.deepEqual([settings.rep.brandy, settings.rep.think, settings.show.length, settings.count, settings.band, settings.owners], ["views", "views", 3, 10, 3, {}]);
   assert.deepEqual(cardRows(EMPTY_STATE.settings, "brandy"), ["reach", "ctr", "avg", "inflow"]);
-  assert.throws(() => change(EMPTY_STATE, { action: "settings", settings }, owner), /리키 님과 대표님/);
+  assert.throws(() => change(EMPTY_STATE, { action: "settings", settings }, owner), /대표님들/);
   assert.equal(countTone(EMPTY_STATE, videos, today, "up"), 1);
   assert.equal(countTone(EMPTY_STATE, videos, today, "up", { ...EMPTY_STATE.settings, show: ["avg"] }), 0);
   assert.equal(new Date(`${dueDay([], "ctr", 3, "금요일", today)}T00:00:00Z`).getUTCDay(), 5);
@@ -122,4 +127,11 @@ test("the meeting list comes from the board alone", () => {
   assert.equal(agenda.week, today);
   assert.deepEqual(agenda.missing.map(item => item.channel), ["brandy", "marketing", "ssam"]);
   assert.equal(agenda.idle.length, 4);
+});
+
+test("every employee sees the KPI, 협업 담당자 do not: menu and server alike (대표 2026-12-25)", () => {
+  assert.ok(seesKpi({ role: "member", affiliation: "브랜디액션" }) && seesKpi({ role: "admin", affiliation: "RS 협업" }) && seesKpi(null));
+  assert.ok(!seesKpi({ role: "member", affiliation: "RS 협업" }) && !seesKpi({ role: "member", affiliation: "외부 협업" }));
+  const server = readFileSync(new URL("../lib/server/content-kpi.ts", import.meta.url), "utf8");
+  for (const name of ["kpiBoard", "changeKpi"]) assert.match(server, new RegExp(`function ${name}\\([^{]*\\{\\n  await kpiReader\\(actor\\);`));
 });

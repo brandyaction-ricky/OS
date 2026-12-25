@@ -32,7 +32,8 @@ import { canOpenMenu } from "@/lib/menu-access";
 import { useMenuAccess } from "./use-menu-access";
 import { useContentOverviewCounts, useYoutubeCanConfirm, useYoutubeConfirmWaiting, useYoutubeV1Access } from "./use-youtube-confirm";
 import type { YoutubeV1Mode } from "@/lib/youtube-process/gate";
-import { OVERVIEW_PAGE, WORK_NOW_HREF, YOUTUBE_V1_CEO_STAGE, YOUTUBE_V1_STEP_PAGES, youtubeV1EntrySelected, youtubeV1StageId, youtubeV1Stages } from "@/lib/youtube-process/navigation";
+import { seesKpi } from "@/lib/youtube-process/kpi";
+import { KPI_HREF, OVERVIEW_PAGE, WORK_NOW_HREF, YOUTUBE_V1_CEO_STAGE, YOUTUBE_V1_STEP_PAGES, youtubeV1EntrySelected, youtubeV1StageId, youtubeV1Stages } from "@/lib/youtube-process/navigation";
 import { fullscreenScreen } from "@/lib/fullscreen-screen";
 import { roleLabel } from "@/lib/company-settings";
 import { DevelopmentRequestDrawer } from "./development-request-drawer";
@@ -138,6 +139,7 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   const pageLabel = cardPageLabel ?? (youtubeV1Enabled && (activeStage.id === "threads" || activeStage.id.startsWith("yt-") || ["content", "overview"].includes(activeStage.id)) ? activeEntry?.label ?? page.label : page.label);
   const visibleStages = navStages.filter(item => !item.requiresHr || hrEnabled).map(item => ({ ...item, pages: item.pages
     .filter(entry => entry.href !== "/hr/my-leave"
+      && (entry.href !== KPI_HREF || seesKpi(profile))
       && !(hrShell.legacyHidden && (!teamV1Enabled && entry.href === "/organization/members" || !teamV1Enabled && entry.href === "/organization/schedule"))
       && canOpenMenu(profile, entry.href, menuAccess.loading || menuAccess.error ? [] : menuAccess.allowed))
     .map(entry => teamV1Enabled && entry.href === "/organization/schedule" ? { ...entry, label: "팀 일정", aliases: ["이번 주 일정", "일정"] } : teamV1Enabled && entry.href === "/organization/members" ? { ...entry, label: "팀 현황", href: "/organization/people", icon: Gauge, aliases: ["팀원 업무량"] } : entry) })).filter(item => item.pages.length);  // canOpenMenu already keeps finance pages to finance access, plus 카드지출·정기 결제 for everyone

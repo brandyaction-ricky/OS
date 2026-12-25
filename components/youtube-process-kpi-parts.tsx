@@ -6,11 +6,12 @@ import { useState } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import { addDays } from "@/lib/performance-period";
 import { TOPIC_PLATFORMS } from "@/lib/content-platforms";
-import { KPI_CHANNELS, KPI_METRICS, canKpi, cardRows, channelName, formatKpi, kpiAgenda, kstToday, md, mondayOf, reading, stageOf, status, valuesOf, type KpiChannelId } from "@/lib/youtube-process/kpi";
-import { WORK_NOW_HREF } from "@/lib/youtube-process/navigation";
+import { KPI_CHANNELS, KPI_METRICS, canKpi, cardRows, channelName, formatKpi, kpiAgenda, seesKpi, kstToday, md, mondayOf, reading, stageOf, status, valuesOf, type KpiChannelId } from "@/lib/youtube-process/kpi";
+import { KPI_HREF, WORK_NOW_HREF } from "@/lib/youtube-process/navigation";
 import type { homeCounts } from "@/lib/youtube-process/overview";
+import { useSession } from "./session-provider";
 import { useKpiBoard } from "./use-content-kpi";
-import { Chip, HypothesisHead, HypothesisRow, KPI_HREF, WeekPick, useKpiScreen } from "./youtube-process-kpi";
+import { Chip, HypothesisHead, HypothesisRow, WeekPick, useKpiScreen } from "./youtube-process-kpi";
 
 // The KPI outside its own screen (리키 화면 기획서 2026-12-23, 3쪽 · 12쪽): 홈, 다음 회의 준비, 콘텐츠 성과.
 const Failed = ({ error, load }: { error: string; load: () => Promise<void> }) => error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : <p className="yp-hint" role="status">불러오는 중이에요…</p>;
@@ -18,11 +19,11 @@ const TODO = { ok: "컨펌해 주세요", fix: "수정 요청 받은 곳을 고�
 
 /** 홈: 이번 주 채널 KPI and the first three things waiting for me. */
 export function KpiHome({ work }: { work: ReturnType<typeof homeCounts> | null }) {
-  const { board, error, load } = useKpiBoard(), agenda = board && kpiAgenda(board, kstToday(Date.now()));
+  const { profile } = useSession(), { board, error, load } = useKpiBoard(), agenda = board && kpiAgenda(board, kstToday(Date.now()));
   return <div className="ui-v2 yp"><div className="yp-kpi">
-    <section className="yp-kpi-panel" aria-label="이번 주 채널 KPI"><div className="yp-kpi-ph"><h2>이번 주 채널 KPI</h2>{agenda ? <span>{md(agenda.week)} 주</span> : null}<Link className="yp-lnk" href={KPI_HREF}>KPI 열기<ChevronRight size={14} aria-hidden="true" /></Link></div>
+    {seesKpi(profile) ? <section className="yp-kpi-panel" aria-label="이번 주 채널 KPI"><div className="yp-kpi-ph"><h2>이번 주 채널 KPI</h2>{agenda ? <span>{md(agenda.week)} 주</span> : null}<Link className="yp-lnk" href={KPI_HREF}>KPI 열기<ChevronRight size={14} aria-hidden="true" /></Link></div>
       {agenda ? <div className="yp-kpi-f3">{([["판정할 가설", agenda.due.length, "warn"], ["기준선 아래", agenda.down, "down"], ["진행 중인 가설", agenda.running, "same"]] as const).map(([label, n, tone]) =>
-        <Link key={label} className="yp-kpi-tile" href={tone === "down" ? KPI_HREF : `${KPI_HREF}#kpi-hypotheses`}><span>{label}</span><b data-tone={n ? tone : undefined}>{n}</b></Link>)}</div> : <Failed error={error} load={load} />}</section>
+        <Link key={label} className="yp-kpi-tile" href={tone === "down" ? KPI_HREF : `${KPI_HREF}#kpi-hypotheses`}><span>{label}</span><b data-tone={n ? tone : undefined}>{n}</b></Link>)}</div> : <Failed error={error} load={load} />}</section> : null}
     {work?.next.length ? <section className="yp-kpi-panel" aria-label="작업·컨펌"><div className="yp-kpi-ph"><h2>작업·컨펌 {work.todo}건</h2><Link className="yp-lnk" href={WORK_NOW_HREF}>모두 보기<ChevronRight size={14} aria-hidden="true" /></Link></div>
       {work.next.map(item => <div key={item.id} className="yp-kpi-agenda"><span><b>{TODO[item.todo!]}</b><small>{item.title} · {TOPIC_PLATFORMS[item.channel].label}</small></span><Link className="yp-lnk" href={`${WORK_NOW_HREF}&open=${encodeURIComponent(item.id)}`} aria-label={`${item.title} 열기`}>열기<ChevronRight size={14} aria-hidden="true" /></Link></div>)}</section> : null}
   </div></div>;
@@ -30,14 +31,15 @@ export function KpiHome({ work }: { work: ReturnType<typeof homeCounts> | null }
 
 /** 다음 회의 준비: the week's KPI points, each settled right here. */
 export function KpiAgenda() {
-  const { board, error, load, open, layer } = useKpiScreen();
+  const { profile } = useSession(), { board, error, load, open, layer } = useKpiScreen();
+  if (!seesKpi(profile)) return null;
   if (!board) return <div className="ui-v2 yp"><Failed error={error} load={load} /></div>;
   const { state, videos, me } = board, { due, missing, idle, kept, down, week } = kpiAgenda(board, kstToday(Date.now())), names = (ids: KpiChannelId[]) => [...new Set(ids)].map(channelName).join(" · ");
-  const judge = canKpi(state.settings, me, "judge"), add = idle.filter(id => canKpi(state.settings, me, "hypothesis", id));
+  const add = idle.filter(id => canKpi(state.settings, me, "hypothesis", id));
   const go = (label: string) => <Link className="yp-lnk" href={KPI_HREF}>{label}<ChevronRight size={14} aria-hidden="true" /></Link>;
   return <div className="ui-v2 yp"><div className="yp-kpi"><section className="yp-kpi-panel" aria-label="유튜브 KPI 안건"><div className="yp-kpi-ph"><h2>유튜브 KPI 안건</h2><span>{md(week)}(월) 주 · KPI에서 자동으로 채워요</span>{go("KPI 열기")}</div>
     {due.map((item, i) => { const values = valuesOf(state, videos, item); return <div key={item.id} className="yp-kpi-agenda"><span><b>가설 판정 · {channelName(item.channel)}</b><small>{item.change} · 모인 숫자 {values.map(({ value }) => formatKpi(item.metric, value)).join(", ")} / 기대 {formatKpi(item.metric, item.hope)}</small></span>
-      {judge ? <button type="button" className={`yp-btn yp-sm${i ? "" : " yp-pri"}`} onClick={() => open({ kind: "judge", id: item.id })}>판정하기</button> : null}</div>; })}
+      {canKpi(state.settings, me, "judge", item.channel) ? <button type="button" className={`yp-btn yp-sm${i ? "" : " yp-pri"}`} onClick={() => open({ kind: "judge", id: item.id })}>판정하기</button> : null}</div>; })}
     {missing.length ? <div className="yp-kpi-agenda"><span><b>아직 안 적은 유입 숫자 {missing.length}개</b><small>{names(missing.map(item => item.channel))}</small></span>{go("적으러 가기")}</div> : null}
     {idle.length ? <div className="yp-kpi-agenda"><span><b>새 가설이 필요한 채널 {idle.length}곳</b><small>{names(idle)}</small></span>{add.length ? <button type="button" className="yp-btn yp-sm" onClick={() => open({ kind: "add", channel: add[0] })}><Plus size={14} aria-hidden="true" />가설 추가</button> : null}</div> : null}
     {down ? <div className="yp-kpi-agenda"><span><b>기준선 아래로 내려간 숫자 {down}개</b><small>어느 채널의 무엇인지 KPI에서 봐요</small></span>{go("보기")}</div> : null}

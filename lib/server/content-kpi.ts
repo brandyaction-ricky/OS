@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { addDays, ptDay, ytFormat } from "@/lib/youtube-channel-analytics";
-import { DAYS_PER_VIDEO, KPI_CHANNELS, KpiError, SETTLED, applyKpiChange, channelName, cleanSettings, kstToday, videosFromDays, type KpiBoard, type KpiChange, type KpiState, type MetricDayRow, type VideoExtra } from "@/lib/youtube-process/kpi";
+import { DAYS_PER_VIDEO, KPI_CHANNELS, KpiError, SETTLED, applyKpiChange, channelName, cleanSettings, kstToday, seesKpi, videosFromDays, type KpiBoard, type KpiChange, type KpiState, type MetricDayRow, type VideoExtra } from "@/lib/youtube-process/kpi";
 import type { RequestActor } from "./auth";
 import { youtubeAnalyticsConnected } from "./channel-metrics";
 import { channelUploads, google } from "./youtube-channel-analytics";
@@ -49,14 +49,23 @@ async function readVideos(now: Date) {
   return { videos: videosFromDays(rows, ((await extra)?.metadata.videos ?? {}) as VideoExtra, ptDay(now), ptDay), through };
 }
 
+/** 협업 담당자 neither read nor change it. */
+async function kpiReader(actor: RequestActor) {
+  const { data, error } = await createServiceSupabase().from("os_profiles").select("role,affiliation").eq("id", actor.id).maybeSingle();
+  if (error || !data) throw readFailed();
+  if (!seesKpi(data)) throw new ApiError(403, "CONTENT_KPI_STAFF_ONLY", "KPI는 직원만 볼 수 있어요.");
+}
+
 export async function kpiBoard(actor: RequestActor, now = new Date()): Promise<KpiBoard> {
+  await kpiReader(actor);
   const [state, feed, members] = await Promise.all([readSetting(STATE_ID), readVideos(now),
-    createServiceSupabase().from("os_profiles").select("id,display_name").eq("is_active", true).order("display_name")]);
-  return { state: stateOf(state?.metadata), ...feed, members: (members.data ?? []).map(member => ({ id: String(member.id), name: String(member.display_name ?? "") })), me: { id: actor.id, admin: actor.role === "admin" } };
+    createServiceSupabase().from("os_profiles").select("id,display_name,role,affiliation").eq("is_active", true).order("display_name")]);
+  return { state: stateOf(state?.metadata), ...feed, members: (members.data ?? []).filter(seesKpi).map(member => ({ id: String(member.id), name: String(member.display_name ?? "") })), me: { id: actor.id, admin: actor.role === "admin" } };
 }
 
 /** One change on the latest state (3 tries). 맞음 also makes the 굳힐 일 task; undoing it puts the task in the bin. */
 export async function changeKpi(actor: RequestActor, change: KpiChange, now = new Date()) {
+  await kpiReader(actor);
   const service = createServiceSupabase(), id = randomUUID(), iso = now.toISOString();
   const { videos } = change.action === "add" || change.action === "judge" ? await readVideos(now) : { videos: { brandy: [], think: [], marketing: [], ssam: [] } };
   for (let attempt = 0; attempt < 3; attempt += 1) {

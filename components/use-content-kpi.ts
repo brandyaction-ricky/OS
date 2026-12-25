@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
-import { applyKpiChange, kstToday, type KpiBoard, type KpiChange, type KpiState } from "@/lib/youtube-process/kpi";
+import { applyKpiChange, kstToday, seesKpi, type KpiBoard, type KpiChange, type KpiState } from "@/lib/youtube-process/kpi";
 import { useSession } from "./session-provider";
 
 const PATH = "/api/v1/content/kpi", CHANGED = "yp-kpi-changed";
@@ -14,15 +14,15 @@ export function useKpiBoard(enabled = true) {
   const [board, setBoard] = useState<KpiBoard | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const me = profile?.id ?? "", admin = profile?.role === "admin", name = profile?.displayName ?? "구성원";
+  const me = profile?.id ?? "", admin = profile?.role === "admin", name = profile?.displayName ?? "구성원", allowed = enabled && seesKpi(profile);
   const load = useCallback(async () => {
-    if (!enabled || (!demo && !accessToken)) return;
+    if (!allowed || (!demo && !accessToken)) return;
     try {
       if (demo) demoBoard ??= (await import("@/lib/youtube-process/kpi-demo")).kpiDemo(kstToday(Date.now()));
       setBoard(demo ? { ...demoBoard!, me: { id: me, admin } } : await apiRequest<KpiBoard>(PATH, { token: accessToken! }));
       setError("");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "KPI를 불러오지 못했어요."); }
-  }, [enabled, accessToken, demo, me, admin]);
+  }, [allowed, accessToken, demo, me, admin]);
   useEffect(() => {
     void load();
     const again = () => void load();
