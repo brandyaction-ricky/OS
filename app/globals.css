@@ -2,6 +2,7 @@
 @layer os.legacy {
 * { box-sizing: border-box; }
 html { background: var(--bg); color-scheme: inherit; }
+:where(p, li, dd, small, h1, h2, h3, h4) { word-break: keep-all; overflow-wrap: anywhere; } /* 한글은 낱말 단위로 줄바꿈: 「실행합니 / 다.」 방지 */
 body {
   margin: 0;
   background: var(--bg);

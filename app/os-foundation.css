@@ -136,6 +136,7 @@
   /* 2.2 도구 줄 · 필터 칩 · 찾기 칸 (팀 .tm-toolbar · .tm-chip · .tm-search 에서) */
   .os-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--os-space-4); min-width: 0; }
   .os-toolbar > .os-spacer { flex: 1; }
+  .panel-toolbar { padding: var(--os-space-5) var(--os-space-6); }
   .os-chip {
     display: inline-flex; align-items: center; gap: var(--os-space-3); min-height: var(--os-control-h-sm);
     padding: 3px 10px; border: 1px solid var(--line); border-radius: var(--os-radius-pill); background: var(--card);

@@ -8,7 +8,6 @@ import type { ChannelConnection, ChannelPlatform } from "@/lib/channel-types";
 import { metaConnectionResultMessage } from "@/lib/meta-connection-result";
 import type { OsRecord } from "@/lib/record-types";
 import { PageTitle } from "./page-title";
-import { GuideNumber } from "./page-guide";
 import { PasswordChangeForm } from "./password-change-form";
 import { useSession } from "./session-provider";
 
@@ -91,7 +90,7 @@ export function AccountWorkspace() {
     <div className="account-layout"><aside>
       <section className="panel account-info"><h2>내 정보</h2><dl><dt>이름</dt><dd>{profile?.displayName}</dd><dt>팀</dt><dd>{profile?.team}</dd><dt>역할</dt><dd>{profile?.role==="admin"?"관리자":profile?.role==="lead"?"팀 리드":"구성원"}</dd></dl><label>화면 테마<select value={theme} onChange={event=>changeTheme(event.target.value as Theme)}><option value="system">기기 설정 따름</option><option value="light">밝게</option><option value="dark">다크</option></select></label><button className="secondary-button" onClick={()=>setPassword(true)}><KeyRound size={14}/>비밀번호 변경</button></section>
       <section className="panel account-shared"><h2>같이 쓰는 계정</h2><p>다른 사람이 ‘팀 공유’를 켠 계정입니다. 계정마다 사용 범위가 다릅니다.</p>{loading?<p role="status">불러오는 중…</p>:connections.filter(row=>row.ownerId!==profile?.id&&row.teamShared).map(row=><div className="account-shared-row" key={`${row.ownerId}:${row.platform}:${row.channelId??row.accountKey??""}`}><strong>{row.accountName}{historyOnly(row)?<small> · 발행 이력 조회 전용</small>:null}</strong><span>{ownerName(row.ownerId)}</span></div>)}{!loading&&!connections.some(row=>row.ownerId!==profile?.id&&row.teamShared)?<p>공유된 계정이 없습니다.</p>:null}</section>
-    </aside><section className="account-channels" aria-label="채널 연결"><h2>채널 연결 <small>{loading?"불러오는 중…":`${connections.filter(row=>row.ownerId===profile?.id).length}개`}</small></h2><p><GuideNumber number={1}/>플랫폼마다 계정을 여러 개 연결할 수 있어요. YouTube는 Google 계정 선택 화면에서 채널을 고르세요. <GuideNumber number={2}/>팀 공유는 계정별로 켜고 끌 수 있어요.</p>
+    </aside><section className="account-channels" aria-label="채널 연결"><h2>채널 연결 <small>{loading?"불러오는 중…":`${connections.filter(row=>row.ownerId===profile?.id).length}개`}</small></h2><p>플랫폼마다 계정을 여러 개 연결할 수 있어요. YouTube는 Google 계정 선택 화면에서 채널을 고르세요. 팀 공유는 계정별로 켜고 끌 수 있어요.</p>
       <div className="account-channel-grid">{PLATFORMS.map(({key,label,icon:Icon})=>{
         // 다채널 2단계 (2026-11-07): each platform takes several accounts, one per 채널 카드 (YouTube: a brand channel picked in Google's account chooser).
         const mine=connections.filter(row=>row.platform===key&&row.ownerId===profile?.id), connection=mine[0], many=mine.length>1, tester=requests.find(row=>row.owner_id===profile?.id&&row.metadata.platform===key);
@@ -104,7 +103,7 @@ export function AccountWorkspace() {
         {connection?mine.map((row,index)=><Fragment key={row.channelId??row.accountKey??row.platform}><div className="account-channel-body" style={many?{minHeight:0}:undefined}><dl><dt>계정</dt><dd>{row.accountName}</dd><dt>연결</dt><dd>{new Date(row.connectedAt).toLocaleDateString("ko-KR")} · 나</dd>
           {historyOnly(row)?<><dt>권한</dt><dd>발행 이력 조회 전용</dd></>:null}
           <dt>만료</dt><dd>{expiryLabel(row)}</dd></dl>
-          {row.expiresSoon||row.status==="expired"?<p className="inline-alert warning"><GuideNumber number={3}/>{historyOnly(row)?"발행 이력을 계속 불러오려면 다시 연결해 주세요.":"만료되면 게시할 수 없습니다. 다시 연결해 주세요."}</p>:null}{key==="youtube"&&row.analyticsConnected===false?<p className="inline-alert warning">성과 자동 수집 권한이 없습니다. ‘다시 연결’에서 새 권한을 허용해 주세요.</p>:null}{key==="youtube"&&row.manageConnected===false?<p className="inline-alert warning">CTA 일괄 관리(올린 영상 설명란 바꾸기) 권한이 없습니다. ‘다시 연결’에서 「YouTube 동영상 관리」 권한을 허용해 주세요.</p>:null}<label className="channel-share"><input type="checkbox" role="switch" aria-label={row.accountName+" 팀 공유"} checked={row.teamShared} disabled={busy} onChange={()=>void channelAction(key,"share",row)}/>팀 공유 {row.teamShared?"켜짐":"꺼짐"}</label>
+          {row.expiresSoon||row.status==="expired"?<p className="inline-alert warning">{historyOnly(row)?"발행 이력을 계속 불러오려면 다시 연결해 주세요.":"만료되면 게시할 수 없습니다. 다시 연결해 주세요."}</p>:null}{key==="youtube"&&row.analyticsConnected===false?<p className="inline-alert warning">성과 자동 수집 권한이 없습니다. ‘다시 연결’에서 새 권한을 허용해 주세요.</p>:null}{key==="youtube"&&row.manageConnected===false?<p className="inline-alert warning">CTA 일괄 관리(올린 영상 설명란 바꾸기) 권한이 없습니다. ‘다시 연결’에서 「YouTube 동영상 관리」 권한을 허용해 주세요.</p>:null}<label className="channel-share"><input type="checkbox" role="switch" aria-label={row.accountName+" 팀 공유"} checked={row.teamShared} disabled={busy} onChange={()=>void channelAction(key,"share",row)}/>팀 공유 {row.teamShared?"켜짐":"꺼짐"}</label>
           {historyOnly(row)
             ? <p>{row.teamShared?"직원 모두 이 계정의 발행 이력만 볼 수 있습니다.":"팀 공유를 켜면 직원 모두 이 계정의 발행 이력만 볼 수 있습니다."}</p>
             : <p>{row.teamShared?"직원 누구나 이 계정으로 게시·답글·숨기기를 할 수 있습니다.":"나만 이 계정으로 게시·답글·숨기기를 할 수 있습니다."} 모든 작업은 변경 기록에 남습니다.</p>}

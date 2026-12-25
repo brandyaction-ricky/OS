@@ -39,6 +39,7 @@
 .kw-space-guide small { font-weight: 400; }
 .kw-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin-bottom: 14px; }
 .kw-metrics > a { min-height: 112px; }.kw-metrics > a:where([class], :not(.linear-shell .ui-v2 *)) { color: var(--kw-fg); }
+.kw-metrics .kw-card { justify-content: flex-start; text-align: left; }
 .kw-metrics strong { display: block; font-size: 25px; margin-top: 10px; }
 .kw-home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .kw-doc-rows > a { display: flex; gap: 10px; align-items: center; padding: 12px 4px; border-bottom: 1px solid var(--kw-line); }.kw-doc-rows > a:where([class], :not(.linear-shell .ui-v2 *)) { color: var(--kw-fg); }
