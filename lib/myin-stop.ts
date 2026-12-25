@@ -34,6 +34,8 @@ export const MYIN_STOPS: Record<string, Stop> = {
     next: "아래 「장면 그림 바꾸기 (우리 이미지 · 사진 후보)」에서 「받을 곳 없음」 사진마다 직접 올리거나 「후보 찾기」로 고르면, 마지막 사진이 채워질 때 자료 준비가 저절로 다시 시작돼요." },
   MYIN_PREP_ASSETS: { why: "자동으로 받을 수 없는 사진이 있어요. 「우리 이미지」로 올리거나 기획표를 수정 요청해 주세요.", again: false },
   MYIN_STORYBOARD_MISSING: { why: "기획표 파일을 찾지 못했어요. 기획표를 다시 받아 주세요.", again: false },
+  MYIN_MUSIC_CHANNEL: { why: "기획표에 이 채널에서 쓸 수 없는 배경음악이 있어요. 다른 채널에서만 쓰기로 한 곡이에요.", again: false,
+    next: "[수정 요청]에 「배경음악을 이 채널 곡으로 바꿔 주세요」라고 적어 보내면 내 AI가 곡을 다시 골라요. 음성은 그대로 써요." },
   MYIN_VOICE_FAILED: { why: "목소리를 만드는 곳(Fish)에서 실패했어요.", again: true },
   MYIN_CTA_FAILED: { why: "구독 대사 목소리를 만드는 곳(Fish)에서 실패했어요.", again: true },
   MYIN_BUNDLE_MISSING: LOST, MYIN_BUNDLE_INVALID: LOST, MYIN_CLIPS_MISSING: LOST,

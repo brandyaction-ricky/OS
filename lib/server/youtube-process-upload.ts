@@ -12,6 +12,8 @@ import { auditChannelAction } from "./channel-access";
 import { authorizeYoutubeConnection, getYoutubeAccessToken, youtubeConnectionStatus } from "./youtube-oauth";
 import { youtubeUploadPublication, youtubeUploadRecordId } from "./youtube-upload-result";
 import { conflict, getYoutubeProject } from "./youtube-process";
+import { storyboardJson, type MyinRun } from "./myin-run";
+import { strayOnUpload } from "./music-store";
 import { screenNotice } from "@/lib/screen-storyboard";
 import { confirmedClip } from "./youtube-process-short";
 import { MEDIA_BUCKET, readFinals, readStages, writeStage, ypUuid } from "./youtube-process-stages";
@@ -66,8 +68,13 @@ export async function startYoutubeUpload(actor: RequestActor, id: string, input:
   // ③ 마이인 finals: their photo and music credits close the description (owner decision 2026-10-19).
   let credits = "";
   if (final.source === "myin" && final.runId) {
-    const { data } = await createServiceSupabase().from("os_records").select("metadata").eq("id", final.runId).maybeSingle();
-    const run = data?.metadata as { prepared?: { credits?: string[] }; storyboardLook?: string } | undefined;
+    const service = createServiceSupabase();
+    const { data } = await service.from("os_records").select("metadata").eq("id", final.runId).maybeSingle();
+    const run = data?.metadata as MyinRun | undefined;
+    // 음악 저작권 (직원 문의 2026-12-25): the channel can change after the songs were laid, so they are asked for again here.
+    const tracks = run?.renderer === "broll" && run.storyboardLook !== "screen" ? ((await storyboardJson(service, run)).music as { track?: string }[] | undefined ?? []).map((m) => String(m.track ?? "")) : [];
+    const stray = run ? await strayOnUpload(service, run, tracks, project.yp.topic.channel, connection.channelId ?? "") : [];
+    if (stray.length) throw new ApiError(409, "MUSIC_CHANNEL_ONLY", `이 채널에서 쓸 수 없는 배경음악이 들어 있어서 올리지 않았어요: ${stray.join(", ")}. 제작 화면의 완성 영상에서 「4단계로 돌아가 …」 버튼을 누른 뒤, 「기획표 다시 고치기」에 「배경음악을 이 채널 곡으로 바꿔 주세요」라고 적어 다시 만들어 주세요.`);
     // 「익숙한 화면」: its chats, prices and shop names are made up, and the description says so (화면 스타일 정본 10절).
     credits = (run?.storyboardLook === "screen" ? `\n\n${screenNotice}` : "") + myinCreditsBlock((run?.prepared?.credits ?? []).slice(0, 40)).slice(0, 2500);
   }

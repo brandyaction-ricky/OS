@@ -201,7 +201,7 @@ export function checkBroll(value: unknown, input: { words: Words; durationSecond
   const plan = Array.isArray(board.music) ? board.music as Record<string, unknown>[] : [];
   if (plan.length > BROLL_MUSIC.most) issues.push(`[곡] 곡은 ${BROLL_MUSIC.most}번까지 바꿔요(지금 ${plan.length}개).`);
   plan.slice(0, BROLL_MUSIC.most).forEach((m, k) => {
-    const where = `[곡 ${k + 1}]`, track = [...BROLL_TRACKS, ...(input.tracks ?? [])].find((t) => t.file === String(m.track ?? "")), at = String(m.at ?? "");
+    const where = `[곡 ${k + 1}]`, track = (input.tracks ?? BROLL_TRACKS).find((t) => t.file === String(m.track ?? "")), at = String(m.at ?? "");
     if (!track) { issues.push(`${where} 목록에 없는 곡: ${String(m.track ?? "(비어 있음)")}`); return; }
     const s = k === 0 ? { at: 0 } : second(at, 0, 1e9, where);
     if (!s) return;
