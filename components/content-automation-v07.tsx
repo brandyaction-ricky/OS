@@ -47,6 +47,11 @@ const isTeam=(row:OsRecord)=>row.metadata.shared==="team";
 // The team list adds owner names to rows I already loaded as my own, so a repeat row is combined.
 const merge=(rows:OsRecord[],more:OsRecord[])=>[...rows.map(row=>({...row,...more.find(extra=>extra.id===row.id)})),
   ...more.filter(row=>!rows.some(existing=>existing.id===row.id))];
+function CopyButton({text,label}:{text:string;label:string}) {
+  const [state,setState]=useState<"idle"|"done"|"failed">("idle");
+  const copy=()=>navigator.clipboard.writeText(text).then(()=>setState("done"),()=>setState("failed")).then(()=>setTimeout(()=>setState("idle"),2000));
+  return <button type="button" className="secondary-button" aria-live="polite" onClick={()=>void copy()}>{state==="done"?"복사했어요":state==="failed"?"복사하지 못했어요":label}</button>;
+}
 const PAGE_INFO:Record<AutomationPage,{title:string;description:string}>={
   dashboard:{title:"자동화 현황",description:"내가 만든 콘텐츠·맡긴 일·내 채널 계정만 봅니다."},
   references:{title:"스레드 글감 모으기",description:"원문의 장면·반응·질문·관점을 비교하고 쓸 주제를 고릅니다."},
@@ -918,14 +923,14 @@ function RequestsView({data,mutate}:ViewProps){
     }catch(issue){setError(issue instanceof Error?issue.message:"작업 지침을 복사하지 못했습니다.");}
     finally{setCopying(false);}
   };
-  return <><div className="ca-v07-toolbar"><Link href="/automation/worker?via=now" target="_blank">AI 작업 화면 ↗</Link><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(workerInstruction("now"))}>/브랜디작업 지시 문장 복사</button></div>
+  return <><div className="ca-v07-toolbar"><Link href="/automation/worker?via=now" target="_blank">AI 작업 화면 ↗</Link><CopyButton text={workerInstruction("now")} label="/브랜디작업 지시 문장 복사"/></div>
     {data.silent?<div className="ca-v07-error" role="status">내 컴퓨터 응답 없음 · 예약 시각 뒤 실행 기록이 없습니다. Chrome·OS 로그인을 확인하고 지금 실행해 주세요.</div>:null}
     <WorkerReadiness data={data}/>
     <Tabs base="/automation/requests" active={tab} tabs={[{id:"jobs",label:"작업 목록 "+data.jobs.length},{id:"browsers",label:"내 컴퓨터 "+data.browsers.length},{id:"runs",label:"실행 기록 "+data.runs.length}]}/>
     {tab==="jobs"?<section className="ca-v07-card"><h2>맡긴 일</h2><p>내 Chrome의 Claude in Chrome이 글을 만들고, 채택과 게시 결정은 사람이 합니다.</p>{data.jobs.length?data.jobs.map(row=><div key={row.id} className="ca-v07-row"><span><strong>{row.title}</strong><small>J-{String(row.metadata.jobNo??"—")} · {PROC_LABELS[str(row.metadata.proc)]??str(row.metadata.proc)} · {DATE(row.created_at)}{queueLabel(row)}</small></span><Status value={row.status} job/><button className="secondary-button" onClick={()=>{setSelected(row);setCopyNotice("");setError("");setResult(JSON.stringify(row.metadata.result??{},null,2));}}>자세히</button></div>):<Empty text="아직 맡긴 일이 없습니다. 주제나 콘텐츠 화면에서 맡길 수 있습니다."/>}</section>
       :tab==="browsers"?<><section className="ca-v07-card"><h2>내 컴퓨터 등록</h2><p>등록한 Chrome에만 작업을 전달합니다.</p><div className="ca-v07-actions"><input aria-label="컴퓨터 이름" placeholder="이 컴퓨터 이름" value={name} onChange={event=>setName(event.target.value)}/><button className="primary-button" disabled={!name.trim()} onClick={()=>void doAction("/api/v1/content/automation/browsers/register",{name}).then(ok=>{if(ok)setName("");})}>+ 컴퓨터 추가</button></div></section>
         <section className="ca-v07-card"><h2>설정 순서</h2><ol><li>Chrome에 Claude in Chrome을 설치하고 내 계정으로 로그인합니다.</li><li>같은 Chrome에서 OS에 로그인하고 이 브라우저를 등록합니다.</li><li>아래 두 지시 문장을 Claude in Chrome 바로가기로 각각 저장합니다.</li><li>예약 지시 문장을 규칙에 적은 시각마다 예약합니다. OS의 시각을 바꾸면 Claude의 예약도 직접 바꿉니다.</li><li>/브랜디작업으로 시험해 실행 기록을 확인합니다.</li></ol>
-          <div className="ca-v07-actions"><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(workerInstruction("sched",name||data.browsers.find(row=>row.is_main)?.name))}>/브랜디예약 지시 문장 복사</button><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(workerInstruction("now",name||data.browsers.find(row=>row.is_main)?.name))}>/브랜디작업 지시 문장 복사</button></div>
+          <div className="ca-v07-actions"><CopyButton text={workerInstruction("sched",name||data.browsers.find(row=>row.is_main)?.name)} label="/브랜디예약 지시 문장 복사"/><CopyButton text={workerInstruction("now",name||data.browsers.find(row=>row.is_main)?.name)} label="/브랜디작업 지시 문장 복사"/></div>
           <p>Chrome·Claude 로그인 상태와 예약 설정은 OS에서 볼 수 없으니 내 컴퓨터에서 직접 확인해 주세요.</p></section>
         <section className="ca-v07-card"><h2>등록한 컴퓨터</h2>{data.browsers.length?data.browsers.map(row=><div className="ca-v07-row" key={row.id}><span><strong>{row.name} {row.is_main?"· 메인":""}</strong><small>{row.os} · 등록 {DATE(row.registered_at)} · 마지막 실행 {DATE(row.last_run_at)}{row.login_expired_at?` · OS 로그인 만료 감지 ${DATE(row.login_expired_at)}`:""}</small></span>{!row.is_main?<button className="secondary-button" onClick={()=>{setBrowserAction({id:row.id,name:row.name,kind:"make-main"});setPreviousScheduleOff(false);}}>이 컴퓨터로 바꾸기</button>:null}<button className="secondary-button" onClick={()=>{setBrowserAction({id:row.id,name:row.name,kind:"remove"});setCleanup({shortcutsRemoved:false,scheduleRemoved:false,osSignedOut:false,localFilesRemoved:false});}}>빼기 · 정리</button></div>):<Empty text="등록된 컴퓨터가 없습니다."/>}</section></>
       :<section className="ca-v07-card"><div className="ca-v07-toolbar"><h2>실행 기록</h2><select aria-label="실행 기록 기간" value={runPeriod} onChange={event=>setRunPeriod(event.target.value as typeof runPeriod)}><option value="today">오늘</option><option value="week">이번 주</option><option value="month">이번 달</option></select><select aria-label="실행 방법" value={runMethod} onChange={event=>setRunMethod(event.target.value as typeof runMethod)}><option value="all">전체</option><option value="sched">예약 실행</option><option value="now">지금 실행</option><option value="missing">기록 없음</option></select><button className="secondary-button" onClick={()=>void exportRuns()}>CSV 내려받기</button></div>
@@ -1031,7 +1036,7 @@ function SkillSettings({data,mutate}:ViewProps){
         {item.version===selected.version?<small>현재</small>:<button className="secondary-button" type="button" disabled={restoring} onClick={()=>void restore(item.version)}>되돌리기</button>}</div>)}
       {versionError?<p role="alert" className="ca-v07-error">{versionError}</p>:null}
     </div>:null}
-    {preview?<div className="ca-v07-note"><h3>AI 작업 화면에 보이는 지시 문장 예시</h3><pre>{`공정: ${PROC_LABELS[proc]}\n예시 주제: 고객 질문에 답하기\n승인·예약·게시·삭제하지 마세요.\n\n스킬 ${title} (${slug})\n${body}`}</pre><button className="secondary-button" onClick={()=>void navigator.clipboard.writeText(`공정: ${PROC_LABELS[proc]}\n${body}`)}>지시 문장 복사</button><button className="secondary-button" onClick={()=>setPreview(false)}>닫기</button></div>:null}
+    {preview?<div className="ca-v07-note"><h3>AI 작업 화면에 보이는 지시 문장 예시</h3><pre>{`공정: ${PROC_LABELS[proc]}\n예시 주제: 고객 질문에 답하기\n승인·예약·게시·삭제하지 마세요.\n\n스킬 ${title} (${slug})\n${body}`}</pre><CopyButton text={`공정: ${PROC_LABELS[proc]}\n${body}`} label="지시 문장 복사"/><button className="secondary-button" onClick={()=>setPreview(false)}>닫기</button></div>:null}
     {error?<p role="alert" className="ca-v07-error">{error}</p>:null}
   </section></div>;
 }

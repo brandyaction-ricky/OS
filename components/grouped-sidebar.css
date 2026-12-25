@@ -9,7 +9,7 @@
 .os-sidebar .os-nav-workspace[data-workspace="content"] { --os-nav-category: var(--os-nav-content); }
 .os-sidebar .os-nav-workspace[data-workspace="knowledge"] { --os-nav-category: var(--os-nav-knowledge); }
 .os-sidebar .os-nav-workspace[data-workspace="operations"] { --os-nav-category: var(--os-nav-operations); }
-.os-app .os-sidebar .page-nav { gap: 18px; padding-block: 6px 12px; }
+.os-app .os-sidebar .page-nav { overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--os-nav-hover) transparent; gap: 18px; padding-block: 6px 12px; }
 .os-sidebar .os-nav-workspace { display: flex; flex-direction: column; gap: 2px; }
 .os-sidebar .os-nav-workspace-title { margin: 0; padding: 2px 8px 6px; display: flex; align-items: center; gap: 8px; font-size: var(--os-text-caption); line-height: var(--os-leading-body); font-weight: 500; color: var(--os-nav-muted); }
 .os-sidebar .os-nav-workspace-title::before { content: ""; width: 5px; height: 5px; border-radius: var(--os-radius-pill); background: var(--os-nav-category); flex: none; }
@@ -38,8 +38,8 @@
 .os-app .os-sidebar .nav-section-trigger .nav-group-count { font-size: var(--os-text-caption); color: var(--os-nav-muted); }
 /* Keep the menu label intact. Additional counts wrap between badges on narrow sidebars. */
 .os-app .os-sidebar .nav-section-trigger:has(.nav-group-work) .nav-group-label { min-width: max-content; }
-.os-app .os-sidebar .nav-section-trigger > .nav-group-work,
 .os-app .os-sidebar .page-link > .nav-entry-hint { margin-left: auto; flex: none; color: var(--os-nav-muted); font-size: var(--os-text-caption); }
+.os-app .os-sidebar .nav-section-trigger > .nav-group-work,
 .os-app .os-sidebar .page-link > .nav-entry-work:last-child {
   margin-left: auto; display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 2px 4px;
 }

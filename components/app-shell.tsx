@@ -75,7 +75,7 @@ function WorkBadges({ work }: { work: WorkCounts | null }) {
   return <span className="nav-group-work" aria-hidden="true">
     {work.decide ? <span className={`${badge} is-alert`} title={`내 승인 필요 ${work.decide}건`}>승인 {work.decide}</span> : null}
     {work.result ? <span className={`${badge} is-result`} title={`AI 결과 도착 ${work.result}건`}>결과 {work.result}</span> : null}
-    {work.ai ? <span className="nav-group-count is-ai" title={`AI 처리 중 ${work.ai}건`}>AI {work.ai}</span> : null}
+    {work.ai && !work.decide && !work.result ? <span className="nav-group-count is-ai" title={`AI 처리 중 ${work.ai}건`}>AI {work.ai}</span> : null}
   </span>;
 }
 
