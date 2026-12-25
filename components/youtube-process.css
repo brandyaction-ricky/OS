@@ -1225,6 +1225,7 @@
 .linear-shell .ui-v2.yp .yp-confirm-form label{display:grid;align-content:start;gap:4px;font-size:14px}
 .linear-shell .ui-v2.yp .yp-utm-row{display:flex;gap:6px}
 .linear-shell .ui-v2.yp .yp-canon-top~.yp-card+.yp-card{margin-top:12px}
+@media (max-width:820px){.linear-shell .ui-v2.yp .yp-canon-t td{white-space:nowrap}}
 .linear-shell .ui-v2.yp .yp-canon-top{margin:0 0 10px}
 .linear-shell .ui-v2.yp .yp-canon-t td,.linear-shell .ui-v2.yp .yp-canon-t th{vertical-align:middle}
 .linear-shell .ui-v2.yp .yp-utm-row .yp-in{flex:1;min-width:0}
