@@ -18,7 +18,7 @@ export function CardCanonContext({ source, focus }: { source?: YpCardSource; foc
     return () => { active = false; };
   }, [demo, accessToken]);
   return <section className="yp-chips yp-card-context" aria-label="현재 제작 기준"><b>현재 제작 기준</b>
-    {demo ? <span>카드뉴스 정본 v0.1 · 데모 예시</span> : info?.canon
+    {demo ? <span>카드뉴스 정본 v0.1</span> : info?.canon
       ? <Link href={`/knowledge/doc/${info.canon.id}`}>{info.canon.title} {info.canon.version} · {info.canon.approval}</Link>
       : <span>{error ? "정본 확인 실패" : info ? "정본을 찾을 수 없어요" : "정본 확인 중…"}</span>}
     {info?.design && <Link href={`/knowledge/doc/${info.design.id}`}>{info.design.title} · 문서 v{info.design.version}{info.design.status === "draft" ? " · 작업본" : ""}</Link>}

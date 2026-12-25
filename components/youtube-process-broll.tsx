@@ -41,7 +41,7 @@ export function YoutubeBrollScreen() {
         <button type="submit" className="yp-btn yp-sm">찾기</button>
       </form>
     </div>
-    <p className="yp-hint">대표가 찍은 영상을 3~10초로 나눈 클립이에요. 얼굴이 보이는 클립은 처음부터 올리지 않고, 다른 사람 얼굴 · 간판 · 번호판 · 화면 글자가 보이면 AI가 빼 둬요. 기획표에 쓰면 안 되는 클립은 [빼 두기]를 눌러요.</p>
+    <p className="yp-hint">대표가 찍은 영상을 3~10초로 나눈 클립이에요{data ? ` · ${data.total}개` : ""}. 쓰면 안 되는 클립은 [빼 두기]를 눌러요.</p>
     {error ? <p className="yp-errline" role="alert">{error}</p> : null}
     {!data ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : !data.clips.length ? <p className="yp-pempty">{query ? "찾는 장면의 클립이 없어요." : excluded ? "빼 둔 클립이 없어요." : "아직 클립이 없어요. 창고 컴퓨터에서 영상을 가져오면 여기에 들어와요."}</p>
@@ -56,6 +56,6 @@ export function YoutubeBrollScreen() {
     {data && data.total > data.size ? <div className="yp-row-btns yp-broll-pages">
       <button type="button" className="yp-btn yp-sm" disabled={page === 0} onClick={() => setPage(page - 1)}>이전</button>
       <span>{page + 1} / {pages} · {data.total}개</span>
-      <button type="button" className="yp-btn yp-sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>다음</button></div> : data ? <p className="yp-hint">{data.total}개</p> : null}
+      <button type="button" className="yp-btn yp-sm" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>다음</button></div> : null}
   </>;
 }

@@ -56,7 +56,7 @@ const TITLES: Record<YoutubeV1Screen | "shorts", string> = { canon: "제작 정�
  * the player · calendar · topic search at 1360px. The progress line stays full width.
  */
 function widthOf(screen: YoutubeV1Screen | "shorts" | "performance", view: string | null) {
-  if (screen === "projects") return view === "discover" ? "yp-w-l" : "yp-w-m";
+  if (screen === "projects") return view === "discover" ? "yp-w-l" : "";
   if (screen === "plan") return !view || view === "topic" ? "yp-w-m" : "";
   if (screen === "make" || screen === "links" || screen === "voice-dictionary") return "yp-w-m";
   return screen === "overview" || screen === "archive" || screen === "broll" || screen === "music" || screen === "finder" || screen === "style-board" || screen === "final-check" || screen === "schedule" || screen === "performance" || screen === "card-canon" || screen === "short-canon" || screen === "threads-canon" || screen === "column-canon" || screen === "script-canon" ? "yp-w-l" : "";

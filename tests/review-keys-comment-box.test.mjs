@@ -12,7 +12,7 @@ test("최종 검토 arrows move 1 s and Shift+arrows 5 s, never while typing, in
   assert.match(final, /seek\(Math\.max\(0, Math\.min\(el\.duration \|\| Infinity, el\.currentTime \+ step\)\)\)/);
   assert.match(final, /onClick=\{\(\) => nudge\(-5\)\}>−5/);
   assert.match(final, /onClick=\{\(\) => nudge\(5\)\}>\+5/);
-  assert.match(final, /← →로 1초씩, Shift를 누르고 5초씩 옮기고/);
+  assert.match(final, /← → 1초, Shift\+← → 5초/);
   assert.doesNotMatch(final, /← →로 5초씩/);
 });
 

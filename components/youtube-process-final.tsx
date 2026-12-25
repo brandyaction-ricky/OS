@@ -280,13 +280,12 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
       <ReplyForm control={control} />
       <Subject page={page} />
       <DirectionCard page={page} />
-      {short ? null : <ReviewersBar page={page} />}
-      <div className="yp-rvbar"><span style={{ flex: 1 }} />
+      <div className="yp-rvbar">{short ? null : <ReviewersBar page={page} />}<span style={{ flex: 1 }} />
         <button type="button" className="yp-btn yp-sm yp-pc-only" onClick={() => setHidePanel(value => !value)}>{hidePanel ? "피드백 보이기" : "피드백 숨기기"}</button>
         <div className="yp-seg2 yp-sm yp-pc-only" role="group" aria-label="플레이어 크기"><button type="button" className={size === "s" ? "yp-on" : ""} onClick={() => setSize("s")}>작게</button><button type="button" className={size === "l" ? "yp-on" : ""} onClick={() => setSize("l")}>크게</button></div></div>
       <div className={`yp-rv yp-sz-${size}${hidePanel ? " yp-nop" : ""}`}><div>
         <div className="yp-player" ref={playerBox}>
-          {short ? null : <div className="yp-vtabs"><button type="button" className={view === "video" ? "yp-on" : ""} onClick={() => setView("video")}>영상</button><button type="button" className={view === "thumb" ? "yp-on" : ""} onClick={() => setView("thumb")}>썸네일</button></div>}
+          {short ? null : <div className="yp-vtabs"><button type="button" className={view === "video" ? "yp-on" : ""} onClick={() => setView("video")}>영상{openCount("video") ? ` ${openCount("video")}` : ""}</button><button type="button" className={view === "thumb" ? "yp-on" : ""} onClick={() => setView("thumb")}>썸네일{openCount("thumb") ? ` ${openCount("thumb")}` : ""}</button></div>}
           {view === "video" ? <>
             <div className={`yp-stage${compareVer !== null ? " yp-compare" : ""}`}>
             <div className={`yp-frame${short ? " yp-vert" : ""}`} onClick={toggle} role="button" tabIndex={0} aria-label={playing ? "멈추고 쓰기" : "재생"} onKeyDown={event => { if (event.key === " " || event.key.toLowerCase() === "f") { event.preventDefault(); toggle(); } }}>
@@ -364,10 +363,9 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
               <div className="yp-abc-h"><span className={`yp-ltag${slot === "C" ? " yp-c" : ""}`}>{slot}</span>{finalPair(plan, make, slot)?.changed ? <span className="yp-tag yp-warn">컨펌본과 다름</span> : null}</div>
               <YtCard page={page} thumb={finalPair(plan, make, slot)?.thumb} path={make.thumbs[slot]?.path} title={finalPair(plan, make, slot)?.title ?? ""} /></button>)}</div>}
         </div>
-        <p className="yp-hint">{view === "video" ? "영상을 누르면 멈추고 그 시간에 써요. 재생 바를 끌면 구간을 골라요. ← →로 1초씩, Shift를 누르고 5초씩 옮기고, 시각을 누르면 그 시각으로 바로 가요." : "썸네일을 누르면 그 썸네일에 남겨요. 「전체」를 고르면 모든 썸네일에 한 번에 남겨요."}</p>
+        <p className="yp-hint">{view === "video" ? "영상을 누르면 멈추고 그 시간에 써요. 재생 바를 끌면 구간을 골라요. ← → 1초, Shift+← → 5초." : "썸네일을 누르면 그 썸네일에 남겨요."}</p>
       </div>
       <aside className="yp-fbp"><div className="yp-fbp-h"><b>남은 피드백{short ? "" : view === "video" ? " · 영상" : " · 썸네일"} {openCount(view === "video" ? "video" : "thumb")}</b><span className="yp-muted" style={{ fontSize: 13 }}>{view === "video" ? `v${ver} · 러닝타임 순서` : "A → B → C"}</span></div>
-        {short ? null : <div className="yp-ftabs yp-two"><button type="button" className={view === "video" ? "yp-on" : ""} onClick={() => setView("video")}>영상 <b>{openCount("video")}</b></button><button type="button" className={view === "thumb" ? "yp-on" : ""} onClick={() => setView("thumb")}>썸네일 <b>{openCount("thumb")}</b></button></div>}
         <div className="yp-fbsearch"><div className="yp-fbsearch-field"><Search size={14} aria-hidden="true" /><input className="yp-in" value={query} onChange={event => setQuery(event.target.value)} placeholder="피드백·답글·쓴 사람 찾기" aria-label="피드백 찾기" /></div>
           <div className="yp-seg2 yp-sm" role="group" aria-label="상태">{(Object.keys(FEEDBACK_FILTER_LABEL) as FeedbackFilter[]).map(key => <button key={key} type="button" className={filter === key ? "yp-on" : ""} aria-pressed={filter === key} onClick={() => setFilter(key)}>{FEEDBACK_FILTER_LABEL[key]}</button>)}</div></div>
         {view === "video" && !short && !page.demo && project ? <VoiceFeedbackBox projectId={project.id} final={finals.find(item => item.v === ver)} items={items} token={page.accessToken} onSeek={seek} /> : null}
@@ -399,7 +397,7 @@ export function YoutubeFinalCheckScreen({ header }: { header: ReactNode }) {
                 <button key={key} type="button" className={`yp-btn yp-sm${tool === key ? " yp-pri" : ""}`} aria-pressed={tool === key} onClick={() => { video.current?.pause(); setTool(tool === key ? null : key); }}><Icon size={14} aria-hidden="true" /> {name}</button>)}
               {draftMarks.length ? <button type="button" className="yp-btn yp-sm" onClick={() => setDraftMarks([])}><Eraser size={14} aria-hidden="true" /> 지우기 {draftMarks.length}</button> : null}
               {tool ? <span className="yp-muted" style={{ fontSize: 13 }}>멈춘 화면 위에 {tool === "pin" ? "눌러서 핀을 꽂아요" : "끌어서 그려요"}</span> : null}</div> : null}
-            <textarea className="yp-in" data-yp-free value={text} onChange={event => setText(event.target.value)} placeholder="빈칸에 그냥 쓰면 돼요 · @이름으로 부르면 알림이 가요" aria-label="피드백" onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") void add(); }} />
+            <textarea className="yp-in" data-yp-free value={text} onChange={event => setText(event.target.value)} placeholder="피드백을 써요 · @이름을 쓰면 알림이 가요" aria-label="피드백" onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") void add(); }} />
             {files.length ? <div className="yp-files">{files.map(file => <span key={file.path} className="yp-chip">{file.name} <button type="button" className="yp-lnk" aria-label={`${file.name} 빼기`} onClick={() => setFiles(list => list.filter(row => row.path !== file.path))}>×</button></span>)}</div> : null}
             <div className="yp-comp-f"><button type="button" className="yp-btn yp-sm" title="좋아요만 남기기" aria-label="좋아요" disabled={busy} onClick={() => void add(true)}><ThumbsUp size={14} /></button>
               <label className={`yp-btn yp-sm${uploading || files.length >= FEEDBACK_FILES_PER_ITEM ? " yp-dis" : ""}`} title="참고 이미지·PDF 붙이기 (5개, 10MB까지)"><Paperclip size={14} aria-hidden="true" /> {uploading ? "올리는 중…" : "첨부"}
@@ -452,7 +450,7 @@ function FeedbackItem({ item, open, latest, onOpen, onSeek, onAct, onOpenFile }:
       {item.status === "done" ? <p className="yp-fi-sug" role="status">반영됨{item.doneBy ? ` · ${personName(item.doneBy)}` : ""}{item.doneAt ? ` · ${when(item.doneAt)}` : ""}{item.fixedIn ? ` · v${item.fixedIn}` : ""}
         {item.confirmedBy ? <> · <b>요청자 확인 완료</b> ({personName(item.confirmedBy)} · {when(item.confirmedAt)})</> : " · 요청자 확인 전"}
         {(mine || profile?.role === "admin") && !item.deleted ? <> {item.confirmedBy
-          ? <button type="button" className="yp-lnk" disabled={saving} onClick={() => void run("unconfirm")}>확인 되돌리기</button>
+          ? <button type="button" className="yp-btn yp-sm" disabled={saving} onClick={() => void run("unconfirm")}>확인 되돌리기</button>
           : <button type="button" className="yp-btn yp-sm yp-pri" disabled={saving} onClick={() => void run("confirm")}>반영 확인</button>}</> : null}</p> : null}
       {item.files?.length && !item.deleted ? <div className="yp-files">{item.files.map(file => <button key={file.path} type="button" className="yp-chip" onClick={() => onOpenFile(file.path)}><Paperclip size={11} aria-hidden="true" /> {file.name}</button>)}</div> : null}
       {item.marks?.length && !item.deleted ? <p className="yp-muted" style={{ fontSize: 13, margin: "4px 0" }}>화면 표시 {item.marks.length}개 · <button type="button" className="yp-lnk" onClick={onSeek}>{label(item)}로 가서 보기</button></p> : null}

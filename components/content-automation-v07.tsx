@@ -100,7 +100,7 @@ function PageHead({page,name}:{page:AutomationPage;name:string}){
   const scope=company?"회사 공통 · 구성원 전체에 적용":page==="threads"||page==="review"?"내 글은 나만 보임 · 팀 검토함은 사내 구성원 열람":"나만 보임";
   const info=PAGE_INFO[page];
   const process=info.title.match(/^([①-⑦])\s/),title=process?info.title.slice(2):info.title;
-  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {company?"회사 설정":`${name}의 작업 공간`} · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div><p>{company?"비용·검토·발행 기준을 정합니다. 저장한 뒤 새로 맡기는 작업부터 적용됩니다.":selectedThread?"Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.":info.description}</p></div></header>
+  return <><header className="ca-v07-head"><div><span className="ca-v07-eyebrow">콘텐츠 자동화 · {company?"회사 설정":`${name}의 작업 공간`} · {scope}</span><div className="ca-v07-title"><h1>{title}</h1></div><p>{company?"저장한 뒤의 작업부터 적용됩니다.":selectedThread?"Aside에 집필을 요청하고, 완성된 원고를 이 화면에서 확인합니다.":info.description}</p></div></header>
     {page==="cardnews"?<p className="ca-v07-guide">이전 자동화 자료 보관 영역입니다. 새 카드뉴스와 기존 제작 작업은 <Link href="/content/projects?platform=card">내 카드뉴스</Link>에서 확인하세요.</p>:null}
     {selectedThread?null:<PageGuide/>}</>;
 }

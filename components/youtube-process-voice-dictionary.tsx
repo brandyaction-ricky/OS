@@ -49,7 +49,7 @@ export function YoutubeVoiceDictionaryScreen() {
       <form style={{ display: "flex", gap: 6, flexWrap: "wrap" }} onSubmit={event => { event.preventDefault(); void saveReading(); }}>
         <input className="yp-in" style={{ flex: "1 1 140px" }} value={from} maxLength={60} placeholder="원래 말 (예: ChatGPT)" aria-label="원래 말" onChange={event => setFrom(event.target.value)} />
         <input className="yp-in" style={{ flex: "1 1 140px" }} value={to} maxLength={120} placeholder="읽는 소리 (예: 챗지피티)" aria-label="읽는 소리" onChange={event => setTo(event.target.value)} />
-        <button type="submit" className="yp-btn yp-sm yp-pri" disabled={busy || !from.trim() || !to.trim()}>{editing ? "고치기" : "추가"}</button>
+        <button type="submit" className="yp-btn yp-pri" disabled={busy || !from.trim() || !to.trim()}>{editing ? "고치기" : "추가"}</button>
         {editing ? <button type="button" className="yp-btn yp-sm" onClick={() => { setEditing(null); setFrom(""); setTo(""); }}>취소</button> : null}
       </form>
       {readings.length ? <ul className="yp-hist">{readings.map(row => <li key={row.from} style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -66,7 +66,7 @@ export function YoutubeVoiceDictionaryScreen() {
         <input className="yp-in" value={text} maxLength={400} placeholder="문장 (예: 대신 듣고 보면서 알 수 있어요.)" aria-label="문장" onChange={event => setText(event.target.value)} />
         <input className="yp-in" value={bind} placeholder="붙여 읽을 자리 (예: 듣고|보면서 보면서|알)" aria-label="붙여 읽을 자리" onChange={event => setBind(event.target.value)} />
         <input className="yp-in" value={was} maxLength={400} placeholder="원래 들린 모양 (선택 · 예: 대신 듣고. 보면서.)" aria-label="원래 들린 모양" onChange={event => setWas(event.target.value)} />
-        <div className="yp-row-btns"><button type="submit" className="yp-btn yp-sm yp-pri" disabled={busy || !text.trim() || !bind.trim()}>{testId ? "고치기" : "추가"}</button>
+        <div className="yp-row-btns"><button type="submit" className="yp-btn yp-pri" disabled={busy || !text.trim() || !bind.trim()}>{testId ? "고치기" : "추가"}</button>
           {testId ? <button type="button" className="yp-btn yp-sm" onClick={() => { setTestId(null); setText(""); setBind(""); setWas(""); }}>취소</button> : null}</div>
       </form>
       {tests.length ? <ul className="yp-hist">{tests.map(row => <li key={row.id} style={{ alignItems: "center", gap: 8, flexWrap: "wrap" }}>

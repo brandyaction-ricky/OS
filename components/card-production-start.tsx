@@ -145,7 +145,7 @@ export function CardProductionStart({ initial, thumbnail, save, upload, resolveP
               value={data.styleNotes?.[type] ?? ""}
               placeholder={{ information: "예) 핵심 문장은 상단에, 실제 사례는 하단에 분리", explanation: "예) 두 사례를 같은 기준으로 좌우에 나란히 배치", comic: "예) 첫 컷은 공간 전체, 다음 컷은 손동작과 표정에 집중" }[type]}
               onChange={e => change({ styleNotes: { ...data.styleNotes, [type]: e.target.value } })} />
-            <small className="yp-production-meta">제작 방식별로 저장해요. AI 초안과 장별 재작성에 선택한 방식의 지침을 전달해요.</small>
+            <small className="yp-production-meta">AI 초안을 만들 때 함께 전달해요.</small>
           </label>
           {data.format === "list" && <label className="yp-field"><span>디자인 기준</span><select className="yp-in" value={data.design ?? "legacy"} disabled={busy} onChange={e => change({ design: e.target.value as ProductionInput["design"] })}><option value="legacy">기존 디자인 유지</option>{DECK_DESIGNS.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}{MYIN_DESIGNS.map(d => <option key={d.id} value={d.id}>마이인 · {d.name}</option>)}</select><small>새로 만드는 초안에 적용됩니다. 기존 초안은 유지해요.</small></label>}
           <Link href="/content/cardnews/myin" target="_blank" rel="noreferrer">마이인 8장 제작 예시 보기 ↗</Link>

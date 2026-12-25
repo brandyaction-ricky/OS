@@ -216,7 +216,7 @@ export function CardFromProject({ page }: { page: YpPage }) {
   return <YpSection title="카드뉴스로 만들기" gq="이 영상의 내용으로 인스타 카드뉴스를 만들어요">
     {project.yp.topic.type !== "short" ? <label className="yp-field" style={{ margin: "0 0 8px" }}><span className="yp-fld-h"><b>이 부분 위주로</b><span className="yp-opt">선택</span></span>
       <input className="yp-in" value={focus} maxLength={500} onChange={event => setFocus(event.target.value)} placeholder="예) 본론 2 · 결정이 많다는 이야기" aria-label="이 부분 위주로" /></label> : null}
-    <div className="yp-row-btns"><button type="button" className="yp-btn yp-pri" disabled={busy} onClick={() => void make()}><GalleryHorizontal size={14} aria-hidden="true" /> {busy ? "만드는 중…" : "카드뉴스로 만들기"}</button></div>
+    <div className="yp-row-btns"><button type="button" className="yp-btn" disabled={busy} onClick={() => void make()}><GalleryHorizontal size={14} aria-hidden="true" /> {busy ? "만드는 중…" : "카드뉴스로 만들기"}</button></div>
     {made?.length ? <ul className="yp-hist" style={{ marginTop: 10 }}>{made.map(row => <li key={row.id}><span style={{ flex: 1 }}>{projectName(row)}</span><Link className="yp-lnk" href={stepHref(row.yp.stage === "draft" ? 1 : row.yp.stage === "review" ? 4 : 5, row.id)}>열기 →</Link></li>)}</ul> : null}
   </YpSection>;
 }
@@ -264,6 +264,9 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
     return page.client.assetUrl(projectId, path);
   }, [page.client, projectId]);
   const [compareAll, setCompareAll] = useState(false);
+  // The drafts fold away once one is picked; they open again when the number of drafts changes.
+  const [seenDrafts, setSeenDrafts] = useState<number | null>(null);
+  if (seenDrafts === null && cards) setSeenDrafts(cards.drafts.length);
   const [send, setSend] = useState(false);
   const advancedFormats = useRef<HTMLDetailsElement>(null);
   const [draft, setDraft] = useState<CardDraft | null>(null);
@@ -366,7 +369,6 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
   const action = gateAction(page, "draft", 1, control, missing);
   if (action.kind === "button" && editable) {
     action.notice = page.demo ? <span className="yp-hint">연습 · 그림 검사 비용 없음</span> : !gptConfigured ? null : <CostTag kind="paid" what="확정 시 자동 그림 검사 · 정밀 기준 (잔액이 낮으면 절약)" amount={tokenEstimate(GPT_TIERS.precise.model, 10_000, 8_000)} upTo />;
-    action.extra = <>{action.notice}{action.extra}</>;
   }
   const current = draft?.slides[slide] ? slide : 0;
   const scene = draft?.slides[current]?.scene;
@@ -416,13 +418,11 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
   const dropPhoto = (at: number) => { if (draft) edit({ ...draft, slides: draft.slides.map((row, index) => index === at ? { ...row, photo: undefined } : row) }); };
 
   return <CardPhotos.Provider value={photos}><YpFrame page={page} view={1} action={action} header={header} title="카드 만들기"
-    sub={gateSub(project, "draft", "포맷을 골라 초안을 뽑고, 하나를 골라 다듬은 뒤 카드를 확정해요.", "카드를 확정했어요. 최종 검토에서 한 장씩 봐요.")}
+    sub={gateSub(project, "draft", "초안을 고르고 다듬은 뒤 확정해요.", "카드를 확정했어요. 최종 검토에서 한 장씩 봐요.")}
     todo={editable ? [{ label: "초안", done: cards.drafts.length > 0 }, { label: "고른 초안", done: Boolean(picked) }, { label: "글자 수 · 넘침", done: Boolean(draft) && !problems.blocking.length && !overList.length }] : undefined}>
-    <GateBanner page={page} gate="draft" />
-    <Subject page={page} />
-    <CardCanonContext source={page.bundle.stages.cards.data.source} focus={page.bundle.stages.cards.data.focus} />
-    <CanonRail refs={draft?.ai?.trace} legacy={draft?.ai?.canon} check={draft ? (problems.blocking.length ? `필수 수정 ${problems.blocking.length}건` : (problems.warnings.length ? `확인 권장 ${problems.warnings.length}건` : "자동 검사 통과")) : undefined} pending={!draft} />
-    {cards.source.kind !== "none" ? <details className="yp-card yp-card-src"><summary>원본 · {SOURCE_NAME[cards.source.kind]} 「{cards.source.title}」{cards.focus ? ` · 이 부분 위주로: ${cards.focus}` : ""}</summary>
+    {project.yp.gates.draft.state === "ok" ? null : <GateBanner page={page} gate="draft" />}
+    <Subject page={page} gate="draft" />
+    {cards.source.kind !== "none" ? <details className="yp-fold yp-card-src"><summary>원본 · {SOURCE_NAME[cards.source.kind]} 「{cards.source.title}」{cards.focus ? ` · 이 부분 위주로: ${cards.focus}` : ""}</summary>
       <pre>{cards.source.text}</pre></details> : null}
 
     {editable && <CardProductionStart key={project.id} initial={cards.production ?? { title: project.title, format: cards.briefFormats?.[0] ?? "list", memo: (cards.source.text || project.yp.topic.note || "").slice(0,16000), direction: cards.focus, detail: "" }}
@@ -439,7 +439,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
         if (id === "webtoon") for (const s of example.slides) if (s.type === "toon" || s.type === "panel") s.photo = { path: art, w: 1080, h: 1350 };
         return <CardPhotos.Provider value={{ [art]: art }}><CardPreview draft={example} index={pos === "cover" ? 0 : pos === "end" ? example.slides.length - 1 : 1} width={width} /></CardPhotos.Provider>; }}
       onReady={() => { setSlide(0); setUndo(null); setFullPreview(false); requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: "start" })); }} />}
-    {editable ? <details ref={advancedFormats}><summary>여러 포맷의 초안 비교 · 직접 쓰기</summary><YpSection n={1} title="포맷 고르기" gq="최대 3개를 한 번에 뽑아 나란히 비교해요">
+    {editable ? <details ref={advancedFormats} className="yp-fold"><summary>여러 포맷의 초안 비교 · 직접 쓰기</summary><YpSection title="포맷 고르기" gq="최대 3개">
       <div className="yp-card-formats">{CARD_FORMAT_IDS.map(id => { const format = CARD_FORMATS[id]; const on = chosen.includes(id);
         return <label key={id} className={`yp-card-format${on ? " yp-on" : ""}`}>
           <input type="checkbox" aria-label={format.name} checked={on} disabled={!on && chosen.length >= 3} onChange={() => { setSampleFormat(id); setChosen(on ? chosen.filter(row => row !== id) : [...chosen, id]); }} />
@@ -482,14 +482,15 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
     {editable && <><JobLine job={job} onRetry={openPlan} />
       <SendDialog page={page} task="card" open={send} onClose={() => setSend(false)} job={job} extra={{ formats: chosen }} /></>}
 
-    {cards.drafts.length ? <YpSection n={editable ? 2 : 1} title="초안 비교" gq={`${cards.drafts.length}개 · 같은 주제`}>
-      <button type="button" className="yp-btn yp-sm" aria-pressed={compareAll} onClick={() => setCompareAll(!compareAll)}>{compareAll ? "대표 장면만 보기" : "전체 장 비교"}</button>
+    {cards.drafts.length ? <details className="yp-fold" open={!picked || seenDrafts !== cards.drafts.length}>
+      <summary>초안 비교 · {cards.drafts.length}개{picked ? ` · 고른 초안 ${CARD_FORMATS[picked.format].name}` : ""}</summary><div className="yp-fold-b">
+      <button type="button" className="yp-btn yp-sm" style={{ justifySelf: "start" }} aria-pressed={compareAll} onClick={() => setCompareAll(!compareAll)}>{compareAll ? "대표 장면만 보기" : "전체 장 비교"}</button>
       {!picked && <p role="status">아직 고르지 않았어요. 초안을 비교한 뒤 선택해 주세요.</p>}
       <div className="yp-card-rows">{cards.drafts.map(row => { const check = cardProblems(row); const mine = row.id === cards.picked;
         return <div key={row.id} className={`yp-card-row${mine ? " yp-on" : ""}`}>
           <div className="yp-card-row-h"><b>{CARD_FORMATS[row.format].name}</b><span className="yp-tag">{draftLabel(row)}</span><span className="yp-muted">{row.slides.length}장</span>
             <span className={check.blocking.length ? "yp-tag yp-bad" : "yp-tag yp-ok"}>{check.blocking.length ? `고칠 곳 ${check.blocking.length}` : "필수 점검 통과"}</span><span className="yp-sp" />
-            {mine ? <span className="yp-tag yp-acc">고른 초안</span> : editable ? <button type="button" className="yp-btn yp-sm" disabled={busy || dirty} onClick={() => void save({ pick: row.id })}>이 초안으로 다듬기</button> : null}
+            {mine ? <span className="yp-tag yp-acc">고른 초안</span> : editable ? <button type="button" className="yp-btn yp-sm" disabled={busy || dirty} onClick={() => { setSeenDrafts(cards.drafts.length); void save({ pick: row.id }); }}>이 초안으로 다듬기</button> : null}
             {editable && !mine ? <button type="button" className="yp-btn yp-sm" aria-label="초안 지우기" disabled={busy} onClick={() => { if (window.confirm("이 초안을 지울까요?")) void save({ remove: row.id }); }}><Trash2 size={13} /></button> : null}</div>
           <div className="yp-chips">{row.ai?.canon && <span className="yp-tag">생성 정본 {row.ai.canon}</span>}{cards.recommend?.formats.includes(row.format) && <span className="yp-tag">추천</span>}{check.warnings.length > 0 && <span className="yp-tag">참고 {check.warnings.length}건</span>}</div>
           <div className="yp-card-strip" aria-label={compareAll ? "전체 장면" : "대표 장면"}>
@@ -511,9 +512,9 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
             })}</ol>
           </details>
         </div>; })}</div>
-    </YpSection> : null}
+    </div></details> : null}
 
-    {draft ? <YpSection n={editable ? 3 : 2} title={draft.outline ? "페이지 구성 확인" : editable ? "고른 초안 다듬기" : "확정한 카드"} gq={`${CARD_FORMATS[draft.format].name} · ${draft.slides.length}장`}>
+    {draft ? <YpSection title={draft.outline ? "페이지 구성 확인" : editable ? "고른 초안 다듬기" : "확정한 카드"} gq={`${CARD_FORMATS[draft.format].name} · ${draft.slides.length}장`}>
       <div ref={editorRef} className="yp-card-issues">
         {([["필수 수정", [...problems.blocking, ...overList]], ["참고", problems.warnings]] as const).map(([name, issues]) => issues.length > 0 &&
           <section key={name}><strong>{name} {issues.length}건</strong><ul>{issues.map((message, i) => {
@@ -533,11 +534,11 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
           })}</ul></section>)}
       </div>
       <div className="yp-card-tools" aria-label="카드 장 관리">
-        {editable && draft.production ? <label>작업명 <input className="yp-in" aria-label="편집 중인 작업명" maxLength={200} value={draft.workTitle ?? draft.production.title} onChange={event => edit({ ...draft, workTitle: event.target.value })} /></label> : <strong>{draft.workTitle || draft.production?.title || project.title}</strong>}<span>{PRODUCTION_TYPES[FORMAT_INPUT[draft.format].type].name} · {CARD_FORMATS[draft.format].name}</span>
+        {editable && draft.production ? <label>작업명 <input className="yp-in" aria-label="편집 중인 작업명" maxLength={200} value={draft.workTitle ?? draft.production.title} onChange={event => edit({ ...draft, workTitle: event.target.value })} /></label> : null}
         {!draft.outline && <><button className="yp-btn yp-sm" aria-expanded={fullPreview} onClick={() => setFullPreview(v => !v)}>전체 미리보기</button>
           <button className="yp-btn yp-sm" disabled={Boolean(outputIssue) || dirty || busy || exporting || page.demo} onClick={() => void download(false)}>현재 장 PNG</button>
           <button className="yp-btn yp-sm" disabled={Boolean(outputIssue) || dirty || busy || exporting || page.demo} onClick={() => void download(true)}>전체 PNG ZIP</button>
-          {page.demo && <small>데모에서는 미리보기만 제공해요. 파일은 연결된 계정에서 받을 수 있어요.</small>}
+          {page.demo && <small>데모에서는 파일을 받을 수 없어요</small>}
           {outputIssue && <small role="status">출력 전 확인 · {outputIssue}</small>}</>}
         {editable && draft.format === "list" && draft.slides[current].type === "item" && !draft.slides[current].fields.before && <button type="button" className="yp-btn yp-sm" onClick={() => structure({ ...draft, slides: draft.slides.map((row, i) => i === current ? { ...row, layout: row.layout === "spotlight" ? undefined : "spotlight" } : row) }, current)}>배치만 바꾸기</button>}
         <b>카드 {draft.slides.length} / {cardMaxSlides(draft.format)}장{toonUploads(draft).length > 1 ? ` · ${toonUploads(draft).length}화` : ""}</b>
@@ -546,7 +547,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
         <span role="status" className="yp-hint">{saveError ? "저장 실패 · " + saveError : busy ? "저장 중…" : dirty ? "변경 내용 저장 대기" : "저장됨"}</span>
       </div>
       {saveError && <button className="yp-btn" onClick={() => { if (conflict.current) location.reload(); else void persistDraft(); }}>{conflict.current ? "내 변경을 버리고 최신 저장본 열기" : "다시 저장"}</button>}
-      {draft.outline && <div className="yp-outline"><p>각 장을 선택해 문구와 장면을 확인해 주세요. 표지와 마무리는 포맷이 정한 위치에 두고, 본문은 허용된 장 수 안에서 이동할 수 있어요.</p>
+      {draft.outline && <div className="yp-outline"><p>장을 눌러 문구와 장면을 확인해요.</p>
         {draft.production?.canonInsight && <p><b>정본에서 가져온 관점</b> · {draft.production.canonInsight}</p>}
         {draft.production?.direction && <p>제작 요청 · {draft.production.direction}</p>}
         <ol>{draft.slides.map((s,i) => <li key={i}><button className="yp-btn" onClick={() => selectSlide(i)}>{i+1}장 · {slideSpec(draft.format,s.type)?.label} · {firstCardLine(draft.format,s) || "문구 입력"}</button></li>)}</ol>
@@ -587,16 +588,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
               <button type="button" className="yp-btn yp-sm" disabled={current === draft.slides.length - 1} onClick={() => selectSlide(current + 1)}>다음 장</button>
             </span>
           </div>
-          {editable && <div className="yp-row-btns">{(["textLocked","imageLocked"] as const).map((key,i) => <label key={key}><input type="checkbox" checked={Boolean(draft.slides[current][key])} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, [key]: e.target.checked } : s) })} /> {i ? "이미지 잠금" : "문구 잠금"}</label>)}</div>}
-          {editable && (spec?.photo || scene?.action) && draft.format !== "webtoon" && <label className="yp-field">이미지 영역 · 장면과 행동<textarea className="yp-in" maxLength={400} value={draft.slides[current].artDirection ?? scene?.action ?? ""} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, artDirection: e.target.value } : s) })} /></label>}
-          {editable ? <p className="yp-hint">가장 먼저 읽힐 구절 하나를 *별표*로 감싸면 파란색으로 보여요 (표지 · 마무리는 노란색).</p> : null}
-          {editable && draft.format === "list" && !deckDesign && ["cover", "item", "end"].includes(draft.slides[current].type) && <fieldset className="yp-field"><legend>장면 디자인</legend>
-            <label>캐릭터 <select value={scene?.kind === "character" ? scene.character : ""} onChange={event => setScene(event.target.value ? { side: "right", size: "large", ...scene, kind: "character", character: event.target.value as MyinCharacter } : undefined)}>
-              <option value="">기본 레이아웃</option>{Object.entries(MYIN_CAST).map(([name, group]) => <option key={name} value={name}>{group} · {name}</option>)}</select></label>
-            {scene?.kind === "character" && <><label>위치 <select value={scene.side} onChange={event => setScene({ ...scene, side: event.target.value as CharacterScene["side"] })}><option value="left">왼쪽</option><option value="right">오른쪽</option></select></label>
-            <label>크기 <select value={scene.size} onChange={event => setScene({ ...scene, size: event.target.value as CharacterScene["size"] })}><option value="large">크게</option><option value="small">작게</option></select></label>
-            <label><input type="checkbox" checked={scene.dark !== false} onChange={event => setScene({ ...scene, dark: event.target.checked })} /> 어두운 배경</label>{scene.reason && <small>{scene.reason}</small>}</>}
-          </fieldset>}
+          {editable && <div className="yp-row-btns yp-card-locks">{(["textLocked","imageLocked"] as const).map((key,i) => <label key={key}><input type="checkbox" checked={Boolean(draft.slides[current][key])} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, [key]: e.target.checked } : s) })} /> {i ? "이미지 잠금" : "문구 잠금"}</label>)}</div>}
           {spec?.fields.filter(field => !(deckDesign && field.key === "before")).map(field => { const value = draft.slides[current].fields[field.key] ?? ""; const n = cardLetters(value), max = cardFieldMax(draft.production?.design, draft.slides[current].type, field);
             const set = (text: string) => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, fields: { ...row.fields, [field.key]: text } } : row) });
             const tail = draft.format === "webtoon" && editable && draft.slides[current].photo && value.trim() && field.key in TOON_AIM && (field.key !== "sfx" || toonBattery(value) !== null) ? field.key as keyof typeof TOON_AIM : null;
@@ -608,8 +600,17 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
               <span className={n > max ? "yp-card-n yp-bad" : "yp-card-n"}>{n}/{max}</span>{over[current]?.includes(field.key) ? <span className="yp-tag yp-bad">넘침</span> : null}</span>
               <textarea className="yp-in" rows={field.max > 30 ? 3 : 2} value={value} aria-label={field.label} disabled={!editable} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} onChange={event => set(event.target.value)} /></label>{aimRow}</Fragment>; })}
           {deckDesign ? <DeckBlock key={draft.id + ":" + current} slide={draft.slides[current]} editable={editable} onChange={patch => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, ...patch } : row) })} /> : null}
+          {editable ? <p className="yp-hint">강조할 말을 *별표*로 감싸면 색이 바뀌어요.</p> : null}
+          {editable && (spec?.photo || scene?.action) && draft.format !== "webtoon" && <label className="yp-field"><span className="yp-fld-h"><b>그림에 담을 장면</b></span><textarea className="yp-in" maxLength={400} value={draft.slides[current].artDirection ?? scene?.action ?? ""} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, artDirection: e.target.value } : s) })} /></label>}
+          {editable && draft.format === "list" && !deckDesign && ["cover", "item", "end"].includes(draft.slides[current].type) && <fieldset className="yp-field"><legend>캐릭터</legend>
+            <label><select className="yp-in" aria-label="캐릭터" value={scene?.kind === "character" ? scene.character : ""} onChange={event => setScene(event.target.value ? { side: "right", size: "large", ...scene, kind: "character", character: event.target.value as MyinCharacter } : undefined)}>
+              <option value="">기본 레이아웃</option>{Object.entries(MYIN_CAST).map(([name, group]) => <option key={name} value={name}>{group} · {name}</option>)}</select></label>
+            {scene?.kind === "character" && <><label>위치 <select className="yp-in" value={scene.side} onChange={event => setScene({ ...scene, side: event.target.value as CharacterScene["side"] })}><option value="left">왼쪽</option><option value="right">오른쪽</option></select></label>
+            <label>크기 <select className="yp-in" value={scene.size} onChange={event => setScene({ ...scene, size: event.target.value as CharacterScene["size"] })}><option value="large">크게</option><option value="small">작게</option></select></label>
+            <label><input type="checkbox" checked={scene.dark !== false} onChange={event => setScene({ ...scene, dark: event.target.checked })} /> 어두운 배경</label>{scene.reason && <small>{scene.reason}</small>}</>}
+          </fieldset>}
           {(spec?.photo || scene?.action || deckDesign) && editable && !draft.outline && !draft.slides[current].imageLocked ? <div className="yp-field"><span className="yp-fld-h"><b>사진</b><span className="yp-opt">선택</span></span>
-            <p className="yp-hint">실제 사진 · 자료를 넣거나 AI로 그려요. AI 그림은 설명용이라 실제 기록처럼 쓰지 않아요 (디자인 정본 §8).</p>
+            <p className="yp-hint">AI 그림은 설명용이에요. 실제 기록처럼 쓰지 않아요.</p>
             <CardDrawPanel key={draft.id + ":" + current} page={page} projectId={project.id} photo={draft.slides[current].photo} designReference={draft.production?.reference?.purpose === "design" ? draft.production.reference.photo.path : undefined} onPhoto={photo => placePhoto(photo, current)}
               onFile={file => putPhoto(file, current)} label={`${current + 1}장`}
               defaultStyle={draft.format === "webtoon" ? "webtoon" : "simple"}
@@ -622,7 +623,9 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
       </div>
       <CardPostFields key={draft.id} draft={draft} editable={editable} onEdit={edit} onComposing={setComposing} />
 
-    </YpSection> : editable && !cards.drafts.length ? <p className="yp-pempty">포맷을 고르고 초안을 뽑으면 여기서 카드를 다듬어요.</p> : null}
+    </YpSection> : editable && !cards.drafts.length ? <p className="yp-pempty">초안을 만들면 여기서 카드를 다듬어요.</p> : null}
+    <CardCanonContext source={page.bundle.stages.cards.data.source} focus={page.bundle.stages.cards.data.focus} />
+    <CanonRail refs={draft?.ai?.trace} legacy={draft?.ai?.canon} check={draft ? (problems.blocking.length ? `필수 수정 ${problems.blocking.length}건` : (problems.warnings.length ? `확인 권장 ${problems.warnings.length}건` : "자동 검사 통과")) : undefined} pending={!draft} />
   </YpFrame></CardPhotos.Provider>;
 }
 
@@ -656,7 +659,7 @@ function CardPostFields({ draft, editable, onEdit, onComposing }: { draft: CardD
   const focused = useRef(false);
   useEffect(() => { if (!focused.current) setTags(draft.hashtags.map(tag => `#${tag}`).join(" ")); }, [draft.hashtags]);
   return <section className="yp-card-post" aria-label="카드뉴스 공통 게시글">
-    <h3>공통 게시글 · 모든 카드에 함께 사용</h3><p className="yp-hint">카드를 바꿔도 이 영역은 유지됩니다. 최종 검토와 내보내기에서도 확인할 수 있어요.</p>
+    <h3>게시글 <span className="yp-hint">모든 카드에 함께 써요</span></h3>
     <label className="yp-field"><span className="yp-fld-h"><b>캡션</b><span className="yp-card-n">{[...draft.caption].length}자</span></span><textarea className="yp-in" rows={5} aria-label="공통 캡션" value={draft.caption} disabled={!editable} onCompositionStart={() => onComposing(true)} onCompositionEnd={() => onComposing(false)} onChange={event => onEdit({ ...draft, caption: event.target.value })} /></label>
     <label className="yp-field"><span className="yp-fld-h"><b>해시태그</b><span className="yp-opt">3~5개 · 띄어 써요</span></span><input className="yp-in" aria-label="공통 해시태그" value={tags} disabled={!editable} onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; }} onCompositionStart={() => onComposing(true)} onCompositionEnd={() => onComposing(false)}
       onChange={event => { setTags(event.target.value); onEdit({ ...draft, hashtags: parseCardHashtags(event.target.value) }); }} /></label>
@@ -677,12 +680,10 @@ export function CardReviewScreen({ page, header }: { page: YpPage; header: React
   const check = draft ? cardProblems(draft) : { blocking: ["확정한 카드가 없어요"], warnings: [] };
   const overCount = Object.values(over).filter(fields => fields.length).length;
   const action = gateAction(page, "review", 4, control, check.blocking[0] ?? (overCount ? `넘치는 카드가 ${overCount}장 있어요` : ""));
-  return <YpFrame page={page} view={4} action={action} header={header} title="최종 검토" sub={gateSub(project, "review", "카드를 한 장씩 보고 컨펌해요. 고칠 곳이 있으면 대표 노트를 보고 카드 만들기로 돌아가요.", "최종 검토를 마쳤어요. 내보내기에서 이미지를 내려받아요.")}>
+  return <YpFrame page={page} view={4} action={action} header={header} title="최종 검토" sub={gateSub(project, "review", "카드를 한 장씩 보고 컨펌해요.", "최종 검토를 마쳤어요. 내보내기에서 이미지를 내려받아요.")}>
     {["topic", "draft"].includes(project.yp.stage) ? <LockedStep page={page} name="최종 검토" /> : <>
-      <GateBanner page={page} gate="review" />
-      <Subject page={page} />
-    <CardCanonContext source={page.bundle.stages.cards.data.source} focus={page.bundle.stages.cards.data.focus} />
-    <CanonRail refs={draft?.ai?.trace} legacy={draft?.ai?.canon} check={draft ? (check.blocking.length ? `필수 수정 ${check.blocking.length}건` : (check.warnings.length ? `확인 권장 ${check.warnings.length}건` : "자동 검사 통과")) : undefined} pending={!draft} />
+      {project.yp.gates.review.state === "ok" ? null : <GateBanner page={page} gate="review" />}
+      <Subject page={page} gate="review" />
       {draft ? <>
         <section className="yp-card yp-card-b yp-review-summary" aria-label="검토할 항목">
           <strong>{check.blocking.length || overCount ? `필수 수정 ${check.blocking.length + overCount}건` : "필수 점검 통과"}</strong>
@@ -696,6 +697,8 @@ export function CardReviewScreen({ page, header }: { page: YpPage; header: React
         <YpSection n={2} title="캡션 · 해시태그"><p className="yp-card-caption">{draft.caption || "캡션이 없어요"}</p><p className="yp-muted">{draft.hashtags.map(tag => `#${tag}`).join(" ")}</p></YpSection>
         <CardScreenCheck page={page} />
       </> : <p className="yp-pempty">확정한 카드가 없어요.</p>}
+      <CardCanonContext source={page.bundle.stages.cards.data.source} focus={page.bundle.stages.cards.data.focus} />
+    <CanonRail refs={draft?.ai?.trace} legacy={draft?.ai?.canon} check={draft ? (check.blocking.length ? `필수 수정 ${check.blocking.length}건` : (check.warnings.length ? `확인 권장 ${check.warnings.length}건` : "자동 검사 통과")) : undefined} pending={!draft} />
     </>}
   </YpFrame>;
 }
@@ -736,15 +739,15 @@ function CardScreenCheck({ page }: { page: YpPage }) {
     : current?.state === "done" ? <span className={count ? "yp-tag yp-bad" : "yp-tag yp-ok"}>{count ? `확인할 카드 ${count}장` : "✓ 문제 없음"}</span>
     : current?.state === "failed" ? <span className="yp-tag yp-bad">⚠ 끝내지 못했어요</span>
     : <span className="yp-tag">{check?.runId === confirmed.draftId ? "카드가 바뀌었어요 · 다시 검사해요" : "아직 검사하지 않았어요"}</span>;
-  return <YpSection n={3} title="화면 자동 검사" gq="GPT가 카드 그림에서 넘침 · 겹침 · 잘림 · 빈칸을 찾아요 · 참고용이라 컨펌은 막지 않아요">
+  return <YpSection n={3} title="화면 자동 검사" gq="넘침 · 겹침 · 잘림 · 빈칸 · 참고용이에요">
     <div className="yp-chips">{pill}{current?.state === "done" ? <small className="yp-muted">{modelName(current.model)}</small> : null}</div>
     {current?.state === "failed" && !waiting ? <p className="yp-hint">{current.error}</p> : null}
     {groups.length ? <ul className="yp-card-checks">{groups.map((group, index) => <li key={index} className="yp-warn">
       <b>{group.kind}</b> · {group.issue}{group.fix ? ` → ${group.fix}` : ""}
-      <span className="yp-chips">{group.scenes.map(card => <button key={card} type="button" className="yp-btn" onClick={() => show(card)}>{card}번 카드</button>)}</span></li>)}</ul> : null}
+      <span className="yp-chips">{group.scenes.map(card => <button key={card} type="button" className="yp-btn yp-sm" onClick={() => show(card)}>{card}번 카드</button>)}</span></li>)}</ul> : null}
     {current?.state === "done" && current.note ? <p className="yp-hint">{current.note}</p> : null}
     <div className="yp-row-btns">
-      <select aria-label="검사 모델" value={tier} disabled={waiting} onChange={event => setTier(event.target.value as GptTier)}>
+      <select className="yp-in yp-w-auto" aria-label="검사 모델" value={tier} disabled={waiting} onChange={event => setTier(event.target.value as GptTier)}>
         {(Object.keys(GPT_TIERS) as GptTier[]).map(key => <option key={key} value={key}>{GPT_TIERS[key].label} · {modelName(GPT_TIERS[key].model)}</option>)}</select>
       <button type="button" className="yp-btn" disabled={waiting} onClick={() => void again()}>{current ? "다시 검사" : "검사하기"}</button><CostTag kind="paid" />
     </div>
@@ -804,16 +807,14 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
     mobileAction={project.yp.stage === "upload" && !ready && !(page.demo && remainingZip) ? { kind: "button", label: nextTask.label, busy: Boolean(busy), onClick: () => {
       const target = document.querySelector<HTMLElement>(nextTask.selector);
       if (target instanceof HTMLInputElement) { target.focus(); target.scrollIntoView({ block: "center" }); } else target?.click();
-    } } : undefined} header={header} title="내보내기" sub="이미지를 내려받아 인스타그램에 올리고, 올린 주소를 남긴 뒤 끝내요.">
+    } } : undefined} header={header} title="내보내기" sub="인스타그램에 올리고 주소를 남겨요.">
     {!["upload", "done"].includes(project.yp.stage) ? <LockedStep page={page} name="내보내기" /> : <>
-      <GateBanner page={page} gate="review" />
-      <Subject page={page} />
-      <CardCanonContext source={cards.data.source} focus={cards.data.focus} />
-      <CanonRail refs={draft?.ai?.trace} legacy={draft?.ai?.canon} />
+      {project.yp.gates.review.state === "ok" ? null : <GateBanner page={page} gate="review" />}
+      <Subject page={page} gate="review" />
       {project.yp.stage === "done" && !publication && <button type="button" className="yp-btn yp-pri" disabled={!ready || Boolean(busy)} onClick={() => void finish()}>게시 기록 확정</button>}
       {!publication && <p className="yp-hint" role="status">{cards.data.exported?.downloadedEpisodes?.length ? `내보냄 · ${cards.data.exported.downloadedEpisodes.length}/${progress.episodes}화` : "승인 · 내보내기 준비"}</p>}
       <YpSection n={1} title="이미지 · 캡션" gq={draft ? `${draft.slides.length}장 · 1080 × 1350` : ""}>
-        {page.demo && <p className="yp-hint">연습 화면에서는 카드 미리보기만 제공합니다. PNG 다운로드는 로그인한 작업 공간에서 이용할 수 있어요.</p>}
+        {page.demo && <p className="yp-hint">연습 화면에서는 카드 미리보기만 제공합니다.</p>}
         {outputIssue && <p role="alert">출력 전 확인 · {outputIssue}</p>}
         {draft ? <CardPhotos.Provider value={photos}><div className="yp-card-strip">{draft.slides.map((_, index) => <div key={index}>
           <CardPreview draft={draft} index={index} width={120} onOver={checkOverflow} />
@@ -834,9 +835,9 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
             await navigator.clipboard.writeText(caption);
             if (!publication && !cards.data.exported?.copiedAt) await persistEvidence({ copied: true });
 
-          })}><Copy size={14} aria-hidden="true" /> {cards.data.exported?.copiedAt ? "캡션 다시 복사" : "캡션 복사"}</button></div>
+          })}><Copy size={14} aria-hidden="true" /> {cards.data.exported?.copiedAt ? "캡션 다시 복사" : "캡션 복사"}</button>
+          {!publication && <button className="yp-btn" type="button" data-card-posted disabled={Boolean(busy) || Boolean(cards.data.exported?.postedAt)} onClick={() => void save({ posted: true })}>{cards.data.exported?.postedAt ? "✓ 게시 확인했어요" : "인스타그램에 올렸어요"}</button>}</div>
       </YpSection>
-      {!publication && <button className="yp-btn" type="button" data-card-posted disabled={Boolean(busy) || Boolean(cards.data.exported?.postedAt)} onClick={() => void save({ posted: true })}>{cards.data.exported?.postedAt ? "✓ 게시 확인했어요" : "인스타그램에 올렸어요"}</button>}
       <YpSection n={2} title="올린 주소" gq="인스타그램 게시물 주소">
         {progress.episodes > 1 && <label>게시할 화 <select className="yp-in yp-w-auto" value={episode} onChange={e => setEpisode(Number(e.target.value))}>
           {Array.from({ length: progress.episodes }, (_, i) => <option key={i} value={i + 1}>{i + 1}화 · {progress.posts.some(post => post.episode === i + 1) ? "주소 있음" : "주소 없음"}</option>)}</select></label>}
@@ -852,6 +853,8 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
           <label>게시 안 함 이유 (4자 이상)<input className="yp-in" value={why} maxLength={500} onChange={e => setWhy(e.target.value)} /></label>
           <button type="button" className="yp-btn" disabled={Boolean(busy) || (Boolean(why.trim()) && [...why.trim()].length < 4) || why.trim() === progress.reason} onClick={() => void save({ withheldReason: why.trim() })}>이유 저장</button></details>}
       </YpSection>
+      <CardCanonContext source={cards.data.source} focus={cards.data.focus} />
+      <CanonRail refs={draft?.ai?.trace} legacy={draft?.ai?.canon} />
     </>}
   </YpFrame>;
 }

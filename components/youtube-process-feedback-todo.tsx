@@ -15,7 +15,7 @@ const READ_LIMIT = 500;
 export function FeedbackTodo({ items, total, ver, onPick }: { items: YpFeedbackView[]; total: number; ver: number; onPick: (item: YpFeedbackView) => void }) {
   if (!items.length) return null;
   const groups = KINDS.map(kind => ({ kind, rows: items.filter(item => feedbackKind(item.text) === kind) })).filter(group => group.rows.length);
-  return <details className="yp-todo">
+  return <details className="yp-todo-box">
     <summary>할 일로 묶어 보기 <span className="yp-muted">{groups.map(group => `${FEEDBACK_KIND_LABEL[group.kind]} ${group.rows.length}`).join(" · ")}</span></summary>
     {total >= READ_LIMIT ? <p className="yp-hint">피드백이 많아 앞의 {READ_LIMIT}개만 묶었어요(일부 정리).</p> : null}
     {groups.map(group => <div key={group.kind} className="yp-todo-g"><b>{FEEDBACK_KIND_LABEL[group.kind]} {group.rows.length}</b>
