@@ -269,7 +269,7 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
           <div className="segmented" role="group" aria-label="묶음 기준">{GROUPS.map(([key, label]) => <button type="button" key={key} aria-pressed={dimension === key} onClick={() => setDimension(key)}>{label}</button>)}</div>
           <span className="os-spacer" />
           {dimension === "video" && salesHasGa ? <span className="section-meta">구매·기여 매출 GA 집계 포함</span> : null}
-          <input type="search" className="perf-find" aria-label="이름으로 찾기" placeholder="이름으로 찾기" value={find} onChange={(event) => setFind(event.target.value)} />
+          <input type="search" className="field perf-find" aria-label="이름으로 찾기" placeholder="이름으로 찾기" value={find} onChange={(event) => setFind(event.target.value)} />
         </div>
         {groups.length ? <div className="perf-table-wrap"><table className="data-table"><thead><tr>{sortHead("title", "구분", false)}{sortHead("count", "측정")}{METRICS.map((item) => sortHead(item.key, item.label))}{reach && dimension === "video" ? sortHead("reach", "구독자 밖") : null}{sortHead("perK", "1천 조회당 매출")}</tr></thead>
           <tbody>{groups.map((group) => <tr key={group.key}><td className="cell-title">{group.title}</td><td className="perf-num">{group.count}</td>{METRICS.map((item) => <td key={item.key} className="perf-num">{group[item.key] === null ? "—" : metricDisplay(group[item.key], item.suffix)}</td>)}{reach && dimension === "video" ? <td className="perf-num">{group.reach === null ? "—" : formatKpi("reach", group.reach)}</td> : null}<td className="perf-num">{group.perK === null ? "—" : metricDisplay(group.perK, "원")}</td></tr>)}</tbody></table></div>
