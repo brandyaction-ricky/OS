@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { allTracks, applyMusicChange, keepMusic, musicChange, musicPlaceOf, musicPlaces, pickMusic, placeSummary, placeTracks, songState, songTrack, tracksMusic } from "../lib/music-store.ts";
+import { applyMusicChange, keepMusic, musicChange, musicPlaceOf, musicPlaces, ownTracks, pickMusic, placeSummary, placeTracks, songState, songTrack, strayMusic, tracksMusic } from "../lib/music-store.ts";
 
 const id = (n) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
 const CH = id(900), VIEW = `${CH}:view`;
@@ -56,9 +56,48 @@ test("every 롱폼 engine has a place; 숏폼 and 익숙한 화면 have none", (
 test("관점 전달형: the staff AI is offered the place's songs and a saved 기획표's songs are found again", () => {
   const songs = [song(1, [`${CH}:broll:body`]), song(2, ["body"]), song(3, [], { out: { reason: "", by: "가", at: who.now } })];
   assert.deepEqual(placeTracks(songs, `${CH}:broll`).map((t) => t.file), [songTrack(songs[0])]);
-  assert.deepEqual(allTracks(songs).map((t) => t.file), [songTrack(songs[0]), songTrack(songs[1])]);
   assert.deepEqual(tracksMusic(songs, ["calm.mp3", songTrack(songs[0])], `${CH}:broll`, who.now).songs.map((s) => [s.id, s.role]), [[id(1), "body"]]);
   assert.equal(tracksMusic(songs, ["calm.mp3"], `${CH}:broll`, who.now), null);
+});
+
+// 직원 문의 2026-12-25: an Artlist plan covers one registered channel, so its songs must not reach another channel's video.
+test("a song kept to one channel: no place elsewhere, places elsewhere dropped when it is set, and every pick leaves it out", () => {
+  const OTHER = id(901), there = `${OTHER}:view`;
+  const set = (store, only) => applyMusicChange(store, { action: "edit", id: id(1), title: "곡1", artist: "작가", source: "Artlist", memo: "", start: 10, ...(only === undefined ? {} : { only }) }, who);
+  const slots = (store, place, roles) => applyMusicChange(store, { action: "slots", id: id(1), place, roles }, who);
+  let store = set({ songs: [song(1, ["opening", `${there}:body`])], moods: {} }, CH);
+  assert.deepEqual(store.songs[0].slots, [`${VIEW}:opening`]);
+  assert.throws(() => slots(store, there, ["body"]), /다른 채널에서만 쓰는 곡/);
+  store = slots(store, there, []);   // taking it off is always possible
+  assert.equal(set(store).songs[0].only, CH, "a screen open since before this keeps the limit");
+  assert.equal("only" in set(store, "").songs[0], false);
+  // a slot left over from anywhere still plays nothing
+  const left = [song(1, [`${there}:body`, `${there}:opening`], { only: CH })];
+  assert.equal(pickMusic(left, there, 100, [], who.now), null);
+  assert.deepEqual(placeTracks(left, there), []);
+  assert.deepEqual(placeSummary(left, there), { opening: 0, body: 0, ending: 0, bodySeconds: 0 });
+  assert.equal(applyMusicChange({ songs: [], moods: {} }, { action: "add", path: `music/${id(1)}.mp3`, title: "새 곡", artist: "", source: "", memo: "", start: 0, seconds: 9, only: CH }, who).songs[0].only, CH);
+  assert.equal(musicChange.safeParse({ action: "edit", id: id(1), title: "곡1", artist: "", source: "", memo: "", start: 0, only: "브랜디액션" }).success, false);
+});
+
+test("a video moved to another channel names its songs that may not follow: the store's and the engine's own five", async () => {
+  const songs = [song(1, ["opening"], { only: CH }), song(2, ["body"])], both = [id(1), id(2)];
+  assert.deepEqual(strayMusic(songs, both, [], id(901), false), ["곡1 · 작가"]);
+  assert.deepEqual(strayMusic(songs, both, [], CH, true), []);
+  assert.deepEqual(strayMusic(songs, [], [songTrack(songs[0]), "broll_hey.mp3", "bgm_main.mp3"], id(901), false), ["곡1 · 작가", "Hey · Ziv Moran"]);
+  assert.deepEqual(strayMusic(songs, [], ["broll_hey.mp3"], CH, true), []);
+  assert.deepEqual(ownTracks(true).length - ownTracks(false).length, 5);
+  assert.ok(ownTracks(false).every((track) => !track.file.startsWith("broll_")) && ownTracks(false).length === 8);
+  const { checkBroll } = await import("../lib/broll-storyboard.ts");
+  const words = Array.from({ length: 30 }, (_, i) => [i, i + 0.8, `말${i}`]), clips = ["a", "b"].map((c) => `${c.repeat(12)}-001`);
+  const issues = (track, tracks) => checkBroll({ scenes: clips.map((clip, i) => ({ at: `말${i * 15}`, clip })), music: [{ at: "", track }] },
+    { words, durationSeconds: 30, clips: new Map(clips.map((clip) => [clip, { file: `${clip}.mov`, start: 0, end: 40, place: clip, excluded: false, reason: "" }])), tracks }).issues;
+  assert.deepEqual(issues("broll_hey.mp3", ownTracks(true)), []);
+  assert.match(issues("broll_hey.mp3", ownTracks(false)).join(), /목록에 없는 곡: broll_hey/);
+  // asked again at the preview and right before the upload
+  assert.match(readFileSync("lib/server/music-store.ts", "utf8"), /known: \[\.\.\.own, \.\.\.decided\]/);
+  const upload = readFileSync("lib/server/youtube-process-upload.ts", "utf8");
+  assert.ok(upload.indexOf("MUSIC_CHANNEL_ONLY") > 0 && upload.indexOf("MUSIC_CHANNEL_ONLY") < upload.indexOf("openUploadSession(ownerId, connectedChannel, input"));
 });
 
 const worker = await import(`../tools/youtube-media-worker.mjs?music=${Date.now()}`);

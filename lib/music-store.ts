@@ -2,6 +2,7 @@
 // where each may play — a place is a channel's 롱폼 형식, a slot is 오프닝 · 본론 · 엔딩 in it. A song nobody gave a slot is 판정 대기 and
 // never reaches a video. The OS picks the songs for a video once (③) and every engine gets the same list; how they are laid stays the engine's.
 import { z } from "zod";
+import { BROLL_TRACKS } from "./broll.ts";
 import { channelFormats, type ChannelStyle } from "./youtube-process/channel-style.ts";
 import { LOOK_NAME, ypLooks } from "./youtube-process/stages.ts";
 
@@ -17,6 +18,8 @@ export interface MusicSong {
   source: string; memo: string;
   /** `${place}:${role}` */
   slots: string[];
+  /** The one channel (card id) whose videos may play it, none = every channel: a paid library covers only the channel registered with it (직원 문의 2026-12-25). */
+  only?: string;
   decided?: { by: string; at: string }; out?: { reason: string; by: string; at: string }; added: { by: string; at: string };
 }
 export interface MusicStore { songs: MusicSong[]; moods: Record<string, string> }
@@ -25,7 +28,9 @@ export type MusicState = "ready" | "waiting" | "out";
 export const songState = (song: Pick<MusicSong, "slots" | "out">): MusicState => song.out ? "out" : song.slots.length ? "ready" : "waiting";
 export const playable = (song: Pick<MusicSong, "seconds" | "start">) => Math.max(0, song.seconds - song.start);
 export const songLabel = (song: Pick<MusicSong, "title" | "artist">) => [song.title, song.artist].filter(Boolean).join(" · ");
-const inSlot = (song: MusicSong, place: string, role: MusicRole) => !song.out && song.slots.includes(`${place}:${role}`);
+/** Whether a song may play in a channel's place or slot at all. */
+export const fits = (song: Pick<MusicSong, "only">, at: string) => !song.only || at.startsWith(`${song.only}:`);
+const inSlot = (song: MusicSong, place: string, role: MusicRole) => !song.out && fits(song, place) && song.slots.includes(`${place}:${role}`);
 
 /** The channel · 형식 pairs a song can be given to: each channel that makes 롱폼, with the looks it offers. 익숙한 화면 (a 관점 전달형 look) plays no music. */
 export function musicPlaces(cards: Pick<ChannelStyle, "id" | "name" | "longform" | "formats">[]) {
@@ -41,7 +46,8 @@ const line = (max: number) => z.string().trim().max(max);
 const place = z.string().regex(/^[0-9a-f-]{36}:(view|news|broll|basic)$/);
 export const MUSIC_PATH = /^music\/[0-9a-f-]{36}\.(mp3|wav)$/;
 const second = z.number().finite().min(0).max(3600);
-const facts = { title: line(120).min(1, "곡 이름을 적어 주세요."), artist: line(120), source: line(300), memo: line(300), start: second };
+const facts = { title: line(120).min(1, "곡 이름을 적어 주세요."), artist: line(120), source: line(300), memo: line(300), start: second,
+  /** "" = every channel; left out (a tab open since before) = as it was. */ only: z.union([z.string().uuid(), z.literal("")]).optional() };
 export const musicChange = z.discriminatedUnion("action", [
   z.object({ action: z.literal("add"), path: z.string().regex(MUSIC_PATH), seconds: second.min(1), ...facts }).strict(),
   z.object({ action: z.literal("edit"), id: z.string().uuid(), ...facts }).strict(),
@@ -64,7 +70,7 @@ export function applyMusicChange(store: MusicStore, change: MusicChange, who: { 
     const { title, artist, source, memo, start, path, seconds } = change;
     if (start >= seconds) throw new Error("시작 초가 곡 길이보다 뒤예요.");
     if (store.songs.some((song) => song.path === path)) return store;   // the same press sent twice
-    return { ...store, songs: [{ id: who.newId, title, artist, path, seconds, start, source, memo, slots: [], added: by }, ...store.songs] };
+    return { ...store, songs: [{ id: who.newId, title, artist, path, seconds, start, source, memo, slots: [], ...(change.only ? { only: change.only } : {}), added: by }, ...store.songs] };
   }
   const song = store.songs.find((row) => row.id === change.id);
   if (!song) throw new Error("그 곡이 음악 창고에 없어요. 새로 불러와 주세요.");
@@ -73,11 +79,14 @@ export function applyMusicChange(store: MusicStore, change: MusicChange, who: { 
     const { title, artist, source, memo, start } = change;
     if (start >= song.seconds) throw new Error("시작 초가 곡 길이보다 뒤예요.");
     if (!source && song.slots.length) throw new Error("영상에 쓰는 곡이라 출처를 비울 수 없어요.");
-    return put({ ...song, title, artist, source, memo, start });
+    const next: MusicSong = { ...song, title, artist, source, memo, start };
+    if (change.only !== undefined) { delete next.only; if (change.only) next.only = change.only; }
+    return put({ ...next, slots: next.slots.filter((slot) => fits(next, slot)) });
   }
   if (change.action === "slots") {
     if (song.out) throw new Error("빼 둔 곡이에요. 「다시 쓰기」를 먼저 눌러 주세요.");
     if (change.roles.length && !song.source) throw new Error("출처를 적어야 영상에 쓸 수 있어요. 「정보 고치기」에서 적어 주세요.");
+    if (change.roles.length && !fits(song, change.place)) throw new Error("다른 채널에서만 쓰는 곡이에요. 「정보 고치기」에서 쓸 수 있는 채널을 먼저 바꿔 주세요.");
     const slots = [...song.slots.filter((slot) => !slot.startsWith(`${change.place}:`)), ...new Set(change.roles.map((role) => `${change.place}:${role}`))];
     return put({ ...song, slots, decided: by });
   }
@@ -126,15 +135,19 @@ export function keepMusic(songs: MusicSong[], before: RunMusic | undefined, at: 
 export interface BrollTrack { file: string; mood: string; start: number }
 export const songTrack = (song: Pick<MusicSong, "id">) => `song_${song.id.slice(0, 8)}`;
 const asTrack = (song: MusicSong, roles: MusicRole[]): BrollTrack => ({ file: songTrack(song), start: song.start,
-  mood: `${roles.map((role) => MUSIC_ROLES[role]).join(" · ") || "자리 없음"} 자리 · ${song.memo || song.title} · 쓸 수 있는 길이 ${Math.round(playable(song))}초` });
+  mood: `${roles.map((role) => MUSIC_ROLES[role]).join(" · ")} 자리 · ${song.memo || song.title} · 쓸 수 있는 길이 ${Math.round(playable(song))}초` });
 export const placeTracks = (songs: MusicSong[], at: string): BrollTrack[] => songs.flatMap((song) => {
   const roles = MUSIC_ROLE_KEYS.filter((role) => inSlot(song, at, role));
   return roles.length ? [asTrack(song, roles)] : [];
 });
-/** Every song still in use anywhere: what a 기획표 written while the slots changed is checked against. */
-export const allTracks = (songs: MusicSong[]) => songs.filter((song) => !song.out).map((song) => asTrack(song, []));
 /** The songs a saved 관점 전달형 기획표 plays. */
 export function tracksMusic(songs: MusicSong[], tracks: string[], at: string, now: string): RunMusic | null {
   const used = [...new Set(tracks)].flatMap((track) => songs.filter((song) => songTrack(song) === track));
   return used.length ? { place: at, at: now, songs: used.map((song, i) => asRunSong(song, MUSIC_ROLE_KEYS.find((role) => inSlot(song, at, role)) ?? "body", i)) } : null;
 }
+/** The engine's own calm songs a channel's 관점 전달형 may play: those licensed for the 기본 채널 only stay off every other channel. */
+export const ownTracks = (home: boolean) => BROLL_TRACKS.filter((track) => home || !("homeOnly" in track));
+/** The names of a video's songs that may not play on `channelId`: its store songs by id, and the engine's own by file (관점 전달형). */
+export const strayMusic = (songs: MusicSong[], ids: string[], tracks: string[], channelId: string, home: boolean) => [
+  ...songs.filter((song) => (ids.includes(song.id) || tracks.includes(songTrack(song))) && !fits(song, `${channelId}:`)).map(songLabel),
+  ...(home ? [] : BROLL_TRACKS.flatMap((track) => "homeOnly" in track && tracks.includes(track.file) ? [track.homeOnly] : []))];

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { allTracks, applyMusicChange, keepMusic, musicPlaceOf, musicPlaces, MUSIC_PATH, pickMusic, placeTracks, tracksMusic, type MusicChange, type MusicStore, type RunMusic } from "@/lib/music-store";
+import { applyMusicChange, keepMusic, musicPlaceOf, musicPlaces, MUSIC_PATH, ownTracks, pickMusic, placeTracks, strayMusic, tracksMusic, type MusicChange, type MusicStore, type RunMusic } from "@/lib/music-store";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import type { RequestActor } from "./auth";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -37,6 +37,9 @@ export async function changeMusicStore(actor: RequestActor, change: MusicChange)
   }
   if (change.action === "slots" || change.action === "mood") {
     if (!musicPlaces((await readChannelStyles()).styles).some((place) => place.key === change.place)) throw new ApiError(400, "MUSIC_PLACE_UNKNOWN", "그 채널 · 형식은 지금 없어요. 새로 불러와 주세요.");
+  }
+  if ((change.action === "add" || change.action === "edit") && change.only) {
+    if (!(await readChannelStyles()).styles.some((style) => style.id === change.only)) throw new ApiError(400, "MUSIC_CHANNEL_UNKNOWN", "그 채널은 지금 없어요. 새로 불러와 주세요.");
   }
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const { version, store } = await readRecord(service);
@@ -74,18 +77,24 @@ export async function musicListen(id: string) {
 }
 
 type Run = Parameters<typeof musicPlaceOf>[1] & { sourceId: string; music?: RunMusic; words?: { durationSeconds: number } };
+/** The video's own channel and its place there; `home` = the 기본 채널 (a video with no channel is its own too). */
 async function placeOf(service: Service, run: Run) {
   if (!musicPlaceOf("-", run)) return null;   // 숏폼 · 익숙한 화면: nothing to read
   const [{ data }, { styles }] = await Promise.all([service.from("os_records").select("metadata").eq("id", run.sourceId).maybeSingle(), readChannelStyles()]);
-  return musicPlaceOf(channelOf(styles, (data?.metadata as { yp?: { topic?: { channel?: string } } } | undefined)?.yp?.topic?.channel)?.id, run);
+  const channel = channelOf(styles, (data?.metadata as { yp?: { topic?: { channel?: string } } } | undefined)?.yp?.topic?.channel)?.id, at = musicPlaceOf(channel, run);
+  return channel && at ? { at, channel, home: channel === styles[0].id } : null;
 }
 
 /** The songs of a video about to be drawn (③): 관점 전달형 plays what its 기획표 names, every other format keeps its earlier pick while it still stands, else gets a new one. */
 export async function musicForRun(service: Service, run: Run, runId: string, tracks: string[]): Promise<RunMusic | null> {
-  const at = await placeOf(service, run);
-  if (!at) return null;
-  const { songs } = await readStore(service), now = new Date().toISOString();
-  if (run.renderer === "broll") return tracksMusic(songs, tracks, at, now);
+  const place = await placeOf(service, run);
+  if (!place) return null;
+  const { at, channel, home } = place, { songs } = await readStore(service), now = new Date().toISOString();
+  if (run.renderer === "broll") {
+    // The 기획표 was checked against its channel's songs; the video may have moved to another channel since.
+    if (strayMusic(songs, [], tracks, channel, home).length) throw new ApiError(409, "MYIN_MUSIC_CHANNEL", "이 채널에서 쓸 수 없는 곡이 기획표에 있어요.");
+    return tracksMusic(songs, tracks, at, now);
+  }
   const kept = keepMusic(songs, run.music, at);
   if (kept || !songs.length) return kept;
   const { data } = await service.from("os_records").select("music:metadata->music").eq("record_type", "ai_job").eq("metadata->>kind", "youtube_myin_v13")
@@ -98,9 +107,17 @@ export async function musicForRun(service: Service, run: Run, runId: string, tra
 export const musicFiles = async (service: Service, music: RunMusic | undefined) => music?.songs.length
   ? { music: { ...(music.short ? { short: true as const } : {}), songs: await Promise.all(music.songs.map(async ({ path, ...song }) => ({ ...song, ext: path.split(".").pop()!, url: await signed(service, path) }))) } } : {};
 
-/** 관점 전달형's 기획표: the songs the staff AI may lay (none decided = the present list), and every song a submitted one is checked against. */
+/** 관점 전달형's 기획표: the songs the staff AI is offered — those decided for the video's channel, else the engine's own — and all a submitted one may name. */
 export async function brollTracks(service: Service, run: Run) {
-  const at = await placeOf(service, run);
-  const { songs } = at ? await readStore(service) : { songs: [] };
-  return { offer: at ? placeTracks(songs, at) : [], known: allTracks(songs) };
+  const place = await placeOf(service, run);
+  const own = ownTracks(place?.home ?? false), decided = place ? placeTracks((await readStore(service)).songs, place.at) : [];
+  return { offer: decided.length ? decided : own, known: [...own, ...decided] };
+}
+
+/** The last look before a video goes up: the names of its songs that may not play on the YouTube channel it goes to (another card's YouTube, else its own card). */
+export async function strayOnUpload(service: Service, run: { music?: RunMusic }, tracks: string[], card: string | null | undefined, youtube: string) {
+  if (!run.music && !tracks.length) return [];
+  const [{ songs }, { styles }] = await Promise.all([readStore(service), readChannelStyles()]);
+  const to = styles.find((style) => style.youtube && style.youtube === youtube) ?? channelOf(styles, card);
+  return to ? strayMusic(songs, run.music?.songs.map((song) => song.id) ?? [], tracks, to.id, to.id === styles[0].id) : [];
 }

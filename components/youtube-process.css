@@ -2459,6 +2459,8 @@
 .linear-shell .ui-v2.yp .yp-music-slots{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:12px 0 0;font-size:13px}
 .linear-shell .ui-v2.yp .yp-music-edit{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 12px;margin-top:12px}
 .linear-shell .ui-v2.yp .yp-music-edit .yp-row-btns{grid-column:1/-1;margin-top:0}
+.linear-shell .ui-v2.yp .yp-music-wide{grid-column:1/-1;margin:0}
+.linear-shell .ui-v2.yp .yp-music-name .yp-music-only{font-weight:700}
 .linear-shell .ui-v2.yp .yp-music-field{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:700}
 .linear-shell .ui-v2.yp .yp-music-field .yp-in{font-weight:400}
 }
