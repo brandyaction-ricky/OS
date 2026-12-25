@@ -231,6 +231,8 @@ html[data-guidance="off"] .guide-strip, html[data-guidance="off"] .guide-no, htm
 .linear-shell .ui-v2 .page-header.is-inline { justify-content: flex-start; align-items: baseline; gap: 12px; }
 .linear-shell .ui-v2 .page-title,
 .linear-shell .ui-v2 .page-title-group h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: normal; letter-spacing: normal; color: var(--text); }
+.linear-shell .ui-v2 .page-header:not(:has(.guide-strip)) .page-title-group > p { margin-top: 4px; line-height: 1.5; }
+.linear-shell .ui-v2 .page-header > .header-actions:empty { display: none; }
 .linear-shell .ui-v2 .page-header-note { font-size: 12px; color: var(--muted); }
 
 /* ───────────── 8. 탭 · 단계 탭 · 카드 · 글 ───────────── */
@@ -452,6 +454,9 @@ html[data-guidance="off"] .guide-strip, html[data-guidance="off"] .guide-no, htm
 /* ───────────── 22. 좁은 화면 (820px 이하) — 시안 없음, 깨지지 않게만 (작업지시서 5.5) ───────────── */
 @media (max-width: 820px) {
   .linear-shell .ui-v2 .page-header { align-items: stretch; gap: 10px; }
+  /* 누름 40 (공통 스타일 가이드). 콘텐츠 제작 화면(.yp)은 자기 파일에서 맞춤. */
+  .linear-shell .page-content.ui-v2:not(.yp) :is(.primary-button, .secondary-button, .danger-button, .workspace-tabs > *, select, input:not([type=checkbox], [type=radio], [type=file], [type=range], .os-search *)) { min-height: 40px; }
+  .linear-shell .page-content.ui-v2:not(.yp) .os-chip { min-height: 32px; }
   .linear-shell .ui-v2 :is(.grid-home, .grid-topics, .grid-publish, .grid-calendar, .grid-comments, .grid-performance,
     .grid-settings, .grid-account, .grid-channels) { grid-template-columns: minmax(0, 1fr); }
   .linear-shell .ui-v2 :is(.grid-home-stats, .grid-topics-stats, .grid-publish-stats, .grid-performance-stats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

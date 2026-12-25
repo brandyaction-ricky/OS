@@ -32,7 +32,7 @@
 .linear-shell .ui-v2 .tm-root .tm-link:hover { color: var(--text); text-decoration: underline; }
 .linear-shell .ui-v2 .tm-root .tm-strike { text-decoration: line-through; color: var(--muted); }
 /* 배치 도우미 — 시안의 인라인 style 대신 씀 */
-.linear-shell .ui-v2 .tm-root :is(p, h2, h3) { margin: 0; }
+.linear-shell .ui-v2 .tm-root :is(p, h2, h3):where(:not(h1 + p)) { margin: 0; }
 .linear-shell .ui-v2 .tm-root .tm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .linear-shell .ui-v2 .tm-root .tm-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .linear-shell .ui-v2 .tm-root .tm-grow { flex: 1; min-width: 0; }

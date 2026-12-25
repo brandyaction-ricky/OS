@@ -603,10 +603,8 @@
   margin-right: 3px;
 }
 .page-content .finance-workspace .fin-blank {
-  color: var(--warning);
-  background: var(--warning-soft);
-  border-radius: 4px;
-  padding: 0 4px;
+  color: var(--muted);
+  letter-spacing: 1px;
 }
 
 /* table */

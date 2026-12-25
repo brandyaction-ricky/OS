@@ -666,6 +666,13 @@
   .hr-self-links {
     display: flex;
     flex-wrap: wrap;
+    gap: 0 16px;
+    margin-bottom: 6px;
+  }
+  .hr-self-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
