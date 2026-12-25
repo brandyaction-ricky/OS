@@ -463,6 +463,8 @@ html[data-guidance="off"] .guide-strip, html[data-guidance="off"] .guide-no, htm
   .linear-shell .ui-v2 :is(.page-tabs, .step-tabs) { overflow-x: auto; }
   .linear-shell.shell-v2 .guide-strip-items { flex-direction: column; gap: 6px; }   /* 사용 가이드 줄은 기존 화면에도 나옴(셸 범위) */
   .linear-shell .ui-v2 .data-table { display: block; overflow-x: auto; }
+  .linear-shell .ui-v2 .data-table th { white-space: nowrap; }                /* 표는 옆으로 밀어 보고, 글자는 세로로 쪼개지 않는다 */
+  .linear-shell .ui-v2 .data-table :is(th, td):first-child { min-width: 9em; }
   .linear-shell.shell-v2 .process-bar { overflow-x: auto; }
 }
 
