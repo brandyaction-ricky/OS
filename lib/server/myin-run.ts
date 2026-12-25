@@ -283,7 +283,7 @@ const runSchema = z.object({
     title: z.string(), artist: z.string(), source: z.string(), path: z.string(), seconds: z.number(), start: z.number() }).strict()).min(1).max(20) }).strict().optional(),
   lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional() }).strict().optional(),
 }).strict();
-type MyinRun = z.infer<typeof runSchema>;
+export type MyinRun = z.infer<typeof runSchema>;
 
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 /** The current finished video joins the run's earlier ones instead of being dropped when the video is made again. */
@@ -931,7 +931,7 @@ const ourStandIns = (run: MyinRun, folders: Map<string, string[]>) => photoSourc
 async function failed(service: Service, record: OsRecord, run: MyinRun, code: string, files?: string[]) {
   const next: MyinRun = { ...run, lastError: { code: code.replace(/[^A-Z0-9_]/g, "").slice(0, 60) || "MYIN_FAILED", at: new Date().toISOString(), ...(files ? { files: files.slice(0, 30) } : {}) } };
   delete next.lease;
-  const final = code === "MYIN_RUN_STALE" || code === "MYIN_OUR_IMAGE_NEEDED" || run.attempts >= 3;
+  const final = code === "MYIN_RUN_STALE" || code === "MYIN_OUR_IMAGE_NEEDED" || code === "MYIN_MUSIC_CHANNEL" || run.attempts >= 3;
   await save(service, record, final ? "blocked" : "backlog", record.stage ?? "voice_pending", next);
 }
 

@@ -2,7 +2,7 @@
 // part) and how to find clips (broll_search); what to show and how often is the canon's. The check is lib/broll-storyboard.ts.
 import { ApiError } from "@/lib/http";
 import { BROLL_CARD_MAX, BROLL_DIAGRAM, BROLL_HAND, BROLL_HL, BROLL_LIST, BROLL_MUSIC, BROLL_QUOTE, BROLL_RUN, BROLL_SCENE, brollClipIds, brollDiagramMost, brollFill, checkBroll, swapBrollClips, type BrollClipInfo, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
-import { BROLL_AMBIENCE, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, BROLL_TRACKS, rankBrollClips, restingOrigins } from "@/lib/broll";
+import { BROLL_AMBIENCE, BROLL_ORIGIN_MAX, BROLL_REST_VIDEOS, rankBrollClips, restingOrigins } from "@/lib/broll";
 import type { BrollTrack } from "@/lib/music-store";
 import { brollVideoOf, usableBrollRows } from "./broll-clips";
 import { createServiceSupabase } from "@/lib/supabase/server";
@@ -29,7 +29,7 @@ export async function brollCanon(service = createServiceSupabase()) {
 }
 
 export function brollStoryboardCard(input: { title: string; markdown: string; words: [number, number, string][]; durationSeconds: number; note?: string; leaseMinutes: number;
-  canon: { id: string; title: string } | null; look?: BrollLook; /** 음악 창고: the songs decided for this channel (none = the present list). */ tracks?: BrollTrack[] }) {
+  canon: { id: string; title: string } | null; look?: BrollLook; /** The songs this channel's videos may play (음악 창고's, else the engine's own). */ tracks: BrollTrack[] }) {
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
 
 ## 할 일 — B-roll 기획표
@@ -54,7 +54,7 @@ ${input.canon ? `- ${input.canon.title} (doc_id: ${input.canon.id}) — §2 화�
 - 검은 화면은 두 가지예요. black: "" = 검은 화면에 아래 자막만(그 말에 맞는 클립이 없을 때 억지로 고르지 않고 이걸 씁니다), black: "1. 소제목" = 소제목 카드(${BROLL_CARD_MAX}자까지, 번호는 윗줄에 따로 그려져요). 얼마나 자주인지는 정본 §2를 따릅니다.
 - 손글씨 문장(text)은 1~${BROLL_HAND.max}자이고 손글씨는 클립 장면 위에만 ${BROLL_HAND.seconds}초쯤 떠 있습니다(장면이 바뀌기 ${BROLL_HAND.min}초 넘게 전에 시작).
 - 곡(music): 첫 곡은 처음부터 깔리고, 다음 곡은 그 at 말에서 바뀝니다(앞 곡이 줄고 잠깐 비었다가 새 곡이 올라와요). ${BROLL_MUSIC.most}곡까지, 바꾸는 사이는 ${BROLL_MUSIC.apart}초 넘게. 언제 · 몇 번 바꾸는지는 정본 §2를 따릅니다. 고를 수 있는 곡:
-${(input.tracks?.length ? input.tracks : BROLL_TRACKS).map((t) => `  - ${t.file} — ${t.mood}`).join("\n")}
+${input.tracks.map((t) => `  - ${t.file} — ${t.mood}`).join("\n")}
 - 장소 소리(sound, 선택): 장면에 그 장소 소리를 목소리 아래로 아주 작게 깝니다(음악과 함께 목소리에 눌려요). 이어지는 장면에 같은 소리를 주면 끊기지 않고 한 번에 이어집니다. 어느 장면에 · 얼마나 자주인지는 정본 §2를 따릅니다. 고를 수 있는 소리:
 ${BROLL_AMBIENCE.map((s) => `  - ${s.file} — ${s.place}`).join("\n")}
 - 도식(diagram, 선택): 클립 장면 위에만 얹습니다(검은 화면 · 손글씨 장면에는 안 얹음). 화면이 살짝 어두워지고 흰 선과 글자가 항목마다 그 at 말에 맞춰 그려지듯 나타나 장면 끝까지 남아요. kind 네 가지: define = 정의 「A = B」(항목 2개) · list = 목록 1·2·3(항목 2~3개, 번호는 저절로) · compare = 비교 왼쪽 | 오른쪽(항목 2개) · flow = 흐름 → 화살표(항목 2~4개). 항목 글자는 1~${BROLL_DIAGRAM.chars}자, 도식 장면은 ${BROLL_DIAGRAM.min}~${BROLL_DIAGRAM.max}초, 마지막 항목은 장면 끝 ${BROLL_DIAGRAM.read}초 넘게 전에 나오게 합니다. 이 영상은 ${brollDiagramMost(input.durationSeconds)}곳까지, 도식 사이 ${BROLL_DIAGRAM.gap}초 이상, 같은 종류를 연달아 쓰지 않습니다. 어느 말에 · 몇 곳 쓰는지는 정본 §2를 따릅니다.
