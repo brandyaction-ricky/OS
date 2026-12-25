@@ -18,6 +18,8 @@ import { GivesPick, GivesTag, RefLine, SourceBox, TitleRuleList, TitleRuleNote, 
 import { JobLine, PatternsBox, RefBasis, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { ShortScriptScreen } from "./youtube-process-short-script";
 import { CardMakeScreen } from "./youtube-process-card";
+import { FlowEditor, FlowView } from "./youtube-process-toc";
+import { flowText } from "@/lib/youtube-process/flow";
 import { useChannelCards } from "./youtube-channel-styles";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 
@@ -59,6 +61,8 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   // 방향 맞음 · 벗어남: like 왜 눌렸나, it fills only what no person judged.
   const fitJob = useStaffJob(page, "direction", useCallback(() => { if (!dirtyNow.current) void reload(); }, [reload]));
   const [fitSend, setFitSend] = useState(false);
+  const flowJob = useStaffJob(page, "flow", useCallback(() => { if (!dirtyNow.current) void reload(); }, [reload]));
+  const [flowSend, setFlowSend] = useState(false);
   const [thumbAsk, setThumbAsk] = useState<{ tool: ThumbTool; count: number; frame?: ThumbFrameKind; look?: ThumbLook } | null>(null);
 
   const project = page.bundle?.project;
@@ -94,10 +98,14 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           if (!isConflict(reason) || !last.data) throw reason;
           // The PD's own AI may have written 「왜 눌렸나」 or 「방향 맞음 · 벗어남」 meanwhile: take those lines in and save again. Anything else asks to
           // reload as before. The 약속 is not edited here (영상 방향), so theirs is always the one to show.
-          const theirs = (await client.bundle(project.id)).stages.plan, { opening } = theirs.data, base = { ...last.data, opening }, merged = withTheirWhy(next, theirs.data, base);
+          const theirs = (await client.bundle(project.id)).stages.plan, { opening, flow } = theirs.data, base = { ...last.data, opening };
+          // A 목차 my AI wrote meanwhile comes in too, unless I changed mine: then it is asked like any other change.
+          const flowKept = (mine: YpPlan) => (mine.flow ?? "") === (last.data?.flow ?? "");
+          if (flowKept(next)) base.flow = flow;
+          const withFlow = (mine: YpPlan) => flowKept(mine) ? { ...mine, flow } : mine, merged = withTheirWhy(withFlow(next), theirs.data, base);
           if (!merged) throw reason;
           const saved = await send(merged, theirs.version);
-          setForm(current => current && { ...(withTheirWhy(current, theirs.data, base) ?? current), opening });
+          setForm(current => current && { ...(withTheirWhy(withFlow(current), theirs.data, base) ?? current), opening });
           return saved;
         });
         savedVersion.current = { project: project.id, version: result.stage.version, data: result.stage.data };
@@ -241,6 +249,10 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
           </div> : null}
         </YpSection>
         <YpSection n={2} title="이 영상이 말할 것" need>
+          {longform && (can("flow") || flowText(form.flow)) ? <div className={`yp-field${rev("draft.flow") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 흐름</b><span className="yp-opt">선택</span><span className="yp-gq">무엇을 어떤 순서로 설명하나요?</span>{rev("draft.flow") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
+            {can("flow") && running(flowJob) ? <JobLine job={flowJob} onRetry={() => setFlowSend(true)} /> : null}
+            {can("flow") ? <FlowEditor value={form.flow ?? ""} onChange={(flow, now) => edit({ flow }, now)}
+              tools={!flowText(form.flow) && !running(flowJob) ? <button type="button" className="yp-btn yp-sm" disabled={!form.body.trim()} title={form.body.trim() ? "적어 둔 글을 서론 · 본론 · 결론으로 정리해 줘요. 원래 글은 그대로예요." : `아래 「${PLAN_FIELD.body}」를 먼저 적어 주세요.`} onClick={() => setFlowSend(true)}><Sparkles size={14} /> 적은 글로 목차 만들기</button> : null} /> : <FlowView md={form.flow} />}</div> : null}
           {longform ? <div className="yp-field"><div className="yp-fld-h"><b>영상 목적</b><span className="yp-sp" />{roleMovable(project) ? <Link className="yp-btn yp-sm" href={roleHref}>{role ? "주제에서 바꾸기" : "주제에서 고르기"}</Link> : null}</div>
             {role ? <p className="yp-purpose"><b>{purposeName(role)}</b> {PURPOSE_LINE[role]}</p>
               : <div className="yp-note yp-warn" role="status"><div>아직 안 골랐어요. 주제에서 풀링 · 키풀링 · 키 가운데 하나를 골라 주세요.</div></div>}</div> : null}
@@ -293,6 +305,7 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
       <SendDialog page={page} task="plan" open={send} onClose={() => setSend(false)} job={job} queryDefault={project ? topicKeywords(projectName(project), project.yp.topic.target) : undefined} />
       <SendDialog page={page} task="source-why" open={whySend} onClose={() => setWhySend(false)} job={whyJob} />
       <SendDialog page={page} task="direction" open={fitSend} onClose={() => setFitSend(false)} job={fitJob} />
+      <SendDialog page={page} task="flow" open={flowSend} onClose={() => setFlowSend(false)} job={flowJob} />
       {project.yp.topic.type === "anim" ? <SendDialog page={page} task="thumbs" open={Boolean(thumbAsk)} onClose={() => setThumbAsk(null)} job={thumbsJob} extra={thumbAsk ?? undefined}
         queryDefault={topicKeywords(projectName(project), project.yp.topic.target)} /> : null}
     </div> : null}

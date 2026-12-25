@@ -122,3 +122,10 @@ test("키 세 포맷: each form reaches the cards and the review; unpicked reads
   assert.match(server, /if \(outline\.viewpoint\?\.confirmedAt\) throw new ApiError\(409, "FIELD_LOCKED"/, "locked once the page is confirmed");
   assert.doesNotMatch(server + read("lib/youtube-process/stages.ts"), /keyStyle|키 소개형/, "the old 키형 갈래 is gone and its 소개형 is not carried over");
 });
+
+test("the 관점 한 장 starts its 논점 차례 from the 기획안 목차; a video without one gets the same card as before (요청 2026-12-24)", () => {
+  const { viewpointCard } = load("lib/server/youtube-viewpoint.ts", { "@/lib/youtube-process/stages": stages });
+  const card = (plan) => viewpointCard({ plan }, () => "", 60, "유입형");
+  assert.match(card({ body: "재료", flow: "### 서론: 이유" }), /plan\.flow는 담당 PD가 기획안에 적은 목차입니다\. 3번 칸의 논점 차례는 이 차례에서 시작합니다/);
+  assert.doesNotMatch(card({ body: "재료" }), /목차/);
+});
