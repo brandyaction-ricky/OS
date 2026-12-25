@@ -42,8 +42,8 @@ export function AdReferencePhotos({ bundle, photoGuide, busy, run, receive, sele
       <button className="secondary-button" type="button" disabled={busy || !words.trim()} onClick={()=>void run(async()=>{
         setResults(await apiRequest(endpoint, {method:"POST",token:accessToken,body:JSON.stringify({action:"search-photos",query:words.trim()})}));
       })}>공개 사진 찾기</button>
-      {results && <div aria-live="polite">{results.candidates.length === 0 && <p>찾은 사진이 없어요. 검색어를 바꾸거나 원본을 올려 주세요.</p>}
-        {results.missing.length>0 && <p>검색할 수 없는 출처 · {results.missing.join(", ")}</p>}
+      {results && <div aria-live="polite">{results.candidates.length === 0 && <p>{results.missing.length ? "사진 사이트가 답하지 않아 다 찾지 못했어요. 잠시 뒤 다시 찾거나 원본을 올려 주세요." : "찾은 사진이 없어요. 검색어를 바꾸거나 원본을 올려 주세요."}</p>}
+        {results.missing.length>0 && <p>이번에 못 본 곳 · {results.missing.join(", ")}</p>}
         {results.candidates.map(photo=><div className="ic-row" key={photo.provider + photo.id}>
           {/* eslint-disable-next-line @next/next/no-img-element -- provider-hosted attribution thumbnail */}
           <img src={photo.thumb} width={70} height={64} alt="" loading="lazy" referrerPolicy="no-referrer"/>

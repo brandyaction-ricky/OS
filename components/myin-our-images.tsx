@@ -137,7 +137,7 @@ export function MyinOurImages({ runId, token, onSaved, onScene, open = false }: 
               {" · "}<a href={candidate.page} target="_blank" rel="noreferrer">{candidate.provider === "unsplash" ? "Unsplash" : "위키미디어"}</a></span>
             <small>{candidate.license}{candidate.check ? " · 사용 조건 확인 필요" : ""}</small>
             <button type="button" className="secondary-button compact" disabled={Boolean(busy)} onClick={() => use(candidate)}>{busy === photo.file ? "바꾸는 중…" : "사용하기"}</button>
-          </figcaption></figure>)}</div> : <small>맞는 후보가 없어요. 다른 말로 찾아 주세요.</small>}
+          </figcaption></figure>)}</div> : <small>{finding.missing.length ? "사진 사이트가 답하지 않아 다 찾지 못했어요. 잠시 뒤 다시 찾아 주세요." : "맞는 후보가 없어요. 다른 말로 찾아 주세요."}</small>}
       </div> : null}
     </li>; })}</ul> : <p>불러오는 중…</p>}
     {state && !state.open ? <small>전체 영상을 만드는 중이에요. 끝난 뒤에 바꿀 수 있어요.</small> : null}
