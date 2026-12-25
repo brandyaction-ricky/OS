@@ -14,7 +14,7 @@ export const nextStage = (gate: YpGate, yp: YpMeta): YpStage => gate === "draft"
 /** Fields the approver can tick in 수정 요청, per gate (S10-1). */
 export const GATE_FIELDS: Record<YpGate, Record<string, string>> = {
   topic: { "topic.title": "주제", "topic.type": "유형", "topic.target": "정밀 타겟", "topic.refs": "참고 영상", "topic.note": "전달 사항" },
-  draft: { "draft.tt": "제목 · 썸네일", "draft.format": "영상 형식", "draft.opening": "약속", "draft.body": "재료 · 논점 후보", "draft.closing": "남길 한 문장", "draft.note": "전달 사항 · 참고 영상" },
+  draft: { "draft.tt": "제목 · 썸네일", "draft.format": "영상 형식", "draft.flow": "영상 흐름", "draft.opening": "약속", "draft.body": "재료 · 논점 후보", "draft.closing": "남길 한 문장", "draft.note": "전달 사항 · 참고 영상" },
   review: { "make.final": "최종본", "make.thumbs": "최종 썸네일" },
   shorts: { "shorts.pick": "고른 쇼츠", "shorts.parts": "구간 · 첫 3초", "shorts.copy": "제목 · 설명" },
 };

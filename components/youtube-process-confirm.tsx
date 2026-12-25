@@ -6,12 +6,13 @@ import { ArrowLeft, Check } from "lucide-react";
 import { gateFields, gateName } from "@/lib/youtube-process/confirm";
 import { projectName, stepHref, kindLabel, type YpGate, type YpProject } from "@/lib/youtube-process/project";
 import { directionKey } from "@/lib/youtube-process/direction";
-import { finalPair, LOOK_LINE, LOOK_NAME, PURPOSE_LINE, purposeName, SLOTS, ypLook, type YpShortScript } from "@/lib/youtube-process/stages";
+import { finalPair, LOOK_LINE, LOOK_NAME, PLAN_FIELD, PURPOSE_LINE, purposeName, SLOTS, ypLook, type YpShortScript } from "@/lib/youtube-process/stages";
 import { checkShortScript } from "@/lib/youtube-process/short-script";
 import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
 import { errorMessage, youtubeProcessClient, type YpBundle, type YpClient, type YpMember } from "./youtube-process-data";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
+import { FlowView } from "./youtube-process-toc";
 import { FitLine } from "./youtube-process-direction";
 import { SourceBox, TitleRuleNote, useRefFacts, useTitleRules } from "./youtube-process-refs";
 import { ShortConfirmDetail } from "./youtube-process-short";
@@ -208,7 +209,7 @@ export function StepDetail({ project, gate, client }: { project: YpProject; gate
       {"source" in pair && pair.source ? <div><b className="yp-lbl">제목</b><SourceBox name={`제목 ${pair.slot}`} source={pair.source} ours={pair.title} ourGives={gives} can={false} /></div> : null}
       {gate === "draft" && pair.thumb?.source ? <div><b className="yp-lbl">썸네일</b><SourceBox name={`썸네일 ${pair.slot}`} source={pair.thumb.source} ours={pair.thumb.copy ?? ""} ourGives={gives} thumb can={false} /></div> : null}
       {"pair" in pair && pair.pair.changed ? <p className="yp-hint" style={{ margin: 0 }}>컨펌본: {plan.confirmed?.[pair.slot]?.title}{plan.confirmed?.[pair.slot]?.thumb?.copy && plan.confirmed[pair.slot]!.thumb!.copy !== pair.pair.copy ? ` · 「${plan.confirmed[pair.slot]!.thumb!.copy}」` : ""}{pair.pair.reason ? <><br />바꾼 이유: {pair.pair.reason}</> : null}</p> : null}</div>)}</div>
-    {gate === "draft" ? <div className="yp-field"><div className="yp-fld-h"><b>이 영상이 말할 것</b></div><ul className="yp-fl2">{project.yp.topic.role ? <li><b>영상 목적</b>{purposeName(project.yp.topic.role)} · {PURPOSE_LINE[project.yp.topic.role]}</li> : null}{project.yp.topic.type === "anim" ? <li><b>영상 형식</b>{look ? `${LOOK_NAME[look]} · ${LOOK_LINE[look]}` : "아직 안 고름"}</li> : null}{gives ? <li><b>해 주는 일</b>{gives}</li> : null}<li><b>오프닝 (첫 30초)</b>{plan.opening || "—"}</li><li><b>본론</b><div style={{ whiteSpace: "pre-wrap" }}>{plan.body || "—"}</div></li><li><b>클로징 · 다음 행동</b>{plan.closing || "—"}</li></ul>
+    {gate === "draft" ? <div className="yp-field"><div className="yp-fld-h"><b>이 영상이 말할 것</b></div>{project.yp.topic.type === "anim" || project.yp.topic.type === "live" ? <FlowView md={plan.flow} /> : null}<ul className="yp-fl2">{project.yp.topic.role ? <li><b>영상 목적</b>{purposeName(project.yp.topic.role)} · {PURPOSE_LINE[project.yp.topic.role]}</li> : null}{project.yp.topic.type === "anim" ? <li><b>영상 형식</b>{look ? `${LOOK_NAME[look]} · ${LOOK_LINE[look]}` : "아직 안 고름"}</li> : null}{gives ? <li><b>해 주는 일</b>{gives}</li> : null}<li><b>{PLAN_FIELD.opening}</b>{plan.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ whiteSpace: "pre-wrap" }}>{plan.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan.closing || "—"}</li></ul>
       {plan.note ? <><div className="yp-fld-h" style={{ marginTop: 8 }}><b>전달 사항</b></div><p style={{ margin: 0 }}>{plan.note}</p></> : null}</div>
       : <dl className="yp-kv" style={{ gridTemplateColumns: "110px minmax(0,1fr)", marginTop: 12 }}><dt>최종본</dt><dd>{final ? `v${final.v} · ${final.source === "myin" ? "자동 제작" : final.name}${final.durationSeconds ? ` · ${Math.floor(final.durationSeconds / 60)}분 ${Math.round(final.durationSeconds % 60)}초` : ""}` : "—"}</dd>
         <dt>남은 피드백</dt><dd>{open === null ? "—" : `${open}개`}</dd></dl>}

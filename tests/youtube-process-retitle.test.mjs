@@ -12,6 +12,7 @@ import * as stages from "../lib/youtube-process/stages.ts";
 import * as confirm from "../lib/youtube-process/confirm.ts";
 import * as sources from "../lib/youtube-process/sources.ts";
 import * as direction from "../lib/youtube-process/direction.ts";
+import * as flow from "../lib/youtube-process/flow.ts";
 import * as seoColumn from "../lib/seo-column.ts";
 import * as short from "../lib/youtube-process/short.ts";
 import * as discover from "../lib/youtube-process/discover.ts";
@@ -24,7 +25,7 @@ const source = await readFile(new URL("../lib/server/youtube-process-ai.ts", imp
 const compiled = { exports: {} };
 let written = null;
 const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
-  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/youtube-process/direction": direction, "@/lib/youtube-process/confirm": confirm, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
+  "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/youtube-process/direction": direction, "@/lib/youtube-process/flow": flow, "@/lib/youtube-process/confirm": confirm, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
   // Ten 기획 documents come back for 소구점 and 기획; the 패키징 정본 is the oldest of the 제목 · 썸네일 ones.
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
     : Array.from({ length: 10 }, (_, index) => ({ id: `${action}-${index}`, title: `기획 문서 ${index}` })) },
@@ -336,4 +337,24 @@ test("영상 방향: every AI that writes titles gets it, judges each one, and t
   assert.deepEqual(plain(await ai.saveDirection({}, "owner", asked, { items }, key, taken)), { judged: 0, off: 0 });
   assert.equal(written.data.titles[0].fit, undefined); assert.equal(written.data.thumbs[0].fit.why, "내 판단");
   assert.throws(() => ai.assertDirectionInputs(state("make")), (error) => error.code === "STAGE_LOCKED");
+});
+
+test("영상 흐름: the PD's own AI turns the written 재료 · 논점 후보 into a 목차, only into an empty one, and the text itself stays", async () => {
+  const asked = state("draft"), plan = asked.records.find((item) => item.metadata.packageKind === "yp_plan").metadata.yp;
+  assert.throws(() => ai.assertFlowInputs(asked), (error) => error.code === "FLOW_NO_BODY");
+  plan.body = "1. 소개팅 첫날\n2. 네 걸음";
+  const key = ai.flowInputKey(asked), md = "### 서론: 안 팔리는 이유\n- 처음 본 사람의 마음\n\n### 본론 1: 구매까지의 단계\n- 단계의 뜻\n\n### 결론: 적용하는 방법\n- 멈춘 단계 찾기";
+  assert.match(ai.flowCard(asked, 20), /"body": "1\. 소개팅 첫날\\n2\. 네 걸음"/);
+  await assert.rejects(ai.saveFlow({}, "owner", asked, { flow: "### 서론: 하나\n- 줄" }), (error) => error.code === "FLOW_INVALID");
+  assert.deepEqual(plain(await ai.saveFlow({}, "owner", asked, { flow: md })), { parts: 3 });
+  assert.deepEqual([written.kind, written.data.flow, written.data.body], ["plan", md, plan.body]);
+  // A frame nobody filled in is still empty; one written line is a person's, and it also closes the job (another key).
+  plan.flow = "### 서론: \n- "; ai.assertFlowInputs(asked); assert.equal(ai.flowInputKey(asked), key);
+  plan.flow = "### 서론: 내가 쓴 제목"; assert.throws(() => ai.assertFlowInputs(asked), (error) => error.code === "FLOW_WRITTEN"); assert.notEqual(ai.flowInputKey(asked), key);
+  assert.throws(() => ai.assertFlowInputs(state("outline")), (error) => error.code === "STAGE_LOCKED");
+  // The 원고 inputs carry it, and are the same as before for a video without one.
+  const outline = state("outline"), same = ai.v1ScriptInputKey(outline);
+  assert.equal(ai.v1ScriptCardInputs(outline, { targetMinutes: 8, role: "유입형" }).inputs.plan.flow, undefined);
+  outline.records.find((item) => item.metadata.packageKind === "yp_plan").metadata.yp.flow = md;
+  assert.equal(ai.v1ScriptCardInputs(outline, { targetMinutes: 8, role: "유입형" }).inputs.plan.flow, md); assert.notEqual(ai.v1ScriptInputKey(outline), same);
 });

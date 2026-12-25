@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { BROLL_MIN_CHARS } from "@/lib/youtube-script-check";
 import type { CanonTrace } from "@/lib/youtube-process/canon-trace";
+import { flowText } from "@/lib/youtube-process/flow";
 import { keyFormLine, keyFormOf, purposeClash, purposeName, ypFormat, ypPullStyle, ypPurpose, ypPurposeNow, ypViewFamily, type YpKeyForm } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import { channelCanonDoc, roleDoc, roleDocs, type RoleDoc } from "./canon-roles";
@@ -96,10 +97,10 @@ export function assertViewpointInputs(state: Pipeline) {
 }
 export function viewpointInputKey(state: Pipeline) {
   const { project, plan, outline } = v1Stages(state);
-  const { confirmed, opening, body, closing, note } = plan.data;
+  const { confirmed, opening, body, closing, note } = plan.data, flow = flowText(plan.data.flow);
   // A 키콘텐츠's page is written in the order of its 키 포맷, so another one picked meanwhile closes the job.
   const form = viewpointPurpose(state) === "판매형" ? [keyFormOf(outline.data.keyForm)] : [];
-  return digest(["yp-v1-viewpoint", topicKeyPart(project.yp.topic), project.title, confirmed, opening, body, closing, note, ...form]);
+  return digest(["yp-v1-viewpoint", topicKeyPart(project.yp.topic), project.title, confirmed, opening, body, closing, note, ...(flow ? [flow] : []), ...form]);
 }
 /** The 영상 목적 a new 관점 한 장 is made for (주제에서 고른 것 하나). */
 export const viewpointPurpose = (state: Pick<Pipeline, "source" | "records">) => {
@@ -113,7 +114,7 @@ export const scriptPurpose = (state: Pick<Pipeline, "source" | "records">) => {
 };
 
 export function viewpointCard(inputs: unknown, list: (fullRead: string) => string, leaseMinutes: number, role: string, broll = false, previous = "", keyForm?: YpKeyForm) {
-  const form = keyFormLine(role, keyForm);
+  const form = keyFormLine(role, keyForm), flow = Boolean((inputs as { plan?: { flow?: string } }).plan?.flow);
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다. 원고 본문은 쓰지 않습니다.
 
 ## 할 일 — 6단계 관점 한 장 (담당자 확인 전)
@@ -127,7 +128,7 @@ export function viewpointCard(inputs: unknown, list: (fullRead: string) => strin
 7. 확인 범위 — 읽은 절 · 연 문서 · 확인하지 못한 것
 - 영상 목적은 주제에서 고른 ${purposeName(role)}입니다. 목적에 따라 달라지는 것은 본문 3절 「목적별 차이」뿐이고, 판매가 들어가는 편(키풀링 · 키)은 그 절의 지키는 선도 따릅니다.${form ? `\n- ${form}` : ""}
 - 칸마다 「## 1. 약속」처럼 제목을 달고, 대표가 바로 고쳐 적을 수 있게 짧게 씁니다.
-- 입력의 plan은 기획안(약속 · 재료와 논점 후보 · 남길 한 문장)입니다. 후보일 뿐이니 정본에 맞지 않는 것은 버립니다. 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 원문을 직접 찾아 확인하기 전에는 사실로 적지 않고 4번 칸에 〔 〕로 둡니다(「[공통] 집필 — 관점형」 3-3).
+- 입력의 plan은 기획안(약속 · 재료와 논점 후보 · 남길 한 문장)입니다. 후보일 뿐이니 정본에 맞지 않는 것은 버립니다. 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 원문을 직접 찾아 확인하기 전에는 사실로 적지 않고 4번 칸에 〔 〕로 둡니다(「[공통] 집필 — 관점형」 3-3).${flow ? "\n- plan.flow는 담당 PD가 기획안에 적은 목차입니다. 3번 칸의 논점 차례는 이 차례에서 시작합니다. 정본에 맞추느라 순서를 바꾸거나 빼거나 더한 곳은 3번 칸 끝에 「목차와 다른 점: …」으로 이유와 함께 적습니다. 목차의 제목은 설명하는 말이라 원고 문장으로 옮기지 않습니다." : ""}
 - 입력의 packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(0절 1번). 이 작업은 셋 다 기획안에서 컨펌된 뒤에만 열립니다.
 
 ## 먼저 끝까지 열 문서

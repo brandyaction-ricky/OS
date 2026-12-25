@@ -387,6 +387,7 @@ function demoFilledStages(project: YpProject): YpStagesView {
   const plan = emptyStage("plan", kind);
   if (at >= 1) Object.assign(plan, { titles: [{ id: "t1", text: "[예시] 저녁마다 지치는 진짜 이유", source: demoSource({ title: "[예시] 월요일마다 지치는 사람의 진짜 이유", lead: "문구", helped: ["주제"], basis: "제목이 「월요일마다」로 때를 콕 집어 내 이야기처럼 읽힌다", structure: "[때]마다 지치는 진짜 이유", cannot: "출연한 의사의 경력", ai: ["lead", "helped", "cannot"] }) }, { id: "t2", text: "[예시] 일이 두 개뿐인데 왜 힘들까" }, { id: "t3", text: "" }],
     thumbs: [{ id: "h1", mode: "text", screen: "책상에 엎드린 사람", copy: "일은 두 개인데", source: demoSource({ title: "[예시] 할 일은 세 개인데 왜 못 끝낼까", structure: "일은 N 개인데", copy: "할 일은 세 개인데" }) }, { id: "h2", mode: "text", screen: "시계와 할 일 목록", copy: "왜 지칠까" }],
+    flow: "### 서론: 할 일이 적어도 지치는 이유\n- 하루 일이 두 개뿐인데 지친 날\n- 지치는 것은 일의 양이 아니라는 뜻\n\n### 본론 1: 결정이 사람을 지치게 하는 방식\n- 작은 선택이 쌓이는 과정\n- 기준이 없을 때 매번 새로 고르게 되는 이유\n\n### 본론 2: 고를 것을 줄이는 방법\n- 미리 정해 두면 좋은 기준 세 가지\n- 상황별 예시\n\n### 결론: 오늘 저녁에 적용하는 방법\n- 내가 자주 고르는 것 하나 찾기",
     opening: "[예시] 하루 일이 두 개뿐인데 왜 지치는지 알려 준다", body: "재료: 퇴근길 지하철에서 한숨 쉬는 장면\n논점: 지치는 건 할 일이 아니라 결정이 많아서다\n논점: 기준이 없으면 작은 선택도 매번 새로 고른다", closing: "[예시] 피로는 일의 양보다 내가 고른 기준의 수에서 온다" });
   // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
   if (project.id === "demo-p14" || project.id === "demo-p15") Object.assign(plan, { format: "pulling", pullStyle: "view" });

@@ -150,6 +150,8 @@ export const ypVoiceStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null |
 export type YpPlanRef = YpRef & { gives?: string };
 export interface YpPlan {
   titles: { id: string; text: string; source?: YpSource; fit?: YpFit }[]; thumbs: YpThumb[];
+  /** 영상 흐름 목차 (flow.ts), as markdown; never needed for the 컨펌. */
+  flow?: string;
   opening: string; body: string; closing: string; note: string; extraRefs: YpPlanRef[]; stats?: YpStat[]; format?: YpFormat; pullStyle?: YpPullStyle; voiceStyle?: YpVoiceStyle; engine?: "base" | "r16";
   /** The staff AI's last draft: who made it, and (when the PD had already written) the draft waiting beside the fields. */
   /** lack: 「참고 영상 부족」 — every stage was searched and too few videos passed, so the AI made no title or copy. */
@@ -464,7 +466,7 @@ export const thumbFilled = (thumb?: YpThumb | null) => Boolean(thumb && ((thumb.
 /** 영상 QA 6/7: what the 기획안 컨펌 counts as a filled 썸네일 — a picture for 롱폼 애니메이션, else a picture or words — so the 점검표 and the button agree. */
 export const thumbReady = (thumb: YpThumb | null | undefined, kind?: YpKind | null) => kind === "anim" ? Boolean(thumb?.path && thumb.mode === "img") : thumbFilled(thumb);
 /** 기획안의 세 칸 (정본 위계, 대표 2026-12-16): 기획안은 약속 · 재료와 논점 후보 · 남길 한 문장까지만 정하고, 도입 꼴 · 개수 · 맺음 · 권유는 원고 정본이 정한다.
- * The stored keys stay opening / body / closing. */
+ * The stored keys stay opening / body / closing. 영상 흐름(flow, 요청 2026-12-24)은 PD가 적는 차례 후보라 이 셋에 들지 않는다: 차례는 관점 한 장이 확정한다. */
 /** 영상 목적 (대표 2026-12-14 용어 통일, 유튜브 채널 지도): the stored values stay 유입형 · 전환형 · 판매형; staff and AI see these names. */
 export const PURPOSE_NAME: Record<string, string> = { 유입형: "풀링 콘텐츠", 전환형: "키풀링 콘텐츠", 판매형: "키콘텐츠" };
 export const purposeName = (role: string) => PURPOSE_NAME[role] ?? role;
@@ -502,8 +504,8 @@ export function confirmPlan(plan: YpPlan, at: string): NonNullable<YpPlan["confi
   return confirmed;
 }
 /** Plan fields → the keys the approver ticks in 수정 요청 (GATE_FIELDS.draft). */
-export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "voiceStyle" | "engine" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
-  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", voiceStyle: "draft.format", engine: "draft.format", thumbs: "draft.tt", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
+export const PLAN_FIELD_KEY: Record<"titles" | "thumbs" | "format" | "pullStyle" | "voiceStyle" | "engine" | "flow" | "opening" | "body" | "closing" | "note" | "extraRefs" | "stats", string> = {
+  titles: "draft.tt", format: "draft.format", pullStyle: "draft.format", voiceStyle: "draft.format", engine: "draft.format", thumbs: "draft.tt", flow: "draft.flow", opening: "draft.opening", body: "draft.body", closing: "draft.closing", note: "draft.note", extraRefs: "draft.note", stats: "draft.note",
 };
 
 // ── 구성안 (S4) ──

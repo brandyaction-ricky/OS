@@ -2471,3 +2471,38 @@
 .linear-shell .ui-v2.yp .yp-music-field{display:grid;gap:4px;min-width:0;font-size:13px;font-weight:700}
 .linear-shell .ui-v2.yp .yp-music-field .yp-in{font-weight:400}
 }
+/* 영상 흐름 목차 (요청 2026-12-24): whole on the page, never a scroll box of its own. */
+@layer os.screen {
+.linear-shell .ui-v2.yp .yp-toc{display:grid;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);font-size:15px;line-height:1.6;color:var(--text);overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-toc h4,.linear-shell .ui-v2.yp .yp-toc-head{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:15px;font-weight:700;line-height:1.6}
+.linear-shell .ui-v2.yp .yp-toc-part{flex:none;min-width:44px;font-size:13px;font-weight:700;line-height:24px;color:var(--accent-2)}
+.linear-shell .ui-v2.yp .yp-toc ul{margin:4px 0 0;padding:0;list-style:none}
+.linear-shell .ui-v2.yp .yp-toc li{position:relative;margin-left:52px;padding-left:14px}
+.linear-shell .ui-v2.yp .yp-toc li::before{content:"";position:absolute;left:2px;top:.7em;width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.linear-shell .ui-v2.yp .yp-toc-row{position:relative;display:flex;align-items:flex-start;gap:4px;border-radius:6px}
+.linear-shell .ui-v2.yp .yp-toc-in{flex:1;min-width:0;field-sizing:content;resize:none;overflow:hidden;min-height:0;margin:0;padding:0 4px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;line-height:inherit}
+.linear-shell .ui-v2.yp .yp-toc-in:hover{background:var(--surface-hover)}
+.linear-shell .ui-v2.yp .yp-toc-in:focus{background:var(--panel);outline:2px solid var(--accent);outline-offset:1px}
+.linear-shell .ui-v2.yp .yp-toc-acts{position:absolute;top:0;right:0;display:flex;border-radius:6px;background:var(--panel);box-shadow:0 0 0 1px var(--line);opacity:0;pointer-events:none}
+.linear-shell .ui-v2.yp .yp-toc-row:is(:hover,:focus-within) .yp-toc-acts{opacity:1;pointer-events:auto}
+.linear-shell .ui-v2.yp .yp-toc-acts .yp-ib.yp-xs{height:24px}
+.linear-shell .ui-v2.yp .yp-toc li .yp-toc-in:focus{padding-right:96px}
+.linear-shell .ui-v2.yp .yp-toc-head .yp-toc-in:focus{padding-right:124px}
+.linear-shell .ui-v2.yp .yp-card-b .yp-toc{padding:10px 12px;gap:10px;font-size:14px}
+.linear-shell .ui-v2.yp .yp-card-b .yp-toc h4{font-size:14px;flex-direction:column;gap:0}
+.linear-shell .ui-v2.yp .yp-card-b .yp-toc li{margin-left:0}
+@media (hover:none){
+.linear-shell .ui-v2.yp .yp-toc-row:not(:focus-within) .yp-toc-acts{display:none}
+.linear-shell .ui-v2.yp .yp-toc-row:focus-within{flex-wrap:wrap}
+.linear-shell .ui-v2.yp .yp-toc-acts{position:static;margin-left:auto}
+.linear-shell .ui-v2.yp .yp-toc-acts .yp-ib.yp-xs{width:36px;height:36px}
+.linear-shell .ui-v2.yp .yp-toc-in{padding-block:6px}
+.linear-shell .ui-v2.yp .yp-toc :is(li,.yp-toc-head) .yp-toc-in:focus{padding-right:4px}
+.linear-shell .ui-v2.yp .yp-toc-edit li::before{top:1.1em}
+.linear-shell .ui-v2.yp .yp-toc-head .yp-toc-part{line-height:36px}
+}
+@media (max-width:760px){
+.linear-shell .ui-v2.yp .yp-toc{padding:12px}
+.linear-shell .ui-v2.yp .yp-toc li{margin-left:0}
+}
+}

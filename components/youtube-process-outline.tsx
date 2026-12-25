@@ -16,6 +16,8 @@ import { JobLine, SendDialog, useStaffJob } from "./youtube-process-ai";
 import { DirectionCard } from "./youtube-process-direction";
 import { GateBanner, hhmm, LockedStep, stepAction, Subject, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
+import { FlowView } from "./youtube-process-toc";
+import { flowText } from "@/lib/youtube-process/flow";
 import { useRefFacts } from "./youtube-process-refs";
 import { ScriptReview2 } from "./youtube-process-review2";
 import { PdCheck } from "./youtube-process-pd-check";
@@ -471,6 +473,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           <div className="yp-muted" style={{ fontSize: 13, marginBottom: 6 }}>컨펌본 · 제목 A × 썸네일 A</div>
           <div className="yp-yt-pick"><YtLookPicker /></div>
           <YtCard page={page} thumb={confirmed?.A?.thumb} title={confirmed?.A?.title ?? ""} />
+          {flowText(plan?.flow) ? <><div className="yp-lbl" style={{ marginTop: 10 }}>영상 흐름</div><FlowView md={plan?.flow} /></> : null}
           <ul className="yp-fl2" style={{ marginTop: 10 }}><li><b>{PLAN_FIELD.opening}</b>{plan?.opening || "—"}</li><li><b>{PLAN_FIELD.body}</b><div style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>{plan?.body || "—"}</div></li><li><b>{PLAN_FIELD.closing}</b>{plan?.closing || "—"}</li></ul>
         </> : <ul className="yp-open-list">{[...project.yp.topic.refs, ...(plan?.extraRefs ?? [])].map((ref, index) => <li key={`${ref.url}-${index}`}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? refFacts(ref)?.title ?? ref.url}</a></li>)}
           {!project.yp.topic.refs.length && !plan?.extraRefs.length ? <li className="yp-pempty">없음</li> : null}</ul>}</div></section>
