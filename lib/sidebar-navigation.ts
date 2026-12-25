@@ -11,7 +11,7 @@ const WORKSPACES: { id: SidebarWorkspace; label: string }[] = [
 
 function workspaceFor(id: string): SidebarWorkspace {
   if (id === "ceo" || id === "home") return "priority";
-  if (id === "content" || id === "automation" || id === "threads" || id.startsWith("yt-")) return "content";
+  if (id === "overview" || id === "content" || id === "automation" || id === "threads" || id.startsWith("yt-")) return "content";
   if (id === "knowledge" || id === "team") return "knowledge";
   if (id === "hr" || id === "finance") return "operations";
   return "system";
@@ -30,7 +30,7 @@ export function restoreSidebarGroups(ids: string[], activeId: string, stored: un
   const known = [...new Set(ids)].filter(id => id !== "home");
   const hasPreference = known.some(id => typeof values[id] === "boolean");
   const openId = known.includes(activeId) ? activeId : known.find(id => values[id] === true)
-    ?? (!hasPreference ? known.find(id => id === "content") : undefined);
+    ?? (!hasPreference ? known.find(id => id === "overview") ?? known.find(id => id === "content") : undefined);
   return Object.fromEntries(known.map(id => [id, id === openId]));
 }
 

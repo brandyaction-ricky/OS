@@ -210,7 +210,7 @@ export function PublishingDashboard(props: Props) {
     <div className="yp-pulse" hidden={!!channel.route}>
     <div className="yp-pulse-top">{navigation}{sync}</div>
     {classroom ? <div className="yp-pulse-platforms">
-      <Link className="yp-pulse-space" href="/content/overview"><ArrowLeft size={15} /> 한눈에 보기로</Link>
+      <Link className="yp-pulse-space" href="/content/overview"><ArrowLeft size={15} /> 본 채널로</Link>
       <span className="yp-pulse-label"><Mark platform="youtube" />언어·경제교실</span>
     </div> : <div className="yp-pulse-platforms" role="group" aria-label="플랫폼 필터">
       <button type="button" aria-pressed={platform === "all"} onClick={() => { setPlatform("all"); setKey(""); setLimit(20); setQuery(""); }}>전체</button>

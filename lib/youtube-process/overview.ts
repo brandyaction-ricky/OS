@@ -30,7 +30,10 @@ export interface OvRow {
   id: string; channel: TopicPlatform; title: string; stage: string; assigneeId: string | null; state: OvState;
   /** The one line under the title: what is happening now. */
   now: string; since: string | null; href: string; gate?: YpGate; job?: OvJob; failures?: string[]; productionError?: string; pastJobs?: OvJob[]; overdue?: boolean;
+  /** 지금 할 일 (KPI 기획서 2026-12-23 2쪽): what this row asks of the viewer now; absent when it is someone else's turn. */
+  todo?: OvTodo;
 }
+export type OvTodo = "ok" | "fix" | "retry" | "result" | "make";
 export interface OvDecision { at: string; title: string; what: string; href: string; channel: TopicPlatform }
 
 // content-platforms projectPlatform, kept here because that module pulls server-only code into the unit tests.
@@ -105,6 +108,7 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
     const pastJobs = candidates.filter(item => item !== job);
     const base = { id: project.id, channel: platformOf(project.yp.topic), title: projectName(project), stage: `${Math.min(next.step + 1, next.total)}/${next.total} · ${next.stepName}`,
       assigneeId: project.assigneeId, href: next.href, ...(gate ? { gate } : {}), ...(job ? { job } : {}), ...(failures.length ? { failures } : {}), ...(pastJobs.length ? { pastJobs } : {}) };
+    const turn = actionable && responsible === me.id;
     if (gate && info?.state === "wait") {
       // A PD can optionally self-confirm elsewhere. This inbox is for the approver
       // who can rule on a pending request, with a fallback for older unnamed requests.
@@ -113,15 +117,15 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
     }
     else if (job?.status === "done") {
       const mine = actionable && job.id && job.report && (job.ownerId === me.id || responsible === me.id);
-      rows.push({ ...base, state: mine ? "result" : "human", now: `AI 결과 도착 · ${job.task}${mine ? "" : " · 담당자 확인 중"}`, since: job.doneAt ?? job.requestedAt });
+      rows.push({ ...base, state: mine ? "result" : "human", ...(turn ? { todo: "result" as const } : {}), now: `AI 결과 도착 · ${job.task}${mine ? "" : " · 담당자 확인 중"}`, since: job.doneAt ?? job.requestedAt });
     }
     else if (job?.status === "blocked" || (job?.status === "active" && job.leaseLive === false)) {
       const since = job.claimedAt ?? job.requestedAt;
-      rows.push({ ...base, state: "blocked", now: job.status === "active" ? `응답 없음 · ${elapsed(since, now)}` : `${job.task} · 다시 확인 필요`, since });
+      rows.push({ ...base, state: "blocked", ...(turn || (actionable && job.ownerId === me.id) ? { todo: "retry" as const } : {}), now: job.status === "active" ? `응답 없음 · ${elapsed(since, now)}` : `${job.task} · 다시 확인 필요`, since });
     }
     else if (job) rows.push({ ...base, state: job.status === "active" ? "ai" : "wait", now: job.status === "active" ? `${job.task} · ${elapsed(job.claimedAt ?? job.requestedAt, now)}` : `${job.task} · 실행 대기`, since: job.claimedAt ?? job.requestedAt });
     else if (next.tone === "hold") rows.push({ ...base, state: "wait", now: next.text, since: info?.decidedAt ?? null });
-    else rows.push({ ...base, state: "human", now: next.tone === "fix" ? next.text : `다음: ${next.button}`, since: project.yp.contentUpdatedAt });
+    else rows.push({ ...base, state: "human", ...(turn ? { todo: next.tone === "fix" ? "fix" as const : "make" as const } : {}), now: next.tone === "fix" ? next.text : `다음: ${next.button}`, since: project.yp.contentUpdatedAt });
   }
   for (const item of threads) {
     if (!me.id || item.ownerId !== me.id || ["cancelled", "deleted"].includes(item.status) || (item.isTest && !includeTests)) continue;
@@ -140,6 +144,9 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
       href: `/automation/${item.status === "review" && !waitingForTeam ? "review" : "threads"}?sel=${encodeURIComponent(item.id)}` });
   }
   for (const row of rows) {
+    if (row.state === "decide") row.todo = "ok";
+    else if (row.state === "result") row.todo = "result";
+    else if (row.channel === "threads" && (includeTests || !testTitle(row.title)) && (row.state === "human" || row.state === "blocked")) row.todo = row.state === "blocked" ? "retry" : "make";
     row.overdue = Boolean(row.since && (row.state === "decide" || row.state === "result" || row.state === "human" || (row.state === "wait" && row.gate && !row.job))
       && !row.now.startsWith("보류됨") && now - Date.parse(row.since) > 7 * 86_400_000);
   }
@@ -147,6 +154,10 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
   rows.sort((a, b) => OV_STATES.findIndex(s => s.state === a.state) - OV_STATES.findIndex(s => s.state === b.state) || (a.since ?? "9999").localeCompare(b.since ?? "9999"));
   return { rows, done };
 }
+
+const TODO_ORDER: Record<OvTodo, number> = { ok: 0, fix: 0, retry: 1, result: 2, make: 3 };
+/** 지금 할 일: work a person waits on first (컨펌 · 고칠 것), then what is stuck, AI results, and what to make — the longest wait first. */
+export const myTurns = (rows: OvRow[]) => rows.filter(row => row.todo).sort((a, b) => TODO_ORDER[a.todo!] - TODO_ORDER[b.todo!] || (a.since ?? "9999").localeCompare(b.since ?? "9999"));
 
 /** 오늘 내린 결정 (daysAgo 0) · 어제 (1): steps confirmed, sent back or held that Korean day, newest first. */
 export function decisionsToday(projects: YpProject[], now = Date.now(), daysAgo = 0, includeTests = false, decidedBy?: string) {
@@ -194,7 +205,7 @@ export function changedRows(before: OvRow[], after: OvRow[]) {
 
 /** Keep approvals, delivered results and running jobs distinct on every menu. */
 export function overviewCounts(rows: OvRow[]) {
-  const total = { decide: 0, result: 0, ai: 0 };
+  const total = { decide: 0, result: 0, ai: 0 }, todo = rows.filter(row => row.todo).length;
   const by: Partial<Record<TopicPlatform, typeof total>> = {};
   for (const { state, channel } of rows) {
     if (state !== "decide" && state !== "result" && state !== "ai") continue;
@@ -202,8 +213,10 @@ export function overviewCounts(rows: OvRow[]) {
     slot[state] += 1;
     total[state] += 1;
   }
-  return { ...total, by };
+  return { ...total, todo, by };
 }
+/** The same numbers with what 홈 needs: every row that is my turn (to add up without counting one twice) and the first three. */
+export const homeCounts = (rows: OvRow[]) => { const mine = myTurns(rows); return { ...overviewCounts(rows), mine: mine.map(row => row.id), next: mine.slice(0, 3).map(({ id, title, channel, todo }) => ({ id, title, channel, todo })) }; };
 
 /**
  * 멈춘 일 정리 (대표 12-17 「관리하기 편하게」): the work past 7 days, grouped by the person it waits on, oldest first, each line

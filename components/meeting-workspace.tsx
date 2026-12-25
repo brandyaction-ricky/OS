@@ -46,6 +46,7 @@ import { PRIMARY_MEETING_BUSINESSES, resolveMeetingBusiness } from "@/lib/meetin
 import { buildMeetingRawDocument, buildMeetingSummaryDocument } from "@/lib/meeting-documents";
 import type { OsRecord } from "@/lib/record-types";
 import { useSession } from "./session-provider";
+import { KpiAgenda } from "./youtube-process-kpi-parts";
 import { audioMinutes, CostTag, fileAsk, recordAsk, summaryAsk, useCostConfirm, useCostModels } from "./cost-notice";
 
 function meta(record: OsRecord | null, key: string) {
@@ -549,6 +550,7 @@ export function MeetingWorkspace({initialTab="meetings"}:{initialTab?:"meetings"
               <X size={16} />
             </button>
           </div>
+          <KpiAgenda />
           {prep.map((entry) => (
             <div className="meeting-prep-business" key={entry.label}>
               <h3>{entry.label}</h3>

@@ -626,13 +626,18 @@ export async function resolveStoppedJob(actor: RequestActor, jobId: string, acti
 }
 
 /** 채택 on 한눈에 보기: the result is taken, so it leaves everyone's list. Only on a video this person can see. */
-export async function adoptStaffJob(actor: RequestActor, jobId: string, projectIds: Set<string>) {
+export async function adoptStaffJob(actor: RequestActor, jobId: string, projectIds: Set<string>, undo = false) {
   const { data, error } = await service().from("os_records").select("*").eq("id", jobId).eq("record_type", "ai_job").eq("metadata->>kind", STAFF_AI_JOB_KIND)
     .eq("status", "done").is("archived_at", null).maybeSingle();
   if (error) throw dbError();
   if (!data || !projectIds.has(String(data.parent_id))) throw new ApiError(404, "STAFF_AI_JOB_NOT_FOUND", "이 결과를 찾지 못했어요. 목록을 다시 불러와 주세요.");
   const job = data as OsRecord;
   const m = meta(job);
+  // 되돌리기: only the person who took it puts it back.
+  if (undo) {
+    if (m.adoptedAt && m.adoptedBy === actor.ownerId) await saveJob(job, { metadata: { ...m, adoptedAt: undefined, adoptedBy: undefined } });
+    return { adopted: false };
+  }
   if (m.adoptedAt) return { adopted: true };
   await saveJob(job, { metadata: { ...m, adoptedAt: new Date().toISOString(), adoptedBy: actor.ownerId } });
   return { adopted: true };

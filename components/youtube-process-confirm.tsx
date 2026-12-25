@@ -174,7 +174,7 @@ export function YoutubeConfirmScreen() {
 }
 
 /** What the approver decides on for 기획안 (A · B · (C) as they look on YouTube, the 영상 흐름) and 최종 검토 (final, thumbnails, open feedback). */
-function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGate; client: YpClient }) {
+export function StepDetail({ project, gate, client }: { project: YpProject; gate: YpGate; client: YpClient }) {
   const [bundle, setBundle] = useState<YpBundle | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");

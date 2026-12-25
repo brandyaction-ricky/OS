@@ -3,7 +3,7 @@
 import { resultInbox } from "@/lib/youtube-process/result-inbox";
 import { useEffect, useState, type ReactNode } from "react";
 import { apiRequest, youtubeMe } from "@/lib/api-client";
-import type { overviewCounts } from "@/lib/youtube-process/overview";
+import type { homeCounts } from "@/lib/youtube-process/overview";
 import type { YoutubeV1Mode } from "@/lib/youtube-process/gate";
 import { useSession } from "./session-provider";
 
@@ -74,7 +74,9 @@ export function useYoutubeConfirmWaiting(enabled: boolean, path: string) {
  * platform. Asked every five minutes while the window is visible and after each decision, not on every page: each ask reads the
  * whole project list on the server, and a menu badge does not need to be fresher than that.
  */
-type OverviewCounts = ReturnType<typeof overviewCounts>;
+type OverviewCounts = ReturnType<typeof homeCounts>;
+// The menu and 홈 ask at the same moment: one answer serves both.
+let asked: { viewer: string; at: number; event?: Event; counts: Promise<OverviewCounts | undefined> } | null = null;
 export function useContentOverviewCounts(enabled: boolean) {
   const { accessToken, profile, demo } = useSession();
   const viewer = profile?.id;
@@ -82,23 +84,24 @@ export function useContentOverviewCounts(enabled: boolean) {
   useEffect(() => {
     if (!enabled || !viewer || (!demo && !accessToken)) return;
     let latest = 0;
-    const load = () => {
+    const load = (event?: Event) => {
       if (document.visibilityState !== "visible") return;
       const version = ++latest;
       // The demo counts in the browser; both modules load only here so the shell bundle stays small.
-      const next = demo ? Promise.all([import("./youtube-process-data"), import("@/lib/youtube-process/overview")]).then(async ([data, rules]) => {
+      const next = asked && asked.viewer === viewer && Date.now() - asked.at < 3_000 && (!event || asked.event === event) ? asked.counts : demo ? Promise.all([import("./youtube-process-data"), import("@/lib/youtube-process/overview")]).then(async ([data, rules]) => {
         const result = await data.youtubeProcessClient(null, true)!.overview("main");
         const { projects, jobs, canConfirm, threads } = result;
         const { rows } = rules.overviewRows(projects, jobs, { id: viewer, canConfirm }, Date.now(), threads ?? []);
-        return rules.overviewCounts(resultInbox(rows, result).rows);
+        return rules.homeCounts(resultInbox(rows, result).rows);
       }) : apiRequest<{ counts?: OverviewCounts } | null>("/api/v1/content/youtube/overview?counts=1", { token: accessToken ?? "" }).then(result => result?.counts);
+      if (next !== asked?.counts) asked = { viewer, at: Date.now(), event, counts: next };
       next.then(counts => {
         // Earlier responses combined approvals with arrived results. Never show that total as approvals.
         if (version === latest) setSnapshot(typeof counts?.result === "number" && counts.by ? { viewer, counts } : null);
       }, () => undefined);
     };
     load();
-    const timer = window.setInterval(load, 300_000);
+    const timer = window.setInterval(() => load(), 300_000);
     window.addEventListener(YP_CONFIRM_EVENT, load);
     return () => { latest++; window.clearInterval(timer); window.removeEventListener(YP_CONFIRM_EVENT, load); };
   }, [enabled, accessToken, demo, viewer]);

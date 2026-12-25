@@ -32,7 +32,7 @@ import { canOpenMenu } from "@/lib/menu-access";
 import { useMenuAccess } from "./use-menu-access";
 import { useContentOverviewCounts, useYoutubeCanConfirm, useYoutubeConfirmWaiting, useYoutubeV1Access } from "./use-youtube-confirm";
 import type { YoutubeV1Mode } from "@/lib/youtube-process/gate";
-import { OVERVIEW_PAGE, YOUTUBE_V1_CEO_STAGE, YOUTUBE_V1_STEP_PAGES, youtubeV1EntrySelected, youtubeV1StageId, youtubeV1Stages } from "@/lib/youtube-process/navigation";
+import { OVERVIEW_PAGE, WORK_NOW_HREF, YOUTUBE_V1_CEO_STAGE, YOUTUBE_V1_STEP_PAGES, youtubeV1EntrySelected, youtubeV1StageId, youtubeV1Stages } from "@/lib/youtube-process/navigation";
 import { fullscreenScreen } from "@/lib/fullscreen-screen";
 import { roleLabel } from "@/lib/company-settings";
 import { DevelopmentRequestDrawer } from "./development-request-drawer";
@@ -66,13 +66,17 @@ function workDescription(work: WorkCounts | null) {
     work.ai && `AI 처리 중 ${work.ai}건`].filter(Boolean).join(" · ") || undefined;
 }
 
-function WorkBadges({ work, entry = false }: { work: WorkCounts | null; entry?: boolean }) {
-  if (!work || (!work.decide && !work.result && (entry || !work.ai))) return null;
-  const badge = entry ? "nav-entry-badge" : "nav-group-count";
-  return <span className={entry ? "nav-entry-work" : "nav-group-work"} aria-hidden="true">
+/** 작업·컨펌 in the menu: how many things wait for me (KPI 기획서 2026-12-23). */
+const TodoBadge = ({ count, group = false }: { count?: number; group?: boolean }) => count
+  ? <span className={group ? "nav-group-work" : "nav-entry-work"}><span className={`${group ? "nav-group-count" : "nav-entry-badge"} is-alert`}>할 일 {count}</span></span> : null;
+
+function WorkBadges({ work }: { work: WorkCounts | null }) {
+  if (!work || (!work.decide && !work.result && !work.ai)) return null;
+  const badge = "nav-group-count";
+  return <span className="nav-group-work" aria-hidden="true">
     {work.decide ? <span className={`${badge} is-alert`} title={`내 승인 필요 ${work.decide}건`}>승인 {work.decide}</span> : null}
     {work.result ? <span className={`${badge} is-result`} title={`AI 결과 도착 ${work.result}건`}>결과 {work.result}</span> : null}
-    {!entry && work.ai ? <span className="nav-group-count is-ai" title={`AI 처리 중 ${work.ai}건`}>AI {work.ai}</span> : null}
+    {work.ai ? <span className="nav-group-count is-ai" title={`AI 처리 중 ${work.ai}건`}>AI {work.ai}</span> : null}
   </span>;
 }
 
@@ -101,11 +105,10 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   const canConfirm = useYoutubeCanConfirm(youtubeV1Enabled, accessToken, demo, profile?.role === "admin");
   const confirmWaiting = useYoutubeConfirmWaiting(Boolean(youtubeV1Enabled && canConfirm), pathname);
   const workCounts = useContentOverviewCounts(Boolean(youtubeV1Enabled));
-  // 공통 shows all content work; each platform its own. Other groups keep their page count.
+  // 한눈에 보기 shows how many things wait for me (할 일); each platform its own work. Other groups keep their page count.
   // A video ad is listed in 숏폼 필터 (수정 요청 2026-12-15), so its work counts there too.
   const workOf = (id: string) => {
     if (!workCounts) return null;
-    if (id === "content") return workCounts;
     const own = workCounts.by[PLATFORM_GROUP[id as keyof typeof PLATFORM_GROUP]] ?? { decide: 0, result: 0, ai: 0 };
     const ad = id === "yt-short" ? workCounts.by.ad : undefined;
     return ad ? { decide: own.decide + ad.decide, result: own.result + ad.result, ai: own.ai + ad.ai } : own;
@@ -128,11 +131,11 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
   // Without 유튜브 공정 v1 the content group keeps the name it always showed.
   const groupLabel = (item: { id: string; label: string }) => !youtubeV1Enabled && item.id === "content" ? "유튜브 공정" : item.label;
   const activeStage = navStages.find(item => item.id === activeStageId) ?? stage;
-  const entrySelected = (href: string) => href.includes("?") ? youtubeV1EntrySelected(href, pathname, params) : href === (page.navHref ?? page.href);
-  const activeEntry = activeStage.pages.find(entry => entry.href.includes("?") && entrySelected(entry.href))
+  const entrySelected = (href: string) => href.includes("?") || href === OVERVIEW_PAGE.href ? youtubeV1EntrySelected(href, pathname, params) : href === (page.navHref ?? page.href);
+  const activeEntry = activeStage.pages.find(entry => (entry.href.includes("?") || activeStage.id === "overview") && entrySelected(entry.href))
     ?? activeStage.pages.find(entry => entry.href === pathname);
   const cardPageLabel = stepGroup === "yt-card" ? ({ "/content/plan": params.get("view") === "topic" ? "카드 주제" : "카드 만들기", "/content/final-check": "최종 검토", "/content/upload": "내보내기" } as Record<string, string>)[pathname] : undefined;
-  const pageLabel = cardPageLabel ?? (youtubeV1Enabled && (activeStage.id === "threads" || activeStage.id.startsWith("yt-") || activeStage.id === "content") ? activeEntry?.label ?? page.label : page.label);
+  const pageLabel = cardPageLabel ?? (youtubeV1Enabled && (activeStage.id === "threads" || activeStage.id.startsWith("yt-") || ["content", "overview"].includes(activeStage.id)) ? activeEntry?.label ?? page.label : page.label);
   const visibleStages = navStages.filter(item => !item.requiresHr || hrEnabled).map(item => ({ ...item, pages: item.pages
     .filter(entry => entry.href !== "/hr/my-leave"
       && !(hrShell.legacyHidden && (!teamV1Enabled && entry.href === "/organization/members" || !teamV1Enabled && entry.href === "/organization/schedule"))
@@ -389,12 +392,13 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
           {workspace.stages.map(item => {
             const Icon = item.icon;
             const active = pathname !== "/settings/account" && item.id === activeStageId;
-            const isWorkGroup = youtubeV1Enabled && (item.id === "content" || item.id.startsWith("yt-"));
+            const isWorkGroup = youtubeV1Enabled && item.id.startsWith("yt-");
             const work = isWorkGroup ? workOf(item.id) : null;
             return <section className={`nav-section${active ? " active" : ""}`} data-stage={item.id} key={item.id}>
               <Link className={`compact-group${active ? " active" : ""}`} href={item.pages[0].href} aria-label={item.label} title={item.label}><Icon size={20} /><span>{item.label}</span></Link>
               {item.id !== "home" ? <button className="nav-section-trigger nav-group" data-ui="nav-group" aria-label={groupLabel(item)} aria-describedby={work ? `nav-work-${item.id}` : undefined} onClick={() => toggleGroup(item.id)} aria-expanded={groupOpen(item.id)} aria-controls={`nav-${item.id}`}>
                 <span className="nav-chevron" data-ui="nav-chevron" aria-hidden="true"><ChevronRight size={12} className={groupOpen(item.id) ? "expanded" : ""} /></span><span className="nav-icon"><Icon size={16} /></span><span className="nav-group-label">{groupLabel(item)}{item.id === "settings" && serverOk === false ? <small className="state-dot waiting" title="서버 확인 실패" aria-label="서버 확인 실패" /> : null}</span>{item.id === "ceo" ? <span className={`nav-group-count${confirmWaiting ? " is-alert" : ""}`} title={`컨펌 대기 ${confirmWaiting ?? 0}개`} aria-hidden="true">{confirmWaiting ?? ""}</span>
+                  : item.id === "overview" ? <TodoBadge count={workCounts?.todo} group />
                   : isWorkGroup ? <WorkBadges work={work} />
                   : <span className="nav-group-count" title={`하위 메뉴 ${item.pages.length}개`} aria-hidden="true">{item.pages.length}</span>}
               </button> : null}
@@ -407,9 +411,9 @@ export function AppShell({ children, hrEnabled = false, teamV1Enabled = false, y
                   return <div key={entry.href}>
                     {entry.group && entry.group !== item.pages[index - 1]?.group ? <div className="temporary-nav-group">{entry.group}<small>임시 하위 메뉴</small></div> : null}
                     <div className="page-link-row">
-                      <Link href={entry.href} data-ui={selected ? "nav-item-active" : item.id === "home" ? "nav-home" : "nav-item"} className={`page-link${item.id === "home" ? " nav-home" : ""}${selected ? " active" : ""}${entry.group ? " temporary-child" : ""}`} aria-current={selected ? "page" : undefined} aria-describedby={entry.href === OVERVIEW_PAGE.href && work ? `nav-work-${item.id}` : undefined} onClick={() => setMobileOpen(false)}>
+                      <Link href={entry.href} data-ui={selected ? "nav-item-active" : item.id === "home" ? "nav-home" : "nav-item"} className={`page-link${item.id === "home" ? " nav-home" : ""}${selected ? " active" : ""}${entry.group ? " temporary-child" : ""}`} aria-current={selected ? "page" : undefined} onClick={() => setMobileOpen(false)}>
                         {entry.processNumber ? <span className="process-number nav-step-no" aria-hidden="true">{entry.processNumber}</span> : <PageIcon size={15} />}<span>{entry.label}</span>{hrShell.badges[entry.href] ? <small aria-label={`${hrShell.badges[entry.href]}건 확인 필요`} style={{marginLeft:"auto",color:"var(--danger)"}}>{hrShell.badges[entry.href]}</small> : null}
-                        {entry.href === OVERVIEW_PAGE.href ? <WorkBadges work={workCounts} entry /> : null}
+                        {entry.hint ? <small className="nav-entry-hint">{entry.hint}</small> : null}{entry.href === WORK_NOW_HREF ? <TodoBadge count={workCounts?.todo} /> : null}
                       </Link>
                       {entry.children?.length ? <button type="button" className="page-submenu-toggle" aria-label={`${entry.label} 하위 메뉴`} aria-expanded={submenuOpen} aria-controls={`submenu-${item.id}-${index}`} onClick={() => setOpenSubmenus(current => ({ ...current, [entry.href]: !submenuOpen }))}><ChevronRight size={14} className={submenuOpen ? "expanded" : ""} /></button> : null}
                     </div>

@@ -14,6 +14,9 @@ import { PerformanceDailyChart } from "./performance-daily-chart";
 import { VideoSalesPanel, useVideoSales } from "./video-sales-panel";
 import { ContentOriginFilter } from "./content-origin-filter";
 import { useSession } from "./session-provider";
+import { useKpiBoard } from "./use-content-kpi";
+import { KpiLedger, KpiWeeks } from "./youtube-process-kpi-parts";
+import { KPI_CHANNELS, formatKpi, type KpiChannelId } from "@/lib/youtube-process/kpi";
 import { FOLDER_DEFAULTS } from "@/lib/content-locations";
 import { archiveRecord, createDocument, createRecord, getContentLocations, listAllRecordsOfType, listMetricSummary, listMetricWindow, recentAllRecordsOfType, recentMetricSummary, updateRecord } from "@/lib/api-client";
 import { summarizeDayRows, videoRows, viewsByDay, type MetricSummary, type SummaryDay } from "@/lib/content-metric-summary";
@@ -29,8 +32,10 @@ import { filterContentOrigin, linkedContentOrigin, type ContentOriginFilter as O
 // One period row scopes every tab below it; the tabs keep each job on its own page instead of one long scroll.
 const METRICS = [{ key: "views", label: "조회", suffix: "" }, { key: "impressions", label: "노출", suffix: "" }, { key: "ctr", label: "클릭률", suffix: "%" }, { key: "retention", label: "시청 지속률", suffix: "%" }, { key: "subscribers", label: "구독자 순증", suffix: "" }, { key: "purchases", label: "구매", suffix: "" }, { key: "revenue", label: "기여 매출", suffix: "원" }] as const;
 const FIELDS = [{ key: "impressions", label: "노출" }, { key: "views", label: "조회" }, { key: "clicks", label: "클릭" }, { key: "ctr", label: "클릭률(CTR) %" }, { key: "retention", label: "시청지속률 %" }, { key: "subscribers", label: "구독자 순증" }, { key: "purchases", label: "구매" }, { key: "revenue", label: "기여 매출 (원)" }];
-const TABS = [["summary", "요약"], ["videos", "영상별"], ["days", "경과일 비교"], ["sales", "매출"], ["learn", "가설"], ["records", "측정 기록"]] as const;
+const TABS = [["summary", "요약"], ["videos", "영상별"], ["weeks", "지난주와 비교"], ["ledger", "가설 장부"], ["days", "경과일 비교"], ["sales", "매출"], ["learn", "주차 비교 · 제작 가설"], ["records", "측정 기록"]] as const;
 type Tab = typeof TABS[number][0];
+/** 채널 KPI (리키 화면 기획서 2026-12-23): its own weeks, so the period and filters above do not apply. */
+const KPI_TABS: Tab[] = ["weeks", "ledger"];
 const FORMATS = [["all", "전체"], ["long", "롱폼"], ["shorts", "숏폼"]] as const;
 type Format = typeof FORMATS[number][0];
 const GROUPS = [["video", "영상"], ["hierarchy", "위계"], ["topic", "주제"], ["hookType", "훅 형식"], ["traffic", "유입원"]] as const;
@@ -44,7 +49,8 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   const { accessToken, demo, profile } = useSession();
   const search = useSearchParams(), router = useRouter(), pathname = usePathname();
   const today = kstDay(), period = readPeriod(search, today), { from, to } = period;
-  const tab: Tab = TABS.find(([id]) => id === search.get("tab"))?.[0] ?? "summary";
+  const tabs = TABS.filter(([id]) => youtubeOnly && (fixedFormat ?? "all") === "all" || !KPI_TABS.includes(id));
+  const tab: Tab = tabs.find(([id]) => id === search.get("tab"))?.[0] ?? "summary", kpiTab = KPI_TABS.includes(tab);
   // The tab and the period live in the address, so a reload, the back button or a shared link shows the same view.
   const setAddress = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(search.toString());
@@ -63,6 +69,8 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   const sourceId = work ? work.topicId || "all" : localSourceId;
   const setSourceId = (id: string) => { setLocalSourceId(id); work?.select(id === "all" ? "" : id); };
   const [dimension, setDimension] = useState("video"), [sort, setSort] = useState<{ key: string; desc: boolean }>({ key: "views", desc: true }), [find, setFind] = useState("");
+  const { board } = useKpiBoard(youtubeOnly && tab === "videos"), [channel, setChannel] = useState<KpiChannelId | "">("");
+  const reach = useMemo(() => board && new Map(Object.values(board.videos).flat().map((video) => [video.id, video.reach ?? null])), [board]);
   const [weekA, setWeekA] = useState(""), [weekB, setWeekB] = useState(""), [weekRecords, setWeekRecords] = useState<Record<string, OsRecord[]>>({});
   const [editing, setEditing] = useState<OsRecord | null>(null), [open, setOpen] = useState(false);
   const [hypothesis, setHypothesis] = useState(""), [hypothesisEdit, setHypothesisEdit] = useState<OsRecord | null>(null), [learningTargetId, setLearningTargetId] = useState("");
@@ -145,15 +153,15 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
   const salesByVideo = useMemo(() => sales.sales && to >= SALES_FROM ? new Map(sales.sales.videos.map((video) => [video.videoId, video.money.l])) : null, [sales.sales, to]);
   const salesHasGa = Boolean(sales.sales && (sales.sales.totals.lk.l.orders || sales.sales.totals.lk.l.net));
   const groups = useMemo(() => {
-    const rows = groupMetricDimension(filtered, dimension).filter((group) => !find.trim() || group.title.toLowerCase().includes(find.trim().toLowerCase()))
+    const rows = groupMetricDimension(channel ? filtered.filter((row) => row.metadata.channelId === KPI_CHANNELS.find((item) => item.id === channel)?.channelId) : filtered, dimension).filter((group) => !find.trim() || group.title.toLowerCase().includes(find.trim().toLowerCase()))
       .map((group) => dimension === "video" && salesByVideo && group.purchases === null && /^[A-Za-z0-9_-]{11}$/.test(group.key)
         ? { ...group, purchases: salesByVideo.get(group.key)?.orders ?? 0, revenue: salesByVideo.get(group.key)?.net ?? 0 } : group)
       // 매출/1k (원고 공정 정본 §11-1, 정본 묶음 v3.3): the 전환형's main 발행 후 판정 figure, from this table's own views and revenue.
       // Blank under 1,000 views (대표 2026-12-05): one sale on 15 views read as 4,200,000원 and topped the sort.
-      .map((group) => ({ ...group, perK: group.revenue !== null && group.views !== null && group.views >= 1000 ? Math.round(group.revenue / group.views * 1000) : null }));
+      .map((group) => ({ ...group, perK: group.revenue !== null && group.views !== null && group.views >= 1000 ? Math.round(group.revenue / group.views * 1000) : null, reach: reach?.get(group.key) ?? null }));
     const value = (group: typeof rows[number]) => sort.key === "title" ? null : sort.key === "count" ? group.count : (group as unknown as Record<string, number | null>)[sort.key];
     return rows.sort((a, b) => sort.key === "title" ? (sort.desc ? -1 : 1) * a.title.localeCompare(b.title, "ko") : ((value(b) ?? -Infinity) - (value(a) ?? -Infinity)) * (sort.desc ? 1 : -1));
-  }, [filtered, dimension, find, sort, salesByVideo]);
+  }, [filtered, dimension, find, sort, salesByVideo, channel, reach]);
   const topVideos = useMemo(() => groupMetricDimension(dayRows, "video").filter((group) => group.views !== null).sort((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 5), [dayRows]);
   const compare = [weekA, weekB].map((start) => { const week = fixedWeek(start); const data = week ? within(weekRecords[start] ?? [], week.start, week.end) : []; return { week, count: data.length, totals: summarizeMetrics(data) }; });
   const aggregateSales = format === "all" && sourceId === "all" && hierarchy === "all" && origin === "own" && (brand === "all" || brand === "마이인");
@@ -201,14 +209,14 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
     <button type="button" className="perf-sort" onClick={() => setSort((current) => ({ key, desc: current.key === key ? !current.desc : key !== "title" }))}>{label}{sort.key === key ? (sort.desc ? " ↓" : " ↑") : ""}</button></th>;
 
   return <div className="perf-root">
-    <header className="page-header"><div className="page-title-group">{fixedFormat ? null : <PageTitle />}<p>기간을 고르면 아래 숫자가 모두 그 기간으로 바뀌어요.</p></div>
+    <header className="page-header"><div className="page-title-group">{fixedFormat ? null : <PageTitle />}<p>{kpiTab ? "한 주씩 견주고, 시험한 가설을 모아 봐요." : "기간을 고르면 아래 숫자가 모두 그 기간으로 바뀌어요."}</p></div>
       <div className="header-actions">
         <button type="button" className="secondary-button with-icon" disabled={busy} onClick={() => void perform(load)}><RefreshCw size={14} aria-hidden="true" />새로고침</button>
         <button type="button" className="secondary-button" disabled={busy || !filtered.length} onClick={weeklyReport}>주간 보고서 만들기</button>
         <button type="button" className="primary-button" onClick={() => { setEditing(null); setOpen(true); }}>성과 기록</button>
       </div></header>
 
-    <section className="panel perf-filters" aria-label="기간과 필터">
+    {kpiTab ? null : <section className="panel perf-filters" aria-label="기간과 필터">
       <div className="os-toolbar perf-periods" role="group" aria-label="기간">
         {PERIODS.map((item) => <button type="button" key={item.id} className="os-chip" aria-pressed={period.id === item.id} onClick={() => choosePeriod(item.id)}>{item.label}</button>)}
       </div>
@@ -226,9 +234,9 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
             <button type="button" className="secondary-button compact" onClick={resetFilters}>필터 처음으로</button>
           </div></details>
       </div>
-    </section>
+    </section>}
 
-    <div className="page-tabs" role="tablist" aria-label="영상 성과 보기">{TABS.map(([id, label]) => <button type="button" role="tab" key={id} className="page-tab" aria-selected={tab === id} onClick={() => chooseTab(id)}>{label}</button>)}</div>
+    <div className="page-tabs" role="tablist" aria-label="영상 성과 보기">{tabs.map(([id, label]) => <button type="button" role="tab" key={id} className="page-tab" aria-selected={tab === id} onClick={() => chooseTab(id)}>{label}</button>)}</div>
     {error ? <div className="os-callout" data-tone="danger" role="alert"><div className="os-callout-body">{error}</div></div> : null}
     {reportId ? <div className="os-callout" data-tone="ok" role="status"><div className="os-callout-body"><Link href={`/knowledge/doc/${reportId}`}>저장된 주간 보고서 열기</Link></div></div> : null}
 
@@ -253,15 +261,18 @@ export function ContentPerformanceDashboard({ youtubeOnly = false, fixedFormat }
           <div className="perf-flow">{([["노출", totals.impressions], ["조회", totals.views], ["클릭", totals.clicks], ["구매", periodSales?.orders ?? totals.purchases]] as [string, number | null][]).map(([label, value]) => <div key={label}><span>{label}</span><b>{count(value)}</b></div>)}</div></section>
       </> : null}
 
+      {tab === "weeks" ? <KpiWeeks /> : tab === "ledger" ? <KpiLedger /> : null}
+
       {tab === "videos" ? <section className="panel perf-panel" aria-label="성과 비교">
+        {youtubeOnly ? <div className="os-toolbar" role="group" aria-label="채널"><button type="button" className="os-chip" aria-pressed={!channel} onClick={() => setChannel("")}>모든 채널</button>{KPI_CHANNELS.map((item) => <button type="button" key={item.id} className="os-chip" aria-pressed={channel === item.id} onClick={() => setChannel(item.id)}>{item.name}</button>)}</div> : null}
         <div className="os-toolbar">
           <div className="segmented" role="group" aria-label="묶음 기준">{GROUPS.map(([key, label]) => <button type="button" key={key} aria-pressed={dimension === key} onClick={() => setDimension(key)}>{label}</button>)}</div>
           <span className="os-spacer" />
           {dimension === "video" && salesHasGa ? <span className="section-meta">구매·기여 매출 GA 집계 포함</span> : null}
           <input type="search" className="perf-find" aria-label="이름으로 찾기" placeholder="이름으로 찾기" value={find} onChange={(event) => setFind(event.target.value)} />
         </div>
-        {groups.length ? <div className="perf-table-wrap"><table className="data-table"><thead><tr>{sortHead("title", "구분", false)}{sortHead("count", "측정")}{METRICS.map((item) => sortHead(item.key, item.label))}{sortHead("perK", "1천 조회당 매출")}</tr></thead>
-          <tbody>{groups.map((group) => <tr key={group.key}><td className="cell-title">{group.title}</td><td className="perf-num">{group.count}</td>{METRICS.map((item) => <td key={item.key} className="perf-num">{group[item.key] === null ? "—" : metricDisplay(group[item.key], item.suffix)}</td>)}<td className="perf-num">{group.perK === null ? "—" : metricDisplay(group.perK, "원")}</td></tr>)}</tbody></table></div>
+        {groups.length ? <div className="perf-table-wrap"><table className="data-table"><thead><tr>{sortHead("title", "구분", false)}{sortHead("count", "측정")}{METRICS.map((item) => sortHead(item.key, item.label))}{reach && dimension === "video" ? sortHead("reach", "구독자 밖") : null}{sortHead("perK", "1천 조회당 매출")}</tr></thead>
+          <tbody>{groups.map((group) => <tr key={group.key}><td className="cell-title">{group.title}</td><td className="perf-num">{group.count}</td>{METRICS.map((item) => <td key={item.key} className="perf-num">{group[item.key] === null ? "—" : metricDisplay(group[item.key], item.suffix)}</td>)}{reach && dimension === "video" ? <td className="perf-num">{group.reach === null ? "—" : formatKpi("reach", group.reach)}</td> : null}<td className="perf-num">{group.perK === null ? "—" : metricDisplay(group.perK, "원")}</td></tr>)}</tbody></table></div>
           : <div className="empty-state">{find ? "찾는 이름이 없어요." : "선택 기간에 측정된 성과가 없습니다."}</div>}
         <p className="section-meta">같은 영상의 시간별 기록은 하나로 묶었어요 · ‘—’는 아직 안 잰 값이에요 · 1천 조회당 매출은 조회 1,000회부터 보여요 · 머리글을 누르면 정렬돼요</p>
       </section> : null}

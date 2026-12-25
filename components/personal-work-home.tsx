@@ -9,7 +9,9 @@ import type { KnowledgeDocument } from "@/lib/types";
 import type { OsRecord } from "@/lib/record-types";
 import { TodayContentOperations } from "./today-content-operations";
 import { useSession } from "./session-provider";
-import { useYoutubeV1Access } from "./use-youtube-confirm";
+import { KpiHome } from "./youtube-process-kpi-parts";
+import { useContentOverviewCounts, useYoutubeV1Access } from "./use-youtube-confirm";
+import { WORK_NOW_HREF } from "@/lib/youtube-process/navigation";
 import type { YoutubeV1Mode } from "@/lib/youtube-process/gate";
 import { WorkspaceSkeleton } from "./workspace-load-state";
 const TABS: Array<[WorkTab, string]> = [["received", "받은 일"], ["review", "검토·승인"], ["requested", "요청한 일"]];
@@ -17,6 +19,7 @@ interface WorkResponse { tabs: Record<WorkTab, WorkItem[]>; truncated: boolean; 
 export function PersonalWorkHome({ youtubeV1Mode = "off" }: { youtubeV1Mode?: YoutubeV1Mode }) {
   // 한눈에 보기 (owner decision 2026-10-31): its own menu, with a way in from 홈.
   const contentOverview = useYoutubeV1Access(youtubeV1Mode);
+  const work = useContentOverviewCounts(contentOverview);
   const { demo, accessToken, profile, loading: sessionLoading } = useSession();
   const params = useSearchParams();
   const tab = TABS.some(([id]) => id === params.get("tab")) ? params.get("tab") as WorkTab : "received";
@@ -75,11 +78,13 @@ export function PersonalWorkHome({ youtubeV1Mode = "off" }: { youtubeV1Mode?: Yo
   const pendingItems=data?[...new Map([...data.tabs.received,...data.tabs.review,...data.tabs.requested].map(item=>[`${item.kind}:${item.id}`,item])).values()]:[];
   const blocked=pendingItems.filter(item=>item.status==="막힘");
   const nextDue=[...new Map((data?[...data.tabs.received,...data.tabs.review]:[]).map(item=>[`${item.kind}:${item.id}`,item])).values()].filter(item=>item.dueDate).sort((a,b)=>a.dueDate!.localeCompare(b.dueDate!)).slice(0,5);
-  const activeCount = data ? new Map([...data.tabs.received, ...data.tabs.review].map((item) => [`${item.kind}:${item.id}`, item])).size : 0;
+  // 작업·컨펌 is added in; a video that is also in 받은 일 counts once.
+  const activeCount = data ? new Set([...data.tabs.received, ...data.tabs.review].map((item) => item.id).concat(work?.mine ?? [])).size : 0;
   const displayName = profile?.displayName || "내";
   return <>
-    <header className="page-header personal-home-header"><div className="page-title-group"><h1>{displayName}님, 확인할 일 {loading || !data ? "…" : `${activeCount}건`}</h1><p>{new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(new Date())} · 내게 온 일과 팀 운영 상황을 모았습니다.</p></div></header>
+    <header className="page-header personal-home-header"><div className="page-title-group"><h1>{displayName}님, 확인할 일 {loading || !data ? "…" : `${activeCount}건`}</h1><p>{new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", weekday: "short" }).format(new Date())} {work?.todo ? <> · <Link className="text-link" href={WORK_NOW_HREF}>작업·컨펌 {work.todo}건</Link></> : " · 내게 온 일과 팀 운영 상황을 모았습니다."}</p></div></header>
     <div className="fullscreen-home-layout"><section className="fullscreen-home-main">
+      {contentOverview ? <KpiHome work={work} /> : null}
       <TodayContentOperations blockedCount={blocked.length} />
       {error ? <div className="inline-alert danger" role="alert">{error}<button className="secondary-button" onClick={() => setRevision(value => value + 1)}><RefreshCw size={14} /> 다시 불러오기</button></div> : loading || !data ? <WorkspaceSkeleton /> : <section className="panel personal-work-list" aria-label={TABS.find(([id])=>id===tab)?.[1]}>
         <header><strong>{tab === "review" ? "검토·승인" : tab === "requested" ? "요청한 일" : "나에게 배정"} {data.tabs[tab].length}</strong><small>기한 빠른 순 · 위치 = 메뉴 이름</small></header>

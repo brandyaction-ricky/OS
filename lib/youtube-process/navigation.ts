@@ -1,4 +1,4 @@
-import { Activity, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Mic, Music, Palette, PenLine, Radar, Scissors, Search, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
+import { Activity, ListTodo, TrendingUp, Archive, AtSign, BarChart3, CalendarDays, CheckCircle2, Eye, Film, GalleryHorizontal, LayoutGrid, Lightbulb, Link2, Mic, Music, Palette, PenLine, Radar, Scissors, Search, Settings, SlidersHorizontal, Smartphone, UploadCloud, Youtube } from "lucide-react";
 import type { NavPage, NavStage } from "../navigation";
 
 // Owner decision 2026-10-21: the side menu is 내 영상 · 스케줄 · 성과; the steps live inside a video (its progress line), so nobody
@@ -36,6 +36,13 @@ export const YOUTUBE_V1_STEP_PAGES: NavPage[] = [
 // automation pages stay under 콘텐츠 자동화. Bookmarks and menu permissions follow the page address.
 /** 한눈에 보기 (리키 관제실 시안, owner decision 2026-10-31: its own menu with an everyday name, first under 공통). */
 export const OVERVIEW_PAGE: NavPage = { label: "한눈에 보기", href: "/content/overview", icon: Activity, aliases: ["관제실", "진행 현황", "확인 필요", "AI 일하는 중", "맡긴 일 현황"], ready: true };
+/** 한눈에 보기 as a group (리키 화면 기획서 2026-12-23): its three views, each with a menu entry of its own. */
+export const WORK_NOW_HREF = `${OVERVIEW_PAGE.href}?view=now`;
+export const YOUTUBE_V1_OVERVIEW_STAGE: NavStage = { id: "overview", label: "한눈에 보기", icon: Activity, href: OVERVIEW_PAGE.href, pages: [
+  { ...OVERVIEW_PAGE, label: "채널 현황", icon: Youtube, aliases: ["한눈에 보기", "관제실", "발행 현황", "진행 현황"] },
+  { label: "KPI", href: `${OVERVIEW_PAGE.href}?view=kpi`, icon: TrendingUp, hint: "유튜브 · 광고", aliases: ["채널 KPI", "가설", "클릭률", "기준선"], ready: true },
+  { label: "작업·컨펌", href: WORK_NOW_HREF, icon: ListTodo, aliases: ["할 일", "컨펌", "확인 필요", "AI 결과", "AI 일하는 중", "맡긴 일 현황"], ready: true },
+] };
 /** 아카이브 (수정 요청 2026-11-13): what the team drops in the Telegram archive rooms, as reference cards by topic folder. */
 export const ARCHIVE_PAGE: NavPage = { label: "아카이브", href: "/content/archive", icon: Archive, aliases: ["레퍼런스 아카이브", "텔레그램 아카이브", "인스타 아카이빙", "썸네일 아카이빙", "AI방", "레퍼런스 인박스"], ready: true };
 /** 채널 스타일 보드 (설계 v0.1, 대표 2026-12-08): the 부품 창고 and each channel's bundle — picked once per channel, used by every video after. */
@@ -48,7 +55,6 @@ export const MUSIC_PAGE: NavPage = { label: "음악 창고", href: "/content/mus
 export const FINDER_PAGE: NavPage = { label: "영상 찾기", href: "/content/finder", icon: Search, aliases: ["뷰트랩", "노출 확률", "기여도", "성과도", "수집한 영상", "검색 내역", "레퍼런스 찾기", "참고 영상 찾기", "채널 찾기", "채널 분석", "핫 비디오", "인기 영상", "퍼스트 히트"], ready: true };
 export const PRODUCTION_CANON_PAGE: NavPage = { label: "제작 정본 현황", href: "/content/canon", icon: SlidersHorizontal, ready: true };
 export const YOUTUBE_V1_COMMON_PAGES: NavPage[] = [
-  OVERVIEW_PAGE,
   PRODUCTION_CANON_PAGE,
   { label: "주제 찾기", href: "/content/projects?view=discover", icon: Radar, aliases: ["주제", "레퍼런스", "참고 영상", "새 주제", "주제·기획", "콘텐츠 레이더"], ready: true },
   FINDER_PAGE,
@@ -74,11 +80,11 @@ const THREADS_FLOW: Record<string, string> = {
   "/automation/references": "스레드 글감 모으기", "/automation/topics": "주제 기획", "/automation/threads": "스레드 쓰기",
   "/automation/review": "최종 확인", "/automation/calendar": "발행", "/automation/performance": "반응 · 성과",
 };
-/** The v1 side menu built from the shared stages: 공통 + one group per platform + 스레드 + 콘텐츠 자동화. */
+/** The v1 side menu built from the shared stages: 한눈에 보기 + 공통 + one group per platform + 스레드 + 콘텐츠 자동화. */
 export function youtubeV1Stages(stages: NavStage[]): NavStage[] {
   return stages.flatMap(stage => {
     // 이미지 광고 sits in the 카드뉴스 group after 내 카드뉴스: only its menu place moved (its screen and list stay its own).
-    if (stage.id === "content") return [{ ...stage, label: "공통", icon: Lightbulb, href: YOUTUBE_V1_COMMON_PAGES[0].href, pages: YOUTUBE_V1_COMMON_PAGES }, ...YOUTUBE_V1_PLATFORM_STAGES.map(platform => platform.id === "yt-card" ? { ...platform, pages: [platform.pages[0], ...(stages.find(item => item.id === "ads")?.pages ?? []), ...platform.pages.slice(1)] } : platform)];
+    if (stage.id === "content") return [YOUTUBE_V1_OVERVIEW_STAGE, { ...stage, label: "공통", icon: Lightbulb, href: YOUTUBE_V1_COMMON_PAGES[0].href, pages: YOUTUBE_V1_COMMON_PAGES }, ...YOUTUBE_V1_PLATFORM_STAGES.map(platform => platform.id === "yt-card" ? { ...platform, pages: [platform.pages[0], ...(stages.find(item => item.id === "ads")?.pages ?? []), ...platform.pages.slice(1)] } : platform)];
     if (stage.id === "ads") return [];
     if (stage.id !== "automation") return [stage];
     let step = 0;
@@ -103,6 +109,10 @@ export function youtubeV1StageId(stages: NavStage[], pathname: string, params: U
 /** A menu entry with a query (주제 찾기, 내 숏폼 영상 …) is selected only when the address carries the same values. */
 export function youtubeV1EntrySelected(href: string, pathname: string, params: URLSearchParams) {
   const [path, query] = href.split("?");
+  if (path === OVERVIEW_PAGE.href && path === pathname) {
+    const view = params.get("view") ?? "";
+    return href === (view === "kpi" ? `${path}?view=kpi` : ["now", "list", "board", "map"].includes(view) ? WORK_NOW_HREF : path);
+  }
   if (path !== pathname || !query) return false;
   return [...new URLSearchParams(query)].every(([key, value]) => params.get(key) === value);
 }

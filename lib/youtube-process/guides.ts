@@ -16,7 +16,7 @@ export const YOUTUBE_V1_GUIDES: Record<string, PageGuideDefinition> = {
   "/content/voice-dictionary": { steps: ["읽기 사전에 원래 말과 읽는 소리를 넣어요 (원고 · 자막은 그대로)", "「자동 수집 · 확인 필요」 줄은 맞음 · 고치기 · 지우기로 정리해요", "끊김 시험 문제는 음성 만드는 방식을 바꿀 때 모두 통과해야 하는 문장이에요"], next: "/content/projects" },
   "/content/links": { steps: ["브랜드·원본 주소·사용처를 넣고 유입 출처·마케팅 방식·캠페인명을 골라요 (없으면 바로 추가)", "[UTM 링크 만들기]를 누르면 링크 대장과 회사 문서에 남아요", "필요하면 [단축링크 만들기]로 마이인 단축 링크도 붙여요"], next: "/content/projects" },
   "/content/archive": { steps: ["텔레그램 아카이브 방에 링크나 사진을 올리면 1분 안에 카드로 들어와요 (같은 링크는 한 장에 「추가 언급」)", "위 주제 폴더와 방 · 사람 · 형식 · 기간으로 좁혀 갤러리로 훑어요", "카드에서 주제 폴더를 옮기거나 상태(검토함 · 주제 후보 · 사용함)를 바꿔요"], next: "/content/projects?view=discover" },
-  "/content/overview": { steps: ["오른쪽 「확인 필요」에서 골라요. AI 결과는 결론부터 읽고 채택해요", "보라색 줄은 AI가 일하는 중, 빨간 줄은 막힌 일이에요", "줄을 누르면 지금 상태와 화면 열기가 나와요"], next: "/content/projects" },
+  "/content/overview": { steps: ["「작업·컨펌」에서 지금 할 일을 위에서부터 하나씩 끝내요", "「KPI」에서 기준선 아래로 내려간 숫자와 판정할 가설을 봐요", "「채널 현황」에서 채널마다 언제 무엇이 올라가는지 봐요"], next: "/content/projects" },
   "/content/card-canon": { steps: ["시험 묶음에 원본 3~5개를 넣어요", "[이 정본으로 다시 뽑기]로 지금 정본의 초안을 받아요", "칸을 눌러 평가표로 채점하고, 고칠 점을 보고 정본을 고쳐요"], next: "/content/projects?platform=card" },
   "/content/threads-canon": { steps: ["내가 확정한 스레드 주제를 시험 묶음에 3~5개 넣어요 (넣은 주제의 재료는 팀에 보여요)", "[이 정본으로 다시 뽑기]로 지금 정본의 글타래를 받아요", "칸을 눌러 정본의 검수 관문 여섯 가지로 채점하고, 고칠 점을 보고 정본을 고쳐요"], next: "/automation/topics" },
   "/content/column-canon": { steps: ["원고를 확정한 롱폼을 시험 묶음에 3~5개 넣어요", "[이 정본으로 다시 뽑기]로 지금 정본의 SEO 칼럼을 받아요", "칼럼을 올리는 작업자가 칸을 눌러 평가표 여섯 가지로 채점하고, 고칠 점을 보고 정본에 변경 제안을 보내요"], next: "/content/projects?platform=longform" },

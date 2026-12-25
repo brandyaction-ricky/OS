@@ -13,7 +13,7 @@ import type { RequestActor } from "@/lib/server/auth";
 import { readOverviewInbox, saveOverviewInbox } from "@/lib/server/overview-inbox";
 import { overviewProgress } from "@/lib/server/overview-progress";
 import { resultInbox } from "@/lib/youtube-process/result-inbox";
-import { overviewCounts, overviewRows, type OvThread } from "@/lib/youtube-process/overview";
+import { homeCounts, overviewRows, type OvThread } from "@/lib/youtube-process/overview";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
     const progress = counts && !inbox?.automatic ? undefined : await overviewProgress(actor, projects, jobs).catch(() => null);
     if (counts) {
       const { rows } = overviewRows(projects, jobs, { id: actor.ownerId, canConfirm }, Date.now(), threads ?? []);
-      return NextResponse.json({ counts: overviewCounts(resultInbox(rows, { inbox, progress }).rows) }, { headers });
+      return NextResponse.json({ counts: homeCounts(resultInbox(rows, { inbox, progress }).rows) }, { headers });
     }
     return NextResponse.json({ projects, jobs, canConfirm, threads, inbox, progress }, { headers });
   } catch (error) { return apiErrorResponse(error); }
@@ -105,9 +105,9 @@ export async function PATCH(request: Request) {
 export async function POST(request: Request) {
   try {
     const actor = await youtubeActor(request);
-    const { jobId, action } = z.object({ jobId: z.string().uuid(), action: z.enum(["retry", "close"]).optional() }).strict().parse(await parseJson(request, 2_000));
+    const { jobId, action } = z.object({ jobId: z.string().uuid(), action: z.enum(["retry", "close", "undo"]).optional() }).strict().parse(await parseJson(request, 2_000));
     const projects = await listYoutubeProjects(actor);
-    return NextResponse.json(action ? await resolveStoppedJob(actor, jobId, action, projects)
-      : await adoptStaffJob(actor, jobId, new Set(projects.map(project => project.id))), { headers });
+    return NextResponse.json(action && action !== "undo" ? await resolveStoppedJob(actor, jobId, action, projects)
+      : await adoptStaffJob(actor, jobId, new Set(projects.map(project => project.id)), action === "undo"), { headers });
   } catch (error) { return apiErrorResponse(error); }
 }
