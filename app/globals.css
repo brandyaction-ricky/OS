@@ -50,7 +50,7 @@ button { color: inherit; }
 .stage-link.active::before { content: ""; position: absolute; left: -10px; width: 3px; height: 25px; border-radius: 0 3px 3px 0; background: var(--accent-2); box-shadow: none; }
 .avatar {
   border: 1px solid var(--line); background: var(--panel-2); color: var(--text-2);
-  display: grid; place-items: center; border-radius: 50%; font-weight: 750;
+  display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%; font-weight: 750;
 }
 
 .page-sidebar {
