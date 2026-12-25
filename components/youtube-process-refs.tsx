@@ -96,7 +96,7 @@ export function SourceBox({ name, source, ours, ourGives, thumb = false, can, cl
   name: string; source?: YpSource; ours: string; ourGives?: string; thumb?: boolean; can: boolean; client?: YpClient | null; onChange?: (source: YpSource | undefined, now?: boolean) => void;
 }) {
   if (source) return <Source key={source.videoId} name={name} source={source} ours={ours} ourGives={ourGives} thumb={thumb} can={can} client={client} onChange={onChange} />;
-  return can ? <AddVideo label={`${name} 구조를 가져온 영상 주소`} placeholder="구조를 가져온 영상의 유튜브 주소" client={client} onAdd={added => onChange?.(added, true)} /> : null;
+  return can ? <details className="yp-why-edit yp-src-new"><summary>구조를 가져온 영상 넣기</summary><div><AddVideo label={`${name} 구조를 가져온 영상 주소`} placeholder="유튜브 주소 붙여 넣기" client={client} onAdd={added => onChange?.(added, true)} /></div></details> : null;
 }
 function Source({ name, source, ours, ourGives, thumb, can, client, onChange }: {
   name: string; source: YpSource; ours: string; ourGives?: string; thumb: boolean; can: boolean; client?: YpClient | null; onChange?: (source: YpSource | undefined, now?: boolean) => void;
@@ -116,12 +116,14 @@ function Source({ name, source, ours, ourGives, thumb, can, client, onChange }: 
     <span className="yp-muted">{row.views === undefined ? "조회수를 읽지 못해 세지 않았어요" : `${viewsText(row.views)} · ${ratiosText(row)}${passed(row) ? "" : " · 기준 미달이라 세지 않았어요"}`}</span></li>)}</ul> : null;
   return <div className="yp-src"><Picture id={source.videoId} url={source.url} />
     <div className="yp-src-b">
-      <div className="yp-src-h"><span>구조를 가져온 영상</span>
+      <div className="yp-src-h"><span title="이 문구의 구조를 가져온 영상">구조</span>
         {source.views !== undefined ? <span className={`yp-tag ${passed(source) ? "yp-ok" : "yp-warn"}`} title={`기준: 구독자의 ${REF_GATE.times}배 이상, 조회수 ${REF_GATE.minViews / 10_000}만 회 이상`}>{passed(source) ? "기준 통과" : ratio === null ? "구독자 수 비공개" : "기준 미달"}</span> : null}
         {base.thin ? <span className="yp-tag yp-warn">근거 부족 · 시험 후보</span> : null}
         <GivesTag value={source.gives} ours={ourGives} />{guess("gives")}
         {can ? <button type="button" className="yp-ib yp-xs" aria-label={`${name} 구조를 가져온 영상 빼기`} onClick={() => onChange?.(undefined, true)}><X size={12} /></button> : null}</div>
       <a href={source.url} target="_blank" rel="noreferrer">{source.title ? thumb ? source.title : <Marked parts={marks.original} /> : source.url}</a>
+      {/* The reasons and counts stay one line until asked for: three candidates' worth of them filled the whole screen. */}
+      <details className="yp-why-edit"><summary>{whyFilled(source) ? `왜 눌렸나${source.lead ? ` · ${LEAD_NAME[source.lead]}` : ""}` : can ? "왜 눌렸나 적기" : "근거 보기"}</summary><div className="yp-src-more">
       {source.views === undefined ? <span className="yp-muted">채널과 조회수를 읽지 못했어요. 뺐다가 다시 넣어 보세요.</span>
         : <><span className="yp-muted">{[source.channel, viewsText(source.views)].filter(Boolean).join(" · ")}</span><span className="yp-muted">{ratiosText(source)}</span></>}
       <span className="yp-muted">같은 구조로 기준을 통과한 영상 {base.count}편{base.thin ? ` · ${REF_GATE.need}편부터 근거로 봐요` : ""}</span>
@@ -129,7 +131,7 @@ function Source({ name, source, ours, ourGives, thumb, can, client, onChange }: 
       {!writing && whyFilled(source) ? <dl className="yp-why">
         {source.lead ? <div><dt>왜 눌렸나 {guess("lead")}</dt><dd><b>{LEAD_NAME[source.lead]}</b>{helped.length ? <> · 보탠 이유 {helped.map(item => LEAD_NAME[item]).join(", ")} {source.ai?.includes("lead") === source.ai?.includes("helped") ? null : guess("helped")}</> : null}</dd></div> : null}
         {WHY_TEXT.map(([field, label]) => source[field] ? <div key={field}><dt>{label} {guess(field)}</dt><dd>{source[field]}</dd></div> : null)}</dl> : null}
-      {can ? <details className="yp-why-edit" open={writing} onToggle={event => setWriting(event.currentTarget.open)}><summary>{whyFilled(source) ? "왜 눌렸나 고치기" : "왜 눌렸나 적기"}</summary><div>
+      {can ? <details className="yp-why-edit" open={writing} onToggle={event => setWriting(event.currentTarget.open)}><summary>{whyFilled(source) ? "고치기" : "적기"}</summary><div>
         <div><GivesPick name={name} value={source.gives} ours={ourGives} onChange={gives => write({ gives }, true)} /></div>
         <div role="radiogroup" aria-label={`${name} 가장 큰 이유`}><span>가장 큰 이유 {guess("lead")}</span><span className="yp-chips">{LEADS.map(value => <button key={value} type="button" role="radio" aria-checked={source.lead === value} className={`yp-chip${source.lead === value ? " yp-on" : ""}`}
           onClick={() => write({ lead: source.lead === value ? undefined : value, ...(helped.includes(value) ? { helped: helped.filter(item => item !== value) } : {}) }, true)}>{LEAD_NAME[value]}</button>)}</span></div>
@@ -142,6 +144,7 @@ function Source({ name, source, ours, ourGives, thumb, can, client, onChange }: 
             onAdd={({ url, videoId, title, channel, views, subscribers, median }) => setSame([...same, { url, videoId, title, channel, views, subscribers, median }])} /> : null}</div></div></details>
         : sameList ? <details className="yp-why-edit"><summary>같은 구조인 다른 영상 {same.length}편 보기</summary>{sameList}</details> : null}
       {taken ? <div className="yp-src-same"><span className="yp-muted">같은 색 = 가져온 부분</span>{thumb && can ? <span><b>원본</b> <Marked parts={marks.original} /></span> : null}<span><b>우리</b> <Marked parts={marks.ours} /></span></div> : null}
+      </div></details>
     </div></div>;
 }
 

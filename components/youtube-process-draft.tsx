@@ -167,38 +167,35 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
   const judgeable = Boolean(form && [...form.titles, ...form.thumbs].some(row => fitOpen(row, dirKey)));
   const missing = form ? lookMissing(project?.yp.topic.type, project?.yp.topic.role, form) || draftMissing(form, project?.yp.topic.type) : "";
   const action = page.bundle ? gateAction(page, "draft", 1, control, missing) : null;
-  return <YpFrame page={page} view={1} action={action} header={header} title="기획안" sub={gateSub(project, "draft", "제목 A · B와 썸네일 A · B, 이 영상이 말할 것을 채우고 컨펌해요.", "기획안 컨펌이 끝났어요. 구성안으로 넘어가요.")} savedAt={savedAt}
+  const writable = project?.yp.stage === "draft" && project.yp.gates.draft.state !== "wait";
+  const running = (staff: typeof whyJob) => staff.open || staff.status?.job?.status === "blocked";
+  const linked = form ? [...form.titles, ...form.thumbs].some(row => row.source) : false;
+  return <YpFrame page={page} view={1} action={action} header={header} title="기획안" sub={gateSub(project, "draft", "제목 · 썸네일과 이 영상이 말할 것을 정해요.", "기획안 컨펌이 끝났어요. 구성안으로 넘어가요.")} savedAt={savedAt}
     todo={form && project?.yp.stage === "draft" ? [...(longform ? [{ label: "영상 목적", done: Boolean(role) }] : []), ...(project.yp.topic.type === "anim" ? [{ label: "영상 형식", done: Boolean(look) }] : []), { label: "제목 A", done: Boolean(form.titles[0]?.text.trim()) }, { label: "제목 B", done: Boolean(form.titles[1]?.text.trim()) }, { label: "썸네일 A", done: thumbReady(form.thumbs[0], project.yp.topic.type) }, { label: "썸네일 B", done: thumbReady(form.thumbs[1], project.yp.topic.type) }, { label: PLAN_FIELD.opening, done: Boolean(form.opening.trim()) }, { label: PLAN_FIELD.body, done: Boolean(form.body.trim()) }, { label: PLAN_FIELD.closing, done: Boolean(form.closing.trim()) }] : undefined}
-    onSave={project?.yp.stage === "draft" ? () => void save() : undefined} saveDisabled={!dirty}>
+    onSave={project?.yp.stage === "draft" ? () => void save() : undefined} saveDisabled={!dirty}
+    tools={writable && !job.open && job.status?.job?.status !== "blocked" ? <>{form?.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {form.ai.by}</span> : null}
+      <button type="button" className="yp-btn yp-sm" onClick={() => setSend(true)}><Sparkles size={14} /> {form?.ai ? "내 AI로 다시 쓰기" : "내 AI로 초안 채우기"}</button></> : null}>
     {page.bundle && form && project ? project.yp.stage === "topic" ? <LockedStep page={page} name="기획안" /> : <div onBlur={() => { if (dirty) void save(); }}>
       <GateBanner page={page} gate="draft" />
       <ReplyForm control={control} />
       <Subject page={page} />
       <DirectionCard page={page} pin flush={flush} onSaved={next => setForm(current => current && withPromise(current, next.yp.topic))} />
-      {project.yp.stage === "draft" && project.yp.gates.draft.state !== "wait" ? (job.open || job.status?.job?.status === "blocked" ? <JobLine job={job} onRetry={() => setSend(true)} />
-        // The boxes are open from the start with one button above them: the two big choice cards shrank into this button on 「직접 쓰기」
-        // and pulled the page up ~50 px, so text meant for 제목 A landed in B (로건 QA 10/30).
-        : <div className="yp-row-btns" style={{ marginBottom: 10 }}><button type="button" className="yp-btn yp-sm" onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 초안 채우기"}</button>
-          {form.ai ? <span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {form.ai.by}</span> : null}</div>) : null}
+      {writable && (job.open || job.status?.job?.status === "blocked") ? <JobLine job={job} onRetry={() => setSend(true)} /> : null}
       {form.aiDraft && project.yp.stage === "draft" ? <div className="yp-note yp-purple" role="status"><Sparkles size={16} className="yp-i" aria-hidden="true" /><div><b>AI 기획안이 왔어요.</b> 이미 쓴 내용이 있어 바로 넣지 않았어요.
-        <button type="button" className="yp-lnk" disabled={!can("titles")} onClick={() => { const draft = form.aiDraft!; editRev.current += 1; const kept = refsKept(form), extra = kept.length > form.extraRefs.length ? { extraRefs: kept } : {}; const next = { ...form, ...draft, ...extra, aiDraft: undefined }; setForm(next); setDirty(true);
+        <button type="button" className="yp-btn yp-sm" disabled={!can("titles")} onClick={() => { const draft = form.aiDraft!; editRev.current += 1; const kept = refsKept(form), extra = kept.length > form.extraRefs.length ? { extraRefs: kept } : {}; const next = { ...form, ...draft, ...extra, aiDraft: undefined }; setForm(next); setDirty(true);
           if (page.client && project && plan) void page.client.saveStage(project.id, "plan", plan.version, { ...draft, ...extra, aiDraft: null }).then(result => { page.setBundle(current => current ? { ...current, project: result.project, stages: { ...current.stages, plan: result.stage } } : current); setDirty(false); }, page.fail); }}>이 초안으로 바꾸기</button>
         <details><summary>초안 보기</summary><div style={{ fontSize: 14 }}><b>제목</b><ol>{form.aiDraft.titles.map(title => <li key={title.id}>{title.text}<FitLine name="AI 초안 제목" text={title.text} fit={title.fit} dirKey={draftKey} /></li>)}</ol>
           <b>썸네일</b><ol>{form.aiDraft.thumbs.map(thumb => <li key={thumb.id}>{thumb.copy} — {thumb.screen}<FitLine name="AI 초안 썸네일" text={thumb.copy} fit={thumb.fit} dirKey={draftKey} /></li>)}</ol>
           <b>{PLAN_FIELD.opening}</b><p>{form.aiDraft.opening}</p><b>{PLAN_FIELD.body}</b><p style={{ whiteSpace: "pre-wrap" }}>{form.aiDraft.body}</p><b>{PLAN_FIELD.closing}</b><p>{form.aiDraft.closing}</p>
           {form.aiDraft.stats?.length ? <><b>공식 통계</b><ul>{form.aiDraft.stats.map(stat => <li key={stat.sourceUrl + stat.fact}>{stat.fact} ({stat.period})</li>)}</ul></> : null}</div></details></div></div> : null}
       <div className="yp-wrap2"><div>
-        <YpSection n={1} title="제목 · 썸네일" gq="어떻게 클릭하게 만드나요?" need rev={rev("draft.tt")}>
+        <YpSection n={1} title="제목 · 썸네일" need rev={rev("draft.tt")} extra={can("titles") ? <span className="yp-row-btns">
+          {linked && !running(whyJob) ? <button type="button" className="yp-btn yp-sm" title="구조를 가져온 영상마다 눌린 이유를 적어 줘요. 이미 적은 칸은 그대로예요." disabled={![...form.titles, ...form.thumbs].some(row => row.source && whyOpen(row.source).length)} onClick={() => setWhySend(true)}><Sparkles size={14} /> 왜 눌렸나 채우기</button> : null}
+          {longform && !running(fitJob) ? <button type="button" className="yp-btn yp-sm" title={dirKey ? "문구마다 영상 방향에 맞는지 봐 줘요. 내가 정한 것은 그대로예요." : "위 「영상 방향」을 먼저 채워 주세요."} disabled={!judgeable} onClick={() => setFitSend(true)}><Sparkles size={14} /> 방향 확인하기</button> : null}</span> : null}>
           {form.ai?.lack ? <div className="yp-note yp-warn" role="status"><div><b>참고 영상 부족</b> — AI가 제목 · 썸네일 문구를 만들지 않았어요. 조회수가 구독자의 3배 이상이고 5만 회를 넘는 영상을, 같은 고민 → 넓힌 고민 → 같은 시청자의 다른 주제 → 우리 채널 순서로 찾았는데 모자랐어요.
             <div className="yp-muted">{form.ai.lack}</div>참고 영상 검색어를 바꿔 다시 맡기거나, 대표와 주제를 다시 상의해 주세요.</div></div> : null}
-          {form.ai?.patterns ? <details className="yp-card" style={{ padding: "8px 12px", marginBottom: 10 }}><summary style={{ cursor: "pointer", fontSize: 14 }}><Sparkles size={12} aria-hidden="true" /> AI가 뽑은 제목 · 썸네일 공식 보기 (시장 참고 영상에서 반복된 말)</summary>
-            <div style={{ marginTop: 6 }}><PatternsBox patterns={form.ai.patterns} /></div></details> : null}
-          {can("titles") && [...form.titles, ...form.thumbs].some(row => row.source) ? whyJob.open || whyJob.status?.job?.status === "blocked" ? <JobLine job={whyJob} onRetry={() => setWhySend(true)} />
-            : <div className="yp-field"><button type="button" className="yp-btn yp-sm" disabled={![...form.titles, ...form.thumbs].some(row => row.source && whyOpen(row.source).length)} onClick={() => setWhySend(true)}><Sparkles size={14} /> 내 AI로 「왜 눌렸나」 채우기</button>
-              <p className="yp-hint">구조를 가져온 영상마다 눌린 이유와 가져올 것을 적어 줘요. 이미 적은 칸은 바꾸지 않아요.</p></div> : null}
-          {can("titles") && longform ? fitJob.open || fitJob.status?.job?.status === "blocked" ? <JobLine job={fitJob} onRetry={() => setFitSend(true)} />
-            : <div className="yp-field"><button type="button" className="yp-btn yp-sm" disabled={!judgeable} onClick={() => setFitSend(true)}><Sparkles size={14} /> 내 AI로 방향 확인하기</button>
-              <p className="yp-hint">{dirKey ? "제목 · 썸네일 문구마다 영상 방향에 맞는지와 이유 한 줄을 적어 줘요. 내가 정한 것은 바꾸지 않아요. 벗어나도 저장과 컨펌은 그대로 돼요." : "위 「영상 방향」을 먼저 채우면 쓸 수 있어요."}</p></div> : null}
+          {can("titles") && running(whyJob) ? <JobLine job={whyJob} onRetry={() => setWhySend(true)} /> : null}
+          {can("titles") && longform && running(fitJob) ? <JobLine job={fitJob} onRetry={() => setFitSend(true)} /> : null}
           <div className="yp-field"><div className="yp-fld-h"><b>제목 후보</b></div>
             {form.titles.map((title, index) => <div key={title.id} className="yp-cand"><div className={`yp-tr3${index < 3 ? " yp-on" : ""}`}>
               {can("titles") ? <span className="yp-row-btns">
@@ -215,10 +212,11 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
             </div>)}
             {can("titles") ? <button type="button" className="yp-btn yp-sm" onClick={() => edit({ titles: [...form.titles, { id: id(), text: "" }] })}><Plus size={14} /> 제목 후보 추가</button> : null}
             <TitleRuleList rules={titleRules} />
+            {form.ai?.patterns ? <details className="yp-why-edit"><summary>AI가 뽑은 제목 · 썸네일 공식 보기</summary><div><PatternsBox patterns={form.ai.patterns} /></div></details> : null}
             </div>
-          <div className="yp-field"><div className="yp-fld-h"><b>썸네일 후보</b><span className="yp-gq">이미지 또는 글로</span><span className="yp-sp" />
+          <div className="yp-field"><div className="yp-fld-h"><b>썸네일 후보</b><span className="yp-sp" />
             <div className="yp-seg2 yp-sm" role="group" aria-label="후보 크기"><button type="button" className={size === "s" ? "yp-on" : ""} onClick={() => setSize("s")}>작게</button><button type="button" className={size === "l" ? "yp-on" : ""} onClick={() => setSize("l")}>크게</button></div></div>
-            <div className={`yp-thg2 yp-sz-${size}`} style={size === "l" ? { gridTemplateColumns: "repeat(2,minmax(0,1fr))" } : undefined}>
+            <div className={`yp-thg2 yp-sz-${size}`}>
               {form.thumbs.map((thumb, index) => <ThumbCard key={thumb.id} page={page} rules={titleRules} dirKey={dirKey} ourGives={ourGives} thumb={thumb} index={index} can={can("thumbs")} busy={uploading === thumb.id}
                 onChange={next => edit({ thumbs: form.thumbs.map(row => row.id === thumb.id ? next : row) })}
                 onMode={mode => edit({ thumbs: form.thumbs.map(row => row.id === thumb.id ? { ...row, mode } : row) }, true)}
@@ -227,10 +225,10 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
                 onFit={(fit, now) => edit({ thumbs: form.thumbs.map(row => row.id === thumb.id ? { ...row, fit } : row) }, now)}
                 onSource={(source, now) => edit({ thumbs: form.thumbs.map(row => row.id === thumb.id ? { ...row, source } : row) }, now)}
                 onUpload={file => void upload(index, file)} />)}
-              {can("thumbs") ? <button type="button" className="yp-th-add" onClick={() => edit({ thumbs: [...form.thumbs, { id: id(), mode: "text" }] })}><Plus size={16} /> 후보 추가</button> : null}
             </div>
+            {can("thumbs") ? <button type="button" className="yp-btn yp-sm yp-mt8" onClick={() => edit({ thumbs: [...form.thumbs, { id: id(), mode: "text" }] })}><Plus size={14} /> 썸네일 후보 추가</button> : null}
             </div>
-          {project.yp.topic.type === "anim" ? <div className="yp-field"><div className="yp-fld-h"><b>썸네일 고르기</b><span className="yp-gq">그림과 문구를 따로 넘겨 A · B · C에 넣어요</span></div>
+          {project.yp.topic.type === "anim" ? <div className="yp-field"><div className="yp-fld-h"><b>썸네일 고르기</b><span className="yp-gq">그림과 문구를 넘겨 보고 A · B · C에 넣어요</span></div>
             {thumbsJob.open || thumbsJob.status?.job?.status === "blocked" ? <JobLine job={thumbsJob} onRetry={() => setThumbAsk(ask => ask ?? { tool: "flow", count: 6 })} /> : null}
             <RefBasis patterns={form.ai?.patterns} />
             <ThumbPicker page={page} dirKey={dirKey} title={form.titles[0]?.text ?? ""} can={can("thumbs")} busyJob={thumbsJob.open}
@@ -242,11 +240,10 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
                 <option value="">고르기</option><option>카피</option><option>그림</option><option>배치</option></select></label> : null}
           </div> : null}
         </YpSection>
-        <YpSection n={2} title="이 영상이 말할 것" gq="무엇을 약속하고, 무엇으로 말하나요?" need>
-          {longform ? <div className="yp-field"><div className="yp-fld-h"><b>영상 목적</b><span className="yp-gq">주제에서 고른 목적이에요</span></div>
+        <YpSection n={2} title="이 영상이 말할 것" need>
+          {longform ? <div className="yp-field"><div className="yp-fld-h"><b>영상 목적</b><span className="yp-sp" />{roleMovable(project) ? <Link className="yp-btn yp-sm" href={roleHref}>{role ? "주제에서 바꾸기" : "주제에서 고르기"}</Link> : null}</div>
             {role ? <p className="yp-purpose"><b>{purposeName(role)}</b> {PURPOSE_LINE[role]}</p>
-              : <div className="yp-note yp-warn" role="status"><div>영상 목적을 아직 고르지 않았어요. 풀링 · 키풀링 · 키 가운데 하나를 주제에서 골라 주세요.</div></div>}
-            {roleMovable(project) ? <Link className="yp-btn yp-sm yp-purpose-go" href={roleHref}>{role ? "주제에서 바꾸기" : "주제에서 고르기"}</Link> : null}</div> : null}
+              : <div className="yp-note yp-warn" role="status"><div>아직 안 골랐어요. 주제에서 풀링 · 키풀링 · 키 가운데 하나를 골라 주세요.</div></div>}</div> : null}
           {project.yp.topic.type === "anim" ? <div className={`yp-field${rev("draft.format") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 형식</b><span className="yp-gq">영상이 어떤 모습인가요?</span>{rev("draft.format") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}{look || !drafting ? null : <span className="yp-tag yp-warn">아직 안 고름</span>}</div>
             {look || drafting ? <div className="yp-radio-c" role="radiogroup" aria-label="영상 형식">{looks.map(value => <label key={value} className={`yp-rc${look === value ? " yp-on" : ""}`}>
               <input type="radio" name="yp-look" value={value} checked={look === value} disabled={!can("format")} onChange={() => edit(lookPlan(value), true)} />
@@ -261,32 +258,29 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
               : look === "lecture" ? "번호 마디 6~9개로 원리를 차례로 풀어요(11~13분, 6편 시험). 마디 끝에 멈춤 질문을 두고, 쇼릴은 없어요."
               : look === "broll" ? "훅 질문으로 열고 브랜딩 개념 하나로 끌고 가요(공백 빼고 3,500자 이상). 원고는 「[공통] 집필 — 관점 전달형」으로 쓰고, 화면은 클립 창고의 실사 영상 · 손글씨 문장이에요."
               : drafting ? "영상의 모습 하나를 골라 주세요. 풀링 · 키풀링 · 키는 형식이 아니라 목적이라 주제에서 골라요." : `예전 형식 이름(${ypFormat(form) === "key" ? "키형" : "키풀링형"})으로 만든 영상이에요. 그대로 두었어요.`}{drafting && role === "판매형" ? " 키콘텐츠는 관점형으로만 만들어요." : ""}</p>
-            <p className="yp-hint">{look && look !== "lecture" ? "영상 목소리는 담백하고 또렷한 말투예요." : "영상 목소리는 확신 있고 또렷한 말투예요."} 문단을 한 번에 읽혀, 원고와 똑같이 읽은 판을 고르고 쉼을 짧게 맞춰요. 음성은 영상 만드는 컴퓨터에서만 만들어요.</p></div> : null}
-          <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.opening}</b><span className="yp-gq">맨 위 「영상 방향」에 적은 약속이에요</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
-            <p className="yp-purpose">{form.opening || "아직 안 적었어요. 맨 위 「영상 방향」에서 적어 주세요."}</p>
-            <p className="yp-hint">어떤 장면으로 열지는 원고가 정해요</p></div>
+            <p className="yp-hint">{look && look !== "lecture" ? "영상 목소리는 담백하고 또렷한 말투예요." : "영상 목소리는 확신 있고 또렷한 말투예요."}</p></div> : null}
+          <div className={`yp-field${rev("draft.opening") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.opening}</b><span className="yp-gq">위 「영상 방향」에서 고쳐요</span>{rev("draft.opening") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
+            <p className="yp-purpose">{form.opening || "아직 안 적었어요."}</p></div>
           <div className={`yp-field${rev("draft.body") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.body}</b><span className="yp-gq">무엇을 재료로 쓰고, 무엇을 짚나요?</span>{rev("draft.body") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
             <textarea className="yp-in" rows={6} aria-label={PLAN_FIELD.body} value={form.body} readOnly={!can("body")} placeholder={"예)\n재료: 같은 실수를 한 두 사람의 다른 반응\n논점: 그릇은 성격이 아니라 매일 고르는 반응이다"} onChange={event => edit({ body: event.target.value })} />
-            <p className="yp-hint">사람 · 연구는 원문 링크를 함께 적고, 링크가 없으면 「출처 미확인」을 붙여요. 몇 가지로 나눌지는 정하지 않아요.</p></div>
+            <p className="yp-hint">사람 · 연구는 원문 링크도 적어요. 없으면 「출처 미확인」을 붙여요.</p></div>
           <div className={`yp-field${rev("draft.closing") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>{PLAN_FIELD.closing}</b><span className="yp-gq">보고 나서 무엇을 가져가나요?</span>{rev("draft.closing") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
-            <textarea className="yp-in" rows={3} aria-label={PLAN_FIELD.closing} value={form.closing} readOnly={!can("closing")} placeholder="예) 그릇은 타고나는 게 아니라 매일 고르는 반응이다" onChange={event => edit({ closing: event.target.value })} />
-            <p className="yp-hint">맺는 꼴과 권유는 원고 정본 · 채널 정본이 정해요</p></div>
+            <textarea className="yp-in" rows={3} aria-label={PLAN_FIELD.closing} value={form.closing} readOnly={!can("closing")} placeholder="예) 그릇은 타고나는 게 아니라 매일 고르는 반응이다" onChange={event => edit({ closing: event.target.value })} /></div>
         </YpSection>
-        <details className="yp-more-fields" open={Boolean(form.note) || rev("draft.note")}><summary>전달 사항 더 쓰기 (선택)</summary>
+        <details className="yp-fold" open={Boolean(form.note) || rev("draft.note")}><summary>전달 사항 더 쓰기 (선택)</summary><div className="yp-fold-b">
           <textarea className="yp-in yp-autogrow yp-note-area" rows={2} aria-label="전달 사항" value={form.note} readOnly={!can("note")} placeholder="예) 지난주 댓글에 비슷한 질문이 많았어요" onChange={event => edit({ note: event.target.value })} />
-        </details>
+        </div></details>
       </div>
       <aside className="yp-rside yp-refside"><section className="yp-card"><div className="yp-card-h">주제 참고 영상 <span className="yp-opt">{topicRefs.length}편</span></div><div className="yp-card-b">
-        <p className="yp-hint">이 고민에 관심이 있다는 근거예요. 주제에서 고른 영상만 보여요.</p>
         {topicRefs.length ? <ul className="yp-open-list">{topicRefs.map((ref, index) => <RefLine key={`${ref.url}-${index}`} item={ref} facts={topicFacts(ref)} />)}</ul> : <p className="yp-pempty">아직 없어요</p>}
       </div></section>
       {/* Videos put on the 기획안 itself: before the 구조를 가져온 영상 칸 (요청 2026-12-22), from 아카이브, or left by a replaced candidate. */}
       {ownRefs.length ? <section className="yp-card"><div className="yp-card-h">기획안에 넣은 영상 <span className="yp-opt">{ownRefs.length}편</span></div><div className="yp-card-b">
-        <p className="yp-hint">{can("titles") || can("thumbs") ? "어느 후보의 구조를 가져온 영상인지 고르면 그 후보 아래로 옮겨져요. 이미 영상이 있는 후보에는 같은 구조인 영상으로 더해져요." : "기획안을 쓸 때 함께 본 영상이에요."}</p>
+        <p className="yp-hint">{can("titles") || can("thumbs") ? "어느 후보의 구조인지 고르면 그 후보 아래로 옮겨져요." : "기획안을 쓸 때 함께 본 영상이에요."}</p>
         <ul className="yp-open-list">{sameFirst(ownRefs, ourGives).map((ref, index) => { const name = ownFacts(ref)?.title ?? ref.title ?? ref.url; return <RefLine key={`${ref.url}-${index}`} item={ref} facts={ownFacts(ref)}>
           {can("extraRefs") && longform ? <GivesPick name={name} value={ref.gives} ours={ourGives} onChange={gives => edit({ extraRefs: form.extraRefs.map(row => row.url === ref.url ? { ...row, gives } : row) }, true)} /> : <GivesTag value={ref.gives} ours={ourGives} />}
           {can("titles") || can("extraRefs") ? <span className="yp-row-btns">{can("titles") ? <select className="yp-in yp-sm2" aria-label={`${name} 후보에 연결`} value="" onChange={event => linkRef(ref, event.target.value)}>
-            <option value="">후보에 연결 ▾</option>
+            <option value="">후보에 연결</option>
             {([["제목", form.titles], ["썸네일", form.thumbs]] as const).flatMap(([kind, rows]) => rows.map((row, at) => <option key={row.id} value={row.id}>{kind} {slotOf(at) === "예비" ? `예비 ${at + 1}` : slotOf(at)}{row.source ? " · 같은 구조" : ""}</option>))}</select> : null}
             {can("extraRefs") ? <button type="button" className="yp-ib" aria-label={`${name} 빼기`} onClick={() => edit({ extraRefs: form.extraRefs.filter(row => row.url !== ref.url) }, true)}><X size={14} /></button> : null}</span> : null}</RefLine>; })}</ul>
       </div></section> : null}

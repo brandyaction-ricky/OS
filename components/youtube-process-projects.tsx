@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Copy, Plus, Radar, RotateCcw, Search, Trash2, X } from "lucide-react";
+import { ArrowRight, Copy, FlaskConical, Plus, Radar, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { mayTrash, projectName, searchProjects, stepHref, TRASH_KEEP_DAYS, trashDaysLeft, YP_KIND_SHORT, type YpProject, type YpTrashed } from "@/lib/youtube-process/project";
 import { nextAction } from "@/lib/youtube-process/next";
 import { CardStart } from "./youtube-process-card";
@@ -15,6 +15,7 @@ import { useSession } from "./session-provider";
 import { useYoutubeCanConfirm } from "./use-youtube-confirm";
 import { errorMessage, youtubeProcessClient, type YpLegacyTopic, type YpMember } from "./youtube-process-data";
 import { md } from "./youtube-process-frame";
+import { MoreMenu, useRows } from "./youtube-process-menu";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import { useChannelCards } from "./youtube-channel-styles";
 
@@ -133,6 +134,7 @@ export function YoutubeProjectsScreen() {
   const inView = searchProjects(sorted, query).filter(row => filter === "unpublished" ? unposted(row) : filter === "done" ? row.yp.stage === "done" && !unposted(row) : row.yp.stage !== "done" && (filter === "open" || row.assigneeId === profile?.id));
   const inCategory = (row: YpProject) => category === "all" || libraryCategory(row.yp.cardCategory, row.cardSummary) === category;
   const shown = inView.filter(inCategory);
+  const { rows, more } = useRows(shown, 30);
   const binSearch = trashedHere.filter(item => !query.trim() || projectName(item.project).toLocaleLowerCase("ko-KR").includes(query.trim().toLocaleLowerCase("ko-KR")));
   const binShown = binSearch.filter(item => inCategory(item.project));
   const legacyShown = filter === "unpublished" || filter === "done" || filter === "trash" || (platform && platform !== "longform") ? [] : legacy.filter(topic => !query.trim() || topic.title.toLocaleLowerCase("ko-KR").includes(query.trim().toLocaleLowerCase("ko-KR")));
@@ -153,7 +155,7 @@ export function YoutubeProjectsScreen() {
       <button type="submit" className="yp-btn yp-pri" disabled={busy || !title.trim()}>{busy ? "만드는 중…" : "시작하기"} <ArrowRight size={14} aria-hidden="true" /></button>
       <button type="button" className="yp-ib" aria-label="닫기" onClick={() => { setCreating(false); setTitle(""); }}><X size={14} /></button></form> : null}
     {waitingMine ? <div className="yp-note yp-warn" role="status"><div>컨펌을 기다리는 {platform === "card" ? "카드뉴스가" : "영상이"} <b>{waitingMine}개</b> 있어요. <Link className="yp-lnk" href="/content/confirm">컨펌하러 가기 →</Link></div></div> : null}
-    {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></div></div> : null}
+    {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-btn yp-sm" onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></div></div> : null}
     {projects === null && !error ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : <>
         <div className={`yp-mv-filters${cardLibrary ? " yp-library-toolbar" : ""}`}>
@@ -179,19 +181,19 @@ export function YoutubeProjectsScreen() {
         {!projects?.length && !legacy.length && !trashed.length && !platform ? <div className="yp-mv-empty"><b>첫 영상을 만들어 보세요</b><span className="yp-muted">주제 한 줄만 쓰면 시작돼요. 나머지는 화면이 차례로 알려 줘요.</span>
           <button type="button" className="yp-btn yp-pri yp-lg" onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" /> 새 영상 만들기</button></div>
           : filter === "trash" ? <div className={`yp-mv-list${cardLibrary ? " yp-library-list" : ""}`}>
-          <p className="yp-hint" style={{ margin: "0 0 4px" }}>지운 {cardLibrary ? "카드뉴스는" : "영상은"} {TRASH_KEEP_DAYS}일 동안 여기 있어요. [복구]하면 하던 단계 그대로 돌아와요. {TRASH_KEEP_DAYS}일이 지나면 관리자가 영구 삭제할 수 있어요.</p>
+          <p className="yp-hint yp-m0">{TRASH_KEEP_DAYS}일 동안 보관해요. 복구하면 하던 단계 그대로 돌아와요.</p>
           {binShown.map(item => { const left = trashDaysLeft(item.trash.at);
             return <div key={item.project.id} className="yp-mv">
-              <div className="yp-mv-m">{cardLibrary && <CardIdentity project={item.project} />}<div className="yp-mv-th"><span className="yp-mv-t" title={projectName(item.project)}>{projectName(item.project)}</span></div>
-                <div className="yp-mv-s yp-wait">{item.trash.name}님이 {md(item.trash.at)}에 지웠어요{item.trash.reason ? ` · ${item.trash.reason}` : ""}</div></div>
-              <div className="yp-mv-bar"><span>{left > 0 ? `보관 ${left}일 남음` : "영구 삭제할 수 있어요"}</span><span className="yp-mv-track"><i className="yp-wait" style={{ width: `${Math.round(left / TRASH_KEEP_DAYS * 100)}%` }} /></span></div>
+              <div className="yp-mv-m">{cardLibrary && <CardIdentity project={item.project} />}<span className="yp-mv-t" title={projectName(item.project)}>{projectName(item.project)}</span>
+                <div className="yp-mv-s yp-t-wait">{item.trash.name}님이 {md(item.trash.at)}에 지웠어요{item.trash.reason ? ` · ${item.trash.reason}` : ""}</div></div>
+              <div className="yp-mv-bar"><span>{left > 0 ? `보관 ${left}일 남음` : "영구 삭제할 수 있어요"}</span><span className="yp-mv-track"><i className="yp-t-wait" style={{ width: `${Math.round(left / TRASH_KEEP_DAYS * 100)}%` }} /></span></div>
               <div className="yp-mv-pd">{nextAction(item.project).stepName} 단계에서 멈춤</div>
               <div className="yp-mv-act">{item.canManage ? <button type="button" className="yp-btn" disabled={busy} onClick={() => void act(() => client!.restore(item.project.id))}><RotateCcw size={14} aria-hidden="true" /> 복구</button> : null}
                 {admin && left === 0 ? <button type="button" className="yp-btn yp-danger" disabled={busy} onClick={() => openPurge(item)}>영구 삭제</button> : null}</div>
             </div>; })}
           {!binShown.length ? <p className="yp-pempty">{category !== "all" ? `휴지통에 ${LIBRARY_LABELS[category]} 카드뉴스가 없어요` : query ? "검색 결과가 없어요" : "휴지통이 비었어요"}</p> : null}
         </div> : <div className={`yp-mv-list${cardLibrary ? " yp-library-list" : ""}`}>
-          {shown.map(project => { const next = nextAction(project); const pd = pdName(project.assigneeId);
+          {rows.map(project => { const next = nextAction(project); const pd = pdName(project.assigneeId);
             // One grid per row (owner request 2026-10-25): title and next step · progress · PD · button line up down the list.
             // The platform as 주제 찾기 names it, in its colour: 롱폼 · 숏폼 · 릴스 · 광고.
             const platform = project.yp.topic.type ? projectPlatform(project.yp.topic) : null;
@@ -206,7 +208,8 @@ export function YoutubeProjectsScreen() {
                 await client!.update(project.id, project.version, { cardCategory: value });
                 setCategoryNotice(`${projectName(project)} 카테고리를 ${value ? LIBRARY_LABELS[value] : "자동 분류"}로 저장했어요.`);
               }) : undefined} />}
-                <div className="yp-mv-th">{!many ? null : mayTrash(project, profile?.id, admin)
+                <Link href={next.href} className="yp-mv-t" title={projectName(project)}>{projectName(project)}</Link>
+                <div className="yp-mv-s">{!many ? null : mayTrash(project, profile?.id, admin)
                   // 채널 옮기기: the tag is the control, for the video's maker · PD · an admin
                   ? <select className="yp-tag yp-tag-pick" aria-label={`${projectName(project)} 채널 옮기기`} title="채널 옮기기" disabled={busy} value={channelOf(channels, project.yp.topic.channel)?.id ?? ""}
                     onChange={event => { const to = channels.find(card => card.id === event.target.value); if (to) void act(async () => { await client!.update(project.id, project.version, { channel: to.id }); setCategoryNotice(`${projectName(project)} 영상을 「${to.name}」 채널로 옮겼어요.`); }); }}>
@@ -215,20 +218,22 @@ export function YoutubeProjectsScreen() {
                 {project.yp.topic.type === "live" || project.yp.topic.type === "anim" ? <span className="yp-tag">{YP_KIND_SHORT[project.yp.topic.type]}</span> : null}
                 {project.yp.isTest ? <span className="yp-tag">시험</span> : null}
                 {original ? <Link className="yp-tag" href={nextAction(original).href} title={`원본: ${projectName(original)}`}>원본 보기</Link> : null}
-                <Link href={next.href} className="yp-mv-t" title={projectName(project)}>{projectName(project)}</Link></div>
-                {cardLibrary && next.tone === "todo" && project.yp.stage !== "done" ? <div className="yp-library-meta">{project.yp.cardFrom && <span>{{ longform: "롱폼", short: "숏폼", threads: "스레드" }[project.yp.cardFrom.kind]}에서 가져옴 · </span>}수정 {md(project.yp.contentUpdatedAt)}</div>
-                  : <div className={`yp-mv-s yp-${next.tone}`}>{next.text}<span className="yp-muted"> · 고친 날 {md(project.yp.contentUpdatedAt)}</span></div>}</div>
-              <div className="yp-mv-bar"><span>{currentStep}/{next.total} · {next.stepName}</span><span className="yp-mv-track" aria-hidden="true"><i className={`yp-${next.tone}`} style={{ width: `${currentStep / next.total * 100}%` }} /></span></div>
+                {cardLibrary && next.tone === "todo" && project.yp.stage !== "done" ? (project.yp.cardFrom ? <span>{{ longform: "롱폼", short: "숏폼", threads: "스레드" }[project.yp.cardFrom.kind]}에서 가져옴</span> : null)
+                  : <span className={`yp-mv-now yp-t-${next.tone}`}>{next.text}</span>}<span className="yp-muted">수정 {md(project.yp.contentUpdatedAt)}</span></div></div>
+              <div className="yp-mv-bar"><span>{currentStep}/{next.total} · {next.stepName}</span><span className="yp-mv-track" aria-hidden="true"><i className={`yp-t-${next.tone}`} style={{ width: `${currentStep / next.total * 100}%` }} /></span></div>
               <div className="yp-mv-pd">{pd ? <><span className="yp-mv-av" aria-hidden="true">{pd.slice(0, 1)}</span>{pd}</> : <span className="yp-muted">담당 없음</span>}</div>
-              <div className="yp-mv-act"><Link className={`yp-btn${next.tone === "todo" || next.tone === "fix" ? " yp-pri" : ""}`} href={next.href}>{next.button}{next.tone === "todo" || next.tone === "fix" ? <ArrowRight size={14} aria-hidden="true" /> : null}</Link>
-                {canMarkTest && <button type="button" className="yp-btn yp-sm" aria-pressed={Boolean(project.yp.isTest)} disabled={busy} title="결정함·스케줄·정본 통계의 시험 분류" onClick={() => void act(async () => { await client!.update(project.id, project.version, { isTest: !project.yp.isTest }); })}>{project.yp.isTest ? "시험 해제" : testSuggestion ? "시험 표시 제안" : "시험 표시"}</button>}
-                <button type="button" className="yp-ib" aria-label={`${projectName(project)} 복제`} title="복제" onClick={() => openCopy(project)}><Copy size={15} /></button>
-                {mayTrash(project, profile?.id, admin) ? <button type="button" className="yp-ib" aria-label={`${projectName(project)} 삭제`} title="휴지통으로" onClick={() => openTrash(project)}><Trash2 size={15} /></button> : null}</div>
+              <div className="yp-mv-act"><Link className={`yp-btn${next.tone === "todo" || next.tone === "fix" ? " yp-pri" : ""}`} href={next.href}>{next.button}</Link>
+                <MoreMenu label={`${projectName(project)} 더 보기`}>
+                  <button type="button" onClick={() => openCopy(project)}><Copy size={15} aria-hidden="true" />복제</button>
+                  {canMarkTest ? <button type="button" aria-pressed={Boolean(project.yp.isTest)} disabled={busy} title="시험 영상은 결정함 · 스케줄 · 정본 통계에서 빠져요" onClick={() => void act(async () => { await client!.update(project.id, project.version, { isTest: !project.yp.isTest }); })}><FlaskConical size={15} aria-hidden="true" />{project.yp.isTest ? "시험 표시 풀기" : "시험으로 표시"}{testSuggestion ? <span className="yp-tag yp-warn">추천</span> : null}</button> : null}
+                  {mayTrash(project, profile?.id, admin) ? <button type="button" className="yp-danger" onClick={() => openTrash(project)}><Trash2 size={15} aria-hidden="true" />휴지통으로</button> : null}
+                </MoreMenu></div>
             </div>; })}
+          {more}
           {legacyShown.map(topic => <div key={topic.id} className="yp-mv">
-            <div className="yp-mv-m"><div className="yp-mv-t" title={topic.title}>{topic.title}</div><div className="yp-mv-s">이전 화면에서 하던 영상이에요. 옮기면 여기서 이어서 해요.</div></div>
-            <button type="button" className="yp-btn yp-pri" onClick={() => { setMoving(topic); moveDialog.current?.showModal(); }}>옮겨서 이어 하기 <ArrowRight size={14} aria-hidden="true" /></button></div>)}
-          {!shown.length && !legacyShown.length ? <p className="yp-pempty">{cardLibrary && category !== "all" ? <>{LIBRARY_LABELS[category]}에서 표시할 카드뉴스가 없어요. <button type="button" className="yp-lnk" onClick={() => changeCategoryFilter("all")}>전체 카테고리 보기</button></> : platform === "card" ? (query.trim() ? "찾는 카드뉴스가 없어요" : filter === "done" ? "아직 끝난 카드뉴스가 없어요" : "표시할 카드뉴스가 없어요") : query.trim() ? "찾는 영상이 없어요" : filter === "done" ? "아직 끝난 영상이 없어요" : filter === "mine" ? "내가 담당한 영상이 없어요" : "진행 중인 영상이 없어요"}</p> : null}
+            <div className="yp-mv-m"><div className="yp-mv-t" title={topic.title}>{topic.title}</div><div className="yp-mv-s">이전 화면에서 하던 영상이에요</div></div>
+            <div className="yp-mv-act"><button type="button" className="yp-btn yp-pri" onClick={() => { setMoving(topic); moveDialog.current?.showModal(); }}>옮겨서 이어 하기</button></div></div>)}
+          {!shown.length && !legacyShown.length ? <p className="yp-pempty">{cardLibrary && category !== "all" ? <>{LIBRARY_LABELS[category]}에서 표시할 카드뉴스가 없어요. <button type="button" className="yp-btn yp-sm" onClick={() => changeCategoryFilter("all")}>전체 카테고리 보기</button></> : platform === "card" ? (query.trim() ? "찾는 카드뉴스가 없어요" : filter === "done" ? "아직 끝난 카드뉴스가 없어요" : "표시할 카드뉴스가 없어요") : query.trim() ? "찾는 영상이 없어요" : filter === "done" ? "아직 끝난 영상이 없어요" : filter === "mine" ? "내가 담당한 영상이 없어요" : "진행 중인 영상이 없어요"}</p> : null}
         </div>}
       </>}
 

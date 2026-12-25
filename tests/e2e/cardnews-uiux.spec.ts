@@ -41,7 +41,8 @@ test("the card category remains visible through trash and restore", async ({ pag
   const rows = page.locator(".yp-library-list .yp-mv");
   await rows.first().getByRole("combobox", { name: /카테고리 변경/ }).selectOption("guide");
   await expect(rows.first().getByRole("combobox")).toHaveValue("guide");
-  await rows.first().getByRole("button", { name: /삭제$/ }).click();
+  await rows.first().getByRole("button", { name: /더 보기$/ }).click();
+  await page.getByRole("button", { name: "휴지통으로", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "휴지통으로", exact: true }).click();
   await page.getByRole("tab", { name: /휴지통 1/ }).click();
   await page.getByRole("group", { name: "카테고리" }).getByRole("button", { name: /안내형.*1/ }).click();
@@ -278,7 +279,7 @@ test("headline and subcopy retain Enter and shared post text survives card selec
   await page.getByRole("button", { name: "1장 보기", exact: true }).click();
   await expect(page.getByLabel("헤드 카피", { exact: true })).toHaveValue("QA 첫 줄\n둘째 줄");
   await expect(page.getByText("저장됨", { exact: true })).toBeVisible();
-  await expect(page.locator(".yp-card-flow .yp-fs .yp-d")).toHaveText(["1", "2", "3", "4"]);
+  await expect(page.locator(".yp-flow .yp-fs .yp-d")).toHaveText(["✓", "2", "3", "4"]);
 });
 
 test("cards add, remove, reorder, drag and undo without moving cover or ending", async ({ page }) => {
@@ -311,6 +312,7 @@ test("cards add, remove, reorder, drag and undo without moving cover or ending",
 
 test("previous topic copies content but preserves the current assignee and owner spacing", async ({ page }) => {
   await page.goto("/content/plan?project=new&view=topic");
+  await page.getByText("우리가 했던 주제에서 가져오기").click();
   await page.getByLabel("했던 주제 검색").fill("사업계획서");
   await page.getByRole("button", { name: /사업계획서.*주제 불러오기/ }).click();
   await expect(page).toHaveURL(/project=demo-.+&view=topic/);
@@ -330,14 +332,14 @@ async function exportCard(page: Page) {
   }
   await page.getByLabel("공통 캡션").fill("QA 공통 게시글");
   await page.getByLabel("공통 해시태그").fill("#테스트 #카드 #작업");
-  await page.locator(".yp-fl-act button.yp-pri").click();
+  await page.locator(".yp-foot button.yp-pri").click();
   await expect(page).toHaveURL(/\/content\/final-check/);
   await expect(page.locator(".yp-card-caption")).toHaveText("QA 공통 게시글");
   // 화면 자동 검사 (설계서 §4-3) sits under the cards; the practice screen never calls GPT.
   await expect(page.getByText("아직 검사하지 않았어요")).toBeVisible();
   await page.getByRole("button", { name: "검사하기", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "연습 화면에서는 GPT를 부르지 않아요." })).toBeVisible();
-  await page.locator(".yp-fl-act button.yp-pri").click();
+  await page.locator(".yp-foot button.yp-pri").click();
   await expect(page).toHaveURL(/\/content\/upload/);
   await expect(page.getByLabel("올린 주소", { exact: true })).toBeVisible();
 }
@@ -473,6 +475,7 @@ for (const width of [1732, 1440, 390]) for (const theme of ["light", "dark"]) {
     await expect(status.getByRole("tab", { name: /만드는 중/ })).toHaveAttribute("aria-selected", "true");
     await page.screenshot({ path: info.outputPath(`catalog-${width}-${theme}.png`), fullPage: true });
     await page.goto("/content/projects?view=discover");
+    for (const selector of [".yp-pf-tabs", ".yp-ref-grid"]) await expect(page.locator(selector)).toBeVisible();
     const left = (await page.locator(".yp-pf-tabs").boundingBox())!.x;
     for (const selector of [".yp-pf-bar", ".yp-disc-tabs", ".yp-disc-search", ".yp-chips", ".yp-ref-grid"]) expect(Math.abs((await page.locator(selector).boundingBox())!.x - left)).toBeLessThan(1);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -599,13 +602,13 @@ test("an editorial term blocks confirmation and the issue opens the exact slide 
   await page.locator(".yp-card-issues").getByRole("button", { name: /3장 소제목 · 제작 용어/ }).click();
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("제공된 원고");
-  await expect(page.locator(".yp-fl-act button.yp-pri")).toBeDisabled();
+  await expect(page.locator(".yp-foot button.yp-pri")).toBeDisabled();
 });
 
 test("mobile export offers the next task and does not mark a failed download as complete", async ({ page }) => {
   await exportCard(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  const top = page.locator(".yp-fl-act");
+  const top = page.locator(".yp-foot");
   await page.reload();
   await expect(page.getByText(/연습 화면에서는 카드 미리보기만 제공합니다/)).toBeVisible();
   await expect(page.getByRole("button", { name: "이미지 묶음 내려받기" })).toBeDisabled();
@@ -718,6 +721,7 @@ test("information production retains its canon insight on reopening", async ({ p
 test("draft comparison opens the manuscript on demand and saves art direction by production type", async ({ page }) => {
   await editor(page);
   await page.getByText("제작 설정 · 직접 입력").click();
+  await page.locator("summary", { hasText: /^초안 비교/ }).click();
   const row = page.locator(".yp-card-row").first();
   await expect(row.locator("figure")).toHaveCount(3);
   await expect(row.locator("ol")).toBeHidden();

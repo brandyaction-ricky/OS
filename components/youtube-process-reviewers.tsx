@@ -37,7 +37,7 @@ export function ReviewersBar({ page }: { page: YpPage }) {
       : <span className="yp-muted">아직 없어요</span>}
     {open && mine.length ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => void send({ action: mine.every(row => row.doneAt) ? "undo" : "done" })}>
       {mine.every(row => row.doneAt) ? "다시 열기" : "내 검토 끝"}</button> : null}
-    {open && !rows ? <button type="button" className="yp-lnk" onClick={() => setRows(list.map(({ id, part, due }) => ({ id, part, due })))}>담당 정하기</button> : null}
+    {open && !rows ? <button type="button" className="yp-btn yp-sm" onClick={() => setRows(list.map(({ id, part, due }) => ({ id, part, due })))}>담당 정하기</button> : null}
     {rows ? <div className="yp-revw-ed">
       {rows.map((row, index) => <div key={index} className="yp-revw-row">
         <select className="yp-in" aria-label="검토할 사람" value={row.id} onChange={event => setRows(rows.map((item, at) => at === index ? { ...item, id: event.target.value } : item))}>

@@ -187,7 +187,7 @@ export function CanonGrindScreen({ kind }: { kind: GrindKind }) {
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error}</div></div> : null}
     <section className="yp-card yp-grind-canon"><div className="yp-card-b">
       <b>지금 정본: {spec.canonTitle} {view.canon?.version ?? "없음"}</b>
-      {view.canon && !demo ? <Link className="yp-lnk" href={`/knowledge/doc/${view.canon.id}`}>정본 열기 →</Link> : null}
+      {view.canon && !demo ? <Link className="yp-btn yp-sm" href={`/knowledge/doc/${view.canon.id}`}>정본 열기</Link> : null}
       <span className={graduatedTwice(view.runs, kind) ? "yp-tag yp-ok" : "yp-tag"}>{graduatedTwice(view.runs, kind) ? "졸업 기준 충족 · 다음 정본 승인 요청" : `졸업: 두 번 연속 초안 ${GRADUATION.passRate * 100}% 이상이 모든 기준 ‘중’ 이상 · ‘상’ ${GRADUATION.tops}개 이상 · 자동 검사 지적 0`}</span>
     </div></section>
 
@@ -215,11 +215,11 @@ export function CanonGrindScreen({ kind }: { kind: GrindKind }) {
 
     <YpSection n={2} title="이 정본으로 다시 뽑기" gq={`회사 GPT가 시험 원본을 모두 지금 정본으로 다시 써요 · 3~6분${kind === "short" ? " · 넣을 때의 주제 · 공식 · 참고 영상 그대로" : kind === "threads" ? " · 넣을 때의 재료 그대로" : kind === "column" ? " · 넣을 때의 원고 그대로" : ""}`}>
       <div className="yp-row-btns" style={{ flexWrap: "wrap", gap: 12 }}>
-        {kind === "card" ? CARD_FORMAT_IDS.map(id => <label key={id} className="yp-chk"><input type="checkbox" checked={formats.includes(id)} disabled={!formats.includes(id) && formats.length >= 3}
+        {kind === "card" ? CARD_FORMAT_IDS.map(id => <label key={id} className="yp-check"><input type="checkbox" checked={formats.includes(id)} disabled={!formats.includes(id) && formats.length >= 3}
           onChange={() => setFormats(formats.includes(id) ? formats.filter(row => row !== id) : [...formats, id])} /> {CARD_FORMATS[id].name}</label>) : null}
         <span className="yp-sp" />
-        {(["saving", "precise"] as const).map(key => <label key={key} className="yp-chk"><input type="radio" name="grind-tier" checked={tier === key} onChange={() => setTier(key)} /> {GPT_TIERS[key].label}{key === "saving" ? " (권장)" : ""}</label>)}</div>
-      <div className="yp-grind-prompts">
+        {(["saving", "precise"] as const).map(key => <label key={key} className="yp-check"><input type="radio" name="grind-tier" checked={tier === key} onChange={() => setTier(key)} /> {GPT_TIERS[key].label}{key === "saving" ? " (권장)" : ""}</label>)}</div>
+      <details className="yp-more-fields"><summary>실험 지시 더하기 (선택)</summary><div className="yp-grind-prompts">
         {activeFormats.map(id => <fieldset key={id}><legend>{formatName(id)} 실험 프롬프트</legend>
           <label>스타일 지시<textarea className="yp-in" rows={2} maxLength={600} value={settings[id]?.style ?? ""} onChange={event => changeRule(id, "style", event.target.value)} placeholder="예) 첫 장은 독자가 실제로 하는 질문으로 시작" /></label>
           <label>품질 기준<textarea className="yp-in" rows={2} maxLength={600} value={settings[id]?.quality ?? ""} onChange={event => changeRule(id, "quality", event.target.value)} placeholder="예) 각 주장에 원본에서 확인되는 사례 하나 포함" /></label>
@@ -227,7 +227,7 @@ export function CanonGrindScreen({ kind }: { kind: GrindKind }) {
         {Object.keys(selectedPrompts).length > 0 && <details><summary>이번 실험 지시 미리보기</summary><pre>{experimentPrompt(selectedPrompts)}</pre></details>}
         <div className="yp-row-btns"><button className="yp-btn yp-sm" onClick={() => preset(false)}>내 설정 저장</button>
           <button className="yp-btn yp-sm" onClick={() => preset(true)}>내 설정 불러오기</button><small role="status">{presetNotice}</small></div>
-      </div>
+      </div></details>
       <div className="yp-row-btns" style={{ marginTop: 10 }}>
         <button type="button" className="yp-btn yp-pri" disabled={(kind === "card" && !formats.length) || !view.bench.items.length || Boolean(busy) || running} onClick={() => void runDraw()}>{running ? "다시 뽑는 중…" : "이 정본으로 다시 뽑기"}</button><CostTag kind="paid" /></div>
       {running ? <p className="yp-hint" role="status">GPT가 쓰고 있어요. 끝나면 아래 비교에 새 칸이 생겨요.</p> : null}
