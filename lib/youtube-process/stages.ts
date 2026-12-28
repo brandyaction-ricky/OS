@@ -77,6 +77,11 @@ export const ypPullStyle = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | 
 //  최신정보형 too (대표 2026-12-21 「정보형도 바로 진행」): its clips come from 클립 준비, the engine places them.
 export const ypR16 = (plan: Pick<YpPlan, "format" | "pullStyle" | "engine"> | null | undefined) => (ypPullStyle(plan) === "view" || ypPullStyle(plan) === "news") && plan?.engine === "r16";
 export const ypViewFamily = (plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined) => ypPullStyle(plan) !== "lecture";
+/** 원고 잠금 (요청 2026-12-28 「한 장이 확인 전이면 원고를 쓸 수 없다」): while the 구성안 is being written, a 원고 that goes by the 관점 한 장 waits for its
+ *  확인 — typed, pasted, put back from a version or changed by a 수정안 alike. After 제작 has begun it stays open, as before. */
+export const ypScriptLocked = (stage: string, kind: string | null | undefined, plan: Pick<YpPlan, "format" | "pullStyle"> | null | undefined, outline: { viewpoint?: { confirmedAt?: string } } | null | undefined) =>
+  stage === "outline" && kind === "anim" && ypViewFamily(plan) && !outline?.viewpoint?.confirmedAt;
+export const SCRIPT_LOCKED = "관점 한 장을 확인해야 원고를 쓰거나 고칠 수 있어요. 위 「관점 한 장」을 읽고 「확인」을 눌러 주세요.";
 /** The purpose an old 기획안's 형식 carried, for a video made before the purpose was picked on 주제: 키형 → 키콘텐츠, 키풀링형 → 키풀링 콘텐츠, else 풀링 콘텐츠. */
 export const ypPurposeDefault = (plan: Pick<YpPlan, "format"> | null | undefined): YpRole => ypFormat(plan) === "key" ? "판매형" : ypFormat(plan) === "keypulling" ? "전환형" : "유입형";
 type RoleOf = { role?: string; confirmedAt?: string } | null | undefined;

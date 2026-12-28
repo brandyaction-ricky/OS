@@ -3,10 +3,11 @@ import { CanonRail } from "./canon-rail";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiRequest } from "@/lib/api-client";
-import { Clock, Eye, Headphones, Info, MessageSquare, Sparkles } from "lucide-react";
-import { actingLines, actingMissing, chapterMissing, myinCleanScript } from "@/lib/myin-script";
+import { Clock, Eye, Headphones, Info, List, Lock, MessageSquare, Sparkles } from "lucide-react";
+import { actingLines, actingMissing, chapterMissing, myinCleanScript, skippedLines, skippedMissing } from "@/lib/myin-script";
+import { pairWords, thumbWords, wordsNotIn } from "@/lib/youtube-page-places";
 import { projectName } from "@/lib/youtube-process/project";
-import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, KEY_FORMS, keyFormOf, purposeClash, ypPurpose, ypPurposeNow, ypR16, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
+import { lengthEstimate, minSec, PLAN_FIELD, outlineMissing, paragraphTimes, quoteFromSelection, runtimeError, scriptChars, scriptKey, shotLine, shotList, SPEC_OPTIONS, specOption, ypFormat, ypPace, ypPullStyle, ypScriptLocked, KEY_FORMS, keyFormOf, purposeClash, ypPurpose, ypPurposeNow, ypR16, ypViewFamily, type ShotKind, type YpOutline, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { checkScriptStyle, parseStyleRules } from "@/lib/youtube-script-style";
 import { newsClipCheckMissing, newsClipsMissing, newsJobInserts, newsSpoken } from "@/lib/youtube-process/news-format";
@@ -23,7 +24,7 @@ import { ScriptReview2 } from "./youtube-process-review2";
 import { PdCheck } from "./youtube-process-pd-check";
 import { CanonFeedback } from "./canon-feedback";
 import { ScriptNotes } from "./youtube-script-notes";
-import { ScriptListen } from "./youtube-script-listen";
+import { listenSentences, ScriptListen } from "./youtube-script-listen";
 import { ScriptSteps, StepNoteField, StepRecord } from "./youtube-script-steps";
 import { aiReviewed, bracketLines, bracketMissing, review2Missing, reviewOf, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
 import { BracketLines, ViewpointPanel } from "./youtube-viewpoint";
@@ -62,6 +63,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState("");
   const [viewV, setViewV] = useState<number | null>(null);
+  const [bySentence, setBySentence] = useState(false); // 문장별 보기 (요청 2026-12-28): one sentence a line, to read; the 원고 itself is not touched
   const [listen, setListen] = useState(false); // 미리 듣기 (직원 요청 12-09): the browser voice reads the 원고 before the OS voice is made
   const [editorKey, setEditorKey] = useState(0);
   const editor = useRef<KnowledgeRichEditorMethods>(null);
@@ -172,7 +174,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const viewFamily = ypViewFamily(page.bundle?.stages.plan.data);
   const spoken = useCallback((md: string) => news ? newsSpoken(md) : md, [news]);
   const script = form?.script ?? "", runtime = form?.spec.runtimeMin ?? null;
-  const checked = useMemo(() => spokenOnly && scriptChars(script) ? checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news, viewFamily).issues : [], [spokenOnly, script, runtime, spoken, news, viewFamily]);
+  const checked = useMemo(() => spokenOnly && scriptChars(script) ? [skippedMissing(spoken(script)), ...checkScriptBody(myinCleanScript(spoken(script)).spoken, runtime, null, "", false, news, viewFamily).issues].filter(Boolean) : [], [spokenOnly, script, runtime, spoken, news, viewFamily]);
   // 말투 기계 검사 (대표 2026-12-15): the rules come from one OS document; the OS runs the same check again on 다음: 제작 and on the voice.
   const [styleRules, setStyleRules] = useState("");
   const [stepsDoc, setStepsDoc] = useState("");
@@ -192,6 +194,11 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const view = spokenOnly && ypViewFamily(page.bundle?.stages.plan.data);
   // 영상 목적 (관점형 정본 3절, 대표 2026-12-22): picked once on 주제; a confirmed 관점 한 장 keeps the one it was confirmed for.
   const topicRole = project?.yp.topic.role, purpose = ypPurpose(topicRole, page.bundle?.stages.plan.data, form?.viewpoint), clash = purposeClash(topicRole, page.bundle?.stages.plan.data);
+  // 원고 잠금 (요청 2026-12-28): the whole 원고 칸, not only 「내 AI로 원고 쓰기」, waits for the 관점 한 장's 확인; the OS refuses it the same way.
+  const locked = Boolean(form) && ypScriptLocked(project?.yp.stage ?? "", project?.yp.topic.type, page.bundle?.stages.plan.data, form), writable = editable && !locked;
+  // 한 장과 원고가 다릅니다: only words can be held against each other here — a changed meaning is still for a person to see.
+  const basic = ypPullStyle(page.bundle?.stages.plan.data) === "basic", thumbCopy = page.bundle?.stages.plan.data.confirmed?.A?.thumb?.copy ?? "", pageMd = form?.viewpoint?.md ?? "";
+  const apart = view && form?.viewpoint && scriptChars(script) ? [["개념어 쌍", wordsNotIn(pairWords(form.viewpoint.pair), script)], ["썸네일 낱말", basic ? wordsNotIn(thumbWords(pageMd, thumbCopy), script) : []]].filter(([, words]) => words.length) as [string, string[]][] : [];
   const keyFormName = purpose === "판매형" ? `${KEY_FORMS[keyFormOf(form?.keyForm)].name}${form?.keyForm ? "" : " (아직 고르지 않아 기본으로 봐요)"}` : "";
   const brackets = useMemo(() => spokenOnly ? bracketLines(myinCleanScript(spoken(script)).spoken) : [], [spokenOnly, script, spoken]);
   const acting = useMemo(() => spokenOnly ? actingMissing(actingLines(myinCleanScript(spoken(script)).spoken)) : "", [spokenOnly, script, spoken]);
@@ -212,6 +219,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const pulling = ypPace(page.bundle?.stages.plan.data);
   const estimate = form ? lengthEstimate(spoken(viewing?.md ?? form.script), form.spec.runtimeMin, viewing ? null : voiceSec, pulling) : null;
   // 로건 QA 10/30: a 최종 검토 note at 00:56 had nowhere to point in 4,609 letters — each spoken paragraph with its number and time.
+  const skippedRows = form && spokenOnly ? skippedLines(spoken(viewing?.md ?? form.script)) : [];
   const paragraphs = form ? paragraphTimes(myinCleanScript(spoken(viewing?.md ?? form.script)).spoken.map(text => shotLine(text)?.before ?? text).filter(Boolean), viewing ? null : voiceSec, pulling) : [];
   // 실사 촬영 콘티 (로건 QA 10/30): the [샷] · [B롤] · [인서트] lines of the 원고, under the paragraph they follow.
   const shots = form && project?.yp.topic.type === "live" ? shotList(viewing?.md ?? form.script) : [];
@@ -228,7 +236,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const aiOpen = job.open || Boolean(job.status?.job && job.status.job.status === "blocked");
 
   // 의견 모드: U turns it on unless a letter is being typed somewhere (원고, 한글 조합, any input); Esc drops the draft, then the mode.
-  const noting = editable && !viewing, noteOn = noteMode && noting;
+  const noting = writable && !viewing, noteOn = noteMode && noting;
   const pickRef = useRef<unknown>(null);
   useEffect(() => { pickRef.current = pick ?? peek ?? pickError; }, [pick, peek, pickError]);
   useEffect(() => {
@@ -332,7 +340,8 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
     void notePatch(ids.length === 1 ? { applyNote: ids[0] } : { applyNotes: ids }, true);
   };
   // 모아 보기 → the passage in the editor, marked with the CSS highlight (the editor's own text is not touched).
-  const showNote = (note: YpScriptNote) => {
+  const showNote = (note: YpScriptNote) => { setBySentence(false); window.setTimeout(() => reveal(note), 0); };
+  const reveal = (note: YpScriptNote) => {
     const box = editorRoot();
     const range = box ? noteRangesIn(box, [note])[0]?.range : undefined;
     if (!range) { page.setError("편집기에서 이 구간을 찾지 못했어요. 원고가 바뀌었을 수 있어요."); return; }
@@ -342,7 +351,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
   const peeked = peek ? (form?.notes ?? []).filter(note => peek.ids.includes(note.id)) : [];
 
   return <YpFrame page={page} view={2} action={action} header={header} title="구성안" sub={project?.yp.stage === "outline" ? "러닝타임을 정하고 원고를 써요." : "제작이 시작된 원고예요. 고치면 버전이 남아요."} savedAt={savedAt}
-    todo={form && project?.yp.stage === "outline" ? [{ label: "러닝타임", done: form.spec.runtimeMin !== null && !runtimeError(form.spec.runtimeMin) }, { label: "원고", done: scriptChars(form.script) > 0 }] : undefined}
+    todo={form && project?.yp.stage === "outline" ? [{ label: "러닝타임", done: form.spec.runtimeMin !== null && !runtimeError(form.spec.runtimeMin) }, ...(view ? [{ label: "관점 한 장 확인", done: Boolean(form.viewpoint?.confirmedAt) }] : []), { label: "원고", done: scriptChars(form.script) > 0 }] : undefined}
     onSave={editable ? () => saveNow() : undefined} saveDisabled={!dirty}>
     {page.bundle && form && project ? ["topic", "draft"].includes(project.yp.stage) ? <LockedStep page={page} name="구성안" /> : <>
       {project.yp.stage === "outline" && project.yp.gates.draft.state !== "ok" ? <GateBanner page={page} gate="draft" /> : null}
@@ -382,15 +391,19 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
         </YpSection>
         {news ? <YpSection n={2} title="클립 준비" gq="원고의 [클립 n]마다 영상 주소 · 구간 · 원문 대조" need>
           <NewsClipPrep script={form.script} clips={form.clips} checks={newsClips.checks} busy={newsClips.busy} act={input => void actOnClip(input)} editable={editable && !viewing} save={clips => { editRev.current += 1; setForm(current => current ? { ...current, clips } : current); if (latestForm.current) latestForm.current = { ...latestForm.current, clips }; saveNow({ clips }); }} /></YpSection> : null}
-        {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" need>
+        {view ? <YpSection n={news ? 3 : 2} title="관점 한 장" need id="yp-viewpoint">
           <ViewpointPanel viewpoint={form.viewpoint} planAt={project.yp.gates.draft.decidedAt} purpose={purpose} keyForm={form.keyForm} clash={form.viewpoint?.confirmedAt ? "" : clash} pickForm={keyForm => void notePatch({ keyForm })} editable={editable && project.yp.stage === "outline" && !viewing} busy={noteBusy} job={viewpointJob}
-            ask={() => setAskViewpoint(true)} save={(md, confirm, pair) => void notePatch({ viewpoint: { md, confirm, ...(pair ? { pair } : {}) } })} /></YpSection> : null}
+            places={basic ? { copy: thumbCopy, script: form.script } : undefined} ask={() => setAskViewpoint(true)} save={(md, confirm, pair) => void notePatch({ viewpoint: { md, confirm, ...(pair ? { pair } : {}) } })} /></YpSection> : null}
         <YpSection n={(news ? 3 : 2) + (view ? 1 : 0)} title="원고" need extra={<span className="yp-sec-acts">
           {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${listen ? " yp-on" : ""}`} aria-pressed={listen} title="기기 기본 목소리로 원고를 문단마다 읽어요 (비용 없음)" onClick={() => setListen(on => !on)}><Headphones size={14} aria-hidden="true" /> 미리 듣기</button> : null}
-          {editable && !viewing ? <><button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>
+          {paragraphs.length ? <button type="button" className={`yp-btn yp-sm${bySentence ? " yp-on" : ""}`} aria-pressed={bySentence} title="원고는 그대로 두고 한 문장을 한 줄로 보여 줘요" onClick={() => { setBySentence(on => !on); setNoteMode(false); setPick(null); setPeek(null); setPickError(null); }}><List size={14} aria-hidden="true" /> {bySentence ? "원고로 돌아가기" : "문장별 보기"}</button> : null}
+          {writable && !viewing ? <>{bySentence ? null : <button type="button" className={`yp-btn yp-sm${noteOn ? " yp-on" : ""}`} aria-pressed={noteOn} title="원고에서 글을 드래그해 그 구간에 의견을 남겨요 (U · 끝내기 Esc)" onClick={() => { setNoteMode(on => !on); setPick(null); setPeek(null); setPickError(null); }}><MessageSquare size={14} aria-hidden="true" /> {noteOn ? "의견 모드 끝내기" : "의견 모드 (U)"}</button>}
           {news ? null : <button type="button" className="yp-btn yp-sm yp-pri" disabled={view && !form.viewpoint?.confirmedAt}
             title={view && !form.viewpoint?.confirmedAt ? "관점 한 장을 담당자가 확인하면 열려요" : undefined} onClick={() => setSend(true)}><Sparkles size={14} /> {form.ai ? "내 AI로 다시 쓰기" : "내 AI로 원고 쓰기"}</button>}</> : null}</span>}>
           {news ? <p className="yp-hint">작업 세션이 「[형식] 최신정보형」대로 쓴 원고를 붙여 넣어요. [클립] · [글] · [쪽지] · 원문 · 「↳ 자막」 줄은 길이에서 빠져요.</p> : null}
+          {locked && editable ? <div className="yp-note yp-warn yp-script-lock" role="status"><Lock size={16} className="yp-i" aria-hidden="true" /><div><b>원고 칸이 잠겨 있어요.</b> {!form.viewpoint ? "먼저 「관점 한 장」을 만들어 확인해 주세요." : "「관점 한 장」이 아직 확인 전이에요. 읽고 「확인」을 누르면 바로 열려요."}{form.script.trim() ? " 지금 있는 원고는 그대로 있고 읽을 수만 있어요." : ""}
+            <div className="yp-row-btns"><button type="button" className="yp-btn yp-sm" onClick={() => document.getElementById("yp-viewpoint")?.scrollIntoView({ block: "start", behavior: "smooth" })}>관점 한 장으로 가기</button></div></div></div> : null}
+          {apart.length && !viewing ? <div className="yp-note yp-warn" role="status"><Info size={16} className="yp-i" aria-hidden="true" /><div><b>한 장과 원고가 다릅니다.</b> {apart.map(([name, words]) => `${name} ${words.map(word => `「${word}」`).join(" · ")}`).join(", ")} — 원고에 한 번도 나오지 않아요. 원고에 넣거나 한 장을 고쳐 주세요.</div></div> : null}
           <div className="yp-est"><span className="yp-tag yp-acc"><Clock size={12} aria-hidden="true" /> 예상 길이 {estimate?.label}</span><span className="yp-muted" style={{ fontSize: 13 }} title={pulling ? "공백 · 제목 줄 · 사진 · 표를 빼고 한 글자 0.148초로 셈" : "공백 · 제목 줄 · 사진 · 표를 빼고 분당 390자로 셈"}>원고 {estimate?.chars.toLocaleString()}자</span>
             {voiceSec ? <span className="yp-tag" title="영상 만드는 컴퓨터가 만든 음성의 실제 길이">실제 음성 {Math.floor(voiceSec / 60)}분 {Math.round(voiceSec % 60)}초</span> : null}
             {estimate?.verdict ? <span className={estimate.verdict.ok ? "yp-ok" : "yp-bad"}>{estimate.verdict.ok ? "✓" : "⚠"} {estimate.verdict.text}</span> : null}</div>
@@ -402,19 +415,20 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             {editable && !viewing ? <button type="button" className="yp-btn yp-sm" disabled={!form.script.trim()} onClick={() => saveNow({ saveVersion: true })}>버전 남기기</button> : null}</div>
             : editable ? <div className="yp-vstrip"><span className="yp-hint">아직 남긴 버전이 없어요</span><span className="yp-sp" /><button type="button" className="yp-btn yp-sm" disabled={!form.script.trim()} onClick={() => saveNow({ saveVersion: true })}>버전 남기기</button></div> : null}
           {viewing ? <div className="yp-vbanner"><Eye size={14} aria-hidden="true" /> <b>v{viewing.v} 보는 중</b> (보기 전용) · {viewing.by}<span style={{ flex: 1 }} />
-            {editable ? <button type="button" className="yp-btn yp-sm" onClick={() => { setViewV(null); setEditorKey(key => key + 1); void save({ restore: viewing.v }, form); }}>이 버전을 최신으로</button> : null}
+            {writable ? <button type="button" className="yp-btn yp-sm" onClick={() => { setViewV(null); setEditorKey(key => key + 1); void save({ restore: viewing.v }, form); }}>이 버전을 최신으로</button> : null}
             <button type="button" className="yp-btn yp-sm yp-pri" onClick={() => { setViewV(null); setEditorKey(key => key + 1); }}>보기 닫기</button></div> : null}
           {form.ai && form.versions.at(-1)?.why === "ai" && !viewing ? <p className="yp-hint" style={{ margin: "0 0 6px" }}><span className="yp-aitag"><Sparkles size={11} aria-hidden="true" /> AI 초안 · {form.ai.by}</span></p> : null}
-          {spokenOnly && editable && !viewing && !scriptChars(form.script) ? <p className="yp-hint">「내 AI로 원고 쓰기」로 쓰거나 직접 써 주세요.</p> : null}
+          {spokenOnly && writable && !viewing && !scriptChars(form.script) ? <p className="yp-hint">「내 AI로 원고 쓰기」로 쓰거나 직접 써 주세요.</p> : null}
           {project.yp.topic.type === "live" && editable && !viewing ? <div className="yp-row-btns" style={{ margin: "0 0 6px" }}><span className="yp-muted" style={{ fontSize: 13 }}>촬영 표시</span>
             {(["샷", "B롤", "인서트"] as ShotKind[]).map(kind => <button key={kind} type="button" className="yp-btn yp-sm" title={`커서 자리에 [${kind}] 줄을 넣어요. 그 줄은 대사 · 길이 계산에서 빠지고 촬영 콘티에 모여요.`}
               onClick={() => editor.current?.insertMarkdown(` [${kind}] `)}>[{kind}]</button>)}</div> : null}
           {noteOn ? <div className="yp-note yp-gray yp-snote-mode" role="status"><MessageSquare size={16} className="yp-i" aria-hidden="true" /><div>
             <b>의견 모드</b> · 고칠 글을 드래그하면 의견 칸이 열려요. 끝내려면 Esc.</div></div> : null}
-          <div className="yp-snote-wrap" ref={noteWrap}>
+          {bySentence && paragraphs.length ? <ol className="yp-bysent" aria-label="문장별 보기">{paragraphs.map(row => <li key={row.n}><b>{row.n}문단</b>{listenSentences(row.text).map((line, i) => <p key={i}>{line}</p>)}</li>)}</ol> : null}
+          <div className="yp-snote-wrap" ref={noteWrap} hidden={bySentence && paragraphs.length > 0}>
             <div className={`yp-rte yp-tall${noteOn ? " yp-noting" : ""}`} ref={editorBox} onScrollCapture={() => setPeek(null)} onMouseUp={peekAt} onKeyUp={capture} onBlur={() => { if (dirty) saveNow(); }}>
-              <KnowledgeRichEditor ref={editor} key={`${editorKey}-${viewing?.v ?? "cur"}`} markdown={viewing?.md ?? form.script} accessToken={page.accessToken} disabled={!editable || Boolean(viewing)}
-                onChange={markdown => { if (!viewing && markdown !== form.script) edit({ script: markdown }); }} onError={message => page.setError(message)} />
+              <KnowledgeRichEditor ref={editor} key={`${editorKey}-${viewing?.v ?? "cur"}`} markdown={viewing?.md ?? form.script} accessToken={page.accessToken} disabled={!writable || Boolean(viewing)}
+                onChange={markdown => { if (writable && !viewing && markdown !== form.script) edit({ script: markdown }); }} onError={message => page.setError(message)} />
             </div>
             {pickError ? <div className="yp-snote-pop" ref={placeAt(pickError)} role="alert"><span className="yp-errline">{pickError.text}</span>
               <button type="button" className="yp-btn yp-sm" onClick={() => setPickError(null)}>닫기</button></div> : null}
@@ -445,9 +459,12 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
           {paragraphs.length ? <details className="yp-card" style={{ marginTop: 8 }}><summary style={{ padding: "8px 10px", cursor: "pointer", fontSize: 14 }}>문단 번호 · {voiceSec && !viewing ? "음성 기준" : "예상"} 시각 ({paragraphs.length}문단)</summary>
             <ol className="yp-paras">{paragraphs.map(row => <li key={row.n}><b>{row.n}</b><time>{String(Math.floor(row.at / 60)).padStart(2, "0")}:{String(Math.floor(row.at % 60)).padStart(2, "0")}</time><span>{row.text}</span></li>)}</ol>
             <p className="yp-hint" style={{ margin: "0 10px 10px" }}>{voiceSec && !viewing ? `만든 음성 ${minSec(voiceSec)}을 글자 수로 나눈 시각이에요.` : pulling ? "공백 빼고 한 글자 0.148초로 센 시각이에요." : "분당 390자로 센 시각이에요."} 최종 영상은 오프닝 · 쉼이 더해져 조금 늦어요.</p></details> : null}
+          {skippedRows.length ? <details className="yp-card yp-stylekeeps"><summary>목소리가 읽지 않는 줄 {skippedRows.length}개</summary>
+            <ul>{skippedRows.map((line, i) => <li key={i}>{line}</li>)}</ul>
+            <p className="yp-hint yp-skipped-hint">「썸네일: …」 「제목: …」 「[확인] …」처럼 메모로 보는 줄이에요. 읽어야 할 문장이 여기 있으면 맨 앞에 말을 하나 붙여 주세요.</p></details> : null}
           {checked.length && editable && !viewing ? <details className="yp-note yp-warn" role="status" style={{ display: "block" }}><summary style={{ cursor: "pointer" }}>원고 형식 검사에서 걸린 곳 {checked.length}건 — 고쳐야 제작·음성으로 넘어가요</summary>
             <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 14 }}>{checked.map(issue => <li key={issue}>{issue}</li>)}</ul></details> : null}
-          {!viewing ? <BracketLines lines={brackets} editable={editable} busy={noteBusy} replace={replaceLine} /> : null}
+          {!viewing ? <BracketLines lines={brackets} editable={writable} busy={noteBusy} replace={replaceLine} /> : null}
           {styled.length && editable && !viewing ? <details className="yp-note yp-warn yp-stylecheck" role="status" open><summary>말투 기계 검사에서 걸린 줄 {styled.length}개 — 고쳐야 제작·영상 만들기로 넘어가요</summary>
             <ul>{styled.map(hit => <li key={hit.line}>
               <b>{hit.rules.join(" · ")}</b> <span className="yp-muted">({hit.found.join(", ")})</span><br />{hit.line}
@@ -456,7 +473,7 @@ export function YoutubeOutlineScreen({ header }: { header: ReactNode }) {
             <p className="yp-hint">규칙은 OS 문서 「원고 말투 기계 검사 규칙」에 있어요. 통과해도 좋은 원고라는 뜻은 아니에요. PD 체크표는 그대로 봐요.</p></details> : null}
           {keeps?.length && !viewing ? <details className="yp-card yp-stylekeeps"><summary>말투 기계 검사에서 그대로 둔 줄 {keeps.length}개</summary>
             <ul>{keeps.map(keep => <li key={keep.line}>{keep.line} <span className="yp-muted">· {keep.by} {new Date(keep.at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span></li>)}</ul></details> : null}
-          {!viewing ? <ScriptReview2 page={page} outline={form} editable={editable} dirty={dirty} saving={noteBusy} saveDecision={notePatch} inJob={inJob} onRewrite={askFor} /> : null}
+          {!viewing ? <ScriptReview2 page={page} outline={form} editable={writable} dirty={dirty} saving={noteBusy} saveDecision={notePatch} inJob={inJob} onRewrite={askFor} /> : null}
           {!viewing && form.script.trim() ? <PdCheck check={outline?.data.pdCheck} lines={news ? "news" : undefined} script={form.script} editable={editable} busy={noteBusy} save={notePatch} projectId={project.id} format={ypFormat(plan)}
             lengthNow={estimate && estimate.chars ? `예상 ${estimate.label}${estimate.verdict ? ` · ${estimate.verdict.text.split(" · ")[0]}` : ""}` : ""} /> : null}
           {!viewing && form.script.trim() && project ? <div className="yp-row-btns"><CanonFeedback projectId={project.id} format={ypFormat(plan)} label="원고 피드백을 정본에 반영" /></div> : null}

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { Check, PenLine, Sparkles } from "lucide-react";
 import { KEY_FORMS, pageMismatch, PURPOSE_LINE, purposeName, type YpKeyForm, type YpOutline } from "@/lib/youtube-process/stages";
+import { addPlaces, PAGE_PLACES, PAGE_SKELETON, placeOf, placesMissing, placesMissingText, thumbWords, wordsNotIn } from "@/lib/youtube-page-places";
 import type { YpRole } from "@/lib/youtube-process/project";
 import { JobLine, type useStaffJob } from "./youtube-process-ai";
 
@@ -9,11 +10,13 @@ const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { month: "nu
 
 /** 6단계 관점 한 장 (관점형 정본 4절, 대표 2026-12-16): the AI's page (or one typed here) waits for a person (the PD or the 대표, 12-18),
  *  who fixes it and presses 확인. Until then 「내 AI로 원고 쓰기」 stays shut; changing the page later takes the 확인 off. */
-export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, editable, busy, job, save, ask, pickForm }: {
+export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, editable, busy, job, save, ask, pickForm, places }: {
   /** When the 기획안 was last confirmed: a page made before that was written for the earlier plan. */
   viewpoint: YpOutline["viewpoint"]; planAt?: string;
   /** 영상 목적 picked on 주제 (대표 2026-12-22), the 키 세 포맷 of a 키콘텐츠, and why the purpose and the 형식 disagree ("" = they agree). */
   purpose: YpRole; keyForm?: YpKeyForm; clash: string; pickForm: (form: YpKeyForm) => void;
+  /** 베마이 (요청 2026-12-28): the page also settles 썸네일 낱말 · 예시 · 비유 · 근거 문서; the confirmed thumbnail's copy and the 원고 to hold them against. */
+  places?: { copy: string; script: string };
   editable: boolean; busy: boolean; job: ReturnType<typeof useStaffJob>;
   save: (md: string, confirm: boolean, pair: string) => void; ask: () => void;
 }) {
@@ -30,6 +33,7 @@ export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, edi
   const running = job.open || job.status?.job?.status === "blocked";
   const stale = Boolean(viewpoint && planAt && viewpoint.at < planAt);
   const locked = Boolean(viewpoint?.confirmedAt), other = locked ? "" : pageMismatch(purpose, keyForm, viewpoint);
+  const empty = places && draft.trim() ? placesMissing(draft) : [];
   return <div className="yp-vp">
     <p className="yp-purpose"><b>{purposeName(purpose)}</b> {PURPOSE_LINE[purpose]}</p>
     {clash ? <p className="yp-note yp-warn" role="status">{clash}. 어느 쪽이 맞는지 정해 주세요. 기획안을 다시 열면 목적(주제)과 형식(기획안)을 고칠 수 있어요. 자동으로 바꾸지 않아요.</p> : null}
@@ -46,8 +50,9 @@ export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, edi
         : "원고를 쓰기 전에 약속부터 맺음까지 한 장으로 정해요."}</p>
     {running ? <JobLine job={job} onRetry={ask} /> : null}
     {viewpoint && !writing && !pageChanged ? locked ? <details className="yp-more-fields"><summary>한 장 보기</summary><ViewpointPage md={viewpoint.md} /></details> : <ViewpointPage md={viewpoint.md} /> : <textarea className="yp-in yp-vp-text" rows={Math.min(16, Math.max(5, draft.split("\n").length + 1))} value={draft} readOnly={!editable} disabled={busy} aria-label="관점 한 장"
-      placeholder={"## 1. 약속\n## 2. 명제 한 문장과 개념어 쌍\n## 3. 논점 차례와 판정\n## 4. 재료 장부와 〔 〕\n## 5. 감정 재료 세 물음\n## 6. 맺음\n## 7. 확인 범위"}
+      placeholder={PAGE_SKELETON}
       onChange={event => setDraft(event.target.value)} />}
+    {places ? <PagePlaces md={draft} copy={places.copy} script={places.script} fill={editable && !busy && !running && (empty.length || !draft.trim()) ? () => { setDraft(addPlaces(draft, places.copy)); setWriting(true); } : undefined} /> : null}
     {viewpoint || draft.trim() ? <label className="yp-field"><span className="yp-fld-h"><b>고른 개념어 쌍</b> <span className="yp-gq">2번 보기 가운데 하나 · 원고에는 이것만 넘어가요</span></span>
       <input className="yp-in" value={pair} readOnly={!editable} disabled={busy} placeholder="예) 로고 ↔ 약속" aria-label="고른 개념어 쌍" onChange={event => setPair(event.target.value)} /></label> : null}
     {viewpoint && !changed ? <p className="yp-hint">{viewpoint.model ? `AI가 만든 한 장 · ${viewpoint.by} · ${viewpoint.model}` : `${viewpoint.by}가 적은 한 장`} · {when(viewpoint.at)}</p> : null}
@@ -55,12 +60,27 @@ export function ViewpointPanel({ viewpoint, planAt, purpose, keyForm, clash, edi
       {viewpoint && !writing && !pageChanged ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => setWriting(true)}><PenLine size={14} aria-hidden="true" /> 고쳐 적기</button> : null}
       <button type="button" className="yp-btn yp-sm" disabled={busy || running || Boolean(clash)} onClick={ask}><Sparkles size={14} aria-hidden="true" /> {viewpoint ? "내 AI로 다시 만들기" : "내 AI로 관점 한 장 만들기"}</button>
       {changed ? <button type="button" className="yp-btn yp-sm" disabled={busy || !draft.trim()} onClick={() => save(draft, false, pair.trim())}>저장</button> : null}
-      <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || !pair.trim() || Boolean(clash) || (Boolean(other) && !pageChanged) || (Boolean(viewpoint?.confirmedAt) && !changed)}
-        title={!pair.trim() ? "고른 개념어 쌍을 적어야 확인할 수 있어요" : other && !pageChanged ? "지금 목적 · 포맷에 맞게 다시 만들거나 고쳐 적어야 확인할 수 있어요" : undefined} onClick={() => save(draft, true, pair.trim())}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
+      <button type="button" className="yp-btn yp-sm yp-pri" disabled={busy || !draft.trim() || !pair.trim() || empty.length > 0 || Boolean(clash) || (Boolean(other) && !pageChanged) || (Boolean(viewpoint?.confirmedAt) && !changed)}
+        title={empty.length ? placesMissingText(empty) : !pair.trim() ? "고른 개념어 쌍을 적어야 확인할 수 있어요" : other && !pageChanged ? "지금 목적 · 포맷에 맞게 다시 만들거나 고쳐 적어야 확인할 수 있어요" : undefined} onClick={() => save(draft, true, pair.trim())}><Check size={14} aria-hidden="true" /> {changed ? "고쳐 적고 확인" : "확인"}</button>
     </div> : null}
+    {editable && empty.length && !viewpoint?.confirmedAt ? <p className="yp-hint">{placesMissingText(empty)}. 다 적어야 「확인」을 누를 수 있어요.</p> : null}
     {/* 영상 QA 5/7: whether the page on screen survives 「다시 만들기」 was not said. */}
     {editable && viewpoint ? <p className="yp-hint">다시 만들면 지금 한 장이 바뀌고, 확인과 개념어 쌍도 다시 해야 해요.</p> : null}
   </div>;
+}
+
+/** The four lines a 베마이 page settles before the 원고, read from the page itself; each 썸네일 낱말 says whether the 원고 has it. */
+function PagePlaces({ md, copy, script, fill }: { md: string; copy: string; script: string; fill?: () => void }) {
+  const words = thumbWords(md, copy), unsaid = script.trim() ? wordsNotIn(words, script) : [];
+  return <section className="yp-vp-places" aria-label="원고 전에 정할 네 가지">
+    <div className="yp-fld-h"><b>원고 전에 정할 네 가지</b><span className="yp-gq">위 한 장에 「이름: 내용」 한 줄로 적으면 여기 보여요</span></div>
+    <dl>{PAGE_PLACES.map(place => { const value = placeOf(md, place.label); return <div key={place.label}><dt>{place.label}</dt><dd>
+      {place.label === "썸네일 낱말" ? <>{words.length ? <span className="yp-vp-words">{words.map((word, i) => <span key={i} className={`yp-tag${unsaid.includes(word) ? " yp-warn" : ""}`}>{word}{unsaid.includes(word) ? " · 원고에 없음" : ""}</span>)}</span> : null}
+          {value ? null : <span className="yp-muted">{words.length ? "확정한 썸네일 문구예요. 그림 속 낱말까지 한 장에 적어 주세요." : place.hint}</span>}</>
+        : value || <span className="yp-muted">{place.hint}</span>}
+      {value ? null : <span className="yp-tag yp-warn">아직 없음</span>}</dd></div>; })}</dl>
+    {fill ? <button type="button" className="yp-btn yp-sm" onClick={fill}>빈 줄 넣어 채우기</button> : null}
+  </section>;
 }
 
 /** Headings, list lines and **굵게** of the 관점 한 장, read as a page. Anything else stays the line as written. */

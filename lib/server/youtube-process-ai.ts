@@ -18,7 +18,8 @@ import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
 import { INSIGHT_FIRST, stageDocLines } from "./youtube-stage-docs";
 import { assertColumnOpen, MEDIA_BUCKET, writeStage } from "./youtube-process-stages";
-import { myinCleanScript } from "@/lib/myin-script";
+import { myinCleanScript, skippedMissing } from "@/lib/myin-script";
+import { placeOf, thumbWords, wordsNotIn } from "@/lib/youtube-page-places";
 import { styleRulesText } from "./youtube-script-canon";
 import { checkScriptStyle, parseStyleRules, styleHitText } from "@/lib/youtube-script-style";
 import { checkColumnHtml, cleanColumnHtml, columnMeta, columnSlots, COLUMN_CONTRACT } from "@/lib/seo-column";
@@ -186,10 +187,15 @@ export async function saveV1Script(client: { supabase: RequestActor["supabase"];
   const title = stages.plan.data.confirmed?.A?.title ?? projectName(stages.project);
   const view = ypViewFamily(stages.plan.data);
   const check = checkManuscript(bundle.manuscript, { title, targetMinutes: author.targetMinutes, canon: view ? "" : canon, pulling: ypPace(stages.plan.data), view });
+  const news = ypPullStyle(stages.plan.data) === "news", skipped = skippedMissing(news ? newsSpoken(bundle.manuscript) : bundle.manuscript);
+  if (skipped) check.issues.push(skipped);
+  // 베마이 (요청 2026-12-28): the 썸네일 낱말 the 담당자 confirmed on the page must all be said in the 원고.
+  const page = stages.outline.data.viewpoint?.md ?? "", unsaid = ypPullStyle(stages.plan.data) === "basic" && placeOf(page, "썸네일 낱말") ? wordsNotIn(thumbWords(page), bundle.manuscript) : [];
+  if (unsaid.length) check.issues.push(`관점 한 장의 썸네일 낱말이 원고에 없어요: ${unsaid.join(" · ")}. 한 장에 적은 논점에서 그 말을 그대로 씁니다`);
   if (check.issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사에서 걸린 곳 ${check.issues.length}건: ${check.issues.join(" / ")}`);
   // 관점형 원고 (관점형 정본 0절 「원고 쓰는 순서」 3): the 말투 기계 검사 runs on what the AI hands in, so it fixes the lines before the 확인.
   if (view) {
-    const hits = checkScriptStyle(myinCleanScript(ypPullStyle(stages.plan.data) === "news" ? newsSpoken(bundle.manuscript) : bundle.manuscript).spoken, parseStyleRules(await styleRulesText()));
+    const hits = checkScriptStyle(myinCleanScript(news ? newsSpoken(bundle.manuscript) : bundle.manuscript).spoken, parseStyleRules(await styleRulesText()));
     if (hits.length) throw new ApiError(422, "SCRIPT_STYLE_INVALID", `말투 기계 검사에서 걸린 줄 ${hits.length}개: ${hits.map(styleHitText).join(" / ")}`);
   }
   const now = new Date().toISOString();

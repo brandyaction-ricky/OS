@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/http";
-import { actingLines, actingMissing, myinCleanScript } from "@/lib/myin-script";
+import { actingLines, actingMissing, myinCleanScript, skippedMissing } from "@/lib/myin-script";
 import { checkScriptBody, scriptTooShort } from "@/lib/youtube-script-check";
 import { newsSpoken } from "@/lib/youtube-process/news-format";
 import { createServiceSupabase } from "@/lib/supabase/server";
@@ -45,6 +45,9 @@ export async function assertSpokenScript(supabase: RequestActor["supabase"], mar
   const spoken = myinCleanScript(news ? newsSpoken(markdown) : markdown).spoken;
   // 0줄은 통과가 아니다 (대표 2026-12-15): a 원고 the check read no 낭독 line of is refused, not waved through.
   if (markdown.trim() && !spoken.some(line => line.trim())) throw new ApiError(422, "SCRIPT_NOT_READ", "원고에서 낭독 줄을 하나도 읽지 못했어요. 낭독할 문장을 넣어 주세요.");
+  // 읽을 문장 빠짐 (요청 2026-12-28): a sentence the voice takes for a note is said here, not found out by ear.
+  const skipped = skippedMissing(news ? newsSpoken(markdown) : markdown);
+  if (skipped) throw new ApiError(422, "SCRIPT_LINES_SKIPPED", skipped);
   // 〔 〕 잠금 (대표 2026-12-16): a guess nobody has settled never goes on to 제작 or the voice.
   const open = bracketLines(spoken);
   if (open.length) throw new ApiError(422, "SCRIPT_BRACKETS_OPEN", `${bracketMissing(open)}: ${open.slice(0, 5).join(" / ")}`);

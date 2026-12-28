@@ -4,6 +4,7 @@ import { MessageSquare, Sparkles } from "lucide-react";
 import { noteSpan, noteSpot, passageBusy, samePassage, type YpFormat, type YpScriptNote } from "@/lib/youtube-process/stages";
 import { CanonFeedback } from "./canon-feedback";
 
+const MAX_PICK = 20;
 const STATE: Record<YpScriptNote["state"], string> = { open: "의견", proposed: "수정안 도착", applied: "반영함", dismissed: "반영 안 함" };
 /** 지난 안: folded under the note that went to 내 AI or into the 원고 for the same passage (a paragraph bundle says so). */
 const stateLabel = (note: YpScriptNote, notes: YpScriptNote[]) => !note.past ? STATE[note.state]
@@ -30,7 +31,9 @@ export function ScriptNotes({ notes, script, editable, busy, inJob, jobOpen, onS
   // 같은 문장 (직원 요청 2026-12-17): a passage being written or with a 수정안 not yet in the 원고 is not picked again — 「새로 받기」 asks anew.
   const pickable = live.filter(note => !passageBusy(script, notes, note.id, inJob) && "at" in noteSpot(script, note)).map(note => note.id);
   const picked = chosen.filter(id => pickable.includes(id));
-  const toggle = (id: string) => setChosen(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id].slice(-20));
+  // 모두 고르기 (요청 2026-12-28): one request takes 20 (the job's own limit), so more than that goes in the order shown.
+  const most = pickable.slice(0, MAX_PICK), everyone = most.length > 0 && most.every(id => picked.includes(id));
+  const toggle = (id: string) => setChosen(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id].slice(-MAX_PICK));
   // 「전부 반영」: every arrived 수정안, the newest where two meet on one passage (the other folds away as 지난 안).
   const all = live.filter(note => note.state === "proposed" && !inJob.includes(note.id)).flatMap(note => { const span = noteSpan(script, note); return span ? [{ note, span }] : []; })
     .sort((a, b) => (b.note.proposal?.at ?? "").localeCompare(a.note.proposal?.at ?? ""))
@@ -71,6 +74,7 @@ export function ScriptNotes({ notes, script, editable, busy, inJob, jobOpen, onS
         : <li key={group[0].id} className="yp-snote-group"><p className="yp-hint">같은 문장 의견 {group.length}개 · 하나를 반영하면 나머지는 지난 안으로 접혀요</p>
           <ul className="yp-snote-list">{group.map(row)}</ul></li>)}</ul> : <p className="yp-hint">아직 남긴 의견이 없어요. 의견 모드(U)에서 원고의 글을 드래그하면 그 구간에 의견을 남겨요.</p>}
       {editable && live.length ? <div className="yp-row-btns">
+        {pickable.length > 1 ? <button type="button" className="yp-btn yp-sm" aria-pressed={everyone} disabled={jobOpen || busy} onClick={() => setChosen(everyone ? [] : most)}>{everyone ? "모두 풀기" : pickable.length > MAX_PICK ? `앞에서부터 ${MAX_PICK}개 고르기` : `모두 고르기 (${pickable.length}개)`}</button> : null}
         <button type="button" className="yp-btn yp-sm yp-pri" disabled={!picked.length || jobOpen || busy} onClick={() => onAsk(picked)}><Sparkles size={12} aria-hidden="true" /> 고른 의견 {picked.length}개 내 AI에게 수정 요청</button>
         {all.length > 1 ? <button type="button" className="yp-btn yp-sm" disabled={busy} onClick={() => onApplyAll(all)}>수정안 {all.length}개 전부 반영</button> : null}
         <span className="yp-hint">{jobOpen ? "내 AI가 앞의 요청을 고치는 중이에요." : "수정안이 와도 「원고에 반영」을 누르기 전까지 원고는 그대로예요. 전부 반영하면 원고가 한 번 바뀌어 다시 검수도 한 번이면 돼요."}</span>
