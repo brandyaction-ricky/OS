@@ -16,6 +16,8 @@ import * as flow from "../lib/youtube-process/flow.ts";
 import * as seoColumn from "../lib/seo-column.ts";
 import * as short from "../lib/youtube-process/short.ts";
 import * as discover from "../lib/youtube-process/discover.ts";
+import * as myinScript from "../lib/myin-script.ts";
+import * as pagePlaces from "../lib/youtube-page-places.ts";
 import * as refGate from "../lib/youtube-process/ref-gate.ts";
 
 // 최종 썸네일 [고치기] · [공식대로 다시 뽑기] (owner request 2026-10-25): a slot's title and copy change on purpose,
@@ -24,7 +26,8 @@ class ApiError extends Error { constructor(status, code, message) { super(messag
 const source = await readFile(new URL("../lib/server/youtube-process-ai.ts", import.meta.url), "utf8");
 const compiled = { exports: {} };
 let written = null;
-const modules = { "node:crypto": crypto, zod, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
+const modules = { "node:crypto": crypto, zod, "@/lib/myin-script": myinScript, "@/lib/youtube-page-places": pagePlaces, "@/lib/youtube-script-style": {},
+  "./youtube-script-canon": { styleRulesText: async () => { throw new Error("형식 검사 통과"); } }, "@/lib/http": { ApiError }, "@/lib/youtube-script-check": scriptCheck, "@/lib/youtube-narration-document": narration,
   "@/lib/youtube-process/project": project, "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/sources": sources, "@/lib/youtube-process/direction": direction, "@/lib/youtube-process/flow": flow, "@/lib/youtube-process/confirm": confirm, "@/lib/seo-column": seoColumn, "@/lib/youtube-process/short": short, "@/lib/youtube-process/ref-gate": refGate,
   // Ten 기획 documents come back for 소구점 and 기획; the 패키징 정본 is the oldest of the 제목 · 썸네일 ones.
   "./content-generation": { procedureRefs: async (_supabase, action) => action === "title_package" ? [{ id: "thumblog", title: "썸네일 결정 로그" }, { id: "1399076c", title: "패키징_절차" }]
@@ -357,4 +360,17 @@ test("영상 흐름: the PD's own AI turns the written 재료 · 논점 후보 i
   assert.equal(ai.v1ScriptCardInputs(outline, { targetMinutes: 8, role: "유입형" }).inputs.plan.flow, undefined);
   outline.records.find((item) => item.metadata.packageKind === "yp_plan").metadata.yp.flow = md;
   assert.equal(ai.v1ScriptCardInputs(outline, { targetMinutes: 8, role: "유입형" }).inputs.plan.flow, md); assert.notEqual(ai.v1ScriptInputKey(outline), same);
+});
+
+test("a 관점형 on r16 (대표 2026-12-29): the 원고 card asks for 장 제목, and an AI 원고 without one goes back to the AI, not to the 담당자", async () => {
+  const on = (engine) => { const s = state("outline"); s.records[0].metadata.yp = { ...s.records[0].metadata.yp, ...stages.lookPlan("view"), engine }; return s; };
+  const note = (engine) => ai.v1ScriptCardInputs(on(engine), { targetMinutes: 8, role: "유입형" }).planNote;
+  assert.match(note("r16"), /「\[1\. 짧은 제목\]」/);
+  for (const engine of ["base", undefined]) assert.doesNotMatch(note(engine), /장 제목/);
+  const words = Array.from({ length: 12 }, (_, i) => `회사가 싫은 건지 일이 싫은 건지 ${"가나다라마바사아자차카타"[i]}부터 천천히 나눠서 이야기해 볼게요.`).join("\n\n");
+  const why = (engine, body, jobId = "job") => ai.saveV1Script({ supabase, id: "owner" }, on(engine), { manuscript: `# 퇴사 전에 이것부터\n\n${body}\n`, materials: "", axis: "", design: "", review: "", canonBundle: "", suggestions: [] }, { ...author, jobId, targetMinutes: 8 }, "").then(() => "", (error) => error.message);
+  assert.match(await why("r16", words), /장 제목이 없어요/);
+  assert.equal(await why("r16", `[1. 시작]\n\n${words}`), "형식 검사 통과");
+  assert.equal(await why("base", words), "형식 검사 통과");
+  assert.equal(await why("r16", words, null), "형식 검사 통과", "a pasted 원고 is told at 제작");
 });

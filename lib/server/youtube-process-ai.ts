@@ -18,7 +18,7 @@ import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
 import { INSIGHT_FIRST, stageDocLines } from "./youtube-stage-docs";
 import { assertColumnOpen, MEDIA_BUCKET, writeStage } from "./youtube-process-stages";
-import { myinCleanScript, skippedMissing } from "@/lib/myin-script";
+import { chapterMissing, myinCleanScript, skippedMissing } from "@/lib/myin-script";
 import { placeOf, thumbWords, wordsNotIn } from "@/lib/youtube-page-places";
 import { styleRulesText } from "./youtube-script-canon";
 import { checkScriptStyle, parseStyleRules, styleHitText } from "@/lib/youtube-script-style";
@@ -169,6 +169,7 @@ export function v1ScriptCardInputs(state: Pipeline, card: { targetMinutes: numbe
         finishedThumbnail: confirmed?.A?.thumb?.mode === "img" && confirmed.A.thumb.path ? `기획안 컨펌으로 확정(그림)${picture ? ` · 제작 폴더에 있음` : ""}` : "없음" },
     },
     planNote: `- plan은 컨펌된 기획안(제목 A · B · C, opening = ${PLAN_FIELD.opening} · body = ${PLAN_FIELD.body} · closing = ${PLAN_FIELD.closing})입니다. 따로 열 문서는 없습니다. audience는 정밀 타겟입니다. 기획안은 무엇을 말할지까지만 정했고, 도입 꼴 · 짜임 · 맺음 · 권유는 원고 정본대로 씁니다.`
+      + (ypR16(plan.data) && pullStyle === "view" ? "\n- 이 영상의 화면은 장마다 그립니다. 낭독 문장 앞에 「[1. 짧은 제목]」처럼 번호 붙인 장 제목 줄을 두고, 이야기가 크게 바뀌는 자리마다 다음 번호를 답니다. 제목 줄은 읽지 않습니다. 첫 제목 앞에는 낭독 문장을 두지 않습니다." : "")
       + (flow ? "\n- plan.flow는 담당 PD가 적은 목차입니다. 무엇을 어떤 차례로 말하려는지 읽는 자료이고, 확인한 관점 한 장이나 원고 정본과 다르면 그쪽을 따릅니다. 제목을 원고 문장으로 옮기지 않습니다." : "")
       + "\n- plan.body에서 「(출처 미확인)」이 붙은 사람 · 연구 · 책은 사실로 쓰지 않습니다. 원문을 직접 찾아 확인한 것만 출처와 함께 쓰고, 못 찾으면 빼거나 〔 〕로 둡니다."
       + "\n- packaging은 제목 · 썸네일 문구 · 완성 썸네일의 컨펌 상태입니다(「[공통] 집필 — 관점형」 0절 1번). 원고는 셋 다 기획안에서 컨펌된 뒤에만 이 작업이 열립니다(옛 풀링형 강의형만 빼고)."
@@ -192,6 +193,9 @@ export async function saveV1Script(client: { supabase: RequestActor["supabase"];
   // 베마이 (요청 2026-12-28): the 썸네일 낱말 the 담당자 confirmed on the page must all be said in the 원고.
   const page = stages.outline.data.viewpoint?.md ?? "", unsaid = ypPullStyle(stages.plan.data) === "basic" && placeOf(page, "썸네일 낱말") ? wordsNotIn(thumbWords(page), bundle.manuscript) : [];
   if (unsaid.length) check.issues.push(`관점 한 장의 썸네일 낱말이 원고에 없어요: ${unsaid.join(" · ")}. 한 장에 적은 논점에서 그 말을 그대로 씁니다`);
+  // r16 draws by 장 and 제작 stops without one: the AI adds them now, not the 담당자 later. A pasted 원고 still hears it at 제작.
+  const chapters = author.jobId && !news && ypR16(stages.plan.data) ? chapterMissing(bundle.manuscript) : "";
+  if (chapters) check.issues.push(chapters);
   if (check.issues.length) throw new ApiError(422, "SCRIPT_FORMAT_INVALID", `원고 형식 검사에서 걸린 곳 ${check.issues.length}건: ${check.issues.join(" / ")}`);
   // 관점형 원고 (관점형 정본 0절 「원고 쓰는 순서」 3): the 말투 기계 검사 runs on what the AI hands in, so it fixes the lines before the 확인.
   if (view) {
