@@ -4,6 +4,10 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import * as channelStyle from "../lib/youtube-process/channel-style.ts";
+import * as direction from "../lib/youtube-process/direction.ts";
+import * as thumbEdit from "../lib/youtube-process/thumb-edit.ts";
+import * as thumbStyle from "../lib/youtube-process/thumb-style.ts";
 import * as stages from "../lib/youtube-process/stages.ts";
 import { roleMissing, roleMovable } from "../lib/youtube-process/project.ts";
 import { review2Prompt } from "../lib/youtube-script-review2.ts";
@@ -43,6 +47,32 @@ test("a new 기획안 starts on the channel's look for 풀링, on 관점형 for 
   assert.equal(ypLook({}), null);
   assert.equal(ypLook({ format: "key" }), null);
   assert.equal(ypLook({ format: "pulling", pullStyle: "lecture" }), "lecture");
+});
+
+test("a 관점형 풀링 · 키콘텐츠 of the 기본 채널 starts on the red engine; the PD's own pick stays, another channel never has it", () => {
+  const { startEngine } = stages, view = lookPlan("view");
+  for (const role of ["유입형", "판매형"]) assert.equal(startEngine(view, role, true), "r16", role);
+  for (const role of ["전환형", null, undefined]) assert.equal(startEngine(view, role, true), undefined, String(role));
+  for (const look of ["news", "broll", "basic"]) assert.equal(startEngine(lookPlan(look), "유입형", true), undefined, look);
+  assert.equal(startEngine({}, "유입형", true), undefined, "no look yet");
+  for (const engine of ["base", "r16"]) assert.equal(startEngine({ ...view, engine }, "유입형", true), engine);
+  assert.equal(startEngine(view, "유입형", false), undefined);
+  assert.equal(startEngine({ ...view, engine: "r16" }, "유입형", false), undefined, "moved to another channel before the 컨펌");
+});
+
+test("the 기획안 as the server hands it out: a new 브랜디액션 풀링 stands on r16, a confirmed one keeps what it was confirmed with", async () => {
+  const { readStages } = load("lib/server/youtube-process-stages.ts", { "@/lib/youtube-process/stages": stages, "@/lib/youtube-process/thumb-style": thumbStyle, "@/lib/youtube-process/thumb-edit": thumbEdit, "@/lib/youtube-process/direction": direction, "@/lib/youtube-process/channel-style": channelStyle,
+    "./youtube-channel-styles": { readChannelStyles: async () => ({ styles: [{ id: "home" }, { id: "other" }] }) } });
+  const engine = async (channel, plan) => {
+    const { recordType, key, value } = stages.STAGE_RECORD.plan;
+    const rows = plan ? [{ id: "p", version: 1, record_type: recordType, metadata: { [key]: value, yp: plan } }] : [];
+    return (await readStages(null, { id: "v", yp: { topic: { type: "anim", role: "유입형", channel } } }, Promise.resolve(rows))).plan.data.engine;
+  };
+  for (const channel of [undefined, "home"]) assert.equal(await engine(channel), "r16", String(channel));
+  assert.equal(await engine("other"), undefined);
+  assert.equal(await engine("other", { ...lookPlan("view"), engine: "r16" }), undefined, "moved before the 컨펌");
+  assert.equal(await engine("home", { ...lookPlan("view"), engine: "base" }), "base");
+  assert.equal(await engine("home", { ...lookPlan("view"), confirmed: { at: "2026-12-01" } }), undefined, "made in blue, stays in blue");
 });
 
 test("주제 asks for the purpose, 기획안 컨펌 for the purpose and a look that fits it; a 숏폼 · 카드뉴스 is never asked", () => {
