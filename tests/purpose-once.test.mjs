@@ -49,10 +49,10 @@ test("a new 기획안 starts on the channel's look for 풀링, on 관점형 for 
   assert.equal(ypLook({ format: "pulling", pullStyle: "lecture" }), "lecture");
 });
 
-test("a 관점형 풀링 · 키콘텐츠 of the 기본 채널 starts on the red engine; the PD's own pick stays, another channel never has it", () => {
+test("a 관점형 video of the 기본 채널 starts on the red engine; the PD's own pick stays, another channel never has it", () => {
   const { startEngine } = stages, view = lookPlan("view");
-  for (const role of ["유입형", "판매형"]) assert.equal(startEngine(view, role, true), "r16", role);
-  for (const role of ["전환형", null, undefined]) assert.equal(startEngine(view, role, true), undefined, String(role));
+  for (const role of ROLES) assert.equal(startEngine(view, role, true), "r16", role);
+  for (const role of [null, undefined]) assert.equal(startEngine(view, role, true), undefined, String(role));
   for (const look of ["news", "broll", "basic"]) assert.equal(startEngine(lookPlan(look), "유입형", true), undefined, look);
   assert.equal(startEngine({}, "유입형", true), undefined, "no look yet");
   for (const engine of ["base", "r16"]) assert.equal(startEngine({ ...view, engine }, "유입형", true), engine);

@@ -108,10 +108,10 @@ export const ypLooks = (longform: string | undefined, home: boolean, role?: YpRo
 /** The look a 기획안 starts on: 풀링 = the channel's own, 키풀링 · 키 = 관점형. No purpose yet on a 관점형 channel = none, so the old 키풀링형 · 키형 drafts ask. */
 export const startLook = (longform: string | undefined, role?: YpRole | null): YpLook | null => longform === "basic" ? "basic"
   : longform === "broll" && (role ?? "유입형") === "유입형" ? "broll" : role || longform === "pulling" ? "view" : null;
-/** The 화면 엔진 a 기획안 not yet confirmed stands on (대표 2026-12-29 「레드 컬러가 기본 스타일」): on the 기본 채널 a 관점형 풀링 · 키콘텐츠 starts on r16,
+/** The 화면 엔진 a 기획안 not yet confirmed stands on (대표 2026-12-29 「레드 컬러가 기본 스타일」): on the 기본 채널 a 관점형 video starts on r16 whatever its purpose,
  *  which draws in 브랜디액션's red, and what the PD picked stays. Another channel has no such choice, so a video moved there leaves r16. */
 export const startEngine = (plan: Pick<YpPlan, "format" | "pullStyle" | "engine">, role: YpRole | null | undefined, home: boolean): YpPlan["engine"] =>
-  !home ? undefined : plan.engine ?? (ypPullStyle(plan) === "view" && (role === "유입형" || role === "판매형") ? "r16" : undefined);
+  !home ? undefined : plan.engine ?? (role && ypPullStyle(plan) === "view" ? "r16" : undefined);
 /** Why the purpose or the look still holds the 기획안 컨펌 of a 롱폼, or "". */
 export function lookMissing(kind: YpKind | null | undefined, role: YpRole | null | undefined, plan: Pick<YpPlan, "format" | "pullStyle">) {
   if (kind !== "anim" && kind !== "live") return "";
