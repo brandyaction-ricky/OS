@@ -66,8 +66,8 @@ test("the OS keeps the style on the run, hands it only to a render PC with the B
   assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => fits\(short\)\(run\) && \(broll \|\| !brollModel\(run\)\) && \(basic \|\| run\.renderer !== "basic"\) && \(r16 \|\| run\.renderer !== "r16"\) && \(screen \|\| !onScreens\(run\)\) && voiceFilter\(owner\)\(run\)/);
   assert.match(run, /\.\.\.\(run\.voiceStyle \? \{ voiceStyle: run\.voiceStyle \} : \{\}\), \.\.\.\(dictionary\?\.exists/);
   assert.match(run, /\(m\.voiceStyle \?\? null\) === \(like\.voiceStyle \?\? null\) && Boolean\(m\.voiceDirs\) === Boolean\(like\.voiceDirs\)\);/);
-  assert.match(run, /\.\.\.\(!brollModel\(input\) && await voiceHere\(/, "never given to a member's computer at the start");
-  assert.match(run, /if \(brollModel\(run\)\) throw new ApiError\(409, "MYIN_LOCAL_VOICE_BROLL"/, "nor moved there later");
+  assert.match(run, /\.\.\.\(!brollModel\(input\) && !input\.renderer && await voiceHere\(/, "never given to a member's computer at the start");
+  assert.match(run, /if \(brollModel\(run\) \|\| run\.renderer\) throw new ApiError\(409, "MYIN_LOCAL_VOICE_BROLL"/, "nor moved there later");
 });
 
 test("the render PC reads brightly in the B-roll model at the pulling pace, and later takes keep the style", async () => {

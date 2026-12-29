@@ -6,7 +6,8 @@ usage: python render.py story.json voice.wav out.mp4 --engine DIR [--photos DIR]
   --photos: the photos the storyboard names (a missing one is a gray 사진 자리). --captures: where web captures are kept between ③ and ④.
   --sheets DIR: no video; one still per scene just before it ends, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes }.
   --preview: 960×540. The full video's voice is brought to the longforms' −14 LUFS; no music, no bottom subtitles (정본 1절 · 8절).
-  Writes out.qa.json { lines }. Exit 1 when nothing was made, 2 when it was made and lists something to look at."""
+  Writes out.qa.json { lines }. Exit 1 when nothing was made, 2 when it was made and lists something to look at. A scene that could not be drawn stops
+  the video only: the sheets are made with it blank, so ③ sends its line back to the AI that wrote it (2026-12-29)."""
 import argparse, io, json, os, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -91,29 +92,38 @@ def lay(story, engine, page):
 
 
 def look(R, page, scenes):
-    """What the engine and blocks.js find wrong, scene by scene; `stop` when a scene could not be drawn at all."""
+    """What the engine and blocks.js find wrong, scene by scene; whether a scene could not be drawn at all, and whether a file it needs is not here."""
     from playwright.sync_api import sync_playwright
     named = lambda t: next((i for i, sc in enumerate(scenes, 1) if sc["from"] - 0.01 <= t < sc["to"]), len(scenes))
     with sync_playwright() as pw:
         browser, tab, info = R.open_page(pw, str(page))
         broken = tab.evaluate("[...(window.storyErrors||[]),...check()]")
-        lines = [f"[장면 {named(t)}] 장면 오류: {e}" for t, e in broken] + [f"[장면 {named(a)}] 화면이 비거나 겹쳐요 ({a}~{b}초)" for a, b in info["gaps"]] + [f"없는 파일: {x}" for x in info["bad"]]
+        lines = [f"[장면 {named(t)}] {told(e)}" for t, e in broken] + [f"[장면 {named(a)}] 화면이 비거나 겹쳐요 ({a}~{b}초)" for a, b in info["gaps"]] + [f"없는 파일: {x}" for x in info["bad"]]
         if not broken:
             for n in range(len(scenes)): lines += [f"[장면 {n + 1}] {x}" for x in tab.evaluate("n=>look(n)", n) if "cols" in scenes[n]]
         browser.close()
-    return lines, bool(broken or info["bad"])
+    return lines, bool(broken), bool(info["bad"])
+
+
+def told(error):
+    """The engine's 「Error: no #id @seconds」 in words: something a label, box, cursor or zoom points at is not in the scene at that moment."""
+    m = re.search(r"no #([^\s@]+) @", error)
+    if not m: return f"장면 오류: {error}"
+    word = re.fullmatch(r"(.+)_w\d+", m[1])   # blocks.js target(): a word inside a thing
+    return f"장면 오류: 이름표 · 빨간 테두리 · 커서 · 확대가 가리키는 「{word[1] if word else m[1]}」{' 속 낱말이' if word else ' 자리가'} 그 순간 화면에 없어요"
 
 
 def sheets(R, page, scenes, out_dir):
     """Our sheets: 4 × 3, each scene's number at its top left like the other renderers'. The still is the moment before the scene ends, when
     everything on it is up."""
     from PIL import Image, ImageDraw, ImageFont
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error, sync_playwright
     tiles = []
     with sync_playwright() as pw:
         browser, tab, _ = R.open_page(pw, str(page))
         for n, sc in enumerate(scenes, 1):
-            tab.evaluate("t=>seek(t)", max(sc["from"], sc["to"] - 0.1))
+            try: tab.evaluate("t=>seek(t)", max(sc["from"], sc["to"] - 0.1))
+            except Error: tab.evaluate("()=>{ if (cur && cur.r) cur.r.remove(); cur = null; }")   # could not be drawn: its line says why
             tile = Image.open(io.BytesIO(tab.screenshot(type="jpeg", quality=90))).convert("RGB").resize((476, 268), Image.LANCZOS)
             ImageDraw.Draw(tile).text((8, 4), str(n), fill="yellow", font=ImageFont.load_default(28), stroke_width=2, stroke_fill="black")
             tiles.append(tile)
@@ -140,12 +150,12 @@ def main():
         tmp = Path(tmp); page = tmp / "page"; page.mkdir(); voice = Path(a.voice).resolve()
         lines = materials(story, page, root / "stock", Path(a.photos or tmp).resolve(), Path(a.captures or tmp / "captures").resolve())
         lay(story, root / "engine", page)
-        found, stop = look(R, page, scenes); lines += found
+        found, broken, lost = look(R, page, scenes); lines += found
         seconds = R.dur(str(voice))
         if scenes[-1]["to"] < seconds - 0.1: lines.append(f"[장면 {len(scenes)}] 마지막 장면이 음성 끝({seconds:.1f}초)보다 먼저 끝나요")
         qa.write_text(json.dumps({"lines": lines}, ensure_ascii=False), encoding="utf-8")
         print("\n".join(lines) or "문제 없음", flush=True)
-        if stop: sys.exit(1)
+        if lost or (broken and not a.sheets): sys.exit(1)
         if a.sheets:
             out_dir = Path(a.sheets).resolve(); out_dir.mkdir(parents=True, exist_ok=True); sheets(R, page, scenes, out_dir)
         else:

@@ -1015,7 +1015,7 @@ export async function processMyinWords() {
     console.log(`myin words ready: ${job.runId}${fixed.length ? ` (${fixed.filter((fix) => fix.ok).length}/${fixed.length} sentences fixed)` : ""}`);
   } catch (error) {
     console.error(`myin words failed: ${job.runId}: ${error.message}${error.cause ? ` · cause: ${error.cause.code ?? error.cause.message}` : ""}`);
-    await call({ action: "myin_fail", ...lease, code: String(error.code ?? "WORKER_MYIN_FAILED") }).catch(() => {});
+    await call({ action: "myin_fail", ...lease, ...stopOf(error, "WORKER_MYIN_FAILED") }).catch(() => {});
   } finally {
     current = null;
   }
@@ -1108,22 +1108,41 @@ export async function dropSupersededFolders(work = myinWork, ask = (body) => cal
 // photos in the 「롱폼 재활용 숏폼 정본」 editing style — instead of the vertical engine: ③ sheets with the page's own layout check, the
 // preview, and ④ the video with the voice. Photos land where the engine's would (assets/situations); fonts come from the short package.
 const webShortDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "web-short");
-const runCode = (command, args, options) => new Promise((resolve) => {
-  const child = spawn(command, args, { stdio: ["ignore", "inherit", "inherit"], ...options });
+/** said: takes the last of what the program wrote to its error output (still shown in the log), for a stop to say why. */
+const runCode = (command, args, options, said) => new Promise((resolve) => {
+  const child = spawn(command, args, { stdio: ["ignore", "inherit", said ? "pipe" : "inherit"], ...options });
   children.add(child);
-  child.on("error", () => resolve(-1));
-  child.on("exit", (code) => { children.delete(child); resolve(code); });
+  child.stderr?.on("data", (data) => { process.stderr.write(data); said.last = (said.last + data).slice(-4000); });
+  child.on("error", (error) => { if (said) said.last = error.message; resolve(-1); });
+  // Its last words come just after it ends; a browser it left behind may hold them open, so no longer than two seconds.
+  child.on("exit", (code) => { children.delete(child); if (!said) return resolve(code); child.once("close", () => resolve(code)); setTimeout(() => resolve(code), 2000); });
 });
+/**
+ * One run of a renderer kept beside this worker: its check's lines (`qa`, a JSON { lines }) come back. Exit 2 = made, with lines; anything else
+ * stopped it, and the error carries what the check caught and, unless its code already names the reason, the last line it said (2026-12-29: the OS
+ * showed only a code). No home folder and no signed address leaves this computer.
+ */
+export async function drawWith(command, args, env, qa, codeOf) {
+  rmSync(qa, { force: true });
+  const said = { last: "" }, code = await runCode(command, args, { env }, said);
+  let lines = null;
+  try { lines = JSON.parse(readFileSync(qa, "utf8")).lines ?? []; } catch { /* it stopped before its check */ }
+  if (code === 0 || (code === 2 && lines)) return lines ?? [];   // Python itself says 2 for a script it cannot open
+  const last = said.last.split("\n").map((line) => line.trim()).filter(Boolean).at(-1)?.replaceAll(os.homedir(), "~").replace(/(https?:\/\/[^\s?]+)\?\S*/g, "$1");
+  const why = codeOf(code);
+  throw Object.assign(new Error(`${path.basename(String(args[0]))} exited with ${code}`), { code: why, lines: last && why.startsWith("WORKER_") ? [...lines ?? [], `프로그램 기록: ${last}`] : lines ?? [] });
+}
+const qaOf = (out) => out.replace(/\.[^.]+$/, ".qa.json");
+/** What a failed step tells the OS: its code, and the lines the check caught when there are any. */
+export const stopOf = (error, code) => ({ code: String(error.code ?? code), ...(error.lines?.length ? { lines: error.lines.slice(0, 20).map((line) => String(line).slice(0, 300)) } : {}) });
 /** mode: [] for the video, ["--sheets", dir] for the sheets. The check's lines come back; exit 2 = made, with lines; anything else stopped it. */
 export async function webShort(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "web_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
-  const code = await runCode(myinPython, [path.join(webShortDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out,
+  return drawWith(myinPython, [path.join(webShortDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out,
     "--fonts", path.join(myinPkgShort, "assets", "fonts"), "--photos", path.join(work, "assets", "situations"),
     // a format's music and effects (theme looks.*.music / sfx) are files of the engine package; a story without a format has neither
-    "--music-dir", path.join(myinPkg, "assets", "bgm"), "--sfx-dir", path.join(myinPkg, "assets", "sfx"), ...webTheme(job, videoDir), ...mode], { env: myinEnv() });
-  if (code !== 0 && code !== 2) throw Object.assign(new Error(`web short renderer exited with ${code}`), { code: "WORKER_WEB_SHORT_FAILED" });
-  try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+    "--music-dir", path.join(myinPkg, "assets", "bgm"), "--sfx-dir", path.join(myinPkg, "assets", "sfx"), ...webTheme(job, videoDir), ...mode], myinEnv(), qaOf(out), () => "WORKER_WEB_SHORT_FAILED");
 }
 /** Design values over theme.json, one place: a run that carries `webTheme` (later the channel's kit, 「채널 스타일 보드」 §4 3단계) gets those
  * keys merged in, group by group; without it the canon values in theme.json. */
@@ -1219,14 +1238,12 @@ function brollMusic(runId) {
 export async function broll(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "broll_storyboard.json");
   writeFileSync(story, JSON.stringify(storeTracks(job.storyboard, songsOf(work))));
-  const code = await runCode(myinPython, [path.join(brollDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--clips", brollRoot,
+  return drawWith(myinPython, [path.join(brollDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--clips", brollRoot,
     "--fonts", path.join(myinPkg, "assets", "fonts"), ...(process.env.BROLL_FONTS ? ["--fonts", process.env.BROLL_FONTS] : []), ...(mode[0] === "--sheets" ? [] : ["--music-dir", path.join(myinPkg, "assets", "bgm"), ...brollMusic(job.runId)]),
     // the full video keeps each scene's finished stretch: made again with one clip changed (장면 클립 바꾸기) it makes two stretches and glues,
     // with only its sound changed none. ponytail: about the final video's size again stays in its work folder, like the rest of the folder; clear old folders if the disk fills.
     ...(mode.length ? [] : ["--cache", path.join(videoDir, "broll_cache")]), ...mode],
-  { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
-  if (code !== 0 && code !== 2) throw Object.assign(new Error(`broll renderer exited with ${code}`), { code: "WORKER_BROLL_FAILED" });
-  try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+  { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" }, qaOf(out), () => "WORKER_BROLL_FAILED");
 }
 // 베마이 관점형 (2026-12-14): a longform of 베이직한 마케팅 이야기 drawn by tools/basic (GPT 인계본) — only on a render PC whose BASIC_ASSETS
 // folder holds its fonts, character poses, opening clip and sounds (company art, never in git); it says `basic` when it claims, voice too,
@@ -1238,11 +1255,9 @@ const basicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "basic"
 export async function basic(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "basic_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
-  const code = await runCode(myinPython, [path.join(basicDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--assets", basicRoot,
+  return drawWith(myinPython, [path.join(basicDir, "render.py"), story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--assets", basicRoot,
     ...(songsOf(work).length ? ["--music", songList(work)] : []), ...mode],
-    { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
-  if (code !== 0 && code !== 2) throw Object.assign(new Error(`basic renderer exited with ${code}`), { code: "WORKER_BASIC_FAILED" });
-  try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+    { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" }, qaOf(out), () => "WORKER_BASIC_FAILED");
 }
 // 풀링 r16 HTML 엔진 (2026-12-21, helper render PCs first): a 관점형 longform drawn by the r16 HTML engine
 // (tools/r16/r16.py) — only on a render PC whose R16_ENGINE folder holds it (fonts · sounds · media, never in git); it says `r16` when it
@@ -1252,14 +1267,13 @@ const r16Root = local ? "" : process.env.R16_ENGINE ?? "";
 const r16Claim = r16Root && brollRoot && existsSync(path.join(r16Root, "tools", "run.py")) ? { r16: true } : {};
 const r16Python = process.env.R16_PYTHON || path.join(r16Root, ".venv", "bin", "python3");
 const r16Script = path.join(path.dirname(fileURLToPath(import.meta.url)), "r16", "r16.py");
-const r16Fail = (code, what) => { throw Object.assign(new Error(`r16 ${what} exited with ${code}`), { code: code === 3 ? "R16_VOICE_MISMATCH" : code === 4 ? "R16_PICTURES_MISSING" : code === 5 ? "R16_CHECKS_CAUGHT" : code > 40 && code <= 90 ? `NEWS_CLIP_FAILED_${code - 40}` : "WORKER_R16_FAILED" }); };
+const r16Code = (code) => code === 3 ? "R16_VOICE_MISMATCH" : code === 4 ? "R16_PICTURES_MISSING" : code === 5 ? "R16_CHECKS_CAUGHT" : code > 40 && code <= 90 ? `NEWS_CLIP_FAILED_${code - 40}` : "WORKER_R16_FAILED";
 /** After the voice: the engine's episode from the 원고 and the OS voice; its plan input and rules go up in the words bundle for the AI. */
 /** news: 최신정보형 — the whole 원고 and its clips (address · part), taken into the episode before it is timed. */
 async function r16Prepare(work, news) {
   const file = path.join(work, "r16-prepare.json"), newsFile = path.join(work, "r16-news.json");
   if (news) writeFileSync(newsFile, JSON.stringify(news));
-  const code = await runCode(r16Python, [r16Script, "prepare", work, news ? "info" : "view", file, ...(news ? [newsFile] : [])], { env: process.env });
-  if (code !== 0) r16Fail(code, "prepare");
+  await drawWith(r16Python, [r16Script, "prepare", work, news ? "info" : "view", file, ...(news ? [newsFile] : [])], process.env, path.join(work, "no-check.json"), r16Code);   // it has no check of its own: only its last words
   return JSON.parse(readFileSync(file, "utf8"));
 }
 /** 최신정보형: once the video is in the OS, the parts taken for it go (대표 2026-12-24); r16.py takes them again when it is drawn again. */
@@ -1274,9 +1288,7 @@ export async function r16(job, work, videoDir, out, mode = []) {
   const plan = path.join(videoDir, "r16_plan.json");
   writeFileSync(plan, JSON.stringify(job.storyboard));
   const args = mode[0] === "--sheets" ? ["sheets", work, plan, mode[1]] : ["video", work, plan, out, ...(mode[0] === "--preview" ? ["--small"] : [])];
-  const code = await runCode(r16Python, [r16Script, ...args], { env: process.env });
-  if (code !== 0) r16Fail(code, args[0]);
-  try { return JSON.parse(readFileSync(mode[0] === "--sheets" ? path.join(mode[1], "check.qa.json") : out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+  return drawWith(r16Python, [r16Script, ...args], process.env, mode[0] === "--sheets" ? path.join(mode[1], "check.qa.json") : qaOf(out), r16Code);
 }
 /**
  * 최신정보형 (요청 2026-12-14): the 원고's clips · quotes · 쪽지 go into his finished video after their 낭독 lines (tools/news/splice.py).
@@ -1307,11 +1319,9 @@ const screenScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "sc
 export async function screen(job, work, videoDir, out, mode = []) {
   const story = path.join(videoDir, "screen_storyboard.json");
   writeFileSync(story, JSON.stringify(job.storyboard));
-  const code = await runCode(myinPython, [screenScript, story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--engine", screenRoot,
+  return drawWith(myinPython, [screenScript, story, path.join(work, "voice", "os_voice", "voice.wav"), out, "--engine", screenRoot,
     "--photos", path.join(work, "assets", "situations"), "--captures", path.join(videoDir, "captures"), ...mode],
-    { env: { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" } });
-  if (code !== 0 && code !== 2) throw Object.assign(new Error(`screen renderer exited with ${code}`), { code: "WORKER_SCREEN_FAILED" });
-  try { return JSON.parse(readFileSync(out.replace(/\.[^.]+$/, ".qa.json"), "utf8")).lines ?? []; } catch { return []; }
+    { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" }, qaOf(out), () => "WORKER_SCREEN_FAILED");
 }
 /** The 1.3 s opening clip comes before the voice in a 베마이 video: its YouTube subtitles move by as much. */
 export const BASIC_OPENING_SECONDS = 1.3;
@@ -1425,7 +1435,7 @@ export async function processMyinPrep() {
     console.log(`myin prep ready: ${job.runId} (문구 못 찾음 ${misses.length})`);
   } catch (error) {
     console.error(`myin prep failed: ${job.runId}: ${error.message}${error.cause ? ` · cause: ${error.cause.code ?? error.cause.message}` : ""}`);
-    await call({ action: "myin_prep_fail", ...lease, code: String(error.code ?? "WORKER_MYIN_FAILED") }).catch(() => {});
+    await call({ action: "myin_prep_fail", ...lease, ...stopOf(error, "WORKER_MYIN_FAILED") }).catch(() => {});
   } finally {
     current = null;
   }
@@ -1568,7 +1578,7 @@ export async function processMyinCta() {
     console.log(`myin cta ready: ${job.runId} (${job.lines.length})`);
   } catch (error) {
     console.error(`myin cta failed: ${job.runId}: ${error.message}`);
-    await call({ action: "myin_stage_fail", ...lease, code: String(error.code ?? "WORKER_MYIN_FAILED") }).catch(() => {});
+    await call({ action: "myin_stage_fail", ...lease, ...stopOf(error, "WORKER_MYIN_FAILED") }).catch(() => {});
   } finally {
     current = null;
   }
@@ -1699,7 +1709,7 @@ export async function processMyinClips() {
     console.log(`myin clips ready: ${job.runId} (${names.length})`);
   } catch (error) {
     console.error(`myin clips failed: ${job.runId}: ${error.message}${error.cause ? ` · cause: ${error.cause.code ?? error.cause.message}` : ""}`);
-    await call({ action: "myin_stage_fail", ...lease, code: String(error.code ?? "WORKER_MYIN_FAILED") }).catch(() => {});
+    await call({ action: "myin_stage_fail", ...lease, ...stopOf(error, "WORKER_MYIN_FAILED") }).catch(() => {});
   } finally {
     current = null;
   }
@@ -1853,7 +1863,7 @@ export async function processMyinFinal() {
     if (!local) void dropSupersededFolders();   // this render PC at once; the others within the hour (staff computers keep theirs)
   } catch (error) {
     console.error(`myin final failed: ${job.runId}: ${error.message}${error.cause ? ` · cause: ${error.cause.code ?? error.cause.message}` : ""}`);
-    await call({ action: "myin_stage_fail", ...lease, code: String(error.code ?? "WORKER_MYIN_FAILED") }).catch(() => {});
+    await call({ action: "myin_stage_fail", ...lease, ...stopOf(error, "WORKER_MYIN_FAILED") }).catch(() => {});
   } finally {
     current = null;
   }

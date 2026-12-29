@@ -57,9 +57,11 @@ export function localVoiceBlocker(status: LocalRenderStatus | null) {
 export function settingsPlace(settings: { place: "pc" | "local" } | undefined, run: RunKind & { words?: { voice?: unknown } | null }) {
   return settings?.place === "local" && !renderPcOnly(run) && run.words?.voice ? "local" as const : "pc" as const;
 }
-type RunKind = { layout?: string | null; renderer?: string | null; news?: boolean };
+type RunKind = { layout?: string | null; renderer?: string | null; news?: unknown };
 /** 숏폼 · B-roll · 베마이 · r16 · 최신정보형 are drawn only on a render PC that keeps their engine, clips or art (a member's computer never claims them). */
-const renderPcOnly = (run: RunKind) => Boolean(run.layout || run.renderer || run.news);
+export const renderPcOnly = (run: RunKind) => Boolean(run.layout || run.renderer || run.news);
+/** Said where 「내 컴퓨터」 would be offered (직원 요청 2026-12-28: the button was there, and the OS then refused it). */
+export const RENDER_PC_ONLY = "이 형식은 영상 만드는 컴퓨터에서만 만들어요";
 /** Where the next steps are made, as the screen says it — the same rule as settingsPlace. */
 /** The render PC with the name of the one that has this video, once one took it. */
 export const renderPcName = (run: { pc?: string | null } | null) => run?.pc ? `영상 만드는 컴퓨터(${run.pc})` : "영상 만드는 컴퓨터";

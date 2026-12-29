@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api-client";
 import { BROLL_LOOKS, brollLookName, type BrollLook } from "@/lib/broll-storyboard";
-import { localVoiceBlocker, placeName, renderPcName, type LocalRenderStatus } from "@/lib/myin-local";
+import { localVoiceBlocker, placeName, RENDER_PC_ONLY, renderPcName, renderPcOnly, type LocalRenderStatus } from "@/lib/myin-local";
 import { CostTag } from "./cost-notice";
 import { DraftPlacePicker, type DraftPlace } from "./myin-local-render";
 import { EarlierStylePick } from "./myin-run-record";
@@ -48,6 +48,8 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const open = fresh || editing;
+  /** A form with an engine of its own (관점 전달형 · 베마이 · r16): its voice and its video are both made on a render PC. */
+  const ownEngine = !short && (!pictures || Boolean(!fresh && run?.renderer));
   useEffect(() => {
     if (!token || !open) return;
     apiRequest<StaffJobStatus>(`/api/v1/content/youtube-automation/ai-jobs?sourceId=${sourceId}&task=storyboard`, { token })
@@ -78,13 +80,13 @@ export function MyinMakeSettings({ sourceId, token, short, run, fresh, editing, 
         <EarlierStylePick sourceId={sourceId} token={token} styles={styles} onPick={onStyle} /></div>
         : run?.style ? <small>채널 모양 {run.style.name} · v{run.style.version} · 음성을 시작할 때 영상에 고정돼요</small> : null}
       <small>기획표를 쓰는 AI · 내 AI · {!myAi ? "확인하는 중" : !myAi.keys ? "아직 연결하지 않았어요(2단계에서 연결 방법을 보여 줘요)" : seen === null ? "연결됨 · 아직 OS를 확인한 적 없음" : `연결됨 · ${ago(seen)} 전에 마지막으로 확인`}</small>
-      {short ? <small>만드는 곳 · 영상 만드는 컴퓨터 (숏폼은 세로 엔진이 있는 컴퓨터에서만 만들어요)</small>
+      {short || ownEngine ? <small>{short ? "만드는 곳 · 영상 만드는 컴퓨터 (숏폼은 세로 엔진이 있는 컴퓨터에서만 만들어요)" : `음성과 영상을 만드는 곳 · 영상 만드는 컴퓨터 (${RENDER_PC_ONLY})`}</small>
         : <>
           <fieldset className="yt-choice"><legend>음성 만드는 곳</legend>
             <label><input type="radio" name={`myin-voice-${sourceId}`} checked={value.voice !== "local"} onChange={() => onChange({ ...value, voice: "pc" })} />영상 만드는 컴퓨터</label>
             <label><input type="radio" name={`myin-voice-${sourceId}`} checked={value.voice === "local"} disabled={Boolean(localVoiceBlocker(localPc))} onChange={() => onChange({ ...value, voice: "local" })} />
               내 컴퓨터 <small>{localVoiceBlocker(localPc) ?? "음성 · 받아쓰기 · 자막을 이 컴퓨터에서 만들어요. 문장 고치기도 이 컴퓨터에서 해요."}</small></label></fieldset>
-          <DraftPlacePicker label="만드는 곳 (미리보기 · 자료 준비 · 전체 영상)" value={value.place} onChange={(place) => onChange({ ...value, place })} status={localPc} ready token={token} onConnected={onLocalConnected} /></>}
+          {!fresh && run && renderPcOnly(run) ? <small>영상 만드는 곳 · 영상 만드는 컴퓨터 ({RENDER_PC_ONLY})</small> : <DraftPlacePicker label="만드는 곳 (미리보기 · 자료 준비 · 전체 영상)" value={value.place} onChange={(place) => onChange({ ...value, place })} status={localPc} ready token={token} onConnected={onLocalConnected} />}</>}
       {fresh && !short && !plainVoice ? <label className="yt-check"><input type="checkbox" checked={Boolean(value.voiceDirs)} onChange={(event) => onChange({ ...value, voiceDirs: event.target.checked })} />
         문장마다 연기 지시를 붙여 읽어요 <CostTag kind="paid" amount={dirsAmount} upTo /> <small>처음부터 켜져 있어요. 끄면 이 비용은 들지 않아요. AI가 문장마다 「설명하듯」「단호하게」 같은 지시를 하나씩 골라요. 원고 글자는 그대로예요.</small></label> : null}
       <label className="yt-check"><input type="checkbox" checked={value.screenCheck} onChange={(event) => onChange({ ...value, screenCheck: event.target.checked })} />

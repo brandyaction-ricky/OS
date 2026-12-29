@@ -22,6 +22,8 @@ export const maxDuration = 800;
 const lease = { renderId: z.string().uuid(), lease: z.string().uuid() };
 // 렌더 PC 여러 대 (2026-11-08): the PC's name, so a video stays with the PC that holds its work folder.
 const pc = z.string().regex(RENDER_PC_NAME).optional();
+/** What the renderer's check caught, or the last line its program said, with a failure (2026-12-29). */
+const stopLines = z.array(z.string().max(300)).max(20).optional();
 const inputSchema = z.discriminatedUnion("action", [
   ...imageMacActions,
   z.object({action:z.literal("shorts_claim"),layoutVersion:z.union([z.literal(2),z.literal(3),z.literal(4),z.literal(5),z.literal(6),z.literal(7),z.literal(8)]),renderId:z.string().uuid().optional(),diagramTypes:z.array(z.enum(DIAGRAM_TYPES)).max(70).optional()}).strict(),
@@ -42,7 +44,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("myin_complete"), runId: z.string().uuid(), lease: z.string().uuid(),
     voice: z.object({ parts: z.number().int().min(1).max(MYIN_VOICE_PARTS), bytes: z.number().int().positive(), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
     preview: z.object({ bytes: z.number().int().positive() }).strict().optional(), patched: myinPatchedSchema.optional() }).strict(),
-  z.object({ action: z.literal("myin_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
+  z.object({ action: z.literal("myin_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80), lines: stopLines }).strict(),
   // 지난 영상 음성 (2026-10-28): stage-1 voice.wav for runs made before the render PC kept it in the OS (tools/myin-voice-backfill.mjs).
   z.object({ action: z.literal("myin_voice_backfill"), runId: z.string().uuid().optional() }).strict(),
   z.object({ action: z.literal("myin_voice_backfill_complete"), runId: z.string().uuid(), parts: z.number().int().min(1).max(MYIN_VOICE_PARTS),
@@ -53,7 +55,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("myin_cta_complete"), runId: z.string().uuid(), lease: z.string().uuid() }).strict(),
   z.object({ action: z.literal("myin_prep_claim"), music: z.literal(true).optional(), short: z.literal(true).optional(), broll: z.literal(true).optional(), basic: z.literal(true).optional(), r16: z.literal(true).optional(), screen: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_prep_complete"), runId: z.string().uuid(), lease: z.string().uuid() }).strict(),
-  z.object({ action: z.literal("myin_prep_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
+  z.object({ action: z.literal("myin_prep_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80), lines: stopLines }).strict(),
   // 바뀐 장면만 다시 그리기 (직원 요청 11-13): the ③ sheets again after a 장면 수정안, on the PC holding the video's folder.
   z.object({ action: z.literal("myin_redraw_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), basic: z.literal(true).optional(), r16: z.literal(true).optional(), screen: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_redraw_complete"), runId: z.string().uuid(), lease: z.string().uuid(), ...redrawResultSchema }).strict(),
@@ -74,7 +76,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("myin_final_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), basic: z.literal(true).optional(), r16: z.literal(true).optional(), screen: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_final_complete"), runId: z.string().uuid(), lease: z.string().uuid(), bytes: z.number().int().positive(),
     durationSeconds: z.number().positive().max(14_400), lufs: z.number().min(-70).max(0), peak: z.number().min(-70).max(6), sizes: z.boolean().optional() }).strict(),
-  z.object({ action: z.literal("myin_stage_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80) }).strict(),
+  z.object({ action: z.literal("myin_stage_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80), lines: stopLines }).strict(),
   // 숏폼 레퍼런스 받기 (2026-10-28): thumbnails, the first three seconds and the words of the 대본 step's references.
   z.object({ action: z.literal("short_refs_claim") }).strict(), shortRefsCompleteSchema, shortRefsFailSchema,
   // 클립 원문 대조 (2026-12-24): what is said in each confirmed part of a 최신정보형 원고's clips.

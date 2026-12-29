@@ -6,12 +6,12 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { pickVoiceDirs } from "./youtube-voice-dirs";
 import { chapterMissing, myinBreathText, myinCardMarkdown, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown, myinSubtitleMarkdown } from "@/lib/myin-script";
-import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, settingsPlace, voiceFilter } from "@/lib/myin-local";
+import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, renderPcOnly, settingsPlace, voiceFilter } from "@/lib/myin-local";
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { pauseFixes as pauseFixesOf, planVoiceFix } from "@/lib/myin-voice-plan";
 import { cutSubtitles } from "@/lib/basic-storyboard-r11";
-import { r16Notes } from "@/lib/r16-plan";
+import { r16Notes, r16VoiceLine } from "@/lib/r16-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
 import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
@@ -281,7 +281,8 @@ const runSchema = z.object({
   /** 음악 창고 (2026-12-24): the songs this video plays, picked when it is first drawn (③) and kept for ④ and the full video. */
   music: z.object({ place: z.string(), at: z.string().datetime(), short: z.literal(true).optional(), songs: z.array(z.object({ key: z.string(), id: z.string().uuid(), role: z.enum(MUSIC_ROLE_KEYS),
     title: z.string(), artist: z.string(), source: z.string(), path: z.string(), seconds: z.number(), start: z.number() }).strict()).min(1).max(20) }).strict().optional(),
-  lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional() }).strict().optional(),
+  lastError: z.object({ code: z.string(), at: z.string().datetime(), files: z.array(z.string().max(200)).max(30).optional(),
+    /** What the renderer's check caught, or the last line its program said (2026-12-29). */ lines: z.array(z.string().max(300)).max(20).optional() }).strict().optional(),
 }).strict();
 export type MyinRun = z.infer<typeof runSchema>;
 
@@ -354,7 +355,7 @@ export function presentMyinRun(record: OsRecord) {
     voiceFixes: (run.voiceFixes ?? []).map(({ memo, say, read, name }) => ({ memo, say: say ?? null, read: read ?? null, name })), voiceCheck: run.voiceCheck ?? null,
     voiceFixable: voiceFixable(record, run), voiceChanged: run.voiceChanged ?? null, voicePatch: Boolean(run.voicePatch), subtitleEdits: run.subtitleEdits ? run.subtitleEdits.lines.length : 0,
     style: run.style ? { id: run.style.id, name: run.style.name, version: run.style.version, channel: run.style.channel } : null,
-    aiPhotos: run.aiPhotos ?? null, lastErrorCode: run.lastError?.code ?? null, waitingPhotos: (run.lastError?.files ?? []).filter((file) => !run.ours?.[file]), createdAt: record.created_at, local: run.local ? { by: run.local.by, name: run.local.name } : null,
+    aiPhotos: run.aiPhotos ?? null, lastErrorCode: run.lastError?.code ?? null, stop: run.lastError?.lines?.length ? { at: run.lastError.at, lines: run.lastError.lines } : null, waitingPhotos: (run.lastError?.files ?? []).filter((file) => !run.ours?.[file]), createdAt: record.created_at, local: run.local ? { by: run.local.by, name: run.local.name } : null,
     localFinish: run.localFinish ? { by: run.localFinish.by, name: run.localFinish.name } : null, clipsStale: previewStale(run),
     localVoice: run.localVoice ? { by: run.localVoice.by, name: run.localVoice.name } : null, waitingSince: record.status === "backlog" ? record.updated_at : null,
     settings: run.settings ? { place: run.settings.place, voice: run.settings.voice ?? "pc", screenCheck: run.settings.screenCheck, confirm: run.settings.confirm ?? "auto", ...(run.settings.look ? { look: run.settings.look } : {}), name: run.settings.name } : null,
@@ -565,7 +566,7 @@ export async function setMyinSettings(actor: RequestActor, runId: string, choice
 export async function setMyinDraftPlace(actor: RequestActor, runId: string, place: "pc" | "local") {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
-  if (place === "local" && (run.renderer || run.news)) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
+  if (place === "local" && !run.layout && renderPcOnly(run)) throw new ApiError(409, "MYIN_PLACE_RENDER_PC_ONLY", "이 영상은 영상 만드는 컴퓨터에서만 만들 수 있어요.");
   const open = run.clipsReview ? ["cta_pending", "prep_pending", "prep_ready", "final_pending"] : ["prep_pending", "clips_pending"];
   if (!open.includes(record.stage ?? ""))
     throw new ApiError(409, "MYIN_PLACE_NOT_OPEN", run.clipsReview ? "전체 영상을 만들기 전에만 만들 곳을 바꿀 수 있어요." : "미리보기를 기다리는 동안에만 만들 곳을 바꿀 수 있어요.");
@@ -590,7 +591,7 @@ export async function setMyinVoicePlace(actor: RequestActor, runId: string, plac
   const next: MyinRun = { ...run, attempts: 0 };
   delete next.lease; delete next.lastError; delete next.localVoice;
   if (place === "local") {
-    if (brollModel(run)) throw new ApiError(409, "MYIN_LOCAL_VOICE_BROLL", "이 영상의 목소리는 영상 만드는 컴퓨터에서만 만들 수 있어요.");
+    if (brollModel(run) || run.renderer) throw new ApiError(409, "MYIN_LOCAL_VOICE_BROLL", "이 영상의 목소리는 영상 만드는 컴퓨터에서만 만들 수 있어요.");
     const blocker = localVoiceBlocker(await readLocalRenderStatus(actor.ownerId).catch(() => null));
     if (blocker) throw new ApiError(409, "MYIN_LOCAL_VOICE_NOT_READY", blocker);
     next.localVoice = { by: actor.ownerId, name: actor.name, at: new Date().toISOString() };
@@ -824,7 +825,7 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}), ...(voiceDirs ? { voiceDirs } : {}), ...(asked ? { asked: { ...asked, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
     ...(settings ? { settings: { ...Object.fromEntries(Object.entries(settings).filter(([key]) => key !== "voiceDirs")) as Omit<typeof settings, "voiceDirs">, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
-    ...(!brollModel(input) && await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
+    ...(!brollModel(input) && !input.renderer && await voiceHere(actor, settings?.voice, input.layout) ? { localVoice: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(paidOk && actor.type === "user" ? { paidOk: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     voiceSeconds: voiceSeconds(input.spoken.join(""), input.renderer === "broll"),
     paragraphs: input.spoken.map((text, index) => ({ index, textHash: sha(text), status: "pending" })) };
@@ -928,8 +929,9 @@ async function prepareAgain(service: Service, record: OsRecord, run: MyinRun, st
 /** ④'s 우리 이미지 with nothing uploaded: drawn as 「사진 자리」 and shown as 바꿀 사진. */
 const ourStandIns = (run: MyinRun, folders: Map<string, string[]>) => photoSources(run, folders).filter((photo) => photo.from === "none" && photo.file.startsWith("ours_")).map((photo) => photo.file);
 
-async function failed(service: Service, record: OsRecord, run: MyinRun, code: string, files?: string[]) {
-  const next: MyinRun = { ...run, lastError: { code: code.replace(/[^A-Z0-9_]/g, "").slice(0, 60) || "MYIN_FAILED", at: new Date().toISOString(), ...(files ? { files: files.slice(0, 30) } : {}) } };
+async function failed(service: Service, record: OsRecord, run: MyinRun, code: string, files?: string[], said: string[] = []) {
+  const lines = r16Notes(said).misses;
+  const next: MyinRun = { ...run, lastError: { code: code.replace(/[^A-Z0-9_]/g, "").slice(0, 60) || "MYIN_FAILED", at: new Date().toISOString(), ...(files ? { files: files.slice(0, 30) } : {}), ...(lines.length ? { lines } : {}) } };
   delete next.lease;
   const final = code === "MYIN_RUN_STALE" || code === "MYIN_OUR_IMAGE_NEEDED" || code === "MYIN_MUSIC_CHANNEL" || run.attempts >= 3;
   await save(service, record, final ? "blocked" : "backlog", record.stage ?? "voice_pending", next);
@@ -1285,7 +1287,7 @@ function autoPauseFixes(record: OsRecord, run: MyinRun, bundle: Record<string, u
   return pauseFixesOf(pauses.data, sentences, wholeVoice(run));
 }
 
-export async function failMyinWords(input: { runId: string; lease: string; code: string }, service: Service = createServiceSupabase()) {
+export async function failMyinWords(input: { runId: string; lease: string; code: string; lines?: string[] }, service: Service = createServiceSupabase()) {
   const { record, run } = await leased(service, input.runId, input.lease);
   // A voice fix that cannot be done leaves the video where it was (the voice it had still stands) instead of stopping it at stage 1.
   if (run.voiceFixes?.length && run.words && (input.code === "MYIN_VOICE_FIX_NO_VOICE" || run.attempts >= 3)) {
@@ -1294,7 +1296,7 @@ export async function failMyinWords(input: { runId: string; lease: string; code:
     await save(service, record, "done", run.voiceResume === "draft" ? "clips_review" : run.voiceResume ?? "words_ready", next);
     return { runId: record.id, retry: false };
   }
-  await failed(service, record, run, input.code);
+  await failed(service, record, run, input.code, undefined, input.lines);
   return { runId: record.id, retry: run.attempts < 3 };
 }
 
@@ -1950,7 +1952,8 @@ export async function completeMyinPrep(input: { runId: string; lease: string }, 
   // as its 수정 요청 (the next staff-AI pass gets the list); ④ still stops for a person, who sees the same list.
   // 덱 배치 v2 (2026-11-10): the render PC also times each cut against the voice with the engine's scene times (늦게 바뀜 · 빈 화면 · N초 미만 장면).
   // 2026-11-17: a hold the engine could not put at a sentence end (멈춤이 문장 중간) too.
-  const gate = draft ? bundle.misses.filter((line) => /못 찾음|빈 화면|그리기 오류|늦게 바뀜|초 미만 장면|문장 중간|글자 겹침/.test(line)) : [];
+  // 2026-12-29: not what the voice or the engine's timing made — the storyboard cannot change it, so it stops for a person at prep_ready.
+  const gate = draft ? bundle.misses.filter((line) => /못 찾음|빈 화면|그리기 오류|늦게 바뀜|초 미만 장면|문장 중간|글자 겹침/.test(line) && !r16VoiceLine(line)) : [];
   // 로건 11-13: the same problem sent back again and again stops nothing — past MYIN_GATE_ROUNDS it goes on, marked for a person.
   const rounds = gate.length ? (run.gateRounds ?? 0) + 1 : 0;
   const goOn = gate.length > 0 && rounds > MYIN_GATE_ROUNDS;
@@ -1978,9 +1981,9 @@ export async function completeMyinPrep(input: { runId: string; lease: string }, 
   return { runId: record.id, stage, misses: bundle.misses.length };
 }
 
-export async function failMyinPrep(input: { runId: string; lease: string; code: string }, service: Service = createServiceSupabase()) {
+export async function failMyinPrep(input: { runId: string; lease: string; code: string; lines?: string[] }, service: Service = createServiceSupabase()) {
   const { record, run } = await leased(service, input.runId, input.lease);
-  await failed(service, record, run, input.code);
+  await failed(service, record, run, input.code, undefined, input.lines);
   return { runId: record.id, retry: run.attempts < 3 };
 }
 
@@ -2562,14 +2565,14 @@ async function syncDraftVersion(service: Service, run: MyinRun, runId: string, a
     ? edit.linkDraftVersion(service, run.sourceId, runId, at) : edit.dropDraftVersion(service, run.sourceId, runId)).catch(() => undefined);
 }
 
-export async function failMyinStage(input: { runId: string; lease: string; code: string }, service: Service = createServiceSupabase()) {
+export async function failMyinStage(input: { runId: string; lease: string; code: string; lines?: string[] }, service: Service = createServiceSupabase()) {
   const { record, run } = await leased(service, input.runId, input.lease);
   // A render PC without this video's folder (one taken before videos stayed with their PC): prepare again where it is rebuilt.
   if (input.code === "MYIN_WORK_MISSING" && !localOwner(run) && run.words?.voice && (record.stage === "clips_pending" || record.stage === "final_pending")) {
     await prepareAgain(service, record, run, record.stage);
     return { runId: record.id, retry: true };
   }
-  await failed(service, record, run, input.code);
+  await failed(service, record, run, input.code, undefined, input.lines);
   return { runId: record.id, retry: run.attempts < 3 };
 }
 
@@ -2653,7 +2656,7 @@ export async function myinMakingNews(service: Service, projectId: string) {
   const standIns = (prepared?.standIns ?? []).filter((file) => !run.ours?.[file]);
   if (prepared && standIns.length) out.push({ at: prepared.at, kind: "person", text: `우리 이미지 ${standIns.length}장이 없어 회색 사진 자리로 넣었어요: ${standIns.join(" · ")}. 올리면 다시 만들어요.` });
   if (run.final) out.push({ at: run.final.at, kind: "making", text: `완성본이 나왔어요(${Math.floor(run.final.durationSeconds / 60)}분 ${Math.round(run.final.durationSeconds % 60)}초).` });
-  if (record.status === "blocked" && run.lastError) out.push({ at: run.lastError.at, kind: "stopped", text: `멈췄어요: ${myinStop(run.lastError.code).why}` });
+  if (record.status === "blocked" && run.lastError) out.push({ at: run.lastError.at, kind: "stopped", text: [`멈췄어요: ${myinStop(run.lastError.code).why}`, ...(run.lastError.lines ?? []).slice(0, 3)].join(" / ") });
   return out;
 }
 
