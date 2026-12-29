@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- playwright is found through NODE_PATH, which import does not read */
 // 키콘텐츠 첫 권유 화면: 마이인 보고서 공개 견본(가상 인물 「마이니」)의 「이 강점은 어디서 왔나」 다섯 칸을 한 칸씩 찍는다.
 //   node report_shot.js <저장 폴더>  →  step1.png … step5.png · heads.json (r16.py report_sheet 가 한 장으로 모은다). playwright 는 엔진 것(NODE_PATH).
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
