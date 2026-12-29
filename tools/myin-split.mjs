@@ -50,7 +50,7 @@ const lines = (stream, onLine) => { let rest = ""; stream.setEncoding("utf8"); s
  * Draws the pieces with the idle helpers; returns { used, pieces, by, seconds }. `used` false means the caller renders as before.
  * A helper is dropped (its pieces go back to the queue) when its connection ends, it reports another piece count, or a fetch fails.
  */
-export async function splitPieces({ runId, work, myinDir, env, python, procs, helpers, log = console.log }) {
+export async function splitPieces({ runId, work, myinDir, env, python, procs, helpers, log = console.log, onStart }) {
   if (!helpers.length) return { used: false };
   const fingerprint = await localFingerprint(python).catch(() => "");
   const probed = await Promise.all(helpers.map(async (h) => {
@@ -123,7 +123,7 @@ export async function splitPieces({ runId, work, myinDir, env, python, procs, he
         const [word, a, b] = line.trim().split(" ");
         if (word === "ready") {
           const count = Number(a);
-          if (total === null && !w.remote) { total = count; queue.push(...Array.from({ length: count }, (_, i) => i)); log(`split: ${count} pieces (${b} frames) · here ${procs} + ${helping.map((h) => `${h.host} ${h.procs}`).join(" + ")}`); }
+          if (total === null && !w.remote) { total = count; queue.push(...Array.from({ length: count }, (_, i) => i)); onStart?.(count, () => done.size); log(`split: ${count} pieces (${b} frames) · here ${procs} + ${helping.map((h) => `${h.host} ${h.procs}`).join(" + ")}`); }
           if (total !== null && count !== total) { log(`split: ${w.name} counts ${count} pieces, here ${total} — dropped`); w.child.kill(); return; }
           w.total = count;
           for (const x of workers) give(x);

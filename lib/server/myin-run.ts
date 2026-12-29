@@ -29,7 +29,7 @@ import { readSoundCatalog } from "./sound-catalog";
 import { MUSIC_ROLE_KEYS, MUSIC_ROLES, songLabel } from "@/lib/music-store";
 import { musicFiles, musicForRun } from "./music-store";
 import { readYoutubeAutomationInput } from "./youtube-automation-input";
-import { fasterPcIdle, readLocalRenderStatus, RENDER_PC_NAME, renderPcEngine, renderPcGone, renderPcJobs } from "./youtube-render-pc";
+import { computerJob, fasterPcIdle, readLocalRenderStatus, RENDER_PC_NAME, renderPcEngine, renderPcGone, renderPcJobs } from "./youtube-render-pc";
 import { readChannelStyles } from "./youtube-channel-styles";
 import { channelOf, channelToneSchema, KIT_SCOPES, kitDraftSchema, kitScopeOf, pinKit, pinStyle, type ChannelStyle } from "@/lib/youtube-process/channel-style";
 import { assertSpokenScript } from "./youtube-script-canon";
@@ -39,7 +39,7 @@ import { assertNewsClips } from "./youtube-news-clips";
 import { digestVoiceValue, voiceRunId, YOUTUBE_VOICE_BUCKET, YOUTUBE_VOICE_TIMING_BUCKET } from "./youtube-voice-run";
 import { readVoiceDictionary, reportVoiceDictionary } from "./youtube-voice-dictionary";
 import { dictionaryFiles, type VoiceDictionaryFiles } from "@/lib/youtube-process/voice-dictionary";
-import { stepMinutes } from "@/lib/myin-voice-queue";
+import { minutesLeft, placeInLine, stepMinutes, type StepRun } from "@/lib/myin-voice-queue";
 import { STAGE_RECORD, voiceSeconds, ypPullStyle, type YpPlan } from "@/lib/youtube-process/stages";
 import { THUMB_OPENING } from "@/lib/myin-front-back";
 import { thumbOpeningPicture } from "./myin-front-back";
@@ -139,6 +139,8 @@ const runSchema = z.object({
   // 걸리는 시간 안내 (영상 QA 4단계, 2026-12-22): the voice's length counted from the 원고 before it is made; when its first reading began, kept
   // while the 쉼 점검 has sentences read again.
   voiceSeconds: z.number().positive().optional(), voiceSince: z.string().datetime().optional(),
+  // 단계별 실제 시간 (요청 2026-12-29): seconds each finished step really took, by its stage (save() below); ④'s preparation is prep_again.
+  took: z.record(z.string().max(40), z.number().int().min(0)).optional(),
   voiceModel: z.literal(MYIN_VOICE_MODEL), voiceReferenceFingerprint: hex,
   // 채널 목소리 (다채널 2단계, 2026-11-07): the Fish voice of the video's channel, when its card names one; none = the OS's own voice.
   voiceReference: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
@@ -330,8 +332,15 @@ async function currentInput(supabase: Service | RequestActor["supabase"], source
     subtitles: myinSubtitleMarkdown(manuscript, scriptText), card: myinCardMarkdown(manuscript, scriptText), layout, renderer, shortFormat: shortFormat && shortFormat !== "classic" ? shortFormat : undefined, voiceStyle, voiceKey, headCopy, screenScript, recycle };
 }
 
+/** The step a computer just finished, with the seconds it took. A fix of a voice already made keeps the time the voice took. */
+function justTook(record: OsRecord, stage: string): Record<string, number> {
+  const before = record.metadata as unknown as MyinRun, since = startedAt(before);
+  if (record.status !== "in_progress" || !record.stage || record.stage === stage || !since || (record.stage === "words_pending" && before.words && !before.voiceSince)) return {};
+  return { [record.stage === "prep_pending" && before.clipsReview ? "prep_again" : record.stage]: Math.max(0, Math.round((Date.now() - Date.parse(since)) / 1000)) };
+}
 async function save(service: Service, record: OsRecord, status: string, stage: string, run: MyinRun) {
-  const { data, error } = await service.from("os_records").update({ status, stage, metadata: run, updated_by: record.owner_id })
+  const took = { ...run.took, ...justTook(record, stage) };
+  const { data, error } = await service.from("os_records").update({ status, stage, metadata: Object.keys(took).length ? { ...run, took } : run, updated_by: record.owner_id })
     .eq("id", record.id).eq("version", record.version).eq("record_type", "ai_job").is("archived_at", null).select("*").maybeSingle();
   if (error || !data) throw new ApiError(409, "MYIN_RUN_CHANGED", "v13 작업이 먼저 변경됐습니다.");
   return data as OsRecord;
@@ -362,6 +371,7 @@ export function presentMyinRun(record: OsRecord) {
     // 화면 스타일: what the saved storyboard was made in, so ③ can say when the setting asks for a new one.
     storyboardLook: run.renderer === "broll" && run.storyboard ? (run.storyboardLook ?? "") : null,
     voiceDirs: run.voiceDirs?.rows ?? null,
+    voiceSeconds: run.words?.durationSeconds ?? run.voiceSeconds ?? null, voiceAgain: Boolean(run.voiceSince), took: run.took ?? {},
     autoConfirm: autoConfirms(run), paidOk: Boolean(run.paidOk), gateRounds: run.gateRounds ?? 0, pauseRounds: run.pauseRounds ?? 0,
     photoCredits: Object.fromEntries(Object.entries(run.ours ?? {}).map(([file, image]) => [file, image.credit ? { source: image.credit.source, license: image.credit.license, url: image.credit.url }
       : { source: `우리 이미지 · ${image.name}`, license: "", url: null }])), localReady: Boolean(run.words?.voice) && !run.layout,
@@ -397,6 +407,7 @@ export async function myinRunWithWords(service: Service, sourceId: string) {
 type StoryboardValue = {
   storyboard: Record<string, unknown>; assets: NonNullable<MyinRun["storyboard"]>["assets"]; reasons: NonNullable<MyinRun["storyboard"]>["reasons"];
   fuzzy: string[]; notes: string[]; model: string; reading?: string[]; carried?: NonNullable<MyinRun["storyboard"]>["carried"];
+  /** When the AI took the job, for the step's real time. */ since?: string;
 };
 const storyboardEntry = (path: string, value: StoryboardValue): NonNullable<MyinRun["storyboard"]> => ({ path, ...storyboardFields(value.storyboard), model: value.model,
   at: new Date().toISOString(), reasons: value.reasons, assets: value.assets, fuzzy: value.fuzzy.slice(0, 60), notes: value.notes,
@@ -407,6 +418,7 @@ export async function saveMyinStoryboard(service: Service, record: OsRecord, run
   const next: MyinRun = { ...run, storyboard: storyboardEntry(await storyboardFile(service, record, run, value.storyboard), { ...value, carried }) };
   delete next.review;
   delete next.aiPhotos;
+  if (value.since) next.took = { ...next.took, storyboard: Math.max(0, Math.round((Date.now() - Date.parse(value.since)) / 1000)) };
   const look = run.renderer === "broll" ? (value.storyboard as { look?: unknown }).look : undefined;
   if (BROLL_LOOK_KEYS.includes(look as BrollLook)) next.storyboardLook = look as BrollLook; else delete next.storyboardLook;
   // 첫 화면 (영상 시스템 피드백 8번): a first scene on ours_thumb.png is thumbnail A's own picture — kept as the run's image, like an upload.
@@ -657,9 +669,10 @@ async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRu
 const VOICE_START_NOTICE_MS = 10 * 60_000;
 
 /** About how many minutes the render PC spends on a run's step; a voice counts only the paragraphs it has to make (#606 keeps the rest). */
+const stepRun = (record: OsRecord, run: MyinRun): StepRun & { fixes: number } => ({ stage: record.stage, short: Boolean(run.layout), renderer: run.renderer, paragraphs: run.paragraphs.length,
+  seconds: run.words?.durationSeconds ?? run.voiceSeconds ?? 780, fixes: run.voiceSince ? 0 : run.voiceFixes?.length ?? 0, quick: Boolean(run.quickFinal), again: Boolean(run.voiceSince) });
 async function stageMinutes(service: Service, record: OsRecord, run: MyinRun) {
-  const step = { stage: record.stage, short: Boolean(run.layout), renderer: run.renderer, paragraphs: run.paragraphs.length, seconds: run.words?.durationSeconds ?? run.voiceSeconds ?? 780,
-    fixes: run.voiceSince ? 0 : run.voiceFixes?.length ?? 0, quick: Boolean(run.quickFinal) };
+  const step = stepRun(record, run);
   if (record.stage !== "words_pending" || run.layout || step.fixes) return stepMinutes(step);
   const [donor] = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, record.created_at), record.created_at);
   const kept = new Set(donor?.metadata.paragraphs.map((p) => p.textHash) ?? []);
@@ -668,13 +681,21 @@ async function stageMinutes(service: Service, record: OsRecord, run: MyinRun) {
 /** When the render PC took the step now; the voice keeps its first start through the 쉼 점검's second reading (영상 QA 4단계 2번). */
 const startedAt = (run: MyinRun) => run.voiceSince ?? run.lease?.startedAt ?? null;
 
+/** Minutes left of a step at work: what its computer counted, else its usual time (lib/myin-voice-queue.ts minutesLeft). */
+async function leftOf(service: Service, record: OsRecord, run: MyinRun, job: { runId?: string; step: string; left?: number } | null) {
+  const since = startedAt(run), passed = since ? Math.floor((Date.now() - Date.parse(since)) / 60_000) : 0;
+  return { passed, left: minutesLeft(stepRun(record, run), await stageMinutes(service, record, run), passed, job?.runId === record.id ? job : null) };
+}
+
 /** The steps a render PC makes, in the order its worker looks for them (tools/youtube-media-worker.mjs main loop). */
 const QUEUE_STAGES = ["breath_pending", "words_pending", "cta_pending", "prep_pending", "clips_pending", "final_pending"];
+/** An idle worker asks for work every 30 seconds: one that left a video waiting this long does not take it (disk low, another engine). */
+const IDLE_PASSED_MS = 2 * 60_000;
 /**
  * 대기 순서 (로건 요청 94ba5545, 2026-11-17; every step since 영상 QA 4단계 3번, 2026-12-22 — a full video waited 30 minutes behind another
  * video's voice and the screen named neither): what the PC that will take this step is doing (video, step, minutes left), what goes before it
- * there and about when it starts. A video with a folder on one PC (run.pc) waits for that PC; a new voice goes to any.
- * ponytail: every online PC counts as able to take a new voice; the renderer each PC offers is not in its signal.
+ * there and about when it starts. A video with a folder on one PC (run.pc) waits for that PC; a new voice goes to any PC that has the voice —
+ * 요청 2026-12-29: a B-roll-model voice waited behind another while three PCs without that voice were idle, and the screen said 「곧 시작」.
  */
 async function voiceQueue(service: Service, record: OsRecord) {
   const at = QUEUE_STAGES.indexOf(record.stage ?? "");
@@ -684,22 +705,34 @@ async function voiceQueue(service: Service, record: OsRecord) {
   const [all, { data }] = await Promise.all([renderPcJobs(), service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .in("status", ["backlog", "in_progress"]).is("archived_at", null).order("created_at").limit(50)]);
   const rows = ((data ?? []) as OsRecord[]).flatMap((row) => { try { return [{ row, run: parse(row) }]; } catch { return []; } });
-  const pcs = mine.pc ? all.filter((pc) => pc.name === mine.pc) : all, free = all.some((pc) => !pc.job);
-  if (pcs.some((pc) => !pc.job || pc.job.runId === record.id)) return { pcOn: true, ahead: 0, minutes: 0, now: null };
-  const jobs = await Promise.all(pcs.map(async (pc) => {
-    const doing = rows.find((item) => item.row.id === pc.job!.runId), since = doing && startedAt(doing.run);
-    return { pc, doing, left: doing ? Math.max(1, await stageMinutes(service, doing.row, doing.run) - (since ? Math.floor((Date.now() - Date.parse(since)) / 60_000) : 0)) : 10 };
+  // The run a PC holds says so at once; the PC's own signal is up to a minute old.
+  const pcs = await Promise.all(all.map(async (pc) => {
+    const doing = rows.find(({ row, run }) => row.status === "in_progress" && (row.id === pc.job?.runId || (Boolean(pc.name) && run.pc === pc.name && Boolean(run.lease) && Date.parse(run.lease!.expiresAt) > Date.now())));
+    const busy = Boolean(doing || (pc.job && !pc.job.runId)), { left, passed } = doing ? await leftOf(service, doing.row, doing.run, pc.job) : { left: busy ? 10 : 0, passed: undefined };
+    return { ...pc, doing, busy, left, passed };
   }));
-  const first = jobs.sort((a, b) => a.left - b.left)[0];
-  const ahead = rows.filter(({ row, run }) => {
-    const n = QUEUE_STAGES.indexOf(row.stage ?? "");
-    return row.id !== record.id && row.status === "backlog" && n >= 0 && here(row.stage, run) && (n < at || (n === at && row.created_at < record.created_at))
-      && (run.pc ? run.pc === (mine.pc ?? first?.pc.name) : !free);
-  });
-  const minutes = (first?.left ?? 0) + (await Promise.all(ahead.map((item) => stageMinutes(service, item.row, item.run)))).reduce((sum, value) => sum + value, 0);
+  const takes = (row: OsRecord, run: MyinRun) => pcs.filter((pc) => run.pc ? run.pc === pc.name : row.stage !== "words_pending" || !pc.can || voices(pc.can)(run));
+  // Both waited: the video, and a PC with nothing to make — one that just finished the video before has not looked yet.
+  const open = (row: OsRecord, run: MyinRun) => takes(row, run).filter((pc) => pc.busy || !pc.idleSince || Date.now() - Math.max(Date.parse(row.updated_at), Date.parse(pc.idleSince)) < IDLE_PASSED_MS).map((pc) => pc.name);
+  const order = (row: OsRecord) => QUEUE_STAGES.indexOf(row.stage ?? "");
+  const before = rows.filter(({ row, run }) => row.id !== record.id && row.status === "backlog" && order(row) >= 0 && here(row.stage, run)
+    && (order(row) < at || (order(row) === at && row.created_at < record.created_at))).sort((a, b) => order(a.row) - order(b.row));
+  const place = placeInLine(pcs, await Promise.all(before.map(async ({ row, run }) => ({ on: open(row, run), minutes: await stageMinutes(service, row, run) }))), open(record, mine));
+  const pcOn = takes(record, mine).length > 0;
+  if (!place) return { pcOn, ahead: before.filter(({ run }) => !mine.pc || !run.pc || run.pc === mine.pc).length, minutes: 0, now: null, ...(pcOn ? { stuck: true } : {}) };
+  const first = pcs.find((pc) => pc.name === place.name)!;
   const titleOf = async (sourceId: string) => (await service.from("os_records").select("title").eq("id", sourceId).maybeSingle()).data?.title as string | undefined;
-  return { pcOn: pcs.length > 0, ahead: ahead.length, minutes,
-    now: first ? { title: first.doing ? (await titleOf(first.doing.run.sourceId))?.slice(0, 80) ?? "" : "", stage: first.doing?.row.stage ?? first.pc.job?.step ?? "", left: first.left } : null };
+  return { pcOn, ahead: place.ahead, minutes: place.minutes,
+    now: first.busy ? { title: first.doing ? (await titleOf(first.doing.run.sourceId))?.slice(0, 80) ?? "" : "", stage: first.doing?.row.stage ?? first.job?.step ?? "", left: first.left, ...(first.passed === undefined ? {} : { passed: first.passed }) } : null };
+}
+
+/** The step at work: minutes left, and what its computer really finished of it (요청 2026-12-29). A member's own computer reports the same way. */
+async function atWork(service: Service, record: OsRecord) {
+  if (record.status !== "in_progress") return null;
+  const run = parse(record), owner = record.stage === "words_pending" ? run.localVoice?.by : localOwner(run);
+  const job = await computerJob(owner ? { owner } : { pc: run.pc }), own = job?.runId === record.id ? job : null;
+  return { left: (await leftOf(service, record, run, own)).left, doing: own?.step ?? null,
+    count: own?.total && own.unit && own.done !== undefined ? { unit: own.unit, done: Math.min(own.done, own.total), total: own.total } : null };
 }
 
 /** Before 「바뀐 원고로 다시 만들기」: the paragraphs the newest earlier voice does not have, which are the ones Fish is paid for. */
@@ -732,7 +765,7 @@ export async function latestMyinRun(actor: RequestActor, sourceId: string) {
   if (!record) return null;
   const now = await runNow(actor.supabase, parse(record));
   return { ...presentMyinRun(record), ...now, voiceQueue: await voiceQueue(createServiceSupabase(), record).catch(() => null),
-    stepMinutes: await stageMinutes(createServiceSupabase(), record, parse(record)).catch(() => null),
+    stepMinutes: await stageMinutes(createServiceSupabase(), record, parse(record)).catch(() => null), work: await atWork(createServiceSupabase(), record).catch(() => null),
     ...(now.scriptChanged ? { voiceReuse: await voiceReuse(createServiceSupabase(), sourceId, parse(record)).catch(() => null) } : {}),
     storyboardJob: record.stage === "words_ready" ? await storyboardJobNow(sourceId, actor.id).catch(() => null) : null };
 }
@@ -1028,6 +1061,10 @@ const onScreens = (run: MyinRun) => run.renderer === "broll" && (run.storyboard 
 /** Voiced in the B-roll model (BROLL_FISH_VOICE_ID): only a render PC that has it (its words claim says `broll`), never a member's computer. */
 const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || Boolean(run.voiceStyle);
 
+/** The voices a render PC takes, by what its worker says on every claim and heartbeat. */
+const voices = (can: { short?: boolean; broll?: boolean; basic?: boolean; r16?: boolean; screen?: boolean }) => (run: MyinRun) => fits(Boolean(can.short))(run) && (can.broll || !brollModel(run))
+  && (can.basic || run.renderer !== "basic") && (can.r16 || run.renderer !== "r16") && (can.screen || !onScreens(run));
+
 /** 음성도 내 컴퓨터에서: a longform's voice goes to the chooser's own computer only while that computer says it can make one. */
 async function voiceHere(actor: { ownerId: string }, choice: "pc" | "local" | undefined, layout?: string | null) {
   return choice === "local" && !layout && !localVoiceBlocker(await readLocalRenderStatus(actor.ownerId).catch(() => null));
@@ -1047,7 +1084,7 @@ export async function pullingProject(sourceId: string, service: Service = create
 
 /** A B-roll run is voiced on the PC that keeps the clip warehouse too, so its folder (the voice) is where its drawing happens. */
 export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false, basic = false, r16 = false, screen = false) {
-  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => fits(short)(run) && (broll || !brollModel(run)) && (basic || run.renderer !== "basic") && (r16 || run.renderer !== "r16") && (screen || !onScreens(run)) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
+  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => voices({ short, broll, basic, r16, screen })(run) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   // 음성 시작 알림 (2026-11-17): a voice that waited for the render PC (another video's voice, a final render) tells who started it.

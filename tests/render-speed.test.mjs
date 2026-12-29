@@ -54,7 +54,7 @@ test("나눠 그리기: MYIN_HELPERS lists host:procs; the worker hands pieces o
   assert.deepEqual(parseHelpers(""), []);
   assert.equal(pieceFile("/w/chunks", 7), "/w/chunks/c07.mp4");
   assert.equal(pieceFile("/w/chunks", 104), "/w/chunks/c104.mp4");   // the engine's f"c{i:02d}.mp4"
-  assert.match(worker, /splitPieces\(\{ runId: job\.runId, work, myinDir, env: drawEnv, python: myinPython, procs: Number\(renderProcs\(\)\), helpers: parseHelpers\(process\.env\.MYIN_HELPERS\) \}\)/);
+  assert.match(worker, /splitPieces\(\{ runId: job\.runId, work, myinDir, env: drawEnv, python: myinPython, procs: Number\(renderProcs\(\)\), helpers: parseHelpers\(process\.env\.MYIN_HELPERS\),\s+onStart: /);
   assert.match(worker, /\.\.\.\(split\.used \? \{ MYIN_REUSE_PIECES: "1" \} : \{\}\)/);
   assert.match(worker, /"myin_help_pieces\.sh"\), helper\)/);
   const script = readFileSync(new URL("../tools/myin_help_pieces.sh", import.meta.url), "utf8");

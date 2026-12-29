@@ -35,7 +35,34 @@ const runId = runArg > 0 ? process.argv[runArg + 1] : undefined;
 const mindmapDir = process.env.MINDMAP_DIR ?? "";
 const GAP = 0.45; // Logan's pause between paragraphs; his timings and renderer assume it.
 const MIN_DISK_GB = 60; // one render decodes about 45 GB of deck frames under MINDMAP_DIR
-let current = null; // { renderId?, runId?, step } while working, for the heartbeat
+let current = null; // { renderId?, runId?, step, count? } while working, for the heartbeat
+/**
+ * 진행률 (요청 2026-12-29): what of the step at work is really finished — paragraphs, seconds of picture, scenes, pieces — for the bar on the
+ * 제작 screen, never the time that passed. `done` counts when the heartbeat asks; what was there at the start says nothing about the pace.
+ */
+const counting = (unit, total, done) => { if (current) current.count = { step: current.step, unit, total, done, kept: done(), from: Date.now() }; };
+/** The job as the heartbeat sends it: with the count while its own step goes on, and the minutes left at the pace so far. */
+export function jobNow(job = current, now = Date.now()) {
+  if (!job) return null;
+  const { count, ...rest } = job;
+  if (!count || count.step !== rest.step || !(count.total > 0)) return rest;
+  let done; try { done = Math.min(count.total, count.done()); } catch { return rest; }
+  const fresh = done - count.kept;
+  return { ...rest, unit: count.unit, total: count.total, done, ...(fresh > 0 ? { left: Math.round((now - count.from) / 6_000 * (count.total - done) / fresh) / 10 } : {}) };
+}
+/** A renderer kept beside this worker says how far its picture is: 「r16 180초 / 545초 …」 (the engine), 「broll 12장면 / 90장면」 (tools/broll). */
+const COUNTED = /^(?:r16|broll) (\d+)(초|장면) \/ (\d+)\2/;
+export function countLine(line) {
+  const [, done, unit, total] = line.match(COUNTED) ?? [];
+  if (!done || !current) return;
+  if (current.count?.step === current.step && current.count.said) { current.count.said.done = Number(done); return; }
+  const said = { done: Number(done) };
+  counting(unit, Number(total), () => said.done);
+  current.count.said = said;
+}
+/** The paragraph sounds this narration has written (the engine leaves pNN_t.wav as each one ends), and the ones kept from an earlier voice. */
+export const narrated = (voiceDir, from) => readdirSync(voiceDir).filter((name) => /^p\d+_t\.wav$/.test(name)
+  && (existsSync(path.join(voiceDir, name.replace("_t.wav", REUSE_MARK))) || statSync(path.join(voiceDir, name)).mtimeMs >= from)).length;
 // 원고를 고쳐 다시 누른 영상 (2026-11-16): the heartbeat answers stopRun when a newer run of the video being worked on exists. Its
 // processes are stopped and the run fails as MYIN_RUN_STALE (the OS stops it there), so the new run starts within a minute.
 let stopping = null;
@@ -67,11 +94,13 @@ let held = false; // the OS says this PC's engine differs from the other render 
 
 const gb = (bytes) => Math.round(bytes / 1e8) / 10;
 const diskFreeGb = () => { const { bavail, bsize } = statfsSync(mindmapDir || os.tmpdir()); return gb(bavail * bsize); };
+/** Once a minute, and every 20 seconds while something is being counted. */
+const heartbeats = () => { setInterval(() => void heartbeat(), 60_000).unref(); setInterval(() => { if (jobNow()?.total) void heartbeat(); }, 20_000).unref(); };
 /** 렌더 PC 상태: never stops the worker if the OS is unreachable or older. */
 export async function heartbeat() {
-  const answer = await call({ action: "heartbeat", diskFreeGb: diskFreeGb(), memUsedGb: gb(os.totalmem() - os.freemem()), memTotalGb: gb(os.totalmem()), job: current,
+  const answer = await call({ action: "heartbeat", diskFreeGb: diskFreeGb(), memUsedGb: gb(os.totalmem() - os.freemem()), memTotalGb: gb(os.totalmem()), job: jobNow(),
     packageName: (process.env.MINDMAP_PACKAGE_NAME || path.basename(path.resolve(local ? myinPkg : mindmapDir, ".."))).slice(0, 80),
-    ...(engine() ? { engine: engine() } : {}), ...pcField, ...(local ? { voice: localVoice() } : { cancels: true }) }).catch((error) => { console.error(`heartbeat: ${error.message}`); return null; });
+    ...(engine() ? { engine: engine() } : {}), ...pcField, ...(local ? { voice: localVoice() } : { cancels: true, can: { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...screenClaim } }) }).catch((error) => { console.error(`heartbeat: ${error.message}`); return null; });
   if (answer?.stopRun && answer.stopRun === current?.runId && stopping !== answer.stopRun) {
     stopping = answer.stopRun;
     console.error(`cancelled, or a newer run of this video: stopping ${stopping}`);
@@ -890,6 +919,7 @@ export async function processMyinWords() {
       patch = Boolean(job.patch) && defer && !fixes.some((fix) => fix.pause) && existsSync(path.join(out, PATCH_RAW));
       auto = Boolean(job.autoFix) && defer;
       if (patch || auto) keepParagraphSounds(voiceDir);
+      counting("문장", fixes.length, () => fixed.length);
       for (const fix of fixes) {
         // 테이크 바꾸기 · 앞뒤 쉼 (요청 2번, 2026-11-17): our script with the engine's own joins — another take the voice made, or more pause; no Fish.
         if (fix.take || fix.pause) {
@@ -924,6 +954,8 @@ export async function processMyinWords() {
       const donor = reused ? voiceDonor(earlier, tempo, tag) : null;   // as reuseEarlierVoice picks it
       if (donor) await runOut(myinPython, [wordsScript, "snap", path.join(donor, "voice", "os_voice"), path.join(donor, "voice", "os_myin"), before]);
       current.step = "narration";
+      const from = Date.now();
+      counting("문단", job.paragraphs.length, () => narrated(voiceDir, from));
       try { await runAsync(speaker.python, ["stage_voice.py", script, voiceJob], { cwd: path.join(work, "tools", "mindmap_pipeline"), env }); }
       finally { for (const name of readdirSync(voiceDir)) if (name.endsWith(REUSE_MARK)) rmSync(path.join(voiceDir, name), { force: true }); }
       if (tempo !== "1") writeFileSync(path.join(voiceDir, "voice_tempo.txt"), tempo);
@@ -1108,9 +1140,11 @@ export async function dropSupersededFolders(work = myinWork, ask = (body) => cal
 // photos in the 「롱폼 재활용 숏폼 정본」 editing style — instead of the vertical engine: ③ sheets with the page's own layout check, the
 // preview, and ④ the video with the voice. Photos land where the engine's would (assets/situations); fonts come from the short package.
 const webShortDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "web-short");
-/** said: takes the last of what the program wrote to its error output (still shown in the log), for a stop to say why. */
-const runCode = (command, args, options, said) => new Promise((resolve) => {
-  const child = spawn(command, args, { stdio: ["ignore", "inherit", said ? "pipe" : "inherit"], ...options });
+/** said: takes the last of what the program wrote to its error output (still shown in the log), for a stop to say why. onLine: each line it says. */
+const runCode = (command, args, options, said, onLine) => new Promise((resolve) => {
+  const child = spawn(command, args, { stdio: ["ignore", onLine ? "pipe" : "inherit", said ? "pipe" : "inherit"], ...options });
+  let rest = "";
+  child.stdout?.setEncoding("utf8").on("data", (data) => { process.stdout.write(data); const lines = (rest + data).split("\n"); rest = lines.pop(); lines.forEach(onLine); });
   children.add(child);
   child.stderr?.on("data", (data) => { process.stderr.write(data); said.last = (said.last + data).slice(-4000); });
   child.on("error", (error) => { if (said) said.last = error.message; resolve(-1); });
@@ -1124,7 +1158,7 @@ const runCode = (command, args, options, said) => new Promise((resolve) => {
  */
 export async function drawWith(command, args, env, qa, codeOf) {
   rmSync(qa, { force: true });
-  const said = { last: "" }, code = await runCode(command, args, { env }, said);
+  const said = { last: "" }, code = await runCode(command, args, { env }, said, args.some((arg) => arg === "sheets" || arg === "--sheets") ? undefined : countLine);
   let lines = null;
   try { lines = JSON.parse(readFileSync(qa, "utf8")).lines ?? []; } catch { /* it stopped before its check */ }
   if (code === 0 || (code === 2 && lines)) return lines ?? [];   // Python itself says 2 for a script it cannot open
@@ -1696,6 +1730,7 @@ export async function processMyinClips() {
     const out = await runCapture(myinPython, ["-c", RESOLVE_PY], { cwd: myinDir, env });
     const times = JSON.parse(out.split("\n").find((line) => line.startsWith("TIMES ")).slice(6));
     const names = [];
+    counting("장면", job.clips.length, () => names.length);
     for (const clip of job.clips) {
       const [t0, t1] = times[clip.scene - 1];
       const [a, b] = clip.name === "clip_short" ? [0, times.at(-1)[1] + 0.3] : clip.name === "clip_opening" ? [0, times[1][0] + 0.3] : [Math.max(0, t0 - 0.5), t1 + 0.3];
@@ -1833,7 +1868,8 @@ export async function processMyinFinal() {
         "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "pan=stereo|c0=c0|c1=c0,loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-c:a", "aac", "-b:a", "192k", ...(end > 0 ? ["-t", String(end)] : []), video], { env });
     } else {
       // 나눠 그리기: idle render PCs on the office network draw pieces too; the render below then only fills what is missing.
-      const split = local ? { used: false } : await splitPieces({ runId: job.runId, work, myinDir, env: drawEnv, python: myinPython, procs: Number(renderProcs()), helpers: parseHelpers(process.env.MYIN_HELPERS) })
+      const split = local ? { used: false } : await splitPieces({ runId: job.runId, work, myinDir, env: drawEnv, python: myinPython, procs: Number(renderProcs()), helpers: parseHelpers(process.env.MYIN_HELPERS),
+        onStart: (total, done) => counting("조각", total, done) })
         .catch((error) => { console.error(`split skipped: ${error.message}`); return { used: false }; });
       if (split.used) console.log(`${new Date().toISOString()} myin final split: ${job.runId} ${split.done}/${split.pieces} pieces in ${split.seconds} s · ${Object.entries(split.by).map(([k, v]) => `${k} ${v}`).join(" · ")}`);
       await runAsync(myinPython, ["render_myin.py", "os_myin", "render", renderProcs()], { cwd: myinDir, env: { ...drawEnv, OUTNAME: "final_myin_v1_raw.mp4", MYIN_VIDEO_ONLY: "1", ...(split.used ? { MYIN_REUSE_PIECES: "1" } : {}) } });
@@ -1953,7 +1989,7 @@ async function runLocal() {
   if (!existsSync(path.join(myinPkg, "tools", "myin_pipeline", "render_myin.py"))) throw new Error("MYIN_PKG must point at the same v13 engine as the render PC");
   console.log(`내 컴퓨터 렌더: engine ${engine()}`);
   void heartbeat();
-  setInterval(() => void heartbeat(), 60_000).unref();
+  heartbeats();
   do {
     const worked = await processMyinWords().then((done) => done || processMyinRedraw()).then((done) => done || processMyinPrep()).then((done) => done || processMyinClips()).then((done) => done || processMyinFinal()).then((done) => done || processImageAds()).catch((error) => {
       // The render PC moved to another engine: exit 3 between jobs, so the runner (public/myin-local) installs it and starts again.
@@ -2014,7 +2050,7 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).h
   try { const helper = path.join(os.homedir(), "render", "myin_help_pieces.sh"); copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "myin_help_pieces.sh"), helper); execFileSync("chmod", ["755", helper]); }
   catch (error) { console.error(`split helper not installed: ${error.message}`); }
   await heartbeat(); // knows whether this PC's engine is held before it claims anything
-  setInterval(() => void heartbeat(), 60_000).unref();
+  heartbeats();
   void reportDiagramCatalog();
   setInterval(() => void reportDiagramCatalog(), 60 * 60_000).unref();
   void reportSoundCatalog();

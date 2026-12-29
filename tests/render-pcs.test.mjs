@@ -70,6 +70,19 @@ test("each render PC reports in its own file, and a PC with another engine takes
   assert.deepEqual(JSON.parse(JSON.stringify(status.pcs.map(({ name, state, engineDifferent }) => [name, state, engineDifferent]))),
     [["air-1", "online", true], ["mini-2", "offline", false], ["mini-office", "online", false]]);
   assert.equal(pc.renderPcSignalSchema.safeParse(beat("../status", a)).success, false, "a name is never a path");
+  // 진행률 (요청 2026-12-29): what is really finished and the voices the PC takes come with the heartbeat; a PC gone quiet tells nothing.
+  const job = { runId: "11111111-1111-4111-8111-111111111111", step: "narration", unit: "문단", done: 12, total: 34, left: 8.5 }, can = { broll: true };
+  assert.equal(pc.renderPcSignalSchema.safeParse({ ...beat("mini-office", a), job, can }).success, true);
+  await pc.saveRenderPcSignal({ ...beat("mini-office", a), job, can });
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(await pc.computerJob({ pc: "mini-office" })), job);
+  assert.deepEqual(plain((await pc.renderPcJobs()).find((one) => one.name === "mini-office").can), can);
+  assert.equal(await pc.computerJob({ pc: "mini-2" }), null, "off");
+  await pc.saveRenderPcSignal(beat("mini-office", a));
+  const idle = objects.get("render-pc/pcs/mini-office.json"); assert.equal(idle.idleSince, idle.at, "it has just finished");
+  objects.set("render-pc/pcs/mini-office.json", { ...idle, idleSince: longAgo }); await pc.saveRenderPcSignal(beat("mini-office", a));
+  assert.equal(objects.get("render-pc/pcs/mini-office.json").idleSince, longAgo, "idle all along");
+  assert.equal(await pc.computerJob({ pc: "../status" }), null, "a name is never a path");
 });
 
 test("claims carry the PC's name, the run keeps it, and a PC without the folder prepares again", async () => {
@@ -94,7 +107,7 @@ test("claims carry the PC's name, the run keeps it, and a PC without the folder 
   assert.equal((media.match(/broll: z\.literal\(true\)\.optional\(\)/g) ?? []).length, 5);
   assert.equal((worker.match(/\.\.\.brollClaim/g) ?? []).length, 4);
   assert.match(worker, /action: "myin_claim", .*\.\.\.brollVoiceClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField/, "voicing a B-roll run also needs its own voice id");
-  assert.match(worker, /\.\.\.\(engine\(\) \? \{ engine: engine\(\) \} : \{\}\), \.\.\.pcField, \.\.\.\(local \? \{ voice: localVoice\(\) \} : \{ cancels: true \}\) \}\)/, "and on its heartbeat");
+  assert.match(worker, /\.\.\.\(engine\(\) \? \{ engine: engine\(\) \} : \{\}\), \.\.\.pcField, \.\.\.\(local \? \{ voice: localVoice\(\) \} : \{ cancels: true, can: \{ \.\.\.shortClaim, \.\.\.brollVoiceClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim \} \}\) \}\)/, "and on its heartbeat");
   assert.match(worker, /const worked = held \? false : await/, "a held PC takes no work");
   assert.match(worker, /export async function processMyinCta\(\) \{[\s\S]*?if \(job\.seed\) await myinRebuild\(job\.runId, job\.seed, job\.layout\);[\s\S]*?myinDirs\(job\.runId\)/);
   assert.match(worker, /copyEngine\(layout === "short" \? myinPkgShort : myinPkg, work\)/, "a moved 숏폼 is rebuilt from the vertical engine");

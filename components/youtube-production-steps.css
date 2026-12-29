@@ -107,7 +107,27 @@
 .linear-shell .ui-v2 .yt-run-head > .yt-stop { order: 3; flex: 1 1 100%; overflow-wrap: anywhere; }
 .linear-shell .ui-v2 .yt-run progress { width: 100%; height: 8px; accent-color: var(--accent); }
 /* 로건 11-13 「제작 탭 = 편집 화면 하나」: where the video is now, its next action and the finished video; the step cards fold under it. */
-.linear-shell .ui-v2 .yt-now h2 { margin: 0 0 10px; font-size: 15px; }
+.linear-shell .ui-v2 .yt-now h2 { margin: 0; font-size: 15px; }
+.linear-shell .ui-v2 .yt-now-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.linear-shell .ui-v2 .yt-now-head > b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 진행 표 (요청 2026-12-29): the bar, its line, then the five steps — name on the left, real or expected minutes on the right. */
+.linear-shell .ui-v2 .yt-make { display: grid; gap: 10px; font-variant-numeric: tabular-nums; }
+/* drawn here: the browser's own empty bar is white on the dark screen and reads as full */
+.linear-shell .ui-v2 .yt-make progress { appearance: none; width: 100%; height: 10px; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
+.linear-shell .ui-v2 .yt-make progress::-webkit-progress-bar { background: var(--line); }
+.linear-shell .ui-v2 .yt-make progress::-webkit-progress-value { background: var(--mint); }
+.linear-shell .ui-v2 .yt-make progress::-moz-progress-bar { background: var(--mint); }
+.linear-shell .ui-v2 .yt-make p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
+.linear-shell .ui-v2 .yt-make p.yt-make-late { color: var(--warning); }
+.linear-shell .ui-v2 .yt-make ol { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.linear-shell .ui-v2 .yt-make li { display: grid; grid-template-columns: 20px auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; padding: 8px 10px; border-radius: 8px; font-size: 14px; }
+.linear-shell .ui-v2 .yt-make li > b { font-weight: 500; }
+.linear-shell .ui-v2 .yt-make li > small { text-align: right; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.linear-shell .ui-v2 .yt-make li[data-state="now"] { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.linear-shell .ui-v2 .yt-make li[data-state="now"] > b { font-weight: 600; }
+.linear-shell .ui-v2 .yt-make li[data-state="done"] > span { color: var(--mint); }
+.linear-shell .ui-v2 .yt-make-fresh { color: var(--muted); font-size: 13px; }
+@media (max-width: 520px) { .linear-shell .ui-v2 .yt-make li { grid-template-columns: 20px minmax(0, 1fr); } .linear-shell .ui-v2 .yt-make li > small { grid-column: 2; text-align: left; } }
 .linear-shell .ui-v2 .yt-now .panel-pad-lg { display: grid; gap: 10px; }
 .linear-shell .ui-v2 .yt-now-video { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--media-bg); }
 .linear-shell .ui-v2 .yt-steps-fold > summary { font-weight: 600; }

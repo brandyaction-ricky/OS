@@ -24,7 +24,10 @@ export const renderPcSignalSchema = z.object({
   memTotalGb: z.number().min(0).max(4_096),
   // runId (로건 11-16): the v13 run being worked on, so the OS can say when a newer run of that video replaced it. Steps are free
   // words now: "voice check", "breath" and others the worker already sent were refused, and the screen shows 「작업 중」 for those.
-  job: z.object({ renderId: z.string().uuid().optional(), runId: z.string().uuid().optional(), step: z.string().trim().min(1).max(40) }).strict().nullable(),
+  // done · total · unit (요청 2026-12-29): what of the step is really finished, counted on that PC (문단 · 문장 · 초 · 장면 · 조각); left: minutes
+  // for the rest of it at its own pace. A step with nothing to count sends none.
+  job: z.object({ renderId: z.string().uuid().optional(), runId: z.string().uuid().optional(), step: z.string().trim().min(1).max(40),
+    done: z.number().int().min(0).optional(), total: z.number().int().positive().optional(), unit: z.string().trim().min(1).max(8).optional(), left: z.number().min(0).max(10_000).optional() }).strict().nullable(),
   packageName: z.string().trim().max(80).optional(),
   // 내 컴퓨터로 시안 (2026-10-27): a hash of the v13 engine (Logan's package, the diagrams, fonts, Python packages). A staff Mac
   // makes ③ drafts only while its hash equals the render PC's, so a draft looks like the full video the render PC makes later.
@@ -34,9 +37,11 @@ export const renderPcSignalSchema = z.object({
   voice: z.boolean().optional(),
   // 작업 취소: this worker forgets a stop once its work ends, so the OS may also stop a run a person cancelled.
   cancels: z.boolean().optional(),
+  // 대기 순서 (요청 2026-12-29): the voices this PC takes, the same words as on its claims — the B-roll-model voice is on one PC only.
+  can: z.object({ short: z.boolean().optional(), broll: z.boolean().optional(), basic: z.boolean().optional(), r16: z.boolean().optional(), screen: z.boolean().optional() }).strict().optional(),
 }).strict();
-// since: when a named PC began reporting its current engine.
-type Signal = Omit<z.infer<typeof renderPcSignalSchema>, "action" | "pc"> & { at: string; since?: string };
+// since: when a named PC began reporting its current engine. idleSince: when it was first seen with nothing to make (대기 순서).
+type Signal = Omit<z.infer<typeof renderPcSignalSchema>, "action" | "pc"> & { at: string; since?: string; idleSince?: string };
 type Pc = Signal & { name: string };
 
 export async function saveRenderPcSignal(input: z.infer<typeof renderPcSignalSchema>) {
@@ -46,6 +51,7 @@ export async function saveRenderPcSignal(input: z.infer<typeof renderPcSignalSch
   if (input.pc && input.engine) {
     const pcs = await readPcs(), before = pcs.find((pc) => pc.name === input.pc);
     signal.since = before?.engine === input.engine ? before.since ?? before.at : signal.at;
+    if (!input.job) signal.idleSince = before && !before.job ? before.idleSince ?? signal.at : signal.at;
     // The single file of a worker without a name is not read once a named PC reports, so it never holds one.
     held = fleetEngine([...pcs.filter((pc) => pc.name && pc.name !== input.pc), { ...signal, name: input.pc }]) !== input.engine;
   }
@@ -62,7 +68,7 @@ export async function renderPcGone(name: string) {
   return !signal || ageOf(signal)! > RENDER_PC_GONE_SECONDS;
 }
 const signalOf = (input: z.infer<typeof renderPcSignalSchema>): Signal => ({ diskFreeGb: input.diskFreeGb, memUsedGb: input.memUsedGb, memTotalGb: input.memTotalGb,
-  job: input.job, packageName: input.packageName, ...(input.engine ? { engine: input.engine } : {}), ...(input.voice ? { voice: true } : {}), at: new Date().toISOString() });
+  job: input.job, packageName: input.packageName, ...(input.engine ? { engine: input.engine } : {}), ...(input.voice ? { voice: true } : {}), ...(input.can ? { can: input.can } : {}), at: new Date().toISOString() });
 async function readPcs(): Promise<Pc[]> {
   const listed = await createServiceSupabase().storage.from(YOUTUBE_VOICE_TIMING_BUCKET).list("render-pc/pcs", { limit: 100 });
   const names = (listed.data ?? []).map((file) => file.name.replace(/\.json$/, "")).filter((name) => RENDER_PC_NAME.test(name));
@@ -130,8 +136,13 @@ export async function fasterPcIdle(name: string, order = (process.env.RENDER_PC_
   return pcs.some((pc) => ahead.includes(pc.name) && ageOf(pc)! <= 90 && !pc.job && pc.diskFreeGb >= RENDER_PC_MIN_DISK_GB && (!engine || !pc.engine || pc.engine === engine));
 }
 
-/** Each render PC that is on, with the job it reported last (대기 순서, 2026-11-17). */
-export const renderPcJobs = async () => (await readPcs()).filter(online).map((pc) => ({ name: pc.name, job: pc.job ?? null }));
+/** Each render PC that is on, with the job it reported last (대기 순서, 2026-11-17) and the voices it takes. */
+export const renderPcJobs = async () => (await readPcs()).filter(online).map((pc) => ({ name: pc.name, job: pc.job ?? null, can: pc.can, idleSince: pc.idleSince }));
+/** The job of the computer a video is on: a render PC by name, or a member's own (`owner`). */
+export async function computerJob(at: { pc?: string; owner?: string }) {
+  const signal = at.owner ? await readSignal(localPath(at.owner)) : at.pc && RENDER_PC_NAME.test(at.pc) ? await readSignal(pcPath(at.pc)) : null;
+  return signal && online(signal) ? signal.job ?? null : null;
+}
 
 /** What the 영상 제작 screen shows: on or off, last signal, current job, disk, and the queue in front of new work, for every render PC. */
 export async function readRenderPcStatus() {
