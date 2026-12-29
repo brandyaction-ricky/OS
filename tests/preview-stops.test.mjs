@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { renderPcOnly } from "../lib/myin-local.ts";
 import { myinStop } from "../lib/myin-stop.ts";
-import { R16_VOICE_LINES, r16VoiceLine } from "../lib/r16-plan.ts";
+import { R16_VOICE_LINES, r16Passed, r16VoiceLine } from "../lib/r16-plan.ts";
 import { drawWith, stopOf } from "../tools/youtube-media-worker.mjs";
 
 // 막힌 미리보기 두 건 (직원 요청 2026-12-28): why it stopped reaches the OS, and nobody is sent round a loop that cannot help.
@@ -32,6 +32,15 @@ test("what the voice or the engine's timing made is told to a person, not to the
   assert.equal(myinStop("R16_CHECKS_CAUGHT", ["소주제 쉼 b3 → p1s0 4.5초"]).next, R16_VOICE_LINES);
   assert.match(myinStop("R16_CHECKS_CAUGHT", ["소주제 쉼 b3 → p1s0 4.5초", "장면 길이 s004 9.8초"]).next, /수정 요청/);
   assert.match(readFileSync("lib/server/myin-run.ts", "utf8"), /글자 겹침\/\.test\(line\) && !r16VoiceLine\(line\)\)/);
+});
+
+test("a finished r16 preview clears what the check before it caught; a check after it does not", () => {
+  const at = (h) => ({ at: `2026-12-29T0${h}:00:00.000Z` });
+  assert.ok(r16Passed({ renderer: "r16", prepared: at(5), clips: at(7) }));
+  assert.ok(!r16Passed({ renderer: "r16", prepared: at(8), clips: at(7) }), "④ checked again after the ③ preview");
+  assert.ok(!r16Passed({ renderer: "r16", prepared: at(5) }), "no preview yet");
+  assert.ok(!r16Passed({ renderer: "basic", prepared: at(5), clips: at(7) }), "the other renderers draw with lines left");
+  assert.match(readFileSync("lib/server/myin-run.ts", "utf8"), /misses: r16Passed\(run\) \? \[\] : run\.prepared\.misses/);
 });
 
 test("every renderer's stop is named, and a scene that cannot be drawn says pressing again will not help", () => {
