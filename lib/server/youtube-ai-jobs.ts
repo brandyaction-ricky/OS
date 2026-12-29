@@ -55,7 +55,7 @@ import { marketOff, refMatchesQuery } from "@/lib/youtube-process/short-script";
 import { assertTopicFormulaInputs, saveTopicFormula, topicFormulaCard, topicFormulaInputKey } from "./youtube-process-topic-research";
 import type { NicheVideo } from "@/lib/youtube-process/discover";
 import type { GptTier } from "@/lib/youtube-process/gpt-draft";
-import { readStages } from "./youtube-process-stages";
+import { MEDIA_BUCKET, readStages } from "./youtube-process-stages";
 import { assertScriptNotesInputs, bundleScriptNotesFor, saveScriptNotes, scriptNotesCard, scriptNotesInputKey } from "./youtube-script-notes";
 import { markSceneNotesSent, sceneNoteInputs, sceneNotesCard, sceneNotesInputKey, saveSceneNotes } from "./myin-scene-notes";
 import { THUMB_FRAMES } from "@/lib/youtube-process/thumb-style";
@@ -935,6 +935,13 @@ async function currentKitInput(job: OsRecord) {
   return state;
 }
 
+/** The confirmed thumbnail for the AI to look at: words drawn in the picture are in no field of the 기획안. */
+async function thumbLink(path: string | undefined, minutes: number) {
+  if (!path) return null;
+  const { data } = await service().storage.from(MEDIA_BUCKET).createSignedUrl(path, (minutes + 30) * 60);
+  return data?.signedUrl ?? null;
+}
+
 /** The approved plan and adopted title for a ② job; closed the same way when they moved on. */
 async function currentViewpointInput(job: OsRecord) {
   const m = meta(job);
@@ -1216,7 +1223,7 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     // 영상 QA 4/7: one length — the 구성안 러닝타임 the 원고 send dialog also starts from (it was 10분 here and 12분 there).
     const { inputs, format, pullStyle } = v1ScriptCardInputs(state, { targetMinutes: stages.outline.data.spec.runtimeMin ?? 10, role, attachments: m.attachments });
     const previous = await previousEpisode(service(), { id: state.source.id, created_at: state.source.created_at, title: state.source.title }, format, pullStyle === "basic").catch(() => null);
-    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes, role, refs.broll, previous ? previousMaterialsPart(previous, format) : "", stages.outline.data.keyForm) };
+    return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt, instructions: viewpointCard(inputs, refs.list, minutes, role, refs.broll, previous ? previousMaterialsPart(previous, format) : "", stages.outline.data.keyForm, pullStyle === "basic" ? { thumb: await thumbLink(stages.plan.data.confirmed?.A?.thumb?.path, minutes) } : null) };
   }
   if (m.task === "script") {
     const state = await currentScriptInput(job);

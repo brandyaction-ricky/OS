@@ -20,6 +20,21 @@ export const actingMissing = (lines: { n: number }[]) => lines.length
 /** A non-title line clean_script() would speak. */
 export const myinSpokenLine = (s: string) => Boolean(s) && !s.startsWith("#") && !SKIP_PREFIX.some((prefix) => s.startsWith(prefix));
 
+/** The lines clean_script() takes for notes (「썸네일: …」 「[확인] …」), 장 titles and 「↳」 lines aside: shown so a line left out is never a surprise. */
+export const skippedLines = (md: string) => md.replace(/\r/g, "").split("\n").map((raw) => plainLine(raw).trim())
+  .filter((line) => SKIP_PREFIX.some((prefix) => prefix !== "# " && prefix !== "↳" && line.startsWith(prefix)) && !/^\[\d+\.\s*.+\]$/.test(line) && !actingOnly(line));
+/**
+ * Sentences among them (요청 2026-12-28): 「썸네일에 있던 네 낱말이 이거예요.」 begins like the note 「썸네일: …」, so the whole line is dropped and
+ * nobody hears it. The same rule runs in Logan's package on every render PC, so the line is not read here alone (the paragraph numbers
+ * would part): the 원고 is stopped until a word is put in front. A note keeps its colon, or does not end as a sentence.
+ */
+export const skippedSentences = (md: string) => skippedLines(md)
+  .filter((line) => /^(?:썸네일|구조 구분)/.test(line) && !/^[^.?!…]{0,24}[:：]/.test(line) && /(?:[.?!…]|요|다|죠|까)["'”’」』)]*$/.test(line));
+export const skippedMissing = (md: string) => {
+  const lines = skippedSentences(md);
+  return lines.length ? `목소리가 메모로 알고 건너뛰는 문장이 ${lines.length}줄 있어요: ${lines.slice(0, 3).map((line) => `「${line.length > 40 ? `${line.slice(0, 40)}…` : line}」`).join(" ")}. 문장이 「썸네일」이나 「구조 구분」으로 시작하면 읽지 않아요. 「아까 썸네일에…」처럼 앞에 말을 하나 붙여 주세요` : "";
+};
+
 /**
  * clean_script(): every non-empty line is a paragraph; "## " titles are sections (not spoken); a 출처 section ends the script.
  * `asSaved`: the lines as they are in the 원고, escapes and 연기 notes and all — how every voice before 2026-12-22 was read.

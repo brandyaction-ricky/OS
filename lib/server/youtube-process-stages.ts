@@ -11,7 +11,7 @@ import { narrationFromMarkdown } from "@/lib/youtube-narration-document";
 import { editableFields } from "@/lib/youtube-process/confirm";
 import { mayTrash, parseYoutubeRef, projectFromRecord, projectName, type YpGate, type YpKind, type YpProject, type YpRole } from "@/lib/youtube-process/project";
 import { AI_NOTE_MAX, keepReplaced, oneArrow, pickFrame,
-  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, ypR16, ypViewFamily, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
+  confirmPlan, draftMissing, hiddenTagsOf, lateMakeOk, outlineMissing, PLAN_FIELD_KEY, ypPullStyle, ypR16, ypScriptLocked, SCRIPT_LOCKED, ypViewFamily, scriptFromPlan, scriptKey, SLOTS, stageData, STAGE_RECORD, thumbsMissing, withScriptVersion, withNotePatch,
   columnSignature, type YpColumn, type YpColumnItem, type YpColumnMyin, type YpMake, type YpOutline, type YpPlan, type YpStageKind, type YpStages, type YpUpload,
   lookMissing, lookPlan, pageMismatch, startLook, ypPurposeNow,
 } from "@/lib/youtube-process/stages";
@@ -27,6 +27,7 @@ import { GateError } from "@/lib/youtube-process/confirm";
 import { markReviewed, MAX_REVIEWERS, reviewerInput, setReviewers, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import type { RequestActor } from "./auth";
 import { assertSpokenScript } from "./youtube-script-canon";
+import { placesMissing, placesMissingText } from "@/lib/youtube-page-places";
 import { review2Missing, reviewOf, stepNotesMissing, viewStepsMissing } from "@/lib/youtube-script-steps";
 import { ARTICLE_SITE_NAME, callArticles, MYIN_BODY_MAX, MYIN_SLUG, myinSourceId, type ArticleSite, type MyinArticle } from "./myin-articles";
 import { projectCard } from "./channel-canon";
@@ -216,7 +217,7 @@ function nextPlan(current: YpPlan, patch: Patch<"plan">, projectId: string): YpP
   // [이 초안으로 바꾸기] sends the draft's fields and aiDraft: null together.
   return { ...current, ...fields, ...(aiDraft === null ? { aiDraft: undefined } : {}) };
 }
-function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: RequestActor, now: string, purpose: YpRole): YpOutline {
+function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: RequestActor, now: string, purpose: YpRole, basic = false): YpOutline {
   let outline: YpOutline = { ...current, ...(patch.spec ? { spec: patch.spec } : {}), ...(patch.script !== undefined ? { script: oneArrow(patch.script) } : {}), ...(patch.clips ? { clips: patch.clips } : {}) };
   // 원고 전체를 새로 붙이면 (제작 QA 12-23) the one it replaces is kept as a version, and the new one becomes the current version.
   if (patch.script !== undefined && !patch.restore) outline = keepReplaced(outline, current.script, actor.name, now);
@@ -250,6 +251,9 @@ function nextOutline(current: YpOutline, patch: Patch<"outline">, actor: Request
     const { confirmedAt: _at, confirmedBy: _by, pair: _pair, ...rest } = old?.md === md ? old : { md, by: actor.name, at: now, role: purpose, ...(purpose === "판매형" && outline.keyForm ? { keyForm: outline.keyForm } : {}) };
     const other = patch.viewpoint.confirm ? pageMismatch(purpose, outline.keyForm, rest) : "";
     if (other) throw new ApiError(409, "VIEWPOINT_OTHER_PURPOSE", `${other}. 내 AI로 다시 만들거나 고쳐 적은 뒤 확인해 주세요.`);
+    // 베마이 (요청 2026-12-28): 썸네일 낱말 · 예시 · 비유 · 근거 문서 are settled on the page, not found missing in the 원고.
+    const empty = basic && patch.viewpoint.confirm ? placesMissingText(placesMissing(md)) : "";
+    if (empty) throw new ApiError(409, "VIEWPOINT_PLACES", `${empty}. 그 뒤에 확인해 주세요.`);
     const page = { ...rest, ...(pair ? { pair } : {}) };
     outline = { ...outline, viewpoint: patch.viewpoint.confirm ? { ...page, confirmedAt: now, confirmedBy: actor.name } : same ? old : page };
   }
@@ -377,7 +381,11 @@ export async function saveYoutubeStage(actor: RequestActor, id: string, kind: Yp
   } else if (kind === "outline") {
     const patch = stagePatchSchemas.outline.parse(input.patch);
     if (!["outline", "make", "review"].includes(stage)) throw locked(["topic", "draft"].includes(stage) ? "기획안 컨펌 뒤에 구성안이 열려요." : "업로드 단계에서는 구성안을 고칠 수 없어요.");
-    data = nextOutline(stages.outline.data, patch, actor, now, ypPurposeNow(project.yp.topic.role, stages.plan.data, stages.outline.data.viewpoint));
+    const before = stages.outline.data, next = nextOutline(before, patch, actor, now, ypPurposeNow(project.yp.topic.role, stages.plan.data, before.viewpoint), ypPullStyle(stages.plan.data) === "basic");
+    // The autosave sends the 원고 along with every other field, so only a 원고 that really changed is refused.
+    const shut = (outline: YpOutline) => ypScriptLocked(stage, project.yp.topic.type, stages.plan.data, outline);
+    if (oneArrow(next.script) !== oneArrow(before.script) && shut(before) && shut(next)) throw new ApiError(409, "SCRIPT_LOCKED", SCRIPT_LOCKED);
+    data = next;
   } else if (kind === "make") {
     const patch = stagePatchSchemas.make.parse(input.patch);
     assertMakeEditable(project, patch, stages.upload.data.run?.status === "done");

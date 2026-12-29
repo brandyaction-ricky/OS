@@ -14,7 +14,8 @@ import type { InboxView } from "@/lib/youtube-process/result-inbox";
 import type { OvJob, OvThread } from "@/lib/youtube-process/overview";
 import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, roleMissing, roleMovable, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpRole, type YpTrashed } from "@/lib/youtube-process/project";
 import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
-import { columnSignature, confirmPlan, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, keepReplaced, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
+import { columnSignature, confirmPlan, SCRIPT_LOCKED, ypPullStyle, ypScriptLocked, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, keepReplaced, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
+import { placesMissing, placesMissingText } from "@/lib/youtube-page-places";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
 import { directionKey, directionOpen, nextDirection, withPromise, type YpDirection } from "@/lib/youtube-process/direction";
 import type { YpRefFacts, YpSource } from "@/lib/youtube-process/sources";
@@ -335,6 +336,8 @@ const demoProjects = () => demoStore ??= [
   directionDemo(refsDemo(selfDemo(demoProject("demo-p2", "[예시] 1인 창업 첫 달에 꼭 정해야 할 세 가지", "live", "draft", 1, "demo-logan")))),
   demoProject("demo-p3", "[예시] 부업 수익을 세금 걱정 없이 정리하는 법", "live", "outline", 2),
   roleDemo(demoProject("demo-p14", "[예시] 회사에 남을지 떠날지 판단하는 기준 (관점형)", "anim", "outline", 1), "유입형"),
+  // 원고 수정 줄이기 (요청 2026-12-28): 베마이 — 한 장 확인 전, 네 칸 가운데 둘이 비었고 원고에는 읽지 않는 문장이 있다.
+  roleDemo(demoProject("demo-p18", "[예시] 손님이 처음 알고 살 때까지 네 단계 (베마이)", "anim", "outline", 1), "유입형"),
   demoProject("demo-p4", "[예시] 퇴근 후 2시간 루틴 만들기", "anim", "make", 3, "demo-pd"),
   demoProject("demo-p5", "[예시] 강의 상세페이지 첫 화면 고치기", "live", "review", 5),
   demoProject("demo-p6", "[예시] 처음 쓰는 사업계획서의 순서", "anim", "upload", 8, "demo-logan"),
@@ -391,6 +394,7 @@ function demoFilledStages(project: YpProject): YpStagesView {
     opening: "[예시] 하루 일이 두 개뿐인데 왜 지치는지 알려 준다", body: "재료: 퇴근길 지하철에서 한숨 쉬는 장면\n논점: 지치는 건 할 일이 아니라 결정이 많아서다\n논점: 기준이 없으면 작은 선택도 매번 새로 고른다", closing: "[예시] 피로는 일의 양보다 내가 고른 기준의 수에서 온다" });
   // 관점형 원고 (대표 2026-12-16): one 풀링형 example so the 관점 한 장 · 〔 〕 steps show in the demo.
   if (project.id === "demo-p14" || project.id === "demo-p15") Object.assign(plan, { format: "pulling", pullStyle: "view" });
+  if (project.id === "demo-p18") Object.assign(plan, { format: "pulling", pullStyle: "basic" });
   if (project.id === "demo-p2") {
     const dir = directionKey(project.yp.topic, "");
     plan.extraRefs = [{ ...demoRef(8), gives: "방법 · 순서" }, { ...demoRef(9), gives: "개념 이해" }];
@@ -407,6 +411,12 @@ function demoFilledStages(project: YpProject): YpStagesView {
   const outline = emptyStage("outline", kind);
   if (at >= 2) Object.assign(outline, withScriptVersion({ ...outline, spec: { ...outline.spec, runtimeMin: 9 } }, scriptFromPlan(plan), "리키", daysAgo(2), "manual"));
   if (project.id === "demo-p14") outline.viewpoint = { md: "## 1. 약속\n이 영상을 보고 나면 **회사에 남을지 떠날지**를 감이 아니라 세 가지 기준으로 판단해요.\n## 2. 명제\n- 떠날 때는 지금 회사가 싫어서가 아니라 **다음에 할 일**이 보여서예요.\n## 3. 논점 차례\n1. 지금 배우는 것이 있나\n2. 내 일이 이 회사 밖에서도 값이 있나\n3. 1년 뒤 내 모습이 그려지나\n## 4. 맺음\n세 질문에 답이 둘 이상 「아니오」면 떠날 준비를 시작해요.", by: "리키", at: daysAgo(1), model: "예시" };
+  if (project.id === "demo-p18") {
+    const script = "# [예시] 손님이 처음 알고 살 때까지 네 단계\n\n[1. 도입]\n가게 문을 열었는데 손님이 안 와요. 왜 그럴까요? 손님은 네 단계를 지나야 지갑을 열어요.\n\n썸네일에 있던 네 낱말이 이거예요.\n\n썸네일: 네 단계를 한 줄로 세운 그림\n\n[2. 네 단계]\n먼저 인지예요. 동네에 꽃집이 생긴 걸 아는 때죠. 다음은 관심이에요. 유리창 앞에 한 번 서 보는 때고요.\n\n그다음이 고려예요. 이 집 꽃과 저 집 꽃을 견줘 봐요. 마지막에 계산대 앞에 서요.";
+    Object.assign(outline, withScriptVersion(outline, script, "리키", daysAgo(1), "manual"));
+    outline.viewpoint = { md: "## 1. 약속\n이 영상을 보고 나면 손님이 **어디서 멈췄는지** 한 단계로 짚을 수 있어요.\n- 썸네일 낱말: 인지(1번) · 관심(2번) · 고려(3번) · 구매(4번)\n## 2. 명제\n- 안 팔리는 까닭은 상품이 아니라 **손님이 멈춘 단계**에 있어요.\n## 3. 논점 차례\n1. 인지\n2. 관심\n3. 고려\n4. 구매\n- 끌고 갈 예시: 동네 꽃집\n## 4. 재료 장부\n- 재료마다 출처를 적어요.\n## 6. 맺음\n멈춘 단계 하나만 고쳐요.", by: "리키", at: daysAgo(1), model: "예시" };
+    outline.notes = ["손님은 네 단계를 지나야", "유리창 앞에 한 번", "마지막에 계산대 앞에"].map((quote, i) => ({ id: `n${i + 1}`, quote, before: "", after: "", text: `[예시] 의견 ${i + 1}: 더 짧게 말해 주세요.`, by: "리키", at: daysAgo(1), v: 1, state: "open" as const }));
+  }
   const shortTopics = emptyStage("shortTopics", kind);
   if (at >= 2 && ["upload", "shorts", "done"].includes(project.yp.stage)) shortTopics.items = [
     { id: "st1", insight: "[예시] 지치는 건 일이 많아서가 아니라 고를 게 많아서", scene: "퇴근 뒤 소파에서 휴대폰만 보는 3년 차 마케터", paragraph: "본론 1 · 결정이 많다", why: "누구나 겪는 저녁 장면" },
@@ -667,12 +677,17 @@ function demoClient(): YpClient {
       if (kind === "outline") {
         const { saveVersion, restore, note, noteState, applyNote, applyNotes, pdCheck, viewpoint, ...fields } = patch as { script?: string; saveVersion?: boolean; restore?: number; pdCheck?: Pick<YpPdCheck, "rows" | "length" | "tests">; viewpoint?: { md: string; confirm: boolean; pair?: string } } & YpNotePatch;
         const outline = { ...current.data, ...fields } as YpStageData["outline"];
+        const empty = viewpoint?.confirm && ypPullStyle(stages.plan.data) === "basic" ? placesMissingText(placesMissing(viewpoint.md)) : "";
+        if (empty) throw demoError(409, "VIEWPOINT_PLACES", `${empty}. 그 뒤에 확인해 주세요.`);
         if (viewpoint) { const old = outline.viewpoint, same = old?.md === viewpoint.md.trim(); const role = ypPurposeNow(project.yp.topic.role, stages.plan.data, old), page = same && old ? { md: old.md, by: old.by, at: old.at, model: old.model, role: old.role, keyForm: old.keyForm } : { md: viewpoint.md.trim(), by: "리키", at: now, role, ...(role === "판매형" ? { keyForm: outline.keyForm } : {}) };
           outline.viewpoint = viewpoint.confirm ? { ...page, ...(viewpoint.pair ? { pair: viewpoint.pair } : {}), confirmedAt: now, confirmedBy: "리키" } : same ? old : page; }
         if (pdCheck) outline.pdCheck = { ...pdCheck, key: scriptKey(outline.script), v: outline.versions.at(-1)?.v ?? 0, at: now, by: "리키" };
         const versioned = restore ? withScriptVersion(outline, outline.versions.find(item => item.v === restore)?.md ?? outline.script, "리키", now, "restore")
           : saveVersion ? withScriptVersion(outline, outline.script, "리키", now, "manual") : fields.script !== undefined ? keepReplaced(outline, (current.data as YpStageData["outline"]).script, "리키", now) : outline;
-        data = withNotePatch(versioned, { note, noteState, applyNote, applyNotes }, "리키", now, crypto.randomUUID().slice(0, 8)) as YpStageData[typeof kind];
+        const next = withNotePatch(versioned, { note, noteState, applyNote, applyNotes }, "리키", now, crypto.randomUUID().slice(0, 8));
+        const before = current.data as YpStageData["outline"], shut = (item: YpStageData["outline"]) => ypScriptLocked(project.yp.stage, project.yp.topic.type, stages.plan.data, item);
+        if (next.script !== before.script && shut(before) && shut(next)) throw demoError(409, "SCRIPT_LOCKED", SCRIPT_LOCKED);
+        data = next as YpStageData[typeof kind];
       }
       if (kind === "make") {
         const make = { ...(current.data as YpStageData["make"]) }; const p = patch as Record<string, unknown>;

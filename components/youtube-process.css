@@ -834,7 +834,7 @@
 .linear-shell .ui-v2.yp .yp-est .yp-bad{color:var(--warning);font-weight:700}
 .linear-shell .ui-v2.yp .yp-vstrip{display:flex;align-items:center;gap:6px;margin:4px 0 8px}
 .linear-shell .ui-v2.yp .yp-vrow2{display:flex;gap:6px;overflow-x:auto;flex:1;min-width:0;padding:2px 2px 8px;scrollbar-width:thin;overflow-y:hidden;touch-action:pan-x;overscroll-behavior-x:contain;cursor:grab}
-.linear-shell .ui-v2.yp .yp-vchip{flex:none;display:inline-flex;align-items:center;gap:2px;height:32px;padding:0 2px 0 10px;border:1px solid var(--line);border-radius:16px;background:var(--card);font-size:13px;white-space:nowrap;position:relative}
+.linear-shell .ui-v2.yp .yp-vchip{flex:none;display:inline-flex;align-items:center;gap:2px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:16px;background:var(--card);font-size:13px;white-space:nowrap;position:relative}
 .linear-shell .ui-v2.yp .yp-vchip>button.yp-vo{border:0;background:none;font-size:13px;height:30px;padding:0 2px;color:inherit}
 .linear-shell .ui-v2.yp .yp-vchip .yp-vm{width:26px;height:26px;border:0;background:none;border-radius:13px;color:var(--muted);display:grid;place-items:center}
 .linear-shell .ui-v2.yp .yp-vchip .yp-vm:hover{background:var(--panel-2)}
@@ -2113,6 +2113,20 @@
 .linear-shell .ui-v2.yp .yp-vp .yp-field{margin:0}
 .linear-shell .ui-v2.yp .yp-vp .yp-field .yp-hint{margin-top:8px}
 .linear-shell .ui-v2.yp .yp-vp .yp-row-btns{flex-wrap:wrap}
+.linear-shell .ui-v2.yp .yp-vp-places{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:8px}
+.linear-shell .ui-v2.yp .yp-vp-places>button{justify-self:start}
+.linear-shell .ui-v2.yp .yp-vp-places dl{display:grid;gap:8px;margin:0}
+.linear-shell .ui-v2.yp .yp-vp-places dl>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:baseline}
+.linear-shell .ui-v2.yp .yp-vp-places dt{font-size:14px;font-weight:600;color:var(--text-2)}
+.linear-shell .ui-v2.yp .yp-vp-places dd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-vp-words{display:flex;flex-wrap:wrap;gap:6px}
+.linear-shell .ui-v2.yp .yp-vp-words .yp-tag{white-space:normal}
+.linear-shell .ui-v2.yp .yp-script-lock .yp-row-btns{margin-top:8px}
+.linear-shell .ui-v2.yp .yp-bysent{list-style:none;margin:0;padding:14px 16px;display:grid;gap:18px;max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel-2)}
+.linear-shell .ui-v2.yp .yp-bysent b{font-size:13px;color:var(--muted)}
+.linear-shell .ui-v2.yp .yp-bysent p{margin:6px 0 0;font-size:15px;line-height:1.7;color:var(--text);overflow-wrap:anywhere}
+.linear-shell .ui-v2.yp .yp-skipped-hint{margin:0 10px 10px}
+@media (max-width:520px){.linear-shell .ui-v2.yp .yp-vp-places dl>div{grid-template-columns:minmax(0,1fr);gap:2px}}
 /* 6단계 관점 한 장, read as a page (대표 12-17 가독성) */
 .linear-shell .ui-v2.yp .yp-vp-page{display:grid;gap:4px;max-height:340px;overflow:auto;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);font-size:15px;line-height:1.7;color:var(--text)}
 .linear-shell .ui-v2.yp .yp-vp-page p{margin:0}

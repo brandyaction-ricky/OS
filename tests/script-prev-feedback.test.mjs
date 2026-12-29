@@ -73,7 +73,7 @@ test("영상 QA 4/7 (대표 2026-12-21): 기획안 · 관점 한 장 · 원고 r
   assert.match(view, /OS에 없는 물음만 〔 〕로 남깁니다/);
   const jobs = read("lib/server/youtube-ai-jobs.ts");
   assert.match(jobs, /targetMinutes: stages\.outline\.data\.spec\.runtimeMin \?\? 10/, "one length: the 러닝타임");
-  assert.match(jobs, /viewpointCard\(inputs, refs\.list, minutes, role, refs\.broll, previous \? previousMaterialsPart\(previous, format\) : "", stages\.outline\.data\.keyForm\)/);
+  assert.match(jobs, /viewpointCard\(inputs, refs\.list, minutes, role, refs\.broll, previous \? previousMaterialsPart\(previous, format\) : "", stages\.outline\.data\.keyForm, /);
   assert.match(jobs, /role === "유입형" \? null : productJobFacts\(\)/, "no 상품 표 for a 풀링 편");
   assert.match(jobs, /\(input\.task === "script" && role !== "유입형"\)/);
   const job = read("lib/server/youtube-script-job.ts");

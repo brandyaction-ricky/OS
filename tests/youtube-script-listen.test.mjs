@@ -30,5 +30,5 @@ test("미리 듣기: speeds 1 to 2.5, button above the 원고 for everyone who c
   const section = outline.slice(outline.indexOf('title="원고" need extra='), outline.indexOf("<JobLine"));
   assert.match(section, /미리 듣기<\/button>/);
   assert.match(section, /<ScriptListen texts=\{paragraphs\.map/);
-  assert.ok(section.indexOf("미리 듣기</button>") < section.indexOf("editable && !viewing"), "listen is not behind the edit check");
+  assert.ok(section.indexOf("미리 듣기</button>") < section.indexOf("writable && !viewing"), "listen is not behind the edit check");
 });
