@@ -1,5 +1,7 @@
 // 멈춘 곳부터 다시 하기 (유쓰 요청 3/8, 2026-11-02): what a v13 run's stop code means in plain words, whether pressing again can help,
 // and what the existing 다시 하기 button redoes and keeps. The run keeps every finished step; a changed 원고 is a new run (MYIN_RUN_STALE).
+import { R16_VOICE_LINES, r16VoiceLine } from "./r16-plan.ts";
+
 type Stop = { why: string; again: boolean; next?: string };
 const NETWORK: Stop = { why: "OS 저장소와 주고받다 잠깐 끊겼어요.", again: true };
 const LOST: Stop = { why: "영상 만드는 컴퓨터가 만든 결과 파일이 OS에 들어오지 않았어요.", again: true };
@@ -24,6 +26,11 @@ export const MYIN_STOPS: Record<string, Stop> = {
     next: "기획표의 [수정 요청]에 「빈 그림 자리를 클립 창고에서 골라 채워 주세요」라고 보내면 내 AI가 설계를 다시 해요. 음성은 그대로 써요." },
   R16_CHECKS_CAUGHT: { why: "엔진 점검에 걸린 곳이 있어서 영상을 만들지 않았어요. 다시 눌러도 같은 곳에서 멈춰요.", again: false,
     next: "기획표의 점검 시트 아래에 걸린 곳이 줄로 나와요. 그 줄을 [수정 요청]에 적어 보내면 내 AI가 설계를 고쳐요. 음성은 그대로 써요." },
+  // The other renderers kept beside the worker; the lines under it (2026-12-29) say which scene or what the program said last.
+  WORKER_SCREEN_FAILED: { why: "「익숙한 화면」을 그리는 프로그램이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
+  WORKER_BROLL_FAILED: { why: "배경 영상으로 화면을 만드는 프로그램이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
+  WORKER_BASIC_FAILED: { why: "베이직한 마케팅 이야기 화면을 그리는 프로그램이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
+  WORKER_WEB_SHORT_FAILED: { why: "숏폼 화면을 그리는 프로그램이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
   WORKER_R16_FAILED: { why: "r16 엔진이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
   MYIN_PARAGRAPHS_MISMATCH: { why: "영상 만드는 컴퓨터가 읽은 문단이 OS 원고와 달라요.", again: false },
   MYIN_VOICE_KEY_MISSING: { why: "영상 만드는 컴퓨터에 목소리 설정이 없어요.", again: false },
@@ -42,11 +49,14 @@ export const MYIN_STOPS: Record<string, Stop> = {
   MYIN_SIGN_FAILED: NETWORK, VOICE_STORAGE_UPLOAD_FAILED: NETWORK, MYIN_CLAIM_FAILED: NETWORK, MYIN_PREP_CLAIM_FAILED: NETWORK, MYIN_CLIPS_CLAIM_FAILED: NETWORK, MYIN_FINAL_CLAIM_FAILED: NETWORK,
 };
 
-/** Why it stopped and what to do; an unknown code is 확인 필요, never a promise that pressing again fixes it. */
-export function myinStop(code: string | null) {
+/** Why it stopped and what to do; an unknown code is 확인 필요, never a promise that pressing again fixes it. lines: what the check caught. */
+export function myinStop(code: string | null, lines: string[] = []): { why: string; next: string; /** The same place would stop it again. */ stuck?: true } {
   const clip = code?.match(/^NEWS_CLIP_FAILED_(\d+)$/);
   if (clip) return { why: `클립 ${clip[1]}번을 그 영상 주소에서 받지 못했어요.`, next: "구성안의 클립 준비에서 영상 주소와 구간을 확인하거나, 그 대목을 글 화면으로 바꾼 뒤 다시 해 주세요." };
   const stop = code ? MYIN_STOPS[code] : undefined;
+  if (stop && lines.length && lines.every(r16VoiceLine)) return { why: stop.why, next: R16_VOICE_LINES, stuck: true };
+  if (stop && lines.some((line) => /^\[장면 \d+\] 장면 오류/.test(line)))
+    return { why: stop.why, next: "다시 눌러도 같은 장면에서 멈춰요. 2단계 장면 기획표를 펼쳐 걸린 곳을 [수정 요청]에 적어 보내면 내 AI가 그 장면을 고쳐요. 음성은 그대로 써요.", stuck: true };
   if (!stop) return { why: "멈춘 이유가 분명하지 않아요(확인 필요).", next: "한 번 다시 해 보고, 또 멈추면 OS 담당자에게 알려 주세요." };
   return { why: stop.why, next: stop.next ?? (stop.again ? "다시 하면 이어서 해요. 같은 이유로 또 멈추면 OS 담당자에게 알려 주세요." : "다시 하기 전에 OS 담당자에게 알려 주세요.") };
 }

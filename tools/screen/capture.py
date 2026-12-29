@@ -73,6 +73,8 @@ def capture(pw, url, find, keep, shape):
         made = {"crop": {"x": x * 2, "y": 0, "w": wide * 2, "iw": WIDE * 2}, "anchors": [{"id": f["id"], "x": p["x"] * 2, "y": (p["y"] - top) * 2, "w": p["w"] * 2, "h": p["h"] * 2} for f, p in places]}
         note.write_text(json.dumps(made), encoding="utf-8")
         return {**made, "image": str(picture)}
+    # one page that cannot be looked through or pictured (too long, gone while it was read) costs its scene, never the video
+    except Exception as error: return f"웹 캡처를 못 찾음: 페이지를 찍지 못했어요 ({url[:80]}: {str(error).splitlines()[0][:80]})"
     finally: browser.close()
 
 

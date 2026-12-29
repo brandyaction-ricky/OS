@@ -1,0 +1,13 @@
+풀링 r16 엔진 고침 (OS 개발 요청, 2026-12-29). 엔진은 git에 없어서 고친 줄만 여기 둔다. 2026-12-23-screen.patch 다음에 얹는다.
+적용: 엔진 폴더를 새 이름으로 복사한 뒤 그 안에서  patch --binary -p1 < 이 파일  → R16_ENGINE을 새 폴더로. 쓰던 폴더는 고치지 않는다(그리는 중일 수 있고, 되돌릴 판이다).
+- check.js: 원문·쪽지 화면에서 쉬는 길이를 4.2초까지 → 4.6초까지 봐준다. 엔진이 스스로 넣는 쉼이 4.5초까지 나온다
+  (0.3 + doc_lead 3.4 + 앞 문장 꼬리 ≤0.4 + 다음 문장 머리 ≤0.4). 그 밖의 말 끊김(1.2초)은 그대로 잡는다.
+
+--- a/tools/check.js
++++ b/tools/check.js
+@@ -54 +54 @@
+-  const meant = hold.has(a[2]) || (pauses.some(p => /f$/.test(p) && M[p] >= a[1] - 0.01 && M[p] <= b[0] + 0.01)) || (docAt && (AS.doc_silent || g <= (AS.doc_lead || 3.4) + 0.8));
++  const meant = hold.has(a[2]) || (pauses.some(p => /f$/.test(p) && M[p] >= a[1] - 0.01 && M[p] <= b[0] + 0.01)) || (docAt && (AS.doc_silent || g <= (AS.doc_lead || 3.4) + 1.2));
+@@ -56 +56 @@
+-  if (docAt && g > (AS.doc_lead || 3.4) + 0.8) {   // 2026-12-21 원문 읽을 숨(doc_lead 2.6초)까지는 허용 — 10초씩 쉬던 옛 방식만 막는다
++  if (docAt && g > (AS.doc_lead || 3.4) + 1.2) {   // 2026-12-21 원문 읽을 숨(doc_lead 2.6초)까지는 허용 — 10초씩 쉬던 옛 방식만 막는다

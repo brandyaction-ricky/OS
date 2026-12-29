@@ -21,7 +21,8 @@ import { MyinScreenCheck } from "./myin-screen-check";
 import { MyinSceneNotes, sceneSheets, type SceneSheetsReply } from "./myin-scene-notes";
 import { fixTakes, MyinVoiceCheck, type MyinVoiceCheckView, type MyinVoiceFixView } from "./myin-voice-check";
 import { localBlocker, useLocalRender, type DraftPlace } from "./myin-local-render";
-import { localVoiceBlocker, placeName, VOICE_FALLBACK_MS } from "@/lib/myin-local";
+import { localVoiceBlocker, placeName, RENDER_PC_ONLY, renderPcOnly, VOICE_FALLBACK_MS } from "@/lib/myin-local";
+import { R16_VOICE_LINES, r16VoiceLine } from "@/lib/r16-plan";
 import { lastSettings, MyinMakeSettings, rememberSettings, SettingsLine, TWO_PRESSES, type MakeSettings, type RunSettings } from "./myin-make-settings";
 import { assToSrt } from "@/lib/subtitle-files";
 import { hasOwnVoice, isVoicelessFormat, type WebShortFormat } from "@/lib/web-short-formats";
@@ -39,7 +40,7 @@ interface Storyboard { scenes: number; model: string; at: string; metaphors: { s
   assets: { kind: string; file: string; url: string; source: string; license: string; use: string; ai?: true; desc?: string }[]; fuzzy: string[]; notes: string[]; reading?: string[];
   /** 고친 원고 (요청 3번): lent by the video's earlier run — paragraphs the edit changed, scenes the AI fixed. */ carried?: { changed: number; scenes: number } }
 interface MyinRun { id: string; status: string; stage: string;
-  /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | "basic" | "r16" | null; news?: boolean; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; waitingPhotos?: string[];
+  /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | "basic" | "r16" | null; news?: boolean; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; /** What the check caught at that stop, and when. */ stop?: { at: string; lines: string[] } | null; waitingPhotos?: string[];
   /** AI 사진: being drawn after the storyboard came in, or the ones that could not be drawn. */ aiPhotos?: { state: "drawing" | "failed"; files: string[]; at: string } | null;
   words: { words: number; subtitleLines: number; durationSeconds: number } | null; storyboard: Storyboard | null;
   review: { decision: "confirmed" | "revise"; name: string; note: string; at: string } | null;
@@ -82,13 +83,18 @@ const SettledNotes = ({ notes }: { notes?: string[] }) => notes?.length ? <div c
 const stopLabel = (run: MyinRun) => run.lastErrorCode === "MYIN_CANCELLED" ? "취소함" : `멈춤 · 오류 코드 ${run.lastErrorCode ?? "없음"}`;
 function StopNote({ run }: { run: MyinRun }) {
   if (run.status !== "blocked" && !run.lastErrorCode) return null;
-  const stop = myinStop(run.lastErrorCode);
+  const caught = run.stop?.lines ?? [], stop = myinStop(run.lastErrorCode, caught);
   if (run.status !== "blocked") return <small>한 번 멈춰서 영상 만드는 컴퓨터가 다시 하고 있어요 · {stop.why}</small>;
   const scope = myinRetryScope(run);
   const waiting = run.waitingPhotos ?? [];
-  return <small className="yt-stop"><b>멈춘 이유</b> {stop.why}{waiting.length ? <><br /><b>올릴 사진 {waiting.length}장</b> {waiting.join(" · ")}</> : null}
-    {scope && !waiting.length ? <><br /><b>다시 하면</b> {scope}</> : null}<br />{stop.next}</small>;
+  return <div className="yt-stop"><small><b>멈춘 이유</b> {stop.why}{waiting.length ? <><br /><b>올릴 사진 {waiting.length}장</b> {waiting.join(" · ")}</> : null}
+    {scope && !waiting.length && !stop.stuck ? <><br /><b>다시 하면</b> {scope}</> : null}<br />{stop.next}</small>
+    {/* its own time (직원 요청 12-28): after a run made again, the list must not look like the one before */}
+    {run.stop ? <><p><small><b>걸린 곳 {caught.length}개</b> · {when(run.stop.at)}에 멈춤</small></p><ul className="yt-list">{caught.map((line, k) => <li key={k}>{line}</li>)}</ul></> : null}</div>;
 }
+/** The lines a ③ or ④ check left; the ones only the voice or the engine can change say so, since a 수정 요청 cannot. */
+const Caught = ({ lines }: { lines: string[] }) => lines.length ? <><ul className="yt-list">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
+  {lines.some(r16VoiceLine) ? <p className="yt-note yt-warn">{lines.every(r16VoiceLine) ? "" : "「말 끊김 · 소주제 쉼 · 자막」이 적힌 줄: "}{R16_VOICE_LINES}</p> : null}</> : null;
 // 2026-10-27 대표: ③ 시안 → ④ 자료 준비(사진 확정 · 구독 대사 · 사운드) → ⑤ 최종 시안. The same stages run twice: before the drafts are
 // confirmed (clipsReview empty) the preparation is the ③ draft one, after it the ④ one.
 // 내 컴퓨터로 시안 (2026-10-27): the ③ drafts of a run sent to a member's own computer name that computer instead of the render PC,
@@ -336,10 +342,10 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     if (target.clipsReview && ["prep_ready", "final_pending"].includes(target.stage) && !window.confirm("자료 준비부터 그 컴퓨터에서 다시 해요. 고친 사운드는 그대로예요. 옮길까요?")) return;
     void act("place", () => post("/myin", "PATCH", { action: "place", runId: target.id, place }));
   };
-  const placeButtons = (target: MyinRun) => <div className="yt-actions"><small>만드는 곳 · {maker(target)}</small>
+  const placeButtons = (target: MyinRun) => <div className="yt-actions"><small>만드는 곳 · {maker(target)}{renderPcOnly(target) ? ` · ${RENDER_PC_ONLY}` : ""}</small>
     {placedOn(target) ? <button type="button" className="secondary-button compact" disabled={Boolean(busy) || (Boolean(target.workingSince) && localPc?.state === "online")}
       onClick={() => move(target, "pc")}>영상 만드는 컴퓨터로 보내기</button>
-      : !localBlocker(localPc, target.localReady) && !target.workingSince ? <button type="button" className="secondary-button compact" disabled={Boolean(busy)}
+      : !renderPcOnly(target) && !localBlocker(localPc, target.localReady) && !target.workingSince ? <button type="button" className="secondary-button compact" disabled={Boolean(busy)}
         onClick={() => move(target, "local")}>내 컴퓨터로 만들기</button> : null}
   </div>;
   // The render PC has not taken the voice for VOICE_FALLBACK_MS: offer this computer, when it has the voice tools.
@@ -347,7 +353,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     if (target.localVoice) return <div className="yt-actions"><small>음성 만드는 곳 · {target.localVoice.name}님 컴퓨터</small>
       {!target.workingSince ? <button type="button" className="secondary-button compact" disabled={Boolean(busy)} onClick={() => void act("voice_place", () => post("/myin", "PATCH", { action: "voice_place", runId: target.id, place: "pc" }))}>영상 만드는 컴퓨터로 보내기</button> : null}</div>;
     if (target.workingSince || !target.waitingSince || Date.now() - Date.parse(target.waitingSince) < VOICE_FALLBACK_MS) return null;
-    const blocker = localVoiceBlocker(localPc);
+    const blocker = target.renderer ? RENDER_PC_ONLY : localVoiceBlocker(localPc);
     return <div className="yt-actions"><small>영상 만드는 컴퓨터가 5분 넘게 음성을 가져가지 않았어요{blocker ? ` · 내 컴퓨터로는 아직 못 해요(${blocker})` : ""}</small>
       {!blocker ? <button type="button" className="secondary-button compact" disabled={Boolean(busy)} onClick={() => void act("voice_place", () => post("/myin", "PATCH", { action: "voice_place", runId: target.id, place: "local" }))}>내 컴퓨터로 돌리기</button> : null}</div>;
   };
@@ -478,7 +484,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
           <div className="yt-actions"><button type="button" className="primary-button" disabled={Boolean(busy) || Boolean(run.clipsStale?.length)} onClick={() => void finishDraft(run)}>{busy === "clips" ? "시작하는 중…" : "완성 · 움직이는 첫 최종본 만들기"}</button>
             {run.paidOk ? <small>비용은 시작할 때 확인했어요.</small> : <CostTag kind="paid" />}</div>{voiceLook}</>;
       } else if (run.stage === "clips_review") { head = `3/5 미리보기 확인 대기 (${who})`; body = <><p>미리보기를 보고 「미리보기 확인 완료」를 눌러야 다음으로 넘어가요.</p>{look(3, "미리보기 보고 확인하기")}{voiceLook}</>; }
-      else if (run.stage === "prep_ready") { head = "3/5 점검에서 걸린 곳이 있어요"; body = <>{run.prepared?.misses.length ? <ul className="yt-list">{run.prepared.misses.slice(0, 8).map((m) => <li key={m}>{m}</li>)}</ul> : null}{look(3, "3단계 열기")}</>; }
+      else if (run.stage === "prep_ready") { head = "3/5 점검에서 걸린 곳이 있어요"; body = <><Caught lines={run.prepared?.misses.slice(0, 8) ?? []} />{look(3, "3단계 열기")}</>; }
       else { head = "3/5 장면 그림 만드는 중"; body = <><div className="yt-run-head"><span className="status-pill" data-status="scheduled">{phase}</span><RunWait run={run} /></div>{draftWaiting ? placeButtons(run) : null}</>; }
     } else if (run.stage === "final_ready" && run.final) {
       head = `완성 · ${Math.floor(run.final.durationSeconds / 60)}분 ${Math.round(run.final.durationSeconds % 60)}초`;
@@ -628,8 +634,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run && !materials && ["prep_pending", "clips_pending"].includes(run.stage) ? <div className="yt-run"><div className="yt-run-head"><RunState run={run} /></div>
         {draftWaiting ? placeButtons(run) : null}</div> : null}
       {run?.prepared && !materials ? <div className="yt-run">
-        <div className="yt-run-head"><span className="status-pill" data-status={run.prepared.misses.length ? "failed" : "approved"}>문구 못 찾음 {run.prepared.misses.length}개</span><small>{when(run.prepared.at)}</small></div>
-        {run.prepared.misses.length ? <ul className="yt-list">{run.prepared.misses.map((m) => <li key={m}>{m}</li>)}</ul> : null}
+        <div className="yt-run-head"><span className="status-pill" data-status={run.prepared.misses.length ? "failed" : "approved"}>점검에서 걸린 곳 {run.prepared.misses.length}개</span><small>{when(run.prepared.at)}</small></div>
+        <Caught lines={run.prepared.misses} />
         <SettledNotes notes={run.prepared.notes} />
       </div> : null}
       {/* ③ and ④ both prepare new sheets; the screen check reads each set, the last chance being before the full video. */}
@@ -691,8 +697,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <RunState run={run} />
         {run.ctaReady ? <small>구독 대사 {run.ctaReady}</small> : null}</div></div> : null}
       {run?.prepared && materials && run.stage === "prep_ready" ? <div className="yt-run">
-        <div className="yt-run-head"><span className="status-pill" data-status={run.prepared.misses.length ? "failed" : "approved"}>{run.prepared.misses.length ? `문구 못 찾음 ${run.prepared.misses.length}개` : "사진 · 구독 대사 준비 완료"}</span><small>{when(run.prepared.at)}</small></div>
-        {run.prepared.misses.length ? <ul className="yt-list">{run.prepared.misses.map((m) => <li key={m}>{m}</li>)}</ul> : null}
+        <div className="yt-run-head"><span className="status-pill" data-status={run.prepared.misses.length ? "failed" : "approved"}>{run.prepared.misses.length ? `점검에서 걸린 곳 ${run.prepared.misses.length}개` : "사진 · 구독 대사 준비 완료"}</span><small>{when(run.prepared.at)}</small></div>
+        <Caught lines={run.prepared.misses} />
         <SettledNotes notes={run.prepared.notes} />
       </div> : null}
       {run && materials && run.stage === "prep_ready" && !run.prepared?.misses.length ? <>
