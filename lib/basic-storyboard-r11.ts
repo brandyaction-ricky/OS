@@ -1,5 +1,5 @@
 // 베마이 장면표 · 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15). The scene numbers are the guide's: S02 · S03 · S04 · S08 text screens,
-// D01–D36 diagrams, S13–S47 cards and tables and O01–O03 things (lib/basic-diagrams.ts), the character beside the words C01–C03, the
+// D01–D36 diagrams, S13–S47 cards and tables and O01–O03 things (lib/basic-diagrams.ts), the character alone C04, the
 // designer's 원화 screens A01 · A02 and the end screen S48. A run made before r11 keeps v6 and its own numbers (lib/basic-storyboard.ts).
 // The renderer is tools/basic/look_r11.py + diagram_r11.py + s_forms.py.
 import { BASIC_SHAPES, basicShape } from "./basic-diagrams.ts";
@@ -13,11 +13,9 @@ export const BASIC_R11_TEXT = {
   S03: "공감 한 줄 · 어두운 바탕 — 검정 바탕 가운데 핵심 한 줄. 첫 질문 · 감정",
   S04: "질문 → 답 — 큰 글자 한 줄이 혼자 떠 있다가 reveal에서 같은 자리가 답 한 줄로 바뀜. 질문이 아니어도 앞말과 결론이 2초 넘게 떨어져 있으면 S02가 아니라 이것",
   S08: "챕터 전환 · 레드 — 메인 레드 바탕에 짧은 한 줄(강조 없음). 생각의 순서가 뒤집힐 때",
-  C01: "왼쪽 인물 + 옆 문장 1~2줄. 화자의 판단 · 속말 · 질문 (흰색 · 밝은 회색 바탕만)",
-  C02: "오른쪽 인물 + 왼쪽 문장 1~2줄. C01과 같고 자리만 반대 (흰색 · 밝은 회색 바탕만)",
-  C03: "왼쪽 인물 + 옆에 상황 한 줄 · 설명 1~2줄 · 답 한 줄(메인 레드, reveal에서 뜸), 모두 3~4줄. 인물을 설명한 뒤 이름이나 답을 붙일 때 (흰색 · 밝은 회색 바탕만)",
+  C04: "인물만 — 기본 포즈(pose) 하나를 가운데에, 글자 없음. 화자의 판단 · 속말 · 질문을 인물로 보여 줄 때 (흰색 · 밝은 회색 바탕만)",
   A01: "원화 단독 — 상황 원화(art) 하나를 가운데 크게, 글자 없음. 감정 · 상황이 핵심일 때 3~6초 (흰색 · 밝은 회색 바탕만)",
-  A02: "원화와 문장 — 왼쪽 1~2줄 + 오른쪽 상황 원화(art) (흰색 · 밝은 회색 바탕만)",
+  A02: "원화와 이름 — 오른쪽 상황 원화(art) + 왼쪽 짧은 이름 하나(「광고」 「후기」). 문장은 쓰지 않음 (흰색 · 밝은 회색 바탕만)",
   S48: "엔드 화면 — 시청자가 답할 질문 1~2줄(메인 레드). 채널 이름 · 「댓글로 남겨 주세요」 · 다음 영상 자리는 저절로 들어감, 아래 자막 없음. 맨 마지막 장면에만 (흰색 · 밝은 회색 바탕만)",
 } as const;
 export const BASIC_R11_BGS = { black: "검정 — 질문을 혼자 읽을 때", red: "메인 레드 — 장 전환(생각의 순서가 뒤집힐 때), 짧은 말만 · 강조 없음", white: "흰색 — 해 볼 방법(제안)", gray: "밝은 회색 — 정보 · 비교 · 과정" } as const;
@@ -35,12 +33,14 @@ export const BASIC_R11_ART = {
 /** Letters: 핵심 한 줄 (페이퍼로지 112px in x160–1760), 상황 (Pretendard 46px), 도식 제목 (페이퍼로지 80px), 작은 캡션 (Pretendard 33px); seconds a scene.
  *  alone: 상황 줄만 떠 있어도 되는 시간. hold: 마지막 요소가 뜬 뒤 그대로 두는 시간 (가이드 6쪽). */
 export const BASIC_R11 = { core: 15, situation: 30, title: 18, caption: 28, min: 1.5, max: 15, alone: 2, hold: 1.5 } as const;
-/** 인물 옆 문장 (x787–1760): 상황 46px, 핵심 88px, C03의 설명 67px · 답 100px. */
-export const BASIC_R11_SIDE = { situation: 18, core: 12, talk: 14, answer: 9 } as const;
-/** A02 · S48 keep their lines to the left half (core 103px / end 80px in x160–960), so they are shorter. */
-export const BASIC_R11_HALF = { core: 8, situation: 18, end: 10 } as const;
+/** 인물 옆 문장 (채널 담당자 제안 · 대표 승인 2026-12-29): no longer for a new list — the words beside the figure said the subtitle twice.
+ *  The renderer still draws them for a video already made. */
+const BESIDE = ["C01", "C02", "C03"];
+/** A02 · S48 keep their words to the left half (core 103px / end 80px in x160–960), so they are shorter. A02 takes one short name, never a
+ *  sentence: the character and the words come on separate screens (정본 2026-12-29). */
+export const BASIC_R11_HALF = { core: 8, end: 10 } as const;
 type Bg = keyof typeof BASIC_R11_BGS;
-const ONLY_BG: Record<string, Bg[]> = { S03: ["black"], S08: ["red"], C01: ["white", "gray"], C02: ["white", "gray"], C03: ["white", "gray"], A01: ["white", "gray"], A02: ["white", "gray"], S48: ["white", "gray"] };
+const ONLY_BG: Record<string, Bg[]> = { S03: ["black"], S08: ["red"], C04: ["white", "gray"], A01: ["white", "gray"], A02: ["white", "gray"], S48: ["white", "gray"] };
 const DIAGRAM_BG: Bg[] = ["gray", "white"];
 
 export interface BasicR11Scene { from: number; to: number; at: string; part: string; bg: Bg; lines?: string[]; pose?: string; art?: string; caption?: string;
@@ -67,6 +67,7 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
     const where = `[장면 ${n + 1}]`, part = str(sc.part), at = str(sc.at), bg = str(sc.bg) as Bg;
     const from = n === 0 ? 0 : starts[n]?.at ?? 0, to = starts.slice(n + 1).find(Boolean)?.at ?? input.durationSeconds;
     const scene: BasicR11Scene = { from: round(from), to: round(to), at, part, bg };
+    if (BESIDE.includes(part)) { issues.push(`${where} ${part}(인물 옆 문장)은 이제 쓰지 않아요 — 인물이 필요하면 글자 없이 C04(또는 맞는 상황 원화 A01), 문장이 필요하면 인물 없이 S02 · S04를 써요.`); return scene; }
     if (!parts.includes(part)) { issues.push(`${where} part는 ${parts.join(" · ")} 중 하나예요(지금 ${part || "(비어 있음)"}).`); return scene; }
     if (n === 0 && starts[0] && starts[0].char > 0) issues.push(`${where} 첫 장면 at은 원고 첫 말이에요.`);
     if (starts[n] && n < scenes.length - 1 && to - from < BASIC_R11.min) issues.push(`${where} ${round(to - from)}초뿐이에요 — 앞뒤 장면과 합치거나 시작 문구를 바꿔요.`);
@@ -82,7 +83,7 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
     };
     const caption = str(sc.caption);
     if (caption.length > BASIC_R11.caption) issues.push(`${where} 작은 캡션(caption)은 ${BASIC_R11.caption}자까지예요(지금 ${caption.length}자).`);
-    if (caption && (part === "S48" || part === "A01")) issues.push(`${where} ${part}에는 캡션(caption)을 쓰지 않아요.`);
+    if (caption && (part === "S48" || part === "A01" || part === "C04")) issues.push(`${where} ${part}에는 캡션(caption)을 쓰지 않아요.`);
     if (caption) scene.caption = caption;
     // 완성된 화면을 읽을 시간 (가이드 6쪽): the last thing to appear, then hold seconds without a change
     const held = (last: number, what: string) => {
@@ -142,34 +143,33 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
       scene.art = art;
     }
     if (part === "S48" && n !== scenes.length - 1) issues.push(`${where} 엔드 화면(S48)은 맨 마지막 장면에만 써요.`);
-    if (part === "A01") {
-      if (lines.length) issues.push(`${where} A01은 글자 없이 원화만 보여 줘요 — lines를 빼거나 A02를 써요.`);
+    if (part === "C04") {
+      const pose = str(sc.pose) || "ok";
+      if (!(pose in BASIC_R11_POSES)) issues.push(`${where} pose는 ${Object.keys(BASIC_R11_POSES).join(" · ")} 중 하나예요(지금 ${pose}).`);
+      scene.pose = pose;
+    }
+    if (part === "A01" || part === "C04") {
+      if (lines.length) issues.push(part === "A01" ? `${where} A01은 글자 없이 원화만 보여 줘요 — lines를 빼거나 A02를 써요.` : `${where} C04는 글자 없이 인물만 보여 줘요 — lines를 빼거나, 문장이 필요하면 인물 없이 S02를 써요.`);
       return scene;
     }
-    if (sc.bubble !== undefined) issues.push(`${where} 말풍선(bubble)은 쓰지 않아요 — 그 말을 인물 옆 문장(lines)에 써요.`);
-    const want = part === "S03" || part === "S08" ? [1, 1] : part === "S04" ? [2, 2] : part === "C03" ? [3, 4] : [1, 2];
-    if (lines.length < want[0] || lines.length > want[1] || lines.some((l) => !l)) issues.push(`${where} ${part}는 lines ${want[0] === want[1] ? want[0] : `${want[0]}~${want[1]}`}줄이에요(지금 ${lines.length}줄).`);
+    if (sc.bubble !== undefined) issues.push(`${where} 말풍선(bubble)은 쓰지 않아요 — 그 말은 문장 화면(S02)에 써요.`);
+    const want = part === "S03" || part === "S08" || part === "A02" ? [1, 1] : part === "S04" ? [2, 2] : [1, 2];
+    if (lines.length < want[0] || lines.length > want[1] || lines.some((l) => !l)) issues.push(`${where} ${part}는 lines ${want[0] === want[1] ? want[0] : `${want[0]}~${want[1]}`}줄이에요(지금 ${lines.length}줄).${part === "A02" ? " 그림에는 짧은 이름 하나만 붙여요 — 문장은 그림 없이 S02 장면으로 따로 보여 줘요." : ""}`);
     lines.forEach((l, k) => {
       if (l.split("*").length % 2 === 0) issues.push(`${where} ${k + 1}번째 줄의 강조 별표(*)가 짝이 안 맞아요: ${l}`);
       const situation = lines.length >= 2 && k === 0 && part !== "S04" && part !== "S48";
-      const most = part === "C03" ? (situation ? BASIC_R11_SIDE.situation : k === lines.length - 1 ? BASIC_R11_SIDE.answer : BASIC_R11_SIDE.talk)
-        : part.startsWith("C") ? (situation ? BASIC_R11_SIDE.situation : BASIC_R11_SIDE.core) : part === "S48" ? BASIC_R11_HALF.end
-        : part === "A02" ? (situation ? BASIC_R11_HALF.situation : BASIC_R11_HALF.core) : situation ? BASIC_R11.situation : BASIC_R11.core;
+      const most = part === "S48" ? BASIC_R11_HALF.end
+        : part === "A02" ? BASIC_R11_HALF.core : situation ? BASIC_R11.situation : BASIC_R11.core;
       if (letters(l) > most) issues.push(`${where} ${k + 1}번째 줄은 ${most}자까지예요(지금 ${letters(l)}자): ${l}`);
     });
     scene.lines = lines;
     if (part === "S48" && lines.some((l) => l.includes("*"))) issues.push(`${where} 엔드 화면 문장은 전부 메인 레드라 강조(*)를 쓰지 않아요.`);
     if (bg === "red" && lines.some((l) => l.includes("*"))) issues.push(`${where} 메인 레드 바탕에는 강조(*)를 쓰지 않아요 — 한 장면에 레드 한 가지.`);
-    if (part.startsWith("C")) {
-      const pose = str(sc.pose) || "ok";
-      if (!(pose in BASIC_R11_POSES)) issues.push(`${where} pose는 ${Object.keys(BASIC_R11_POSES).join(" · ")} 중 하나예요(지금 ${pose}).`);
-      scene.pose = pose;
-    }
     const phrase = typeof sc.reveal === "string" ? str(sc.reveal) : "";
     if (phrase) { const h = inside(phrase, starts[n]?.char ?? 0, "reveal"); if (h) scene.reveal = round(h.at); }
-    if ((part === "S04" || part === "C03") && scene.reveal === undefined) issues.push(`${where} ${part}는 ${part === "S04" ? "답으로 바뀌는" : "마지막 줄이 뜨는"} 말(reveal)이 필요해요.`);
+    if (part === "S04" && scene.reveal === undefined) issues.push(`${where} S04는 답으로 바뀌는 말(reveal)이 필요해요.`);
     if (scene.reveal !== undefined) {
-      if (part !== "S04" && part !== "C03" && lines.length === 2 && scene.reveal - from > BASIC_R11.alone + 0.01)
+      if (part !== "S04" && lines.length === 2 && scene.reveal - from > BASIC_R11.alone + 0.01)
         issues.push(`${where} 작은 상황 줄만 ${round(scene.reveal - from)}초 떠 있어요(${BASIC_R11.alone}초까지) — 질문과 답이면 S04로 크게 묻고 바꾸거나, 장면을 핵심 줄의 말 가까이에서 시작해요.`);
       held(scene.reveal, "답이");
     }
