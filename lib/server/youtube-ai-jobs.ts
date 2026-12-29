@@ -1507,7 +1507,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
       ? checkShortStoryboardResult(input.result, { words: myin.words, speech: myin.speech, headCopy: myin.headCopy, durationSeconds: myin.run.words!.durationSeconds, diagrams: DIAGRAM_CATALOG })
       : checkMyinStoryboardResult(input.result, myin.words, catalogTypes, myin.speech, pulling, await frontBack(myin.run.sourceId)));
     await saveMyinStoryboard(service(), myin.record, myin.run, { storyboard: checked.storyboard, assets: checked.assets, reasons: checked.reasons,
-      fuzzy: checked.fuzzy, notes: checked.notes, reading: (checked as { reading?: string[] }).reading, model: input.model });
+      fuzzy: checked.fuzzy, notes: checked.notes, reading: (checked as { reading?: string[] }).reading, model: input.model, since: m.claimedAt });
     if (myin.run.renderer === "broll") await markBrollUsed(checked.storyboard, myin.record.id).catch(() => undefined);
     if (myin.run.renderer === "r16") await markBrollUsed({ scenes: r16ClipIds(checked.storyboard).map((id) => ({ id })) }, myin.record.id).catch(() => undefined);
     await saveJob(job, { status: "done", stage: "done", metadata: { ...m, kept: undefined, lease: undefined, model: input.model, issues: [], doneAt: new Date().toISOString() } });

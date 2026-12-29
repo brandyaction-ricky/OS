@@ -73,7 +73,7 @@ test("13: a cancelled run says so in plain words, and the worker forgets a stop 
   assert.match(run, /export async function cancelMyinRun[\s\S]{0,500}delete next\.lease;/);
   const worker = read("tools/youtube-media-worker.mjs");
   assert.match(worker, /return false; \}\);\n    stopping = null;/);
-  assert.match(worker, /: \{ cancels: true \}\) \}\)/);
+  assert.match(worker, /: \{ cancels: true, can: \{/);
 });
 
 test("14: the place shown is the computer that has the video, not the one picked in the settings", () => {
@@ -87,7 +87,8 @@ test("14: the place shown is the computer that has the video, not the one picked
 test("15: the 제작 card counts five steps like the step cards under it", () => {
   const panel = read("components/myin-v13-panel.tsx");
   assert.doesNotMatch(panel, /[1-4]\/4 /);
-  for (const n of [1, 2, 3, 4, 5]) assert.match(panel, new RegExp(`${n}/5 `));
+  for (const n of [2, 3, 4]) assert.match(panel, new RegExp(`${n}/5 `));
+  assert.match(read("lib/myin-voice-queue.ts"), /`\$\{f\.stepNo\}\/5 /, "while a computer works (진행 카드, 2026-12-29)");
 });
 
 // 1~6: the scene plan of 풀링 (stock first, and what the engine would draw wrong goes back before it is drawn)

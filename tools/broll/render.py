@@ -388,6 +388,7 @@ def main():
             lead = scenes[i - 1]["to"] - scenes[i - 1]["from"] if i else 0.0   # where, in the scene before, this one starts fading in
             frames = cut[i + 1] - cut[i]
             key = Cache.key("part", pieces[i - 1][1] if i else None, pieces[i][1], xf, lead, sc["from"], frames, subs, enc)
+            print(f"broll {i}장면 / {len(scenes)}장면", flush=True)   # the worker counts these for the 제작 screen's bar
             if cache.take(key, p): continue
             sub = f"setpts=PTS-STARTPTS+{sc['from']:.3f}/TB,{vf},setpts=PTS-STARTPTS"   # libass reads the frame's time: the scene's place in the video
             if i: ff("-i", draw(i - 1), "-i", draw(i), "-filter_complex", f"[0:v][1:v]xfade=transition=fade:duration={xf}:offset={lead:.3f},trim=start={lead:.3f},{sub}",

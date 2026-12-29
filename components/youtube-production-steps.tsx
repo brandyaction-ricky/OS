@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { apiRequest } from "@/lib/api-client";
+import { countText, percentOf, type StepCount } from "@/lib/myin-voice-queue";
 import type { YoutubeAutomationPlan } from "@/lib/youtube-automation-plan";
 import { MINDMAP_DECKS, YOUTUBE_VISUAL_TEMPLATE_VERSION, type MindmapDeck } from "@/lib/youtube-visual-template";
 import { CostTag, useCostConfirm, useCostModels, voiceEstimate } from "./cost-notice";
@@ -248,11 +249,13 @@ export function YoutubeProductionSteps({ sourceId, storedPlan, onChange }: { sou
   </div>;
 }
 
-/** 로건 피드백 11-16: while a step is being worked on, minutes so far and one bar against the usual time, with roughly how much is left. */
-export function WaitBar({ minutes, typical }: { minutes: number; typical: number }) {
-  const left = typical - minutes;
-  return <span className="yt-wait"><progress max={typical} value={Math.min(minutes, typical)} aria-label="걸린 시간" />
-    <small>{minutes}분째 · 보통 {typical}분{left > 0 ? ` · ${left}분쯤 남았어요` : minutes > typical * 1.5 ? " · 평소보다 오래 걸려요(확인 필요)" : " · 곧 끝나요"}</small></span>;
+/**
+ * 로건 피드백 11-16: while a step is being worked on, minutes so far against the usual time, with roughly how much is left. The bar and the %
+ * are only what was really counted (요청 2026-12-29: a bar filled by the clock said nothing); a step with nothing to count has no bar.
+ */
+export function WaitBar({ minutes, typical, left = typical - minutes, count }: { minutes: number; typical: number; left?: number; count?: StepCount | null }) {
+  return <span className="yt-wait">{count ? <progress max={count.total} value={count.done} aria-label={countText(count)} /> : null}
+    <small>{count ? `${countText(count)} (${percentOf(count)}%) · ` : ""}{minutes}분째 · 보통 {typical}분{minutes > typical * 1.5 ? " · 평소보다 오래 걸려요(확인 필요)" : left > 0 ? ` · ${left}분쯤 남았어요` : " · 곧 끝나요"}</small></span>;
 }
 
 /** 화면 설계 by the requester's own AI: send, then the job's state in words (대기 · 처리 중 · 확인 필요 · 못 함). */
