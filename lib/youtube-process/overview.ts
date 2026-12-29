@@ -112,7 +112,8 @@ export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: str
     if (gate && info?.state === "wait") {
       // A PD can optionally self-confirm elsewhere. This inbox is for the approver
       // who can rule on a pending request, with a fallback for older unnamed requests.
-      const mine = actionable && me.canConfirm && (info.requestedTo ?? responsible) === me.id;
+      // Asked of nobody in particular = every approver's turn, as its notice already is (dueReminders).
+      const mine = actionable && me.canConfirm && (!info.requestedTo || info.requestedTo === me.id);
       rows.push({ ...base, state: mine ? "decide" : "wait", now: `${gateName(gate, project.yp.topic.type)}${mine ? "" : " 대기"} · ${info.requestedAt ? elapsed(info.requestedAt, now) : ""}`.replace(/ · $/, ""), since: info.requestedAt ?? null });
     }
     else if (job?.status === "done") {

@@ -18,7 +18,7 @@ export function presentNotification(row: OsRecord, source: Pick<OsRecord, "id" |
     createdAt: row.created_at, readAt: typeof row.metadata.readAt === "string" ? row.metadata.readAt : "" };
   return { id: row.id, title: source.title, reason: reason as WorkNotification["reason"],
     href: row.metadata.sourceType === "browser" ? "/automation/requests?tab=browsers"
-      : reason === "yt_confirm_request" ? `/content/confirm?tab=wait&item=${encodeURIComponent(source.id)}`
+      : reason === "yt_confirm_request" ? `/content/overview?view=now&open=${encodeURIComponent(source.id)}`
       : String(row.metadata.sourceType).startsWith("hr_") && typeof source.metadata.hrHref === "string" && source.metadata.hrHref.startsWith("/hr/")
       ? source.metadata.hrHref
       : row.metadata.sourceType === "document"

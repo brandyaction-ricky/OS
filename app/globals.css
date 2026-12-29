@@ -957,7 +957,8 @@ select option { background:var(--panel-2); color:var(--text); }
 .today-content-cards > a { display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
 .today-content-cards strong { font-size: 28px; }
 .today-content-cards small { color: var(--muted); }
-.personal-work-blocked { padding: 16px; margin: 16px 0; }
+.personal-work-blocked { padding: 14px 16px; margin: 16px 0; }
+.personal-work-blocked h2 { margin: 0 0 10px; font-size: 15px; }
 .personal-work-blocked a { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 @media(max-width: 640px) { .today-content-cards { grid-template-columns: 1fr; } }
 

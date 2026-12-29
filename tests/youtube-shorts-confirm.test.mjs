@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyGateAction, confirmTab, GATE_NAME } from "../lib/youtube-process/confirm.ts";
+import { applyGateAction, confirmLog, GATE_NAME } from "../lib/youtube-process/confirm.ts";
 import { nextAction } from "../lib/youtube-process/next.ts";
 import { newProjectMeta, projectFromRecord } from "../lib/youtube-process/project.ts";
 import { clipConfirmed, clipParts, clipScriptProblems, clipSeconds, clipSignature, formatParts, parseParts, partsCuts, shortsAction } from "../lib/youtube-process/short.ts";
@@ -30,8 +30,6 @@ test("the PD confirms the picked scripts at once; nothing waits on the 대표 an
   assert.deepEqual(Object.keys(yp.shortsConfirmed.clips), ["c1", "c2"]);
   assert.deepEqual(yp.shortsLog.map(entry => [entry.kind, entry.byName, entry.count]), [["confirm", "리키", 2]]);
   assert.equal(nextAction({ id: "p", yp }).tone, "todo");
-  assert.equal(confirmTab([{ yp }], "wait", "ceo").length, 0);
-  assert.equal(confirmTab([{ yp }], "done", "ceo").length, 0);
   // Confirming the same scripts again says there is nothing new; a changed one confirms again with the note in the record.
   assert.throws(() => shortsAction(yp, { action: "confirm", clips: [script("c1"), script("c2")] }, pd, at(1)), /새로 확정할 쇼츠가 없어요/);
   yp = shortsAction(yp, { action: "confirm", note: "c2 첫 3초 바꿈", clips: [script("c1"), script("c2", { hook: "새 첫 문장" })] }, pd, at(2));
@@ -39,13 +37,13 @@ test("the PD confirms the picked scripts at once; nothing waits on the 대표 an
   assert.equal(yp.shortsLog.at(-1).text, "c2 첫 3초 바꿈");
 });
 
-test("the 대표 reads every 확정 record in 쇼츠 확정 (newest first) and comments; a comment does not change what is confirmed", () => {
+test("the 대표 reads every 확정 record in 컨펌 기록 (newest first) and comments; a comment does not change what is confirmed", () => {
   const first = shortsAction(meta("shorts"), { action: "confirm", clips: [script("c1")] }, pd, now);
   const second = shortsAction(meta("shorts"), { action: "confirm", clips: [script("c9")] }, pd, at(30));
   const commented = shortsAction(first, { action: "comment", text: "  제목을 더 짧게  " }, ceo, at(60));
   assert.deepEqual(commented.shortsConfirmed, first.shortsConfirmed);
   assert.deepEqual(commented.shortsLog.map(entry => [entry.kind, entry.byName, entry.text]), [["confirm", "리키", ""], ["comment", "대표", "제목을 더 짧게"]]);
-  const rows = confirmTab([{ id: "a", yp: second }, { id: "b", yp: commented }, { id: "c", yp: meta("shorts") }], "shorts", "ceo");
+  const rows = confirmLog([{ id: "a", yp: second }, { id: "b", yp: commented }, { id: "c", yp: meta("shorts") }], Date.parse(at(90))).fresh;
   assert.deepEqual(rows.map(row => row.project.id), ["b", "a"]);
   assert.equal(GATE_NAME.shorts, "쇼츠 확정");
   // The approver's gates stay as they were: 쇼츠 확정 cannot be requested or waited on.

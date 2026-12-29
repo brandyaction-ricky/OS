@@ -2,14 +2,10 @@
 import "./youtube-process.css";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { Lock } from "lucide-react";
 import type { YoutubeV1Screen } from "@/lib/youtube-process/navigation";
-import { useSession } from "./session-provider";
-import { useYoutubeCanConfirm } from "./use-youtube-confirm";
 
 // 대표 12-17 「페이지별 로딩 속도」: each screen is its own download, fetched when it opens (was one 331KB file for every screen).
 const loading = () => <p className="yp-hint" role="status">화면을 여는 중이에요…</p>;
-const YoutubeConfirmScreen = dynamic(() => import("./youtube-process-confirm").then(m => m.YoutubeConfirmScreen), { loading });
 const YoutubePlanScreen = dynamic(() => import("./youtube-process-plan").then(m => m.YoutubePlanScreen), { loading });
 const YoutubeProjectsScreen = dynamic(() => import("./youtube-process-projects").then(m => m.YoutubeProjectsScreen), { loading });
 const YoutubeMakeScreen = dynamic(() => import("./youtube-process-make").then(m => m.YoutubeMakeScreen), { loading });
@@ -30,11 +26,10 @@ const YoutubeFinderScreen = dynamic(() => import("./youtube-process-finder").the
 const YoutubeOverviewScreen = dynamic(() => import("./youtube-process-overview").then(m => m.YoutubeOverviewScreen), { loading });
 const YoutubeStyleBoardScreen = dynamic(() => import("./youtube-style-board").then(m => m.YoutubeStyleBoardScreen), { loading });
 
-// The step screens show this header only while they load, so only 스케줄 · 컨펌 carry a line under the title.
+// The step screens show this header only while they load, so only 스케줄 carries a line under the title.
 const SUB: Partial<Record<YoutubeV1Screen | "shorts", string>> = {
   overview: "",
   schedule: "영상별 업로드 예정일을 배치합니다. 왼쪽 목록을 달력으로 끌어 놓거나, 빈 날짜·「일정 추가」로 따로 올려 두세요.",
-  confirm: "PD가 컨펌한 것을 보고 노트를 남기고, 요청받은 건 직접 컨펌해요.",
   links: "채널을 정하고, 회사 공용 선택값으로 UTM 링크를 만들어 링크 대장에 남기고, 마이인 단축 링크로 줄여요.",
   "voice-dictionary": "영상 만드는 컴퓨터가 음성을 만들 때마다 읽는 사전이에요.",
   broll: "관점 전달형 영상이 고르는 대표의 실사 클립이에요.",
@@ -48,7 +43,7 @@ const SUB: Partial<Record<YoutubeV1Screen | "shorts", string>> = {
   "script-canon": "롱폼 원고마다 받은 두 번째 검수와 PD 체크표의 「정본 문제」를 모아, 어디서 자주 반려되는지 보고 정본을 다듬어요.",
 };
 
-const TITLES: Record<YoutubeV1Screen | "shorts", string> = { canon: "제작 정본 현황", overview: "한눈에 보기", projects: "내 영상", plan: "기획", make: "제작", "final-check": "최종 검토", upload: "업로드", shorts: "쇼츠 · 칼럼", schedule: "콘텐츠 일정", confirm: "컨펌", links: "채널/링크 관리", archive: "아카이브", "voice-dictionary": "음성 사전", music: "음악 창고", broll: "클립 창고", finder: "영상 찾기", "style-board": "채널 스타일 보드", "card-canon": "카드뉴스 정본 다듬기", "short-canon": "숏폼 대본 정본 다듬기", "threads-canon": "스레드 정본 다듬기", "column-canon": "SEO 칼럼 정본 다듬기", "script-canon": "롱폼 원고 정본 다듬기" };
+const TITLES: Record<YoutubeV1Screen | "shorts", string> = { canon: "제작 정본 현황", overview: "한눈에 보기", projects: "내 영상", plan: "기획", make: "제작", "final-check": "최종 검토", upload: "업로드", shorts: "쇼츠 · 칼럼", schedule: "콘텐츠 일정", links: "채널/링크 관리", archive: "아카이브", "voice-dictionary": "음성 사전", music: "음악 창고", broll: "클립 창고", finder: "영상 찾기", "style-board": "채널 스타일 보드", "card-canon": "카드뉴스 정본 다듬기", "short-canon": "숏폼 대본 정본 다듬기", "threads-canon": "스레드 정본 다듬기", "column-canon": "SEO 칼럼 정본 다듬기", "script-canon": "롱폼 원고 정본 다듬기" };
 
 /** 유튜브 공정 v1 screens behind YOUTUBE_V1_ENABLED. */
 /**
@@ -63,10 +58,8 @@ function widthOf(screen: YoutubeV1Screen | "shorts" | "performance", view: strin
 }
 
 export function YoutubeProcessWorkspace({ screen }: { screen: YoutubeV1Screen | "shorts" | "performance" }) {
-  const { accessToken, demo, profile } = useSession();
   const width = widthOf(screen, useSearchParams().get("view"));
   const cls = `yp ui-v2${width ? ` ${width}` : ""}`;
-  const canConfirm = useYoutubeCanConfirm(screen === "confirm", accessToken, demo, profile?.role === "admin");
   // 성과 keeps its dashboard, in the same page width and without the guide box.
   if (screen === "performance") return <section className={cls}><ContentFormatPerformance /></section>;
   const sub = SUB[screen];
@@ -96,9 +89,6 @@ export function YoutubeProcessWorkspace({ screen }: { screen: YoutubeV1Screen | 
       : screen === "broll" ? <YoutubeBrollScreen />
       : screen === "music" ? <YoutubeMusicScreen />
       : screen === "finder" ? <YoutubeFinderScreen />
-      : screen === "confirm" && canConfirm === null ? <p className="yp-hint" role="status">권한을 확인하는 중이에요…</p>
-      : screen === "confirm" && !canConfirm ? <div className="yp-locked"><Lock size={18} className="yp-i" aria-hidden="true" /><div><b>대표만 볼 수 있어요</b><p>컨펌 상태는 각 영상 화면에서 볼 수 있어요.</p></div></div>
-        : screen === "confirm" ? <YoutubeConfirmScreen />
-        : null}
+      : null}
   </section>;
 }

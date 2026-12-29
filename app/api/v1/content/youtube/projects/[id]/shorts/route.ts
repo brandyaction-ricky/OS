@@ -7,7 +7,7 @@ import { actOnShorts, shortsActionSchema } from "@/lib/server/youtube-process-st
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** 쇼츠 확정 by the PD, or a comment on the 확정 record (the 대표 from 대표 메뉴 › 컨펌, or the PD). */
+/** 쇼츠 확정 by the PD, or a comment on the 확정 record (the 대표 from 컨펌 기록, or the PD). */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const actor = await youtubeActor(request);

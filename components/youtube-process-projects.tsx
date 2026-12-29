@@ -154,7 +154,7 @@ export function YoutubeProjectsScreen() {
       <input className="yp-in" autoFocus maxLength={200} placeholder="어떤 영상을 만들까요? 예) 하루 일이 두 개뿐인데 저녁마다 지치는 이유" aria-label="새 영상 주제" value={title} onChange={event => setTitle(event.target.value)} />
       <button type="submit" className="yp-btn yp-pri" disabled={busy || !title.trim()}>{busy ? "만드는 중…" : "시작하기"} <ArrowRight size={14} aria-hidden="true" /></button>
       <button type="button" className="yp-ib" aria-label="닫기" onClick={() => { setCreating(false); setTitle(""); }}><X size={14} /></button></form> : null}
-    {waitingMine ? <div className="yp-note yp-warn" role="status"><div>컨펌을 기다리는 {platform === "card" ? "카드뉴스가" : "영상이"} <b>{waitingMine}개</b> 있어요. <Link className="yp-lnk" href="/content/confirm">컨펌하러 가기 →</Link></div></div> : null}
+    {waitingMine ? <div className="yp-note yp-warn" role="status"><div>컨펌을 기다리는 {platform === "card" ? "카드뉴스가" : "영상이"} <b>{waitingMine}개</b> 있어요. <Link className="yp-lnk" href="/content/overview?view=now">컨펌하러 가기 →</Link></div></div> : null}
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-btn yp-sm" onClick={() => setAttempt(value => value + 1)}>다시 불러오기</button></div></div> : null}
     {projects === null && !error ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
       : <>

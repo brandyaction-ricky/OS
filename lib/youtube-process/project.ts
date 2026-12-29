@@ -32,7 +32,7 @@ export interface YpMeta {
   adRelease?: import("../ad-production.ts").AdRelease;
   /** 쇼츠 확정 by the PD (owner decision 2026-10-25): each confirmed clip's script as it was confirmed (clipSignature); a later change needs a new 확정. */
   shortsConfirmed?: { at: string; by: string; clips: Record<string, string> };
-  /** 쇼츠 확정 · 코멘트 기록, newest last: the 대표 reads it in 대표 메뉴 › 컨펌 and comments when something should change. */
+  /** 쇼츠 확정 · 코멘트 기록, newest last: the 대표 reads it in 컨펌 기록 and comments when something should change. */
   shortsLog?: YpShortsLogEntry[];
   /** 대표 노트, newest last. */
   notes?: YpGateNote[];

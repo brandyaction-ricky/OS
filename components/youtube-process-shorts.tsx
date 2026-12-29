@@ -257,7 +257,7 @@ export function YoutubeShortsScreen({ header }: { header: ReactNode }) {
   </YpFrame>;
 }
 
-/** 쇼츠 확정 · 코멘트 기록 (newest first) with a comment box: the 대표 comments from 대표 메뉴 › 컨펌, the PD answers here. */
+/** 쇼츠 확정 · 코멘트 기록 (newest first) with a comment box: the 대표 comments from 컨펌 기록, the PD answers here. */
 export function ShortsLog({ project, client, onSaved, onError, compact = false }: { project: YpProject; client: YpClient; onSaved: (next: YpProject) => void; onError: (reason: unknown) => void; compact?: boolean }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);

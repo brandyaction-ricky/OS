@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// 유튜브 공정 v1 (T1): menu, 대표 메뉴 and the seven screens. Runs only with YOUTUBE_V1_ENABLED=true.
+// 유튜브 공정 v1 (T1): menu, 작업·컨펌 and the seven screens. Runs only with YOUTUBE_V1_ENABLED=true.
 async function openApprovalQueue(page: Page) {
   const nav = page.locator("#main-navigation");
-  const group = nav.getByRole("button", { name: /^대표 메뉴/ });
+  const group = nav.getByRole("button", { name: /^한눈에 보기/ });
   if (await group.getAttribute("aria-expanded") !== "true") await group.click();
-  await nav.getByRole("link", { name: "컨펌", exact: true }).click();
-  await page.getByRole("tab", { name: /컨펌 대기/ }).click();
+  await nav.getByRole("link", { name: /^작업·컨펌/ }).click();
+  await expect(page.getByRole("heading", { name: /^지금 할 일/ })).toBeVisible();
 }
 
 test.describe("유튜브 공정 v1 smoke", () => {
@@ -27,14 +27,14 @@ test.describe("유튜브 공정 v1 smoke", () => {
     await nav.getByRole("link", { name: "내 롱폼 영상" }).click();
     await expect(page).toHaveURL(/platform=longform/);
     await page.getByRole("link", { name: /컨펌하러 가기/ }).click();
-    await expect(page.getByRole("heading", { name: "컨펌", level: 1 })).toBeVisible();
-    await expect(page.locator(".breadcrumbs")).toContainText("대표 메뉴");
+    await expect(page.getByRole("heading", { name: /^지금 할 일/ })).toBeVisible();
+    await expect(page.locator(".breadcrumbs")).toContainText("한눈에 보기");
   });
 
   test("a three-line topic creates three videos for the selected approver", async ({ page }) => {
     await page.goto("/content/projects");
     await page.getByRole("button", { name: "새 영상 만들기" }).click();
-    const lines = ["[시험] 첫 번째 주제", "[시험] 두 번째 주제", "[시험] 세 번째 주제"];
+    const lines = ["[예시] 첫 번째 주제", "[예시] 두 번째 주제", "[예시] 세 번째 주제"];
     await page.getByLabel("새 영상 주제").fill(lines[0]);
     await page.getByRole("button", { name: "시작하기" }).click();
     const topic = page.getByRole("textbox", { name: "주제", exact: true });
@@ -96,11 +96,15 @@ test.describe("유튜브 공정 v1 smoke", () => {
     await send.click();
     await expect(page.locator(".yp-cwait")).toContainText("지금 타겟이 맞다고 봐요");
     await openApprovalQueue(page);
-    await page.getByRole("button", { name: /구독자 1만 명/ }).click();
-    await page.getByRole("button", { name: "OK", exact: true }).click();
-    await page.getByRole("tab", { name: /내가 처리한 것/ }).click();
-    await page.getByRole("button", { name: /구독자 1만 명/ }).click();
-    await expect(page.getByRole("button", { name: "결정 되돌리기" })).toBeVisible();
+    const row = page.getByRole("button", { name: /구독자 1만 명/ });
+    if (await row.getAttribute("aria-expanded") !== "true") await row.click();
+    await page.getByRole("button", { name: "컨펌하기" }).click();
+    // What was decided is read, and taken back, in 컨펌 기록 beside 할 일 (대표 2026-12-29).
+    await page.getByRole("button", { name: "컨펌 기록", exact: true }).click();
+    await page.getByRole("region", { name: "최근 컨펌" }).getByRole("button", { name: /구독자 1만 명/ }).click();
+    await page.getByRole("button", { name: "결정 되돌리기" }).click();
+    await page.getByRole("button", { name: "할 일", exact: true }).click();
+    await expect(page.getByRole("button", { name: /구독자 1만 명/ })).toBeVisible();
   });
 
   for (const width of [1440, 390]) for (const theme of ["dark", "light"]) {
@@ -117,7 +121,8 @@ test.describe("유튜브 공정 v1 smoke", () => {
         ["final-check", "/content/final-check?project=demo-p6&tab=video", "최종 검토"],
         ["upload", "/content/upload?project=demo-p7", "업로드"],
         ["schedule", "/content/schedule?mode=month", "콘텐츠 일정"],
-        ["confirm", "/content/confirm?tab=wait", "컨펌"],
+        ["confirm", "/content/confirm?tab=wait", "한눈에 보기"],
+        ["confirm-log", "/content/confirm?tab=self", "한눈에 보기"],
       ] as const) {
         await page.goto(url);
         await expect(page.locator("section.yp.ui-v2")).toBeVisible();

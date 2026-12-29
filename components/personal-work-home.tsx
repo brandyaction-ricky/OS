@@ -32,6 +32,7 @@ export function PersonalWorkHome({ youtubeV1Mode = "off" }: { youtubeV1Mode?: Yo
   useEffect(() => { if (window.location.hash === "#youtube") window.location.replace("/content/projects?view=discover&platform=longform"); }, []);
   const [error, setError] = useState("");
   const [shown, setShown] = useState(FIRST_ROWS);
+  const [allBlocked, setAllBlocked] = useState(false);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [recentDocuments, setRecentDocuments] = useState<KnowledgeDocument[]>([]);
@@ -98,7 +99,8 @@ export function PersonalWorkHome({ youtubeV1Mode = "off" }: { youtubeV1Mode?: Yo
         {rows.length > shown ? <button type="button" className="personal-work-more" onClick={() => setShown(rows.length)}>나머지 {rows.length - shown}건 더 보기</button> : null}
         {!data.tabs[tab].length && <div className="empty-state"><div><CheckCircle2 /><h2>{tab === "received" ? "배정된 일이 없습니다" : tab === "review" ? "확인할 항목이 없습니다" : "남긴 요청이 없습니다"}</h2><p>새 일이 생기면 여기에 나옵니다.</p></div></div>}
       </section>}
-      {data && !error && blocked.length > 0 ? <section className="panel personal-work-blocked" id="home-blocked"><h2>막혀 있는 일 {blocked.length}건</h2>{blocked.slice(0, FIRST_ROWS).map(item => <Link key={`${item.kind}:${item.id}`} href={item.href}><strong>{item.title}</strong>{item.nextAction ? <span>{item.nextAction}</span> : null}</Link>)}</section> : null}
+      {data && !error && blocked.length > 0 ? <section className="panel personal-work-blocked" id="home-blocked"><h2>막혀 있는 일 {blocked.length}건</h2>{(allBlocked ? blocked : blocked.slice(0, FIRST_ROWS)).map(item => <Link key={`${item.kind}:${item.id}`} href={item.href}><strong>{item.title}</strong>{item.nextAction ? <span>{item.nextAction}</span> : null}</Link>)}
+        {!allBlocked && blocked.length > FIRST_ROWS ? <button type="button" className="personal-work-more" onClick={() => setAllBlocked(true)}>나머지 {blocked.length - FIRST_ROWS}건 더 보기</button> : null}</section> : null}
       <div className="personal-work-links"><Link href="/organization/tasks">업무 모두 보기 <ArrowRight size={14} /></Link><Link href="/organization/schedule">팀 일정 <ArrowRight size={14} /></Link><Link href="/knowledge/search">문서 찾기 <ArrowRight size={14} /></Link></div>
     </section><aside className="fullscreen-home-side"><section className="panel home-week-issues"><h2>이번 주에 정한 것</h2>{recentDecisions.length ? recentDecisions.map((item) => <Link key={item.id} href={`/organization/meetings?tab=decisions&record=${encodeURIComponent(item.id)}`}>{item.title}</Link>) : <p>최근 일주일 동안 회의에서 정한 것이 없습니다.</p>}<Link className="home-more-link" href="/organization/meetings?tab=decisions">결정 모두 보기 →</Link></section><section className="panel home-recent-documents"><h2>최근 문서</h2>{recentDocuments.length ? recentDocuments.map((item) => <Link key={item.id} href={`/knowledge/doc/${encodeURIComponent(item.id)}`}>{item.title}<small>{new Date(item.updated_at).toLocaleDateString("ko-KR")}</small></Link>) : <p>표시할 문서가 없습니다.</p>}</section></aside></div>
   </>;

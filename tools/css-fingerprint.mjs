@@ -25,7 +25,7 @@ const ROUTES = `/home /content/topics /content/scripts /content/packages /conten
 /finance/settlements /finance/bank /finance/cards /finance/recurring /finance/budget /knowledge/development /knowledge/development?tab=updates
 /organization/agents /settings/connections /settings/access /settings/audit /settings/company
 /content/projects?view=discover /content/projects?platform=longform /content/projects?platform=short /content/projects?platform=ad /content/projects?platform=card
-/content/card-canon /content/schedule /content/links /content/confirm /content/plan /content/voice-dictionary /content/overview
+/content/card-canon /content/schedule /content/links /content/overview?view=now /content/overview?view=record /content/plan /content/voice-dictionary /content/overview
 /automation/references /hr/my-leave /finance/vat
 /finance/documents /knowledge /knowledge/canon /knowledge/graph /knowledge/docs /knowledge/review /knowledge/decisions /knowledge/activity /knowledge/search /knowledge/templates
 /knowledge/doc/example-team-document /knowledge/canon/example-canonical`.split(/\s+/); // 둘째 줄부터 10/31 보충 2장 4 (유튜브 공정 v1 화면 — 체험 빌드에 YOUTUBE_V1_ENABLED=true) · 마지막 줄 11-01 L1 (회사 문서 하위 화면 · 재무 서류함)

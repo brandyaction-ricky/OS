@@ -151,17 +151,23 @@ export function applyGateAction(project: Pick<YpProject, "yp">, gate: YpGate, ac
   }
 }
 
-/** A gate needs attention from the approver while it waits; 처리한 것 lists what they decided; 보류함 lists holds (S10). */
-export function confirmTab<T extends Pick<YpProject, "yp">>(projects: T[], tab: "self" | "wait" | "done" | "hold" | "shorts", me: string) {
-  // 쇼츠 확정: every project whose PD confirmed shorts scripts or where someone commented, newest first.
-  if (tab === "shorts") return projects.filter(project => project.yp.shortsLog?.length)
-    .map(project => ({ project, gate: "shorts" as YpGate, info: project.yp.gates.shorts, at: project.yp.shortsLog!.at(-1)!.at })).sort((a, b) => b.at.localeCompare(a.at));
-  const rows = projects.flatMap(project => (Object.keys(project.yp.gates) as YpGate[]).filter(gate => gate !== "shorts").map(gate => ({ project, gate, info: project.yp.gates[gate] })));
-  // PD 컨펌: what the PDs confirmed themselves, newest first — the 대표 reads it and leaves notes.
-  if (tab === "self") return rows.filter(row => row.info.state === "ok" && row.info.self).sort((a, b) => (b.info.decidedAt ?? "").localeCompare(a.info.decidedAt ?? ""));
-  if (tab === "wait") return rows.filter(row => row.info.state === "wait").sort((a, b) => (a.info.requestedAt ?? "").localeCompare(b.info.requestedAt ?? ""));
-  if (tab === "hold") return rows.filter(row => row.info.state === "hold").sort((a, b) => (b.info.decidedAt ?? "").localeCompare(a.info.decidedAt ?? ""));
-  return rows.filter(row => row.info.decidedBy === me && ["ok", "changes"].includes(row.info.state)).sort((a, b) => (b.info.decidedAt ?? "").localeCompare(a.info.decidedAt ?? ""));
+/**
+ * 컨펌 기록 (대표 2026-12-29 「완료된 건 자동 정리」): one row per video with the steps decided so far, newest first. A video stays in `fresh`
+ * for a week after its last decision, or first in line for as long as a step is on hold; after that it moves to `past` by itself.
+ */
+export interface ConfirmStep { gate: YpGate; state: "ok" | "changes" | "hold"; at: string; by?: string; self: boolean }
+export const CONFIRM_FRESH_DAYS = 7;
+export function confirmLog<T extends Pick<YpProject, "yp">>(projects: T[], now = Date.now()) {
+  const rows = projects.filter(project => !project.yp.isTest).flatMap(project => {
+    const steps = (Object.keys(project.yp.gates) as YpGate[]).flatMap((gate): ConfirmStep[] => {
+      const info = project.yp.gates[gate], at = gate === "shorts" ? project.yp.shortsLog?.at(-1)?.at : info.decidedAt;
+      if (gate === "shorts") return at ? [{ gate, state: "ok", at, by: info.decidedBy, self: true }] : [];
+      return at && (info.state === "ok" || info.state === "changes" || info.state === "hold") ? [{ gate, state: info.state, at, by: info.decidedBy, self: Boolean(info.self) }] : [];
+    }).sort((a, b) => b.at.localeCompare(a.at));
+    return steps.length ? [{ project, steps, at: steps[0].at, held: steps.some(step => step.state === "hold") }] : [];
+  }).sort((a, b) => b.at.localeCompare(a.at));
+  const held = rows.filter(row => row.held), rest = rows.filter(row => !row.held), recent = (row: (typeof rows)[number]) => now - Date.parse(row.at) < CONFIRM_FRESH_DAYS * 86_400_000;
+  return { fresh: [...held, ...rest.filter(recent)], past: rest.filter(row => !recent(row)) };
 }
 
 /** Gates whose reminder is due; several due at once (the 08:00 morning) become one notification (8-2). */

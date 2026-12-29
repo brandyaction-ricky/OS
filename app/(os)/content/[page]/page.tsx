@@ -10,7 +10,7 @@ import { canUseContentPlanningHandoff } from "@/lib/content-planning-handoff-gat
 import { canUseContentJevAssist } from "@/lib/content-jev-assist-gate";
 import { canUseContentTopicJevAssist } from "@/lib/content-topic-jev-assist-gate";
 import { youtubeV1Enabled, youtubeV1Mode } from "@/lib/youtube-process/gate";
-import { YOUTUBE_V1_COMMON_PAGES, YOUTUBE_V1_PLATFORM_STAGES, youtubeV1Screen } from "@/lib/youtube-process/navigation";
+import { CONFIRM_LOG_HREF, WORK_NOW_HREF, YOUTUBE_V1_COMMON_PAGES, YOUTUBE_V1_PLATFORM_STAGES, youtubeV1Screen } from "@/lib/youtube-process/navigation";
 
 // 콘텐츠 screens have their own route so their code is a separate download from the other menus (app/(os)/[stage]/[page]).
 type ContentPageProps = { params: Promise<{ page: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
@@ -27,8 +27,13 @@ export async function generateMetadata({ params, searchParams }: ContentPageProp
   return { title: `${listTitle ?? (commonPage ? commonPage.label : page.label)} | 브랜디 OS` };
 }
 
-export default async function ContentPage({ params }: ContentPageProps) {
+export default async function ContentPage({ params, searchParams }: ContentPageProps) {
   const href = `/content/${(await params).page}`;
+  // 대표 메뉴 › 컨펌 moved into 작업·컨펌 (대표 2026-12-29); links in earlier notices and bookmarks still open the same thing.
+  if (href === "/content/confirm") {
+    const { tab, item } = await searchParams;
+    redirect(tab === "wait" ? `${WORK_NOW_HREF}${typeof item === "string" ? `&open=${encodeURIComponent(item)}` : ""}` : CONFIRM_LOG_HREF);
+  }
   const legacy = retiredRoute(href);
   if (legacy) redirect(legacy);
   const contentPlanningHandoffEnabled = canUseContentPlanningHandoff(process.env);

@@ -142,8 +142,8 @@ export function gateAction(page: YpPage, gate: YpGate, view: number, control: Re
 }
 
 /**
- * 컨펌 요청 (owner request 2026-11-02): beside the PD's own 컨펌, the PD picks an approver and sends the step to their 대표 메뉴 ›
- * 컨펌 › 컨펌 대기. The approvers are asked for only when the button is pressed.
+ * 컨펌 요청 (owner request 2026-11-02): beside the PD's own 컨펌, the PD picks an approver and sends the step to their
+ * 작업·컨펌 › 할 일. The approvers are asked for only when the button is pressed.
  */
 export function AskApprover({ client, members, disabled, onSend, label = "컨펌 요청하기" }: { label?: string; client: YpClient; members: YpMember[]; disabled: boolean; onSend: (to: string) => void }) {
   const [ids, setIds] = useState<string[] | null>(null);

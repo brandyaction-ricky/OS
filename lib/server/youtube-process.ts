@@ -11,7 +11,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import { authenticateRequest, type RequestActor } from "./auth";
 import { youtubeV1AllowedFor, youtubeV1Enabled, youtubeV1Users } from "@/lib/youtube-process/gate";
 import { channelMovable, mayTrash, roleMissing, roleMovable, newProjectMeta, projectFromRecord, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, YP_MAX_LINES, type YpGate, type YpMeta, type YpProject, type YpTopic } from "@/lib/youtube-process/project";
-import { applyGateAction, confirmTab, dueReminders, GateError, nextRemindAt, quietHours, type YpApproverAction, type YpGateInput } from "@/lib/youtube-process/confirm";
+import { applyGateAction, dueReminders, GateError, nextRemindAt, quietHours, type YpApproverAction, type YpGateInput } from "@/lib/youtube-process/confirm";
 import { isDesignatedApprover } from "./document-proposals";
 import { dueReviewers, kstDay, type YpReviewer } from "@/lib/youtube-process/reviewers";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -44,7 +44,6 @@ export const gateActionSchema = z.object({ action: z.enum(["confirm", "request",
 // note: the 대표 leaves a note on a step the PD confirmed (owner decision 2026-10-26); it changes nothing else.
 export const confirmActionSchema = z.object({ action: z.enum(["ok", "changes", "hold", "revert", "note"]), expectedVersion: z.number().int().positive(),
   fields: z.array(z.string().max(40)).max(20).optional(), memo: z.string().max(1000).optional(), reason: z.string().max(300).optional() }).strict();
-export const confirmTabSchema = z.enum(["self", "wait", "done", "hold", "shorts"]);
 
 /** Whether v1 is on for this person: everyone, a listed id, or a listed "approver" who is the company approver. */
 export async function youtubeV1Allowed(actor: RequestActor) {
@@ -250,7 +249,7 @@ export async function actOnGate(actor: RequestActor, id: string, gate: YpGate, i
   if (reason) throw new ApiError(400, gate === "topic" ? "TOPIC_INCOMPLETE" : "GATE_INCOMPLETE", reason);
   if (gateInput.to && !(await approverIds()).includes(gateInput.to)) throw new ApiError(400, "NOT_APPROVER", "컨펌 요청은 회사 승인자에게만 보낼 수 있어요.");
   // confirm (owner decision 2026-10-26): the PD confirms and the step opens; the 대표 is told and may leave a note. request (back on
-  // 2026-11-02, owner request): the PD may instead ask an approver they pick, who decides in 대표 메뉴 › 컨펌 › 컨펌 대기.
+  // 2026-11-02, owner request): the PD may instead ask an approver they pick, who decides in 작업·컨펌 › 할 일.
   const action = input.action;
   const told = async (row: YpProject, yp: YpProject["yp"]) => {
     if (quietHours(now)) return;
@@ -282,10 +281,10 @@ export async function actOnGate(actor: RequestActor, id: string, gate: YpGate, i
   return { project: saved, created };
 }
 
-// ── 대표 메뉴 › 컨펌 (S10). Confirming belongs to the company approver (D1); the server checks it on every call. ──
+// ── 컨펌 (S10). Confirming belongs to the company approver (D1); the server checks it on every call. ──
 
 async function assertApprover(actor: RequestActor) {
-  if (actor.type !== "user" || !(await isDesignatedApprover(actor.ownerId))) throw new ApiError(403, "NOT_APPROVER", "대표 메뉴예요. 컨펌은 회사 승인자만 할 수 있어요.");
+  if (actor.type !== "user" || !(await isDesignatedApprover(actor.ownerId))) throw new ApiError(403, "NOT_APPROVER", "컨펌은 회사 승인자만 할 수 있어요.");
 }
 
 /** Approvers see every project; the service client reads them so a confirm never depends on per-record sharing. */
@@ -294,11 +293,6 @@ async function allProjects() {
     .eq("record_type", "content_topic").eq("metadata->>workflow", "youtube_v1").is("archived_at", null).limit(500);
   if (error) throw readFailed();
   return (data ?? []).map(row => projectFromRecord(row)).filter((project): project is YpProject => Boolean(project));
-}
-
-export async function listConfirmations(actor: RequestActor, tab: z.infer<typeof confirmTabSchema>) {
-  await assertApprover(actor);
-  return confirmTab(await allProjects(), tab, actor.ownerId).map(row => ({ project: row.project, gate: row.gate }));
 }
 
 export async function confirmYoutubeGate(actor: RequestActor, id: string, gate: YpGate, input: z.infer<typeof confirmActionSchema>) {

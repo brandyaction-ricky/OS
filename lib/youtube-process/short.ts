@@ -134,7 +134,7 @@ export function shortsAction(yp: YpMeta, input: { action: "confirm"; note?: stri
     const unfinished = clips.map(clip => ({ clip, problems: clipScriptProblems(clip) })).filter(row => row.problems.length);
     if (unfinished.length) throw new GateError("SHORTS_SCRIPT_INCOMPLETE", `쇼츠 대본을 채워 주세요 — ${unfinished.slice(0, 3).map(row => `${row.clip.title || "제목 없음"}: ${row.problems.join(", ")}`).join(" / ")}`, 422);
     if (clips.every(clip => clipConfirmed(yp.shortsConfirmed, clip))) throw new GateError("SHORTS_NOTHING_NEW", "새로 확정할 쇼츠가 없어요.");
-    // The gate keeps who confirmed and when (the 대표 메뉴 list reads it); it is never requested or waited on.
+    // The gate keeps who confirmed and when (컨펌 기록 reads it); it is never requested or waited on.
     next = { ...yp, shortsConfirmed: { at: now, by: who.id, clips: Object.fromEntries(clips.map(clip => [clip.id, clipSignature(clip)])) },
       gates: { ...yp.gates, shorts: { state: "ok", round: yp.gates.shorts.round + 1, requestedAt: now, requestedBy: who.id, decidedAt: now, decidedBy: who.id } } };
     count = clips.length;
