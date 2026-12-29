@@ -365,6 +365,7 @@ test("기존 단독 소재는 카피 대기열 장애 후 같은 작업과 사�
 });
 
 test("A/B 목록에서 같은 프로젝트를 재개해 소구·카피·이미지 승자와 기존 승리 소재를 보존한다", async ({page}, testInfo)=>{
+  test.setTimeout(100_000);   // it draws every picture with the real renderer: 18 to 30 s on the CI machines, against a limit of 30
   const owner = crypto.randomUUID(), id = crypto.randomUUID();
   const stamp = {by:owner, at:"2026-11-11T04:00:00Z"};
   const product = "머그컵 만들기", project = {id,title:"겨울 머그컵 신규 고객",version:1};
