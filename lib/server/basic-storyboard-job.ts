@@ -10,7 +10,7 @@ export const BASIC_STORYBOARD_SHAPE = `{"storyboard": {"scenes": [{"at": "원고
 
 // 화면 스타일 r11 (디자이너 가이드 r11): the guide's scene numbers, the 36 diagrams and backgrounds by role. The guide is the OS document
 // 「베이직한 마케팅 이야기 — 화면 스타일 정본」; the check is lib/basic-storyboard-r11.ts.
-export const BASIC_R11_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 말", "part": "S03", "bg": "black", "lines": ["누구한테 *팔지?*"]}, {"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "part": "S04", "bg": "black", "lines": ["로고는 언제 만들까요?", "*맨 뒤*에 나와요"], "reveal": "답으로 바뀌는 말"}, {"at": "…", "part": "D09", "bg": "gray", "title": "브랜드를 만드는 순서", "items": ["던질 한마디", "다른 점", "한 문장", "로고"], "reveal": ["둘째 칸이 뜨는 말", "셋째 칸이 뜨는 말", "넷째 칸이 뜨는 말"]}, {"at": "…", "part": "S24", "bg": "gray", "title": "고급스럽다는 건 뭘까요?", "items": ["화려하게", "눈에 확 띄게", "심플하게", "군더더기 없이"], "reveal": ["오른쪽 원이 뜨는 말"], "focus": 2, "highlight": "강조가 켜지는 말"}, {"at": "…", "part": "O01", "bg": "gray", "title": "무엇이 눈에 들어왔을까요?", "objects": ["diffuser"], "focus": 3, "items": ["비슷한 디퓨저들", "노란 병"], "reveal": ["하나가 표시되는 말"], "caption": "검색 장면 예시"}, {"at": "…", "part": "C04", "bg": "gray", "pose": "ok"}, {"at": "…", "part": "S08", "bg": "red", "lines": ["두 번째 질문"]}, {"at": "…", "part": "A01", "bg": "white", "art": "M05"}, {"at": "…", "part": "A02", "bg": "gray", "art": "B02", "lines": ["직접 *물어보기*"]}, {"at": "마지막 장면이 시작되는 말", "part": "S48", "bg": "gray", "lines": ["우리 브랜드의", "한마디는 뭔가요?"]}]}, "suggestions": ["담당자에게 남길 말(선택)"]}`;
+export const BASIC_R11_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 말", "part": "S03", "bg": "black", "lines": ["누구한테 *팔지?*"]}, {"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "part": "S04", "bg": "black", "lines": ["로고는 언제 만들까요?", "*맨 뒤*에 나와요"], "reveal": "답으로 바뀌는 말"}, {"at": "…", "part": "D09", "bg": "gray", "title": "브랜드를 만드는 순서", "items": ["던질 한마디", "다른 점", "한 문장", "로고"], "reveal": ["둘째 칸이 뜨는 말", "셋째 칸이 뜨는 말", "넷째 칸이 뜨는 말"]}, {"at": "…", "part": "S24", "bg": "gray", "title": "고급스럽다는 건 뭘까요?", "items": ["화려하게", "눈에 확 띄게", "심플하게", "군더더기 없이"], "reveal": ["오른쪽 원이 뜨는 말"], "focus": 2, "highlight": "강조가 켜지는 말"}, {"at": "…", "part": "O01", "bg": "gray", "title": "무엇이 눈에 들어왔을까요?", "objects": ["diffuser"], "focus": 3, "items": ["비슷한 디퓨저들", "노란 병"], "reveal": ["하나가 표시되는 말"], "caption": "검색 장면 예시"}, {"at": "…", "part": "C04", "bg": "gray", "pose": "ok"}, {"at": "…", "part": "S08", "bg": "red", "lines": ["두 번째 질문"]}, {"at": "…", "part": "A01", "bg": "white", "art": "M05"}, {"at": "…", "part": "A02", "bg": "gray", "art": "B02", "lines": ["고객 *인터뷰*"]}, {"at": "마지막 장면이 시작되는 말", "part": "S48", "bg": "gray", "lines": ["우리 브랜드의", "한마디는 뭔가요?"]}]}, "suggestions": ["담당자에게 남길 말(선택)"]}`;
 
 /** One type for the card: what it is for, what each label says, how many reveals and which label may be emphasised — for each count it takes. */
 function shapeLine(code: string, d: BasicDiagram) {
@@ -42,7 +42,7 @@ function r11Card(input: { title: string; markdown: string; words: [number, numbe
 4. 도식 글자는 행동으로 씁니다(「손님 반응」 → 「고객에게 묻기」, 「줄 말이 생김」 → 「디자이너에게 전달」).
 5. 감정이 핵심인 대목은 글자 대신 인물 그림으로 보여 줍니다(「직원이 5명도 안 됐을 때」 → 밤늦게 일하는 인물 A01 · L02).
 6. 도식 옆 설명은 줄입니다. 도식만으로 알 수 있으면 덧붙이지 않습니다.
-7. 캐릭터와 문장을 한 화면에 나란히 두지 않습니다. 캐릭터가 필요하면 그림만 가운데에(C04 · A01), 문장이 필요하면 캐릭터 없이 문장 화면을 씁니다. 말은 아래 자막이 전합니다. A02는 그림에 짧은 이름을 붙일 때만 씁니다.
+7. 캐릭터와 문장을 한 화면에 나란히 두지 않습니다. 캐릭터가 필요하면 그림만 가운데에(C04 · A01), 문장이 필요하면 캐릭터 없이 문장 화면을 씁니다. 말은 아래 자막이 전합니다. 둘 다 필요하면 장면을 나눠 따로 보여 줍니다. A02는 그림에 짧은 이름을 붙일 때만 씁니다.
 
 ## 배경 (bg)
 ${Object.entries(BASIC_R11_BGS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
@@ -51,7 +51,7 @@ ${Object.entries(BASIC_R11_BGS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
 ## 문장 화면 (part)
 ${Object.entries(BASIC_R11_TEXT).map(([k, v]) => `- ${k} ${v}`).join("\n")}
 - lines가 2줄이면 첫 줄은 「상황」(작은 회색 글자, ${BASIC_R11.situation}자까지), 둘째 줄은 「핵심」(크고 굵은 한 줄, ${BASIC_R11.core}자까지)입니다. 한 줄이면 핵심 ${BASIC_R11.core}자까지. S04는 두 줄 다 핵심입니다.
-- 상황 줄이 혼자 떠 있는 시간은 ${BASIC_R11.alone}초까지입니다. 답이 더 뒤에 나오면 S04로 묻거나 장면을 핵심 줄의 말 가까이에서 시작합니다. S02 · A02의 reveal은 선택이고, 없으면 두 줄이 처음부터 함께 보입니다.
+- 상황 줄이 혼자 떠 있는 시간은 ${BASIC_R11.alone}초까지입니다. 답이 더 뒤에 나오면 S04로 묻거나 장면을 핵심 줄의 말 가까이에서 시작합니다. S02의 reveal은 선택이고, 없으면 두 줄이 처음부터 함께 보입니다.
 - 인물(C04) 자세(pose): ${Object.entries(BASIC_R11_POSES).map(([k, v]) => `${k}(${v})`).join(" · ")}. lines를 쓰지 않습니다. 말과 맞는 상황 원화가 있으면 A01이 먼저입니다. 말풍선은 쓰지 않습니다.
 - caption(선택, 모든 화면): 아래 작은 회색 글자 ${BASIC_R11.caption}자까지. 가상 수치 · 설명용 그림에는 「예시」, 화자가 말한 수치에는 언제 · 누구 말인지를 적습니다(「검색 장면 예시」 「당시 검색 결과에 대한 화자의 설명」). C04 · A01 · S48에는 쓰지 않습니다.
 
@@ -59,7 +59,7 @@ ${Object.entries(BASIC_R11_TEXT).map(([k, v]) => `- ${k} ${v}`).join("\n")}
 ${Object.entries(BASIC_R11_ART).map(([k, v]) => `- ${k} ${v}`).join("\n")}
 - 감정이나 상황이 핵심일 때만 씁니다(가이드 10절). 수치 · 근거 · 조건은 도식으로 설명하고 그림을 내립니다. 원화 장면은 3~6초가 알맞습니다.
 - 원고의 상황과 그림이 맞을 때만 고릅니다. 맞는 그림이 없으면 문장 화면이나 도식을 쓰고, suggestions에 「○번 장면: ○○ 원화가 있으면 좋겠음」을 적습니다.
-- A01은 글자 없이 그림만, A02는 왼쪽에 1~2줄(상황 ${BASIC_R11_HALF.situation}자 · 핵심 ${BASIC_R11_HALF.core}자까지)입니다. 바탕은 white 또는 gray.
+- A01은 글자 없이 그림만, A02는 왼쪽에 짧은 이름 하나(${BASIC_R11_HALF.core}자까지)입니다. 문장은 그림 옆에 두지 않고 다음 장면(S02)으로 따로 보여 줍니다. 바탕은 white 또는 gray.
 
 ## 엔드 화면 (part S48) — 맨 마지막 장면 하나
 - lines에는 시청자가 댓글로 답할 질문을 메인 레드 1~2줄로 씁니다(줄마다 ${BASIC_R11_HALF.end}자까지, 강조 * 없음. 「우리 브랜드의 / 한마디는 뭔가요?」). 채널 이름 · 「댓글로 남겨 주세요」 · 오른쪽 다음 영상 자리는 저절로 들어가고 아래 자막은 빠집니다. bg는 gray 또는 white.

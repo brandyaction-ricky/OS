@@ -136,20 +136,20 @@ test("베마이: drawn only on a render PC with its art — routing, voice and t
   assert.match(ai, /ypPullStyle\(stages\.plan\.data\) === "basic" \? \{ renderer: "basic" as const \} : \{\}/);
 });
 
-test("베마이 r11 원화 · 엔드 화면: A01 picture alone, A02 picture beside short lines, S48 only last, light backgrounds, no subtitle-free misuse", () => {
+test("베마이 r11 원화 · 엔드 화면: A01 picture alone, A02 picture with one short name, S48 only last, light backgrounds, no subtitle-free misuse", () => {
   const ok = checkBasic({ scenes: [
     { at: "마케팅을 처음부터", part: "S03", bg: "black", lines: ["마케팅을 다시 배우면"] },
     { at: "물건 하나", part: "A01", bg: "white", art: "M01" },
-    { at: "누구한테 쓴", part: "A02", bg: "gray", art: "B02", lines: ["누구한테 쓴 거예요?", "직접 *물어보기*"], reveal: "이건 광고부터" },
+    { at: "누구한테 쓴", part: "A02", bg: "gray", art: "B02", lines: ["고객 *인터뷰*"] },
     { at: "인스타에서 봤는데", part: "S48", bg: "white", lines: ["마케팅은", "한 사람부터"] },
   ] }, { words, durationSeconds: duration, look: "r11" });
   assert.deepEqual(ok.issues, []);
   assert.deepEqual(ok.story.scenes.map((s) => [s.part, s.art ?? null]), [["S03", null], ["A01", "M01"], ["A02", "B02"], ["S48", null]]);
-  assert.equal(ok.story.scenes[2].reveal, 9.6);
+  assert.deepEqual(ok.story.scenes[2].lines, ["고객 *인터뷰*"]);
   const text = checkBasic({ scenes: [
     { at: "마케팅을 처음부터", part: "S48", bg: "white", lines: ["*강조한* 엔드"] },
     { at: "물건 하나", part: "A01", bg: "black", art: "Z99", lines: ["글자"] },
-    { at: "누구한테 쓴", part: "A02", bg: "white", art: "M05", lines: ["아홉 글자가 넘는 핵심"] },
+    { at: "누구한테 쓴", part: "A02", bg: "white", art: "M05", lines: ["지금 이 영상도", "아홉 글자가 넘는 핵심"] },
     { at: "인스타에서 봤는데", part: "S02", bg: "gray", lines: ["인스타에서 봤는데", "*네이버에서* 샀다"] },
   ] }, { words, durationSeconds: duration, look: "r11" }).issues.join("\n");
   assert.match(text, /\[장면 1\] 엔드 화면\(S48\)은 맨 마지막 장면에만/);
@@ -157,7 +157,8 @@ test("베마이 r11 원화 · 엔드 화면: A01 picture alone, A02 picture besi
   assert.match(text, /\[장면 2\] A01의 bg\(배경\)는 white · gray 중 하나/);
   assert.match(text, /\[장면 2\] A01의 art\(원화\)는 M01 · M02/);
   assert.match(text, /\[장면 2\] A01은 글자 없이/);
-  assert.match(text, /\[장면 3\] 1번째 줄은 8자까지/);
+  assert.match(text, /\[장면 3\] A02는 lines 1줄이에요\(지금 2줄\)\. 그림에는 짧은 이름 하나만/, "a sentence beside the character is a screen of its own");
+  assert.match(text, /\[장면 3\] 2번째 줄은 8자까지/);
 });
 
 test("베마이 r11 원화: the OS art list and the renderer agree, the end screen drops the subtitle", () => {
