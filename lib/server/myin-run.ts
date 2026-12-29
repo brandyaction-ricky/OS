@@ -11,7 +11,7 @@ import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { pauseFixes as pauseFixesOf, planVoiceFix } from "@/lib/myin-voice-plan";
 import { cutSubtitles } from "@/lib/basic-storyboard-r11";
-import { r16Notes, r16VoiceLine } from "@/lib/r16-plan";
+import { r16Notes, r16Passed, r16VoiceLine } from "@/lib/r16-plan";
 import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
 import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
@@ -344,9 +344,9 @@ export function presentMyinRun(record: OsRecord) {
     storyboard: run.storyboard ? { ...run.storyboard, path: undefined } : null, review: run.review ?? null,
     assetDecisions: Object.fromEntries(Object.entries(run.assets ?? {}).map(([file, value]) => [file, { decision: value.decision }])),
     ctaReady: run.cta ? `${run.cta.filter((c) => c.status === "ready").length}/${run.cta.length}` : null,
-    prepared: run.prepared ? { misses: run.prepared.misses, sheets: run.prepared.sheets.length, credits: run.prepared.credits.length ? run.prepared.credits : myinPhotoCreditLines(run), at: run.prepared.at,
+    prepared: run.prepared ? { misses: r16Passed(run) ? [] : run.prepared.misses, sheets: run.prepared.sheets.length, credits: run.prepared.credits.length ? run.prepared.credits : myinPhotoCreditLines(run), at: run.prepared.at,
       redraw: run.prepared.redraw?.state ?? null, redrawnAt: run.prepared.drawn?.at ?? null, standIns: (run.prepared.standIns ?? []).filter((file) => !run.ours?.[file]),
-      needsPerson: run.prepared.needsPerson ?? [], notes: run.prepared.notes ?? [] } : null,
+      needsPerson: r16Passed(run) ? [] : run.prepared.needsPerson ?? [], notes: run.prepared.notes ?? [] } : null,
     clips: run.clips ? run.clips.items.map(({ name, label }) => ({ name, label })) : null, clipsReview: run.clipsReview ?? null, finalStart: run.finalStart ?? null, sound: run.sound ?? null,
     stills: run.stills ? { at: run.stills.at, files: run.stills.files } : null, screenCheckAuto: !run.screenCheckOff,
     final: run.final ? { bytes: run.final.bytes, durationSeconds: run.final.durationSeconds, lufs: run.final.lufs, peak: run.final.peak, at: run.final.at, sizes: Boolean(run.final.sizes), quick: Boolean(run.final.quick) } : null,
