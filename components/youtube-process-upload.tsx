@@ -8,7 +8,7 @@ import { ENDSCREEN_CARD_DEFAULT, type EndscreenCard } from "@/lib/youtube-proces
 import { channelMismatch } from "@/lib/youtube-process/channel-style";
 import { useUploadChannel } from "./youtube-channel-styles";
 import { projectName, stepHref } from "@/lib/youtube-process/project";
-import { campaignFor, descChecks, descTemplate, pinnedStart, descWritten, diagnosisLink, finalPair, reviewOkAt, uploadFinal, linksMissing, publishAtProblem, shortLinkProblem, SLOTS, UTM_DESTS, UTM_OPTIONS, utmBase, utmCode, utmUrl, withLinks, youtubeDesc, type YpUpload } from "@/lib/youtube-process/stages";
+import { campaignFor, descChecks, descTemplate, pinnedStart, descWritten, diagnosisLink, finalPair, reviewOkAt, uploadFinal, linksMissing, publishAtProblem, shortLinkProblem, SLOTS, UTM_DESTS, UTM_OPTIONS, utmBase, utmCode, utmUrl, withLinks, youtubeDesc, ypR16, type YpUpload } from "@/lib/youtube-process/stages";
 import { errorMessage } from "./youtube-process-data";
 import { JobLine, SendDialog, useStaffJob, type SendTab } from "./youtube-process-ai";
 import { draftTag, isGptModel } from "@/lib/youtube-process/gpt-draft";
@@ -256,7 +256,7 @@ function LongUploadScreen({ header, page }: { header: ReactNode; page: YpPage })
                 setForm({ ...form, extras: { ...form.extras!, checked } }); void save(form, { checked });
               }} /><span>{item}</span></label></li>)}</ul></> : null}
         </YpSection> : null}
-        <YpSection n={4} title="최종 화면" need={false}><Endscreen page={page} utm={form.utm} code={utmCode(project.id)} videoId={form.run?.videoId} copy={copy} copied={copied} myin={myin} /></YpSection>
+        <YpSection n={4} title="최종 화면" need={false}><Endscreen page={page} utm={form.utm} code={utmCode(project.id)} videoId={form.run?.videoId} copy={copy} copied={copied} myin={myin} keyEnd={project.yp.topic.role === "판매형" && ypR16(page.bundle?.stages.plan.data)} /></YpSection>
         <YpSection n={5} title="공개 범위" need>
           {/* 로건 요청 10/30: YouTube's own choices; 예약 goes up private and YouTube makes it public at that time. */}
           <div className="yp-radio-row">{([["private", "비공개"], ["unlisted", "일부 공개"], ["public", "공개"], ["schedule", "예약"]] as const).map(([value, text]) => {
@@ -406,7 +406,7 @@ const youtubeId = (link: string) => link.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/
  * 최종 화면 (로건 요청 10/30): YouTube takes end screens only in Studio, so this shows what goes there — the 이어서 볼 영상
  * on the left, the company 진단 카드 (링크관리) on the right — with each value to copy and a way into Studio.
  */
-function Endscreen({ page, utm, code, videoId, copy, copied, myin }: { page: YpPage; utm: YpUpload["utm"]; code: string; videoId?: string; copy: (key: string, value: string) => void; copied: string; myin: boolean }) {
+function Endscreen({ page, utm, code, videoId, copy, copied, myin, keyEnd }: { page: YpPage; utm: YpUpload["utm"]; code: string; videoId?: string; copy: (key: string, value: string) => void; copied: string; myin: boolean; keyEnd: boolean }) {
   const [card, setCard] = useState<EndscreenCard | null>(null);
   useEffect(() => {
     if (page.demo || !page.accessToken) { setCard(ENDSCREEN_CARD_DEFAULT); return; }
@@ -425,7 +425,7 @@ function Endscreen({ page, utm, code, videoId, copy, copied, myin }: { page: YpP
       {value ? <button type="button" className="yp-btn yp-sm" onClick={() => void copy(`es-${key}`, value)}><Copy size={12} /> {copied === `es-${key}` ? "복사됨" : "복사"}</button> : null}</li>)}
       {myin && card.image ? <li><span className="yp-muted">링크 이미지</span><span className="yp-es-v"><a className="yp-lnk" href={card.image} download="진단-썸네일">진단 썸네일 내려받기</a></span></li> : null}</ul></div>
     {myin && (!card.name || !card.image) ? <p className="yp-hint">진단 카드가 비어 있어요. <Link className="yp-lnk" href="/content/links">채널/링크 관리 › 최종 화면 진단 카드</Link>에서 한 번만 채워요.</p> : null}
-    <p className="yp-hint" style={{ margin: 0 }}>올린 뒤 스튜디오에서 마지막 20초에 넣어요. 「동영상에서 가져오기」로 지난 영상 것을 가져오면 빨라요.
+    <p className="yp-hint" style={{ margin: 0 }}>{keyEnd ? "올린 뒤 스튜디오에서 마지막 9초에 넣어요. 영상에 두 자리가 그려져 있어요: 왼쪽 큰 칸에 동영상, 오른쪽 빨간 칸에 진단 링크." : "올린 뒤 스튜디오에서 마지막 20초에 넣어요."} 「동영상에서 가져오기」로 지난 영상 것을 가져오면 빨라요.
       {videoId ? <> <a className="yp-lnk" href={`https://studio.youtube.com/video/${videoId}/edit`} target="_blank" rel="noreferrer">스튜디오에서 열기 <ExternalLink size={12} /></a></> : null}</p>
   </>;
 }

@@ -9,7 +9,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import type { OsRecord } from "@/lib/record-types";
 import { projectName, type YpProject } from "@/lib/youtube-process/project";
 import { DIRECTION_RULE, directionForAi, directionKey, FIT_WHY_MAX, type YpDirection, type YpFit } from "@/lib/youtube-process/direction";
-import { SLOTS } from "@/lib/youtube-process/stages";
+import { purposeInput, SLOTS } from "@/lib/youtube-process/stages";
 import { ThumbFrame } from "@/lib/youtube-process/thumb-frame";
 import { projectCard } from "./channel-canon";
 import { collageLook, isRedFrame, isSpecFrame, THUMB_BASIC, THUMB_COLLAGE, THUMB_FRAMES, THUMB_PERSON, THUMB_RED, THUMB_SPEC, thumbLayout, thumbStyleFor, withChannelAccent, type ThumbCopy, type ThumbFrameKind, type ThumbLook, type ThumbSubject, type ThumbTool, type ThumbWeight } from "@/lib/youtube-process/thumb-style";
@@ -135,7 +135,7 @@ async function thumbInputs(state: Pipeline, tool: ThumbTool, count: number, mark
   const { lab } = await readLab(createServiceSupabase(), project.id);
   const direction = directionForAi(project.yp.topic, plan.data.opening);
   return {
-    topic: projectName(project), audience: project.yp.topic.target, ...(direction ? { direction } : {}), topicNote: project.yp.topic.note,
+    topic: projectName(project), audience: project.yp.topic.target, ...purposeInput(project.yp.topic.role), ...(direction ? { direction } : {}), topicNote: project.yp.topic.note,
     titles: plan.data.titles.slice(0, 3).map(t => t.text).filter(Boolean),
     planCopies: plan.data.thumbs.slice(0, 3).map((t, i) => ({ slot: SLOTS[i], copy: t.copy ?? "", screen: t.screen ?? "" })).filter(t => t.copy || t.screen),
     opening: plan.data.opening.slice(0, 800), market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs, ...plan.data.thumbs.flatMap(t => t.source ? [t.source] : [])]),
