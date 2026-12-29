@@ -16,6 +16,10 @@ export function r16Notes(lines: string[]) {
  *  times over, it came back the same). They stop for a person instead. */
 export const r16VoiceLine = (line: string) => /^(그리기 오류 )?(말 끊김|소주제 쉼|자막 빠짐|자막 다름) /.test(line);
 export const R16_VOICE_LINES = "말이 쉬는 길이와 자막은 음성과 엔진이 정해서 기획표로는 못 고쳐요. 수정 요청을 보내지 말고 개발 요청으로 알려 주세요.";
+/** The engine draws its ③ preview only after every check passes again, so a preview newer than the sheets settles what their check caught
+ *  (직원 요청 2026-12-28: the old lines stayed on the screen beside the finished preview). */
+export const r16Passed = (run: { renderer?: string; clips?: { at: string }; prepared?: { at: string } }) =>
+  run.renderer === "r16" && Boolean(run.clips && run.prepared && run.clips.at > run.prepared.at);
 export const r16ClipIds = (plan: unknown) => scenesOf(plan).flatMap((s) => typeof s.broll === "string" && s.broll ? [s.broll] : []);
 
 /** Pictures (2026-12-22): the engine draws no video while a scene waits for one (`need`), and nobody fills them later in the OS, so each comes
