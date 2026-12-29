@@ -12,7 +12,7 @@ import { filledFlow, FLOW_MAX, flowProblem, flowText } from "@/lib/youtube-proce
 import { DIRECTION_RULE, directionForAi, directionKey, FIT_WHY_MAX, fitOpen, GIVES, GIVES_MAX, promiseOf, sameFirst, withPromise, type YpDirection, type YpFit } from "@/lib/youtube-process/direction";
 import { fillWhy, LEADS, planSources, refsKept, structureSources, times, WHY_FIELDS, whyOpen, type YpSource } from "@/lib/youtube-process/sources";
 import { isPlainVoiceFormat } from "@/lib/web-short-formats";
-import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, LOOK_NAME, PLAN_FIELD, PLAN_FIELD_KEY, purposeName, oneArrow, SLOTS, slotOf, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypLook, ypNarrated, ypPace, ypPullStyle, ypR16, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpPlan, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
+import { AI_NOTE_MAX, descWritten, diagnosisLink, type ChannelText, finalPair, LOOK_NAME, PLAN_FIELD, PLAN_FIELD_KEY, purposeInput, purposeName, oneArrow, SLOTS, slotOf, stageData, STAGE_RECORD, utmCode, withLinks, withScriptVersion, ypFormat, ypLook, ypNarrated, ypPace, ypPullStyle, ypR16, ypViewFamily, ypVoiceStyle, type YpGateRef, type YpPatterns, type YpPlan, type YpSlot, type YpStageKind, type YpStageData } from "@/lib/youtube-process/stages";
 import type { RequestActor } from "./auth";
 import type { readPipeline } from "./content-pipeline";
 import { namedProcedures, procedureRefs, SHORTFORM_CANON_TITLE, withNamed } from "./content-generation";
@@ -401,7 +401,7 @@ export async function v1PlanCard(supabase: RequestActor["supabase"], state: Pipe
   const { project, plan } = v1Stages(state);
   const docs = await stageDocLines(supabase, "plan", project.id);
   const sources = sameFirst(structureSources(plan.data), project.yp.topic.direction?.gives), direction = directionForAi(project.yp.topic, plan.data.opening);
-  const inputs = { topic: projectName(project), audience: project.yp.topic.target, ...(direction ? { direction } : {}), market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs]), note: project.yp.topic.note,
+  const inputs = { topic: projectName(project), audience: project.yp.topic.target, ...purposeInput(project.yp.topic.role), ...(direction ? { direction } : {}), market: marketInput(market), references: refsWithThumbs([...project.yp.topic.refs, ...plan.data.extraRefs]), note: project.yp.topic.note,
     ...(sources.length ? { structureSources: sources } : {}), ...await structuresForAi(),
     ...(plan.data.titles.some(title => title.text.trim()) ? { pdDraft: { titles: plan.data.titles.map(title => title.text).filter(Boolean), opening: plan.data.opening, body: plan.data.body, closing: plan.data.closing } } : {}),
     ...(project.yp.gates.draft.state === "changes" ? { ceoRequest: { memo: project.yp.gates.draft.memo, fields: project.yp.gates.draft.fields } } : {}) };
@@ -833,7 +833,7 @@ export async function v1RetitleCard(supabase: RequestActor["supabase"], state: P
   const docs = await stageDocLines(supabase, "retitle", stages.project.id);
   const now = Object.fromEntries(SLOTS.flatMap(key => { const pair = finalPair(stages.plan.data, stages.make.data, key); return pair ? [[key, { title: pair.title, copy: pair.copy, screen: stages.plan.data.confirmed?.[key]?.thumb?.screen ?? "" }]] : []; }));
   const direction = directionForAi(stages.project.yp.topic, stages.plan.data.opening);
-  const inputs = { slot, reason: reason || null, topic: projectName(stages.project), audience: stages.project.yp.topic.target, ...(direction ? { direction } : {}), topicNote: stages.project.yp.topic.note, now,
+  const inputs = { slot, reason: reason || null, topic: projectName(stages.project), audience: stages.project.yp.topic.target, ...purposeInput(stages.project.yp.topic.role), ...(direction ? { direction } : {}), topicNote: stages.project.yp.topic.note, now,
     market: marketInput(market), references: refsWithThumbs([...stages.project.yp.topic.refs, ...stages.plan.data.extraRefs]),
     ...(market?.shared ? { planFormulas: planFormulas(stages.plan.data.ai?.patterns) } : {}),
     script: narrationFromMarkdown(stages.outline.data.script).slice(0, 30_000) };

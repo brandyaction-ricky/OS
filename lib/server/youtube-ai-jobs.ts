@@ -964,6 +964,9 @@ async function currentScriptInput(job: OsRecord) {
 const webShortScript = (markdown: string) => webShortSpoken(myinCleanScript(markdown).spoken);
 /** The 영상 목적 of the project a run belongs to: it decides what the 기획표 says about 권유 (대표 2026-12-22). A run of an old project has none. */
 const projectPurpose = async (sourceId: string) => { const state = await readPipeline({ supabase: service() }, sourceId); return isYoutubeV1(state.source) ? scriptPurpose(state) : undefined; };
+/** The same with the 키콘텐츠's 포맷 (방법형 · 원인형 · 비교형), for the cards that say which screens its 권유 takes. */
+const projectSale = async (sourceId: string) => { const state = await readPipeline({ supabase: service() }, sourceId);
+  return isYoutubeV1(state.source) ? { purpose: scriptPurpose(state), keyForm: v1Stages(state).outline.data.keyForm } : {}; };
 
 async function adBrief(sourceId: string) {
   const { project } = v1Stages(await readPipeline({ supabase: service() }, sourceId));
@@ -1037,10 +1040,10 @@ async function claimJob(agent: RequestActor, jobId: string, byGpt: boolean) {
     const kitSection = kit ? `${myinPartsCardSection(null, diagramCatalogTypes(await readDiagramCatalog()), kit).trim()}\n\n` : "";
     // 풀링 r16 엔진: the engine's own plan input and rules, made by the render PC with the voice (the words bundle's r16).
     if (myin.run.renderer === "r16") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
-      instructions: r16StoryboardCard({ r16: r16Of(myin), note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes }) };
+      instructions: r16StoryboardCard({ r16: r16Of(myin), ...await projectSale(myin.run.sourceId), note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes }) };
     if (myin.run.renderer === "basic") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: basicStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
-        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, look: myin.run.basicLook }) };
+        note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, look: myin.run.basicLook, ...await projectSale(myin.run.sourceId) }) };
     if (myin.run.renderer === "broll" && myin.run.settings?.look === "screen") return { jobId, task: m.task, lease: lease.token, leaseExpiresAt: lease.expiresAt,
       instructions: screenStoryboardCard({ title: myin.title, markdown: myin.markdown, words: myin.words, durationSeconds: myin.run.words!.durationSeconds,
         note: [note, ...(scenes ?? []).map((sc) => `${sc.n}번 장면: ${sc.text}`)].filter(Boolean).join("\n") || undefined, leaseMinutes: minutes, canon: await screenCanon(service()),
@@ -1489,7 +1492,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     if (queried) m.kept = { photos: queried.photos };
     const pulling = myin.run.renderer !== "web" && myin.run.layout !== "short" && await pullingProject(myin.run.sourceId);
     const checked = await keepIssues(job, m, async () => myin.run.renderer === "r16"
-      ? await checkR16Result(input.result, r16Of(myin))
+      ? await checkR16Result(input.result, r16Of(myin), await projectPurpose(myin.run.sourceId))
       : myin.run.renderer === "basic"
       ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, look: myin.run.basicLook })
       : myin.run.renderer === "broll" && myin.run.settings?.look === "screen"

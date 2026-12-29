@@ -78,6 +78,9 @@ export async function readStages(supabase: Supabase, project: YpProject, rows?: 
     const look = startLook(channelOf((await readChannelStyles()).styles, project.yp.topic.channel)?.longform, project.yp.topic.role);
     if (look) stages.plan.data = { ...stages.plan.data, ...lookPlan(look) };
   }
+  // 키콘텐츠 (대표 2026-12-29 「레드 컬러가 기본 스타일」): on the 기본 채널 its 기획안 starts on the r16 engine, which draws in 브랜디액션's red; the PD can still switch.
+  if (project.yp.topic.type === "anim" && project.yp.topic.role === "판매형" && !stages.plan.data.engine && !stages.plan.data.confirmed && ypPullStyle(stages.plan.data) === "view"
+    && (!project.yp.topic.channel || (await readChannelStyles()).styles[0]?.id === project.yp.topic.channel)) stages.plan.data = { ...stages.plan.data, engine: "r16" };
   // 4-5: a 촬영 원고 starts from the 기획안 영상 흐름. 기획안 글은 원고가 아니다 (대표 2026-12-20): an 자동 영상's 원고 칸 starts
   // empty, since the seeded 논점·재료 lines, turned into speech one sentence at a time, went to the voice as a 원고 nobody wrote.
   if (!stages.outline.id && stages.plan.data.opening && project.yp.topic.type !== "anim") stages.outline.data = { ...stages.outline.data, script: scriptFromPlan(stages.plan.data) };

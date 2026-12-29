@@ -478,6 +478,8 @@ export const purposeName = (role: string) => PURPOSE_NAME[role] ?? role;
 /** 권유 안내 (관점형 정본 3절 「목적별 차이」, 대표 2026-12-22): it follows the purpose, never the 형식. */
 export const PURPOSE_LINE: Record<YpRole, string> = { 유입형: "조회를 모으는 영상이에요. 말로 구독 · 진단 · 상품을 권하지 않아요.", 전환형: "조회를 모으다가 맨 끝에서 채널 상품을 말로 한 번 권하는 영상이에요.",
   판매형: "시청자가 이미 가진 문제에서 시작해 답을 영상 안에서 끝내고, 채널 상품을 말로 두 번까지 권하는 영상이에요." };
+/** The purpose as an input of the 제목 · 썸네일 jobs (대표 2026-12-29): a 키콘텐츠 is packaged for someone who already has the problem, not for reach. */
+export const purposeInput = (role?: string) => PURPOSE_LINE[role as YpRole] ? { purpose: `${purposeName(role!)}: ${PURPOSE_LINE[role as YpRole]}` } : {};
 export const PLAN_FIELD = { opening: "약속", body: "재료 · 논점 후보", closing: "남길 한 문장" } as const;
 /** The one-line reason the 기획안 컨펌 request is not ready, or "" (시안 draftMissing). */
 export function draftMissing(plan: YpPlan, kind?: YpKind | null) {

@@ -86,6 +86,20 @@ export function r16PlanIssues(plan: unknown, templates: string[]) {
   return issues.slice(0, 30);
 }
 
+/** 키콘텐츠 화면 (대표 2026-12-29, 「[공통] 집필 — 관점형」 3절): the first 권유 shows the report sample (`report` — tools/r16/r16.py key_screens draws it)
+ *  and one scene is the 「돌려 볼 장면」. Only a 키콘텐츠 has the sample taken, so `report` anywhere else would be an empty page. */
+export function r16KeyIssues(plan: unknown, key: boolean) {
+  const scenes = scenesOf(plan) as (R16Scene & { report?: unknown; rewatch?: unknown })[], shown = scenes.filter((s) => s.report !== undefined);
+  if (!key) return shown.map((s) => `${String(s.id ?? "?")}: report는 키콘텐츠에서만 씁니다`);
+  const good = (row: unknown) => Array.isArray(row) && typeof row[0] === "string" && Number.isInteger(row[1]) && row[1] >= 1 && row[1] <= 5;
+  const issues = shown.filter((s) => s.type !== "article" || !Array.isArray(s.report) || !s.report.length || s.report.length > 3 || !s.report.every(good))
+    .map((s) => `${String(s.id ?? "?")}: report는 article 장면에 [["시각", 칸 번호 1~5], …]로 한 장면에 세 칸까지 적습니다`);
+  if (!shown.length) issues.push("첫 권유에 마이인 보고서 견본 장면(article의 report)이 없습니다");
+  const again = scenes.filter((s) => s.rewatch === true).length;
+  if (again !== 1) issues.push(`「돌려 볼 장면」에 "rewatch": true를 정확히 1개 답니다(지금 ${again}개)`);
+  return issues.slice(0, 10);
+}
+
 type R16Sent = { id?: string; t?: number[]; words?: [string, number][] };
 type R16Input = { dur?: number; blocks?: { id?: string; t?: number | number[]; sents?: R16Sent[] }[] };
 

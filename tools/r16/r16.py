@@ -321,6 +321,71 @@ def cut_clip(folder, cid, clip, need):
     return out
 
 
+REPORT_SRC, REPORT_NOTE = "마이인 보고서 견본", "가상 인물 마이니의 견본"
+END_SECONDS = 9.0   # YouTube's end screen is 5–20 s; one scene of 9.5 s or more stops the engine
+END_WORDS = ["이어서 보면 좋은 이야기", "다음 영상", "내 강점이 궁금하다면", "마이인 진단"]
+
+
+def report_sheet(ep):
+    """키콘텐츠: the five cards of the public report sample on one sheet of 1920×1080 (the engine cuts its papers out of that size; the file is
+    twice as fine), taken once per episode. Returns [{card, head}] as [x, y, w, h] each, None when the page could not be taken."""
+    folder = os.path.join(ep, "report")
+    kept = os.path.join(folder, "boxes.json")
+    if not os.path.exists(kept):
+        from PIL import Image
+        os.makedirs(folder, exist_ok=True)
+        if subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "report_shot.js"), folder], env=browser_env()).returncode: return None
+        sheet, boxes = Image.new("RGB", (3840, 2160), "white"), []
+        for i, (hx, hy, hw, hh) in enumerate(json.load(open(os.path.join(folder, "heads.json")))):
+            card = Image.open(os.path.join(folder, f"step{i + 1}.png")).convert("RGB")
+            card = card.crop((0, 0, min(card.width, 1260), min(card.height, 1060)))
+            card.paste("white", (0, 0, card.width, 6))   # the grey edge of the page behind it
+            x, y = 640 * (i % 3), 540 * (i // 3)
+            sheet.paste(card, (2 * x, 2 * y))
+            boxes.append({"card": [x, y, card.width // 2, card.height // 2], "head": [x + hx, y + hy, hw, hh]})
+        sheet.save(os.path.join(folder, "myin_report.png"))
+        json.dump(boxes, open(kept, "w"))
+    return json.load(open(kept))
+
+
+def report_papers(rows, boxes):
+    """[[when, card 1–5, underline its name]] → the article template's papers, side by side in the order they are said and as large as fits."""
+    cards = [boxes[n - 1] for _, n, *_ in rows]
+    s = min(1.5, (1700 - 92 * len(cards)) / sum(b["card"][2] for b in cards), 600 / max(b["card"][3] for b in cards))
+    left = (1920 - sum(b["card"][2] * s + 52 for b in cards) - 40 * (len(cards) - 1)) / 2
+    top = 470 - (max(b["card"][3] for b in cards) * s + 44) / 2
+    docs = []
+    for (at, _, *mark), b in zip(rows, cards):
+        docs.append({"img": "media/myin_report.png", "c": b["card"], "s": round(s, 3), "at": at, "x": round(left), "y": round(top),
+                     **({"mk": [[*b["head"], at + "+0.6"]]} if mark and mark[0] else {})})
+        left += b["card"][2] * s + 92
+    return docs
+
+
+def end_slots(scene):
+    """The last scene of a 키콘텐츠: where the next video (large) and the 진단 카드 (small) go in Studio, in the engine's own parts."""
+    title, video, ask, link = END_WORDS
+    html = (f'<div class="fp-t2 a" data-at="end" style="left:160px;top:130px;width:1600px">{title}</div>'
+            f'<div class="fp-box a" data-at="end" style="left:160px;top:260px;width:1080px;height:608px"><div>{video}</div></div>'
+            f'<div class="fp-t3 a" data-at="end+0.4" style="left:1340px;top:330px;width:460px">{ask}</div>'
+            f'<div class="fp-box sel a" data-at="end+0.4" style="left:1340px;top:410px;width:400px;height:400px"><div>{link}</div></div>')
+    return {"id": scene["id"], "type": "free", "from": "end", "to": "END", "bg": "light", "srole": "마무리", "html": html, "fallback": {"type": "end"}}
+
+
+def key_screens(ep, plan, seconds):
+    """키콘텐츠 (대표 2026-12-29): the scenes the OS marks for it — `report` becomes the report sample's cards, the end scene the two places
+    of the end screen (outside the 10% of 자유 장면 the engine allows a video of `seconds`). Returns what assets.json needs for them; {} for
+    any other video."""
+    if not plan.get("key"): return {}
+    asks = [s for s in plan["scenes"] if s.get("report")]
+    boxes = report_sheet(ep) if asks else None
+    for s in asks:
+        if boxes: s.update(docs=report_papers(s.pop("report"), boxes), src=REPORT_SRC, chapnote=[s["from"], REPORT_NOTE, 100, 56, 64])
+        else: s["need"] = "마이인 보고서 견본"   # empty_pictures: no video is drawn without it
+    plan["scenes"][-1] = end_slots(plan["scenes"][-1])
+    return {"endpad": END_SECONDS, "free_max": round(0.1 + END_SECONDS / seconds, 3), "screen_ok": [REPORT_SRC, REPORT_NOTE, *END_WORDS], **({"pics": [{"file": os.path.join(ep, "report", "myin_report.png")}]} if boxes else {})}
+
+
 def put_plan(work, plan_file):
     ep, songs = os.path.join(work, "r16"), store_songs(work)
     plan = json.load(open(plan_file, encoding="utf-8"))
@@ -332,12 +397,13 @@ def put_plan(work, plan_file):
     with ThreadPoolExecutor(4) as pool: files = dict(zip(need, pool.map(lambda cid: cut_clip(os.path.join(ep, "broll"), cid, clips[cid], need[cid]), need)))
     plan, stock = place_broll(plan, lambda cid, clip: files.get(cid), out)
     plan["scenes"] = [unmark(s) if s.get("type") in PLAIN else s for s in plan["scenes"]]
+    key = key_screens(ep, plan, max(tl["iv"]["dur"], 60))
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
     path = os.path.join(ep, "assets.json")
     assets = json.load(open(path, encoding="utf-8"))
-    kept = [s for s in assets.get("stock", []) if not s.get("broll")]
-    changed, old = kept + stock != assets.get("stock", []), cut_short(ep)
-    if changed: json.dump({**assets, "stock": kept + stock}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
+    now = {**assets, "stock": [s for s in assets.get("stock", []) if not s.get("broll")] + stock, **key}
+    changed, old = now != {"stock": [], **assets}, cut_short(ep)
+    if changed: json.dump(now, open(path, "w", encoding="utf-8"), ensure_ascii=False)
     if old: cut_voice(work, ep)
     again = take_dropped(work, ep)
     if changed or old or again or new_songs(ep, songs):
