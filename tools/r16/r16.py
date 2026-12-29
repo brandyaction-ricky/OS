@@ -351,14 +351,14 @@ def report_sheet(ep):
 def report_papers(rows, boxes):
     """[[when, card 1–5, underline its name]] → the article template's papers, side by side in the order they are said and as large as fits."""
     cards = [boxes[n - 1] for _, n, *_ in rows]
-    s = min(1.5, (1700 - 92 * len(cards)) / sum(b["card"][2] for b in cards), 600 / max(b["card"][3] for b in cards))
-    left = (1920 - sum(b["card"][2] * s + 52 for b in cards) - 40 * (len(cards) - 1)) / 2
+    s = min(1.5, (1852 - 124 * len(cards)) / sum(b["card"][2] for b in cards), 600 / max(b["card"][3] for b in cards))
+    left = (1920 - sum(b["card"][2] * s + 52 for b in cards) - 72 * (len(cards) - 1)) / 2
     top = 470 - (max(b["card"][3] for b in cards) * s + 44) / 2
     docs = []
     for (at, _, *mark), b in zip(rows, cards):
         docs.append({"img": "media/myin_report.png", "c": b["card"], "s": round(s, 3), "at": at, "x": round(left), "y": round(top),
                      **({"mk": [[*b["head"], at + "+0.6"]]} if mark and mark[0] else {})})
-        left += b["card"][2] * s + 92
+        left += b["card"][2] * s + 124   # its paper edge 52, a gap of 72: the slow zoom brings them closer
     return docs
 
 

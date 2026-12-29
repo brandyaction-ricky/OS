@@ -75,7 +75,7 @@ export async function checkR16Result(value: unknown, r16: R16Part, purpose?: str
   const told = [...(clips.size ? [`배경 영상 ${clips.size}개: 스톡 ${stock} · 직접 촬영 ${clips.size - stock}`] : []), ...r16PlainNotes(result.storyboard)];
   // where each clip sits in the warehouse, for the render PC (tools/r16/r16.py place_broll)
   const broll_clips = Object.fromEntries([...clips].map(([id, c]) => [id, { file: c.file, start: c.start, end: c.end }]));
-  return { storyboard: { ...(result.storyboard as Record<string, unknown> & { scenes: unknown[] }), broll_clips, ...(purpose === "판매형" ? { key: true } : {}) }, assets: [], fuzzy: [] as string[],
+  return { storyboard: { ...(result.storyboard as Record<string, unknown> & { scenes: unknown[] }), broll_clips, key: purpose === "판매형" || undefined }, assets: [], fuzzy: [] as string[],
     reasons: { metaphors: "r16 엔진은 비유 장면 대신 엔진의 틀로 그려요.", cta: "r16 엔진 영상은 구독 대사를 따로 넣지 않아요.", summary: "r16 엔진은 한 장 정리를 따로 두지 않아요." },
     notes: [...told, ...notes.map((s) => `설계 메모: ${s}`)] };
 }
