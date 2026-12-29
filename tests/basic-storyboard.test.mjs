@@ -51,26 +51,28 @@ test("베마이 장면표: what the renderer cannot draw comes back to the staff
 test("베마이 화면 스타일 r11: the guide's numbers, a background by role, the person on a light background in a guide pose, no accent on red; a v6 run is unchanged", () => {
   const r11 = { scenes: [
     { at: "마케팅을 처음부터", part: "S03", bg: "black", lines: ["마케팅을 다시 배우면"] },
-    { at: "물건 하나", part: "C01", bg: "gray", pose: "flag", lines: ["같은 물건으로", "광고를 *두 번*"], reveal: "광고를 꼭" },
+    { at: "물건 하나", part: "C04", bg: "gray", pose: "flag" },
     { at: "누구한테 쓴", part: "S04", bg: "white", lines: ["누구한테 쓴 거예요?", "광고부터 써 놓은 것"], reveal: "이건 광고부터" },
     { at: "인스타에서 봤는데", part: "S02", bg: "gray", lines: ["인스타에서 봤는데", "*네이버에서* 샀다"] },
   ] };
   const ok = checkBasic(r11, { words, durationSeconds: duration, look: "r11" });
   assert.deepEqual(ok.issues, []);
   assert.equal(ok.story.look, "r11");
-  assert.deepEqual(ok.story.scenes.map((s) => [s.part, s.bg]), [["S03", "black"], ["C01", "gray"], ["S04", "white"], ["S02", "gray"]]);
+  assert.deepEqual(ok.story.scenes.map((s) => [s.part, s.bg]), [["S03", "black"], ["C04", "gray"], ["S04", "white"], ["S02", "gray"]]);
   assert.equal(ok.story.scenes[1].pose, "flag");
   assert.equal(ok.story.scenes[2].reveal, 9.6);
   assert.equal(checkBasic(good, { words, durationSeconds: duration }).story.look, undefined, "v6 stays v6");
   const bad = { scenes: [
     { at: "마케팅을 처음부터", part: "S01", lines: ["마케팅을 처음부터"] },
-    { at: "물건 하나", part: "C01", bg: "black", pose: "point", lines: ["같은 물건으로", "광고를 *두 번*"] },
+    { at: "물건 하나", part: "C04", bg: "black", pose: "point", caption: "예시", lines: ["같은 물건으로", "광고를 *두 번*"] },
     { at: "누구한테 쓴", part: "S08", bg: "red", lines: ["*장 전환*"] },
     { at: "인스타에서 봤는데", part: "S04", bg: "gray", lines: ["열다섯 글자를 넘는 핵심 한 줄입니다", "답"] },
   ] };
   const text = checkBasic(bad, { words, durationSeconds: duration, look: "r11" }).issues.join("\n");
-  assert.match(text, /\[장면 1\] part는 S02 · S03 · S04 · S08 · C01 · C02 · C03 · A01 · A02 · S48 · D01/);
-  assert.match(text, /\[장면 2\] C01의 bg\(배경\)는 white · gray 중 하나/);
+  assert.match(text, /\[장면 1\] part는 S02 · S03 · S04 · S08 · C04 · A01 · A02 · S48 · D01/);
+  assert.match(text, /\[장면 2\] C04의 bg\(배경\)는 white · gray 중 하나/);
+  assert.match(text, /\[장면 2\] C04는 글자 없이 인물만/);
+  assert.match(text, /\[장면 2\] C04에는 캡션\(caption\)을 쓰지 않아요/);
   assert.match(text, /\[장면 2\] pose는 ok · flag · hips · news · walk 중 하나/);
   assert.match(text, /\[장면 3\] 메인 레드 바탕에는 강조/);
   assert.match(text, /\[장면 4\] 1번째 줄은 15자까지/);
@@ -194,15 +196,17 @@ test("베마이 r11 구성 화면 · 사물: the forms take their words like dia
   assert.match(text, /D09 1번째 항목은 띄어쓰기 없는 낱말이 5자까지/);
 });
 
-test("베마이 r11: no small line alone for long, 1.5 s to read what appeared last, no bubble beside the person", () => {
+test("베마이 r11: no small line alone for long, 1.5 s to read what appeared last, no bubble, no words beside the person (정본 2026-12-29)", () => {
   const text = [one({ part: "S02", bg: "gray", lines: ["같은 물건으로", "광고를 *두 번*"], reveal: "누구한테 쓴" }), one({ part: "S04", bg: "black", lines: ["몇 번 쓸까?", "두 번"], reveal: "붙인 거예요" }),
-    one({ part: "C02", bg: "white", bubble: "누구한테?", lines: ["나중에 정한 타깃"] }), one({ part: "C03", bg: "white", lines: ["게임 속에서", "NPC"] })].flatMap((r) => r.issues).join("\n");
+    one({ part: "S02", bg: "white", bubble: "누구한테?", lines: ["나중에 정한 타깃"] }), one({ part: "C02", bg: "white", lines: ["나중에 정한 타깃"] })].flatMap((r) => r.issues).join("\n");
   assert.match(text, /작은 상황 줄만 5\.4초 떠 있어요\(2초까지\) — 질문과 답이면 S04로/);
   assert.match(text, /답이 뜬 뒤 1\.2초 만에 장면이 끝나요 — 마지막 것이 뜨고 1\.5초는/);
   assert.match(text, /말풍선\(bubble\)은 쓰지 않아요/);
-  assert.match(text, /C03는 lines 3~4줄이에요/);
-  const npc = one({ part: "C03", bg: "white", pose: "walk", lines: ["게임 속에서", "길을 알려 주고", "필요한 걸 챙겨 주는", "NPC"], reveal: "누구한테 쓴" });
-  assert.deepEqual(npc.issues, []);
+  assert.match(text, /\[장면 2\] C02\(인물 옆 문장\)은 이제 쓰지 않아요 — 인물이 필요하면 글자 없이 C04/);
+  assert.equal(one({ part: "C04", bg: "white" }).story.scenes[1].pose, "ok", "the default pose, no words");
+  const look = readFileSync(new URL("../tools/basic/look_r11.py", import.meta.url), "utf8");
+  assert.match(look, /if scene\["part"\] == "C04":[^\n]*\n\s+layer\.alpha_composite\(img, \(960 - img\.width \/\/ 2/, "drawn in the middle");
+  assert.match(look, /in \("C01", "C02", "C03", "C04"\)/, "a list made before still draws");
 });
 
 test("베마이 r11: a subtitle stops where the picture answers, whatever way its numbers are spelled", () => {

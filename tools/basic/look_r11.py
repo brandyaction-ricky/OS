@@ -1,8 +1,8 @@
 """베마이 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15; OS 문서 「베이직한 마케팅 이야기 — 화면 스타일 정본」).
 
 The guide's scene numbers (S02 · S03 · S04 · S08 text, D01–D36 diagrams in diagram_r11.py, S13–S47 cards and O01–O03 things in s_forms.py,
-C01–C03 a person in one of the guide's five basic poses beside the words, pose/<key>.png on the render PC (full body, black lines, so on
-white or light gray only); A01 · A02 the designer's situation pictures, art/<key>.png on the render PC; S48 the end screen; v6 itself is
+C04 a person in one of the guide's five basic poses, alone in the middle, pose/<key>.png on the render PC (full body, black lines, so on
+white or light gray only; C01–C03 put words beside it, only in lists made before 2026-12-29); A01 · A02 the designer's situation pictures, art/<key>.png on the render PC; S48 the end screen; v6 itself is
 drawing.py, left as is for videos already made), drawn to the guide: a background by role
 (black · main red · white · light gray), 페이퍼로지 7Bold core line, Pretendard Medium situation line, a KoPubWorld 돋움 subtitle bar
 that never hides, fades and dissolves instead of cuts. Values not in the guide are marked 「가이드 밖」 for the owner to confirm."""
@@ -144,7 +144,7 @@ def pose(key, height):
 
 
 def person(scene):
-    return scene["part"] in ("C01", "C02", "C03")
+    return scene["part"] in ("C01", "C02", "C03", "C04")
 
 
 def words(layer, line, size, x, cy, ink, accent, opacity=1.0, face="core"):
@@ -154,9 +154,12 @@ def words(layer, line, size, x, cy, ink, accent, opacity=1.0, face="core"):
 
 
 def beside(layer, scene, ink, accent, situation, shown):
-    """인물과 옆 문장: C01 인물 왼쪽, C02 인물 오른쪽, C03 인물 왼쪽 + 상황 · 설명 · 답(마지막 줄, reveal에 뜸)."""
+    """인물 C04 가운데, 또는 인물과 옆 문장(2026-12-29 전 장면표): C01 인물 왼쪽, C02 인물 오른쪽, C03 인물 왼쪽 + 상황 · 설명 · 답(마지막 줄, reveal에 뜸)."""
     side = "right" if scene["part"] == "C02" else "left"
     img = pose(scene.get("pose", "ok"), FIGURE)
+    if scene["part"] == "C04":   # 인물만: 가운데, 글자 없음 — the same middle as a picture alone
+        layer.alpha_composite(img, (960 - img.width // 2, ALONE_Y - FIGURE // 2))
+        return
     layer.alpha_composite(img, (FIGURE_X[side] - img.width // 2, 490 - FIGURE // 2))
     x = WORDS_X["left" if side == "right" else "right"]
     lines = scene.get("lines", [])
