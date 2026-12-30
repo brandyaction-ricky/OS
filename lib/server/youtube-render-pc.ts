@@ -38,7 +38,7 @@ export const renderPcSignalSchema = z.object({
   // 작업 취소: this worker forgets a stop once its work ends, so the OS may also stop a run a person cancelled.
   cancels: z.boolean().optional(),
   // 대기 순서 (요청 2026-12-29): the voices this PC takes, the same words as on its claims — the B-roll-model voice is on one PC only.
-  can: z.object({ short: z.boolean().optional(), broll: z.boolean().optional(), basic: z.boolean().optional(), r16: z.boolean().optional(), screen: z.boolean().optional() }).strict().optional(),
+  can: z.object({ short: z.boolean().optional(), broll: z.boolean().optional(), basic: z.boolean().optional(), r16: z.boolean().optional(), screen: z.boolean().optional(), s3: z.boolean().optional() }).strict().optional(),
 }).strict();
 // since: when a named PC began reporting its current engine. idleSince: when it was first seen with nothing to make (대기 순서).
 type Signal = Omit<z.infer<typeof renderPcSignalSchema>, "action" | "pc"> & { at: string; since?: string; idleSince?: string };

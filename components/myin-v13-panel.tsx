@@ -199,7 +199,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   /** B-roll 에세이형 (기획안 형식): 제작 설정 asks its 화면 스타일 before the run exists. */ broll?: boolean;
   /** 담백판 (관점형 · 관점 전달형): read without 문장별 연기 지시, so the choice and its cost are not shown. */ plainVoice?: boolean }) {
   const cost = useCostConfirm(), { myinVoice, sonnet } = useCostModels();
-  // Fish drama-3 bills by the bytes it reads; ask before a new script is voiced, and before the storyboard's 구독 요청 lines are.
+  // Fish bills by the bytes it reads; ask before a new script is voiced, and before the storyboard's 구독 요청 lines are.
   const askVoice = async (text: string, again: string, takes = false) => {
     if (!text.trim() || recycled) return true;
     const estimate = voiceEstimate(text, myinVoice);
@@ -577,7 +577,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <CostTag kind="paid" amount={startAmount} upTo={startSettings.confirm === "auto"} /></div></div> : null}
     {allSteps(<>
     <Step index={0} state={step1} title="음성과 받아쓰기·자막" idBase="myin-step">
-      <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? `확정한 대본을 ${hasOwnVoice(run?.shortFormat ?? format) ? "이 포맷의 목소리(회사 목소리가 아닌 포맷 전용 음성)" : "대표 목소리"}로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요.` : "승인된 원고를 대표 목소리(drama-3)로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
+      <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? `확정한 대본을 ${hasOwnVoice(run?.shortFormat ?? format) ? "이 포맷의 목소리(회사 목소리가 아닌 포맷 전용 음성)" : "대표 목소리"}로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요.` : "승인된 원고를 대표 목소리로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
       {run?.scriptChanged ? <p className="yt-note yt-warn">{short ? "확정한 대본이 바뀌었어요. 아래 작업은 옛 대본으로 만든 것이라 더 진행되지 않아요. 새로 만들면 기획표와 미리보기 확인도 다시 거쳐요." : "구성안 원고가 바뀌었어요. 아래 작업은 옛 원고로 만든 것이라 더 진행되지 않아요. 새로 만들면 기획표와 미리보기 확인도 다시 거쳐요."}</p> : null}
       {!run || (run.status === "blocked" && !run.words) || run.scriptChanged ? <>{stopStart}<div className="yt-actions">
         <button type="button" className="primary-button" disabled={Boolean(busy || cannotStart)} onClick={() => void start()}>{busy === "start" ? "시작하는 중…" : run?.scriptChanged ? short ? "바뀐 대본으로 음성 다시 만들기" : "바뀐 원고로 v13 음성 다시 만들기" : run ? short ? "음성 다시 시작" : "v13 음성 다시 시작" : short ? "음성 만들기" : "v13 음성 만들기"}</button>
