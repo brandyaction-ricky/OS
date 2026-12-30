@@ -1,0 +1,192 @@
+@layer os.vendor, os.base, os.legacy, os.kit, os.screen;
+@layer os.screen {
+  .panel {
+    scroll-margin-top: 76px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    background: var(--panel);
+    color: var(--text);
+  }
+  .head,
+  .actions,
+  .caption {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .head span {
+    color: var(--mint);
+    background: var(--mint-soft);
+    padding: 5px 10px;
+    border-radius: 18px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .split {
+    display: grid;
+    gap: 16px;
+    container-type: inline-size;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+  .preview,
+  .copy {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .preview video {
+    width: 100%;
+    display: block;
+    max-height: 46vh;
+    background: var(--bg);
+    border-radius: 10px;
+  }
+  .preview .player {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    padding: 4px 0;
+  }
+  .preview .player input[type="range"] {
+    flex: 1;
+    min-width: 28px;
+    height: 32px;
+    padding: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .preview .player button[type="button"] {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .preview .player span {
+    flex: none;
+  }
+  .caption {
+    margin: 10px 0;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .caption a,
+  .cues button {
+    color: var(--accent-2);
+  }
+  .cues summary,
+  .setup summary {
+    font-weight: 600;
+    cursor: pointer;
+    padding: 10px 0;
+  }
+  .cues > div {
+    overflow: auto;
+    max-height: 240px;
+    overscroll-behavior: contain;
+  }
+  .cues > div > div {
+    padding: 10px;
+    border-top: 1px solid var(--line-soft);
+    display: grid;
+    gap: 5px;
+  }
+  .cues button {
+    text-align: left;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 4px 0;
+  }
+  .playing {
+    background: var(--accent-soft);
+  }
+  .cues textarea,
+  .setup input:not([type="checkbox"]) {
+    resize: vertical;
+    width: 100%;
+    min-width: 0;
+    border-radius: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: inherit;
+    padding: 8px;
+    font: inherit;
+    box-sizing: border-box;
+  }
+  .panel fieldset {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    margin: 0;
+    border: none;
+    padding: 0;
+  }
+  .panel label {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .panel input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--accent);
+    vertical-align: middle;
+  }
+  .times {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .checks legend {
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+  .panel p {
+    margin: 0;
+    line-height: 1.65;
+  }
+  .panel small,
+  .preview small {
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  .panel [role="alert"] {
+    color: var(--danger);
+  }
+  @container (min-width:570px) {
+    .split > .preview {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .split > .copy {
+      grid-column: 2;
+      grid-row: 1;
+      max-height: 68vh;
+      overflow: auto;
+    }
+  }
+  .split:has(> .copy) {
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  @media (max-width: 520px) {
+    .panel {
+      padding: 11px;
+    }
+    .actions button {
+      flex: 1;
+      min-height: 44px;
+    }
+    .cues > div {
+      max-height: 165px;
+    }
+  }
+}

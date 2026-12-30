@@ -20,6 +20,7 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 type Params={params:Promise<{resource:string;id:string;action:string}>};
 const reviewSchema=z.object({
+  mediaProof:z.string().regex(/^[0-9a-f]{64}$/).optional(),
   result:z.enum(["ready","changes"]),version:z.number().int().positive(),
   checks:z.array(z.object({key:z.string(),ok:z.boolean(),by:z.enum(["me","auto"])}).strict()).max(12),
   note:z.string().trim().max(3000).optional(),
@@ -205,6 +206,11 @@ export async function POST(request:Request,{params}:Params){
         return NextResponse.json({item:saved});
       }
       if(action==="send-to-review"){
+        if(current.metadata.channel==="threads"&&current.title.startsWith("[AI까치")){
+          const input=z.object({version:z.number().int(),mediaProof:z.string()}).strict().parse(await parseJson(request,1000));
+          if(input.version!==current.version)throw new ApiError(409,"AUTOMATION_CHANGED","최신 원고를 다시 불러와 주세요.");
+          await (await import("@/lib/server/threads-video")).reviewedMedia(current,input.mediaProof);
+        }
         if(!["draft","blocked"].includes(current.status))throw new ApiError(409,"ITEM_STATUS_CHANGED","제작 중 콘텐츠만 확인으로 보낼 수 있습니다.");
         validatePersonalItem(current.metadata,String(current.metadata.channel),String(current.owner_id));
         validateShortformReview(current.metadata);
@@ -226,6 +232,7 @@ export async function POST(request:Request,{params}:Params){
         const input=reviewSchema.parse(await parseJson(request,30_000));
         if(input.version!==current.version)throw new ApiError(409,"AUTOMATION_CHANGED","최신 원고를 다시 불러와 주세요.");
         if(current.metadata.channel==="threads"&&input.result==="ready"){
+          if(current.title.startsWith("[AI까치"))await (await import("@/lib/server/threads-video")).reviewedMedia(current,input.mediaProof);
           const issue=threadsClaimsProblem(current.metadata.posts,current.metadata.claims);
           if(issue)throw new ApiError(422,"THREADS_FACT_SOURCE_REQUIRED",issue);
         }

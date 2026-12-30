@@ -1308,6 +1308,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "Edits three deployed functions in place, each text matched exactly once; no table or row changes. Rollback: supabase/rollback/20261222180000_meeting_confirm_by_attendee.down.sql."
+    },
+    {
+      "file": "20261230140500_threads_video_review.sql",
+      "sha256": "28f14d438f5997315180a724adcd8e662016ec4cb6411d4cd289327f120953cb",
+      "purpose": "Private, revision-locked video review for AI까치 Threads drafts.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "New jobs table, draft and source guards. Disable the renderer and publishing before rollback."
     }
   ],
   "legacyMigrations": [

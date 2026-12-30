@@ -52,6 +52,9 @@ async function workspace(page: Page) {
       return json({ error: { message: "Unexpected mutation" } }, 400);
     }
     if (path === `threads-publication/${ITEM}`) return state.readFails ? json({ error: { message: "발행 상태를 다시 읽지 못했습니다." } }, 503) : json(state.readiness);
+    if (path === "topics") return json({topics:[]});
+    if (path === "jobs") return json({jobs:[]});
+    if (path === "reviewers") return json({reviewers:[],canReview:false,canManage:false});
     if (path === "items") return json({ items: [state.item] });
     if (path === "publications") return json({ publications: [] });
     if (path === "review-log") return json({ reviews: [] });
@@ -182,4 +185,75 @@ test("mobile keeps the main action clear and manual operations secondary", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: testInfo.outputPath("threads-api-mobile.png"), fullPage: true });
   expect(state.writes).toEqual([]);
+});
+
+for(const width of [1440,390]){
+ test("AI까치 one-screen video review "+width,async({page})=>{
+  test.skip(!process.env.KKACHI_FIXTURE,"Local MP4 fixture from the isolated encoder test.");
+  test.setTimeout(90000);
+  await page.setViewportSize({width,height:width===390?980:1080});
+  const state=await workspace(page);
+  const posts=["AI까치 영상 검수 테스트입니다.","첫 글에만 영상이 붙고 이 글은 답글로 이어집니다."];
+  state.item={...state.item,status:"draft",stage:"making",title:"[AI까치] 자막 검수용 예시",metadata:{...state.item.metadata,posts,
+    claims:posts.map((text,post)=>({text,post,sentence:0,source:"https://www.youtube.com/watch?v=a1234567890",kind:"fact"}))}};
+  const media={version:3,revision:2,stage:"ready",proof:"d".repeat(64),source:"https://www.youtube.com/watch?v=a1234567890",playback:"/fixture.mp4",korean:true,duration:4,
+    cues:[{start:0.1,end:1.75,original:"This is a test clip.",ko:"한글 자막을 확인하는 테스트 영상입니다."},{start:1.8,end:3.8,original:"Check the numbers.",ko:"수치와 고유명사를 확인하세요."}]};
+  await page.route("**/fixture.mp4",r=>r.fulfill({path:process.env.KKACHI_FIXTURE!,contentType:"video/mp4"}));
+  await page.route("**/api/v1/content/automation/threads-video/"+ITEM,r=>r.fulfill({json:media}));
+  await page.route("**/api/v1/content/automation/items/"+ITEM+"/*",r=>{
+    const action=r.request().url().split("/").pop();
+    const body=r.request().postDataJSON();
+    if(body.mediaProof!==media.proof||body.version!==state.item.version||!["send-to-review","review"].includes(action!))return r.abort();
+    state.item.status=action==="review"?"ready":"review";state.item.version++;media.version++;
+    return r.fulfill({json:{item:state.item}});
+  });
+  state.readiness.connections=[connection(OWNER,"ai.kkachi")];
+  state.readiness.mode="mock";state.readiness.connections[0].mock=true;
+  Object.assign(state.readiness,{media});
+  await page.goto("/automation/threads?sel="+ITEM);
+  const region=page.getByRole('region',{name:'AI까치 원고와 영상 검수'});
+  const next=region.getByRole('button',{name:'이 화면에서 최종 확인'});
+  await expect(next).toBeEnabled({timeout:30000});
+  await expect(region.getByText(posts[0])).toBeVisible();
+  const clip=region.locator("video");
+  await region.getByRole("button",{name:"00:01부터 재생"}).click();
+  await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).currentTime)).toBeGreaterThan(1.7);
+  await clip.evaluate(el=>(el as HTMLVideoElement).pause());
+  await expect.poll(()=>region.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
+  await region.evaluate(el=>el.scrollIntoView({block:"center"}));
+  await expect.poll(()=>clip.evaluate(el=>(el as HTMLVideoElement).readyState)).toBeGreaterThan(1);
+  if(process.env.KKACHI_SHOTS)await region.screenshot({path:process.env.KKACHI_SHOTS+"/review-"+width+".png"});
+  const edit=region.getByLabel('1번 한글 자막');
+  await edit.fill('고친 자막');await expect(next).toBeDisabled();
+  await edit.fill(media.cues[0].ko);
+  await next.click();
+  const ready=region.getByRole("button",{name:"검수 완료 · 발행 준비"});
+  await expect(ready).toBeDisabled();
+  for(const c of await region.getByRole('checkbox').all())await c.check();
+  await ready.click({timeout:10000});
+  await expect(panel(page).locator("video")).toBeVisible();
+  await expect(panel(page).getByRole("button",{name:"모의 API 발행 확인"})).toBeDisabled();
+  expect(state.writes).toHaveLength(0);
+  expect(state.external.filter(x=>x.includes("graph.threads"))).toHaveLength(0);
+ });
+}
+
+test("AI까치 원본이 없는 인터뷰는 글만 보내거나 별도 검수함에서 승인할 수 없다",async({page})=>{
+  const state=await workspace(page);
+  const post="원본 대기 검수용입니다.";
+  state.item={...state.item,title:"[AI까치] 인터뷰",status:"draft",stage:"making",metadata:{
+    ...state.item.metadata,posts:[post],claims:[{text:post,post:0,sentence:0,source:"https://youtu.be/a1234567890?t=441s",kind:"fact"}]}};
+  await page.route("**/api/v1/content/automation/threads-video/"+ITEM,r=>r.fulfill({json:{revision:0,version:3,stage:"empty"}}));
+  await page.goto("/automation/threads?sel="+ITEM);
+  const review=page.getByRole("region",{name:"AI까치 원고와 영상 검수"});
+  await expect(review.getByText("원본 대기",{exact:true})).toBeVisible();
+  await expect(review.getByText("영상이 없는 소식으로 확인")).toHaveCount(0);
+  await expect(review.getByRole("button",{name:"이 화면에서 최종 확인"})).toBeDisabled();
+  await review.getByText("원본 영상 연결하기").click();
+  await expect(review.getByLabel("시작(초)")).toHaveValue("441");
+  state.item.status="review";state.item.version++;
+  await page.goto("/automation/review?sel="+ITEM);
+  await expect(page.getByRole("link",{name:/AI까치 원고와 영상 검수하기/})).toBeVisible();
+  await expect(page.getByText("직접 확인 5개")).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
 });
