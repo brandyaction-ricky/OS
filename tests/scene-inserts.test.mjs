@@ -200,5 +200,6 @@ test("the button is only where the renderer can show it, and the four render ste
     assert.match(media, new RegExp(`z\\.literal\\("myin_${step}_claim"\\)[^\\n]*inserts: z\\.literal\\(true\\)\\.optional\\(\\)`));
     assert.match(worker, new RegExp(`action: "myin_${step}_claim"[^\\n]*\\.\\.\\.insertClaim`));
   }
+  assert.match(read("components/myin-scene-notes.tsx"), /drawn\?\.scenes\.includes\(n\) && sheets\.drawn\.scenes\.length < cells\.length \?/, "「다시 그린 장면」 only where some were kept");
   assert.match(read("tools/r16/engine/2026-12-30-insert.patch"), /\+    const red = sc\.filter\(o => o\.x\.insert \|\|/);
 });

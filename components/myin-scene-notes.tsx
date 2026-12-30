@@ -214,7 +214,8 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
           if (cell > 0 && cells[cell - 1] === n) return <figure key={`c${cell}`} className="yt-scene">{image}<small>#{n} 이어서</small></figure>;
           return <figure key={`c${cell}`} id={`yt-scene-${n}`} className="yt-scene">
             {image}
-            {sheets.drawn?.scenes.includes(n) ? <small className="yt-chip">다시 그린 장면</small> : null}
+            {/* A renderer with its own drawing draws every scene again, the unchanged ones too: the mark would say nothing there. */}
+            {sheets.drawn?.scenes.includes(n) && sheets.drawn.scenes.length < cells.length ? <small className="yt-chip">다시 그린 장면</small> : null}
             {multi ? <label className={`yt-scene-btn${chosen.includes(n) ? " yt-has" : ""}`}><input type="checkbox" checked={chosen.includes(n)}
               onChange={(event) => setChosen((now) => event.target.checked ? [...now, n] : now.filter((x) => x !== n))} /> #{n} 고르기</label>
               : <button type="button" className={`yt-scene-btn${here.length ? " yt-has" : ""}`} aria-expanded={shown === n} onClick={() => { setShown(shown === n ? null : n); setDraft(""); }}>
