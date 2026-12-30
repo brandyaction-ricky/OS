@@ -1,7 +1,7 @@
 // 대기 순서 (로건 요청 94ba5545, 2026-11-17; 영상 QA 4단계 2026-12-22): a render PC makes one thing at a time, so a video that waits says what
 // the PC is on now, how many are ahead and about when it starts — at every step, not only the voice.
 // ahead: every video that goes first on that PC, the one being made included. stuck: a PC that could take it is on and idle, and has not.
-export interface VoiceQueue { pcOn: boolean; ahead: number; minutes: number; stuck?: boolean; now: { title: string; stage: string; left: number; passed?: number } | null }
+export interface VoiceQueue { pcOn: boolean; ahead: number; minutes: number; stuck?: boolean; /** a first voice waits for the PC with an earlier voice of the video (앞 음성 다시 쓰기) */ kept?: boolean; now: { title: string; stage: string; left: number; passed?: number } | null }
 
 /** What a step's length depends on; `seconds` = the voice's length (made, or estimated from the 원고), `make` = the paragraphs to voice. */
 export interface StepRun { stage: string | null; short?: boolean; renderer?: string | null; paragraphs: number; make?: number; seconds: number; fixes?: number; quick?: boolean; /** the 쉼 점검's second reading */ again?: boolean }
@@ -129,7 +129,7 @@ export function makeView(f: MakeFacts, from = Date.now()): MakeView {
   const name = q?.now?.title ? `「${q.now.title.length > 24 ? `${q.now.title.slice(0, 24).trimEnd()}…` : q.now.title}」` : "다른 작업";
   const line = f.turn !== "work" || f.stepNo === 2 ? ""
     : f.waiting ? (!q ? `${f.maker}가 켜져 있으면 가져가요` : !q.pcOn ? queueText(q, from) : q.stuck ? "컴퓨터는 켜져 있어요. 5분이 넘어도 그대로면 개발 담당에게 알려 주세요"
-      : q.now ? `지금 만드는 영상: ${name} ${STAGE_NAME[q.now.stage] ?? ""}${q.now.passed === undefined ? "" : ` · ${span(q.now.passed)}째`} · ${at(q.minutes)} 우리 차례` : "영상 만드는 컴퓨터가 1분 안에 가져가요")
+      : q.now ? `지금 만드는 영상: ${name} ${STAGE_NAME[q.now.stage] ?? ""}${q.now.passed === undefined ? "" : ` · ${span(q.now.passed)}째`} · ${at(q.minutes)} 우리 차례${q.kept ? " · 앞에 만든 음성을 다시 쓰려고 그 컴퓨터를 기다려요" : ""}` : "영상 만드는 컴퓨터가 1분 안에 가져가요")
     : [f.count ? countText(f.count) : f.doing ? PART[f.doing] : "", f.passed === null ? "" : `${span(f.passed)}째`, end === null ? "" : `${span(end)}쯤 남았어요`].filter(Boolean).join(" · ");
 
   const checks = f.who === "담당자" ? "담당자가 확인" : `${f.who} 님이 확인`;
