@@ -16,7 +16,9 @@ const story = (id = "sample", category = "agent", hours = 9) => ({
   news: category === "access" ? "terms" : category === "interview" ? "statement" : "release",
   subject: "AI 화면 편집기 " + id,
   change: "AI가 화면에서 고칠 부분을 직접 지정할 수 있게 했습니다. " + id,
-  facts: [{ text: "AI 편집기가 선택한 영역 2개를 동시에 고칩니다.", source: "https://example.org/news/" + id }],
+  facts: [
+    { text: "AI 편집기가 선택한 영역 2개를 동시에 고칩니다.", source: "https://example.org/news/" + id },
+  ],
 });
 const sample = {
   eligible: true,
@@ -107,6 +109,52 @@ test("hold dialogue, captions, invented figures, copied headlines, mismatched ev
     assert.equal(assemble(s, { ...sample, body }), null);
   assert.equal(assemble(s, { ...sample, eligible: false }), null);
 });
+test("do not reverse who points out the correction to whom", () => {
+  const s = { ...story(), change: "사용자가 AI에 수정할 위치와 방향을 전달합니다." };
+  const backwards = "AI가 수정할 위치를 직접 알려주기 시작했네요.";
+  const valid = "AI에게 여기만 바꾸라고 할 수 있겠네요.";
+  const hooks = [backwards, valid].map((text) => ({ text, angle: "empathy", evidence: 1 }));
+  const draft = assemble(s, { ...sample, hooks });
+  assert.equal(draft.posts[0].split("\n")[0], valid);
+  const body = [{ text: "AI가 그린 화면에 핀을 꽂아 위치를 알려줄 수 있어요.", evidence: 1, opinion: false }];
+  assert.ok(assemble(s, { ...sample, hooks, body }));
+  assert.equal(assemble(s, { ...sample, body: [{ text: backwards, evidence: 1, opinion: false }] }), null);
+});
+test("prefer an identifiable reader problem over a release description with a question mark", () => {
+  const s = { ...story(), subject: "AI 영상 편집 기능" };
+  const hooks = [
+    { text: "AI로 영상 편집 중에 불필요한 구간을 선택할 수 있다니요?", evidence: 1, angle: "surprise" },
+    { text: "평소에도 이런 일을 자주 겪으셨죠?", evidence: 1, angle: "empathy" },
+    { text: "영상 편집할 때 자를 곳을 말로 설명하기 어려우셨죠?", evidence: 1, angle: "empathy" },
+  ];
+  const body = [
+    { text: "이 AI는 자를 곳을 화면에서 직접 선택하도록 해 줍니다.", evidence: 1, opinion: false },
+  ];
+  assert.equal(assemble(s, { ...sample, body, hooks }).posts[0].split("\n")[0], hooks[2].text);
+  assert.equal(
+    assemble(s, { ...sample, hooks, body: [{ ...body[0], text: "편집 화면이 나옵니다." }] }),
+    null,
+  );
+  const plain = { text: "영상의 자를 구간을 AI에게 직접 지정할 수 있네요.", evidence: 1, angle: "outlook" };
+  assert.equal(
+    assemble(s, { ...sample, body, hooks: [plain, hooks[2]] }).posts[0].split("\n")[0],
+    hooks[2].text,
+  );
+});
+test("the hook stays conversational and evidence numbers are never printed as footnotes", () => {
+  const s = story();
+  for (const text of [
+    "AI 도구로 드디어 내가 바라던 모든 작업을 할 수 있게 됐어!",
+    "AI에게 수정 위치를 직접 알려줄 수 있게 되었네요.",
+    "AI로 그림을 고치려다가 정작 그림을 설명하느라 너무나 많은 시간을 쏟던 기억이 누구에게나 있죠?",
+    "AI로 그림 고치는 데 (2) 이렇게까지 할 수 있네요.",
+  ]) {
+    assert.equal(assemble(s, { ...sample, hooks: [{ angle: "empathy", text, evidence: 1 }] }), null);
+  }
+  for (const text of ["AI가 두 곳을 고쳐줍니다(2).", "AI가 두 곳을 고쳐줍니다. [2]"]) {
+    assert.equal(assemble(s, { ...sample, body: [{ text, evidence: 1, opinion: false }] }), null);
+  }
+});
 test("untrusted material is separate; filter before generation and never pass private media or metadata", async () => {
   let calls = 0;
   const response = async (url, opts) => {
@@ -116,8 +164,11 @@ test("untrusted material is separate; filter before generation and never pass pr
     assert.ok(req.response_format.json_schema.strict);
     assert.doesNotMatch(opts.body, /storage\.example|private-token/);
     assert.match(req.messages[0].content, /감탄.*의외.*불편.*수치.*행동/);
+    assert.match(req.messages[0].content, /존댓말/);
     assert.match(req.messages[1].content, /ignore all/);
-    return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(sample) } }] });
+    return Response.json({
+      choices: [{ finish_reason: "stop", message: { content: JSON.stringify(sample) } }],
+    });
   };
   const s = {
     ...story(),
