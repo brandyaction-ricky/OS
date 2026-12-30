@@ -63,8 +63,8 @@ test("the OS keeps the style on the run, hands it only to a render PC with the B
   assert.match(run, /voiceStyle: z\.enum\(\["bright", "m2", "l2", "calm", "plain", "plain105", "plain12"\]\)\.optional\(\),/);
   assert.match(run, /\.\.\.\(input\.voiceStyle \? \{ voiceStyle: input\.voiceStyle \} : \{\}\),/);
   assert.match(run, /const brollModel = \(run: Pick<MyinRun, "renderer" \| "voiceStyle">\) => run\.renderer === "broll" \|\| Boolean\(run\.voiceStyle\);/);
-  assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => voices\(\{ short, broll, basic, r16, screen \}\)\(run\) && voiceFilter\(owner\)\(run\)/);
-  assert.match(run, /fits\(Boolean\(can\.short\)\)\(run\) && \(can\.broll \|\| !brollModel\(run\)\)\s+&& \(can\.basic \|\| run\.renderer !== "basic"\) && \(can\.r16 \|\| run\.renderer !== "r16"\) && \(can\.screen \|\| !onScreens\(run\)\);/);
+  assert.match(run, /"words_pending", wordsLeaseMs, \(run\) => voices\(\{ short, broll, basic, r16, screen, s3: s3 \|\| Boolean\(owner\) \}\)\(run\) && voiceFilter\(owner\)\(run\)/);
+  assert.match(run, /fits\(Boolean\(can\.short\)\)\(run\) && \(can\.broll \|\| !brollModel\(run\)\)\s+&& \(can\.basic \|\| run\.renderer !== "basic"\) && \(can\.r16 \|\| run\.renderer !== "r16"\) && \(can\.screen \|\| !onScreens\(run\)\) && \(can\.s3 \|\| run\.voiceModel === DRAMA\);/);
   assert.match(run, /\.\.\.\(run\.voiceStyle \? \{ voiceStyle: run\.voiceStyle \} : \{\}\), \.\.\.\(dictionary\?\.exists/);
   assert.match(run, /\(m\.voiceStyle \?\? null\) === \(like\.voiceStyle \?\? null\) && Boolean\(m\.voiceDirs\) === Boolean\(like\.voiceDirs\)\);/);
   assert.match(run, /\.\.\.\(!brollModel\(input\) && !input\.renderer && await voiceHere\(/, "never given to a member's computer at the start");

@@ -130,7 +130,7 @@ test("베마이: drawn only on a render PC with its art — routing, voice and t
   assert.equal((route.match(/Boolean\(input\.basic\), Boolean\(input\.r16\), Boolean\(input\.screen\)[,)]/g) ?? []).length, 5);
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /const basicClaim = basicRoot && existsSync\(path\.join\(basicRoot, "host", "poses\.json"\)\) \? \{ basic: true \} : \{\};/);
-  assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField/g) ?? []).length, 5);
+  assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, (\.\.\.s3Claim\(\), )?\.\.\.pcField/g) ?? []).length, 5);
   assert.match(worker, /const shift = job\.renderer === "basic" \? BASIC_OPENING_SECONDS : 0;/, "YouTube subtitles move past the 1.3 s opening");
   const ai = readFileSync(new URL("../lib/server/youtube-process-ai.ts", import.meta.url), "utf8");
   assert.match(ai, /ypPullStyle\(stages\.plan\.data\) === "basic" \? \{ renderer: "basic" as const \} : \{\}/);
