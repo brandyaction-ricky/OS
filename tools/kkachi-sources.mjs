@@ -16,11 +16,12 @@ export async function readPublic(url, limit, get = fetch) {
     throw Error("host");
   const r = await get(url, {
     redirect: "error",
-    signal: AbortSignal.timeout(35000),
+    signal: AbortSignal.timeout(limit > 4194304 ? 180000 : 35000),
     headers: { "User-Agent": "Kkachi-Editorial-Collector/1.0" },
   });
   if (!r.ok || !r.body || Number(r.headers.get("content-length")) > limit) {
     await r.body?.cancel();
+    if (r.ok) throw Error("size");
     throw Error(r.status === 403 || r.status === 429 ? "rate" : "source");
   }
   let size = 0;

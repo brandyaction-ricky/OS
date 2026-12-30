@@ -301,8 +301,9 @@ export function storyOf(s, a) {
     })),
   };
 }
-export async function prepareCopy(dir, s, key, history, save, now = Date.now()) {
-  const binary = await readPublic(s.raw, 35 * 1024 * 1024);
+export const downloadOriginal = (s) => readPublic(s.raw, 35 * 1024 * 1024);
+export async function prepareCopy(dir, s, key, history, save, now = Date.now(), data) {
+  const binary = data ?? (await downloadOriginal(s));
   const m = await normalize(dir, s, binary);
   if (m.voice) {
     await exec(dir, ["-i", "input.mp4", "-vn", "-ac", "1", "-ar", "16000", "-b:a", "64k", "speech.mp3"]);

@@ -116,6 +116,7 @@ async function setup(t, size) {
     discover: async () =>
       Array.from({ length: size }, (_, i) => ({ name: "org/" + i, category: "agent", stars: 1, source })),
     resolve: async (r) => r,
+    download: async () => original,
     prepare: async (_, r) => ({ story: { change: r.name, id: r.name }, copy: { angle: "contrast" } }),
     render: async (d) => {
       await writeFile(join(d, "input-notice.mp4"), original);
@@ -190,4 +191,21 @@ test("does not present a score margin as a probability or individual tests as a 
   assert.throws(() => checkEvidence(notes, ["점수가 6.3으로 줄어요."]));
   assert.throws(() => checkEvidence(notes, ["하나씩 빼면 점수 차이가 6.3으로 줄어요."]));
   checkEvidence(notes, ["둘을 함께 껐을 때 점수 차이가 6.3으로 줄었습니다."]);
+});
+
+test("public file interruptions never spend editing budget or block another eligible source", async (t) => {
+  const opts = await setup(t, 2);
+  const first = await runCollection({
+    ...opts,
+    download: async (r) => {
+      if (r.name === "org/0") throw new TypeError("connection");
+      return original;
+    },
+  });
+  assert.equal(first.attempts, 1);
+  assert.equal(first.holds["download connection"], 1);
+  assert.equal(first.added, 1);
+  const second = await runCollection(opts);
+  assert.equal(second.added, 2);
+  assert.equal(second.attempts, 2);
 });

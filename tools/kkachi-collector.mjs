@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import { createHash } from "node:crypto";
-import { prepareCopy, finishClip } from "./kkachi-media.mjs";
+import { prepareCopy, finishClip, downloadOriginal } from "./kkachi-media.mjs";
 import { findNews, originalFor, isRecent } from "./kkachi-sources.mjs";
 import { mix } from "./kkachi-news.mjs";
 import { intakeSchema } from "../lib/kkachi-intake.ts";
@@ -116,6 +116,7 @@ export async function runCollection({
   now = Date.now(),
   discover = findNews,
   resolve = originalFor,
+  download = downloadOriginal,
   prepare = prepareCopy,
   render = finishClip,
   send = deliver,
@@ -180,6 +181,7 @@ export async function runCollection({
       all.filter((r) => !state.tried.some((t) => t.key === idFor(r))),
       prior,
     );
+    let interrupted = 0;
     for (const row of rows.slice(0, 14)) {
       if (state.added >= 3 || state.attempts >= 5) break;
       log.scanned++;
@@ -199,6 +201,20 @@ export async function runCollection({
         continue;
       }
       if (existing.state !== "new") throw Error("contract");
+      // A public download cannot incur model charges. Interrupted downloads are
+      // safe to try on the next tick, separately from the metered editing budget.
+      await report("downloading");
+      let original;
+      try {
+        original = await download(s);
+      } catch (e) {
+        const code = reason(e);
+        hold("download " + code);
+        if (code === "rate") break;
+        if (["size", "empty", "host"].includes(code)) await remember(row, code);
+        else if (++interrupted >= 2) break;
+        continue;
+      }
       const dir = await mkdtemp(join(root, "work-"));
       // Persist before the first metered call. Never bill twice after a crash.
       state.attempts++;
@@ -212,6 +228,7 @@ export async function runCollection({
           prior,
           async (meta) => atomic(join(dir, "analysis.json"), meta),
           now,
+          original,
         );
         const clip = await render(dir, s, info);
         const h = {
