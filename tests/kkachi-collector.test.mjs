@@ -139,16 +139,29 @@ async function setup(t, size) {
         stars: 1,
         source,
       })),
-    resolve: async (r) => r,
+    resolve: async (r) => ({ ...r, publishedAt: ts, root: base, context: "AI improves a document." }),
+    judge: async () => okReview,
     download: async () => original,
     prepare: async (_, r, _key, _prior, _save, _now, _input, start) => {
       await start();
-      return { story: { change: r.name, id: r.name }, copy: { angle: "contrast" } };
+      return {
+        before: ["하나", "둘", "셋"],
+        at: 1,
+        story: { question: "무엇을 할 수 있나요?", payoff: "문서를 읽습니다.", change: r.name, id: r.name },
+        copy: { angle: "contrast" },
+      };
     },
     render: async (d) => {
       await writeFile(join(d, "input-notice.mp4"), original);
       await writeFile(join(d, "output-notice.mp4"), review);
-      return clip;
+      return {
+        ...clip,
+        payload: {
+          ...clip.payload,
+          posts: ["문장\n\n답변", "답글"],
+          claims: [...clip.payload.claims, { ...clip.payload.claims[0], sentence: 1, text: "답변" }],
+        },
+      };
     },
     send: async () => ({ id: "test", state: "draft" }),
   };
@@ -400,3 +413,57 @@ test(
     assert.ok((await audible(opts.root, "output-notice.mp4", out.duration)) > 3);
   },
 );
+
+const okReview = {
+  news: true,
+  opening: true,
+  answer: true,
+  scope: true,
+  evidence: true,
+  reading: true,
+  captions: true,
+  answerLine: 2,
+  reader: "대상",
+  scene: "장면",
+  condition: "조건",
+  decision: "판단",
+  issue: "",
+};
+test("no draft when any final editorial criterion fails", async (t) => {
+  const opts = await setup(t, 1);
+  let sent = 0;
+  opts.send = async () => {
+    sent++;
+    return { state: "draft", id: "bad" };
+  };
+  for (const flag of ["news", "opening", "answer", "scope", "evidence", "reading", "captions"]) {
+    const o = await setup(t, 1);
+    const r = await runCollection({
+      ...o,
+      send: opts.send,
+      judge: async () => ({ ...okReview, [flag]: false }),
+    });
+    assert.equal(r.holds.standard, 1);
+  }
+  assert.equal(sent, 0);
+});
+
+test("cached audit cannot be reused for modified posts", async (t) => {
+  const opts = await setup(t, 1);
+  await assert.rejects(
+    runCollection({
+      ...opts,
+      send: async () => {
+        throw Error("offline");
+      },
+    }),
+  );
+  const { readFile } = await import("node:fs/promises");
+  const p = join(opts.root, "pending", "ready.json");
+  const pending = JSON.parse(await readFile(p, "utf8"));
+  pending.payload.posts[0] = "새로 수정한 본문";
+  await writeFile(p, JSON.stringify(pending));
+  const r = await runCollection(opts);
+  assert.equal(r.holds["prior rules"], 1);
+  assert.equal(r.added, 0);
+});

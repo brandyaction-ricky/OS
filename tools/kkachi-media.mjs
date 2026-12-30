@@ -361,7 +361,7 @@ export function storyOf(s, a) {
     })),
   };
 }
-export const downloadOriginal = (s) => readPublic(s.raw, 35 * 1024 * 1024);
+export const downloadOriginal = (s) => readPublic(s.raw, 64 * 1024 * 1024);
 export async function prepareCopy(
   dir,
   s,
@@ -394,10 +394,21 @@ export async function prepareCopy(
   const story = storyOf(s, a);
   const { selected } = shortlist([story], { history, now });
   if (!selected.length) throw Error("topic");
-  const copy = await authorCopy(s, a, key, history, async (proposal) =>
-    save({ a, proposal, cues, d: m.d, source: s.source }),
-  );
-  return { cues, story, copy, d: m.d, voice: Boolean(m.lines?.length), at: m.frames[a.evidenceFrame - 1].at };
+  let before;
+  const copy = await authorCopy(s, a, key, history, async (proposal) => {
+    before ??= proposal.hooks?.map((h) => h.text);
+    await save({ a, proposal, cues, d: m.d, source: s.source });
+  });
+  return {
+    cues,
+    story,
+    copy,
+    before,
+    scenes: a.frames.map((f) => f.original),
+    d: m.d,
+    voice: Boolean(m.lines?.length),
+    at: m.frames[a.evidenceFrame - 1].at,
+  };
 }
 export async function authorCopy(s, a, key, history, save, author = writeNews) {
   let first;

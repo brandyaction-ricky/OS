@@ -5,7 +5,9 @@ import { parseEnv } from "node:util";
 import { createHash } from "node:crypto";
 import { prepareCopy, finishClip, downloadOriginal } from "./kkachi-media.mjs";
 import { findNews, originalFor, isRecent, readerInterest } from "./kkachi-sources.mjs";
+import { discoverChannels } from "./kkachi-channels.mjs";
 import { mix } from "./kkachi-news.mjs";
+import { auditDraft, auditBound, standard } from "./kkachi-standard.mjs";
 import { intakeSchema } from "../lib/kkachi-intake.ts";
 
 const read = async (file) => JSON.parse(await readFile(file, "utf8"));
@@ -104,7 +106,7 @@ export function priorities(items, history) {
 }
 function reason(e) {
   const msg = e?.message;
-  return /^(?:audience|sound|duration|source|old video|old mirror|size|format|empty|audio rights|no official demo|rights|not AI|alignment|topic|editorial hold|copy|claims|headline|vision API|editor request failed|rate|storage|checksum|contract|permissions|(?:inbox|upload) \d{3})$/.test(
+  return /^(?:standard|audience|sound|duration|source|old video|old mirror|size|format|empty|audio rights|no official demo|rights|not AI|alignment|topic|editorial hold|copy|claims|headline|vision API|editor request failed|rate|storage|checksum|contract|permissions|(?:inbox|upload) \d{3})$/.test(
     msg,
   )
     ? msg
@@ -121,10 +123,12 @@ export async function runCollection({
   history = [],
   now = Date.now(),
   discover = findNews,
+  channels = discover === findNews ? discoverChannels : null,
   resolve = originalFor,
   download = downloadOriginal,
   prepare = prepareCopy,
   render = finishClip,
+  judge,
   send = deliver,
 }) {
   const day = kst(now);
@@ -151,7 +155,11 @@ export async function runCollection({
   const sendPending = async () => {
     const entry = await optional(join(queued, "ready.json"), null);
     if (!entry) return;
-    if (entry.rule !== "audible-v1" || !/\.(mp4|mov|webm)$/i.test(entry.payload.source)) {
+    if (
+      entry.rule !== standard ||
+      !auditBound(entry.audit, entry.payload) ||
+      !/\.(mp4|mov|webm)$/i.test(entry.payload.source)
+    ) {
       // Retain old pending work locally, without inserting a stale silent clip.
       await rename(queued, join(root, "held-prior-" + now));
       hold("prior rules");
@@ -187,7 +195,22 @@ export async function runCollection({
     if (state.added < 3) await sendPending();
     if (state.added >= 3 || state.attempts >= 5) return report("daily limit");
     const prior = [...history, ...state.history];
-    const all = await discover(now, prior);
+    const all = [];
+    if (channels) {
+      const seed = await optional(join(root, "source-links.json"), []);
+      const { report, rows } = await channels(now, prior, fetch, Array.isArray(seed) ? seed : []);
+      await atomic(join(root, "channels.json"), { time: log.time, ...report });
+      log.channels = report.counts;
+      log.channelErrors = report.failures;
+      all.push(...rows);
+    }
+    try {
+      const found = await discover(now, prior);
+      for (const row of found) if (!all.some((item) => idFor(item) === idFor(row))) all.push(row);
+    } catch (e) {
+      if (!all.length) throw e;
+      hold(reason(e));
+    }
     log.found = all.length;
     const rows = priorities(
       all.filter((r) => !state.tried.some((t) => t.key === idFor(r))),
@@ -250,6 +273,14 @@ export async function runCollection({
           start,
         );
         const clip = await render(dir, s, info);
+        const payload = intakeSchema.parse({
+          ...clip.payload,
+          description: ("정본 4·7절 자동 검사 · 사람 검수 대기 · " + clip.payload.description).slice(0, 500),
+        });
+        const audit = await auditDraft(s, info, payload, await key(), now, judge);
+        state.audits = [...(state.audits || []), audit].slice(-45);
+        await flush();
+        if (!auditBound(audit, payload)) throw Error("standard");
         const h = {
           id: info.story.id,
           change: info.story.change,
@@ -258,8 +289,9 @@ export async function runCollection({
           angle: info.copy.angle,
         };
         await atomic(join(dir, "ready.json"), {
-          rule: "audible-v1",
-          payload: intakeSchema.parse(clip.payload),
+          rule: standard,
+          audit,
+          payload,
           history: h,
         });
         await rename(dir, queued);

@@ -675,7 +675,13 @@ function ItemsView({page,data,mutate,refresh}:ViewProps&{page:AutomationPage;ref
             <label>게시 설명<textarea rows={3} value={str(meta.description)} onChange={event=>setMeta({...meta,description:event.target.value})}/></label>
             <div className="ca-v07-actions"><button className="secondary-button" onClick={()=>{setJobSub("");setJobOpen("shorts-cut");}}>내 AI로 대본·장면 구성 짜기</button><button className="secondary-button" onClick={()=>{setJobSub("");setJobOpen("shorts-desc");}}>내 AI로 설명 쓰기</button><CostTag kind="ai"/></div></>
           :<><ThreadPostsEditor posts={posts} setPosts={next=>setMeta({...meta,posts:next})} disabled={locked}/><ThreadsClaimFields posts={posts} claims={meta.claims} onChange={locked?undefined:next=>setMeta({...meta,claims:next})}/></>}</fieldset>
-        {channel==="threads"&&posts.length>0?<><h3 id={kkachi?"kkachi-review":undefined}>편집 원고 미리보기</h3>{fromNews?<Link href={inbox}>← AI까치 검수함</Link>:null}{kkachi
+        {channel==="threads"&&posts.length>0?<><h3 id={kkachi?"kkachi-review":undefined}>편집 원고 미리보기</h3>{fromNews?<Link href={inbox}>← AI까치 검수함</Link>:null}
+          {kkachi&&own&&fromNews&&selected.status==="draft"&&selected.description?.startsWith("정본 4·7절 자동 검사")?
+            <div className="ca-v07-note">{threadsDirty||selected.version!==1
+              ?"원고가 바뀌었어요. 수정한 문장과 영상 속 장면을 다시 비교해 주세요."
+              :<><strong>첫 원고 자동 검사 통과 · 승인 전</strong><p>{selected.description.replace(/^정본 4·7절 자동 검사 · 사람 검수 대기 · /,"")}</p></>}
+            </div>:null}
+          {kkachi
           ?["ready","scheduled","published"].includes(selected.status)
             ?<ThreadsApiPublication key={selected.id+selected.version} item={selected} onRefresh={refresh}/>
             :<ThreadsVideoReview key={selected.id+selected.version} item={selected} dirty={threadsDirty} busy={busy} checks={DIRECT_CHECKS} act={act}

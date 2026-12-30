@@ -4,19 +4,32 @@ const ai =
   /\b(ai|agents?|llm|gpt|chatgpt|codex|openai|gemini|claude|computer.use|generative|multimodal|text.to.video)\b/i;
 const excluded =
   /\b(jailbreak|bypass|exploit|malware|uncensored|nsfw|scraper|hacking|crypto|phishing|piracy|torrent|porn|adult|lofi|music|songs?|lyrics|anime|gameplay|crack|unlocker|bugbounty|flashloan|surveillance|deepfake|voice.clon\w*)\b/i;
-export async function readPublic(url, limit, get = fetch) {
+export async function readPublic(url, limit, get = fetch, channel = false) {
   const u = new URL(url);
   if (
     u.protocol !== "https:" ||
     u.username ||
     u.password ||
     u.port ||
-    !["api.github.com", "raw.githubusercontent.com"].includes(u.hostname)
+    !(
+      channel
+        ? [
+            "openai.com",
+            "blog.google",
+            "huggingface.co",
+            "www.youtube.com",
+            "publish.x.com",
+            "www.linkedin.com",
+            "www.advanceintelligence.ai",
+            "hn.algolia.com",
+          ]
+        : ["api.github.com", "raw.githubusercontent.com"]
+    ).includes(u.hostname)
   )
     throw Error("host");
   const r = await get(url, {
     redirect: "error",
-    signal: AbortSignal.timeout(limit > 4194304 ? 180000 : 35000),
+    signal: AbortSignal.timeout(channel ? 11000 : limit > 4194304 ? 180000 : 35000),
     headers: { "User-Agent": "Kkachi-Editorial-Collector/1.0" },
   });
   if (!r.ok || !r.body || Number(r.headers.get("content-length")) > limit) {
@@ -76,6 +89,7 @@ export function candidates(items, now, prior = []) {
   return sorted.sort((a, b) => b.stars - a.stars);
 }
 const releases = [
+  "OpenBMB/CPM-o-Desktop",
   "openai/codex",
   "huggingface/transformers",
   "microsoft/agent-framework",
@@ -97,7 +111,17 @@ export async function findNews(now, prior, get = fetch) {
   });
   const rows = await api("/search/repositories?" + q, get);
   if (!Array.isArray(rows.items)) throw Error("discovery");
-  const recent = candidates(rows.items, now, prior);
+  // Find public, low-star launches with creator video, not only popular source code.
+  const extra = await api(
+    "/search/repositories?" +
+      new URLSearchParams({
+        q: "created:>=" + after + ' "demo.mp4" AI in:readme',
+        sort: "stars",
+        per_page: "65",
+      }),
+    get,
+  ).catch(() => null);
+  const recent = candidates([...(extra?.items || []), ...rows.items], now, prior);
   const updates = [];
   for (const name of releases) {
     try {
@@ -241,7 +265,8 @@ export async function originalFor(row, now, get = fetch) {
   const base = "/repos/" + name;
   const commit = await api(base + "/commits/" + (tag || "HEAD") + "?per_page=1", get);
   const sha = commit.sha;
-  if (!/^[0-9a-f]{40}$/.test(sha) || !isRecent(commit.commit.committer.date, now)) throw Error("old mirror");
+  if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(sha) || !isRecent(commit.commit.committer.date, now))
+    throw Error("old mirror");
   const raw = "https://raw.githubusercontent.com/" + name + "/" + sha + "/";
   const root = "https://github.com/" + name + "/blob/" + sha + "/";
   const read = async (path) => String(await readPublic(raw + path, 320000, get));

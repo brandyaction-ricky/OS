@@ -16,7 +16,7 @@ const url = z
       !u.search &&
       !u.hash &&
       u.hostname === "github.com" &&
-      /^\/[\w-]+\/[\w.-]+\/blob\/[a-f0-9]{40}\/[\w./-]+$/.test(u.pathname) &&
+      /^\/[\w-]+\/[\w.-]+\/blob\/[a-f0-9]{40}(?:[a-f0-9]{24})?\/[\w./-]+$/.test(u.pathname) &&
       u.href === s
     );
   });
@@ -53,7 +53,7 @@ export const intakeSchema = z.discriminatedUnion("action", [
 // Repeated downloads of the same upstream demo (even after a README-only change)
 // have one owner-scoped identity. No client-chosen destination or update verb.
 export function storyId(owner: string, source: string) {
-  const media = source.replace(/\/blob\/[a-f0-9]{40}\//, "/").toLowerCase();
+  const media = source.replace(/\/blob\/[a-f0-9]{40}(?:[a-f0-9]{24})?\//, "/").toLowerCase();
   const h = createHash("sha256")
     .update(JSON.stringify(["kkachi-inbox-v1", owner, media]))
     .digest("hex");
