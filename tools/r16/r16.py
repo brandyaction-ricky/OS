@@ -16,17 +16,24 @@ A vtext whose letters cover a face in its clip is drawn without the clip (said i
 else, so it made no video.
 news.json (최신정보형): {script: the whole 원고, clips: [{n, url, start, end, label}]} — each clip's part is taken from its address
 (tools/news/splice.py, as the 기본 화면 does) into the episode before it is timed. Exit 40+n: clip n could not be taken.
+Each [글 n]'s 원문 is taken as a picture from the page its 「> 출처:」 line names (source_shot.js; a PDF: source_pdf.js, macOS's own PDFKit).
 """
-import hashlib, json, os, re, shutil, subprocess, sys
+import array, hashlib, html, ipaddress, json, os, re, shutil, socket, subprocess, sys, wave
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
+from urllib.parse import urlsplit
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.environ.get("R16_ENGINE", "")
-PC_SONGS = os.environ.get("MUSIC_DIRS", "")   # this PC's own song folders; store_songs puts a video's in their place
 RULES = ["plan_prompt.md", "장면_설계_규칙.md", "plan_examples.json", "free_prompt.md"]
 norm = lambda s: re.sub(r"[^0-9A-Za-z가-힣]", "", s).lower()
-TAIL = 0.2        # a sentence sounds up to 0.15 s past its last word's aligned end (63 of 130 sentences, 2026-12-23)
+TAIL = 0.35       # a sentence sounds on past its last word's aligned end: looked for this far, until it is quieter than QUIET
+QUIET = 32768 * 10 ** (-50 / 20)
 EDGE = 0.4        # the engine's own margin (timeline.py EDGE): the sound around a paragraph that its pauses are counted from
+# 최신정보형 (직원 QA 2026-12-30): shorter pauses between sentences, paragraphs and after a 쪽지 (after a 원문 the engine's own 3.4 s stays), no thuds
+# and no logo sound; ink_min: the 쪽지 words no longer stand at the upper left (put_plan), so less of the video has handwriting.
+INFO = {"pgap": 0.15, "sgap_max": 0.45, "edge": 0.2, "note_lead": 0.3, "sfx_ban": ["impact_soft", "land_soft", "thud_soft", "sting_logo"], "ink_min": 0.05}
+PAPER = 28        # the empty edge around a 원문 capture
 MIN_MATCH = 0.6   # share of a sentence's letters found in the voice; below it the 원고 and the voice differ
 
 
@@ -49,53 +56,48 @@ def voice_items(structure, words):
     return out
 
 
+def sound_end(voice, end, until):
+    """Where the sound of a sentence whose last word ends at `end` has died away, never into the next one (`until`)."""
+    rate, last = voice.getframerate(), min(end + TAIL, until - 0.04)
+    while end + 0.01 <= last:
+        voice.setpos(int(end * rate))
+        x = array.array("h", voice.readframes(int(rate * 0.01)))
+        if not x or (sum(v * v for v in x) / len(x)) ** 0.5 < QUIET: break
+        end += 0.01
+    return end
+
+
 def chapter_voice(structure, words, wav, voice_dir):
     """voice.json with one sound file per paragraph, cut from the OS voice inside its chapter: a paragraph keeps the voice's own gaps, between
-    chapters the engine puts its paragraph gap (the OS voice's 1.25 s section pause is its 「말 끊김」, 2026-12-21 시험)."""
+    chapters the engine puts its paragraph gap (the OS voice's 1.25 s section pause is its 「말 끊김」, 2026-12-21 시험). A sentence's `end` is
+    where its sound ends, `said` where its last word does: the engine cuts and pauses by the first, spreads the subtitles over the second."""
     of = {s["id"]: (b.get("chapter", ""), n) for n, b in enumerate(structure["blocks"]) if b["type"] == "par" for s in b["sents"]}
     rows, items = voice_items(structure, words), []
-    following = {s["id"]: ws[0][0] for (s, _), (_, ws) in zip(rows, rows[1:])}
+    with wave.open(wav) as voice:
+        ends = {s["id"]: sound_end(voice, ws[-1][1], after) for (s, ws), after in zip(rows, [ws[0][0] for _, ws in rows[1:]] + [voice.getnframes() / voice.getframerate()])}
     for n in dict.fromkeys(of[s["id"]][1] for s, _ in rows):
         group = [(s, ws) for s, ws in rows if of[s["id"]][1] == n]
-        chapter = [ws for s, ws in rows if of[s["id"]][0] == of[group[0][0]["id"]][0]]
-        a = max(0.0, chapter[0][0][0] - 0.05, group[0][1][0][0] - EDGE)
-        b = min(chapter[-1][-1][1] + 0.15, group[-1][1][-1][1] + EDGE)
+        chapter = [(s, ws) for s, ws in rows if of[s["id"]][0] == of[group[0][0]["id"]][0]]
+        a = max(0.0, chapter[0][1][0][0] - 0.05, group[0][1][0][0] - EDGE)
+        b = min(max(chapter[-1][1][-1][1] + 0.15, ends[chapter[-1][0]["id"]]), group[-1][1][-1][1] + EDGE)
         name = f"par{n:03d}.wav"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.3f}", "-to", f"{b:.3f}", "-i", wav, "-c:a", "pcm_s16le", os.path.join(voice_dir, name)], check=True)
-        items += [{"id": s["id"], "text": s["text"], "file": name, "start": round(ws[0][0] - a, 3), "end": round(ws[-1][1] - a, 3),
-                   "until": round(min(following.get(s["id"], b), b) - a, 3), "words": [[w[2], round(w[0] - a, 3)] for w in ws]} for s, ws in group]
+        items += [{"id": s["id"], "text": s["text"], "file": name, "start": round(ws[0][0] - a, 3), "end": round(ends[s["id"]] - a, 3),
+                   "said": round(ws[-1][1] - a, 3), "words": [[w[2], round(w[0] - a, 3)] for w in ws]} for s, ws in group]
     return {"version": 1, "source": "brandy-os", "tempo": 1.0, "items": items}
 
 
-def with_tails(voice):
-    """The voice with each sentence's sound kept until it has died away, never into the next sentence or past its file (`until`).
-    A gap of 1.5 s or more inside a paragraph is left: there the engine counts its own pause from the end."""
-    return {**voice, "items": [it if it["until"] - it["end"] >= 1.5 else {**it, "end": round(max(it["end"], min(it["end"] + TAIL, it["until"])), 3)} for it in voice["items"]]}
-
-
 def cut_voice(work, ep):
-    """voice/said.json: where each sentence is said. voice.json, which the engine reads, is made from it (timed)."""
     structure = json.load(open(os.path.join(ep, "structure.json"), encoding="utf-8"))
     words = json.load(open(os.path.join(work, "voice", "os_myin", "words.json"), encoding="utf-8"))
     try: voice = chapter_voice(structure, words, os.path.join(work, "voice", "os_voice", "voice.wav"), os.path.join(ep, "voice"))
     except ValueError as e: print(e, file=sys.stderr); sys.exit(3)
-    json.dump(voice, open(os.path.join(ep, "voice", "said.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    json.dump(voice, open(os.path.join(ep, "voice", "voice.json"), "w", encoding="utf-8"), ensure_ascii=False)
 
 
-def timed(ep):
-    """The engine's sound and timeline, in two runs: it cuts a sentence's sound at its `end`, and also spreads the subtitles over start~end.
-    So the sound is mixed with the tails, then the timeline is written again (`marks`: no sound) from where the words are said — with the
-    tails in it the subtitles came up to 0.47 s late. Every sentence starts at the same time in both."""
-    path, said = os.path.join(ep, "voice", "voice.json"), os.path.join(ep, "voice", "said.json")
-    json.dump(with_tails(json.load(open(said, encoding="utf-8"))), open(path, "w", encoding="utf-8"), ensure_ascii=False)
-    code = engine(ep, "voice", "time")
-    shutil.copyfile(said, path)
-    return code or tool("timeline.py", ep, "marks")
-
-
-def cut_short(ep):
-    """An episode timed before 2026-12-23, or stopped between the two runs of `timed`: only the run that mixes writes the sound's numbers."""
-    return '"sound": {' in open(os.path.join(ep, "build", "timeline.js"), encoding="utf-8").read()
+def cut_before(ep):
+    """An episode whose voice was cut before 2026-12-30: its sentences say only where their last word ends."""
+    return any("said" not in it for it in json.load(open(os.path.join(ep, "voice", "voice.json"), encoding="utf-8"))["items"])
 
 
 def browser_env():
@@ -120,34 +122,25 @@ def caught(ep):
 
 
 def store_songs(work):
-    """음악 창고 (대표 2026-12-24): the songs the OS picked for this video (<work>/music/songs.json) as the engine's own 음악목록.json, whose
-    folder then replaces MUSIC_DIRS. A part of the video no store song was decided for keeps this PC's songs, and when the store's songs
-    do not fill the video this PC's 본론 songs come after them (the engine never plays a song twice). Returns the list's text, "" for none."""
-    try: got = json.load(open(os.path.join(work, "music", "songs.json"), encoding="utf-8"))
-    except (OSError, ValueError): return ""
-    mine = [{"file": s["file"], "role": s["role"], "start": s["start"], "len": s["seconds"], "src": "list",
-             "note": " · ".join(filter(None, [s["title"], s["artist"], s["source"]]))} for s in got["songs"]]
-    has, here = {s["role"] for s in mine}, []
-    for d in filter(None, PC_SONGS.split(os.pathsep)):
-        try: here += [{**r, "file": os.path.join(d, r["file"])} for r in json.load(open(os.path.join(d, "음악목록.json"), encoding="utf-8"))]
-        except (OSError, ValueError): pass
-    for r in here:
-        part = r["role"] if r["role"] in ("opening", "ending") else "body"
-        if part not in has: mine.append({**r, "src": "list"})
-        elif part == "body" and got.get("short"): mine.append({**r, "src": "os"})   # the engine takes "os" songs last
+    """음악 창고 (대표 2026-12-24): the songs the OS picked for this video (<work>/music/songs.json) as the engine's own 음악목록.json, in the only
+    folder it looks in. No song of the engine's or this PC's own plays (직원 QA 2026-12-30: four old songs came in unasked where the store had
+    none): a part with no song keeps the one before it, a video with none has no music, and music() says so. Returns the list's text."""
+    try: got = json.load(open(os.path.join(work, "music", "songs.json"), encoding="utf-8"))["songs"]
+    except (OSError, ValueError): got = []
+    text = json.dumps([{"file": s["file"], "role": s["role"], "start": s["start"], "len": s["seconds"], "src": "list",
+                        "note": " · ".join(filter(None, [s["title"], s["artist"], s["source"]]))} for s in got], ensure_ascii=False)
     folder = os.path.join(work, "music", "r16")
     os.makedirs(folder, exist_ok=True)
-    text = json.dumps(mine, ensure_ascii=False)
     open(os.path.join(folder, "음악목록.json"), "w", encoding="utf-8").write(text)
     os.environ["MUSIC_DIRS"] = folder
     return text
 
 
 def new_songs(ep, text):
-    """Whether the episode was timed with other songs than these (the engine lays the music in its timeline); a video with no store songs
-    before or now is left alone. put_plan keeps the list once the timeline is made."""
+    """Whether the episode was timed with other songs than these (the engine lays the music in its timeline). put_plan keeps the list once
+    the timeline is made; without one the songs under it are not known to be the store's."""
     try: return open(os.path.join(ep, "build", "store_songs.json"), encoding="utf-8").read() != text
-    except OSError: return bool(text)
+    except OSError: return True
 
 
 def music(ep):
@@ -161,7 +154,7 @@ def music(ep):
         except (OSError, ValueError): pass
     rows = re.findall(r"^\|[^|]*\| (\d+:\d\d)[.\d]*~(\d+:\d\d)[.\d]* \|[^|]*\| \w+ · ([^|]+\.(?:mp3|wav)) \|", table, re.M)
     return [f"배경음악 {a}~{b} {known.get(f) or f + ' · 출처 기록 없음'}" for a, b, f in rows] or \
-        ["배경음악이 없어요. 영상 만드는 컴퓨터가 곡을 찾지 못해 목소리와 효과음만 들어가요. 개발 요청으로 알려 주세요"]
+        ["배경음악이 없어요. 음악 창고에서 이 채널 · 형식 칸에 고른 곡이 없어 목소리와 효과음만 들어가요. 곡을 고르고 다시 만들면 들어가요"]
 
 
 LOOK_WORDS = {"얼굴 가림": "글자가 얼굴을 가려요", "대비": "글자가 배경에 묻혀 잘 안 보여요", "칸 넘침": "글자가 칸을 넘쳐요", "화면 밖": "글자가 화면 밖으로 나가요"}
@@ -187,7 +180,7 @@ def engine_markup(md):
 def take_clips(ep, structure, clips):
     """assets.json clips (as the engine's clips.py attach leaves them) from 클립 준비: the part only, the speaker's name from the 원고's
     [클립 n] head, and the screen's source mark from its 자료 표 — or 클립 준비's label where the table has none."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "news"))
+    sys.path.insert(0, os.path.join(HERE, "..", "news"))
     from splice import probe, take_clip
     src = os.path.join(ep, "media", "src")
     os.makedirs(src, exist_ok=True)
@@ -204,6 +197,98 @@ def take_clips(ep, structure, clips):
     json.dump(structure, open(os.path.join(ep, "structure.json"), "w", encoding="utf-8"), ensure_ascii=False)
 
 
+def source_urls(script):
+    """{g<n>: address} from the 「> 출처:」 line under each [글 n] of the 원고 (engine_markup's lines; the editor writes an address as a link)."""
+    at, out = None, {}
+    for line in script.split("\n"):
+        head = re.match(r"\*\*\[(글)?\s*(\d*)", line)
+        if head or re.match(r"#|//", line): at = f"g{head.group(2)}" if head and head.group(1) else None
+        url = re.search(r"\]\((https?://\S+)\)|(https?://[^\s\])]+)", line) if at and re.match(r">\s*출처", line) else None
+        if url: out.setdefault(at, html.unescape(url.group(1) or url.group(2)))
+    return out
+
+
+def public(url):
+    """An address on the open internet: the picture goes into a video, so nothing of this PC's own network is opened."""
+    try: return all(ipaddress.ip_address(row[4][0]).is_global for row in socket.getaddrinfo(urlsplit(url).hostname, None))
+    except (OSError, ValueError): return False
+
+
+def quote_parts(orig):
+    """A 원문 line as the pieces that stand together on the page: 「An assistant ... explained」 leaves words out in between."""
+    parts = [p.strip() for p in re.split(r"\.{3}|…", orig)]
+    return [p for p in parts if len(norm(p)) >= 12] or [orig]
+
+
+def crop_box(rows, marks):
+    """The part of a page to show, in its own pixels: the marked lines with up to two lines of their paragraph before and after, no line cut in
+    half. rows · marks: [x, y, w, h] of the text around and of the 원문 in it."""
+    lines = []
+    for x, y, w, h in sorted([*rows, *marks], key=lambda r: r[1] + r[3] / 2):
+        if lines and y + h / 2 < lines[-1][3]: lines[-1] = [min(lines[-1][0], x), min(lines[-1][1], y), max(lines[-1][2], x + w), max(lines[-1][3], y + h)]
+        else: lines.append([x, y, x + w, y + h])
+    top, bottom, near = min(m[1] for m in marks), max(m[1] + m[3] for m in marks), max(m[3] for m in marks) * 0.9
+    on = [i for i, line in enumerate(lines) if line[3] > top + 1 and line[1] < bottom - 1]
+    first, last = on[0], on[-1]
+    while first > max(0, on[0] - 2) and lines[first][1] - lines[first - 1][3] < near: first -= 1
+    while last < min(len(lines) - 1, on[-1] + 2) and lines[last + 1][1] - lines[last][3] < near: last += 1
+    kept = lines[first:last + 1]
+    y0 = max(kept[0][1] - 4, lines[first - 1][3] if first else 0)
+    y1 = min(kept[-1][3] + 4, lines[last + 1][1] if last + 1 < len(lines) else float("inf"))
+    return [min(q[0] for q in kept), y0, max(q[2] for q in kept), y1]
+
+
+def take_sources(ep, structure, script):
+    """The 원문 of each [글 n] as the engine's captures (cap/caps.json, assets.docs): the lines on the page itself, underlined — g1a, and g1b when
+    the 원고 quotes two places far apart. What could not be taken is kept for the PD (cap/miss.json) and stays a scene of words."""
+    from PIL import Image
+    folder, urls, jobs, miss, caps = os.path.join(ep, "cap"), source_urls(script), [], [], {}
+    shutil.rmtree(folder, ignore_errors=True); os.makedirs(folder)
+    for b in (b for b in structure["blocks"] if b["type"] == "doc"):
+        url, quotes = urls.get(b["id"]), [quote_parts(q) for q in b.get("orig") or []]
+        if not url or not quotes: miss.append(f"글 {b['id'][1:]}: 원고에 {'원문' if url else '출처 주소'}가 없어요")
+        elif not public(url): miss.append(f"글 {b['id'][1:]}: 출처 주소를 열 수 없어요")
+        else: jobs.append({"key": b["id"], "url": url, "quotes": quotes})
+    if jobs:
+        json.dump(jobs, open(os.path.join(folder, "jobs.json"), "w", encoding="utf-8"), ensure_ascii=False)
+        try: subprocess.run(["node", os.path.join(HERE, "source_shot.js"), folder], env=browser_env(), timeout=90 * len(jobs) + 60)
+        except subprocess.TimeoutExpired: pass
+    for job in jobs:
+        n = job["key"][1:]
+        try: got = json.load(open(os.path.join(folder, job["key"] + ".json"), encoding="utf-8"))
+        except (OSError, ValueError): got = {"error": "페이지를 열지 못했어요"}
+        if got.get("pdf"):
+            said = subprocess.run(["osascript", "-l", "JavaScript", os.path.join(HERE, "source_pdf.js"), folder, job["key"]], capture_output=True, text=True)
+            try: got = json.loads(said.stdout)
+            except ValueError: got = {"error": "PDF를 읽지 못했어요"}
+        for word, shot in zip("ab", got.get("shots", [])):
+            page = Image.open(os.path.join(folder, shot["img"])).convert("RGB")
+            k, name = shot["scale"], f"{job['key']}{word}"
+            x0, y0, x1, y1 = crop_box(shot["rows"], shot["marks"])
+            cut = page.crop((round(x0 * k), round(y0 * k), min(page.width, round(x1 * k)), min(page.height, round(y1 * k))))
+            paper = Image.new("RGB", (cut.width + 2 * PAPER * k, cut.height + 2 * PAPER * k), cut.getpixel((0, 0)))
+            paper.paste(cut, (PAPER * k, PAPER * k)); paper.save(os.path.join(folder, name + ".png"))
+            # the engine lays a picture by the size said here: every 원문 as wide as its own examples, a tall one as high as the screen takes
+            z = min(816 * k / paper.width, 540 * k / paper.height)
+            caps[name] = {"img": name + ".png", "w": round(paper.width / k * z, 1), "h": round(paper.height / k * z, 1), "url": job["url"], "q": shot["q"], "auto": True,
+                          "lines": [{"x": round((m[0] - x0 + PAPER) * z, 1), "y": round((m[1] - y0 + PAPER) * z, 1), "w": round(m[2] * z, 1), "h": round(m[3] * z, 1)} for m in shot["marks"]]}
+        if got.get("error") or not got.get("shots"): miss.append(f"글 {n}: {got.get('error') or '원문을 찾지 못했어요'}")
+        elif got.get("missing"): miss.append(f"글 {n}: 원문 {len(job['quotes'])}줄 가운데 {got['missing']}줄은 그 페이지에 없어요")
+        elif len(got["shots"]) > 2: miss.append(f"글 {n}: 원문이 {len(got['shots'])}곳에 떨어져 있어 앞의 두 곳만 넣었어요")
+    json.dump(miss, open(os.path.join(folder, "miss.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    if not caps: return
+    json.dump(caps, open(os.path.join(folder, "caps.json"), "w", encoding="utf-8"), ensure_ascii=False)
+    path = os.path.join(ep, "assets.json")
+    assets = json.load(open(path, encoding="utf-8"))
+    json.dump({**assets, "docs": os.path.join(folder, "caps.json")}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
+
+
+def source_notes(ep):
+    """The [글] with no picture of its 원문, told to the PD (lib/r16-plan.ts r16Notes: said, not counted as something to fix)."""
+    try: return [f"원문 캡처 {line}. 그 대목은 글 화면으로 나와요" for line in json.load(open(os.path.join(ep, "cap", "miss.json"), encoding="utf-8"))]
+    except (OSError, ValueError): return []
+
+
 def take_dropped(work, ep):
     """A 최신정보형 video drawn again after it was finished: its parts were deleted then (대표 2026-12-24), so they are taken once more."""
     clips = json.load(open(os.path.join(ep, "assets.json"), encoding="utf-8")).get("clips") or {}
@@ -218,14 +303,17 @@ def prepare(work, fmt, out, news_file=""):
     news = json.load(open(news_file, encoding="utf-8")) if news_file else None
     if news: open(os.path.join(ep, "원고.md"), "w", encoding="utf-8").write(engine_markup(news["script"]))
     else: shutil.copyfile(os.path.join(work, "voice", "os_voice", "script.md"), os.path.join(ep, "원고.md"))
-    json.dump({"vtone": "bw", "format": fmt}, open(os.path.join(ep, "assets.json"), "w", encoding="utf-8"))
+    json.dump({"vtone": "bw", "format": fmt, **(INFO if news else {})}, open(os.path.join(ep, "assets.json"), "w", encoding="utf-8"))
     if engine(ep, "parse"): sys.exit("r16: 원고 읽기에서 멈춤")
     structure = json.load(open(os.path.join(ep, "structure.json"), encoding="utf-8"))
-    if news: take_clips(ep, structure, news["clips"])
+    if news:
+        take_clips(ep, structure, news["clips"])
+        take_sources(ep, structure, engine_markup(news["script"]))
     cut_voice(work, ep)
+    store_songs(work)
     plan = os.path.join(ep, "build", "plan.json")
     if os.path.exists(plan): os.remove(plan)            # the plan step writes plan_input only when there is no plan yet
-    if timed(ep) or engine(ep, "plan"): sys.exit("r16: 시각표에서 멈춤")
+    if engine(ep, "voice", "time") or engine(ep, "plan"): sys.exit("r16: 시각표에서 멈춤")
     rules = {name: open(os.path.join(ENGINE, "rules", name), encoding="utf-8").read() for name in RULES}
     json.dump({"input": json.load(open(os.path.join(ep, "build", "plan_input.json"), encoding="utf-8")), "rules": rules},
               open(out, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
@@ -334,7 +422,7 @@ def report_sheet(ep):
     if not os.path.exists(kept):
         from PIL import Image
         os.makedirs(folder, exist_ok=True)
-        if subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "report_shot.js"), folder], env=browser_env()).returncode: return None
+        if subprocess.run(["node", os.path.join(HERE, "report_shot.js"), folder], env=browser_env()).returncode: return None
         sheet, boxes = Image.new("RGB", (3840, 2160), "white"), []
         for i, (hx, hy, hw, hh) in enumerate(json.load(open(os.path.join(folder, "heads.json")))):
             card = Image.open(os.path.join(folder, f"step{i + 1}.png")).convert("RGB")
@@ -386,10 +474,24 @@ def key_screens(ep, plan, seconds):
     return {"endpad": END_SECONDS, "free_max": round(0.1 + END_SECONDS / seconds, 3), "screen_ok": [REPORT_SRC, REPORT_NOTE, *END_WORDS], **({"pics": [{"file": os.path.join(ep, "report", "myin_report.png")}]} if boxes else {})}
 
 
+def lower_source(s, caps):
+    """A scene's one 원문 capture in the middle of the space above the subtitles: the engine starts it at the top (110), and a two-line quote
+    left the rest of the screen empty. A place the plan gives stays."""
+    docs = s.get("docs") if s.get("type") == "article" else None
+    if docs and len(docs) == 1 and docs[0].get("key") in caps and not docs[0].get("y"):
+        docs[0]["y"] = max(110, round((900 - caps[docs[0]["key"]]["h"] * docs[0].get("s", 1.3) - 44) / 2))
+
+
 def put_plan(work, plan_file):
     ep, songs = os.path.join(work, "r16"), store_songs(work)
     plan = json.load(open(plan_file, encoding="utf-8"))
+    path, again = os.path.join(ep, "assets.json"), take_dropped(work, ep)
+    assets = json.load(open(path, encoding="utf-8"))
+    news = assets.get("format") == "info"
+    own = plan.pop("own_music", None) or []   # 최신정보형: the clips that bring music of their own (「자체 음악 있음」), ours is silent under them
+    for s in plan["scenes"] if news else (): s.pop("chapnote", None)   # the 쪽지 word at the upper left looked like a chapter title and slowed the video (직원 QA 2026-12-30)
     out, clips, tl = left_out(plan, faces(ep)), plan.get("broll_clips") or {}, timeline(ep)
+    for s in plan["scenes"] if news else (): lower_source(s, tl.get("docs") or {})
     need = {}
     for s in plan["scenes"]:
         a, b = moment(tl, s.get("from")), moment(tl, s.get("to"))
@@ -399,15 +501,13 @@ def put_plan(work, plan_file):
     plan["scenes"] = [unmark(s) if s.get("type") in PLAIN else s for s in plan["scenes"]]
     key = key_screens(ep, plan, max(tl["iv"]["dur"], 60))
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
-    path = os.path.join(ep, "assets.json")
-    assets = json.load(open(path, encoding="utf-8"))
-    now = {**assets, "stock": [s for s in assets.get("stock", []) if not s.get("broll")] + stock, **key}
-    changed, old = now != {"stock": [], **assets}, cut_short(ep)
+    now = {**assets, "stock": [s for s in assets.get("stock", []) if not s.get("broll")] + stock, **(INFO if news else {}), **key}
+    if news: now["clips"] = {k: {**c, "own_music": int(k[1:]) in own} for k, c in assets.get("clips", {}).items()}
+    changed, old = now != {"stock": [], **assets}, cut_before(ep)
     if changed: json.dump(now, open(path, "w", encoding="utf-8"), ensure_ascii=False)
     if old: cut_voice(work, ep)
-    again = take_dropped(work, ep)
     if changed or old or again or new_songs(ep, songs):
-        if timed(ep): sys.exit("r16: 창고 클립이나 곡을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
+        if engine(ep, "voice", "time"): sys.exit("r16: 창고 클립이나 곡을 시각표에 넣다가 멈춤")   # the engine knows a clip by its timeline
         open(os.path.join(ep, "build", "store_songs.json"), "w", encoding="utf-8").write(songs)
     return ep, empty_pictures(plan)
 
@@ -469,7 +569,7 @@ def sheets(work, plan_file, out_dir):
             sheet.paste(tile, ((i % 4) * 480, (i // 4) * 270))
         names.append(f"preview_{k // 12 + 1:02d}.png"); sheet.save(os.path.join(out_dir, names[-1]))
     json.dump({"sheets": names, "cells": list(range(1, len(shots) + 1)), "scenes": len(shots)}, open(os.path.join(out_dir, "sheets.json"), "w"))
-    qa(os.path.join(out_dir, "check.mp4"), [f"{i}: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요" for i in empty] + notes + music(ep) + caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
+    qa(os.path.join(out_dir, "check.mp4"), [f"{i}: 그림 자리가 비어 있어요. 이대로는 영상을 만들지 않아요" for i in empty] + notes + source_notes(ep) + music(ep) + caught(ep) + ([] if code == 0 else ["엔진이 점검 시트를 끝까지 만들지 못했습니다"]))
 
 
 def srt(ep, out):

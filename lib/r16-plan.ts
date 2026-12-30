@@ -6,10 +6,10 @@ const scenesOf = (plan: unknown) => { const s = (plan as { scenes?: unknown } | 
 
 /** B-roll warehouse clips the plan puts behind its scenes. */
 /** The check's lines apart: what the engine already settled itself (a clip left out because letters covered a face — tools/r16/r16.py `draw` —
- *  and the music it laid, or that it found none — r16.py `music`) is told to the PD, not counted as something to fix: counted, it sent the
+ *  the music it laid, or that it found none — r16.py `music` — and a 원문 it could not capture — `source_notes`) is told to the PD, not counted as something to fix: counted, it sent the
  *  storyboard back each round and kept the full video from starting. */
 export function r16Notes(lines: string[]) {
-  const settled = (line: string) => line.includes("배경 영상을 빼고 글만 보여요") || /^(그리기 오류 )?배경음악/.test(line);
+  const settled = (line: string) => line.includes("배경 영상을 빼고 글만 보여요") || /^(그리기 오류 )?(배경음악|원문 캡처)/.test(line);
   return { misses: lines.filter((line) => !settled(line)), notes: lines.filter(settled).map((line) => line.replace(/^그리기 오류 /, "")) };
 }
 /** What the check catches in the voice or the engine's own timing, which no 기획표 changes (직원 요청 2026-12-28: sent to the storyboard AI three
@@ -102,6 +102,15 @@ export function r16KeyIssues(plan: unknown, key: boolean) {
   const again = scenes.filter((s) => s.rewatch === true).length;
   if (again !== 1) issues.push(`「돌려 볼 장면」에 "rewatch": true를 정확히 1개 답니다(지금 ${again}개)`);
   return issues.slice(0, 10);
+}
+
+/** 원문 캡처 (직원 QA 2026-12-30: the 원문 of a [글] came out as our own words only): each one the render PC took (plan input `docs`, tools/r16/r16.py
+ *  take_sources) is shown in an article scene, and no scene names one that is not there — the engine would leave its place empty. */
+export function r16SourceIssues(plan: unknown, docs: unknown) {
+  const have = Array.isArray(docs) ? docs.map(String) : [];
+  const used = (scenesOf(plan) as (R16Scene & { docs?: unknown })[]).flatMap((s) => s.type === "article" && Array.isArray(s.docs) ? (s.docs as { key?: unknown; also?: { key?: unknown }[] }[]).flatMap((d) => [d?.key, ...(Array.isArray(d?.also) ? d.also.map((a) => a?.key) : [])].filter((k) => k !== undefined && k !== null).map((key) => ({ at: String(s.id ?? "?"), key: String(key) }))) : []);
+  return [...have.filter((key) => !used.some((u) => u.key === key)).map((key) => `원문 캡처 「${key}」를 보여 주는 article 장면이 없습니다. 그 [글] 자리를 docs: [{"key": "${key}", …}]로 짭니다`),
+    ...used.filter((u) => !have.includes(u.key)).map((u) => `${u.at}: docs의 key 「${u.key}」는 설계 입력 docs에 없습니다`)];
 }
 
 type R16Sent = { id?: string; t?: number[]; words?: [string, number][] };

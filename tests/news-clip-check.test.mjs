@@ -179,3 +179,23 @@ print("ok")`;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.stdout.trim(), "ok", run.stderr);
 });
+
+test("a clip YouTube refuses once is asked for again; one refused three times is not taken", () => {
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", `
+import os, subprocess, sys, tempfile; sys.path.insert(0, "tools/news")
+from unittest.mock import MagicMock
+sys.modules.update({m: MagicMock() for m in ("PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont")})   # CI has no Pillow; nothing is drawn here
+import splice
+tmp, asked = tempfile.mkdtemp(), []
+splice.time.sleep = lambda s: None
+def run(args, **k):
+    asked.append(1)
+    if len(asked) < refused: open(os.path.join(tmp, "clip3.mp4.part"), "w"); raise subprocess.CalledProcessError(1, args)
+    open(os.path.join(tmp, "clip3.mp4"), "w")
+splice.subprocess.run = run
+item = {"n": 3, "url": "https://youtu.be/a", "start": 1, "end": 2}
+refused = 9; assert splice.take_clip(item, tmp) is None and len(asked) == 3
+asked.clear(); refused = 3; assert splice.take_clip(item, tmp) == os.path.join(tmp, "clip3.mp4") and len(asked) == 3
+`], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});

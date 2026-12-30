@@ -27,7 +27,7 @@ import { MYIN_VOICE_TUNING, synthesizeFishWav } from "./fish-audio";
 import { readDiagramCatalog } from "./diagram-catalog";
 import { readSoundCatalog } from "./sound-catalog";
 import { MUSIC_ROLE_KEYS, MUSIC_ROLES, songLabel } from "@/lib/music-store";
-import { musicFiles, musicForRun } from "./music-store";
+import { musicFiles, musicForRun, musicGapForRun } from "./music-store";
 import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { computerJob, fasterPcIdle, readLocalRenderStatus, RENDER_PC_NAME, renderPcEngine, renderPcGone, renderPcJobs } from "./youtube-render-pc";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -765,6 +765,7 @@ export async function latestMyinRun(actor: RequestActor, sourceId: string) {
   if (!record) return null;
   const now = await runNow(actor.supabase, parse(record));
   return { ...presentMyinRun(record), ...now, voiceQueue: await voiceQueue(createServiceSupabase(), record).catch(() => null),
+    musicGap: await musicGapForRun(createServiceSupabase(), parse(record)).catch(() => null),
     stepMinutes: await stageMinutes(createServiceSupabase(), record, parse(record)).catch(() => null), work: await atWork(createServiceSupabase(), record).catch(() => null),
     ...(now.scriptChanged ? { voiceReuse: await voiceReuse(createServiceSupabase(), sourceId, parse(record)).catch(() => null) } : {}),
     storyboardJob: record.stage === "words_ready" ? await storyboardJobNow(sourceId, actor.id).catch(() => null) : null };
@@ -1463,7 +1464,10 @@ async function renderStory<T extends { scenes: Record<string, unknown>[] }>(stor
 }
 /** What a render job gets, by renderer: a B-roll or 베마이 story carries stage 1's subtitles (with edits); the others get renderStory. */
 async function drawStory<T extends { scenes: Record<string, unknown>[] }>(service: Service, run: MyinRun, story: T) {
-  if (run.renderer === "r16") return story;   // the engine's own plan.json; it draws its own subtitles
+  if (run.renderer === "r16") {   // the engine's own plan.json; it draws its own subtitles. 최신정보형: the clips with music of their own as they are marked now, also after the voice
+    const { news = [] } = await newsFor(service, run), own = news.flatMap((item) => item.kind === "clip" && "ownMusic" in item ? [item.n] : []);
+    return own.length ? { ...story, own_music: own } : story;
+  }
   if (run.renderer !== "broll" && run.renderer !== "basic") return renderStory(story);
   const state = await subtitleState(service, run), subtitles = brollSubtitles(state.edited.ass);
   // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question

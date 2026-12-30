@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { r16ClipIds, r16LengthIssues, r16Moment, r16Notes, r16PictureIssues, r16PlanIssues } from "../lib/r16-plan.ts";
+import { r16ClipIds, r16LengthIssues, r16Moment, r16Notes, r16PictureIssues, r16PlanIssues, r16SourceIssues } from "../lib/r16-plan.ts";
 
 const T = ["say", "split", "end"];
 const good = { format: "view", vtone: "bw", scenes: [
@@ -35,44 +35,74 @@ except ValueError as e: assert "p0s1" in str(e)
   assert.equal(run.status, 0, run.stderr);
 });
 
-// 말끝이 끊겨요 (요청 2026-12-23): the last word's aligned end comes up to 0.15 s before its sound dies away, and the engine cuts there.
-test("r16 voice: a sentence keeps its last sound, never the next one's first; the timeline is written from where the words are said", () => {
+// 말끝이 끊겨요 (요청 2026-12-23) · 문장 사이가 길어요 (직원 QA 2026-12-30): a sentence ends where its sound does, up to 0.35 s past its last word.
+test("r16 voice: a sentence keeps its last sound, never the next one's first; the subtitles keep where the words are said", () => {
   const script = `
-import json, os, sys, tempfile; sys.path.insert(0, "tools/r16")
+import array, json, os, sys, tempfile, wave; sys.path.insert(0, "tools/r16")
 import r16
 from types import SimpleNamespace
 par = lambda n, chapter, *texts: {"type": "par", "chapter": chapter, "sents": [{"id": f"p{n}s{i}", "text": t} for i, t in enumerate(texts)]}
 st = {"blocks": [par(0, "하나", "가나다", "라마바", "사아자"), par(1, "하나", "차카타"), par(2, "둘", "파하", "거너")]}
 words = [[1, 2, "가나다"], [2.5, 3, "라마바"], [3.1, 4, "사아자"], [4.1, 5, "차카타"], [7, 8, "파하"], [9.6, 10, "거너"]]
+loud = [(1, 2.2), (2.5, 5.5), (7, 8), (9.6, 10.1)]   # 거너 dies away in 0.1 s, 가나다 in 0.2; from 라마바 to past 차카타 it never does
 cuts = []
 r16.subprocess = SimpleNamespace(run=lambda cmd, **k: cuts.append((cmd[-1], float(cmd[5]), float(cmd[7]))))
 work = tempfile.mkdtemp(); ep = os.path.join(work, "r16")
-for d in ("r16/voice", "r16/build", "voice/os_myin"): os.makedirs(os.path.join(work, d))
+for d in ("r16/voice", "r16/build", "voice/os_myin", "voice/os_voice"): os.makedirs(os.path.join(work, d))
+with wave.open(os.path.join(work, "voice", "os_voice", "voice.wav"), "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(1000)
+    w.writeframes(array.array("h", [3000 if any(a <= i / 1000 < b for a, b in loud) else 3 for i in range(12000)]).tobytes())
 json.dump(st, open(os.path.join(ep, "structure.json"), "w")); json.dump(words, open(os.path.join(work, "voice", "os_myin", "words.json"), "w"))
 r16.cut_voice(work, ep)
-# one file per paragraph with the engine's own margin around it, inside its chapter
-assert [(os.path.basename(f), round(a, 2), round(b, 2)) for f, a, b in cuts] == [("par000.wav", .95, 4.4), ("par001.wav", 3.7, 5.15), ("par002.wav", 6.95, 10.15)], cuts
-load = lambda name: json.load(open(os.path.join(ep, "voice", name)))["items"]
-start = {"par000.wav": .95, "par001.wav": 3.7, "par002.wav": 6.95}
-real = lambda items, key: [round(i[key] + start[i["file"]], 2) for i in items]
-assert real(load("said.json"), "end") == [2, 3, 4, 5, 8, 10]
-ran = []
-def tool(name, *args): ran.append((name, args[1:], real(load("voice.json"), "end"), real(load("voice.json"), "start"))); return 0
-r16.tool = tool
-assert r16.timed(ep) == 0
-mix, marks = ran
-# 0.2 s more; a next sentence 0.1 s away is not entered, in the same paragraph (3.1) or the next (4.1); the chapter's file ends at 5.15; a long gap is the engine's own
-assert mix[:3] == ("run.py", ("voice", "time"), [2.2, 3.1, 4.1, 5.15, 8, 10.15]), mix
-assert marks[:3] == ("timeline.py", ("marks",), [2, 3, 4, 5, 8, 10]) and marks[3] == mix[3] == [1, 2.5, 3.1, 4.1, 7, 9.6], marks
-# an episode timed before (or stopped between the two runs) is told by the sound's numbers, which the second run does not write
-tl = os.path.join(ep, "build", "timeline.js")
-open(tl, "w").write('window.TL = {"subs": [{"t": "\\\\"sound\\\\": {"}], "sound": {"mix": -14}};'); assert r16.cut_short(ep)
-open(tl, "w").write('window.TL = {"subs": [{"t": "\\\\"sound\\\\": {"}]};'); assert not r16.cut_short(ep)
-r16.tool = lambda *a: 1
-assert r16.timed(ep) == 1 and load("voice.json") == load("said.json")
+near = lambda a, b: len(a) == len(b) and all(abs(x - y) < 0.021 for x, y in zip(a, b))
+# one file per paragraph with the engine's own margin around it, inside its chapter; the chapter's last one keeps its whole sound
+assert [os.path.basename(f) for f, _, _ in cuts] == ["par000.wav", "par001.wav", "par002.wav"]
+assert near([v for _, a, b in cuts for v in (a, b)], [.95, 4.4, 3.7, 5.35, 6.95, 10.15]), cuts
+items = json.load(open(os.path.join(ep, "voice", "voice.json")))["items"]
+start = dict((os.path.basename(f), a) for f, a, _ in cuts)
+real = lambda key: [i[key] + start[i["file"]] for i in items]
+assert near(real("start"), [1, 2.5, 3.1, 4.1, 7, 9.6]) and near(real("said"), [2, 3, 4, 5, 8, 10]), items
+# a next sentence 0.1 s away is not entered, in the same paragraph (3.1) or the next (4.1); a sound that never dies is looked for 0.35 s
+assert near(real("end"), [2.2, 3.06, 4.06, 5.35, 8, 10.1]), real("end")
+assert not r16.cut_before(ep)
+for i in items: del i["said"]
+json.dump({"items": items}, open(os.path.join(ep, "voice", "voice.json"), "w")); assert r16.cut_before(ep), "an episode cut before is cut again"
 `;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
+});
+
+// 근거 대목이 원문 캡처 대신 글 장면 (직원 QA 2026-12-30)
+test("r16 원문 캡처: each [글]'s own address, its 원문 in pieces, and a cut that takes whole lines", () => {
+  const script = `
+import sys; sys.path.insert(0, "tools/r16")
+import r16
+from r16 import crop_box, engine_markup, public, quote_parts, source_urls
+md = "\\\\[글 1] 편지\\n\\\\> 원문: 가\\n\\\\> 출처: [주주 편지](https://a.example/1989.html) · 3쪽\\n\\\\[낭독]\\n말 https://b.example/x\\n\\\\[글 2] 앞과 같은 글\\n> 원문: 나\\n\\\\[클립 1] 영상\\n> 출처: https://c.example/v\\n\\\\[글 3] 기사\\n> 출처: 신문 https://d.example/n?a=1&amp;b=2)"
+assert source_urls(engine_markup(md)) == {"g1": "https://a.example/1989.html", "g3": "https://d.example/n?a=1&b=2"}, source_urls(engine_markup(md))
+assert quote_parts("An assistant that helps ... explained the whole of it") == ["An assistant that helps", "explained the whole of it"]
+assert quote_parts("Buy … low") == ["Buy … low"]
+assert not public("http://127.0.0.1/a") and not public("http://192.168.0.7/") and not public("file:///etc/hosts")
+line = lambda n, x=0, w=400: [x, n * 30, w, 20]
+rows = [line(n) for n in (0, 1, 2, 3, 4, 5, 6)] + [line(9), line(10)]
+# two lines before and after, each whole; the words around the marked ones on its line are in
+assert crop_box(rows, [line(3, 120, 90)]) == [0, 26, 400, 174]
+# the paragraph ends one line after: the next one, 40 px down, stays out
+assert crop_box(rows, [line(6, 50, 60)]) == [0, 116, 400, 204]
+# 짧은 원문 하나는 가운데로, 자리를 정해 둔 것 · 둘 · 긴 것은 그대로
+caps = {"g1a": {"h": 168.5}, "g2a": {"h": 700}}
+at = lambda s: (r16.lower_source(s, caps), s["docs"][0].get("y"))[1]
+art = lambda *docs: {"type": "article", "docs": [dict(d) for d in docs]}
+assert at(art({"key": "g1a", "s": 1.4})) == 310 and at(art({"key": "g2a", "s": 1.4})) == 110
+assert at(art({"key": "g1a", "y": 200})) == 200 and at(art({"key": "g1a"}, {"key": "g2a"})) is None and at(art({"key": "g9a"})) is None
+`;
+  const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const plan = { scenes: [{ id: "s001", type: "say" }, { id: "s002", type: "article", docs: [{ key: "g1a", also: [{ key: "g1b" }] }, { key: "g9a" }] }] };
+  assert.deepEqual(r16SourceIssues(plan, ["g1a", "g1b", "g2a"]).map((line) => line.slice(0, 15)), ["원문 캡처 「g2a」를 보여", "s002: docs의 key"]);
+  assert.deepEqual(r16SourceIssues({ scenes: [{ id: "s001", type: "say" }] }, undefined), []);
+  const told = ["원문 캡처 글 2: 출처 페이지를 열지 못했어요. 그 대목은 글 화면으로 나와요"];
+  assert.deepEqual(r16Notes(told.map((line) => `그리기 오류 ${line}`)), { misses: [], notes: told });
 });
 
 // 최신정보형 on r16 (대표 2026-12-21 「정보형도 바로 진행」): the OS editor's 「\[클립 1]」 marks reach the engine as 「**[클립 1]**」.

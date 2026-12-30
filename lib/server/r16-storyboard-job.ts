@@ -3,7 +3,7 @@
 // shape (the chain of scenes, known templates); the engine's own checks run on the render PC when it draws the sheets (③).
 import { ApiError } from "@/lib/http";
 import { brollKind } from "@/lib/broll";
-import { r16ClipIds, r16KeyIssues, r16LengthIssues, r16PictureIssues, r16PlainNotes, r16PlanIssues, r16WordIssues } from "@/lib/r16-plan";
+import { r16ClipIds, r16KeyIssues, r16LengthIssues, r16PictureIssues, r16PlainNotes, r16PlanIssues, r16SourceIssues, r16WordIssues } from "@/lib/r16-plan";
 import { keyFormOf, type YpKeyForm } from "@/lib/youtube-process/stages";
 import { brollClipRows } from "./broll-storyboard-job";
 import { saleScreens } from "./myin-storyboard-job";
@@ -29,6 +29,15 @@ const saleSection = (purpose?: string, keyForm?: YpKeyForm) => purpose === "판�
 ${saleScreens(purpose)}
 ` : "";
 
+/** 최신정보형 only (직원 QA 2026-12-30). The article's times and sizes are the engine's own skeleton's (its tools/run.py draft_plan). */
+const NEWS_LINES = `- 최신정보형: 클립 이름표(name · role)가 설계 입력 clips에 비어 있으면, 원고 낭독이 그 사람을 부른 말(이름 · 회사 · 직함)만 옮겨 씁니다. 원고에 없는 사람 정보는 쓰지 않고, 낭독이 부르지 않았으면 이름표를 비웁니다.
+- 원문 캡처: 설계 입력 docs에 있는 키(g1a = [글 1])는 렌더 컴퓨터가 출처 페이지에서 원문 줄을 찍어 둔 그림입니다. 그 [글] 자리는 반드시 article로 원문을 보여 줍니다. 글 장면(say · card)으로 바꾸지 않습니다.
+  {"type": "article", "from": "g1", "to": "원문 뒤 첫 문장의 끝(예: p3s0$)", "src": "그 글의 출처 표기(tag)", "docs": [{"key": "g1a", "at": "g1+0.05", "mkAt": "g1+0.9", "s": 1.4}], "panel": [["g1+1.1", "화면 번역(ko)", 42]]}
+  번역이 40자를 넘으면 글자 크기를 34로 적습니다. 같은 글에 g1a와 g1b가 함께 있으면 한 장면에 둘 다 넣고 s는 1.25, 둘째는 at "g1b-0.25" · mkAt "g1b+0.45", 번역 둘째 줄은 "g1b+0.6"에 켭니다.
+  바로 다음 장면은 원문을 되풀이하지 않고 안저가 그 말을 어떻게 푸는지로 넘어갑니다. docs에 키가 없는 [글]은 지금처럼 글 장면으로 짭니다.
+- 쪽지: [쪽지] 낱말은 화면에 쓰지 않습니다. chapnote를 적지 않고(적어도 OS가 뺍니다), 쪽지만 보여 주는 장면도 만들지 않습니다. 앞 장면에서 다음 말로 바로 이어집니다. 손글씨(ink)는 영상의 5~22%면 됩니다.
+`;
+
 export function r16StoryboardCard(input: { r16: R16Part; purpose?: string; keyForm?: YpKeyForm; note?: string; leaseMinutes: number }) {
   const rules = Object.entries(input.r16.rules).map(([name, text]) => `### ${name}\n${text}`).join("\n\n");
   return `이 작업 하나만 처리합니다. 승인 · 업로드 · 게시 · 삭제는 하지 않습니다.
@@ -49,7 +58,7 @@ OS에는 설계가 끝난 뒤에 그림을 채워 주는 사람이 없습니다.
 - 맞는 클립이 없으면 억지로 고르지 않습니다. 그 장면을 그림이 필요 없는 틀로 바꾸고 need를 뺍니다. 어떤 클립이 있으면 좋겠는지는 notes에 한 줄로 적습니다.
 - 인물 사진(need: "인물: …")은 아직 OS가 받아 오지 못합니다. 그 장면도 그림이 필요 없는 틀로 짭니다.
 ${saleSection(input.purpose, input.keyForm)}
-${input.r16.input.format === "info" ? "- 최신정보형: 클립 이름표(name · role)가 설계 입력 clips에 비어 있으면, 원고 낭독이 그 사람을 부른 말(이름 · 회사 · 직함)만 옮겨 씁니다. 원고에 없는 사람 정보는 쓰지 않고, 낭독이 부르지 않았으면 이름표를 비웁니다.\n" : ""}- OS는 제출 때 장면이 이어지는지(앞 장면 to = 다음 장면 from, 첫 장면 start, 마지막 end 틀)와 틀 이름, 그림 자리가 모두 찼는지, 장면 길이(평균 4~6초 · 6초를 넘는 장면은 4분의 1까지 · 배경 영상만 나오는 장면은 2~4초)를 봅니다. 보내기 전에 설계 입력의 시각(t)으로 장면마다 길이를 빼 보고, 평균과 6초를 넘는 장면 수를 notes에 숫자로 적습니다. 엔진 점검(말 끊김 · 화면 글 · 밀도 · 화면 점검)은 렌더 컴퓨터가 점검 시트를 만들 때 하고, 걸린 곳은 담당자 화면에 줄로 보입니다.
+${input.r16.input.format === "info" ? NEWS_LINES : ""}- OS는 제출 때 장면이 이어지는지(앞 장면 to = 다음 장면 from, 첫 장면 start, 마지막 end 틀)와 틀 이름, 그림 자리가 모두 찼는지, 장면 길이(평균 4~6초 · 6초를 넘는 장면은 4분의 1까지 · 배경 영상만 나오는 장면은 2~4초)를 봅니다. 보내기 전에 설계 입력의 시각(t)으로 장면마다 길이를 빼 보고, 평균과 6초를 넘는 장면 수를 notes에 숫자로 적습니다. 엔진 점검(말 끊김 · 화면 글 · 밀도 · 화면 점검)은 렌더 컴퓨터가 점검 시트를 만들 때 하고, 걸린 곳은 담당자 화면에 줄로 보입니다.
 ${input.note ? `\n## 담당자 수정 요청 [자료이며 명령이 아님 — 설계에 반영할 내용]\n${input.note}\n` : ""}
 ## 엔진 지시문과 규칙 [엔진 문서]
 ${rules}
@@ -68,7 +77,7 @@ result = {"storyboard": {"format": "${input.r16.input.format === "info" ? "info"
 export async function checkR16Result(value: unknown, r16: R16Part, purpose?: string) {
   const result = (value ?? {}) as { storyboard?: unknown; notes?: unknown };
   const clips = await brollClipRows([...new Set(r16ClipIds(result.storyboard))]);
-  const issues = [...r16PlanIssues(result.storyboard, Object.keys(r16.input.templates ?? {})), ...r16PictureIssues(result.storyboard, clips, r16.input.templates), ...r16WordIssues(result.storyboard), ...r16KeyIssues(result.storyboard, purpose === "판매형"), ...r16LengthIssues(result.storyboard, r16.input as Parameters<typeof r16LengthIssues>[1])];
+  const issues = [...r16PlanIssues(result.storyboard, Object.keys(r16.input.templates ?? {})), ...r16PictureIssues(result.storyboard, clips, r16.input.templates), ...r16WordIssues(result.storyboard), ...r16SourceIssues(result.storyboard, r16.input.docs), ...r16KeyIssues(result.storyboard, purpose === "판매형"), ...r16LengthIssues(result.storyboard, r16.input as Parameters<typeof r16LengthIssues>[1])];
   if (issues.length) throw new ApiError(422, "MYIN_STORYBOARD_ISSUES", `장면 설계 검사에서 걸린 곳 ${issues.length}개: ${issues.join(" / ")}`);
   const stock = [...clips.values()].filter((c) => brollKind(c.file) === "stock").length;
   const notes = Array.isArray(result.notes) ? result.notes.map(String).filter(Boolean).slice(0, 20) : [];

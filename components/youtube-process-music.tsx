@@ -106,12 +106,12 @@ export function YoutubeMusicScreen() {
 /** The channel · 형식 being decided, how many songs it has, and what a video does where one is missing. */
 function PlaceBar({ data, place, busy, onPick, onMood }: { data: Data; place: Place; busy: boolean; onPick: (key: string) => void; onMood: (text: string) => Promise<boolean> }) {
   const saved = data.moods[place.key] ?? "", [mood, setMood] = useState(saved);
-  const sum = placeSummary(data.songs, place.key), none = MUSIC_ROLE_KEYS.filter((role) => !sum[role]);
+  const sum = placeSummary(data.songs, place.key), none = MUSIC_ROLE_KEYS.filter((role) => !sum[role]), storeOnly = !/:(broll|basic)$/.test(place.key);
   return <div className="yp-card yp-music-place"><div className="yp-card-b">
     <div className="yp-music-pick"><label className="yp-lbl" htmlFor="music-place">어느 영상의 음악인가요?</label>
       <select id="music-place" className="yp-in" value={place.key} onChange={(event) => onPick(event.target.value)}>{data.places.map((row) => <option key={row.key} value={row.key}>{row.channel} · {row.look}</option>)}</select></div>
     <p className="yp-music-sum"><b>오프닝 {sum.opening}곡 · 본론 {sum.body}곡{sum.body ? ` (모두 ${clock(sum.bodySeconds)})` : ""} · 엔딩 {sum.ending}곡</b></p>
-    <p className="yp-hint">{none.length === 3 ? "아직 정한 곡이 없어요. 음악이 빠지지는 않고, 영상 엔진에 있던 기본 곡이 들어가요." : `새 영상을 만들 때 OS가 여기서 정한 곡을 골라요. 최근 영상에 쓴 곡은 뒤로 미뤄요.${none.length ? ` ${none.map((role) => MUSIC_ROLES[role]).join(" · ")} 자리는 정한 곡이 없어서 ${/:(broll|basic)$/.test(place.key) ? "다른 자리의 곡이 이어져요" : "영상 엔진에 있던 기본 곡이 들어가요"}.` : ""}`}</p>
+    <p className="yp-hint">{none.length === 3 ? `아직 정한 곡이 없어요. ${storeOnly ? "풀링 r16 엔진으로 만드는 영상은 배경음악 없이 나가요. 기본 화면으로 만들면 영상 엔진에 있던 기본 곡이 들어가요." : "음악이 빠지지는 않고, 영상 엔진에 있던 기본 곡이 들어가요."}` : `새 영상을 만들 때 OS가 여기서 정한 곡을 골라요. 최근 영상에 쓴 곡은 뒤로 미뤄요.${none.length ? ` ${none.map((role) => MUSIC_ROLES[role]).join(" · ")} 자리는 정한 곡이 없어서 ${storeOnly ? "풀링 r16 엔진 영상은 다른 자리의 곡이 이어지고, 기본 화면 영상은 엔진에 있던 기본 곡이 들어가요" : "다른 자리의 곡이 이어져요"}.` : ""}`}</p>
     <form className="yp-music-mood" onSubmit={(event) => { event.preventDefault(); void onMood(mood.trim()); }}>
       <label htmlFor="music-mood">이 영상들의 음악 분위기 <span className="yp-muted">사람이 곡을 고를 때 보는 기준이에요</span></label>
       <input id="music-mood" className="yp-in" value={mood} maxLength={200} placeholder="예: 차분한 피아노, 너무 밝지 않게" onChange={(event) => setMood(event.target.value)} />

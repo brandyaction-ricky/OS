@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import type { MusicGap } from "@/lib/music-store";
+import { MUSIC_PAGE } from "@/lib/youtube-process/navigation";
 
 import { makeView, queueText, stepMinutes, storyboardMinutes, type MakeFacts, type MakeView, type StepCount, type VoiceQueue } from "@/lib/myin-voice-queue";
 import { voiceSeconds } from "@/lib/youtube-process/stages";
@@ -62,6 +64,7 @@ interface MyinRun { id: string; status: string; stage: string;
   style?: { id: string; name: string; version: number; channel: string } | null; settings?: RunSettings | null;
   /** B-roll: the 화면 스타일 the saved storyboard was made in ("" = 기본); null before one is saved. */ storyboardLook?: string | null;
   /** 대기 순서: a step waiting for the render PC — what it is on now and what goes first. */ voiceQueue?: VoiceQueue | null;
+  /** 음악 창고: the empty slots of this video's channel · 형식, for the engines that play the store's songs only. */ musicGap?: MusicGap | null;
   /** About how long the render PC spends on the step now (lib/myin-voice-queue.ts). */ stepMinutes?: number | null;
   /** 진행률 (요청 2026-12-29): the step at work — minutes left, what its computer is on, what of it is really finished. */ work?: { left: number; doing: string | null; count: StepCount | null } | null;
   /** Real seconds of the finished steps; the voice's length; its 쉼 점검 reading going on. */ took?: Record<string, number>; voiceSeconds?: number | null; voiceAgain?: boolean }
@@ -120,6 +123,12 @@ const phaseLabel = (run: MyinRun) => inLine(run) ? "차례를 기다리는 중" 
 const KIND: Record<string, string> = { people: "인물 사진", situations: "상황 사진", bgm: "음악" };
 
 /** The stage pill, with how long the render PC has been at it, or what a stop means. */
+/** 음악 창고 칸이 비어 있음 (직원 QA 2026-12-30): said before the video is made, since no other song plays in its place. */
+function MusicGapNote({ gap }: { gap: MusicGap }) {
+  const all = gap.empty.length === 3;
+  return <p className="yt-note yt-warn">음악 창고의 「{gap.place}」 {gap.empty.join(" · ")} 칸에 고른 곡이 없어요. {all ? "이대로 만들면 배경음악 없이 목소리와 효과음만 들어가요." : "이대로 만들면 빈 구간은 다른 칸의 곡이 이어져요."} <Link href={MUSIC_PAGE.href} style={{ textDecoration: "underline" }}>음악 창고에서 곡 고르기</Link></p>;
+}
+
 function RunState({ run }: { run: MyinRun }) {
   return <>
     <span className="status-pill" data-status={run.status === "blocked" ? "failed" : "scheduled"}>{run.status === "blocked" ? stopLabel(run) : phaseLabel(run)}</span>
@@ -607,6 +616,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {/* B-roll 에세이형: the staff AI picks from the clip warehouse; people keep a clip out there (빼 두기). */}
       {run?.renderer === "basic" ? <p className="yp-hint">이 영상은 베마이 관점형이라 내 AI가 장면마다 가운데 문장 · 캐릭터 자세 · 말풍선을 정해요. 화면은 검은 바탕에 빨간 자막 띠로 그려져요.</p> : null}
       {run?.renderer === "r16" ? <p className="yp-hint">이 영상은 풀링 r16 엔진(시험)이라 내 AI가 엔진 규칙대로 장면을 설계해요. 엔진 점검에 걸린 곳은 점검 시트 아래에 줄로 보여요.</p> : null}
+      {run?.musicGap && !run.final ? <MusicGapNote gap={run.musicGap} /> : null}
       {run?.renderer === "broll" && (run.storyboardLook ?? run.settings?.look) === "screen" ? <p className="yp-hint">이 영상은 화면 스타일 「익숙한 화면」이라 내 AI가 말마다 카톡 · 설정 · 영수증 같은 화면과 사진 · 움짤 · 웹페이지를 정해요. 대화와 숫자는 설명용 예시라는 한 줄과 사진 · 웹페이지 출처가 유튜브 설명란에 저절로 붙어요.</p>
         : run?.renderer === "broll" ? <p className="yp-hint">이 영상은 관점 전달형이라 내 AI가 대표의 실사 클립에서 장면을 골라요. <Link className="yp-lnk" href="/content/broll">클립 창고 보기 · 빼 두기 →</Link></p> : null}
       {run?.stage === "words_ready" ? <>
@@ -738,6 +748,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       </div> : null}
       {run && materials && run.stage === "prep_ready" && !run.prepared?.misses.length ? <>
         {short ? null : run.sound ? <MyinSoundEditor runId={run.id} token={accessToken} editable={!busy} onSaved={load} />
+          : run.musicGap ? <MusicGapNote gap={run.musicGap} />
           : engine ? <p className="yt-note">이 영상의 음악과 효과음은 저절로 들어가요. 여기서 따로 고르지 않아요.</p>
           : <p className="yt-note">이 영상은 사운드 창고 전 패키지로 시작해 음악은 기획표대로 들어가요. 새로 시작하는 영상부터 여기서 고칠 수 있어요.</p>}
         {run.sound?.edited ? <small>{run.sound.edited.name} 사운드 수정 · {when(run.sound.edited.at)}</small> : null}

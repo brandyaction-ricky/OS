@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { applyMusicChange, keepMusic, musicChange, musicPlaceOf, musicPlaces, ownTracks, pickMusic, placeSummary, placeTracks, songState, songTrack, strayMusic, tracksMusic } from "../lib/music-store.ts";
+import { applyMusicChange, keepMusic, musicChange, musicGap, musicPlaceOf, musicPlaces, ownTracks, pickMusic, placeSummary, placeTracks, songState, songTrack, strayMusic, tracksMusic } from "../lib/music-store.ts";
 
 const id = (n) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
 const CH = id(900), VIEW = `${CH}:view`;
@@ -143,7 +143,7 @@ print(json.dumps([str(f) for _, f, _ in music_tracks({"music": [{"track": "/w/mu
   assert.deepEqual(played, ["/w/music/a.mp3", "/pkg/bgm/calm.mp3"]);
 });
 
-test("r16: the store's songs come first, this PC's fill what was not decided, and a new choice is timed again", () => {
+test("r16: only the store's songs play, never this PC's own; none means no music, and a new choice is timed again", () => {
   const work = mkdtempSync(path.join(os.tmpdir(), "music-r16-")), pc = mkdtempSync(path.join(os.tmpdir(), "music-pc-"));
   mkdirSync(path.join(work, "music")); mkdirSync(path.join(work, "r16", "build"), { recursive: true });
   writeFileSync(path.join(pc, "음악목록.json"), JSON.stringify([{ file: "o.mp3", role: "opening", start: 0 }, { file: "b.mp3", role: "body", start: 0 }, { file: "e.mp3", role: "ending", start: 0 }]));
@@ -153,15 +153,23 @@ import json, os, sys; os.environ["MUSIC_DIRS"] = ${JSON.stringify(pc)}; sys.path
 import r16
 text = r16.store_songs(${JSON.stringify(work)}); ep = ${JSON.stringify(path.join(work, "r16"))}
 print(json.dumps([[os.path.basename(r["file"]), r["role"], r["src"]] for r in json.loads(text)] if text else None)); print(json.dumps(r16.new_songs(ep, text)))
-open(ep + "/build/store_songs.json", "w").write(text); print(json.dumps(r16.new_songs(ep, text))); print(json.dumps(os.environ["MUSIC_DIRS"] == ${JSON.stringify(pc)}))
+open(ep + "/build/store_songs.json", "w").write(text); print(json.dumps(r16.new_songs(ep, text))); print(json.dumps(os.environ["MUSIC_DIRS"]))
 `);
-  assert.deepEqual(python(`import json, sys; sys.path.insert(0, "tools/r16")\nimport r16\nprint(json.dumps(r16.new_songs(${JSON.stringify(path.join(work, "r16"))}, r16.store_songs(${JSON.stringify(work)}))))`), [false]);
+  const own = path.join(work, "music", "r16");
+  // an episode timed before says nothing of its songs: they may be this PC's, so it is timed again without them
+  assert.deepEqual(ask(), [[], true, false, own]);
   list(false);
-  assert.deepEqual(ask(), [[["music_101.mp3", "opening", "list"], ["music_102.mp3", "body", "list"], ["e.mp3", "ending", "list"]], true, false, false]);
+  assert.deepEqual(ask(), [[["music_101.mp3", "opening", "list"], ["music_102.mp3", "body", "list"]], true, false, own]);
   list(true);
-  const [songs, changed] = ask();
-  assert.deepEqual(songs.map(([file, , src]) => [file, src]), [["music_101.mp3", "list"], ["music_102.mp3", "list"], ["b.mp3", "os"], ["e.mp3", "list"]]);
-  assert.equal(changed, true);
+  assert.deepEqual(ask()[0].map(([file]) => file), ["music_101.mp3", "music_102.mp3"]);
+});
+
+test("the slots of a place with no song are named before a video is made; a full place is not", () => {
+  const place = { key: VIEW, channel: "채널", look: "관점형" };
+  assert.deepEqual(musicGap([], place), { place: "채널 · 관점형", empty: ["오프닝", "본론", "엔딩"] });
+  assert.deepEqual(musicGap([song(1, ["opening"]), song(2, ["body"]), song(3, ["ending"], { out: { reason: "", by: "가", at: who.now } })], place), { place: "채널 · 관점형", empty: ["엔딩"] });
+  assert.equal(musicGap([song(1, ["opening", "body", "ending"])], place), null);
+  assert.equal(musicGap([], undefined), null);
 });
 
 test("베마이: 오프닝 first, 엔딩 last, 본론 between, changing where a scene starts and covering the whole video", () => {
