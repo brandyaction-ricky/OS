@@ -38,7 +38,7 @@ async function probe(path) {
   const duration = Number(info.format.duration);
   if (!Number.isFinite(duration) || duration <= 0 || !v?.width || !v.height || v.width * v.height > 9000000)
     throw Error("input");
-  return { duration, audio: info.streams.some((s) => s.codec_type === "audio") };
+  return { duration, portrait: v.height > v.width, audio: info.streams.some((s) => s.codec_type === "audio") };
 }
 function stamp(s) {
   const t = Math.round(s * 1000);
@@ -211,10 +211,14 @@ export async function render(cwd, job, translate = captions) {
     if (!/^[a-zA-Z0-9 가-힣_-]+$/.test(font)) throw Error("render");
     const { stdout } = await run("fc-match", ["-f", "%{family}", font + ":lang=ko"]);
     if (!stdout.toLowerCase().includes(font.toLowerCase())) throw Error("render");
+    // The collector adds a blank strip below the original. Keep labels in
+    // vertical demos visible without changing existing full-frame interviews.
+    const narrow = job.captionBand === true && info.portrait;
+    const layout = narrow ? "FontSize=14,MarginV=10,MarginL=6,MarginR=6" : "FontSize=22,MarginV=40,MarginL=14,MarginR=14";
     filters.push(
       "subtitles=ko.srt:force_style='FontName=" +
         font +
-        ",FontSize=22,PrimaryColour=&H00FFFFFF,OutlineColour=&H50000000,BorderStyle=3,Outline=2,Shadow=0,Alignment=2,MarginV=40,MarginL=14,MarginR=14'",
+        "," + layout + ",PrimaryColour=&H00FFFFFF,OutlineColour=&H50000000,BorderStyle=3,Outline=2,Shadow=0,Alignment=2'",
     );
   }
   await ff(cwd, [

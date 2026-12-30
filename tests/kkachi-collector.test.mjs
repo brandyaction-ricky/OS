@@ -353,7 +353,7 @@ test(
   { skip: !process.env.KKACHI_FFMPEG },
   async (t) => {
     const opts = await setup(t, 1);
-    const fixture = (audio) =>
+    const fixture = (audio, size = "480x270") =>
       execFileSync(process.env.KKACHI_FFMPEG, [
         "-nostdin",
         "-loglevel",
@@ -361,7 +361,7 @@ test(
         "-f",
         "lavfi",
         "-i",
-        "color=s=480x270:r=12:d=4",
+        "color=s=" + size + ":r=12:d=4",
         ...(audio ? ["-f", "lavfi", "-i", audio, "-c:a", "aac"] : []),
         "-t",
         "4",
@@ -411,6 +411,31 @@ test(
     });
     assert.match(out.rights, /원음 유지/);
     assert.ok((await audible(opts.root, "output-notice.mp4", out.duration)) > 3);
+    const portrait = await setup(t, 1);
+    await normalize(portrait.root, s, fixture("anoisesrc=amplitude=0.10", "360x640"));
+    await finishClip(portrait.root, s, {
+      copy: payload,
+      cues: [{ ...payload.cues[0], ko: "먼저 대성당 전망대에 올라가세요." }],
+      voice: true,
+    });
+    const pixels = execFileSync(process.env.KKACHI_FFMPEG, [
+      "-loglevel",
+      "error",
+      "-ss",
+      "1",
+      "-i",
+      join(portrait.root, "output-notice.mp4"),
+      "-vf",
+      "scale=180:416,format=gray",
+      "-frames:v",
+      "1",
+      "-f",
+      "rawvideo",
+      "pipe:1",
+    ]);
+    // The top 1000 of 1306 pixels belong to the unmodified source.
+    assert.ok(!pixels.subarray(0, 318 * 180).some((x) => x > 120));
+    assert.ok(pixels.subarray(320 * 180).some((x) => x > 120));
   },
 );
 

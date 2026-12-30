@@ -437,7 +437,7 @@ export async function authorCopy(s, a, key, history, save, author = writeNews) {
 }
 export async function finishClip(dir, s, prepared) {
   const { copy, cues, voice } = prepared;
-  const { duration } = await render(dir, { start: 0, end: null, korean: true, cues });
+  const { duration } = await render(dir, { start: 0, end: null, korean: true, cues, captionBand: true });
   if (cues.at(-1).end > duration) {
     if (cues.at(-1).start >= duration) throw Error("alignment");
     cues.at(-1).end = duration;
