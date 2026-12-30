@@ -84,7 +84,7 @@ test("a 수정안 applied queues the drawing; it runs on the video's own compute
   assert.match(done, /run\.storyboard\?\.at !== redraw\.storyboardAt\) next\.redraw = \{ state: "pending"/, "a 수정안 applied while drawing draws again");
   const claim = run.slice(run.indexOf("export async function claimMyinRedraw"), run.indexOf("const redrawLease"));
   assert.match(claim, /placeFilter\(owner\)\(run\)/);
-  assert.match(claim, /pinnedElsewhere\(run, pc\)/);
+  assert.match(claim, /pinnedElsewhere\(\{ pc: run\.prepared\?\.pc \?\? run\.pc \}, pc\)/, "on the PC with the prepared files");
   const worker = read("tools/youtube-media-worker.mjs");
   assert.match(worker, /processMyinRedraw\(\)\)\.then\(\(done\) => done \|\| processMyinPrep\(\)\)/, "a member's own computer");
   assert.match(worker, /processMyinCta\(\)\)\.then\(\(rendered\) => rendered \|\| processMyinRedraw\(\)\)\.then\(\(rendered\) => rendered \|\| processMyinPrep\(\)\)/, "the render PC");
