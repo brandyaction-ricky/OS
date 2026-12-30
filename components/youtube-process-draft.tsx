@@ -6,7 +6,7 @@ import { editableFields } from "@/lib/youtube-process/confirm";
 import { projectName, roleMovable, stepHref, topicKeywords } from "@/lib/youtube-process/project";
 import { directionKey, fitOpen, sameFirst, stampFits, withPromise, type YpFit } from "@/lib/youtube-process/direction";
 import { refsKept, SAME_MAX, sourceFrom, sourceVideos, whyOpen, withTheirWhy, type YpSource } from "@/lib/youtube-process/sources";
-import { draftMissing, LOOK_LINE, LOOK_NAME, lookMissing, lookPlan, PLAN_FIELD, PLAN_FIELD_KEY, PURPOSE_LINE, purposeName, SLOTS, slotOf, thumbReady, ypFormat, ypLook, ypLooks, ypPurpose, type YpPlan, type YpPlanRef, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
+import { draftMissing, LOOK_LINE, LOOK_NAME, lookMissing, lookPlan, PLAN_FIELD, PLAN_FIELD_KEY, PURPOSE_LINE, purposeName, SLOTS, slotOf, thumbReady, ypFormat, ypLook, ypLooks, ypPurpose, ypViewFamily, type YpPlan, type YpPlanRef, type YpSlot, type YpThumb } from "@/lib/youtube-process/stages";
 import { ThumbPicker, type ThumbPicked } from "./youtube-thumb-picker";
 import type { ThumbFrameKind, ThumbLook, ThumbTool } from "@/lib/youtube-process/thumb-style";
 import { GateBanner, gateAction, gateSub, hhmm, LockedStep, ReplyForm, Subject, useGate, useLeaveGuard, useYpBundle, YpFrame, YpSection } from "./youtube-process-frame";
@@ -250,6 +250,8 @@ export function YoutubeDraftScreen({ header }: { header: ReactNode }) {
         </YpSection>
         <YpSection n={2} title="이 영상이 말할 것" need>
           {longform && (can("flow") || flowText(form.flow)) ? <div className={`yp-field${rev("draft.flow") ? " yp-rev" : ""}`}><div className="yp-fld-h"><b>영상 흐름</b><span className="yp-opt">선택</span><span className="yp-gq">무엇을 어떤 순서로 설명하나요?</span>{rev("draft.flow") ? <span className="yp-revtag">대표가 짚은 칸</span> : null}</div>
+            {/* 짧게 적기 (요청 2026-12-30): the second line only where a 관점 한 장 follows (not a 촬영 · 강의형 video). */}
+            {can("flow") ? <p className="yp-hint yp-flow-guide">· 제목과 한두 줄로 짧게 적어요{project.yp.topic.type === "anim" && ypViewFamily(form) ? <><br />· 주장과 근거는 관점 한 장에서 붙여요</> : null}</p> : null}
             {can("flow") && running(flowJob) ? <JobLine job={flowJob} onRetry={() => setFlowSend(true)} /> : null}
             {can("flow") ? <FlowEditor value={form.flow ?? ""} onChange={(flow, now) => edit({ flow }, now)}
               tools={!flowText(form.flow) && !running(flowJob) ? <button type="button" className="yp-btn yp-sm" disabled={!form.body.trim()} title={form.body.trim() ? "적어 둔 글을 서론 · 본론 · 결론으로 정리해 줘요. 원래 글은 그대로예요." : `아래 「${PLAN_FIELD.body}」를 먼저 적어 주세요.`} onClick={() => setFlowSend(true)}><Sparkles size={14} /> 적은 글로 목차 만들기</button> : null} /> : <FlowView md={form.flow} />}</div> : null}

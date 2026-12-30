@@ -2466,6 +2466,7 @@
 }
 /* 영상 흐름 목차 (요청 2026-12-24): whole on the page, never a scroll box of its own. */
 @layer os.screen {
+.linear-shell .ui-v2.yp .yp-flow-guide{margin:0 0 8px;line-height:1.6}
 .linear-shell .ui-v2.yp .yp-toc{display:grid;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);font-size:15px;line-height:1.6;color:var(--text);overflow-wrap:anywhere}
 .linear-shell .ui-v2.yp .yp-toc h4,.linear-shell .ui-v2.yp .yp-toc-head{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:15px;font-weight:700;line-height:1.6}
 .linear-shell .ui-v2.yp .yp-toc-part{flex:none;min-width:44px;font-size:13px;font-weight:700;line-height:24px;color:var(--accent-2)}
