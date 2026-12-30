@@ -83,7 +83,10 @@ export function glossaryFor(id, config = process.env.KKACHI_CAPTION_GLOSSARY) {
   const entries = JSON.parse(config);
   return Object.hasOwn(entries, id) ? glossarySchema.parse(entries[id]) : [];
 }
-export async function captions(mp3, duration, key, get = fetch, glossary = []) {
+export async function captions(
+  mp3, duration, key, get = fetch, glossary = [],
+  { allowNoSpeech = false, blockUnverifiedMusic = false } = {},
+) {
   if (!key) throw Error("speech");
   const form = new FormData();
   form.append("file", new Blob([mp3], { type: "audio/mpeg" }), "interview.mp3");
@@ -94,7 +97,15 @@ export async function captions(mp3, duration, key, get = fetch, glossary = []) {
   const { segments } = await openai("audio/transcriptions", form, key, get).catch(() => {
     throw Error("speech");
   });
-  if (!Array.isArray(segments) || !segments.length || segments.length > 250) throw Error("speech");
+  if (!Array.isArray(segments) || segments.length > 250) throw Error("speech");
+  if (blockUnverifiedMusic && segments.some((s) => /[♪♫]|\[(?:music|음악)\]|\((?:music|음악)\)/i.test(s?.text)))
+    throw Error("audio rights");
+  // Only a successful detection pass can select scene captions for natural sound.
+  const nonSpeech = /^(?:[♪♫\s]+|\[(?:music|applause|sound effects?|noise|음악)\]|\((?:music|applause|sound effects?|noise|음악)\))?$/i;
+  if (allowNoSpeech && segments.every((s) =>
+    typeof s?.text === "string" && (s.no_speech_prob >= 0.7 || nonSpeech.test(s.text.trim()))))
+    return null;
+  if (!segments.length) throw Error("speech");
   const lines = segments.map((s, i) => ({
     index: i,
     start: s.start,

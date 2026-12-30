@@ -125,11 +125,78 @@ export async function findNews(now, prior, get = fetch) {
   }
   return [...updates, ...recent];
 }
+// Select a reader-facing change before looking for media. Repository popularity
+// never qualifies an internal experiment or a generic "AI powered" tool.
+const specialist =
+  /\b(?:interpretability|attention heads?|model internals?|model debugger|inside (?:of )?(?:a |another )?(?:running )?(?:model|ai)|ablation|logits?|benchmarks?|inference server|telemetry|fleet dashboard|ai servers?|unrestricted access|without (?:standard )?rate limits|cuda kernel|training framework|llm evals?)\b|모델 내부|어텐션 헤드|벤치마크|토큰 확률/i;
+const everyday =
+  /\b(?:photos?|images?|videos?|clips?|movies?|cameras?|captions?|subtitles?|slides?|presentations?|spreadsheets?|excel|documents?|pdfs?|emails?|inbox|websites?|browser|screen|screenplay|desktop|meetings?|voice|speech|calls?|translation|languages?|booking|calendar|receipts?|travel|designs?|shopping|robot|phone|audio|chat|conversation|files?|3d|messages?|web pages?)\b|사진|화면|영상|목소리|대화|통역|번역|문서|엑셀|회의|일정|메일|로봇|이미지|동영상|디자인|자막/i;
+const visibleAction =
+  /\b(?:edit|generate|make|create|build|replace|remove|speak|translate|transcribe|listen|summari[sz]e|interrupt|draw|convert|control|click|open|navigate|search|plan|book|write|change|record|animate|dub|sync|reply|find|select|fill|send|turn|design|automate|operat|understand|talk|sort|recognize|answer|caption|render|correct|organize|compare|read|extract|schedule|transform|move|shop)\w*|수정|만들|생성|바꿔|바꾸|대신|말하|지우|예약|처리|통역|번역|대화|분류|적어|추출|요약|편집/i;
+const consumer =
+  /\b(?:chatgpt|gemini|claude|grok|sora|copilot|midjourney|perplexity)\b|챗GPT|클로드|제미나이/i;
+const accessChange =
+  /\b(?:free tier|now free|pricing|available to all|rolling out|subscription|per month|usage limits?)\b|무료화|요금|출시 국가|사용 한도/i;
+export function readerInterest(row) {
+  const description = row.description || "";
+  if (
+    !description ||
+    specialist.test(description) ||
+    (!ai.test(description) && !consumer.test(description) && !(row.tag && ai.test(row.name)))
+  )
+    return 0;
+  const concrete = everyday.test(description) && visibleAction.test(description);
+  const access = consumer.test(row.name + " " + description) && accessChange.test(description);
+  if (!concrete && !access) return 0;
+  return (
+    1 +
+    Number(consumer.test(description)) +
+    Number(
+      /\b(?:instead of|without|in real time|real.time|one click|just ask|in seconds|before and after)\b|실시간|한 번에|없이/i.test(
+        description,
+      ),
+    )
+  );
+}
+// Rights to a project's code do not automatically cover an external soundtrack.
+// Only accept declared music when the soundtrack itself is explicitly free of copyright.
+function audioDetails(notes) {
+  const listed =
+    /(?:\bbgm\b|soundtrack|background music|music by|with music|music only|music:|instrumental track|배경음악|배경 음악)/i;
+  const lines = notes
+    .split(/[\n\r]/)
+    .filter(
+      (x) => listed.test(x) && !/\b(?:no|without) (?:any )?(?:background music|bgm|soundtrack)\b/i.test(x),
+    );
+  if (
+    lines.some(
+      (l) =>
+        !/(?:\bbgm\b|soundtrack|background music|instrumental track|배경 ?음악)[ :\t=*(–-]{0,12}(?:is )?(?:cc0\b|public domain\b)|(?:cc0|public domain) (?:bgm|soundtrack|background music|instrumental track)/i.test(
+          l,
+        ) || /all rights reserved|copyrighted|except|excluding|not cc0|not public domain/i.test(l),
+    )
+  )
+    throw Error("audio rights");
+  if (
+    /(?:\b(?:no speech|no talking|no dialogue|instrumental only|music only|sound effects only)\b|대사 없음|배경음악만)/i.test(
+      notes,
+    )
+  )
+    return { mode: "ambient", declaredScore: !!lines.length };
+  if (
+    /\b(?:spoken commentary|voice.?over|narrated|narration|interview|spoken demo|voice commands?)\b|내레이션|인터뷰|음성 명령/i.test(
+      notes.replace(/\b(?:no|without) (?:voice.?over|narration)\b/gi, ""),
+    )
+  )
+    return { mode: "speech", declaredScore: !!lines.length };
+  return { mode: "detect", declaredScore: !!lines.length };
+}
+export const audioPolicy = (notes) => audioDetails(notes).mode;
 const mediaPath =
-  /^(?:[\w-]+\/)*[\w.-]*(?:demo|walkthrough|agent[-_]\w+|showcase|tutorial|preview|example|intro)[\w.-]*\.(?:mp4|gif|webm|mov)$/i;
+  /^(?:[\w-]+\/)*[\w.-]*(?:demo|walkthrough|agent[-_]\w+|showcase|tutorial|preview|example|intro)[\w.-]*\.(?:mp4|webm|mov)$/i;
 export function selectMedia(readme) {
   const files = [
-    ...readme.matchAll(/(?:\]\(|(?:src|href)=["'])(?:\.\/)?([\w./-]+\.(?:mp4|gif|webm|mov))(?=[)"'\s])/gi),
+    ...readme.matchAll(/(?:\]\(|(?:src|href)=["'])(?:\.\/)?([\w./-]+\.(?:mp4|webm|mov))(?=[)"'\s])/gi),
   ].map((x) => x[1]);
   return files.find(
     (f) =>
@@ -169,6 +236,7 @@ const clean = (s) =>
 export async function originalFor(row, now, get = fetch) {
   const { name, tag } = row;
   if (!namePattern.test(name) || !isRecent(row.publishedAt, now)) throw Error("date");
+  if (!readerInterest(row)) throw Error("audience");
   if (!tag && !["MIT", "Apache-2.0"].includes(row.license)) throw Error("rights");
   const base = "/repos/" + name;
   const commit = await api(base + "/commits/" + (tag || "HEAD") + "?per_page=1", get);
@@ -191,6 +259,8 @@ export async function originalFor(row, now, get = fetch) {
     .then((v) => ["LICENSE", v])
     .catch(async () => ["LICENSE.md", await read("LICENSE.md")]);
   const rights = licenseCheck(path, license, readme + "\n" + parent);
+  const audioNotes = [row.description, readme, parent].join("\n");
+  const { mode: audioMode, declaredScore } = audioDetails(audioNotes);
   const commits = await api(
     base + "/commits?path=" + encodeURIComponent(path) + "&sha=" + sha + "&per_page=2",
     get,
@@ -213,13 +283,16 @@ export async function originalFor(row, now, get = fetch) {
   ].join("\n");
   if (/may restrict accounts that use automation|unsigned for now|download cracked/i.test(context))
     throw Error("editorial hold");
-  if (!ai.test(context) || excluded.test(note) || excluded.test(path)) throw Error("not AI");
+  if (!ai.test(context) || excluded.test(note.replace(/background music/gi, "")) || excluded.test(path))
+    throw Error("not AI");
   return {
     ...row,
     root,
     sha,
     context,
     rights,
+    audioMode,
+    declaredScore,
     license,
     licensePath,
     path,

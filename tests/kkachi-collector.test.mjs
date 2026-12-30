@@ -2,11 +2,29 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { candidates, selectMedia, licenseCheck, readPublic, isRecent } from "../tools/kkachi-sources.mjs";
-import { runCollection, deliver, intake } from "../tools/kkachi-collector.mjs";
-import { authorCopy, checkEvidence } from "../tools/kkachi-media.mjs";
+import { execFileSync } from "node:child_process";
+import { captions } from "../tools/threads-video-worker.mjs";
+import {
+  audioPolicy,
+  readerInterest,
+  candidates,
+  selectMedia,
+  licenseCheck,
+  readPublic,
+  isRecent,
+} from "../tools/kkachi-sources.mjs";
+import { priorities, runCollection, deliver, intake } from "../tools/kkachi-collector.mjs";
+import {
+  prepareCopy,
+  inspectDemo,
+  audible,
+  finishClip,
+  normalize,
+  authorCopy,
+  checkEvidence,
+} from "../tools/kkachi-media.mjs";
 const now = Date.parse("2026-12-30T01:00:00Z"),
   ts = new Date(now).toISOString();
 const base = "https://github.com/org/tool/blob/" + "a".repeat(40) + "/",
@@ -114,10 +132,19 @@ async function setup(t, size) {
     key: async () => "unit",
     api: async () => ({ state: "new" }),
     discover: async () =>
-      Array.from({ length: size }, (_, i) => ({ name: "org/" + i, category: "agent", stars: 1, source })),
+      Array.from({ length: size }, (_, i) => ({
+        name: "org/" + i,
+        description: "AI turns documents into slides",
+        category: "agent",
+        stars: 1,
+        source,
+      })),
     resolve: async (r) => r,
     download: async () => original,
-    prepare: async (_, r) => ({ story: { change: r.name, id: r.name }, copy: { angle: "contrast" } }),
+    prepare: async (_, r, _key, _prior, _save, _now, _input, start) => {
+      await start();
+      return { story: { change: r.name, id: r.name }, copy: { angle: "contrast" } };
+    },
     render: async (d) => {
       await writeFile(join(d, "input-notice.mp4"), original);
       await writeFile(join(d, "output-notice.mp4"), review);
@@ -140,7 +167,8 @@ test("failed copy limited to five candidates, and already registered clips cost 
   const second = await setup(t, 8);
   const log = await runCollection({
     ...second,
-    prepare: async () => {
+    prepare: async (...args) => {
+      await args.at(-1)();
       throw Error("copy");
     },
   });
@@ -209,3 +237,166 @@ test("public file interruptions never spend editing budget or block another elig
   assert.equal(second.added, 2);
   assert.equal(second.attempts, 2);
 });
+
+test("audience first: model internals and pure popularity cannot trigger media acquisition", async (t) => {
+  const internal = {
+    name: "org/analysis",
+    description: "AI agent shows attention heads behind a word on screen",
+    stars: 10000,
+    category: "agent",
+  };
+  const obvious = { ...internal, name: "org/easy", description: "AI removes people from photos" };
+  const reader = {
+    ...internal,
+    name: "org/new",
+    description: "Gemini translates a live video in real time",
+    stars: 1,
+  };
+  assert.equal(readerInterest(internal), 0);
+  assert.equal(readerInterest({ ...internal, description: "AI agent for AI developers" }), 0);
+  assert.deepEqual(priorities([internal, obvious, reader], []), [reader, obvious]);
+  const opts = await setup(t, 1);
+  const log = await runCollection({
+    ...opts,
+    discover: async () => [internal],
+    resolve: async () => assert.fail(),
+  });
+  assert.equal(log.shortlisted, 0);
+  assert.equal(log.attempts, 0);
+});
+test("skip GIF and undeclared soundtrack rights, preserve original sound and speeches", async () => {
+  assert.equal(selectMedia("[motion](demo.gif) [recording](preview.mov)"), "preview.mov");
+  assert.equal(selectMedia("[motion](demo.gif)"), undefined);
+  assert.equal(audioPolicy("Demo with sound effects only"), "ambient");
+  assert.equal(audioPolicy("BGM: CC0\nNo speech"), "ambient");
+  assert.equal(audioPolicy("public domain background music\nInterview"), "speech");
+  assert.equal(audioPolicy("screen capture, no narration"), "detect");
+  assert.throws(() => audioPolicy("project: CC0\nbackground music by third party"), /audio rights/);
+  assert.throws(() => audioPolicy("BGM: copyrighted"), /audio rights/);
+  await assert.rejects(normalize(".", { path: "demo.gif" }, original), /format/);
+});
+test("speech detection can fall back to screen captions only after a valid response", async () => {
+  const asr = (obj) => async (url) => {
+    assert.match(url, /audio\/transcriptions$/);
+    return Response.json(obj);
+  };
+  for (const segments of [[], [{ text: "[Music]" }], [{ text: "Um", no_speech_prob: 0.89 }]]) {
+    assert.equal(
+      await captions(original, 5, "fixture", asr({ segments }), [], { allowNoSpeech: true }),
+      null,
+    );
+  }
+  await assert.rejects(
+    captions(original, 5, "fixture", asr({ segments: [{ text: "[Music]" }] }), [], {
+      allowNoSpeech: true,
+      blockUnverifiedMusic: true,
+    }),
+    /audio rights/,
+  );
+  await assert.rejects(captions(original, 5, "fixture", asr({ segments: [] })), /speech/);
+  await assert.rejects(captions(original, 5, "fixture", asr({}), [], { allowNoSpeech: true }), /speech/);
+});
+test("reject uninteresting or unverifiable hooks even for new, safe, audible AI demos", async () => {
+  const sample = {
+    safe: true,
+    news: true,
+    sample: false,
+    audience: true,
+    changesUse: true,
+    title: "AI 사진 편집",
+    question: "사진에서 낯선 사람을 지우면 배경은 어떻게 될까요?",
+    payoff: "사진에서 사람을 지운 자리에 자연스럽게 벽이 이어집니다.",
+    evidenceFrame: 1,
+    change: "AI가 사진에서 행인을 지우고 벽을 채워요.",
+    facts: ["새 사진 편집 기능", "배경을 채워요."],
+    frames: [{ original: "Preview", ko: "미리보기" }],
+  };
+  const inspect = (patch) =>
+    inspectDemo({ name: "org/editor" }, { frames: [{ at: 1, image: "test" }] }, "fixture", async () =>
+      Response.json({
+        choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ ...sample, ...patch }) } }],
+      }),
+    );
+  for (const patch of [
+    { audience: false },
+    { changesUse: false },
+    { evidenceFrame: 0 },
+    { evidenceFrame: 2 },
+  ])
+    await assert.rejects(inspect(patch), /audience/);
+  await assert.rejects(inspect({ question: "왜?" }));
+  assert.equal((await inspect({})).question, sample.question);
+});
+test("prior pending work cannot silently bypass the new gate", async (t) => {
+  const opts = await setup(t, 0);
+  await mkdir(join(opts.root, "pending"));
+  await writeFile(join(opts.root, "pending", "ready.json"), JSON.stringify({ payload }));
+  const log = await runCollection({ ...opts, send: async () => assert.fail() });
+  assert.equal(log.holds["prior rules"], 1);
+  assert.equal(log.added, 0);
+});
+test(
+  "real PCM gate drops absent, blank, very quiet and brief sounds before billing, later checks the captioned mix",
+  { skip: !process.env.KKACHI_FFMPEG },
+  async (t) => {
+    const opts = await setup(t, 1);
+    const fixture = (audio) =>
+      execFileSync(process.env.KKACHI_FFMPEG, [
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=s=480x270:r=12:d=4",
+        ...(audio ? ["-f", "lavfi", "-i", audio, "-c:a", "aac"] : []),
+        "-t",
+        "4",
+        "-c:v",
+        "libx264",
+        "-movflags",
+        "frag_keyframe+empty_moov",
+        "-f",
+        "mp4",
+        "pipe:1",
+      ]);
+    const s = {
+      name: "org/tool",
+      path: "demo.mp4",
+      description: "AI edits video in real time",
+      context: "sound effects only",
+      publishedAt: ts,
+      root: base,
+      licensePath: "LICENSE",
+      license: "MIT",
+      rights: { type: "MIT" },
+      source,
+    };
+    for (const audio of [null, "anullsrc", "anoisesrc=amplitude=0.0001", "anoisesrc=duration=0.12"]) {
+      const bytes = fixture(audio);
+      await assert.rejects(
+        prepareCopy(
+          opts.root,
+          s,
+          "unit",
+          [],
+          async () => {},
+          now,
+          bytes,
+          () => assert.fail("billed"),
+        ),
+        /sound/,
+      );
+    }
+    const good = fixture("anoisesrc=amplitude=0.10");
+    const info = await normalize(opts.root, s, good);
+    assert.equal(info.mode, "ambient");
+    const { payload: out } = await finishClip(opts.root, s, {
+      copy: payload,
+      cues: [...payload.cues],
+      voice: false,
+    });
+    assert.match(out.rights, /원음 유지/);
+    assert.ok((await audible(opts.root, "output-notice.mp4", out.duration)) > 3);
+  },
+);

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import { createHash } from "node:crypto";
 import { prepareCopy, finishClip, downloadOriginal } from "./kkachi-media.mjs";
-import { findNews, originalFor, isRecent } from "./kkachi-sources.mjs";
+import { findNews, originalFor, isRecent, readerInterest } from "./kkachi-sources.mjs";
 import { mix } from "./kkachi-news.mjs";
 import { intakeSchema } from "../lib/kkachi-intake.ts";
 
@@ -87,9 +87,15 @@ export function priorities(items, history) {
   const recent = history.slice(-19);
   const weight = (r) => mix[r.category] / (1 + recent.filter((h) => h.category === r.category).length);
   const result = [];
-  const remaining = items.slice();
+  const remaining = items.filter(readerInterest);
   while (remaining.length) {
-    remaining.sort((a, b) => Number(!!b.tag) - Number(!!a.tag) || weight(b) - weight(a) || b.stars - a.stars);
+    remaining.sort(
+      (a, b) =>
+        readerInterest(b) - readerInterest(a) ||
+        Number(!!b.tag) - Number(!!a.tag) ||
+        weight(b) - weight(a) ||
+        b.stars - a.stars,
+    );
     const row = remaining.shift();
     result.push(row);
     recent.push(row);
@@ -98,7 +104,7 @@ export function priorities(items, history) {
 }
 function reason(e) {
   const msg = e?.message;
-  return /^(?:duration|source|old video|old mirror|size|format|empty|audio rights|no official demo|rights|not AI|alignment|topic|editorial hold|copy|claims|headline|vision API|editor request failed|rate|storage|checksum|contract|permissions|(?:inbox|upload) \d{3})$/.test(
+  return /^(?:audience|sound|duration|source|old video|old mirror|size|format|empty|audio rights|no official demo|rights|not AI|alignment|topic|editorial hold|copy|claims|headline|vision API|editor request failed|rate|storage|checksum|contract|permissions|(?:inbox|upload) \d{3})$/.test(
     msg,
   )
     ? msg
@@ -145,6 +151,12 @@ export async function runCollection({
   const sendPending = async () => {
     const entry = await optional(join(queued, "ready.json"), null);
     if (!entry) return;
+    if (entry.rule !== "audible-v1" || !/\.(mp4|mov|webm)$/i.test(entry.payload.source)) {
+      // Retain old pending work locally, without inserting a stale silent clip.
+      await rename(queued, join(root, "held-prior-" + now));
+      hold("prior rules");
+      return;
+    }
     if (!isRecent(entry.payload.publishedAt, now)) {
       hold("expired");
       await rm(queued, { recursive: true });
@@ -181,6 +193,7 @@ export async function runCollection({
       all.filter((r) => !state.tried.some((t) => t.key === idFor(r))),
       prior,
     );
+    log.shortlisted = rows.length;
     let interrupted = 0;
     for (const row of rows.slice(0, 14)) {
       if (state.added >= 3 || state.attempts >= 5) break;
@@ -216,10 +229,15 @@ export async function runCollection({
         continue;
       }
       const dir = await mkdtemp(join(root, "work-"));
-      // Persist before the first metered call. Never bill twice after a crash.
-      state.attempts++;
-      await remember(row, "started");
-      await report("editing");
+      // Local decoding is free. Silent clips cannot consume a paid editing slot.
+      let metered = false;
+      const start = async () => {
+        if (metered) return;
+        state.attempts++;
+        await remember(row, "started");
+        metered = true;
+        await report("editing");
+      };
       try {
         const info = await prepare(
           dir,
@@ -229,6 +247,7 @@ export async function runCollection({
           async (meta) => atomic(join(dir, "analysis.json"), meta),
           now,
           original,
+          start,
         );
         const clip = await render(dir, s, info);
         const h = {
@@ -238,13 +257,18 @@ export async function runCollection({
           source: s.source,
           angle: info.copy.angle,
         };
-        await atomic(join(dir, "ready.json"), { payload: intakeSchema.parse(clip.payload), history: h });
+        await atomic(join(dir, "ready.json"), {
+          rule: "audible-v1",
+          payload: intakeSchema.parse(clip.payload),
+          history: h,
+        });
         await rename(dir, queued);
         prior.push(h);
       } catch (e) {
         const code = reason(e);
         hold(code);
-        state.tried.at(-1).why = code;
+        if (metered) state.tried.at(-1).why = code;
+        else if (!["connection", "processing", "permissions"].includes(code)) await remember(row, code);
         await flush();
         await rm(dir, { recursive: true, force: true });
         if (["vision API", "permissions", "editor request failed", "connection"].includes(code)) break;
