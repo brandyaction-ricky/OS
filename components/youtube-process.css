@@ -2010,6 +2010,12 @@
 .linear-shell .ui-v2.yp .yp-arc-bounds table{border-collapse:collapse;margin:8px 0;display:block;max-width:100%;overflow-x:auto}
 .linear-shell .ui-v2.yp .yp-arc-bounds th,.linear-shell .ui-v2.yp .yp-arc-bounds td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--line-soft);white-space:nowrap}
 .linear-shell .ui-v2.yp .yp-arc-bounds .yp-in{width:80px}
+/* 채널별 카테고리 (2026-12-30) */
+.linear-shell .ui-v2.yp .yp-arc-place{grid-column:1/-1}
+.linear-shell .ui-v2.yp .yp-arc-cat form{margin-top:8px}
+.linear-shell .ui-v2.yp .yp-arc-cat .yp-in,.linear-shell .ui-v2.yp .yp-arc-bulk .yp-in{flex:0 1 220px;width:auto;min-width:0}
+.linear-shell .ui-v2.yp .yp-arc-list{display:flex;flex-direction:column;gap:12px;min-width:0}
+.linear-shell .ui-v2.yp .yp-arc-bulk{z-index:5}
 /* 주제 찾기 › X 글 (2026-12-14) */
 .linear-shell .ui-v2.yp .yp-xs-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .linear-shell .ui-v2.yp .yp-xs-grow{flex:1}
