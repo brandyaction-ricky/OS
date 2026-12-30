@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { releaseNotices, releaseReminder, sendWithReceipts } from "../lib/release-notices.ts";
+import { needsNoticeCheck, releaseNotices, releaseReminder, sendWithReceipts } from "../lib/release-notices.ts";
 
 const now = Date.parse("2026-12-14T04:30:00Z");
 const deployment = { id:"d", title:"release", parent_id:"p", stage:"production", status:"ready", record_type:"deployment",
   version:1, created_at:new Date(now-600000).toISOString(), metadata:{commitSha:"ABCD123",requestId:"req"} };
 const log = { ...deployment, id:"l", record_type:"development_log", status:"completed", metadata:{commitSha:"abcd123456",requestId:"req"} };
-const proof = { log_id:"l", log_version:1, room:"edu", state:"sent", message_ids:[555], started_at:log.created_at };
+const proof = { log_id:"l", room:"edu", state:"sent", message_ids:[555], started_at:log.created_at };
 const state = (records, receipts = []) => releaseNotices(records, receipts, now).find(r => r.deploymentId==="d")?.state;
 
 test("only successful production deployments need completion logs, with a five minute grace period", () => {
@@ -30,14 +30,28 @@ test("same project, request and unambiguous short SHA are necessary", () => {
   assert.equal(state([deployment,log,{...log,id:"duplicate"}],[proof]),"check");
 });
 
-test("legacy, stale, incomplete, failed and updated evidence are never counted as confirmed", () => {
+test("legacy, stale, incomplete and failed evidence are never counted as confirmed", () => {
   const both = [deployment,log];
   assert.equal(state(both),"unknown");
   for (const change of [{state:"unknown"},{room:null},{message_ids:[]},{state:"sending"}])
     assert.equal(state(both,[{...proof,...change}]),"unknown");
   assert.equal(state(both,[{...proof,state:"failed"}]),"failed");
   assert.equal(state(both,[{...proof,state:"sending",started_at:new Date(now).toISOString()}]),"pending");
-  assert.equal(state(both,[{...proof,log_version:2}]),"check");
+});
+
+test("a delivered notice counts as sent without a deployment record or after its log was edited", () => {
+  assert.equal(state([deployment,{...log,version:3}],[proof]),"sent");
+  assert.equal(releaseNotices([log],[proof],now)[0].state,"sent");
+  assert.equal(releaseNotices([log],[],now)[0].state,"unknown");
+});
+
+test("확인 필요 counts only notices that did not go out in the last seven days", () => {
+  const notice = (state,days) => ({state,createdAt:new Date(now-days*86400000).toISOString()});
+  for (const s of ["missing","check","failed","unknown"]) {
+    assert.equal(needsNoticeCheck(notice(s,6.9),now),true);
+    assert.equal(needsNoticeCheck(notice(s,7.1),now),false);
+  }
+  for (const s of ["sent","pending"]) assert.equal(needsNoticeCheck(notice(s,0),now),false);
 });
 
 const sent = id => Response.json({ok:true,result:{message_id:42,chat:{id:Number(id)}}});

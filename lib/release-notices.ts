@@ -3,7 +3,7 @@ import { isReleaseLog, type CommentRoom } from "./development-comment-telegram.t
 
 export type HistoryRow = Pick<OsRecord,"id"|"record_type"|"title"|"status"|"stage"|"parent_id"|"created_at"|"metadata"|"version">;
 export type Receipt = {
-  log_id: string; log_version: number; room: CommentRoom | null; message_ids: number[];
+  log_id: string; room: CommentRoom | null; message_ids: number[];
   state: "sending" | "sent" | "failed" | "unknown"; started_at: string;
 };
 export const noticeLabels = {
@@ -22,6 +22,10 @@ const field = (row: HistoryRow, key: string) => {
 };
 export const isReadyDeployment = (row: HistoryRow) =>
   row.record_type === "deployment" && row.stage === "production" && row.status === "ready";
+
+// 확인 필요 counts only a notice that did not go out, and only for a week: later there is nothing left to do about it.
+export const needsNoticeCheck = (notice: ReleaseNotice, now = Date.now()) =>
+  notice.state !== "sent" && notice.state !== "pending" && now - Date.parse(notice.createdAt) < 7 * 86_400_000;
 
 const recent = (date: string, now: number) => now - Date.parse(date) < 5 * 60_000;
 const commit = (row: HistoryRow) => field(row, "commitSha").toLowerCase();
@@ -66,10 +70,10 @@ export function releaseNotices(records: HistoryRow[], receipts: Receipt[], now =
   function delivery(d: HistoryRow | null, log: HistoryRow) {
     const r = evidence.get(log.id);
     if (!r) return result(d, log, recent(log.created_at, now) ? "pending" : "unknown");
-    if (r.log_version !== log.version) return result(d, log, "check");
     if (r.state === "sending") return result(d, log, recent(r.started_at, now) ? "pending" : "unknown");
     if (r.state === "sent" && (!r.room || !r.message_ids.length)) return result(d, log, "unknown");
-    return result(d, log, !d && r.state === "sent" ? "check" : r.state, r);
+    // Telegram's receipt is the proof: a later edit of the log or a missing deployment record does not undo it.
+    return result(d, log, r.state, r);
   }
   const rows = deployments.map(d => {
     const linked = matches.get(d.id) ?? [];
