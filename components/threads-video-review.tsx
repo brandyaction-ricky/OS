@@ -44,7 +44,9 @@ export function VideoProof({
       bounds = row.getBoundingClientRect();
     if (bounds.top < parent.top || bounds.bottom > parent.bottom) wrap.scrollTop += bounds.top - parent.top;
   }, [active]);
-  const source = sourceLink(media.source ?? "");
+  const source = sourceLink(media.source ?? "") ??
+    (media.source && /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/blob\/[\w./-]+$/.test(media.source)
+      ? {platform:"GitHub",url:media.source} : null);
   const toggle = () => {
     const el = player.current;
     if (el) {
@@ -146,6 +148,7 @@ export function VideoProof({
                 </a>
               ) : null}
             </div>
+            {source?.platform === "GitHub" && media.rights ? <details><summary>원본 및 이용 조건</summary><p style={{overflowWrap:"anywhere"}}>{media.rights}</p></details> : null}
             {media.cues?.length ? (
               <details open className={styles.cues}>
                 <summary>원문과 한글 자막 · {lines.length}구간</summary>
