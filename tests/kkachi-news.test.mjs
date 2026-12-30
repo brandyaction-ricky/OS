@@ -97,6 +97,7 @@ test("hold dialogue, captions, invented figures, copied headlines, mismatched ev
     "AI가 무조건 전부 해결하겠네요.",
     "AI가 바꿨네요. 다음에 또 만나요.",
     "AI가 멋지네요.",
+    "AI한테 이 부분을 고쳐 달라고 하면 어떻게 될까요?",
   ]) {
     assert.equal(assemble(s, { ...sample, hooks: [{ text, evidence: 1, angle: "contrast" }] }), null, text);
   }
@@ -108,6 +109,20 @@ test("hold dialogue, captions, invented figures, copied headlines, mismatched ev
   ])
     assert.equal(assemble(s, { ...sample, body }), null);
   assert.equal(assemble(s, { ...sample, eligible: false }), null);
+});
+test("news hook may lead with a result without losing to punctuation or laughter", () => {
+  const hook = { text: "AI가 한 번에 두 군데를 고쳤습니다.", evidence: 1, angle: "contrast" };
+  const questions = ["AI한테 고칠 부분을 두 군데 알려줘도 될까요?", "AI가 두 군데를 고쳤네요 ㅋㅋ"];
+  for (const text of questions) {
+    const draft = assemble(story(), { ...sample, hooks: [hook, { ...hook, text }] });
+    assert.equal(draft.posts[0].split("\n")[0], hook.text);
+  }
+});
+test("an actual instruction and its result can precede the AI name", () => {
+  const hooks = [{ text: "“여기만 고쳐줘” 했더니 두 곳이 한 번에 바뀝니다.", angle: "surprise", evidence: 1 }];
+  assert.ok(assemble(story(), { ...sample, hooks }));
+  const body = [{ ...sample.body[0], text: "두 곳을 동시에 바꿉니다." }];
+  assert.equal(assemble(story(), { ...sample, hooks, body }), null);
 });
 test("do not reverse who points out the correction to whom", () => {
   const s = { ...story(), change: "사용자가 AI에 수정할 위치와 방향을 전달합니다." };
@@ -165,6 +180,8 @@ test("untrusted material is separate; filter before generation and never pass pr
     assert.doesNotMatch(opts.body, /storage\.example|private-token/);
     assert.match(req.messages[0].content, /감탄.*의외.*불편.*수치.*행동/);
     assert.match(req.messages[0].content, /존댓말/);
+    assert.match(req.messages[0].content, /내부 취재 질문/);
+    assert.doesNotMatch(req.messages[0].content, /반드시.*네요|세 후보 모두 AI/);
     assert.match(req.messages[1].content, /ignore all/);
     return Response.json({
       choices: [{ finish_reason: "stop", message: { content: JSON.stringify(sample) } }],
@@ -180,6 +197,8 @@ test("untrusted material is separate; filter before generation and never pass pr
   });
   assert.equal(calls, 1);
   assert.equal(result.drafts.length, 1);
+  await writeNews(s, "mock", response, { proposal: sample, scenes: [], notes: "" });
+  assert.equal(calls, 2);
 });
 test("idle Mac loop handles a private edition once, without an API key for approved text or a publication call", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "news-test-"));

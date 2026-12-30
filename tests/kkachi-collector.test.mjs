@@ -442,6 +442,7 @@ test(
 const okReview = {
   news: true,
   opening: true,
+  tone: true,
   answer: true,
   scope: true,
   evidence: true,
@@ -461,7 +462,7 @@ test("no draft when any final editorial criterion fails", async (t) => {
     sent++;
     return { state: "draft", id: "bad" };
   };
-  for (const flag of ["news", "opening", "answer", "scope", "evidence", "reading", "captions"]) {
+  for (const flag of ["news", "opening", "tone", "answer", "scope", "evidence", "reading", "captions"]) {
     const o = await setup(t, 1);
     const r = await runCollection({
       ...o,

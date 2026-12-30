@@ -275,7 +275,7 @@ export async function runCollection({
         const clip = await render(dir, s, info);
         const payload = intakeSchema.parse({
           ...clip.payload,
-          description: ("정본 4·7절 자동 검사 · 사람 검수 대기 · " + clip.payload.description).slice(0, 500),
+          description: ("정본 4·6·7절 자동 검사 · 사람 검수 대기 · " + clip.payload.description).slice(0, 500),
         });
         const audit = await auditDraft(s, info, payload, await key(), now, judge);
         state.audits = [...(state.audits || []), audit].slice(-45);
