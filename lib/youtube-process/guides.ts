@@ -8,7 +8,6 @@ export const YOUTUBE_V1_GUIDES: Record<string, PageGuideDefinition> = {
   "/content/final-check": { steps: ["영상을 멈추고 그 시간에 피드백을 남겨요", "썸네일 탭에서 A · B · C를 같이 봐요", "다 보면 최종 검토를 컨펌해요"], next: "/content/upload" },
   "/content/upload": { steps: ["1 ~ 5번 칸을 순서대로 채워요", "설명란은 내 AI로 만들고 다듬어요", "[업로드]를 한 번 누르면 유튜브와 백업이 같이 돼요"], next: "/content/schedule" },
   "/content/schedule": { steps: ["편집 완료와 업로드(예상)를 한눈에 봐요", "끌어서 날짜를 옮겨요", "업로드는 편집 완료보다 앞으로 못 옮겨요"], next: "/content/projects" },
-  "/content/confirm": { steps: ["PD가 컨펌한 것이 새것부터 보여요", "보고 노트를 남기면 PD에게 알림이 가요", "꼭 필요할 때만 [결정 되돌리기]로 그 단계에 돌려보내요"], next: "/content/projects" },
   "/content/style-board": { steps: ["채널과 형식을 골라요", "왼쪽 창고에서 부품을 눌러 채널 묶음에 넣고, 부품마다 메모 한 줄을 써요", "기본값을 정하고 「이 묶음으로 확정」을 누르면 그 채널의 새 영상 기획표가 이 묶음에서 먼저 골라요"], next: "/content/projects" },
   "/content/finder": { steps: ["키워드와 나라를 넣고 [찾기]를 눌러요 (한 번에 50편, 검색 내역을 다시 열면 유튜브 한도를 쓰지 않아요)", "추천 찾기 버튼이나 필터로 좁히고, 기여도 · 성과도 · 노출 확률 칸 머리를 눌러 정렬해요", "쓸 영상을 체크해 [영상 수집]이나 [기획안 참고 영상으로]를 누르고, 안 볼 영상 · 채널은 제거해요"], next: "/content/projects" },
   "/content/music": { steps: ["「곡 올리기」로 mp3 · wav를 올리면 판정 대기에 들어와요", "듣고 나서 채널 · 형식을 고르고 오프닝 · 본론 · 엔딩 자리를 눌러요", "새 영상을 만들면 OS가 여기서 정한 곡을 골라 넣어요"], next: "/content/projects" },

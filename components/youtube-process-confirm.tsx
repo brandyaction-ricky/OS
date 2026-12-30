@@ -1,16 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check } from "lucide-react";
-import { gateFields, gateName } from "@/lib/youtube-process/confirm";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Check, ChevronRight, Pause } from "lucide-react";
+import { CONFIRM_FRESH_DAYS, confirmLog, gateFields, gateName } from "@/lib/youtube-process/confirm";
 import { projectName, stepHref, kindLabel, type YpGate, type YpProject } from "@/lib/youtube-process/project";
 import { directionKey } from "@/lib/youtube-process/direction";
 import { finalPair, LOOK_LINE, LOOK_NAME, PLAN_FIELD, PURPOSE_LINE, purposeName, SLOTS, ypLook, type YpShortScript } from "@/lib/youtube-process/stages";
 import { checkShortScript } from "@/lib/youtube-process/short-script";
-import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
-import { errorMessage, youtubeProcessClient, type YpBundle, type YpClient, type YpMember } from "./youtube-process-data";
+import { errorMessage, type YpBundle, type YpClient, type YpMember } from "./youtube-process-data";
 import { YtCard, YtLookPicker } from "./youtube-process-media";
 import { FlowView } from "./youtube-process-toc";
 import { FitLine } from "./youtube-process-direction";
@@ -20,17 +18,16 @@ import { ShortsLog } from "./youtube-process-shorts";
 import { clipConfirmed, clipParts, clipSeconds, formatParts } from "@/lib/youtube-process/short";
 import type { OsRecord } from "@/lib/record-types";
 
-// PD 컨펌 (owner decision 2026-10-26) and 쇼츠 확정 (2026-10-25): the PD confirms; the 대표 reads it here, leaves notes, and sends a step
-// back only when it must. 컨펌 대기: what a PD asked the 대표 to confirm instead (컨펌 요청, 2026-11-02).
-const TABS = [["self", "PD 컨펌"], ["wait", "컨펌 대기"], ["done", "내가 처리한 것"], ["hold", "보류함"], ["shorts", "쇼츠 확정"]] as const;
-type Tab = (typeof TABS)[number][0];
+// The PD confirms (owner decision 2026-10-26), or asks an approver (컨펌 요청, 2026-11-02) who decides in 작업·컨펌 › 할 일. The 대표 reads what
+// was confirmed in 컨펌 기록 beside it, leaves notes, and sends a step back only when it must.
+type LogRow = ReturnType<typeof confirmLog<YpProject>>["fresh"][number];
+const PAST_PAGE = 20;
+const stepName = (gate: YpGate, project: YpProject) => gateName(gate, project.yp.topic.type).replace(/ (컨펌|확정)$/, "");
 const when = (iso?: string) => { if (!iso) return ""; const date = new Date(iso); return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`; };
-const days = (iso?: string) => iso ? Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 86_400_000)) : 0;
-const RESULT: Record<string, string> = { ok: "OK", changes: "수정 요청", hold: "보류", wait: "대기" };
-const RESULT_TONE: Record<string, string> = { ok: "yp-ok", changes: "yp-warn", hold: "yp-bad" };
+const RESULT = { ok: "컨펌", changes: "수정 요청", hold: "보류" };
 
 /**
- * OK · 수정 요청 · 보류 for a waiting gate (S10 아래 막대, S10-1, S10-2). Shared by the confirm menu and the project screen; `list` draws
+ * OK · 수정 요청 · 보류 for a waiting gate (S10 아래 막대, S10-1, S10-2). Shared by the overview card and the project screen; `list` draws
  * the three as numbered choices (한눈에 보기 확인 카드, 리키 관제실 시안 v0.1) with the same forms under them.
  */
 export function ConfirmActions({ project, gate, client, onDone, list = false, changesOnly = false }: { project: YpProject; gate: YpGate; client: YpClient; onDone: (next: YpProject) => void; list?: boolean; changesOnly?: boolean }) {
@@ -95,83 +92,58 @@ function SelfActions({ project, gate, client, onDone }: { project: YpProject; ga
   </div>;
 }
 
-/** S10 대표 메뉴 › 컨펌: what PDs confirmed (newest first), older requests still waiting, what I decided (with 결정 되돌리기), and holds. */
-export function YoutubeConfirmScreen() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const tab = (TABS.some(([key]) => key === params.get("tab")) ? params.get("tab") : "self") as Tab;
-  const selectedKey = params.get("item");
-  const { accessToken, demo } = useSession();
-  const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
-  const [items, setItems] = useState<{ project: YpProject; gate: YpGate }[] | null>(null);
-  const [counts, setCounts] = useState<Record<Tab, number>>({ self: 0, wait: 0, done: 0, hold: 0, shorts: 0 });
-  const [members, setMembers] = useState<YpMember[]>([]);
+/** 컨펌 기록 (대표 2026-12-29): what was decided, one row per video, read where it is listed. Deciding on a request is only in 할 일. */
+export function ConfirmLog({ projects, members, client, clock, reload, children }: {
+  projects: YpProject[]; members: YpMember[]; client: YpClient; clock: number; reload: () => Promise<void>; children?: ReactNode;
+}) {
+  const [open, setOpen] = useState("");
+  const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(0);
+  const { fresh, past } = useMemo(() => confirmLog(projects, clock), [projects, clock]);
+  const word = query.trim().toLocaleLowerCase("ko-KR"), hit = (row: LogRow) => projectName(row.project).toLocaleLowerCase("ko-KR").includes(word);
+  const news = word ? fresh.filter(hit) : fresh, older = word ? past.filter(hit) : past, count = word ? Math.max(shown, PAST_PAGE) : shown;
+  const list = (rows: LogRow[]) => <ol className="yp-now-list">{rows.map(row => { const id = row.project.id, on = open === id, last = row.steps[0], name = members.find(member => member.id === (last.by ?? row.project.assigneeId))?.name;
+    return <li key={id} className="yp-now" data-on={on || undefined}><button type="button" className="yp-now-head" aria-expanded={on} onClick={() => setOpen(on ? "" : id)}><i aria-hidden="true">{row.held ? <Pause size={14} /> : <Check size={14} />}</i>
+      <span className="yp-now-say"><b>{projectName(row.project)}</b><small>{name ? `${name} 님 · ` : ""}{[...row.steps].reverse().map(step => `${stepName(step.gate, row.project)} ${RESULT[step.state]}`).join(" · ")}{row.project.yp.notes?.length ? " · 노트 있음" : ""}</small></span>
+      <span className="yp-now-wait" data-late={row.held || undefined}>{when(row.at)}</span><span className="yp-now-go">{on ? "접기" : "보기"}{on ? null : <ChevronRight size={14} aria-hidden="true" />}</span></button>
+      {on ? <LogDetail row={row} members={members} client={client} reload={reload} close={() => setOpen("")} /> : null}</li>; })}</ol>;
+  return <div className="yp-kpi">
+    <section className="yp-kpi-panel" aria-label="최근 컨펌"><div className="yp-kpi-ph"><h2>최근 {CONFIRM_FRESH_DAYS}일 컨펌 {news.length}편</h2>{children}</div>
+      {news.length ? list(news) : <div className="yp-now-none"><b>{word ? "찾는 영상이 최근 기록에 없어요" : "최근에 컨펌한 영상이 없어요"}</b></div>}</section>
+    {past.length ? <section className="yp-kpi-panel" aria-label="지난 컨펌"><div className="yp-kpi-ph"><h2>지난 컨펌 {older.length}편</h2>
+      <input type="search" className="yp-in yp-log-find" aria-label="컨펌 기록에서 영상 찾기" placeholder="영상 이름으로 찾기" value={query} onChange={event => setQuery(event.target.value)} /></div>
+      {count ? list(older.slice(0, count)) : null}
+      {older.length > count ? <button type="button" className="yp-btn yp-log-more" onClick={() => setShown(count + PAST_PAGE)}>{count ? `${Math.min(PAST_PAGE, older.length - count)}편 더 보기` : "지난 컨펌 펼치기"}</button> : null}
+      {shown && !word ? <button type="button" className="yp-btn yp-ghost yp-log-more" onClick={() => setShown(0)}>접기</button> : null}</section> : null}
+  </div>;
+}
+
+/** One video's decided steps: what was confirmed, the 대표 노트, and taking a decision back. */
+function LogDetail({ row: { project, steps }, members, client, reload, close }: { row: LogRow; members: YpMember[]; client: YpClient; reload: () => Promise<void>; close: () => void }) {
+  const [picked, setPicked] = useState<YpGate>((steps.find(item => item.state === "hold") ?? steps[0]).gate);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
-    if (!client) return;
-    setError("");
-    try {
-      const [self, wait, done, hold, shorts, people] = await Promise.all([client.confirmList("self"), client.confirmList("wait"), client.confirmList("done"), client.confirmList("hold"), client.confirmList("shorts"), client.members().catch(() => [])]);
-      setCounts({ self: self.length, wait: wait.length, done: done.length, hold: hold.length, shorts: shorts.length });
-      setItems({ self, wait, done, hold, shorts }[tab]); setMembers(people);
-    } catch (reason) { setError(errorMessage(reason)); }
-  }, [client, tab]);
-  useEffect(() => { void load(); }, [load]);
-  const go = (next: Record<string, string | null>) => {
-    const query = new URLSearchParams(params.toString());
-    for (const [key, value] of Object.entries(next)) if (value === null) query.delete(key); else query.set(key, value);
-    router.replace(`/content/confirm?${query}`);
-  };
-  const selected = items?.find(item => item.project.id === selectedKey) ?? null;
-  const refFacts = useRefFacts(client, (selected?.project.yp.topic.refs ?? []).filter(ref => !ref.title));
-  const pd = (id: string | null) => members.find(member => member.id === id)?.name ?? "—";
-  async function revert(item: { project: YpProject; gate: YpGate }) {
-    if (!client) return;
+  const step = steps.find(item => item.gate === picked) ?? steps[0], { gate } = step, info = project.yp.gates[gate], topic = project.yp.topic;
+  const refFacts = useRefFacts(client, topic.refs.filter(ref => !ref.title));
+  const name = (id?: string | null) => members.find(member => member.id === id)?.name ?? "—";
+  const changed = () => { window.dispatchEvent(new Event(YP_CONFIRM_EVENT)); void reload(); };
+  const revert = async () => {
     setBusy(true); setError("");
-    try { await client.confirm(item.project.id, item.gate, "revert", item.project.version); await load(); }
+    try { await client.confirm(project.id, gate, "revert", project.version); close(); changed(); }
     catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); }
-  }
-
-  return <>
-    <div className="yp-tabs" role="tablist" aria-label="컨펌 목록">{TABS.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={`yp-tab${tab === key ? " yp-on" : ""}`} onClick={() => go({ tab: key, item: null })}>{label}<em>{counts[key]}</em></button>)}</div>
-    {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-btn yp-sm" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
-    <div className={`yp-cf${selected ? " yp-detail" : ""}`}>
-      <div className="yp-cf-list">
-        {items === null && !error ? <p className="yp-hint" role="status">불러오는 중이에요…</p>
-          : items?.length ? items.map(({ project, gate }) => { const info = project.yp.gates[gate]; return <button key={`${project.id}-${gate}`} type="button" className={`yp-ci${selected?.project.id === project.id ? " yp-on" : ""}`} onClick={() => go({ item: project.id })}>
-            <div className="yp-ci-top"><span className="yp-tag yp-acc">{gateName(gate, project.yp.topic.type).replace(" 컨펌", "")}</span><span className="yp-sp" />
-              {tab === "self" ? <span className="yp-tag yp-ok">PD 컨펌{project.yp.notes?.some(note => note.gate === gate) ? " · 노트 있음" : ""}</span>
-                : tab === "wait" ? <span className={days(info.requestedAt) >= 2 ? "yp-late" : ""}>{days(info.requestedAt) ? `${days(info.requestedAt)}일째` : "오늘"}</span>
-                : tab === "hold" ? <span className="yp-tag yp-bad">보류</span>
-                : tab === "shorts" ? <span>{when(project.yp.shortsLog?.at(-1)?.at)} · {project.yp.shortsLog?.at(-1)?.kind === "comment" ? "코멘트" : "확정"}</span> : <span className={`yp-tag ${RESULT_TONE[info.state] ?? ""}`}>{RESULT[info.state]}</span>}</div>
-            <div className="yp-ci-t">{projectName(project)}</div>
-            <div className="yp-ci-m"><span>{pd(project.assigneeId)}</span>{info.requestedAt ? <span>{when(info.requestedAt)} {info.self ? "컨펌" : gate === "shorts" ? "확정" : "요청"}</span> : null}{"revertedFrom" in info && info.revertedFrom ? <span className="yp-tag yp-warn">되돌린 건</span> : null}{info.reason ? <span>사유: {info.reason}</span> : null}</div>
-          </button>; })
-          : <div className="yp-locked"><Check size={18} className="yp-i" aria-hidden="true" /><div><b>비어 있어요</b><p>{tab === "self" ? "PD가 컨펌하면 여기에 쌓이고 알림이 가요." : tab === "wait" ? "남은 요청이 없어요." : "아직 없어요."}</p></div></div>}
-      </div>
-      <div className="yp-cf-view">{selected ? (() => { const { project, gate } = selected; const info = project.yp.gates[gate] as typeof project.yp.gates[YpGate] & { pdReply?: string }; return <div className="yp-cv">
-        <div className="yp-cv-h"><button type="button" className="yp-ib" aria-label="목록으로" onClick={() => go({ item: null })}><ArrowLeft size={18} /></button><span className="yp-tag yp-acc">{gateName(gate, project.yp.topic.type)}</span><span className="yp-hint">{pd(project.assigneeId)}{info.requestedAt ? ` · ${when(info.requestedAt)} ${info.self ? "컨펌" : gate === "shorts" ? "확정" : "요청"}` : ""}</span></div>
-        <div className="yp-cv-b">
-          <h2>{projectName(project)}</h2>
-          {gate !== "topic" && client ? <StepDetail project={project} gate={gate} client={client} /> : null}
-          <dl className="yp-kv"><dt>유형</dt><dd>{kindLabel(project) || "—"}</dd><dt>담당 PD</dt><dd>{pd(project.assigneeId)}</dd>
-            <dt>정밀 타겟</dt><dd>{project.yp.topic.target || "—"}</dd>
-            {project.yp.topic.refs.length ? <><dt>참고 영상</dt><dd>{project.yp.topic.refs.map(ref => <div key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? refFacts(ref)?.title ?? ref.url}</a></div>)}</dd></> : null}
-            <dt>전달 사항</dt><dd>{project.yp.topic.note || "없음"}</dd></dl>
-          {info.pdReply ? <p className="yp-reply-note"><b>PD 답글</b> · 고친 칸 없이 다시 요청: “{info.pdReply}”</p> : null}
-          <p><Link className="yp-lnk" href={stepHref(gate === "topic" ? 0 : gate === "draft" ? 1 : gate === "shorts" ? 6 : 4, project.id)}>{{ topic: "주제", draft: "기획안", review: "최종 검토", shorts: "쇼츠" }[gate]} 화면에서 보기 →</Link></p>
-        </div>
-        {tab === "self" && client ? <div style={{ padding: "0 16px 12px" }}><SelfActions project={project} gate={gate} client={client} onDone={next => {
-            if (next) setItems(list => list?.map(item => item.project.id === next.id && item.gate === gate ? { project: next, gate } : item) ?? list); else { go({ item: null }); void load(); } }} /></div>
-          : tab === "shorts" && client ? <div style={{ padding: "0 16px 12px" }}><ShortsLog project={project} client={client} compact onSaved={() => void load()} onError={reason => setError(errorMessage(reason))} /></div>
-          : tab === "wait" && client ? <ConfirmActions project={project} gate={gate} client={client} onDone={() => { go({ item: null }); void load(); }} />
-          : tab === "hold" ? <div className="yp-abar"><span className="yp-abar-msg">보류한 건이에요. 담당 PD가 손보고 컨펌하면 PD 컨펌으로 와요.</span></div>
-            : <div className="yp-abar"><span className="yp-abar-msg">결과: <b>{RESULT[info.state]}</b> · {when(info.decidedAt)}</span>
-              {info.state === "ok" ? <button type="button" className="yp-btn" disabled={busy} onClick={() => void revert(selected)}>결정 되돌리기</button> : null}</div>}
-      </div>; })() : null}</div>
-    </div>
-  </>;
+  };
+  return <div className="yp-now-body">
+    {steps.length > 1 ? <div className="yp-kpi-chips" role="group" aria-label="컨펌한 단계">{[...steps].reverse().map(item => <button key={item.gate} type="button" aria-pressed={item.gate === gate} onClick={() => setPicked(item.gate)}>{stepName(item.gate, project)}</button>)}</div> : null}
+    {gate !== "topic" ? <StepDetail key={gate} project={project} gate={gate} client={client} /> : null}
+    <dl className="yp-now-dl"><dt>{RESULT[step.state]}</dt><dd>{name(step.by ?? project.assigneeId)} · {when(step.at)}</dd>{step.state !== "ok" && (info.reason || info.memo) ? <><dt>까닭</dt><dd>{info.reason || info.memo}</dd></> : null}<dt>유형</dt><dd>{kindLabel(project) || "—"}</dd><dt>담당 PD</dt><dd>{name(project.assigneeId)}</dd><dt>정밀 타겟</dt><dd>{topic.target || "—"}</dd>
+      {topic.refs.length ? <><dt>참고 영상</dt><dd>{topic.refs.map(ref => <div key={ref.url}><a href={ref.url} target="_blank" rel="noreferrer">{ref.title ?? refFacts(ref)?.title ?? ref.url}</a></div>)}</dd></> : null}
+      {topic.note ? <><dt>전달 사항</dt><dd>{topic.note}</dd></> : null}</dl>
+    <Link className="yp-lnk" href={stepHref(gate === "topic" ? 0 : gate === "draft" ? 1 : gate === "shorts" ? 6 : 4, project.id)}>{{ topic: "주제", draft: "기획안", review: "최종 검토", shorts: "쇼츠" }[gate]} 화면에서 보기<ChevronRight size={14} aria-hidden="true" /></Link>
+    {gate === "shorts" ? <ShortsLog project={project} client={client} compact onSaved={changed} onError={reason => setError(errorMessage(reason))} />
+      : step.state === "ok" && step.self ? <SelfActions key={gate} project={project} gate={gate} client={client} onDone={next => { if (!next) close(); changed(); }} />
+      : <div className="yp-now-do"><button type="button" className="yp-btn" disabled={busy} onClick={() => void revert()}>결정 되돌리기</button><span className="yp-kpi-mut">되돌리면 ‘할 일’에서 다시 정할 수 있어요</span></div>}
+    {error ? <div className="yp-note yp-warn" role="alert"><div>{error}</div></div> : null}
+  </div>;
 }
 
 /** What the approver decides on for 기획안 (A · B · (C) as they look on YouTube, the 영상 흐름) and 최종 검토 (final, thumbnails, open feedback). */

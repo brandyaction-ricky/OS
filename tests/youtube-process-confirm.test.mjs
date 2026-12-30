@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newProjectMeta } from "../lib/youtube-process/project.ts";
-import { applyGateAction, canReopen, confirmTab, reopenWhy, dueReminders, editableFields, firstRemindAt, nextRemindAt, quietHours } from "../lib/youtube-process/confirm.ts";
+import { applyGateAction, canReopen, confirmLog, reopenWhy, dueReminders, editableFields, firstRemindAt, nextRemindAt, quietHours } from "../lib/youtube-process/confirm.ts";
 
 const kst = (date, time) => new Date(`${date}T${time}:00+09:00`).toISOString();
 const project = (id = "p1") => ({ id, yp: newProjectMeta({ type: "live", target: "타겟", note: "", refs: [] }, kst("2026-10-17", "09:00")).yp });
@@ -17,11 +17,10 @@ test("request → OK opens the 기획안 step; the round counts requests", () =>
   assert.equal(ok.yp.gates.topic.decidedBy, "ceo");
 });
 
-test("컨펌 요청 (owner request 2026-11-02): the PD picks an approver; the request waits in 컨펌 대기 and the PD may still confirm", () => {
+test("컨펌 요청 (owner request 2026-11-02): the PD picks an approver; the request waits and the PD may still confirm", () => {
   const waiting = act(project(), "request", { to: "ceo" });
   assert.deepEqual([waiting.yp.gates.topic.state, waiting.yp.gates.topic.requestedTo, waiting.yp.gates.topic.requestedBy], ["wait", "ceo", "pd"]);
   assert.equal(act(project(), "request").yp.gates.topic.requestedTo, undefined);
-  assert.deepEqual(confirmTab([waiting], "wait", "ceo").map(row => row.gate), ["topic"]);
   assert.equal(act(waiting, "confirm").yp.stage, "draft");
   assert.equal(act(waiting, "cancel").yp.gates.topic.state, "none");
 });
@@ -38,7 +37,7 @@ test("수정 요청 needs ticked fields and a memo; every field stays open until
   assert.deepEqual(editableFields(act(waiting, "ok", { actor: "ceo" }), "topic"), []);
 });
 
-test("PD 컨펌 (owner decision 2026-10-26): the PD confirms and the next step opens; the 대표 reads it in PD 컨펌 and may send it back", () => {
+test("PD 컨펌 (owner decision 2026-10-26): the PD confirms and the next step opens; the 대표 reads it in 컨펌 기록 and may send it back", () => {
   const ok = act(project(), "confirm");
   assert.deepEqual([ok.yp.gates.topic.state, ok.yp.gates.topic.self, ok.yp.gates.topic.decidedBy, ok.yp.stage], ["ok", true, "pd", "draft"]);
   assert.throws(() => act(ok, "confirm"), /컨펌할 수 없어요/);
@@ -50,8 +49,7 @@ test("PD 컨펌 (owner decision 2026-10-26): the PD confirms and the next step o
   // A 숏폼's 주제 confirm opens its 대본 (2026-10-28), and the 대본 확정 opens 제작.
   assert.equal(act(short, "confirm").yp.stage, "draft");
   assert.equal(applyGateAction(act(short, "confirm"), "draft", "confirm", { actor: "pd", now: "2026-10-28T00:00:00Z" }).stage, "make");
-  assert.deepEqual(confirmTab([ok, project("p2")], "self", "ceo").map(row => [row.project.id, row.gate]), [["p1", "topic"]]);
-  assert.deepEqual(confirmTab([ok], "done", "ceo"), []);
+  assert.deepEqual(confirmLog([ok, project("p2")], Date.parse(kst("2026-10-18", "10:00"))).fresh.map(row => [row.project.id, row.steps[0].gate, row.steps[0].self]), [["p1", "topic", true]]);
   // 되돌리기 sends it back to the PD as a 수정 요청 (every field open, no reminder to the 대표); the next confirm returns to where it was.
   const later = { ...ok, yp: { ...ok.yp, stage: "outline" } };
   const back = act(later, "revert", { actor: "ceo", memo: "타겟을 다시 봐요" });
@@ -117,14 +115,19 @@ test("reminders: 6 hours later, but never 22:00–08:00 KST (수용 7)", () => {
   assert.equal(dueReminders([a, b], kst("2026-10-18", "08:45")).length, 2);
 });
 
-test("the confirm menu: waiting oldest first, my decisions, holds", () => {
-  const first = act(project("a"), "request", { now: kst("2026-10-17", "09:00") });
-  const second = act(project("b"), "request", { now: kst("2026-10-17", "11:00") });
-  const decided = act(act(project("c"), "request"), "ok", { actor: "ceo" });
-  const held = act(act(project("d"), "request"), "hold", { actor: "ceo", reason: "보류" });
-  assert.deepEqual(confirmTab([second, first, decided, held], "wait", "ceo").map(row => row.project.id), ["a", "b"]);
-  assert.deepEqual(confirmTab([second, first, decided, held], "done", "ceo").map(row => row.project.id), ["c"]);
-  assert.deepEqual(confirmTab([second, first, decided, held], "hold", "ceo").map(row => row.project.id), ["d"]);
+test("컨펌 기록: one row per video newest first; a week later it tidies itself away, a hold stays until it is settled", () => {
+  const now = Date.parse(kst("2026-10-20", "09:00"));
+  const waits = act(project("a"), "request", { now: kst("2026-10-19", "09:00") });
+  const old = act(act(project("b"), "request", { now: kst("2026-10-01", "09:00") }), "ok", { actor: "ceo", now: kst("2026-10-02", "09:00") });
+  const edge = act(act(project("c"), "request", { now: kst("2026-10-01", "09:00") }), "ok", { actor: "ceo", now: kst("2026-10-13", "09:01") });
+  const held = act(act(project("d"), "request", { now: kst("2026-10-01", "09:00") }), "hold", { actor: "ceo", reason: "보류", now: kst("2026-10-01", "10:00") });
+  const two = structuredClone(old); two.id = "e";
+  two.yp.gates.draft = { ...two.yp.gates.topic, self: true, decidedAt: kst("2026-10-19", "20:00") };
+  const test = structuredClone(edge); test.yp.isTest = true;
+  const log = confirmLog([waits, old, edge, held, two, test], now);
+  assert.deepEqual(log.fresh.map(row => row.project.id), ["d", "e", "c"]);
+  assert.deepEqual(log.fresh[1].steps.map(step => [step.gate, step.self]), [["draft", true], ["topic", false]]);
+  assert.deepEqual(log.past.map(row => row.project.id), ["b"]);
 });
 
 // 로건 QA 10/30: a typo in a confirmed step needed someone else; the PD reopens their own 컨펌 from the very next step.

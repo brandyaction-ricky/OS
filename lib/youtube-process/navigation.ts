@@ -39,10 +39,12 @@ export const OVERVIEW_PAGE: NavPage = { label: "한눈에 보기", href: "/conte
 /** 한눈에 보기 as a group (리키 화면 기획서 2026-12-23): its three views, each with a menu entry of its own. */
 export const WORK_NOW_HREF = `${OVERVIEW_PAGE.href}?view=now`;
 export const KPI_HREF = `${OVERVIEW_PAGE.href}?view=kpi`;
+/** 컨펌 기록 (대표 2026-12-29): what was decided; deciding itself is only in 할 일. */
+export const CONFIRM_LOG_HREF = `${OVERVIEW_PAGE.href}?view=record`;
 export const YOUTUBE_V1_OVERVIEW_STAGE: NavStage = { id: "overview", label: "한눈에 보기", icon: Activity, href: OVERVIEW_PAGE.href, pages: [
   { ...OVERVIEW_PAGE, label: "채널 현황", icon: Youtube, aliases: ["한눈에 보기", "관제실", "발행 현황", "진행 현황"] },
   { label: "KPI", href: KPI_HREF, icon: TrendingUp, hint: "유튜브 · 광고", aliases: ["채널 KPI", "가설", "클릭률", "기준선"], ready: true },
-  { label: "작업·컨펌", href: WORK_NOW_HREF, icon: ListTodo, aliases: ["할 일", "컨펌", "확인 필요", "AI 결과", "AI 일하는 중", "맡긴 일 현황"], ready: true },
+  { label: "작업·컨펌", href: WORK_NOW_HREF, icon: ListTodo, aliases: ["할 일", "컨펌", "대표 컨펌", "컨펌 기록", "확인 필요", "AI 결과", "AI 일하는 중", "맡긴 일 현황"], ready: true },
 ] };
 /** 아카이브 (수정 요청 2026-11-13): what the team drops in the Telegram archive rooms, as reference cards by topic folder. */
 export const ARCHIVE_PAGE: NavPage = { label: "아카이브", href: "/content/archive", icon: Archive, aliases: ["레퍼런스 아카이브", "텔레그램 아카이브", "인스타 아카이빙", "썸네일 아카이빙", "AI방", "레퍼런스 인박스"], ready: true };
@@ -112,15 +114,11 @@ export function youtubeV1EntrySelected(href: string, pathname: string, params: U
   const [path, query] = href.split("?");
   if (path === OVERVIEW_PAGE.href && path === pathname) {
     const view = params.get("view") ?? "";
-    return href === (view === "kpi" ? `${path}?view=kpi` : ["now", "list", "board", "map"].includes(view) ? WORK_NOW_HREF : path);
+    return href === (view === "kpi" ? `${path}?view=kpi` : ["now", "list", "board", "map", "record"].includes(view) ? WORK_NOW_HREF : path);
   }
   if (path !== pathname || !query) return false;
   return [...new URLSearchParams(query)].every(([key, value]) => params.get(key) === value);
 }
-
-/** 대표 메뉴 › 컨펌: shown only to the company approver (D1). */
-export const YOUTUBE_V1_CONFIRM_PAGE: NavPage = { label: "컨펌", href: "/content/confirm", icon: CheckCircle2, aliases: ["대표 메뉴", "대표 컨펌"], ready: true };
-export const YOUTUBE_V1_CEO_STAGE: NavStage = { id: "ceo", label: "대표 메뉴", icon: CheckCircle2, href: YOUTUBE_V1_CONFIRM_PAGE.href, pages: [YOUTUBE_V1_CONFIRM_PAGE] };
 
 export const YOUTUBE_V1_SCREENS = {
   "/content/projects": "projects",
@@ -131,7 +129,6 @@ export const YOUTUBE_V1_SCREENS = {
   "/content/final-check": "final-check",
   "/content/upload": "upload",
   "/content/schedule": "schedule",
-  "/content/confirm": "confirm",
   "/content/links": "links",
   "/content/archive": "archive",
   "/content/card-canon": "card-canon",

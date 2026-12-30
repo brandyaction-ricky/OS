@@ -14,7 +14,7 @@ function project(id, kind, stage, extra = {}) {
 const waiting = gate => ({ [gate]: { state: "wait", round: 1, requestedAt: ago(130) } });
 
 // 한눈에 보기 (리키 관제실 시안 P1, 2026-10-31): one list of open work, grouped by what it needs now.
-test("undirected requests require both responsibility and approval rights; blocked work stays separate", () => {
+test("an undirected request is every approver's turn, never a non-approver's; blocked work stays separate", () => {
   const projects = [
     project("a", "live", "topic", { gates: waiting("topic") }),
     project("b", "live", "outline"),
@@ -35,9 +35,9 @@ test("undirected requests require both responsibility and approval rights; block
   assert.equal(staff.rows.find(row => row.id === "a").now, "주제 컨펌 대기 · 2시간째");
   assert.equal(staff.rows.find(row => row.id === "d").stage, "3/4 · 최종 검토");
   const approver = overviewRows(projects, jobs, { id: "boss", canConfirm: true }, NOW);
-  assert.deepEqual(approver.rows.filter(row => row.state === "decide"), []);
-  assert.deepEqual(overviewCounts(approver.rows), { decide: 0, result: 0, ai: 1, todo: 0, by: { longform: { decide: 0, result: 0, ai: 1 } } });
-  assert.deepEqual(approver.rows.filter(row => row.state === "wait").map(row => row.id), ["a", "d", "e"]);
+  assert.deepEqual(approver.rows.filter(row => row.state === "decide").map(row => row.id), ["a", "d"]);
+  assert.deepEqual(overviewCounts(approver.rows), { decide: 2, result: 0, ai: 1, todo: 2, by: { longform: { decide: 1, result: 0, ai: 1 }, card: { decide: 1, result: 0, ai: 0 } } });
+  assert.deepEqual(approver.rows.filter(row => row.state === "wait").map(row => row.id), ["e"]);
 });
 
 test("the named recipient takes precedence over the PD, creator and other approvers", () => {
@@ -53,7 +53,7 @@ test("the named recipient takes precedence over the PD, creator and other approv
   delete ask.yp.gates.topic.requestedTo;
   assert.equal(view("producer", false)[0].state, "wait");
   assert.equal(view("producer")[0].state, "decide");
-  assert.equal(view("pd")[0].state, "wait");
+  assert.equal(view("pd")[0].state, "decide");
   ask.assigneeId = null;
   assert.equal(view("pd", false)[0].state, "wait");
   assert.equal(view("pd")[0].state, "decide");

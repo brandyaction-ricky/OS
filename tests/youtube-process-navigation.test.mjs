@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { findPage, findStage, searchNavigation, NAV_STAGES } from "../lib/navigation.ts";
 import { youtubeV1Enabled } from "../lib/youtube-process/gate.ts";
-import { YOUTUBE_V1_CONFIRM_PAGE, YOUTUBE_V1_HREFS, YOUTUBE_V1_PAGES, YOUTUBE_V1_STEP_PAGES, youtubeV1Screen } from "../lib/youtube-process/navigation.ts";
+import { CONFIRM_LOG_HREF, WORK_NOW_HREF, YOUTUBE_V1_HREFS, YOUTUBE_V1_PAGES, YOUTUBE_V1_STEP_PAGES, youtubeV1EntrySelected, youtubeV1Screen } from "../lib/youtube-process/navigation.ts";
 import { YOUTUBE_V1_GUIDES } from "../lib/youtube-process/guides.ts";
 
 test("the switch is off unless YOUTUBE_V1_ENABLED is exactly true", () => {
@@ -11,15 +11,15 @@ test("the switch is off unless YOUTUBE_V1_ENABLED is exactly true", () => {
   assert.equal(youtubeV1Enabled({ YOUTUBE_V1_ENABLED: "true" }), true);
 });
 
-test("v1 menu is 내 영상 · 스케줄 · 성과 (owner decision 2026-10-21) and 단축 링크 (2026-10-26); the steps sit under 내 영상; 컨펌 under 대표 메뉴", () => {
+test("v1 menu is 내 영상 · 스케줄 · 성과 (owner decision 2026-10-21) and 단축 링크 (2026-10-26); the steps sit under 내 영상; 컨펌 is in 작업·컨펌", () => {
   assert.deepEqual(YOUTUBE_V1_PAGES.map(page => page.label), ["내 영상", "스케줄", "콘텐츠 성과", "채널/링크 관리"]);
   assert.deepEqual(YOUTUBE_V1_STEP_PAGES.map(page => [page.href, page.navHref]), [["/content/plan", "/content/projects"], ["/content/make", "/content/projects"], ["/content/final-check", "/content/projects"], ["/content/upload", "/content/projects"], ["/content/shorts", "/content/projects"],
     // 음성 사전 (로건 OS 요청 2026-10-30): opened from 제작's 음성 확인 and by address, not a menu of its own.
     ["/content/voice-dictionary", "/content/projects"]]);
   assert.ok(YOUTUBE_V1_PAGES.every(page => page.processNumber === undefined), "no legacy process bar on v1 screens");
-  assert.equal(findStage("/content/confirm").id, "ceo");
-  assert.equal(findStage("/content/confirm").label, "대표 메뉴");
-  assert.equal(findPage("/content/confirm?tab=wait").label, YOUTUBE_V1_CONFIRM_PAGE.label);
+  // One place to confirm (대표 2026-12-29): 컨펌 기록 lights the same menu entry as 할 일.
+  assert.ok(!YOUTUBE_V1_HREFS.includes("/content/confirm"));
+  for (const href of [WORK_NOW_HREF, CONFIRM_LOG_HREF]) assert.equal(youtubeV1EntrySelected(WORK_NOW_HREF, "/content/overview", new URLSearchParams(href.split("?")[1])), true);
 });
 
 test("new routes resolve to their names inside the YouTube group; shorts keeps the existing screen", () => {

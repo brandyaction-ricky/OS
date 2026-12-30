@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { NAV_STAGES } from "../lib/navigation.ts";
-import { YOUTUBE_V1_CEO_STAGE, youtubeV1Stages } from "../lib/youtube-process/navigation.ts";
+import { youtubeV1Stages } from "../lib/youtube-process/navigation.ts";
 import { groupSidebarStages, restoreSidebarGroups, toggleSidebarGroup } from "../lib/sidebar-navigation.ts";
 
-for (const [mode, stages] of [["legacy", NAV_STAGES], ["platform", [YOUTUBE_V1_CEO_STAGE, ...youtubeV1Stages(NAV_STAGES)]]]) {
+for (const [mode, stages] of [["legacy", NAV_STAGES], ["platform", youtubeV1Stages(NAV_STAGES)]]) {
   test(`${mode} sidebar grouping retains every existing menu, nested address and stage object`, () => {
     const grouped = groupSidebarStages(stages);
     const flattened = grouped.flatMap(group => group.stages);

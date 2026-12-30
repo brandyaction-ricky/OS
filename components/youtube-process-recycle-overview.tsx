@@ -105,7 +105,7 @@ export function RecycleOverview({ page, onColumn }: { page: YpPage; onColumn: ()
         const moved = await client.move(row.id, "review", row.project!.version);
         await client.gate(row.id, "review", "request", moved.version, undefined, to);
       }
-      setDone(`${finished.length}편을 ${page.members.find((member) => member.id === to)?.name ?? "승인자"}에게 컨펌 요청했어요. 대표 메뉴 › 컨펌 대기에 보여요.`);
+      setDone(`${finished.length}편을 ${page.members.find((member) => member.id === to)?.name ?? "승인자"}에게 컨펌 요청했어요. 한눈에 보기 › 작업·컨펌에 보여요.`);
       await load();
     } catch (reason) { page.fail(reason); } finally { setBusy(""); }
   };

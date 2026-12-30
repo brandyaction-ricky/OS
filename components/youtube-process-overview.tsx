@@ -12,7 +12,7 @@ import { useSession } from "./session-provider";
 import { YP_CONFIRM_EVENT } from "./use-youtube-confirm";
 import { PublishingDashboard } from "./youtube-process-publishing";
 import { OpenAiCreditCard } from "./openai-credit-panel";
-import { ConfirmActions } from "./youtube-process-confirm";
+import { ConfirmActions, ConfirmLog } from "./youtube-process-confirm";
 import { StalledWork } from "./youtube-process-stalled";
 import { seesKpi } from "@/lib/youtube-process/kpi";
 import { KpiScreen } from "./youtube-process-kpi";
@@ -55,7 +55,7 @@ export function YoutubeOverviewScreen() {
   const params = useSearchParams();
   const { profile } = useSession();
   const classroom = params.get("space") === "classroom";
-  const dashboard = !["now", "board", "list", "map"].includes(params.get("view") ?? "");
+  const dashboard = !["now", "board", "list", "map", "record"].includes(params.get("view") ?? "");
   if (params.get("view") === "kpi") return <KpiScreen head={<OverviewHead tab="kpi" />} />;
   // Reset filters and any cached work immediately when changing spaces.
   return <OverviewSpace key={`${classroom}-${dashboard}-${profile?.id}`} classroom={classroom} dashboard={dashboard} />;
@@ -78,7 +78,7 @@ function OverviewHead({ classroom = false, tab, todo }: { classroom?: boolean; t
 function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const view = params.get("view") === "now" ? "now" : params.get("view") === "board" ? "board" : params.get("view") === "map" ? "map" : "list";
+  const view = params.get("view") === "now" ? "now" : params.get("view") === "record" ? "record" : params.get("view") === "board" ? "board" : params.get("view") === "map" ? "map" : "list";
   const ch = MAP_CHANNELS.find(channel => channel === params.get("ch")) ?? null;
   const { accessToken, demo, profile } = useSession();
   const client = useMemo(() => youtubeProcessClient(accessToken, demo), [accessToken, demo]);
@@ -158,6 +158,17 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
     const timer = window.setTimeout(() => setFresh(new Set()), 12_000);
     return () => window.clearTimeout(timer);
   }, [rows, data, watch]);
+  // A notice opens ?open=<video>. When it is not my turn there (asked of another approver, or already moved on) go to the video's own step;
+  // when it is not in this space, look in the other one. Once, on arrival.
+  const arrived = useRef(false), asked = params.get("open");
+  useEffect(() => {
+    if (!data || arrived.current) return;
+    arrived.current = true;
+    if (view !== "now" || !asked) return;
+    const row = rows.find(item => item.id === asked);
+    if (row ? !row.todo : classroom) router.replace(row ? row.href : "/content/overview?view=now");
+    else if (!row) router.replace(`/content/overview?space=classroom&view=now&open=${encodeURIComponent(asked)}`);
+  }, [data, view, asked, rows, classroom, router]);
   const count = (state: OvState) => rows.filter(row => row.state === state).length;
   const who = (id: string | null) => id ? members.find(member => member.id === id)?.name ?? "담당 미정" : "—";
   const projectOf = (id: string) => data?.projects.find(project => project.id === id);
@@ -209,8 +220,8 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
     } finally { setManaging(false); }
   };
   const setChannel = (next: string | null) => { setSelected(null); updateFilters({ ch: next }); };
-  const setView = (next: "now" | "list" | "board" | "map") => {
-    updateFilters(next === "map" ? { view: next } : { view: next, ch: null, ...(next === "now" ? { queue: null } : {}) });
+  const setView = (next: "now" | "list" | "board" | "map" | "record") => {
+    updateFilters(next === "map" ? { view: next } : { view: next, ch: null, ...(next === "now" || next === "record" ? { queue: null } : {}) });
   };
 
   const rowButton = (row: OvRow, card = false) => <button key={row.id} type="button" className={`${card ? "yp-ov-card" : "yp-ov-row"}${activeRow === row.id ? " yp-on" : ""}`} data-s={row.state} onClick={() => selectWork(row.id)}>
@@ -222,13 +233,15 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
 
   if (!client) return <p className="yp-hint" role="status">로그인을 확인하는 중이에요…</p>;
   const navigation = <OverviewHead classroom={classroom} tab={dashboard ? "channels" : "work"} todo={rows.filter(row => row.todo).length} />;
-  const views = <div className="yp-seg2" role="group" aria-label="보기">{([["now", "할 일"], ["list", "목록"], ["board", "보드"], ["map", "지도"]] as const).map(([key, label]) =>
+  const views = <div className="yp-seg2" role="group" aria-label="보기">{([["now", "할 일"], ["list", "목록"], ["board", "보드"], ["map", "지도"], ...(data?.canConfirm ? [["record", "컨펌 기록"]] as const : [])] as const).map(([key, label]) =>
     <button key={key} type="button" className={view === key ? "yp-on" : ""} aria-pressed={view === key} onClick={() => setView(key)}>{label}</button>)}</div>;
   if (dashboard) return <PublishingDashboard key={me} classroom={classroom} navigation={navigation} data={data} rows={rows} members={members} clock={clock} error={error}
     reload={load} token={accessToken} demo={demo} client={client} />;
-  if (view === "now") return <div className="yp-ov">{navigation}
+  if (view === "now" || view === "record") return <div className="yp-ov">{navigation}
     {error ? <div className="yp-note yp-warn" role="alert"><div>{error} <button type="button" className="yp-lnk" onClick={() => void load()}>다시 불러오기</button></div></div> : null}
-    {data ? <NowWork rows={rows} projects={data.projects} members={members} client={client} me={me} clock={clock} canConfirm={data.canConfirm} reload={load}>{views}</NowWork> : error ? null : <p className="yp-hint" role="status">불러오는 중이에요…</p>}</div>;
+    {data && view === "record" ? data.canConfirm ? <ConfirmLog projects={data.projects} members={members} client={client} clock={clock} reload={load}>{views}</ConfirmLog>
+      : <div className="yp-locked"><b>컨펌 기록은 회사 승인자만 볼 수 있어요</b></div>
+      : data ? <NowWork rows={rows} projects={data.projects} members={members} client={client} me={me} clock={clock} canConfirm={data.canConfirm} reload={load}>{views}</NowWork> : error ? null : <p className="yp-hint" role="status">불러오는 중이에요…</p>}</div>;
   return <div className="yp-ov">
     {navigation}
     <div className="yp-pf-tabs yp-ov-tabs" role="group" aria-label="지금 상태">
@@ -306,7 +319,7 @@ function OverviewSpace({ classroom, dashboard }: { classroom: boolean; dashboard
           {approvals.map(row => {
             const project = row.gate ? projectOf(row.id) : undefined;
             const reason = project && row.gate && project.yp.gates[row.gate].requestedTo === me ? "내게 온 컨펌"
-              : row.channel === "threads" ? "내 스레드 최종 검토" : "내 담당";
+              : row.channel === "threads" ? "내 스레드 최종 검토" : row.assigneeId === me ? "내 담당" : "승인자 모두에게 온 컨펌";
             return <article key={row.id} className={`yp-ov-dc${activeRow === row.id ? " yp-on" : ""}`}>
               <span className="yp-ov-kd">{row.now.split(" · ")[0]}{row.now.includes(" · ") ? <span> · {row.now.split(" · ").slice(1).join(" · ")}</span> : null}</span><b className="yp-ov-dt">{row.title}</b><span className="yp-ov-meta">{reason} · {TOPIC_PLATFORMS[row.channel].label} · {row.stage}{row.assigneeId ? ` · 담당 ${who(row.assigneeId)}` : ""}</span>
               <PastJobs row={row} />

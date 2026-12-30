@@ -163,7 +163,7 @@
   .linear-shell .ui-v2.yp .yp-now-wait { color:var(--muted); font-size:13px; text-align:right }
   .linear-shell .ui-v2.yp .yp-now-wait[data-late] { color:var(--warning); font-weight:600 }
   .linear-shell .ui-v2.yp .yp-now-go { display:inline-flex; align-items:center; gap:3px; color:var(--accent-2); font-size:13px; font-weight:600; white-space:nowrap; justify-self:end }
-  .linear-shell .ui-v2.yp .yp-now-body { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); padding:2px 14px 16px 56px }
+  .linear-shell .ui-v2.yp .yp-now-body { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); padding:8px 14px 16px 56px }
   .linear-shell .ui-v2.yp .yp-now-body>.yp-lnk { justify-self:start; display:inline-flex; align-items:center; gap:3px }
   .linear-shell .ui-v2.yp .yp-now-lead { font-size:15px; font-weight:600; line-height:1.55 }
   .linear-shell .ui-v2.yp .yp-now-dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 16px; margin:0; font-size:14px; line-height:1.55 }
@@ -174,6 +174,8 @@
   .linear-shell .ui-v2.yp .yp-now-do { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
   .linear-shell .ui-v2.yp .yp-now-do .yp-btn { height:auto; min-height:38px; padding:0 16px; font-size:14px }
   .linear-shell .ui-v2.yp .yp-now-form { display:grid; gap:12px; border-top:1px solid var(--line-soft); padding-top:12px }
+  .linear-shell .ui-v2.yp .yp-log-find { width:240px; max-width:100%; margin-left:auto }
+  .linear-shell .ui-v2.yp .yp-log-more { margin-top:8px }
   .linear-shell .ui-v2.yp .yp-now-none { display:grid; gap:3px; padding:18px 0 10px }
   .linear-shell .ui-v2.yp .yp-now-other { display:grid; grid-template-columns:104px minmax(0,1.2fr) minmax(0,1.3fr) auto; gap:4px 12px; align-items:center; border-top:1px solid var(--line-soft); padding:10px 0; font-size:14px }
   .linear-shell .ui-v2.yp .yp-now-other>.yp-kpi-chip { justify-self:start }
@@ -260,7 +262,7 @@
     .linear-shell .ui-v2.yp .yp-now-say { grid-column:2/-1 }
     .linear-shell .ui-v2.yp .yp-now-wait { grid-column:2; text-align:left }
     .linear-shell .ui-v2.yp .yp-now[data-on] .yp-now-go { display:none }
-    .linear-shell .ui-v2.yp .yp-now-body { padding:0 12px 14px }
+    .linear-shell .ui-v2.yp .yp-now-body { padding:8px 12px 14px }
     .linear-shell .ui-v2.yp .yp-now-do .yp-btn { min-height:42px; flex:1 1 auto }
     .linear-shell .ui-v2.yp .yp-now-do .yp-kpi-mut { flex-basis:100% }
     .linear-shell .ui-v2.yp .yp-now-other { grid-template-columns:auto minmax(0,1fr); gap:4px 10px }
@@ -269,6 +271,7 @@
     .linear-shell .ui-v2.yp .yp-now-other a { grid-column:1/-1 }
   }
   @media (max-width: 820px) {
+    .linear-shell .ui-v2.yp .yp-log-find { width:100% }
     .linear-shell .ui-v2.yp .yp-kpi-dlg:not(.yp-kpi-side) { width:100vw; max-width:100vw; margin:auto 0 0; border-radius:16px 16px 0 0; max-height:94dvh }
     .linear-shell .ui-v2.yp .yp-kpi-ph>.yp-lnk { min-height:40px }
     .linear-shell .ui-v2.yp .yp-kpi-side { width:100vw; max-width:100vw }

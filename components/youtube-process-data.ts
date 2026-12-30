@@ -13,7 +13,7 @@ import { applyInboxChange, emptyInbox, type InboxChange, type OverviewInbox } fr
 import type { InboxView } from "@/lib/youtube-process/result-inbox";
 import type { OvJob, OvThread } from "@/lib/youtube-process/overview";
 import { newProjectMeta, projectName, TOPIC_FIELD_OF, topicFieldEditable, topicLines, topicMissing, refsMissing, roleMissing, roleMovable, trashDaysLeft, YP_MAX_LINES, type YpGate, type YpKind, type YpProject, type YpRef, type YpRole, type YpTrashed } from "@/lib/youtube-process/project";
-import { applyGateAction, confirmTab, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
+import { applyGateAction, GateError, type YpApproverAction } from "@/lib/youtube-process/confirm";
 import { columnSignature, confirmPlan, SCRIPT_LOCKED, ypPullStyle, ypScriptLocked, draftMissing, emptyStage, lookMissing, outlineMissing, ypPurposeNow, scriptFromPlan, scriptKey, thumbsMissing, keepReplaced, withNotePatch, withScriptVersion, type YpNotePatch, type YpStageData, type YpStageKind, type YpStoredFormula } from "@/lib/youtube-process/stages";
 import { placesMissing, placesMissingText } from "@/lib/youtube-page-places";
 import { shortScriptMissing, type YpShortRefFetch } from "@/lib/youtube-process/short-script";
@@ -103,7 +103,6 @@ export interface YpClient {
   uploadStatus(id: string, input: { connectionOwnerId?: string; connectionChannelId?: string }): Promise<{ processing: string; percent: number | null; privacy: string; publishAt: string | null }>;
   /** The 대표's decision on a waiting step, or a note on one the PD confirmed (note · memo). */
   confirm(id: string, gate: YpGate, action: YpApproverAction | "note", expectedVersion: number, extra?: YpConfirmExtra): Promise<YpProject>;
-  confirmList(tab: "self" | "wait" | "done" | "hold" | "shorts"): Promise<{ project: YpProject; gate: YpGate }[]>;
   /** 쇼츠 확정 by the PD, or a comment on its record (owner decision 2026-10-25). */
   shorts(id: string, expectedVersion: number, input: { action: "confirm"; note?: string } | { action: "comment"; text: string }): Promise<YpProject>;
   members(): Promise<YpMember[]>;
@@ -237,7 +236,6 @@ function apiClient(token: string): YpClient {
     uploadComplete: (id, input) => apiRequest(`${base}/${id}/upload`, { token, method: "POST", body: json({ action: "complete", ...input }) }),
     uploadStatus: (id, input) => apiRequest(`${base}/${id}/upload`, { token, method: "POST", body: json({ action: "status", ...input }) }),
     confirm: async (id, gate, action, expectedVersion, extra = {}) => (await apiRequest<{ project: YpProject }>(`/api/v1/content/youtube/confirm/${id}/${gate}`, { token, method: "POST", body: json({ action, expectedVersion, ...extra }) })).project,
-    confirmList: async tab => (await apiRequest<{ items: { project: YpProject; gate: YpGate }[] }>(`/api/v1/content/youtube/confirm?tab=${tab}`, { token })).items,
     shorts: async (id, expectedVersion, input) => (await apiRequest<{ project: YpProject }>(`${base}/${id}/shorts`, { token, method: "POST", body: json({ ...input, expectedVersion }) })).project,
     legacy: async () => (await apiRequest<{ topics: YpLegacyTopic[] }>("/api/v1/content/youtube/legacy", { token })).topics,
     schedule: async () => { const body = await apiRequest<{ items: YpScheduleItem[]; entries?: ScheduleEntry[] }>("/api/v1/content/youtube/schedule", { token }); return { items: body.items, entries: body.entries ?? [] }; },
@@ -366,18 +364,18 @@ const demoRef = (n: number): YpRef => ({ url: `https://www.youtube.com/watch?v=d
 const refsDemo = (project: YpProject): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, refs: [1, 2, 3, 4, 5, 6, 7].map(demoRef) } } });
 /** A 숏폼 made as an ad (주제 찾기 › 광고), so 내 영상 shows the 광고 tag. */
 const adDemo = (project: YpProject): YpProject => ({ ...project, yp: { ...project.yp, topic: { ...project.yp.topic, purpose: "ad" } } });
-/** One example 쇼츠 확정 record with a 대표 comment, so 대표 메뉴 › 컨펌 › 쇼츠 확정 has something to show in the demo. */
+/** One example 쇼츠 확정 record with a 대표 comment, so 컨펌 기록 has something to show in the demo. */
 function shortsDemo(project: YpProject): YpProject {
   const yp = shortsAction(project.yp, { action: "confirm", note: "[예시] 3편 확정", clips: [1, 2, 3].map(n => ({ id: `demo-clip-${n}`, title: `[예시] 쇼츠 ${n}`,
     metadata: { hook: "첫 문장", desc: "설명 #예시", segments: [{ start: n * 60, end: n * 60 + 40 }] } })) }, { id: "demo-logan", name: "로건" }, daysAgo(2));
   return { ...project, yp: shortsAction(yp, { action: "comment", text: "[예시] 2번 제목을 더 짧게 바꿔 주세요" }, { id: DEMO_ME, name: "리키" }, daysAgo(1)) };
 }
-/** One example topic the PD confirmed, so 대표 메뉴 › 컨펌 › PD 컨펌 has something to show in the demo. */
+/** One example topic the PD confirmed, so 컨펌 기록 has something to show in the demo. */
 function selfDemo(project: YpProject): YpProject {
   const at = daysAgo(1);
   return { ...project, yp: { ...project.yp, gates: { ...project.yp.gates, topic: { state: "ok", round: 1, requestedAt: at, requestedBy: "demo-logan", decidedAt: at, decidedBy: "demo-logan", self: true } } } };
 }
-/** One example waiting for the 대표 컨펌, so the confirm menu has something to show in the demo. */
+/** One example waiting for the 대표 컨펌, so 할 일 has something to show in the demo. */
 function waitingDemo(project: YpProject): YpProject {
   return { ...project, yp: applyGateAction(project, "topic", "request", { actor: "demo-logan", to: DEMO_ME, now: daysAgo(1) }) };
 }
@@ -824,7 +822,6 @@ function demoClient(): YpClient {
       if (gateName === "draft" && action === "ok") { const stages = stagesOf(project); demoStages.set(id, { ...stages, plan: { ...stages.plan, data: { ...stages.plan.data, confirmed: confirmPlan(stages.plan.data, now) } } }); }
       return next;
     },
-    confirmList: async tab => confirmTab(structuredClone(demoProjects()), tab, DEMO_ME).map(row => ({ project: row.project, gate: row.gate })),
     shorts: async (id, expectedVersion, input) => {
       const project = find(id);
       checkVersion(project.version, expectedVersion);
