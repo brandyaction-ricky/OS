@@ -162,10 +162,12 @@ const KEYS: Record<string, keyof ArchiveFields> = { 링크: "link", url: "link",
   // 성과 등급 (2026-12-10): the account's size and its own average, beside the card's numbers
   조회수: "views", 좋아요수: "likes", 팔로워수: "followers", 구독자수: "followers", followers: "followers", 계정평균조회수: "avgViews", 계정평균좋아요: "avgLikes",
   반응확인일: "checkedAt", 댓글수: "comments", 수집시점댓글: "comments", 수치메모: "reachNote",
+  // 채널별 카테고리 (2026-12-30): 「채널 이름·카테고리」, or 「없음」 (lib/archive-category.ts)
+  채널분류: "label",
   // the temporary collection (before the room hook, 2026-11-13): 분류 for 형식 and the day it was posted
   분류: "format", date: "at" };
 export interface ArchiveFields { link: string; platform: string; format: string; topic: string; room: string; who: string; at: string; channel: string;
-  thumbnail: string; image: string; views: string; likes: string; mentions: string; state: string; followers: string; avgViews: string; avgLikes: string; checkedAt: string; comments: string; reachNote: string }
+  thumbnail: string; image: string; views: string; likes: string; mentions: string; state: string; followers: string; avgViews: string; avgLikes: string; checkedAt: string; comments: string; reachNote: string; label: string }
 
 /** The header block (key: value lines between ---), the quoted note and the 추가 언급 count; keys read with or without spaces. */
 export function readArchive(content: string) {
@@ -194,12 +196,14 @@ export function readArchive(content: string) {
 export const cardTitle = (title: unknown) => String(title ?? "").replace(/^\[레퍼런스\]\s*/, "");
 
 /** A new 상태 or 주제: the header line changes and the change is written down with who made it. */
-/** One header line set (changed in place, or added at the end of the block). */
+/** One header line set (changed in place, or added at the end of the block; a page typed without a block gets one). */
 function withHeader(content: string, key: string, value: string) {
-  const head = content.match(/^---\n[\s\S]*?\n---/)?.[0];
-  if (!head) return content;
+  const head = content.match(/^---\n[\s\S]*?\n---/)?.[0], row = `${key}: ${value}`;
+  if (!head) return `---\n${row}\n---\n\n${content}`;
   const line = new RegExp(`^${key}\\s*:.*$`, "m");
-  return content.replace(head, line.test(head) ? head.replace(line, `${key}: ${value}`) : head.replace(/\n---$/, `\n${key}: ${value}\n---`));
+  // functions, so a 「$」 in a value stays as written
+  const next = line.test(head) ? head.replace(line, () => row) : head.replace(/\n---$/, () => `\n${row}\n---`);
+  return content.replace(head, () => next);
 }
 
 /** 성과 등급 (2026-12-10): the numbers read for a card, as header lines with the day they were read. Empty ones stay as they were. */
@@ -216,12 +220,13 @@ export function withArchiveNumbers(content: string, numbers: { views?: number | 
 export const withArchiveHeader = (content: string, key: "수치 메모" | "채널", value: string) => withHeader(content, key, value);
 
 
-export function withArchiveChange(content: string, change: { state?: string; topic?: string }, who: string, at: string) {
+export function withArchiveChange(content: string, change: { state?: string; topic?: string; label?: string }, who: string, at: string) {
   let next = content;
   const set = (key: string, value: string) => { next = withHeader(next, key, value); };
   const notes: string[] = [];
   if (change.state) { set("상태", change.state); notes.push(`상태 → ${change.state}`); }
   if (change.topic) { set("주제", change.topic); notes.push(`주제 → ${change.topic}`); }
+  if (change.label) { set("채널 분류", change.label); notes.push(`채널 카테고리 → ${change.label}`); }
   if (!notes.length) return content;
   const log = `- ${at.slice(0, 16).replace("T", " ")} · ${who} · ${notes.join(" · ")}`;
   return /^## 바꾼 기록$/m.test(next) ? `${next.trimEnd()}\n${log}\n` : `${next.trimEnd()}\n\n## 바꾼 기록\n${log}\n`;

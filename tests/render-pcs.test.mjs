@@ -223,3 +223,35 @@ test("the queue card counts the idle PC that will take the video, and only then"
   assert.equal((await card(video("v", "prep_pending", { renderer: "r16" }, 0.5), fleet({ can: { short: true } }))).ahead, 1, "a PC that cannot make it is not counted");
   assert.equal((await card(video("v", "prep_pending", {}, 6))).ahead, 1, "the idle PC let it wait past its turn: it is not promised");
 });
+
+/** 앞 음성이 있는 컴퓨터가 맡기: the OS's own choice of the PC for a remade video's voice, on made-up earlier voices. */
+async function voiceHomeOf(donors, run = {}, pcs = [{ name: "a", takes: true, can: ALL }, { name: "b", takes: true, can: ALL }]) {
+  const source = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  const part = (from, to) => { const start = source.indexOf(from); assert.ok(start >= 0, from); return source.slice(start, source.indexOf(to, start)); };
+  const code = [part("const voicePcOf = ", "/** A voice that waited this long"), part("const fits = ", "/** 음성도 내 컴퓨터에서: a longform's voice")].join("\n");
+  const context = { exports: {}, Boolean, Set, Date, renderPcJobs: async () => pcs, runTempo: async () => "1.1", voiceDonors: async () => donors.map((metadata) => ({ metadata })) };
+  runInNewContext(`${ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText}\nexports.home = voiceHomePc;`, context);
+  return context.exports.home({}, { sourceId: "v", paragraphs: said("one", "two"), ...run });
+}
+const said = (...texts) => texts.map((textHash) => ({ textHash }));
+
+test("a remade video's voice goes to the PC that holds its earlier voice, so only changed paragraphs are made and paid for", async () => {
+  const earlier = { pc: "a", paragraphs: said("one", "old") };
+  assert.equal(await voiceHomeOf([earlier]), "a");
+  assert.equal(await voiceHomeOf([{ ...earlier, pc: "b", voicePc: "a" }]), "a", "drawn elsewhere, its sentences stayed where it was voiced");
+  assert.equal(await voiceHomeOf([{ pc: "b", paragraphs: said("else") }, earlier]), "a", "the newest shares no paragraph");
+  assert.equal(await voiceHomeOf([]), undefined, "a first voice goes to any PC");
+  assert.equal(await voiceHomeOf([earlier], {}, [{ name: "b", takes: true, can: ALL }]), undefined, "that PC is off: another one makes it now");
+  assert.equal(await voiceHomeOf([earlier], {}, [{ name: "a", takes: false, can: ALL }]), undefined, "low on disk, it takes no work");
+  assert.equal(await voiceHomeOf([earlier], { renderer: "r16" }, [{ name: "a", takes: true, can: { short: true } }]), undefined, "it cannot voice this format");
+  assert.equal(await voiceHomeOf([{ ...earlier, localVoice: { by: "m" } }]), undefined, "voiced on a member's own computer");
+  assert.equal(await voiceHomeOf([earlier], { localVoice: { by: "m" } }), undefined, "this one is voiced there");
+  // Pinned before anyone takes it: an idle PC leaves it alone while that PC is on, and takes it once that PC has been gone.
+  const waiting = () => video("v", "words_pending", { words: undefined, voiceOn: undefined });
+  assert.equal(await ask([waiting()], "words_pending"), null);
+  assert.equal((await ask([waiting()], "words_pending", { gone: true }))?.run.pc, "b");
+  const os = await loadClaims({ rows: [waiting()], pcs: fleet() });
+  assert.equal((await os.voiceQueue(os.service, waiting())).kept, true, "the card says why it waits while another PC is idle");
+  const run = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.match(run, /if \(homePc\) run\.pc = homePc;\n  const \{ data, error \} = await actor\.supabase\.from\("os_records"\)\.insert/);
+});
