@@ -44,6 +44,8 @@ test("a video waiting behind another says so with its turn, never 「만드는 �
   assert.equal(view.rows[0].note, "18분째 대기 · 시작하면 약 26분");
   assert.equal(view.count, null);
   assert.doesNotMatch(JSON.stringify(view), /만드는 중|곧 시작/);
+  const kept = makeView(facts({ waiting: true, waited: 3, passed: null, left: null, queue: { pcOn: true, ahead: 1, minutes: 8, kept: true, now: { title: "먼저 만드는 영상", stage: "final_pending", left: 8 } } }), AT);
+  assert.match(kept.line, /우리 차례 · 앞에 만든 음성을 다시 쓰려고 그 컴퓨터를 기다려요$/);
   const stuck = makeView(facts({ waiting: true, passed: null, left: null, queue: { pcOn: true, ahead: 0, minutes: 0, stuck: true, now: null } }), AT);
   assert.match(stuck.title, /아직 가져가지 않았어요/); assert.equal(stuck.due, "", "no time is promised while nothing takes it");
 });

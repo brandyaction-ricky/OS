@@ -44,7 +44,7 @@ test("the OS starts new voices on s3-pro, and every later request of a run uses 
   assert.doesNotMatch(run, /model: MYIN_VOICE_MODEL \}/);
   assert.match(run, /model: run\?\.voiceModel \?\? MYIN_VOICE_MODEL/);
   assert.match(run, /voiceModel = onDrama \? DRAMA : MYIN_VOICE_MODEL, runKey = onDrama \? dramaKey : keyOf\(markdownHash\)/, "the same 원고 on drama-3 goes on");
-  assert.match(run, /\{ \.\.\.run, voiceStyle, voiceModel: MYIN_VOICE_MODEL \}/, "the start confirm counts no drama-3 paragraph as kept");
+  assert.match(run, /next = \{ ...run, voiceStyle, voiceModel: MYIN_VOICE_MODEL \} as const;[\s\S]{0,420}voiceHome\(donors, next\)/, "the start confirm counts no drama-3 paragraph as kept");
   assert.match(run, /\(can\.s3 \|\| run\.voiceModel === DRAMA\)/, "a worker that cannot name the model never takes an S3 Pro voice");
   assert.match(read("app/api/v1/content/youtube-automation/media/route.ts"), /literal\("myin_claim"\), s3: [\s\S]*Boolean\(input\.screen\), Boolean\(input\.s3\)\)/);
   assert.match(read("lib/server/myin-say.ts"), /voiceModel: target\.voiceModel/);

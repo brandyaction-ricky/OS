@@ -132,12 +132,14 @@ export async function assertLocalEngine(engine: string) {
 export async function fasterPcIdle(name: string, order = (process.env.RENDER_PC_ORDER ?? "").split(",").map((pc) => pc.trim()).filter(Boolean)) {
   const ahead = order.indexOf(name) < 0 ? [] : order.slice(0, order.indexOf(name));
   if (!ahead.length) return false;
-  const pcs = await readPcs(), engine = fleetEngine(pcs);
-  return pcs.some((pc) => ahead.includes(pc.name) && ageOf(pc)! <= 90 && !pc.job && pc.diskFreeGb >= RENDER_PC_MIN_DISK_GB && (!engine || !pc.engine || pc.engine === engine));
+  const pcs = await readPcs(), takes = takesWork(pcs);
+  return pcs.some((pc) => ahead.includes(pc.name) && ageOf(pc)! <= 90 && !pc.job && takes(pc));
 }
+/** A PC low on disk, or with another engine than the others, is on but takes no new work. */
+const takesWork = (pcs: Pc[], engine = fleetEngine(pcs)) => (pc: Pc) => pc.diskFreeGb >= RENDER_PC_MIN_DISK_GB && (!engine || !pc.engine || pc.engine === engine);
 
 /** Each render PC that is on, with the job it reported last (대기 순서, 2026-11-17) and the voices it takes. */
-export const renderPcJobs = async () => (await readPcs()).filter(online).map((pc) => ({ name: pc.name, job: pc.job ?? null, can: pc.can, idleSince: pc.idleSince }));
+export const renderPcJobs = async () => { const pcs = await readPcs(), takes = takesWork(pcs); return pcs.filter(online).map((pc) => ({ name: pc.name, job: pc.job ?? null, can: pc.can, idleSince: pc.idleSince, takes: takes(pc) })); };
 /** The job of the computer a video is on: a render PC by name, or a member's own (`owner`). */
 export async function computerJob(at: { pc?: string; owner?: string }) {
   const signal = at.owner ? await readSignal(localPath(at.owner)) : at.pc && RENDER_PC_NAME.test(at.pc) ? await readSignal(pcPath(at.pc)) : null;
