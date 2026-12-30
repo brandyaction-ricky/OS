@@ -110,7 +110,7 @@ assert [l.split("] ")[1] for l in lines] == ["사진 자리: x.jpg", "사진 자
 test("익숙한 화면: only a PC with the engine takes it, from the voice to the full video", () => {
   const run = readFileSync("lib/server/myin-run.ts", "utf8"), media = readFileSync("app/api/v1/content/youtube-automation/media/route.ts", "utf8"), worker = readFileSync("tools/youtube-media-worker.mjs", "utf8");
   assert.match(run, /\(can\.screen \|\| !onScreens\(run\)\) && \(can\.s3 \|\| run\.voiceModel === DRAMA\);/); assert.match(run, /voices\(\{ short, broll, basic, r16, screen, s3: s3 \|\| Boolean\(owner\) \}\)\(run\) && voiceFilter/);
-  assert.equal((run.match(/draws\(short, broll, basic, r16, screen\)\(run\)/g) ?? []).length, 4);
+  assert.equal((run.match(/draws\(short, broll, basic, r16, screen, inserts\)\(run\)/g) ?? []).length, 4);
   assert.equal((media.match(/Boolean\(input\.screen\)[,)]/g) ?? []).length, 5);
   assert.match(worker, /job\.storyboard\?\.look === "screen" \? screen : broll/);
   assert.match(worker, /"--photos", path\.join\(work, "assets", "situations"\), "--captures"/); assert.equal((worker.match(/hasPhotos\(job\)/g) ?? []).length, 2);

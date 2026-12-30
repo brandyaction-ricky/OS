@@ -249,6 +249,8 @@ def body(scene, fr):
 
 
 def still_frame(scene, fr):
+    if scene.get("frames"):   # 장면에 넣은 그림 · 영상: in place of everything the scene draws
+        return Image.open(scene["frames"][max(0, min(fr - scene["start"], len(scene["frames"]) - 1))]).convert("RGBA")
     im = Image.new("RGBA", (1920, 1080), BG[scene.get("bg", "black")])
     if scene["part"] in ("A01", "A02"):
         place_art(im, scene)

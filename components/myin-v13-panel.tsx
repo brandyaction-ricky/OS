@@ -59,6 +59,7 @@ interface MyinRun { id: string; status: string; stage: string;
   /** 고친 문장만 다시 (2026-11-16): with a changed script, how many paragraphs the earlier voice already has, and the text to make. */
   voiceReuse?: { keep: number; make: number; text: string } | null;
   sound: { report: string; at: string; edited?: { name: string; at: string } } | null; local: { by: string; name: string } | null; localFinish?: { by: string; name: string } | null; localReady: boolean;
+  /** 장면에 넣은 그림 · 영상: how many; null = this renderer takes none. */ inserts?: number | null;
   clipsStale?: string[] | null; photoCredits?: Record<string, { source: string; license: string; url: string | null }>;
   voiceFixes?: MyinVoiceFixView[]; voiceCheck?: MyinVoiceCheckView | null; voiceDirs?: Record<string, [string, string][]> | null; voiceFixable?: boolean; voiceChanged?: { at: string; count: number } | null;
   style?: { id: string; name: string; version: number; channel: string } | null; settings?: RunSettings | null;
@@ -690,7 +691,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {/* 점검 시트 장면 의견 (직원 요청 11-12): the sheets cut into scenes with a note box under each; 내 AI sends a 수정안 per scene, applied one by one. */}
       {run ? <MyinSceneNotes projectId={sourceId} runId={run.id} token={accessToken} short={short} columns={run.renderer ? 4 : 3} storyboardAt={run.storyboard?.at ?? ""} sheetCount={run.prepared?.sheets ?? 0}
         sheets={sheets} open={sheetsOpen} onOpen={(open) => { setSheetsOpen(open); if (open && !sheets) void showSheets(); }} refresh={`${run.review?.at}|${run.storyboard?.at}|${run.prepared?.at}`}
-        canSend canApply={!materials && ["storyboard_review", "clips_review"].includes(run.stage)} afterConfirm={materials} canOrder={materials && run.stage === "final_ready"} onChanged={load} redraw={run.prepared?.redraw ?? null}
+        inserts={run.inserts ?? null} canSend canApply={!materials && ["storyboard_review", "clips_review"].includes(run.stage)} afterConfirm={materials} canOrder={materials && run.stage === "final_ready"} onChanged={load} redraw={run.prepared?.redraw ?? null}
         onRedraw={() => act("sheets_redraw", () => post("/myin", "PATCH", { action: "sheets_redraw", runId: run.id }))} /> : null}
       {run?.sound?.report ? <details className="yt-details"><summary>자동 선곡표</summary>
         <pre style={{ whiteSpace: "pre-wrap", fontSize: 12, maxHeight: 360, overflow: "auto", margin: 0 }}>{run.sound.report}</pre></details> : null}

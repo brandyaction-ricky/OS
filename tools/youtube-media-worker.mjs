@@ -27,6 +27,7 @@ import { shortformDiagramCapabilities } from "./shortform-diagrams.mjs";
 import { checkShortformRuntime,probeShortform,renderShortform } from "./shortform-renderer.mjs";
 import { adWebStory,adWebTheme } from "../lib/ad-web-short.mjs";
 import { parseHelpers, splitPieces } from "./myin-split.mjs";
+import { takeInserts } from "./scene-inserts.mjs";
 
 const osUrl = (process.env.OS_URL ?? "").replace(/\/$/, "");
 const local = process.argv.includes("--local");
@@ -1415,7 +1416,12 @@ export async function screen(job, work, videoDir, out, mode = []) {
 }
 /** The 1.3 s opening clip comes before the voice in a 베마이 video: its YouTube subtitles move by as much. */
 export const BASIC_OPENING_SECONDS = 1.3;
-const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? (job.storyboard?.look === "screen" ? screen : broll) : job.renderer === "r16" ? r16 : webShort;
+const drawerOf = (job) => {
+  const draw = job.renderer === "basic" ? basic : job.renderer === "broll" ? (job.storyboard?.look === "screen" ? screen : broll) : job.renderer === "r16" ? r16 : webShort;
+  return async (...args) => { await takeInserts(job.storyboard, args[1], fetchTo); return draw(...args); };   // 장면에 넣은 그림 · 영상
+};
+/** Says this PC's renderers show the files put in scenes; the OS keeps a video that has them for such a PC. */
+const insertClaim = { inserts: true };
 const ownRenderer = (job) => job.renderer === "web" || job.renderer === "broll" || job.renderer === "basic" || job.renderer === "r16";
 const hasPhotos = (job) => job.renderer === "web" || job.storyboard?.look === "screen";
 const srtTime = (s) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3_600_000)).padStart(2, "0")}:${String(Math.floor(ms / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`; };
@@ -1428,7 +1434,7 @@ export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${
  */
 export async function processMyinPrep() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_prep_claim", music: true, ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
+  const job = await call({ action: "myin_prep_claim", music: true, ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1596,7 +1602,7 @@ async function oldSheets(previous, videoDir, myinDir, style) {
 export async function processMyinRedraw() {
   if (!myinPkg || !existsSync(redrawScript)) return false;
   // An OS without this step (or one that fails to answer) never holds up the preparation after it; a changed engine still stops here.
-  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) })
+  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) })
     .catch((error) => { if (error.code === "MYIN_ENGINE_DIFFERENT") throw error; console.error(`myin sheets redraw claim: ${error.message}`); return { idle: true }; });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
@@ -1758,7 +1764,7 @@ async function drawStills(job, lease, { videoDir, myinDir }, drawEnv) {
 export async function processMyinClips() {
   if (!myinPkg) return false;
   const stills = stillsReady() ? { stills: true } : {};
-  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }), ...stills });
+  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }), ...stills });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1890,7 +1896,7 @@ async function patchFinal(job, work, videoDir) {
 
 export async function processMyinFinal() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
+  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) });
   if (job.idle) return false;
   stamp("claimed", job.runId);
   current = { step: "drawing", runId: job.runId };

@@ -7,6 +7,7 @@ usage: python render.py story.json voice.wav out.mp4 --assets DIR [--sheets DIR]
   --assets DIR: fonts/, host/ (poses.json + pose images), video/brandy-opening.mp4, audio/brandy-opening.wav, audio/bgm-loop.wav.
   --sheets DIR: no video; one still per scene, twelve to a sheet (preview_01.png …) and sheets.json { sheets, cells, scenes }.
   --preview: 960×540, fast encode (③ 미리보기).
+  scene.insert: a file put in the scene in place of its drawing (장면에 그림 · 영상 넣기): a 1920×1080 PNG or a 30 fps mp4; the subtitle stays.
   story.look "r11": the designer's guide r11 (look_r11.py: backgrounds by role, the subtitle bar never hides, fades and dissolves;
   diagram_r11.py + d_*.py: D01–D36, scenes { title, items, appear: [seconds per item], focus?, highlight? });
   absent = v6 (drawing.py), kept for the videos made before it.
@@ -64,6 +65,8 @@ def subs(story, scenes, total):
         sc = next((r for r in scenes if r["start"] <= first < r["end"]), scenes[-1])
         if story.get("look") == "r11":
             mode = "band"   # 화면 문장은 핵심, 자막은 내레이션: 같아도 숨기지 않는다 (가이드 r11 §4)
+        elif sc.get("insert"):
+            mode = "band"
         elif sc["number"] == 1 and sc["part"] == "S01":
             mode = "opening"
         elif sc["part"] != "D05" and same_words(text, " ".join(sc["lines"])) and sc.get("reveal_frame", first) <= first:
@@ -75,12 +78,31 @@ def subs(story, scenes, total):
     return track
 
 
+def insert_frames(file, count, folder):
+    """장면에 넣은 그림 · 영상 (the worker made it 1920×1080, 30 fps): the picture itself, or the clip's pictures for as long as the scene is."""
+    if not file.endswith(".mp4"):
+        return [file]
+    # ponytail: a clip's scene is one drawn picture per frame (about 0.1 s and 3 MB each); overlay the clip in ffmpeg if long clips become usual.
+    folder.mkdir()
+    subprocess.run([os.environ.get("FFMPEG", "ffmpeg"), "-v", "error", "-nostdin", "-i", file, "-frames:v", str(count), "-q:v", "2", str(folder / "%05d.jpg")], check=True)
+    return sorted(str(f) for f in folder.iterdir())
+
+
+def insert_at(scene, f):
+    """The picture of an inserted file at frame f; a clip shorter than its scene stays on its last picture."""
+    return scene["frames"][max(0, min(f - scene["start"], len(scene["frames"]) - 1))]
+
+
 class Cut:
     def __init__(self, story):
         self.look = story.get("look")
         self.rows, self.n = rows(story)
         self.subs = subs(story, self.rows, self.n)
         self.errors = {}
+        self.tmp = tempfile.TemporaryDirectory()   # the pictures of the clips put in scenes
+        for r in self.rows:
+            if r.get("insert"):
+                r["frames"] = insert_frames(r["insert"], r["end"] - r["start"], Path(self.tmp.name) / str(r["number"]))
 
     def scene(self, f):
         return next((r for r in self.rows if r["start"] <= f < r["end"]), self.rows[-1])
@@ -90,10 +112,10 @@ class Cut:
 
     def ticks(self):
         keys = ("start", "end", "reveal_frame", "highlight_frame")
-        moving = set()
+        moving = {f for r in self.rows for f in range(r["start"], min(r["end"], r["start"] + len(r.get("frames") or ())))}
         if self.look == "r11":
             from look_r11 import moving as frames
-            moving = {f for r in self.rows for f in frames(r)}
+            moving |= {f for r in self.rows for f in frames(r)}
         return sorted({OPENING, self.n} | moving | {v for r in self.rows + self.subs for k, v in r.items() if k in keys and OPENING <= v <= self.n})
 
     def draw(self, f):
@@ -104,6 +126,12 @@ class Cut:
             if self.look == "r11":
                 import look_r11
                 return look_r11.render_frame(sc, self.rows[sc["number"] - 2] if sc["number"] > 1 else None, sub, f)
+            if sc.get("insert"):
+                im = Image.open(insert_at(sc, f)).convert("RGB")
+                if sub:
+                    band = subtitle(sub["display_text"])
+                    paste(im, band, BAND_CENTER, BAND_TOP + band.height / 2)
+                return im
             return render_frame(sc, sub, f)
         except ValueError as error:
             self.errors.setdefault(sc["number"], f"{sc['number']}번 장면을 그리지 못함: {error}")

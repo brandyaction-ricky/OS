@@ -1,0 +1,15 @@
+풀링 r16 엔진 고침 (장면에 그림 · 영상 넣기, 2026-12-30). 엔진은 git에 없어서 고친 줄만 여기 둔다. 2026-12-30-news.patch 다음에 얹는다.
+적용: 엔진 폴더를 새 이름으로 복사한 뒤 그 안에서  patch --binary -p1 < 이 파일  → R16_ENGINE을 새 폴더로. 쓰던 폴더는 고치지 않는다(그리는 중일 수 있다).
+사람이 직접 넣은 장면(plan의 insert: true, tools/r16/r16.py with_inserts)은 고른 것이므로 점검이 막지 않는다. 넣은 장면이 없으면 전과 같다.
+- check.js: 레드 장면이 있던 자리에 그림을 넣어도 「레드 장면 빠짐」으로 멈추지 않음 · 같은 그림을 여러 장면에 넣어도 됨 · 1.2초 안 되는 장면에도 넣을 수 있음.
+
+--- a/tools/check.js
++++ b/tools/check.js
+@@ -122 +122 @@
+-    const red = sc.filter(o => /class="sc r6 (rgrid|frm)/.test(o.h));
++    const red = sc.filter(o => o.x.insert || /class="sc r6 (rgrid|frm)/.test(o.h));
+@@ -192 +192 @@
+-  SP.forEach(([x, a, b]) => { if (a != null && b != null && b - a < 1.2 && !['clip', 'freeze', 'end'].includes(x.type)) say('짧은 컷', `${x.id} ${x.type} ${(b - a).toFixed(2)}초 (${fmt(a)}) — 1.2초 안 되면 앞뒤 장면에 합치기`); });
++  SP.forEach(([x, a, b]) => { if (a != null && b != null && b - a < 1.2 && !x.insert && !['clip', 'freeze', 'end'].includes(x.type)) say('짧은 컷', `${x.id} ${x.type} ${(b - a).toFixed(2)}초 (${fmt(a)}) — 1.2초 안 되면 앞뒤 장면에 합치기`); });
+@@ -205,0 +206 @@
++    if (x.insert) { lastImg = null; return; }   // 2026-12-30 사람이 장면에 직접 넣은 그림 · 영상: 고른 것이라 반복·점프컷으로 세지 않음

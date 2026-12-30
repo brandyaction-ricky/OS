@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { noteKey, SCENE_NOTE_STATE, sceneNow, sceneNoteState, sceneWords, sheetCells, sheetCrop, type SceneNotePin, type SceneNoteState, type SceneProposal } from "@/lib/myin-scene-notes";
+import { useSceneInserts } from "./myin-scene-inserts";
 import { useSession } from "./session-provider";
 
 /** Scenes per 점검 시트, equal cells numbered in order: the longform engine's preview() lays 3 × 4, our renderers (basic · broll · r16 · web-short) 4 × 3. */
@@ -25,10 +26,10 @@ const when = (value: string) => new Date(value).toLocaleString("ko-KR", { month:
  * 미리보기 · 완성 영상.
  */
 /** afterConfirm: ③ is confirmed, so a 수정안 no longer changes the storyboard in place; canOrder: the 완성본 is out, so 수정안 go to the 영상 편집기 as one edit order. */
-export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, storyboardAt, sheetCount, sheets, open, onOpen, canSend, canApply, afterConfirm = false, canOrder = false, onChanged, refresh, redraw, onRedraw }: {
+export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, storyboardAt, sheetCount, sheets, open, onOpen, canSend, canApply, afterConfirm = false, canOrder = false, onChanged, refresh, redraw, onRedraw, inserts = null }: {
   projectId: string; runId: string; token: string | null; short: boolean; /** Columns of a sheet. */ columns?: 3 | 4; storyboardAt: string; sheetCount: number; sheets: SceneSheets | null;
   open: boolean; onOpen: (open: boolean) => void; canSend: boolean; canApply: boolean; afterConfirm?: boolean; canOrder?: boolean; onChanged: () => Promise<void>; refresh: string;
-  redraw: Redraw | null; onRedraw: () => Promise<void> }) {
+  redraw: Redraw | null; onRedraw: () => Promise<void>; /** 장면에 넣은 그림 · 영상: how many; null = this renderer takes none. */ inserts?: number | null }) {
   const { profile } = useSession();
   const [notes, setNotes] = useState<SceneNote[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -56,6 +57,7 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
   const failWhy = (note: SceneNote) => jobs.find((job) => job.id === note.sent?.jobId)?.failReason ?? "";
   const sheetAt = sheets?.storyboardAt ?? storyboardAt;
   const cells = sheets ? sheetCells(sheets) : [];
+  const put = useSceneInserts({ runId, token, on: inserts !== null && (open || inserts > 0), storyboardAt: sheets?.storyboardAt ?? "", refresh: `${refresh}|${inserts}|${redraw}|${sheets?.drawn?.at}`, onChanged });
   const where = (note: SceneNote) => note.scene ? sheets ? sceneNow(note.scene, sheets.scenes, sheets.storyboardAt) : note.scene.storyboardAt === sheetAt ? note.scene.n : undefined : null;
   const rows = notes.map((note) => ({ note, n: where(note), state: sceneNoteState(note, storyboardAt, closed) }))
     .sort((a, b) => (a.n ?? 999) - (b.n ?? 999) || a.note.at.localeCompare(b.note.at));
@@ -177,8 +179,9 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
       </div> : <p className="yt-note">③을 확인한 뒤라 수정안은 기획표에 바로 넣지 않아요. 완성본이 나오면 여기서 편집 주문으로 보내요.</p> : null}
       {error && !open ? <p className="yt-note yt-warn" role="alert">{error}</p> : null}
     </div> : null}
+    {put.lost}{put.picker}
     {sheetCount ? <details className="yt-details" open={open} onToggle={(event) => onOpen((event.target as HTMLDetailsElement).open)}>
-      <summary>점검 시트 {sheetCount}장 보기 · 장면마다 의견 남기기</summary>
+      <summary>점검 시트 {sheetCount}장 보기 · 장면마다 의견 남기기{inserts === null ? "" : " · 그림 넣기"}</summary>
       <p className="yt-note">장면마다 한 순간(한 컷)만 보여요. 움직임 · 전환 · 음성 · 효과음은 장면 미리보기와 완성 영상에서 따로 확인해요.{sheets?.cells
         ? " 칸마다 그 장면이 다 나온 모습이에요. 오프닝처럼 여러 칸인 장면은 같은 번호예요."
         : ` 이 시트는 칸 번호가 기획표와 어긋날 수 있고, 구독 요청 뒤 칸에는 앞 장면이 보일 수 있어요. ${canApply ? "「시트 다시 그리기」를 누르면 기획표 번호대로 다시 그려요." : "새로 만드는 미리보기부터는 바로잡혀요."}`}</p>
@@ -200,12 +203,13 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
         </div>
       </div> : null}
       {error ? <p className="yt-note yt-warn" role="alert">{error}</p> : null}
+      {put.error}
       {sheets?.urls.map((url, sheet) => <div key={url} id={`yt-sheet-${sheet + 1}`} className="yt-scene-grid">
         {cells.slice(sheet * PER_SHEET, (sheet + 1) * PER_SHEET).map((n, j, on) => {
           const here = rows.filter((row) => row.n === n), cell = sheet * PER_SHEET + j;
           const image = <div className={`yt-scene-cell${short ? " yt-tall" : ""}`}>
             {/* eslint-disable-next-line @next/next/no-img-element -- short-lived signed URLs from private storage; one sheet image cut by CSS */}
-            <img src={url} alt={`장면 #${n}`} loading="lazy" style={sheetCrop(j, columns, short && columns === 4 ? on.length : PER_SHEET)} /></div>;
+            <img src={url} alt={`장면 #${n}`} loading="lazy" style={sheetCrop(j, columns, short && columns === 4 ? on.length : PER_SHEET)} />{put.cover(n)}</div>;
           // An opening's later acts: the same scene, so its notes stay under its first cell.
           if (cell > 0 && cells[cell - 1] === n) return <figure key={`c${cell}`} className="yt-scene">{image}<small>#{n} 이어서</small></figure>;
           return <figure key={`c${cell}`} id={`yt-scene-${n}`} className="yt-scene">
@@ -215,6 +219,7 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
               onChange={(event) => setChosen((now) => event.target.checked ? [...now, n] : now.filter((x) => x !== n))} /> #{n} 고르기</label>
               : <button type="button" className={`yt-scene-btn${here.length ? " yt-has" : ""}`} aria-expanded={shown === n} onClick={() => { setShown(shown === n ? null : n); setDraft(""); }}>
               #{n} · {here.length ? `의견 ${here.length}${here.some((row) => row.state === "check") ? " · 수정안 왔어요" : ""}` : "의견 남기기"}</button>}
+            {multi ? null : put.actions(n)}
             {!multi && shown === n ? <div className="yt-scene-notes">
               {here.length ? <ul className="yt-scene-list">{here.map((row) => noteRow(row.note, row.state))}</ul> : null}
               <form onSubmit={(event) => { event.preventDefault(); if (draft.trim()) void add(n); }}>
