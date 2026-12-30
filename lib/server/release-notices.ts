@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { releaseNotices, type HistoryRow, type Receipt } from "@/lib/release-notices";
+import { needsNoticeCheck, releaseNotices, type HistoryRow, type Receipt } from "@/lib/release-notices";
 import { createServiceSupabase } from "@/lib/supabase/server";
 
 // Use the caller's visibility for history. Never accept a client-supplied list of log IDs.
@@ -31,13 +31,13 @@ export async function readReleaseNotices(client: SupabaseClient, projectId?: str
     if (logs.length) {
       for (let i = 0; i < logs.length; i += 100) {
         const { data, error } = await service.from("os_release_notice_receipts")
-          .select("log_id,log_version,room,message_ids,state,started_at").in("log_id",logs.slice(i,i+100).map(r => r.id));
+          .select("log_id,room,message_ids,state,started_at").in("log_id",logs.slice(i,i+100).map(r => r.id));
         if (error || !data) throw new Error();
         receipts.push(...data as Receipt[]);
       }
     }
     const items = releaseNotices(rows,receipts);
-    return { available: true, trackedFrom: start.tracked_from, items, unresolved: items.filter(item => item.state !== "sent").length };
+    return { available: true, trackedFrom: start.tracked_from, items, unresolved: items.filter(item => needsNoticeCheck(item)).length };
   } catch {
     return { available: false, items: [], unresolved: null };
   }
