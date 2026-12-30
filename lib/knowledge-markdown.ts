@@ -17,7 +17,8 @@ export function safeMarkdownUrl(raw: string, image = false): string | null {
 export type MarkdownInlineToken = { type: "text" | "code" | "bold" | "wiki" | "image" | "link"; text: string; target?: string };
 export function markdownInlineTokens(text: string): MarkdownInlineToken[] {
   const tokens: MarkdownInlineToken[] = [];
-  const pattern = /`([^`]+)`|!\[\[([^\]]+)\]\]|\[\[([^\]]+)\]\]|(!?)\[([^\]]*)\]\((<[^>]+>|(?:[^\s()]+|\([^()]*\))+)(?:\s+"[^"]*")?\)|\*\*([^*]+)\*\*/g;
+  // A link's text may hold one pair of brackets: `[[공통] 기획](/knowledge?document=…)` is how our document names look.
+  const pattern = /`([^`]+)`|!\[\[([^\]]+)\]\]|\[\[([^\]]+)\]\]|(!?)\[((?:[^[\]]|\[[^[\]]*\])*)\]\((<[^>]+>|(?:[^\s()]+|\([^()]*\))+)(?:\s+"[^"]*")?\)|\*\*([^*]+)\*\*/g;
   let cursor = 0;
   for (const match of text.matchAll(pattern)) {
     if (match.index! > cursor) tokens.push({ type: "text", text: text.slice(cursor, match.index) });

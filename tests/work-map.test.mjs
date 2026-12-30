@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseWorkMap, workMapSteps } from "../lib/knowledge/work-map.ts";
+import { markdownInlineTokens } from "../lib/knowledge-markdown.ts";
 
 const id = n => `10000000-0000-0000-0000-00000000000${n}`, link = (name, n) => `[${name}](/knowledge?document=${id(n)})`;
 const table = rows => `| 단계 | 채널 | 정본 | 언제 | 여는 곳 |\n|---|---|---|---|---|\n${rows.join("\n")}`;
@@ -26,4 +27,9 @@ test("a slip in the table is counted, never dropped silently", () => {
     `| 1. 주제 | 모르는 채널 | ${link("가", 1)} | 반드시 | 표 |`, "| 1. 주제 | 모두 | 링크 없음 | 반드시 | 표 |", `| 1. 주제 | 모두 | ${link("가", 1)} | 꼭 | 표 |`, `| 주제 | 모두 | ${link("가", 1)} | 반드시 | 표 |`,
   ]), ["가"]);
   assert.deepEqual([rows.length, unread], [0, 4]);
+});
+
+test("a document name in brackets is still a link on the page, and wiki links stay wiki links", () => {
+  const read = text => markdownInlineTokens(text).filter(token => token.type !== "text").map(token => [token.type, token.text]);
+  assert.deepEqual(read(`${link("[공통] 기획", 1)} · ${link("현재기준", 2)} · [[노트]] · [x] ${link("가", 3)}`), [["link", "[공통] 기획"], ["link", "현재기준"], ["wiki", "노트"], ["link", "가"]]);
 });
