@@ -161,7 +161,7 @@ export const stagePatchSchemas = {
     script: text(120_000), saveVersion: z.literal(true), restore: z.number().int().positive(),
     // 최신정보형 클립 준비: the whole list each save (address, part in seconds, 화면 출처 표기).
     clips: z.array(z.object({ n: z.number().int().min(1).max(50), url: z.string().trim().max(500).refine(value => !value || /^https?:\/\//.test(value), "영상 주소는 http로 시작해야 해요"),
-      start: z.number().min(0).max(36_000), end: z.number().min(0).max(36_000), label: text(80) }).strict()).max(30),
+      start: z.number().min(0).max(36_000), end: z.number().min(0).max(36_000), label: text(80), ownMusic: z.literal(true).optional() }).strict()).max(30),
     // 구간 의견: write one, set one aside (or back), or put the AI's text for one into the 원고.
     note: z.object({ quote: z.string().trim().min(1).max(600), before: text(80), after: text(80), text: z.string().trim().min(1).max(1000),
       decision: z.object({ key: z.string().regex(/^[a-f0-9]{8}$/), issue: z.string().regex(/^[a-f0-9]{8}$/), action: z.enum(["adopt", "revise", "ignore"]),

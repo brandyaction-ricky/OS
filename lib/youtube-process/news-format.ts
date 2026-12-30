@@ -84,7 +84,7 @@ export function newsInserts(md: string): NewsInsert[] {
  * 클립 준비 (대표 2026-12-14, 정본 3-1절): per [클립 n], where to take it — the address and the part (원본 기준 초) — and how the
  * screen names the source. Only these are kept; the render PC takes that part when it makes the video and deletes it after.
  */
-export interface NewsClip { n: number; url: string; start: number; end: number; label: string }
+export interface NewsClip { n: number; url: string; start: number; end: number; label: string; /** It has music of its own: ours is silent while it plays (직원 QA 2026-12-30). */ ownMusic?: true }
 export const NEWS_CLIP_MAX_SEC = 60;
 /** "1:05" or "65" or "65.5" → seconds; null when it is not a time. */
 export function clipSeconds(value: string): number | null {
@@ -106,7 +106,7 @@ export function newsJobInserts(script: string, clips: NewsClip[] | undefined) {
   return newsInserts(script).map(item => {
     if (item.kind !== "clip") return item;
     const clip = clips?.find(row => row.n === item.n);
-    return { ...item, url: clip?.url ?? "", start: clip?.start ?? 0, end: clip?.end ?? 0, label: clip?.label || item.head.split("·").slice(0, 2).join("·").trim() };
+    return { ...item, url: clip?.url ?? "", start: clip?.start ?? 0, end: clip?.end ?? 0, label: clip?.label || item.head.split("·").slice(0, 2).join("·").trim(), ...(clip?.ownMusic ? { ownMusic: true as const } : {}) };
   });
 }
 

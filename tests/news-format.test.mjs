@@ -84,6 +84,9 @@ test("최신정보형 voice reads 낭독 lines only, and each clip · quote · �
   assert.equal(inserts[1].head, "첫 계단");
   const job = newsJobInserts(SAMPLE, [{ n: 1, url: "https://x.com/a/status/1", start: 18, end: 24, label: "" }]);
   assert.deepEqual([job[0].url, job[0].start, job[0].end, job[0].label], ["https://x.com/a/status/1", 18, 24, "어느 방송 · 2026년 1월"]);
+  // 「자체 음악 있음」 (직원 QA 2026-12-30) goes with the clip; unmarked clips say nothing
+  assert.equal("ownMusic" in job[0], false);
+  assert.equal(newsJobInserts(SAMPLE, [{ n: 1, url: "https://x.com/a/status/1", start: 18, end: 24, label: "", ownMusic: true }])[0].ownMusic, true);
 });
 
 test("최신정보형 runs are made on a render PC: the worker splices the inserts into his video, a clip it cannot take names itself", async () => {

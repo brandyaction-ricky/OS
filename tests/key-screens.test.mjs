@@ -35,6 +35,9 @@ test("the scene card says which screens the 권유 takes, by the purpose and the
   assert.match(card("판매형"), /순서 그림/, "방법형 is the default");
   assert.match(card("전환형"), /맨 끝에 한 번/);
   for (const purpose of ["유입형", undefined]) assert.doesNotMatch(card(purpose), /"report"|권유 화면/);
+  // 최신정보형 (직원 QA 2026-12-30): the 원문 on the page itself, and no 쪽지 word on the screen; a 관점형 card says nothing of it
+  assert.match(r16StoryboardCard({ r16: { ...base, input: { ...base.input, format: "info" } }, leaseMinutes: 90 }), /"docs": \[\{"key": "g1a"[\s\S]*chapnote를 적지 않고/);
+  assert.doesNotMatch(card("유입형"), /원문 캡처|쪽지:/);
 });
 
 test("제목 · 썸네일 jobs are told the purpose", () => {

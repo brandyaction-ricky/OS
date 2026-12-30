@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
-import { applyMusicChange, keepMusic, musicPlaceOf, musicPlaces, MUSIC_PATH, ownTracks, pickMusic, placeTracks, strayMusic, tracksMusic, type MusicChange, type MusicStore, type RunMusic } from "@/lib/music-store";
+import { applyMusicChange, keepMusic, musicGap, musicPlaceOf, musicPlaces, MUSIC_PATH, ownTracks, pickMusic, placeTracks, strayMusic, tracksMusic, type MusicChange, type MusicStore, type RunMusic } from "@/lib/music-store";
 import { channelOf } from "@/lib/youtube-process/channel-style";
 import type { RequestActor } from "./auth";
 import { readChannelStyles } from "./youtube-channel-styles";
@@ -83,6 +83,15 @@ async function placeOf(service: Service, run: Run) {
   const [{ data }, { styles }] = await Promise.all([service.from("os_records").select("metadata").eq("id", run.sourceId).maybeSingle(), readChannelStyles()]);
   const channel = channelOf(styles, (data?.metadata as { yp?: { topic?: { channel?: string } } } | undefined)?.yp?.topic?.channel)?.id, at = musicPlaceOf(channel, run);
   return channel && at ? { at, channel, home: channel === styles[0].id } : null;
+}
+
+/** 풀링 · 최신정보형 (r16): which slots of the video's place are empty, for the video panel. Null when all are filled or another engine makes it. */
+export async function musicGapForRun(service: Service, run: Run) {
+  if (run.renderer !== "r16") return null;
+  const place = await placeOf(service, run);
+  if (!place) return null;
+  const [{ songs }, { styles }] = await Promise.all([readStore(service), readChannelStyles()]);
+  return musicGap(songs, musicPlaces(styles).find((row) => row.key === place.at));
 }
 
 /** The songs of a video about to be drawn (③): 관점 전달형 plays what its 기획표 names, every other format keeps its earlier pick while it still stands, else gets a new one. */

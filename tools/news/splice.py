@@ -9,7 +9,7 @@ plan.json: {video, out, srt, timings, timemap, fonts, serif, inserts: [{kind, n,
 The taken parts are deleted when the video is made. Exit 3 (news_result.json {"failedClip": n}) when a clip cannot be taken.
 Screens are the first cut (로건님이 화면을 더 세부적으로 잡을 예정, 대표 2026-12-15).
 """
-import ipaddress, json, math, os, re, shutil, subprocess, sys, tempfile
+import ipaddress, json, math, os, re, shutil, subprocess, sys, tempfile, time
 from urllib.parse import urlparse
 from PIL import Image, ImageDraw, ImageFont
 
@@ -59,9 +59,13 @@ def take_clip(item, tmp):
     base = os.path.join(tmp, f"clip{item['n']}")
     args = ["yt-dlp", "--no-playlist", "--no-progress", "-f", "bv*[height<=1080]+ba/b[height<=1080]/b", "--download-sections", f"*{item['start']}-{item['end']}",
             "--force-keyframes-at-cuts", "--merge-output-format", "mp4", "--max-filesize", "400M", "-o", base + ".%(ext)s", item["url"]]
-    try: subprocess.run(args, check=True, capture_output=True, timeout=600)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired): return None
-    got = [os.path.join(tmp, f) for f in os.listdir(tmp) if f.startswith(f"clip{item['n']}.")]
+    for wait in (4, 10, None):   # YouTube refuses one part now and then (403) and gives it when asked again (버핏 편 클립 3, 2026-12-30)
+        try: subprocess.run(args, check=True, capture_output=True, timeout=600); break
+        except subprocess.TimeoutExpired: return None
+        except subprocess.CalledProcessError:
+            if wait is None: return None
+            time.sleep(wait)
+    got = [os.path.join(tmp, f) for f in os.listdir(tmp) if f.startswith(f"clip{item['n']}.") and not f.endswith((".part", ".ytdl"))]
     return got[0] if got else None
 
 

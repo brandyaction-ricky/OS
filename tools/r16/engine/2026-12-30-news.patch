@@ -1,0 +1,55 @@
+풀링 r16 엔진 고침 (직원 QA · 최신정보형, 2026-12-30). 엔진은 git에 없어서 고친 줄만 여기 둔다. 2026-12-29-rest.patch 다음에 얹는다.
+적용: 엔진 폴더를 새 이름으로 복사한 뒤 그 안에서  patch --binary -p1 < 이 파일  → R16_ENGINE을 새 폴더로. 쓰던 폴더는 고치지 않는다(그리는 중일 수 있고, 되돌릴 판이다).
+값은 모두 assets.json에서 읽고, 없으면 전과 같다(관점형은 그대로). 최신정보형의 값은 tools/r16/r16.py INFO에 있다.
+- timeline.py: 문장 사이 쉼의 위끝 sgap_max, 문단 둘레 여유 edge. 문장의 소리 끝(end)과 말 끝(said)을 따로 읽어, 자르고 쉬는 것은 소리로, 자막은 말로 센다.
+  자체 음악이 있는 클립(clips.<c>.own_music)이 나오는 동안 배경음악을 뺀다(앞 0.4초 · 뒤 0.6초에 걸쳐).
+- sfx.py: 쓰지 않을 효과음 sfx_ban, 바꿔 쓸 효과음 sfx_swap.
+- check.js: 손글씨 비율의 아래끝 ink_min(기본 10%).
+- index.tpl.html: 배경 영상이 장면보다 짧으면 느리게(0.5배까지) 틀고, 그래도 짧으면 처음부터 다시 튼다(마지막 장면에서 멈춰 있지 않게).
+
+--- a/engine/index.tpl.html
++++ b/engine/index.tpl.html
+@@ -572,0 +573,3 @@
++// 2026-12-28 로건 «영상이 컷 끝까지 가지 않고 중간에 멈춤»: 장면보다 짧은 배경 영상(_short)은 0.5배까지 느리게 늘려 끝까지 움직이고, 그래도 짧으면 처음부터 다시(미리보기·렌더 같게)
++function vtime(v, rel){ return v._short ? (rel * v._rate) % Math.max(0.5, v._len - 0.08) : Math.max(0, Math.min(rel, v._len - 0.04)); }
++
+@@ -612 +615 @@
+-  vids = $$('video[data-clip]'); vids.forEach(vd => { const c = TL.clips[vd.dataset.clip]; if (!vd.getAttribute('src')) vd.src = c.src; vd._from = vd.dataset.from ? R(vd.dataset.from) : M[vd.dataset.clip]; vd._len = c.len; vd._loop = vd.hasAttribute('loop'); vd._to = vd.closest('.sc')._to; const sf = vd.closest('.sc')._from; if (!(vd._from <= sf) || sf - vd._from >= vd._len) vd._from = sf; });
++  vids = $$('video[data-clip]'); vids.forEach(vd => { const c = TL.clips[vd.dataset.clip]; if (!vd.getAttribute('src')) vd.src = c.src; vd._from = vd.dataset.from ? R(vd.dataset.from) : M[vd.dataset.clip]; vd._len = c.len; vd._loop = vd.hasAttribute('loop'); vd._to = vd.closest('.sc')._to; const sf = vd.closest('.sc')._from; if (!(vd._from <= sf) || sf - vd._from >= vd._len) vd._from = sf; const need = vd._to - vd._from; vd._short = vd._loop && vd._len < need - 0.1; vd._rate = vd._short ? Math.max(0.5, (vd._len - 0.08) / need) : 1; });
+@@ -634,2 +637,2 @@
+-    const target = v._loop ? rel % Math.max(0.5, v._len - 0.08) : Math.max(0, Math.min(rel, v._len - 0.04));
+-    if (playing && (rel < v._len || v._loop)) { if (v.paused) { v.currentTime = target; v.play().catch(()=>{}); } else if (Math.abs(v.currentTime - target) > 0.18) v.currentTime = target; }
++    const target = vtime(v, rel); v.playbackRate = v._rate;
++    if (playing && (rel < v._len || v._short)) { if (v.paused) { v.currentTime = target; v.play().catch(()=>{}); } else if (Math.abs(v.currentTime - target) > 0.18) v.currentTime = target; }
+@@ -718 +721 @@
+-    for (const v of vids) { const rel = tt - v._from; if (variant !== 'iv' || rel < 0 || tt >= v._to) continue; nv++; await seekTo(v, Math.max(0, Math.min((Math.floor(rel * 30 + 1e-6) + 0.5) / 30, v._len - 0.02))); }   // 2026-12-23 30장 눈금의 프레임 가운데를 집는다: 경계를 집으면 앞 그림이 또 나온다(30장 클립도 세 장에 한 장 멈춤)
++    for (const v of vids) { const rel = tt - v._from; if (variant !== 'iv' || rel < 0 || tt >= v._to) continue; nv++; await seekTo(v, Math.max(0, Math.min((Math.floor((v._short ? vtime(v, rel) : rel) * 30 + 1e-6) + 0.5) / 30, v._len - 0.02))); }   // 2026-12-23 30장 눈금의 프레임 가운데를 집는다: 경계를 집으면 앞 그림이 또 나온다(30장 클립도 세 장에 한 장 멈춤)
+--- a/tools/check.js
++++ b/tools/check.js
+@@ -131 +131 @@
+-    inkShare = tot / DUR; if (inkShare < 0.10 || inkShare > 0.22) { inkBad = 1; say('손글씨 메모 비율', `${(inkShare * 100).toFixed(1)}% (기준 15%, 10~22% 안)`); }
++    inkShare = tot / DUR; const inkMin = AS.ink_min != null ? AS.ink_min : 0.10; if (inkShare < inkMin || inkShare > 0.22) { inkBad = 1; say('손글씨 메모 비율', `${(inkShare * 100).toFixed(1)}% (기준 15%, ${Math.round(inkMin * 100)}~22% 안)`); }   // 2026-12-30 최신정보형은 왼쪽 위 쪽지 낱말(chapnote)을 빼서 아래쪽을 낮춘다
+--- a/tools/sfx.py
++++ b/tools/sfx.py
+@@ -117,0 +118,2 @@
++# 2026-12-28 로건: assets "sfx_ban": [키…] 빼기 · "sfx_swap": {키: 새 키} 바꾸기
++cues = [(c[0], AS.get('sfx_swap', {}).get(c[1], c[1])) + tuple(c[2:]) for c in cues if c[1] not in AS.get('sfx_ban', [])]
+--- a/tools/timeline.py
++++ b/tools/timeline.py
+@@ -51 +51 @@
+-NOTE_D = 2.7; EDGE = 0.4      # 소리 파일 앞뒤에 붙은 무음은 0.4초까지 살린다(정답지가 take 파일을 통째로 이어 붙인 것과 같은 숨)
++NOTE_D = 2.7; EDGE = float(AS.get('edge', 0.4)); SGAP_MAX = float(AS.get('sgap_max', 9))      # 소리 파일 앞뒤에 붙은 무음은 0.4초까지 살린다(정답지가 take 파일을 통째로 이어 붙인 것과 같은 숨)
+@@ -159 +159,2 @@
+-                k = s['id']; x = VOICE[k]; L = len(x) / SR
++                k = s['id']; x = VOICE[k]; A = len(x) / SR      # A = 소리 길이(말꼬리까지) · L = 말이 끝나는 데까지(voice.json said): 자막과 낱말은 L 로, 다음 말은 A 로
++                x = x[:max(1, int(VI[k].get('said', VI[k]['end']) * SR) - int(VI[k]['start'] * SR))] if TEMPO == 1.0 else x; L = len(x) / SR
+@@ -207,2 +208,2 @@
+-                    t = (t + (VI[nk]['start'] - VI[k]['start']) / TEMPO) if same(k, nk) else (t + L + tail(k) + GAP)
+-                else: t += L + tail(k)
++                    t = (t + min(VI[nk]['start'] - VI[k]['start'], VI[k]['end'] - VI[k]['start'] + SGAP_MAX) / TEMPO) if same(k, nk) else (t + A + tail(k) + GAP)
++                else: t += A + tail(k)
+@@ -250,0 +252,4 @@
++    for kind, k, at in placed:                          # 2026-12-28 로건: 자체 음악이 있는 클립(own_music)이 나오는 동안 우리 음악을 뺀다
++        if kind != 'narr' and AS['clips'][k].get('own_music'):
++            d = AS['clips'][k]['d']; env = np.ones(N, np.float32); a0 = int(max(0, at - .4) * SR); a1 = int(at * SR); b0 = min(N, int((at + d) * SR)); b1 = min(N, int((at + d + .6) * SR))
++            env[a0:a1] = np.linspace(1, 0, a1 - a0); env[a1:b0] = 0; env[b0:b1] = np.linspace(0, 1, b1 - b0); mu *= env[:, None]

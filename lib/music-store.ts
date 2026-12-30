@@ -101,15 +101,23 @@ export function placeSummary(songs: MusicSong[], at: string) {
   return { opening: of("opening").length, body: of("body").length, ending: of("ending").length, bodySeconds: Math.round(of("body").reduce((sum, song) => sum + playable(song), 0)) };
 }
 
+/** 풀링 · 최신정보형 play the store's songs only (직원 QA 2026-12-30): the slots of a video's place with no song, said before it is made. */
+export interface MusicGap { place: string; empty: string[] }
+export function musicGap(songs: MusicSong[], place: { key: string; channel: string; look: string } | undefined): MusicGap | null {
+  if (!place) return null;
+  const sum = placeSummary(songs, place.key), empty = MUSIC_ROLE_KEYS.filter((role) => !sum[role]).map((role) => MUSIC_ROLES[role]);
+  return empty.length ? { place: `${place.channel} · ${place.look}`, empty } : null;
+}
+
 /** A song as one video has it. `key` is the name the 기본 화면 engine reads (its own songs are music_01~39). */
 export interface RunSong { key: string; id: string; role: MusicRole; title: string; artist: string; source: string; path: string; seconds: number; start: number }
-export interface RunMusic { place: string; at: string; songs: RunSong[]; /** The songs do not fill the video: the PC's present songs make up the rest where the engine cannot repeat one. */ short?: true }
+export interface RunMusic { place: string; at: string; songs: RunSong[]; /** The songs do not fill the video: the 기본 화면 engine's own make up the rest (it cannot repeat one); r16 repeats its last. */ short?: true }
 const BODY_MOST = 12;
 const asRunSong = (song: MusicSong, role: MusicRole, i: number): RunSong => ({ key: `music_${101 + i}`, id: song.id, role, title: song.title, artist: song.artist, source: song.source, path: song.path, seconds: song.seconds, start: song.start });
 
 /**
  * The songs of one video, from what people decided for its place: one 오프닝, one 엔딩, and 본론 songs until the video is filled — those no
- * recent video had first, then the ones used longest ago (`recent`: ids, newest first). null = nothing decided there, the engine's own songs play.
+ * recent video had first, then the ones used longest ago (`recent`: ids, newest first). null = nothing decided there: the engine's own songs play, r16 plays none.
  */
 export function pickMusic(songs: MusicSong[], at: string, seconds: number, recent: string[], now: string): RunMusic | null {
   const age = (song: MusicSong) => { const i = recent.indexOf(song.id); return i < 0 ? recent.length : i; };
