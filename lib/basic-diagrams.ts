@@ -6,8 +6,9 @@
 /** word: the longest single word an item may hold (a label only breaks at a space). */
 export interface BasicShape { items: string[]; groups: number[][]; focus: number[]; chars: number[]; word?: number }
 /** more: the same type with other item counts (four steps instead of three). title: "none" = no title line, "optional". bgs: not only light ones.
- *  pick: focus is always given and shows with the last group (no highlight phrase). objects: how many 사물 그림 names it takes. */
-export interface BasicDiagram extends BasicShape { name: string; use: string; more?: BasicShape[]; title?: "none" | "optional"; bgs?: ("black" | "white" | "gray")[]; pick?: true; objects?: [number, number] }
+ *  pick: focus is always given and shows with the last group (no highlight phrase). objects: how many 사물 그림 names it takes.
+ *  screen: a made phone or shop page — 「화면 예시」 is always under it, and the PD can put a photo in its picture place. */
+export interface BasicDiagram extends BasicShape { name: string; use: string; more?: BasicShape[]; title?: "none" | "optional"; bgs?: ("black" | "white" | "gray")[]; pick?: true; objects?: [number, number]; screen?: true }
 const ONCE = (n: number, from = 0) => Array.from({ length: n }, (_, i) => [from + i]);
 /** `lead` items that show with the scene (or on their own steps), then `rows` rows of the same items, one row a step. */
 const rowed = (rows: number, row: string[], chars: number[], lead: { items: string[]; chars: number[] } = { items: [], chars: [] }): BasicShape => {
@@ -86,7 +87,18 @@ export const BASIC_FORMS: Record<string, BasicDiagram> = {
     more: [{ items: ["첫 물건", "둘째 물건", "셋째 물건"], groups: ONCE(3), focus: [0, 1, 2], chars: [9, 9, 9] }, { items: ["첫 물건", "둘째 물건", "셋째 물건", "넷째 물건"], groups: ONCE(4), focus: [0, 1, 2, 3], chars: [7, 7, 7, 7] }] },
   O03: { name: "사물 전후", use: "쓰던 물건이나 방식이 다른 것으로 바뀔 때 (화살표로 이음)", objects: [2, 2], items: ["이전 물건", "바뀐 물건"], groups: ONCE(2), focus: [1], chars: [10, 10] },
 };
-export const BASIC_SHAPES: Record<string, BasicDiagram> = { ...BASIC_DIAGRAMS, ...BASIC_FORMS };
+/** 실제 화면 (가이드 42 · 44쪽, 대표 확정 견본 2026-12-30): the screen alone, large, no big words beside it. */
+export const BASIC_SCREENS: Record<string, BasicDiagram> = {
+  S12: { name: "휴대폰", use: "말 속 사람이 휴대폰으로 게시물이나 광고를 보고 있을 때 (items 2개 = 게시물, 3개 = 광고, 4개 = 광고와 게시물을 나란히)", title: "none", objects: [1, 1], screen: true, items: ["가게 이름", "사진 아래 한 줄"], groups: [[0, 1]], focus: [], chars: [8, 12],
+    more: [{ items: ["가게 이름", "사진 아래 한 줄", "광고 버튼 글자"], groups: [[0, 1, 2]], focus: [], chars: [8, 12, 10] },
+      { items: ["가게 이름", "왼쪽 광고의 한 줄", "광고 버튼 글자", "오른쪽 인스타 게시물의 한 줄"], groups: [[0, 1, 2], [3]], focus: [], chars: [8, 12, 10, 12] }] },
+  S10: { name: "상세페이지", use: "상품을 파는 화면을 봐야 이해될 때, 특히 거기에 무엇이 빠졌는지 보일 때", title: "none", objects: [1, 1], screen: true, items: ["상품 이름", "빠진 것(「없음」은 저절로 붙음)"], groups: ONCE(2), focus: [], chars: [10, 8],
+    more: [{ items: ["상품 이름"], groups: [[0]], focus: [], chars: [10] }] },
+  S10R: { name: "후기 화면", use: "산 사람들의 후기를 찾아보는 말일 때 (별과 줄 모양만 나옴 — 후기 글 · 평점 숫자는 쓰지 않음)", title: "none", objects: [1, 1], screen: true, items: ["상품 이름"], groups: [[0]], focus: [], chars: [10] },
+};
+/** Under every S10 · S12 screen: they are made, not taken from a real shop or phone. */
+export const SCREEN_CAPTION = "화면 예시";
+export const BASIC_SHAPES: Record<string, BasicDiagram> = { ...BASIC_DIAGRAMS, ...BASIC_FORMS, ...BASIC_SCREENS };
 /** The type's shape for this many items (the usual count when none fits). */
 export const basicShape = (part: string, count: number): BasicShape => [BASIC_SHAPES[part], ...(BASIC_SHAPES[part].more ?? [])].find((s) => s.items.length === count) ?? BASIC_SHAPES[part];
 export type BasicDiagramPart = keyof typeof BASIC_DIAGRAMS;

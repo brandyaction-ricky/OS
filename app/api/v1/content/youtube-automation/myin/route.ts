@@ -3,7 +3,7 @@ import { z, ZodError } from "zod";
 import { BROLL_LOOK_KEYS } from "@/lib/broll-storyboard";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, cancelMyinRun, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinInserts, myinInsertUpload, saveMyinInsert, dropMyinInsert, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
+import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, cancelMyinRun, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinInserts, myinInsertUpload, saveMyinInsert, putMyinThumb, dropMyinInsert, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
 import { findMyinPhotoCandidates, applyMyinPhotoCandidate } from "@/lib/server/myin-photo-candidates";
 import { readLocalRenderStatus } from "@/lib/server/youtube-render-pc";
 import { checkMyinScreens, myinScreenCheck } from "@/lib/server/myin-screen-check";
@@ -98,7 +98,9 @@ const patchSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("our_image"), runId: z.string().uuid(), file: z.string().min(1).max(200), path: z.string().min(1).max(400) }),
   // 장면에 그림 · 영상 넣기: an upload address, the upload put in a scene, and 「원래대로」.
   z.object({ action: z.literal("insert_url"), runId: z.string().uuid(), type: z.string().max(40) }),
-  z.object({ action: z.literal("insert"), runId: z.string().uuid(), n: z.number().int().min(1).max(400), storyboardAt: z.string().max(40), path: z.string().min(1).max(400) }),
+  z.object({ action: z.literal("insert"), runId: z.string().uuid(), n: z.number().int().min(1).max(400), storyboardAt: z.string().max(40), path: z.string().min(1).max(400), photo: z.literal(true).optional() }),
+  // 첫 화면에 썸네일 그대로 (끄기는 insert_drop)
+  z.object({ action: z.literal("insert_thumb"), runId: z.string().uuid() }),
   z.object({ action: z.literal("insert_drop"), runId: z.string().uuid(), path: z.string().min(1).max(400) }),
   z.object({ action: z.literal("photo_scene"), runId: z.string().uuid(), file: z.string().min(1).max(200), scene: z.number().int().min(1).max(400) }),
   z.object({ action: z.literal("photo_candidate"), runId: z.string().uuid(), file: z.string().min(1).max(200), provider: z.enum(["unsplash", "wikimedia"]), id: z.string().min(1).max(300) }),
@@ -158,7 +160,8 @@ export async function PATCH(request: Request) {
       : input.action === "our_image_url" ? await myinOurImageUpload(actor, input.runId, input.file, input.type)
       : input.action === "our_image" ? { run: await saveMyinOurImage(actor, input.runId, input.file, input.path) }
       : input.action === "insert_url" ? await myinInsertUpload(actor, input.runId, input.type)
-      : input.action === "insert" ? { run: await saveMyinInsert(actor, input.runId, input.n, input.storyboardAt, input.path) }
+      : input.action === "insert" ? { run: await saveMyinInsert(actor, input.runId, input.n, input.storyboardAt, input.path, input.photo) }
+      : input.action === "insert_thumb" ? { run: await putMyinThumb(actor, input.runId) }
       : input.action === "insert_drop" ? { run: await dropMyinInsert(actor, input.runId, input.path) }
       : input.action === "photo_scene" ? await separateMyinPhoto(actor, input.runId, input.file, input.scene)
       : input.action === "ai_photos" ? { run: await redrawMyinAiPhotos(actor, input.runId) }

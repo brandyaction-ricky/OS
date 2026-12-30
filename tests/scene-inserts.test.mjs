@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import sharp from "sharp";
 import ts from "typescript";
 import { carryInserts, insertScene, putInsert, sceneKey, withInserts } from "../lib/myin-scene-inserts.ts";
 import { fitFilter, takeInserts } from "../tools/scene-inserts.mjs";
@@ -38,6 +39,16 @@ test("the job carries the file on its scene only", () => {
   assert.deepEqual(story.scenes[1], { at: "나", type: "photo" }, "the saved 기획표 is not changed");
 });
 
+test("a photo goes inside a phone or shop page only; the thumbnail stays on the first scene", () => {
+  const later = "2026-12-31T00:00:00.000Z", scenes = [{ at: "가", part: "S02", bg: "black" }, { at: "나", part: "S12" }], photo = file(2, "나", { photo: true }), thumb = file(1, "가", { thumb: "t/a.png", bg: "white" });
+  assert.equal(insertScene(photo, scenes, at), 2);
+  assert.equal(insertScene(photo, [scenes[0], { at: "나", part: "S02" }], later), null, "the scene has no picture place any more: asked again");
+  assert.equal(insertScene(thumb, [{ at: "첫 말이 바뀜" }], later), 1);
+  const out = withInserts({ scenes }, at, [{ ...photo, url: "https://x/p" }, { ...thumb, url: "https://x/t" }]).scenes;
+  assert.deepEqual(out, [{ ...scenes[0], bg: "white", insert: { url: "https://x/t", file: "scene-1.png" } }, { ...scenes[1], photo: { url: "https://x/p", file: "scene-2.png" } }]);
+  assert.deepEqual(putInsert([thumb, photo], file(1, "가", { path: "f/own.png" }), scenes, at).map((x) => x.path), [photo.path, "f/own.png"], "a file of the PD's own takes the thumbnail's place");
+});
+
 test("the worker makes every file one 1920×1080 picture or silent clip, once", { skip: !ffmpeg && "needs ffmpeg" }, async () => {
   assert.match(fitFilter(1280, 720, false), /crop=1920:1080,setsar=1$/, "16:9 fills the screen");
   assert.match(fitFilter(1080, 1350, false), /overlay=\(W-w\)\/2:465-h\/2/, "a tall one is shown whole, above the subtitles");
@@ -52,6 +63,8 @@ test("the worker makes every file one 1920×1080 picture or silent clip, once", 
   await takeInserts(story(), dir, get); assert.equal(fetched, 2, "the preview's file is the full video's");
   const probe = (f) => spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type,width,height", "-of", "csv=p=0", f], { encoding: "utf8" }).stdout.trim();
   assert.deepEqual(first.scenes.slice(1).map((s) => probe(s.insert)), ["video,1920,1080", "video,1920,1080"], "no sound of its own");
+  const inside = { scenes: [{ part: "S12", photo: { url: "a.png", file: "a.png" } }] }; await takeInserts(inside, dir, get);
+  assert.equal(path.basename(inside.scenes[0].photo), "a.photo.png"); assert.equal(probe(inside.scenes[0].photo), "video,200,300", "a photo keeps its shape: the renderer cuts it to the phone");
   await assert.rejects(takeInserts({ scenes: [{ insert: { url: "none.png", file: "none.png" } }] }, dir, get), (e) => e.code === "SCENE_INSERT_FAILED" && /^1번 장면/.test(e.lines[0]));
 
   if (!python) return;
@@ -129,7 +142,7 @@ function memory(rows, files) {
   return { from, storage: { from: (bucket) => ({
     createSignedUrl: async (p) => ({ data: { signedUrl: `https://files/${bucket}/${p}` } }), createSignedUploadUrl: async (p) => ({ data: { signedUrl: `https://up/${bucket}/${p}` } }),
     list: async (folder) => ({ data: Object.keys(files).filter((f) => f.startsWith(`${folder}/`)).map((f) => ({ name: f.slice(folder.length + 1), metadata: { size: files[f].length } })) }),
-    download: async (p) => ({ data: files[p] ? { text: async () => files[p] } : null }), remove: async (list) => { for (const p of list) delete files[p]; return {}; },
+    download: async (p) => ({ data: files[p] ? { text: async () => files[p], arrayBuffer: async () => files[p] } : null }), upload: async (p, body) => { files[p] = body; return { error: null }; }, remove: async (list) => { for (const p of list) delete files[p]; return {}; },
   }) } };
 }
 
@@ -189,8 +202,36 @@ test("put in a finished video: only that scene is handed out changed, 전체 영
   Object.assign(row.metadata, { storyboard: before.storyboard });
   await my.dropMyinInsert(actor, id, second);
   assert.equal(row.metadata.inserts, undefined); assert.equal(row.stage, "final_ready", "nothing differs from the finished video");
+  // 첫 화면에 썸네일 그대로: the confirmed A whole on its own colour in the first scene; a changed thumbnail is said; off gives the finished video back
+  assert.deepEqual((await my.myinInserts(actor, id)).thumb, { ready: false, changed: false });
+  await assert.rejects(my.putMyinThumb(actor, id), /A 최종 썸네일을 먼저/);
+  const png = (color, w = 1280, h = 720) => sharp({ create: { width: w, height: h, channels: 3, background: color } }).composite([{ input: { create: { width: 200, height: 200, channels: 3, background: "#ff0000" } }, left: 540, top: 260 }]).png().toBuffer();
+  files["t/a.png"] = await png("#fafafa"); files["t/b.png"] = await png("#101010");
+  const make = { id: "44444444-4444-4444-8444-444444444444", parent_id: source, record_type: "content_package", archived_at: null, created_at: at, metadata: { packageKind: "yp_make", yp: { thumbs: { A: { path: "t/a.png", name: "A" } } } } };
+  rows.push(make);
+  assert.ok(my.presentMyinRun(structuredClone(row)).thumbFirst);
+  await my.putMyinThumb(actor, id);
+  const [first] = row.metadata.inserts, still = files[first.path];
+  assert.deepEqual([first.n, first.thumb, first.bg, row.stage], [1, "t/a.png", "white", "prep_ready"]);
+  const { data, info } = await sharp(still).removeAlpha().raw().toBuffer({ resolveWithObject: true }), pixel = (x, y) => [...data.subarray((y * info.width + x) * 3, (y * info.width + x) * 3 + 3)];
+  assert.deepEqual([info.width, info.height, pixel(5, 5), pixel(960, 440), pixel(960, 1000)], [1920, 1080, [250, 250, 250], [255, 0, 0], [250, 250, 250]]);
+  const shown = await my.claimMyinRedraw(db, undefined, true, "pc", true, true, true, true, true);
+  assert.deepEqual([shown.storyboard.scenes[0].bg, shown.storyboard.scenes[0].lines, Boolean(shown.storyboard.scenes[0].insert), Boolean(shown.storyboard.scenes[1].insert)], ["white", ["글"], true, false]);
+  make.metadata.yp.thumbs.A.path = "t/b.png";
+  assert.deepEqual((await my.myinInserts(actor, id)).thumb, { ready: true, changed: true });
+  await my.putMyinThumb(actor, id);
+  assert.deepEqual(row.metadata.inserts.map((x) => [x.thumb, x.bg]), [["t/b.png", "black"]], "one thumbnail, the subtitle bar that reads on a dark one");
+  // a photo needs a phone or shop page
+  const pic = (await my.myinInsertUpload(actor, id, "image/png")).path; files[pic] = "png";
+  await assert.rejects(my.saveMyinInsert(actor, id, 2, at, pic, true), /휴대폰 · 상세페이지 · 후기 장면에/);
+  files["sb.json"] = JSON.stringify({ ...story, scenes: [story.scenes[0], { ...story.scenes[1], part: "S12", items: ["가", "나"], objects: ["shirt"] }, story.scenes[2]] });
+  await my.saveMyinInsert(actor, id, 2, at, pic, true);
+  assert.deepEqual((await my.myinInserts(actor, id)).items.map((x) => [x.n, x.photo, x.thumb]), [[1, false, true], [2, true, false]]);
+  await my.dropMyinInsert(actor, id, pic); await my.dropMyinInsert(actor, id, row.metadata.inserts[0].path);
+  assert.equal(row.stage, "final_ready", "off again: nothing differs from the finished video");
+
   row.stage = "final_pending"; row.status = "backlog";
-  await assert.rejects(my.myinInsertUpload(actor, id, "image/png"), /만드는 중/);
+  await assert.rejects(my.myinInsertUpload(actor, id, "image/png"), /만드는 중/); await assert.rejects(my.putMyinThumb(actor, id), /만드는 중/);
 });
 
 test("the button is only where the renderer can show it, and the four render steps ask for a computer that can", () => {

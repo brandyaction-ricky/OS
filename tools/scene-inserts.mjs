@@ -29,18 +29,22 @@ export function fitInsert(raw, out) {
   } finally { for (const file of [first, part]) rmSync(file, { force: true }); }
 }
 
-/** Every scene's insert → the path of its finished file; a file already made for this run is used again. `fetchTo(url, file)` downloads one. */
+/** A photo for the picture place of a phone or shop page (scene.photo): upright, no larger than needed; the renderer cuts it to the place. */
+const fitPhoto = (raw, out) => execFileSync("ffmpeg", ["-y", "-v", "error", "-nostdin", "-i", raw, "-frames:v", "1", "-update", "1", "-vf", "scale=w='min(1600,iw)':h=-2:flags=lanczos", out]);
+
+/** Every scene's insert or photo → the path of its finished file; a file already made for this run is used again. `fetchTo(url, file)` downloads one. */
 export async function takeInserts(story, work, fetchTo) {
   for (const [i, scene] of (story?.scenes ?? []).entries()) {
-    if (!scene.insert?.url) continue;
-    const dir = path.join(work, "inserts"), raw = path.join(dir, path.basename(scene.insert.file));
-    const out = path.join(dir, `${path.parse(raw).name}.fit${/\.(mp4|mov)$/i.test(raw) ? ".mp4" : ".png"}`);
+    const place = scene.photo?.url ? "photo" : "insert", file = scene[place];
+    if (!file?.url) continue;
+    const dir = path.join(work, "inserts"), raw = path.join(dir, path.basename(file.file));
+    const out = path.join(dir, `${path.parse(raw).name}.${place === "photo" ? "photo" : "fit"}${/\.(mp4|mov)$/i.test(raw) ? ".mp4" : ".png"}`);
     if (!existsSync(out)) {
       mkdirSync(dir, { recursive: true });
-      try { await fetchTo(scene.insert.url, raw); fitInsert(raw, out); }
+      try { await fetchTo(file.url, raw); (place === "photo" ? fitPhoto : fitInsert)(raw, out); }
       catch (error) { throw Object.assign(new Error(`${i + 1}번 장면에 넣은 파일: ${error.message}`), { code: "SCENE_INSERT_FAILED", lines: [`${i + 1}번 장면에 넣은 파일을 열지 못했어요`] }); }
       finally { rmSync(raw, { force: true }); }
     }
-    scene.insert = out;
+    scene[place] = out;
   }
 }

@@ -13,7 +13,7 @@ interface Job { id: string; status: string; failReason: string | null; notes: st
 type Redraw = "pending" | "drawing" | "failed";
 /** GET myin?sheets= : the signed sheets, the scenes of the storyboard they show, each cell's storyboard number (sheets our drawing made)
  *  and the last 바뀐 장면만 다시 그리기. */
-export interface SceneSheetsReply { sheets: string[]; scenes?: { type: string; at: string }[]; storyboardAt?: string; cells?: number[] | null;
+export interface SceneSheetsReply { sheets: string[]; scenes?: { type: string; at: string; /** 휴대폰 · 상세페이지 · 후기 장면: a photo can go inside it. */ photo?: boolean }[]; storyboardAt?: string; cells?: number[] | null;
   redraw?: { state: Redraw; code: string | null } | null; drawn?: { at: string; scenes: number[]; lines: string[] } | null }
 export const sceneSheets = (got: SceneSheetsReply) => ({ urls: got.sheets, scenes: got.scenes ?? [], storyboardAt: got.storyboardAt ?? "", cells: got.cells ?? null, drawn: got.drawn ?? null });
 export type SceneSheets = ReturnType<typeof sceneSheets>;
@@ -26,10 +26,10 @@ const when = (value: string) => new Date(value).toLocaleString("ko-KR", { month:
  * 미리보기 · 완성 영상.
  */
 /** afterConfirm: ③ is confirmed, so a 수정안 no longer changes the storyboard in place; canOrder: the 완성본 is out, so 수정안 go to the 영상 편집기 as one edit order. */
-export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, storyboardAt, sheetCount, sheets, open, onOpen, canSend, canApply, afterConfirm = false, canOrder = false, onChanged, refresh, redraw, onRedraw, inserts = null }: {
+export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, storyboardAt, sheetCount, sheets, open, onOpen, canSend, canApply, afterConfirm = false, canOrder = false, onChanged, refresh, redraw, onRedraw, inserts = null, thumbFirst = false }: {
   projectId: string; runId: string; token: string | null; short: boolean; /** Columns of a sheet. */ columns?: 3 | 4; storyboardAt: string; sheetCount: number; sheets: SceneSheets | null;
   open: boolean; onOpen: (open: boolean) => void; canSend: boolean; canApply: boolean; afterConfirm?: boolean; canOrder?: boolean; onChanged: () => Promise<void>; refresh: string;
-  redraw: Redraw | null; onRedraw: () => Promise<void>; /** 장면에 넣은 그림 · 영상: how many; null = this renderer takes none. */ inserts?: number | null }) {
+  redraw: Redraw | null; onRedraw: () => Promise<void>; /** 장면에 넣은 그림 · 영상: how many; null = this renderer takes none. */ inserts?: number | null; /** 첫 화면에 썸네일을 켤 수 있는 영상. */ thumbFirst?: boolean }) {
   const { profile } = useSession();
   const [notes, setNotes] = useState<SceneNote[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -57,7 +57,7 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
   const failWhy = (note: SceneNote) => jobs.find((job) => job.id === note.sent?.jobId)?.failReason ?? "";
   const sheetAt = sheets?.storyboardAt ?? storyboardAt;
   const cells = sheets ? sheetCells(sheets) : [];
-  const put = useSceneInserts({ runId, token, on: inserts !== null && (open || inserts > 0), storyboardAt: sheets?.storyboardAt ?? "", refresh: `${refresh}|${inserts}|${redraw}|${sheets?.drawn?.at}`, onChanged });
+  const put = useSceneInserts({ runId, token, on: inserts !== null && (open || inserts > 0 || (thumbFirst && Boolean(storyboardAt))), storyboardAt: sheets?.storyboardAt ?? "", refresh: `${refresh}|${inserts}|${redraw}|${sheets?.drawn?.at}`, onChanged });
   const where = (note: SceneNote) => note.scene ? sheets ? sceneNow(note.scene, sheets.scenes, sheets.storyboardAt) : note.scene.storyboardAt === sheetAt ? note.scene.n : undefined : null;
   const rows = notes.map((note) => ({ note, n: where(note), state: sceneNoteState(note, storyboardAt, closed) }))
     .sort((a, b) => (a.n ?? 999) - (b.n ?? 999) || a.note.at.localeCompare(b.note.at));
@@ -179,7 +179,7 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
       </div> : <p className="yt-note">③을 확인한 뒤라 수정안은 기획표에 바로 넣지 않아요. 완성본이 나오면 여기서 편집 주문으로 보내요.</p> : null}
       {error && !open ? <p className="yt-note yt-warn" role="alert">{error}</p> : null}
     </div> : null}
-    {put.lost}{put.picker}
+    {put.lost}{put.picker}{put.thumb}
     {sheetCount ? <details className="yt-details" open={open} onToggle={(event) => onOpen((event.target as HTMLDetailsElement).open)}>
       <summary>점검 시트 {sheetCount}장 보기 · 장면마다 의견 남기기{inserts === null ? "" : " · 그림 넣기"}</summary>
       <p className="yt-note">장면마다 한 순간(한 컷)만 보여요. 움직임 · 전환 · 음성 · 효과음은 장면 미리보기와 완성 영상에서 따로 확인해요.{sheets?.cells
@@ -220,7 +220,7 @@ export function MyinSceneNotes({ projectId, runId, token, short, columns = 3, st
               onChange={(event) => setChosen((now) => event.target.checked ? [...now, n] : now.filter((x) => x !== n))} /> #{n} 고르기</label>
               : <button type="button" className={`yt-scene-btn${here.length ? " yt-has" : ""}`} aria-expanded={shown === n} onClick={() => { setShown(shown === n ? null : n); setDraft(""); }}>
               #{n} · {here.length ? `의견 ${here.length}${here.some((row) => row.state === "check") ? " · 수정안 왔어요" : ""}` : "의견 남기기"}</button>}
-            {multi ? null : put.actions(n)}
+            {multi ? null : put.actions(n, Boolean(sheets.scenes[n - 1]?.photo))}
             {!multi && shown === n ? <div className="yt-scene-notes">
               {here.length ? <ul className="yt-scene-list">{here.map((row) => noteRow(row.note, row.state))}</ul> : null}
               <form onSubmit={(event) => { event.preventDefault(); if (draft.trim()) void add(n); }}>
