@@ -32,6 +32,7 @@ export const MYIN_STOPS: Record<string, Stop> = {
   WORKER_BROLL_FAILED: { why: "배경 영상으로 화면을 만드는 프로그램이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
   WORKER_BASIC_FAILED: { why: "베이직한 마케팅 이야기 화면을 그리는 프로그램이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
   WORKER_WEB_SHORT_FAILED: { why: "숏폼 화면을 그리는 프로그램이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
+  SCENE_INSERT_FAILED: { why: "장면에 넣은 그림 · 영상을 열지 못해 멈췄어요. 그 장면에서 「다른 파일로」 바꾸거나 「원래대로」를 눌러 주세요.", again: false },
   WORKER_R16_FAILED: { why: "r16 엔진이 영상 만드는 컴퓨터에서 멈췄어요.", again: true },
   MYIN_PARAGRAPHS_MISMATCH: { why: "영상 만드는 컴퓨터가 읽은 문단이 OS 원고와 달라요.", again: false },
   MYIN_VOICE_KEY_MISSING: { why: "영상 만드는 컴퓨터에 목소리 설정이 없어요.", again: false },

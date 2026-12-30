@@ -163,6 +163,10 @@
 .linear-shell .ui-v2 .yt-scene-cell { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-radius: 6px; background: var(--panel-2); }
 .linear-shell .ui-v2 .yt-scene-cell.yt-tall { aspect-ratio: 9 / 16; }
 .linear-shell .ui-v2 .yt-scene-cell img { position: absolute; max-width: none; }
+.linear-shell .ui-v2 .yt-scene-insert { position: absolute; inset: 0; background: var(--panel-2); }
+.linear-shell .ui-v2 :is(.yt-scene-insert, .yt-scene-lost) > :is(img, video) { position: static; display: block; width: 100%; height: 100%; object-fit: contain; }
+.linear-shell .ui-v2 .yt-scene-lost { width: 120px; }
+.linear-shell .ui-v2 .yt-scene-acts input[type="number"] { width: 96px; }
 .linear-shell .ui-v2 .yt-scene-btn { justify-self: start; padding: 2px 8px; border: 1px solid var(--line-soft); border-radius: 4px; background: var(--panel-2); color: var(--muted); font-size: 13px; cursor: pointer; }
 .linear-shell .ui-v2 .yt-scene-btn.yt-has { border-color: var(--accent-2); background: var(--accent-soft); color: var(--accent-2); font-weight: 700; }
 .linear-shell .ui-v2 .yt-scene-notes, .linear-shell .ui-v2 .yt-scene-notes form { display: grid; gap: 6px; }

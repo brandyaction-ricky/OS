@@ -470,7 +470,7 @@ def key_screens(ep, plan, seconds):
     for s in asks:
         if boxes: s.update(docs=report_papers(s.pop("report"), boxes), src=REPORT_SRC, chapnote=[s["from"], REPORT_NOTE, 100, 56, 64])
         else: s["need"] = "마이인 보고서 견본"   # empty_pictures: no video is drawn without it
-    plan["scenes"][-1] = end_slots(plan["scenes"][-1])
+    if not plan["scenes"][-1].get("insert"): plan["scenes"][-1] = end_slots(plan["scenes"][-1])
     return {"endpad": END_SECONDS, "free_max": round(0.1 + END_SECONDS / seconds, 3), "screen_ok": [REPORT_SRC, REPORT_NOTE, *END_WORDS], **({"pics": [{"file": os.path.join(ep, "report", "myin_report.png")}]} if boxes else {})}
 
 
@@ -482,9 +482,27 @@ def lower_source(s, caps):
         docs[0]["y"] = max(110, round((900 - caps[docs[0]["key"]]["h"] * docs[0].get("s", 1.3) - 44) / 2))
 
 
+def with_inserts(plan):
+    """장면에 넣은 그림 · 영상 (scene.insert, a 1920×1080 file the worker made): the scene shows only that, with its own time and subtitles.
+    Returns the engine's picture and video rows for them. `insert: true` tells its check the person chose this scene's picture
+    (tools/r16/engine/2026-12-30-insert.patch); the handwriting share is the plan's, not the person's, so its floor goes."""
+    pics, stock = [], []
+    for i, s in enumerate(plan["scenes"]):
+        file = s.get("insert")
+        if not file: continue
+        shown = {**{k: s[k] for k in ("id", "from", "to", "srole", "subs") if k in s}, "insert": True, "long_ok": True, "same_ok": "PD가 넣은 파일"}
+        if file.endswith(".mp4"):
+            key = "in_" + re.sub(r"[^a-z0-9]", "_", os.path.basename(file)[:-4].lower())
+            stock.append({"key": key, "file": file}); shown.update(type="vtext", video=key)
+        else: pics.append({"file": file}); shown.update(type="photo", img="media/" + os.path.basename(file))
+        plan["scenes"][i] = shown
+    return pics, stock
+
+
 def put_plan(work, plan_file):
     ep, songs = os.path.join(work, "r16"), store_songs(work)
     plan = json.load(open(plan_file, encoding="utf-8"))
+    put_pics, put_videos = with_inserts(plan)
     path, again = os.path.join(ep, "assets.json"), take_dropped(work, ep)
     assets = json.load(open(path, encoding="utf-8"))
     news = assets.get("format") == "info"
@@ -501,7 +519,11 @@ def put_plan(work, plan_file):
     plan["scenes"] = [unmark(s) if s.get("type") in PLAIN else s for s in plan["scenes"]]
     key = key_screens(ep, plan, max(tl["iv"]["dur"], 60))
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
-    now = {**assets, "stock": [s for s in assets.get("stock", []) if not s.get("broll")] + stock, **(INFO if news else {}), **key}
+    now = {**assets, "stock": [s for s in assets.get("stock", []) if not s.get("broll") and not s["key"].startswith("in_")] + stock + put_videos, **(INFO if news else {}), **key}
+    own_pics = [p for p in assets.get("pics", []) if os.path.basename(os.path.dirname(p["file"])) not in ("inserts", "report")]
+    if put_pics or "pics" in assets: now["pics"] = own_pics + key.get("pics", []) + put_pics
+    if put_pics or put_videos: now["ink_min"] = 0
+    elif not news and assets.get("ink_min") == 0: del now["ink_min"]   # taken out again
     if news: now["clips"] = {k: {**c, "own_music": int(k[1:]) in own} for k, c in assets.get("clips", {}).items()}
     changed, old = now != {"stock": [], **assets}, cut_before(ep)
     if changed: json.dump(now, open(path, "w", encoding="utf-8"), ensure_ascii=False)

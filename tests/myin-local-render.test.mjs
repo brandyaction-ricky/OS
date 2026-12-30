@@ -35,12 +35,12 @@ test("④ on a member's computer: the render PC makes the 구독 대사 first, t
   const prep = section("export async function claimMyinPrep", "/** Render PC: the preview ran.");
   assert.match(prep, /\(!owner \|\| !run\.clipsReview \|\| \(run\.cta \?\? \[\]\)\.every\(\(c\) => c\.path\)\)/);
   assert.match(prep, /c\.pc \? \{ made: true \}/);
-  assert.match(section("export async function claimMyinFinal", "export async function completeMyinFinal"), /placeFilter\(owner\)\(run\) && draws\(short, broll, basic, r16, screen\)\(run\)/);
+  assert.match(section("export async function claimMyinFinal", "export async function completeMyinFinal"), /placeFilter\(owner\)\(run\) && draws\(short, broll, basic, r16, screen, inserts\)\(run\)/);
   const worker = readFileSync("tools/youtube-media-worker.mjs", "utf8");
   assert.match(worker, /if \(cta\.made\) \{ await fetchTo\(cta\.url, path\.join\(ctaDir, `cta_\$\{k\}\.wav`\)\)/, "a finished line is not tightened again");
   assert.match(worker, /processMyinPrep\(\)\)\.then\(\(done\) => done \|\| processMyinClips\(\)\)\.then\(\(done\) => done \|\| processMyinFinal\(\)\)/, "the member's computer also makes the full video");
   assert.match(worker, /rendered \|\| processMyinCta\(\)\)\.then\(\(rendered\) => rendered \|\| processMyinRedraw\(\)\)\.then\(\(rendered\) => rendered \|\| processMyinPrep\(\)\)/, "the render PC makes the lines");
-  assert.match(worker, /action: "myin_final_claim", \.\.\.\(local \? \{ engine: engine\(\) \} : \{ \.\.\.shortClaim, \.\.\.brollClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField \}\)/);
+  assert.match(worker, /action: "myin_final_claim", \.\.\.\(local \? \{ engine: engine\(\) \} : \{ \.\.\.shortClaim, \.\.\.brollClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.insertClaim, \.\.\.pcField \}\)/);
   const route = readFileSync("app/api/v1/content/youtube-automation/local-render/route.ts", "utf8");
   assert.match(route, /input\.action === "myin_final_claim" \|\| input\.action === "myin_redraw_claim" \|\| input\.action === "myin_claim"\) await assertLocalEngine/, "only on the render PC's engine");
 });
@@ -85,7 +85,7 @@ test("the engine fingerprint follows the worker's own files, wherever the releas
   const release = (extra, captionChange = "") => {
     const root = mkdtempSync(path.join(os.tmpdir(), "myin-release-"));
     mkdirSync(path.join(root, "tools")); mkdirSync(path.join(root, "lib"));
-    for (const name of ["youtube-media-worker.mjs", "myin-split.mjs", "shortform-diagrams.mjs", "shortform-renderer.mjs", "image-ad-renderer.mjs"]) copyFileSync(path.join("tools", name), path.join(root, "tools", name));
+    for (const name of ["youtube-media-worker.mjs", "myin-split.mjs", "scene-inserts.mjs", "shortform-diagrams.mjs", "shortform-renderer.mjs", "image-ad-renderer.mjs"]) copyFileSync(path.join("tools", name), path.join(root, "tools", name));
     copyFileSync(path.join("lib", "shortform-diagram-catalog.json"), path.join(root, "lib", "shortform-diagram-catalog.json"));
     writeFileSync(path.join(root,"lib","ad-video-editing.mjs"),readFileSync(path.join("lib","ad-video-editing.mjs"),"utf8")+captionChange);
     copyFileSync(path.join("lib", "ad-web-short.mjs"), path.join(root, "lib", "ad-web-short.mjs"));
