@@ -109,7 +109,7 @@ test("the engine fingerprint follows the worker's own files, wherever the releas
 test("a staff Mac rebuilds the run's work folder from the render PC's own voice and words", async () => {
   const pkg = fakePackage("print('v1')\n"), work = mkdtempSync(path.join(os.tmpdir(), "myin-work-"));
   const voice = Buffer.from(Array.from({ length: 25 }, (_, i) => i)), half = [voice.subarray(0, 13), voice.subarray(13)];
-  const words = { words: [[0, 0.2, "안녕"]], subtitlesAss: "[Script Info]\nDialogue: 0,0:00:00.00,0:00:00.20,Default,,0,0,0,,안녕\n", subtitleQc: "# QC\n", speech: "안녕\n", durationSeconds: 0.2 };
+  const words = { words: [[0, 0.2, "안녕"]], subtitlesAss: "[Script Info]\nDialogue: 0,0:00:00.00,0:00:00.20,Default,,0,0,0,,안녕\n", subtitleQc: "# QC\n", speech: "안녕\n", durationSeconds: 0.2, folder: { "voice/os_voice/script.md": "원고", "voice/os_voice/voice_tempo.txt": "1.1\n", "else.txt": "no" } };
   const server = createServer((request, response) => {
     const part = request.url.match(/^\/part(\d)$/);
     if (part) { response.writeHead(200, { "content-type": "audio/wav" }); response.end(half[Number(part[1])]); }
@@ -128,6 +128,12 @@ test("a staff Mac rebuilds the run's work folder from the render PC's own voice 
     assert.deepEqual(JSON.parse(readFileSync(path.join(videoDir, "words.json"), "utf8")), words.words);
     assert.equal(readFileSync(path.join(videoDir, "subs_myin.ass"), "utf8"), words.subtitlesAss);
     assert.ok(existsSync(path.join(work, "run-1", "tools", "myin_pipeline", "render_myin.py")), "the run has its own copy of the engine");
+    // 노는 컴퓨터가 대신 (2026-12-30): the voice folder's small files come too, only the listed ones, and the folder lends no sentences.
+    assert.equal(worker.voiceTempoOf(voiceDir), "1.1");
+    assert.equal(readFileSync(path.join(voiceDir, "script.md"), "utf8"), "원고");
+    assert.equal(existsSync(path.join(work, "run-1", "else.txt")), false);
+    assert.deepEqual(worker.folderFiles(path.join(work, "run-1")), { "voice/os_voice/script.md": "원고", "voice/os_voice/voice_tempo.txt": "1.1\n" }, "what the next stage 1 would send up");
+    assert.equal(worker.voiceDonor([path.join(work, "run-1")], "1.1"), undefined);
     // The clips after the preparation reuse the folder.
     writeFileSync(path.join(videoDir, "words.json"), "[]");
     await worker.myinRebuild("run-1", { ...seed, wordsUrl: `${base}/never` });

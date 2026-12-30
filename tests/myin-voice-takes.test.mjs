@@ -36,7 +36,7 @@ test("take and pause fixes skip the paid plan, go back where the video was, and 
   assert.match(run, /run\.voiceResume === "draft" \? "clips_review" : run\.voiceResume \?\? "words_ready"/, "a fix that cannot be done leaves ③ as it was");
   assert.match(run, /\.\.\.\(take \? \{ take \} : \{\}\), \.\.\.\(pause \? \{ pause \} : \{\}\)/);
   // Takes: only the render PC that made the voice has them.
-  assert.match(run, /if \(run\.pc && run\.pc !== pc\) continue;/);
+  assert.match(run, /const voiceAt = run\.voicePc \?\? run\.pc;\n    if \(voiceAt && voiceAt !== pc\) continue;/);
   assert.match(run, /code === "MYIN_TAKES_UNAVAILABLE" \? "failed" : "pending"/);
   const media = read("app/api/v1/content/youtube-automation/media/route.ts");
   for (const action of ["myin_takes_claim", "myin_takes_upload", "myin_takes_complete", "myin_takes_fail"]) assert.match(media, new RegExp(`z\\.literal\\("${action}"\\)`));

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { ApiError } from "@/lib/http";
 import { pickVoiceDirs } from "./youtube-voice-dirs";
 import { chapterMissing, myinBreathText, myinCardMarkdown, myinCleanScript, myinRunMatchesScript, myinScriptMarkdown, myinSubtitleMarkdown } from "@/lib/myin-script";
-import { localOwner, localVoiceBlocker, movePinned, myinSupersededRuns, pinnedElsewhere, placeFilter, renderPcOnly, settingsPlace, voiceFilter } from "@/lib/myin-local";
+import { BUSY_PC_WAIT_MS, localOwner, localVoiceBlocker, makesCta, movePinned, movesWhenBusy, myinSupersededRuns, pinnedElsewhere, placeFilter, renderPcOnly, settingsPlace, voiceFilter } from "@/lib/myin-local";
 import { changedMaterials, type MyinMaterials } from "@/lib/myin-materials";
 import { myinStop } from "@/lib/myin-stop";
 import { pauseFixes as pauseFixesOf, planVoiceFix } from "@/lib/myin-voice-plan";
@@ -153,7 +153,9 @@ const runSchema = z.object({
     // 내 컴퓨터로 시안: his processed voice.wav as the render PC made it, in parts (the voice bucket takes 12 MB a file).
     voice: z.object({ path: z.string(), parts: z.number().int().min(1).max(MYIN_VOICE_PARTS), bytes: z.number().int().positive(), sha256: hex }).strict().optional(),
     // 음성 확인 (로건 OS 요청 2026-10-30): a small MP3 of the same voice to listen to on stage 1 (the WAV is ~75 MB for 13 minutes).
-    preview: z.object({ path: z.string(), bytes: z.number().int().positive() }).strict().optional() }).strict().optional(),
+    preview: z.object({ path: z.string(), bytes: z.number().int().positive() }).strict().optional(),
+    // 노는 컴퓨터가 대신 (2026-12-30): the bundle also has the voice folder's small files, so another render PC can make the whole folder.
+    folder: z.literal(true).optional() }).strict().optional(),
   // 음성 확인·수정 (로건 OS 요청 2026-10-30): memos left on stage 1 wait here for the render PC, which redoes only those sentences with his
   // voice_fix (two new takes, the better one swapped in, the sentence added to his dictionary) and transcribes again; the check itself
   // (or skipping it) is recorded and never blocks stage 2.
@@ -209,6 +211,7 @@ const runSchema = z.object({
   // own scenes, and an opening's acts are several); after 바뀐 장면만 다시 그리기 the sheets show storyAt, drawn = what that drawing did,
   // redraw = one waiting for (or on) the computer that holds the video's folder.
   prepared: z.object({ path: z.string(), misses: z.array(z.string()), sheets: z.array(z.string()), credits: z.array(z.string()), at: z.string().datetime(), used: materialsSchema.optional(), engine: engineFp.optional(),
+    /** The render PC that holds these files. */ pc: z.string().regex(RENDER_PC_NAME).optional(),
     storyboardPath: z.string().optional(), cells: z.array(z.number().int().min(1).max(400)).max(600).optional(), storyAt: z.string().max(40).optional(),
     /** 우리 이미지 nobody uploaded, drawn as a gray 「사진 자리」 at ④ (로건 11-13): the video goes on and names them as 바꿀 사진. */ standIns: z.array(z.string().max(200)).max(60).optional(),
     /** 렌더 전 관문 lines still there after MYIN_GATE_ROUNDS fixes: shown on the editor as 「여기서 사람 확인 필요」 (로건 11-13). */ needsPerson: z.array(z.string().max(300)).max(60).optional(),
@@ -271,6 +274,8 @@ const runSchema = z.object({
   lease: leaseSchema.optional(), attempts: z.number().int().min(0).max(20),
   // 렌더 PC 여러 대 (2026-11-08): the render PC holding this video's work folder (voice, then ④ files), named by its first claim.
   pc: z.string().regex(RENDER_PC_NAME).optional(),
+  // The render PC with the voice's own sentence files, once the video moved to another one: a voice fix goes back there.
+  voicePc: z.string().regex(RENDER_PC_NAME).optional(),
   // The full video was asked for when its PC went away: after ④ preparation on the next PC it starts without another press.
   resumeFinal: z.literal(true).optional(),
   /** The full video being made now is a 빠른 미리보기 (until it lands as final.quick). */
@@ -689,6 +694,8 @@ async function leftOf(service: Service, record: OsRecord, run: MyinRun, job: { r
 
 /** The steps a render PC makes, in the order its worker looks for them (tools/youtube-media-worker.mjs main loop). */
 const QUEUE_STAGES = ["breath_pending", "words_pending", "cta_pending", "prep_pending", "clips_pending", "final_pending"];
+/** A render PC makes this step, not a member's own computer. */
+const onRenderPc = (stage: string | null, run: MyinRun) => stage === "words_pending" ? voiceFilter()(run) : placeFilter()(run);
 /** An idle worker asks for work every 30 seconds: one that left a video waiting this long does not take it (disk low, another engine). */
 const IDLE_PASSED_MS = 2 * 60_000;
 /**
@@ -700,7 +707,7 @@ const IDLE_PASSED_MS = 2 * 60_000;
 async function voiceQueue(service: Service, record: OsRecord) {
   const at = QUEUE_STAGES.indexOf(record.stage ?? "");
   if (record.status !== "backlog" || at < 0) return null;
-  const mine = parse(record), here = (stage: string | null, run: MyinRun) => stage === "words_pending" ? voiceFilter()(run) : placeFilter()(run);
+  const mine = parse(record), here = onRenderPc;
   if (!here(record.stage, mine)) return null;   // a member's own computer makes it
   const [all, { data }] = await Promise.all([renderPcJobs(), service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .in("status", ["backlog", "in_progress"]).is("archived_at", null).order("created_at").limit(50)]);
@@ -711,9 +718,12 @@ async function voiceQueue(service: Service, record: OsRecord) {
     const busy = Boolean(doing || (pc.job && !pc.job.runId)), { left, passed } = doing ? await leftOf(service, doing.row, doing.run, pc.job) : { left: busy ? 10 : 0, passed: undefined };
     return { ...pc, doing, busy, left, passed };
   }));
-  const takes = (row: OsRecord, run: MyinRun) => pcs.filter((pc) => run.pc ? run.pc === pc.name : row.stage !== "words_pending" || !pc.can || voices(pc.can)(run));
+  // 노는 컴퓨터가 대신 (2026-12-30): a video whose PC is on another one also goes to an idle PC that can make it, once it has waited (claim's own rule).
+  const takes = (row: OsRecord, run: MyinRun) => pcs.filter((pc) => run.pc ? run.pc === pc.name || (pcs.some((own) => own.name === run.pc && own.busy) && movesWhenBusy(row.stage ?? "", run) && canHelp(pc.can, row.stage ?? "", run))
+    : row.stage !== "words_pending" || !pc.can || voices(pc.can)(run));
+  const held = (row: OsRecord, run: MyinRun, pc: string) => run.pc && run.pc !== pc ? BUSY_PC_WAIT_MS : 0;
   // Both waited: the video, and a PC with nothing to make — one that just finished the video before has not looked yet.
-  const open = (row: OsRecord, run: MyinRun) => takes(row, run).filter((pc) => pc.busy || !pc.idleSince || Date.now() - Math.max(Date.parse(row.updated_at), Date.parse(pc.idleSince)) < IDLE_PASSED_MS).map((pc) => pc.name);
+  const open = (row: OsRecord, run: MyinRun) => takes(row, run).filter((pc) => pc.busy || !pc.idleSince || Date.now() - Math.max(Date.parse(row.updated_at), Date.parse(pc.idleSince)) < IDLE_PASSED_MS + held(row, run, pc.name)).map((pc) => pc.name);
   const order = (row: OsRecord) => QUEUE_STAGES.indexOf(row.stage ?? "");
   const before = rows.filter(({ row, run }) => row.id !== record.id && row.status === "backlog" && order(row) >= 0 && here(row.stage, run)
     && (order(row) < at || (order(row) === at && row.created_at < record.created_at))).sort((a, b) => order(a.row) - order(b.row));
@@ -722,7 +732,8 @@ async function voiceQueue(service: Service, record: OsRecord) {
   if (!place) return { pcOn, ahead: before.filter(({ run }) => !mine.pc || !run.pc || run.pc === mine.pc).length, minutes: 0, now: null, ...(pcOn ? { stuck: true } : {}) };
   const first = pcs.find((pc) => pc.name === place.name)!;
   const titleOf = async (sourceId: string) => (await service.from("os_records").select("title").eq("id", sourceId).maybeSingle()).data?.title as string | undefined;
-  return { pcOn, ahead: place.ahead, minutes: place.minutes,
+  const hold = Math.ceil((Date.parse(record.updated_at) + held(record, mine, place.name) - Date.now()) / 60_000);
+  return { pcOn, ahead: place.ahead, minutes: Math.max(place.minutes, hold),
     now: first.busy ? { title: first.doing ? (await titleOf(first.doing.run.sourceId))?.slice(0, 80) ?? "" : "", stage: first.doing?.row.stage ?? first.job?.step ?? "", left: first.left, ...(first.passed === undefined ? {} : { passed: first.passed }) } : null };
 }
 
@@ -810,8 +821,9 @@ export const runVoice = (run?: { voiceReference?: string }) => run?.voiceReferen
 async function recycleFrom(recycle: { runId: string; cuts: [number, number][] }) {
   const { data } = await createServiceSupabase().from("os_records").select("*").eq("id", recycle.runId).eq("record_type", "ai_job").is("archived_at", null).maybeSingle();
   const run = data ? parse(data as OsRecord) : null;
-  if (!run?.words || !run.pc) throw new ApiError(409, "RECYCLE_NO_VOICE", "잘라 쓸 롱폼 음성이 영상 만드는 컴퓨터에 없어요. 롱폼의 [롱폼에서 뽑기]를 다시 해 주세요.");
-  return { recycle: { from: recycle.runId, cuts: recycle.cuts }, pc: run.pc };
+  const pc = run?.voicePc ?? run?.pc;
+  if (!run?.words || !pc) throw new ApiError(409, "RECYCLE_NO_VOICE", "잘라 쓸 롱폼 음성이 영상 만드는 컴퓨터에 없어요. 롱폼의 [롱폼에서 뽑기]를 다시 해 주세요.");
+  return { recycle: { from: recycle.runId, cuts: recycle.cuts }, pc };
 }
 
 export async function createMyinRun(actor: RequestActor, sourceId: string, styleId?: string, settings?: { place: "pc" | "local"; voice?: "pc" | "local"; screenCheck: boolean; confirm?: "auto" | "person"; look?: BrollLook; voiceDirs?: boolean }, paidOk = false, asked?: { krw: number; upTo: boolean }) {
@@ -922,23 +934,42 @@ interface PcClaim { name?: string }
 /** 빠른 PC 먼저: how long a video no PC holds yet waits for a faster idle PC — an idle worker asks every 30 s; after this anyone takes it. */
 const FASTER_PC_WAIT_MS = 45_000;
 
+/** A render PC's own videos go first: with one waiting for it at any step, it takes none from a busy PC (its 2-minute full video would wait behind a 35-minute drawing). */
+async function ownWaiting(service: Service, pc: string) {
+  const { data } = await service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND).eq("metadata->>pc", pc)
+    .in("stage", QUEUE_STAGES).eq("status", "backlog").is("archived_at", null).limit(10);
+  return ((data ?? []) as OsRecord[]).some((row) => { try { return onRenderPc(row.stage, parse(row)); } catch { return false; } });
+}
+/** An idle render PC (`can`, what its worker says it has) can make this step of a busy PC's video; its 구독 대사 only with the video's voice. */
+const canHelp = (can: PcCan | undefined, stage: string, run: MyinRun) => Boolean(can) && draws(Boolean(can!.short), Boolean(can!.broll), can!.basic, can!.r16, can!.screen)(run)
+  && (!makesCta(stage, run) || voices(can!)(run));
+
 async function claim(service: Service, stage: string, leaseMs: number | ((run: MyinRun) => number), accept: (run: MyinRun) => boolean = () => true, input?: (run: MyinRun) => string,
   engineOf?: (run: MyinRun) => Promise<string | undefined>, pc?: PcClaim) {
   const { data } = await service.from("os_records").select("*").eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .eq("stage", stage).in("status", ["backlog", "in_progress"]).is("archived_at", null).order("created_at").limit(10);
   const gone = new Map<string, Promise<boolean>>();
-  let faster: Promise<boolean> | undefined;
+  let faster: Promise<boolean> | undefined, jobs: ReturnType<typeof renderPcJobs> | undefined, own: Promise<boolean> | undefined;
+  // 노는 컴퓨터가 대신 (대표 2026-12-30): its PC is making another video, it has waited, and the PC that asks can make it and has none of its own waiting.
+  const busyElsewhere = async (row: OsRecord, run: MyinRun) => {
+    if (!pc?.name || !movesWhenBusy(stage, run) || Date.now() - Date.parse(row.updated_at) < BUSY_PC_WAIT_MS) return false;
+    const pcs = await (jobs ??= renderPcJobs()), job = pcs.find((at) => at.name === run.pc)?.job;
+    return Boolean(job) && job!.runId !== row.id && canHelp(pcs.find((at) => at.name === pc.name)?.can, stage, run) && !await (own ??= ownWaiting(service, pc.name));
+  };
   for (const candidate of (data ?? []) as OsRecord[]) {
     let run: MyinRun; try { run = parse(candidate); } catch { continue; }
     if (!accept(run)) continue;
     if (run.lease && Date.parse(run.lease.expiresAt) > Date.now()) continue;
     if (run.attempts >= 3) { await save(service, candidate, "blocked", stage, run).catch(() => null); continue; }
-    // 렌더 PC 여러 대: a video waits for the PC with its work folder, and moves only when that PC has been off for half an hour.
+    // Prepared on another PC than the one it is with now (a voice fix took it back to the PC with its sentence files): prepared again there first.
+    if (pc && run.pc && (stage === "clips_pending" || stage === "final_pending") && run.prepared?.pc && run.prepared.pc !== run.pc) { await prepareAgain(service, candidate, run, stage, true); continue; }
+    // 렌더 PC 여러 대: a video waits for the PC with its work folder, and moves only when that PC has been off for half an hour, or is on
+    // another video while this one is idle (busyElsewhere).
     // ponytail: the oldest 10 of a stage are looked at, so 10 videos waiting for busy PCs hide an 11th; page if queues grow that long.
     if (pc && run.pc && pinnedElsewhere(run, pc.name)) {
       if (!gone.has(run.pc)) gone.set(run.pc, renderPcGone(run.pc));
-      const move = movePinned(stage, run, await gone.get(run.pc)!);
-      if (move === "prepare_again") await prepareAgain(service, candidate, run, stage);
+      const off = await gone.get(run.pc)!, move = movePinned(stage, run, off, !off && await busyElsewhere(candidate, run));
+      if (move === "prepare_again") await prepareAgain(service, candidate, { ...run, voicePc: run.voicePc ?? run.pc }, stage);
       if (move !== "take") continue;
     }
     // 빠른 PC 먼저 (대표 2026-11-28): the PC that first takes a video keeps it (and hands out the split), so a slower PC lets a faster idle one have it.
@@ -947,16 +978,19 @@ async function claim(service: Service, stage: string, leaseMs: number | ((run: M
     const lease = { token: randomUUID(), expiresAt: new Date(Date.now() + (typeof leaseMs === "function" ? leaseMs(run) : leaseMs)).toISOString(), startedAt: new Date().toISOString(), stage, ...(input ? { input: input(run) } : {}), ...(engine ? { engine } : {}) };
     const next: MyinRun = { ...run, lease, attempts: run.attempts + 1 };
     if (pc) { if (pc.name) next.pc = pc.name; else delete next.pc; }
+    const voiceAt = run.voicePc ?? run.pc;   // the sentence files stay where the voice was made; a voice made again is this PC's
+    if (pc && voiceAt && voiceAt !== pc.name && stage !== "words_pending") next.voicePc = voiceAt; else if (pc) delete next.voicePc;
     const claimed = await save(service, candidate, "in_progress", stage, next).catch(() => null);
     if (claimed) return { record: claimed, run: parse(claimed), lease, waitedSince: candidate.updated_at };
   }
   return null;
 }
 
-/** The video's files that ③ drafts and the full video need are on a PC that is gone: prepare them again on the next PC. */
-async function prepareAgain(service: Service, record: OsRecord, run: MyinRun, stage: string) {
+/** The video's files that ③ drafts and the full video need are on a PC that is gone or busy: prepare them again on the next PC (`stay`: on its own). */
+async function prepareAgain(service: Service, record: OsRecord, run: MyinRun, stage: string, stay = false) {
   const next: MyinRun = { ...run, attempts: 0, ...(stage === "final_pending" ? { resumeFinal: true as const } : {}) };
-  delete next.pc; delete next.lease; delete next.lastError;
+  if (!stay) delete next.pc;
+  delete next.lease; delete next.lastError;
   await save(service, record, "backlog", "prep_pending", next).catch(() => null);
 }
 
@@ -1063,7 +1097,8 @@ const onScreens = (run: MyinRun) => run.renderer === "broll" && (run.storyboard 
 const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || Boolean(run.voiceStyle);
 
 /** The voices a render PC takes, by what its worker says on every claim and heartbeat. */
-const voices = (can: { short?: boolean; broll?: boolean; basic?: boolean; r16?: boolean; screen?: boolean }) => (run: MyinRun) => fits(Boolean(can.short))(run) && (can.broll || !brollModel(run))
+type PcCan = { short?: boolean; broll?: boolean; basic?: boolean; r16?: boolean; screen?: boolean };
+const voices = (can: PcCan) => (run: MyinRun) => fits(Boolean(can.short))(run) && (can.broll || !brollModel(run))
   && (can.basic || run.renderer !== "basic") && (can.r16 || run.renderer !== "r16") && (can.screen || !onScreens(run));
 
 /** 음성도 내 컴퓨터에서: a longform's voice goes to the chooser's own computer only while that computer says it can make one. */
@@ -1133,6 +1168,7 @@ async function leased(service: Service, runId: string, token: string) {
 const bundleSchema = z.object({
   words: z.array(z.tuple([z.number(), z.number(), z.string()])).min(1),
   subtitlesAss: z.string().min(1), subtitleQc: z.string(), speech: z.string().min(1), durationSeconds: z.number().positive(),
+  folder: z.record(z.string()).optional(),   // the voice folder's small files (worker FOLDER_FILES)
 }).passthrough();
 
 /** Render PC: the bundle is up; the OS reads it back before the run moves on. */
@@ -1247,7 +1283,8 @@ export async function completeMyinWords(input: { runId: string; lease: string; v
   const next: MyinRun = { ...run, attempts: 0, words: { path, words: bundle.data.words.length,
     subtitleLines: (bundle.data.subtitlesAss.match(/^Dialogue:/gm) ?? []).length, durationSeconds: bundle.data.durationSeconds, at: new Date().toISOString(),
     ...(input.voice ? { voice: { path: voicePrefix(record, run, input.lease), ...input.voice } } : {}),
-    ...(input.preview ? { preview: { path: previewPath(voicePrefix(record, run, input.lease)), bytes: input.preview.bytes } } : {}) } };
+    ...(input.preview ? { preview: { path: previewPath(voicePrefix(record, run, input.lease)), bytes: input.preview.bytes } } : {}),
+    ...(bundle.data.folder ? { folder: true as const } : {}) } };
   delete next.lease; delete next.lastError; delete next.voiceFixes; delete next.voiceResume; delete next.voicePatch; delete next.voiceSince;
   // 한 문장 고치기 ②: the render PC mixed the new sound over the drawn picture — that video is the newest final, back at ⑤.
   const patched = run.voicePatch && run.final ? input.patched : undefined;
@@ -1743,7 +1780,7 @@ const VOICE_FIX_STAGES: Record<string, MyinRun["voiceResume"] | null> = { words_
 export async function myinVoiceFixPlan(actor: RequestActor, runId: string, fixes: z.infer<typeof myinVoiceFixSchema>[]) {
   const { record, run } = await visibleRun(actor, runId);
   const sentences = await voiceSentences(createServiceSupabase(), run);
-  return { ...planVoiceFix(fixes, sentences, wholeVoice(run)), whole: wholeVoice(run), sentences: sentences.length, final: Boolean(run.final), patch: Boolean(run.final) && record.stage === "final_ready" && !run.layout && run.renderer !== "web" };
+  return { ...planVoiceFix(fixes, sentences, wholeVoice(run)), whole: wholeVoice(run), sentences: sentences.length, final: Boolean(run.final), patch: Boolean(run.final) && record.stage === "final_ready" && !run.layout && run.renderer !== "web" && !run.voicePc };
 }
 
 export async function requestMyinVoiceFix(actor: RequestActor, runId: string, memos: z.infer<typeof myinVoiceFixSchema>[]) {
@@ -1769,8 +1806,9 @@ export async function requestMyinVoiceFix(actor: RequestActor, runId: string, me
   const back = video ? "prep_ready" as const : resume;
   const patch = record.stage === "final_ready" && Boolean(run.final) && !run.layout && run.renderer !== "web";
   const next: MyinRun = { ...run, attempts: 0, voiceFixes: fixes.slice(0, 20).map((fix) => ({ ...fix, ...(video ? { video: true as const } : {}), by: actor.id, name: actor.name, at })),
-    ...(back ? { voiceResume: back } : {}), ...(patch ? { voicePatch: true as const } : {}) };
-  delete next.takes; delete next.lastError;
+    // A video another PC took over goes back to the PC with its sentence files; the picture there is not the newest, so it is drawn again.
+    ...(back ? { voiceResume: back } : {}), ...(patch && !run.voicePc ? { voicePatch: true as const } : {}), ...(run.voicePc ? { pc: run.voicePc } : {}) };
+  delete next.takes; delete next.lastError; delete next.voicePc;
   if (!video) delete next.voiceCheck;
   return presentMyinRun(await save(service, record, "backlog", "words_pending", next));
 }
@@ -1797,7 +1835,8 @@ export async function claimMyinTakes(service: Service = createServiceSupabase(),
     let run: MyinRun; try { run = parse(candidate); } catch { continue; }
     const asked = run.takes;
     if (!asked || asked.state === "ready" || asked.state === "failed" || (asked.state === "listing" && Date.parse(asked.expiresAt ?? "") > Date.now())) continue;
-    if (run.pc && run.pc !== pc) continue;
+    const voiceAt = run.voicePc ?? run.pc;
+    if (voiceAt && voiceAt !== pc) continue;
     const token = randomUUID();
     const takes = asked.attempts >= 3 ? { ...asked, state: "failed" as const, code: asked.code ?? "MYIN_TAKES_FAILED" }
       : { ...asked, state: "listing" as const, attempts: asked.attempts + 1, token, expiresAt: new Date(Date.now() + TAKES_LEASE_MS).toISOString() };
@@ -1980,7 +2019,7 @@ export async function completeMyinPrep(input: { runId: string; lease: string }, 
     ...Object.entries(run.ours ?? {}).flatMap(([file, image]) => image.credit ? [`${file} — ${image.credit.source} · ${image.credit.license} · ${image.credit.url}`] : []),
     ...bundle.musicCredits.slice(0, 30)];
   const next: MyinRun = { ...run, storyboard, sound, attempts: 0, prepared: { path: prepBundlePath(record, run, input.lease), misses: bundle.misses.slice(0, 60),
-    sheets: Array.from({ length: bundle.sheets }, (_, i) => sheetPath(record, run, input.lease, i + 1)), credits, at: new Date().toISOString(), ...drewWith(run),
+    sheets: Array.from({ length: bundle.sheets }, (_, i) => sheetPath(record, run, input.lease, i + 1)), credits, at: new Date().toISOString(), ...drewWith(run), ...(run.pc && !localOwner(run) ? { pc: run.pc } : {}),
     ...(bundle.cells ? { cells: bundle.cells } : {}), ...(notes.length ? { notes: notes.slice(0, 60) } : {}) } };
   if (!draft) { const standIns = ourStandIns(run, myinPhotoFolders(await storyboardJson(service, run))); if (standIns.length) next.prepared!.standIns = standIns.slice(0, 60); }
   next.prepared!.used = materials(next);
@@ -2074,7 +2113,7 @@ export async function claimMyinRedraw(service: Service = createServiceSupabase()
     let run: MyinRun; try { run = parse(candidate); } catch { continue; }
     const wait = run.prepared?.redraw;
     if (!wait || wait.state === "failed" || (wait.state === "drawing" && Date.parse(wait.expiresAt ?? "") > Date.now())) continue;
-    if (!redrawOpen(candidate, run) || !placeFilter(owner)(run) || !draws(short, broll, basic, r16, screen)(run) || (!owner && pinnedElsewhere(run, pc))) continue;
+    if (!redrawOpen(candidate, run) || !placeFilter(owner)(run) || !draws(short, broll, basic, r16, screen)(run) || (!owner && pinnedElsewhere({ pc: run.prepared?.pc ?? run.pc }, pc))) continue;
     if (wait.attempts >= 3) {
       await save(service, candidate, candidate.status, candidate.stage ?? "", { ...run, prepared: { ...run.prepared!, redraw: { ...wait, state: "failed" } } }).catch(() => null);
       continue;
@@ -2774,11 +2813,12 @@ export async function myinRecyclePhotos(run: Pick<MyinRun, "recycle" | "storyboa
 
 export async function myinRecycleSource(service: Service, sourceId: string) {
   const latest = await latestRun(service, sourceId);
-  if (!latest?.run.words || !latest.run.pc || latest.run.layout) return null;
+  const pc = latest?.run.voicePc ?? latest?.run.pc;
+  if (!latest?.run.words || !pc || latest.run.layout) return null;
   const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(latest.run.words.path);
   if (!data) return null;
   const bundle = JSON.parse(await data.text()) as { words: [number, number, string][]; speech: string };
-  return { runId: latest.record.id, pc: latest.run.pc, words: bundle.words, speech: bundle.speech, durationSeconds: latest.run.words.durationSeconds };
+  return { runId: latest.record.id, pc, words: bundle.words, speech: bundle.speech, durationSeconds: latest.run.words.durationSeconds };
 }
 /** 영상 편집기: when the OS final an edit starts from (the one 최종 검토 shows) was made, or null before the first. */
 export async function myinFinalAt(service: Service, sourceId: string) {

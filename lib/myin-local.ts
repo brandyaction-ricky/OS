@@ -27,12 +27,26 @@ export const pinnedElsewhere = (run: { pc?: string }, pc?: string) => Boolean(ru
 /**
  * A video pinned to another render PC waits for it. When that PC has been off for half an hour, the video moves only if its stage-1
  * voice is in the OS (the next PC rebuilds the folder from it): the step is taken here, except drafts and the full video, whose ④ files
- * stay on the PC that prepared them, so the video is prepared again first.
+ * stay on the PC that prepared them, so the video is prepared again first. `busy`: its PC is on another video and an idle one asks.
  */
-export function movePinned(stage: string, run: { words?: { voice?: unknown } | null }, gone: boolean) {
-  if (!gone || !(stage === "words_pending" || run.words?.voice)) return "wait" as const;
+export function movePinned(stage: string, run: MovedRun, gone: boolean, busy = false) {
+  if (!(gone && (stage === "words_pending" || run.words?.voice)) && !(busy && movesWhenBusy(stage, run))) return "wait" as const;
   return stage === "clips_pending" || stage === "final_pending" ? "prepare_again" as const : "take" as const;
 }
+
+interface MovedRun { words?: { voice?: unknown; folder?: unknown } | null; renderer?: string | null; clipsReview?: unknown; prepared?: { misses?: string[] } | null; cta?: { path?: string }[] | null }
+/** 노는 컴퓨터가 대신 (대표 2026-12-30): how long a video waits for its busy render PC before an idle one takes it — a PC about to finish keeps it. */
+export const BUSY_PC_WAIT_MS = 2 * 60_000;
+/**
+ * The videos an idle render PC may take from a busy one: the next PC can make the whole folder from what stage 1 left in the OS (words.folder)
+ * and little made so far is lost. Never a voice (paid, and its sentences stay on the PC that made them) or a full video; not an r16 video past
+ * its preview (④ takes the video that PC already drew, 35 minutes elsewhere); not a preview with lines a person let through, which a second
+ * preparation would stop at again.
+ */
+export const movesWhenBusy = (stage: string, run: MovedRun) => Boolean(run.words?.voice && run.words.folder) && !(run.renderer === "r16" && run.clipsReview)
+  && (stage === "cta_pending" || stage === "prep_pending" || (stage === "clips_pending" && !run.prepared?.misses?.length));
+/** The step makes 구독 대사 lines, so only a PC that has the video's voice may take it. */
+export const makesCta = (stage: string, run: MovedRun) => stage === "cta_pending" || (Boolean(run.clipsReview) && (run.cta ?? []).some((line) => !line.path));
 
 export interface LocalRenderStatus { state: "online" | "offline" | "unknown"; ageSeconds: number | null; engine: "same" | "different" | "unknown"; job: { step: string } | null;
   /** The staff computer said it has the voice tools (MYIN_LOCAL_VOICE, the voice Python, a way to reach Fish). */ voice?: boolean }

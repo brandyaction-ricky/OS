@@ -17,8 +17,10 @@
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { constants as fsConstants, appendFileSync,closeSync,copyFileSync, cpSync, existsSync, openSync, readSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { adRuntimeDigest, processAdRender } from "./image-ad-renderer.mjs";
 import { shortformDiagramCapabilities } from "./shortform-diagrams.mjs";
@@ -563,6 +565,11 @@ export async function uploadVoiceParts(file, urls) {
   return { parts, bytes: bytes.length, sha256: sha256(bytes) };
 }
 
+/** 노는 컴퓨터가 대신 (2026-12-30): what stage 1 leaves besides the voice and words, sent up in the words bundle so another render PC's folder has it
+ *  too — the 원고 and clips the r16 episode is made from, the timings 최신정보형 is cut by, the pace and style its 구독 대사 is read in. */
+export const FOLDER_FILES = ["voice/os_voice/script.md", "voice/os_voice/timings.json", "voice/os_voice/voice_tempo.txt", "voice/os_voice/voice_style.txt", "r16-news.json"];
+export const folderFiles = (work) => Object.fromEntries(FOLDER_FILES.filter((name) => existsSync(path.join(work, name))).map((name) => [name, readFileSync(path.join(work, name), "utf8")]));
+const REBUILT = "rebuilt";
 /**
  * 내 컴퓨터로 시안: the run's work folder as the render PC left it after stage 1 — a copy of the engine, its processed voice.wav
  * (downloaded, never recomputed: his sentence gaps come from a seeded random draw, so another run could shift every cue) and the
@@ -591,8 +598,41 @@ export async function myinRebuild(runId, seed, layout) {
   writeFileSync(path.join(videoDir, "subs_myin.ass"), bundle.subtitlesAss);
   writeFileSync(path.join(videoDir, "subs_qc.md"), bundle.subtitleQc ?? "");
   writeFileSync(path.join(videoDir, "words.json"), JSON.stringify(bundle.words));
+  for (const name of ["r16", "r16-prepare.json"]) rmSync(path.join(work, name), { recursive: true, force: true });   // an episode of another voice (r16Episode makes it again)
+  for (const name of FOLDER_FILES) if (typeof bundle.folder?.[name] === "string") writeFileSync(path.join(work, name), bundle.folder[name]);
+  writeFileSync(path.join(voiceDir, "voice_tag.txt"), REBUILT);   // it has no sentence files to lend (voiceDonor)
   console.log(`myin work folder rebuilt from the OS: ${runId}`);
 }
+
+/**
+ * Fish 동시 요청 (대표 2026-12-30): the render PCs voice with one Fish account, which takes only so many requests at a time over all of them, and
+ * the engine gives a refused one (429) up after 14 seconds. Its requests go through this small relay on the PC itself (FISH_TTS_URL, which the
+ * engine already reads): a refused request waits here and asks again, so voices made at once get slower, not stopped. What is sent stays the
+ * same and is sent again only after a refusal, never once the engine has gone away. The rest (answers, 5xx) passes as it is.
+ */
+export const fishRelay = (upstream = "https://api.fish.audio/v1/tts", { patience = 200_000, pause = (n) => 1_000 * Math.min(10, 2 ** n) * (0.5 + Math.random()) } = {}) => new Promise((resolve, reject) => {
+  let limit = "";
+  const server = createServer(async (request, response) => {
+    const gone = new AbortController();
+    response.on("close", () => gone.abort());
+    try {
+      const chunks = []; for await (const chunk of request) chunks.push(chunk);
+      const { authorization = "", model = "", "content-type": type = "application/json" } = request.headers, until = Date.now() + patience;
+      for (let n = 1; ; n += 1) {
+        const answer = await fetch(upstream, { method: "POST", headers: { authorization, model, "content-type": type }, body: Buffer.concat(chunks), signal: gone.signal });
+        const allowed = answer.headers.get("ratelimit-limit-concurrency") ?? "";
+        if (allowed && allowed !== limit) console.log(`fish: ${limit = allowed} requests at a time on this plan`);
+        const sound = Buffer.from(await answer.arrayBuffer());
+        // The engine waits 300 s for an answer: before that it is told, and asks again itself.
+        if (answer.status !== 429 || Date.now() >= until) { response.writeHead(answer.status, { "content-type": answer.headers.get("content-type") ?? "audio/wav" }); return response.end(sound); }
+        await sleep(pause(n), undefined, { signal: gone.signal });
+      }
+    } catch { if (!response.headersSent) response.writeHead(502); response.end(); }
+  });
+  server.on("error", reject);
+  server.listen(0, "127.0.0.1", () => { server.unref(); resolve(`http://127.0.0.1:${server.address().port}`); });
+});
+let fishUrl = "";   // this PC's relay, once the render PC's worker started it
 
 /**
  * 로건 사람 말투 음성 (2026-10-29, OS 문서 A안): a run started with the OS's 「맥미니가 음성 만들기」 brings no voice files, and his patched
@@ -608,7 +648,7 @@ export function myinVoiceEnv(job, base = process.env) {
   if (onPc && (!key || !voice)) throw Object.assign(new Error("this render PC has no Fish key or voice to make the voice"), { code: "MYIN_VOICE_KEY_MISSING" });
   // Without a key, his older stage_voice still only joins the OS files: placeholder keys pass its "keys present" check.
   return { onPc, python: base.MYIN_VOICE_PYTHON || myinPython,
-    env: { ...base, PATH: ["/opt/homebrew/bin", base.PATH ?? ""].join(path.delimiter), PYTHONIOENCODING: "utf-8", FISH_API_KEY: key || "unused", FISH_VOICE_ID: voice || "unused", ...(proxy ? { FISH_TTS_URL: proxy } : {}) } };
+    env: { ...base, PATH: ["/opt/homebrew/bin", base.PATH ?? ""].join(path.delimiter), PYTHONIOENCODING: "utf-8", FISH_API_KEY: key || "unused", FISH_VOICE_ID: voice || "unused", ...(proxy || fishUrl ? { FISH_TTS_URL: proxy || fishUrl } : {}) } };
 }
 
 /** Like runAsync, but never throws: what the process printed (stdout and stderr) and whether it ended well. */
@@ -1023,7 +1063,7 @@ export async function processMyinWords() {
     await runAsync(myinPython, ["stage_subs_myin.py", voiceJob, videoJob, subtitleScript], { cwd: myinDir, env: aligned ? { ...env, MYIN_WORDS: "script" } : env });
     const r16Part = job.renderer === "r16" ? await r16Prepare(work, job.r16News) : null;
     const bundle = path.join(out, "myin-words.json");
-    writeFileSync(bundle, JSON.stringify({ ...(r16Part ? { r16: r16Part } : {}), words: JSON.parse(readFileSync(path.join(out, "words.json"), "utf8")),
+    writeFileSync(bundle, JSON.stringify({ ...(r16Part ? { r16: r16Part } : {}), folder: folderFiles(work), words: JSON.parse(readFileSync(path.join(out, "words.json"), "utf8")),
       subtitlesAss: readFileSync(path.join(out, "subs_myin.ass"), "utf8"), subtitleQc: readFileSync(path.join(out, "subs_qc.md"), "utf8"),
       speech, durationSeconds: seconds(path.join(voiceDir, "voice.wav")), wordsKind: aligned ? "script" : "heard", ...(Array.isArray(audit) ? { audit } : {}), ...(Array.isArray(misreads) ? { misreads } : {}), ...(Array.isArray(pauses) ? { pauses } : {}), ...(fixed.length ? { fixes: fixed } : {}),
       ...(readVoiceDictionaries(timing) ? { dictionary: readVoiceDictionaries(timing) } : {}) }));
@@ -1310,6 +1350,12 @@ async function r16Prepare(work, news) {
   await drawWith(r16Python, [r16Script, "prepare", work, news ? "info" : "view", file, ...(news ? [newsFile] : [])], process.env, path.join(work, "no-check.json"), r16Code);   // it has no check of its own: only its last words
   return JSON.parse(readFileSync(file, "utf8"));
 }
+/** A folder rebuilt on this PC has no episode yet: made here from the same 원고, voice and words (its clips are taken again). */
+async function r16Episode(work) {
+  if (existsSync(path.join(work, "r16-prepare.json"))) return;   // written last
+  const news = path.join(work, "r16-news.json");
+  await r16Prepare(work, existsSync(news) ? readJson(news) : null);
+}
 /** 최신정보형: once the video is in the OS, the parts taken for it go (대표 2026-12-24); r16.py takes them again when it is drawn again. */
 export function dropR16Clips(work) {
   const ep = path.join(work, "r16"), media = path.join(ep, "build", "media");
@@ -1384,6 +1430,7 @@ export async function processMyinPrep() {
     const myinDir = path.join(work, "tools", "myin_pipeline");
     const env = layoutEnv(myinEnv(), job.layout);
     const songs = await takeSongs(job, work);
+    if (job.renderer === "r16") await r16Episode(work);
     if (ownRenderer(job)) {
       const missingPhotos = hasPhotos(job) ? await fetchPhotos(job, work, videoDir, env) : [];
       current.step = "drawing";
@@ -2049,6 +2096,7 @@ else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).h
   // 나눠 그리기: the other render PCs call this PC's helper script over SSH; each release keeps its own copy current.
   try { const helper = path.join(os.homedir(), "render", "myin_help_pieces.sh"); copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "myin_help_pieces.sh"), helper); execFileSync("chmod", ["755", helper]); }
   catch (error) { console.error(`split helper not installed: ${error.message}`); }
+  fishUrl = await fishRelay().catch(() => "");   // without it the engine asks Fish itself, as before
   await heartbeat(); // knows whether this PC's engine is held before it claims anything
   heartbeats();
   void reportDiagramCatalog();

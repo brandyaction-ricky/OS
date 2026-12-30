@@ -4,7 +4,10 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as zod from "zod";
-import { movePinned, pinnedElsewhere } from "../lib/myin-local.ts";
+import * as myinLocal from "../lib/myin-local.ts";
+import { placeInLine } from "../lib/myin-voice-queue.ts";
+
+const { movePinned, pinnedElsewhere } = myinLocal;
 
 // 렌더 PC 여러 대 (owner decision 2026-10-27, set up 2026-11-08): the OS gives each video to one render PC by itself, the video stays
 // with the PC holding its work folder, and a PC that went away hands its videos on.
@@ -132,4 +135,91 @@ test("a slower PC gives a new video to a faster idle PC, but never waits for one
   assert.equal(await (await loadRenderPc(held)).fasterPcIdle("mid", order), false, "a PC on another engine takes no work");
   const run = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
   assert.match(run, /if \(pc\?\.name && !run\.pc && Date\.now\(\) - Date\.parse\(candidate\.updated_at\) < FASTER_PC_WAIT_MS && await \(faster \?\?= fasterPcIdle\(pc\.name\)\)\) continue;/);
+});
+
+// ── 노는 컴퓨터가 대신 (대표 2026-12-30) ──
+const VOICED = { words: { voice: { path: "x" }, folder: true } };
+
+test("a busy PC's video goes to an idle one only where the next PC can make the folder and little is lost", () => {
+  const moves = (stage, run = VOICED) => movePinned(stage, run, false, true);
+  assert.equal(moves("cta_pending"), "take");
+  assert.equal(moves("prep_pending"), "take");
+  assert.equal(moves("clips_pending"), "prepare_again");
+  assert.equal(moves("words_pending"), "wait", "a voice is paid and its sentences stay on its PC");
+  assert.equal(moves("final_pending"), "wait");
+  assert.equal(moves("prep_pending", { words: { voice: { path: "x" } } }), "wait", "stage 1 left no folder files (an older worker)");
+  assert.equal(moves("prep_pending", { words: { folder: true } }), "wait", "no voice in the OS");
+  assert.equal(moves("prep_pending", { ...VOICED, renderer: "r16" }), "take");
+  assert.equal(moves("prep_pending", { ...VOICED, renderer: "r16", clipsReview: {} }), "wait", "④ takes the video its PC already drew");
+  assert.equal(moves("prep_pending", { ...VOICED, renderer: "broll", clipsReview: {} }), "take");
+  assert.equal(moves("clips_pending", { ...VOICED, prepared: { misses: ["못 찾음"] } }), "wait", "a person let these lines through once");
+});
+
+/** The OS's own claim and queue card, run on made-up videos and PCs. */
+async function loadClaims({ rows, pcs, gone = false }) {
+  const source = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  const part = (from, to) => { const start = source.indexOf(from); assert.ok(start >= 0, from); return source.slice(start, source.indexOf(to, start)); };
+  const code = [part("/** The steps a render PC makes", "/** The step at work:"), part("/** A render PC's claim (`pc`", "/** ④'s 우리 이미지"), part("const fits = ", "/** 음성도 내 컴퓨터에서: a longform's voice")].join("\n");
+  const service = { from: () => {
+    const want = []; const q = { select: () => q, order: () => q, limit: () => q, is: () => q, maybeSingle: async () => ({ data: { title: "다른 영상" } }),
+      eq: (key, value) => { want.push((row) => ({ stage: row.stage, status: row.status, "metadata->>pc": row.metadata.pc })[key] === value || !["stage", "status", "metadata->>pc"].includes(key)); return q; },
+      in: (key, values) => { want.push((row) => values.includes(row[key])); return q; },
+      then: (resolve) => resolve({ data: rows.filter((row) => want.every((ok) => ok(row))) }) };
+    return q;
+  } };
+  const context = { ...myinLocal, placeInLine, exports: {}, randomUUID: () => "11111111-1111-4111-8111-111111111111", MYIN_RUN_KIND: "run", console, Date, Map, Boolean, Promise, Math, JSON,
+    parse: (row) => structuredClone(row.metadata), renderPcGone: async () => gone, fasterPcIdle: async () => false, renderPcJobs: async () => pcs, leftOf: async () => ({ left: 30, passed: 5 }), stageMinutes: async () => 3,
+    save: async (_, row, status, stage, metadata) => Object.assign(row, { status, stage, metadata }) };
+  runInNewContext(`${ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText}\nexports.claim = claim; exports.voiceQueue = voiceQueue; exports.draws = draws;`, context);
+  return { service, ...context.exports };
+}
+const ALL = { short: true, broll: true, basic: true, r16: true, screen: true };
+const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const video = (id, stage, run = {}, waited = 3) => ({ id, stage, status: "backlog", created_at: ago(60), updated_at: ago(waited), metadata: { sourceId: `${id}-source`, attempts: 0, pc: "a", ...VOICED, ...run } });
+const fleet = (own = {}) => [{ name: "a", job: { runId: "other", step: "drawing" }, can: ALL }, { name: "b", job: null, can: ALL, idleSince: ago(10), ...own }];
+const ask = async (rows, stage, { pcs = fleet(), gone } = {}) => { const os = await loadClaims({ rows, pcs, gone }); return os.claim(os.service, stage, 1_000, () => true, undefined, undefined, { name: "b" }); };
+
+test("an idle PC takes a busy PC's waiting video, and the voice's own PC is remembered", async () => {
+  const row = video("v", "prep_pending");
+  const got = await ask([row], "prep_pending");
+  assert.deepEqual([got?.run.pc, got?.run.voicePc], ["b", "a"]);
+  const clips = video("v", "clips_pending");
+  assert.equal(await ask([clips], "clips_pending"), null, "prepared on this PC first");
+  assert.deepEqual([clips.stage, clips.status, clips.metadata.pc, clips.metadata.voicePc], ["prep_pending", "backlog", undefined, "a"]);
+  const back = { ...clips }; back.metadata = { ...clips.metadata };
+  const again = await loadClaims({ rows: [back], pcs: fleet() });
+  assert.equal((await again.claim(again.service, "prep_pending", 1_000, () => true, undefined, undefined, { name: "a" })).run.voicePc, undefined, "back with the PC that voiced it");
+});
+
+test("it stays when its PC may soon be free, is not on another video, or the asking PC has its own work or cannot make it", async () => {
+  const stays = async (why, row, more) => assert.equal(await ask([row, ...(more?.rows ?? [])], row.stage, more), null, why);
+  await stays("waited under two minutes", video("v", "prep_pending", {}, 1));
+  await stays("its PC is idle", video("v", "prep_pending"), { pcs: [{ name: "a", job: null, can: ALL }, fleet()[1]] });
+  await stays("its PC still reports this very video", video("v", "prep_pending"), { pcs: [{ name: "a", job: { runId: "v", step: "upload" }, can: ALL }, fleet()[1]] });
+  await stays("the asking PC's own full video waits", video("v", "prep_pending"), { rows: [video("mine", "final_pending", { pc: "b" })] });
+  await stays("this PC has no r16", video("v", "prep_pending", { renderer: "r16" }), { pcs: fleet({ can: { short: true } }) });
+  await stays("구독 대사 in a voice this PC does not have", video("v", "prep_pending", { voiceStyle: "m2", clipsReview: {}, cta: [{ index: 0 }] }), { pcs: fleet({ can: { short: true } }) });
+  const drafts = await ask([video("v", "prep_pending", { voiceStyle: "m2" })], "prep_pending", { pcs: fleet({ can: { short: true } }) });
+  assert.equal(drafts?.run.pc, "b", "without 구독 대사 to read, any PC draws it");
+  const row = video("v", "words_pending");
+  assert.equal(await ask([row], "words_pending"), null); assert.equal(row.metadata.pc, "a");
+});
+
+test("a voice fix goes to the PC with the sentences, and the video is prepared there before anything is drawn from it", async () => {
+  const run = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.match(run, /\.\.\.\(patch && !run\.voicePc \? \{ voicePatch: true as const \} : \{\}\), \.\.\.\(run\.voicePc \? \{ pc: run\.voicePc \} : \{\}\)/);
+  assert.equal((run.match(/const pc = (run|latest)\?\.(run\.)?voicePc \?\? (run|latest)\?\.(run\.)?pc;/g) ?? []).length, 2, "a 숏폼 cut from its voice");
+  const full = video("v", "final_pending", { pc: "b", prepared: { misses: [], pc: "a" } });
+  assert.equal(await ask([full], "final_pending"), null);
+  assert.deepEqual([full.stage, full.metadata.pc, full.metadata.resumeFinal], ["prep_pending", "b", true]);
+  assert.equal((await ask([video("v", "final_pending", { pc: "b", prepared: { misses: [], pc: "b" } })], "final_pending")).run.pc, "b");
+});
+
+test("the queue card counts the idle PC that will take the video, and only then", async () => {
+  const card = async (row, pcs = fleet()) => { const other = { ...video("other", "clips_pending"), status: "in_progress" }, os = await loadClaims({ rows: [row, other], pcs }); return JSON.parse(JSON.stringify(await os.voiceQueue(os.service, row))); };
+  assert.deepEqual(await card(video("v", "prep_pending", {}, 0.5)), { pcOn: true, ahead: 0, minutes: 2, now: null }, "after its two minutes, not after the other video");
+  const busy = (await card(video("v", "final_pending", {}, 0.5)));
+  assert.deepEqual([busy.ahead, busy.now?.stage], [1, "clips_pending"], "a full video waits for its own PC");
+  assert.equal((await card(video("v", "prep_pending", { renderer: "r16" }, 0.5), fleet({ can: { short: true } }))).ahead, 1, "a PC that cannot make it is not counted");
+  assert.equal((await card(video("v", "prep_pending", {}, 6))).ahead, 1, "the idle PC let it wait past its turn: it is not promised");
 });
