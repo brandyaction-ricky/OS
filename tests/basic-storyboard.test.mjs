@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { checkBasic } from "../lib/basic-storyboard.ts";
 import { BASIC_DIAGRAMS, BASIC_FORMS, BASIC_SHAPES, basicShape } from "../lib/basic-diagrams.ts";
 import { BASIC_OBJECTS } from "../lib/basic-objects.ts";
-import { cutSubtitles } from "../lib/basic-storyboard-r11.ts";
+import { basicIntroAt, cutSubtitles } from "../lib/basic-storyboard-r11.ts";
 import { settingsPlace } from "../lib/myin-local.ts";
 
 const said = "마케팅을 처음부터 다시 배우면요, 물건 하나 가지고 광고를 꼭 두 번씩 써볼 거예요. 누구한테 쓴 거예요? 이건 광고부터 써놓고 사람을 뒤에다 붙인 거예요. 인스타에서 봤는데 네이버에서 샀어요.";
@@ -131,7 +132,7 @@ test("베마이: drawn only on a render PC with its art — routing, voice and t
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /const basicClaim = basicRoot && existsSync\(path\.join\(basicRoot, "host", "poses\.json"\)\) \? \{ basic: true \} : \{\};/);
   assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, (\.\.\.insertClaim, )?(\.\.\.s3Claim\(\), )?\.\.\.pcField/g) ?? []).length, 5);
-  assert.match(worker, /const shift = job\.renderer === "basic" \? BASIC_OPENING_SECONDS : 0;/, "YouTube subtitles move past the 1.3 s opening");
+  assert.match(worker, /if \(job\.renderer === "r16" \|\| job\.renderer === "basic"\) renameSync\(video\.replace\(\/\\\.mp4\$\/, "\.srt"\), path\.join\(videoDir, "subs_youtube\.srt"\)\);/, "YouTube subtitles come from the renderer, which knows where the intro is");
   const ai = readFileSync(new URL("../lib/server/youtube-process-ai.ts", import.meta.url), "utf8");
   assert.match(ai, /ypPullStyle\(stages\.plan\.data\) === "basic" \? \{ renderer: "basic" as const \} : \{\}/);
 });
@@ -225,4 +226,64 @@ test("베마이 r11 구성 화면 · 사물: every form has its drawing, every t
   assert.deepEqual([...src.matchAll(/@kind\("([SO]\d\d)"\)/g)].map((m) => m[1]).sort(), Object.keys(BASIC_FORMS).sort());
   const files = readdirSync(new URL("../tools/basic/objects/", import.meta.url)).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)).sort();
   assert.deepEqual(files, Object.keys(BASIC_OBJECTS).sort(), "run node tools/basic/objects/build.mjs after changing the list");
+});
+
+// 인트로는 첫 문장 뒤 (채널 정본 2026-12-30)
+test("베마이 인트로: the first sentence ends where the 원고 says, though the words carry no full stop", () => {
+  const spoken = (text) => text.split(" ").map((w, i) => [i * 0.5, i * 0.5 + 0.5, w]);
+  const w = spoken("오늘은 가게를 딱 10분 만에 정리해 드릴게요 골목에 가게가 하나 생겼다고 해보죠");
+  assert.equal(basicIntroAt(["오늘은 가게를 딱 십 분 만에 정리해 드릴게요. 골목에 가게가 하나 생겼다고 해 보죠."], w), 3.5, "a number read as words and other spacing");
+  assert.equal(basicIntroAt(["오늘은 가게를 딱 10분 만에 정리해 드릴게요", "골목에 가게가 하나 생겼다고 해 보죠."], w), 3.5, "a paragraph's end is a sentence's end");
+  const q = spoken("얼마예요? 하고 물으면 다들 웃어요 그럼 다시 물어요");
+  assert.equal(basicIntroAt(["\"얼마예요?\" 하고 물으면 다들 웃어요. 그럼 다시 물어요."], q), 2.5, "never inside the sentence, after a quoted question");
+  assert.equal(basicIntroAt(["오늘은 가게를 딱 십 분 만에 정리해 드릴게요."], w), undefined, "one sentence: the intro stays first");
+  assert.equal(basicIntroAt(["전혀 다른 문장입니다. 이것도 아닙니다."], spoken("하나 둘 셋 넷")), undefined);
+  const job = readFileSync(new URL("../lib/server/basic-storyboard-job.ts", import.meta.url), "utf8");
+  assert.match(job, /const introAt = input\.look === "r11" \? basicIntroAt\(input\.spoken \?\? \[\], input\.words\) : undefined;/);
+  assert.match(readFileSync(new URL("../lib/server/youtube-ai-jobs.ts", import.meta.url), "utf8"), /look: myin\.run\.basicLook, spoken: myinCleanScript\(myin\.markdown\)\.spoken \}\)/);
+  assert.match(readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /introAt === undefined \? \[\] : \[\{ from: introAt \}\]/, "a subtitle does not run over the intro");
+  // the guide the AI reads (정본 7절 8 · 9번)
+  assert.match(job, /1\.3초 인트로는 첫 문장이 끝난 뒤 한 번 저절로/);
+  assert.match(job, /\n8\. 큰 글자\(lines · title\)가 그때 들리는 말을 되풀이하지 않습니다/);
+  assert.match(job, /\n9\. 용어는 뜻풀이 카드보다 장면으로 먼저/);
+});
+
+const python = ["python3", "python"].find((name) => spawnSync(name, ["-c", "import wave"]).status === 0);
+test("베마이 인트로: cut in the silence after the first sentence, everything after it 39 frames later; a story without the place as before", { skip: !python && "needs python" }, () => {
+  const run = spawnSync(python, ["-c", `
+import array, math, os, sys, tempfile, wave
+sys.dont_write_bytecode = True; sys.path.insert(0, "tools/basic")
+import render as r
+voice = os.path.join(tempfile.mkdtemp(), "voice.wav")
+pcm = array.array("h")
+for i in range(8 * 16000):   # talks to 3.42 s (a short breath at 3.18), silent to 3.58, talks on; the words say 3.3
+    t = i / 16000
+    pcm.append(0 if 3.18 <= t < 3.24 or 3.42 <= t < 3.58 else int(9000 * math.sin(t * 1400)))
+with wave.open(voice, "wb") as w: w.setparams((1, 2, 16000, 0, "NONE", "")); w.writeframes(pcm.tobytes())
+sc = lambda a, b, **k: dict({"from": a, "to": b, "part": "S03", "lines": ["가"]}, **k)
+subs = [[0, 2.4, "하나"], [2.4, 3.29, "둘"], [3.29, 5, "셋"], [5, 6.9, "넷"]]
+story = {"duration": 7, "introAt": 3.3, "subtitles": subs, "scenes": [sc(0, 3.3), sc(3.3, 5, reveal=4), sc(5, 7)]}
+cut = r.Cut(story, voice)
+assert (cut.at, cut.on) == (105, 144), (cut.at, cut.on)   # 3.5 s, the middle of the real silence
+assert [(x["start"], x["end"]) for x in cut.rows] == [(0, 105), (144, 188), (188, cut.n)] and cut.n == 39 + 228
+assert cut.rows[1]["reveal_frame"] == 39 + 119
+assert [(s["start"], s["end"]) for s in cut.subs][:3] == [(0, 71), (71, 105), (144, 188)], cut.subs
+assert not [t for t in cut.ticks() if 105 < t < 144] and {0, 105, 144} <= set(cut.ticks())
+lines = r.srt(story, cut.clock).split("\\n")
+assert lines[5] == "00:00:02,400 --> 00:00:03,290" and lines[9] == "00:00:04,800 --> 00:00:06,300" and lines[13] == "00:00:06,300 --> 00:00:08,200", lines
+# one scene over both sentences: it goes on after the intro
+wide = r.Cut(dict(story, scenes=[sc(0, 5), sc(5, 7)]), voice)
+assert [(x["start"], x["end"]) for x in wide.rows] == [(0, 188), (188, wide.n)]
+# a list made before: the intro first, all of it as it was
+old = r.Cut({k: v for k, v in story.items() if k != "introAt"}, voice)
+assert (old.at, old.on, old.n) == (0, 39, 267) and [x["start"] for x in old.rows] == [39, 39 + 98, 39 + 149] and min(old.ticks()) == 39
+assert r.srt({"subtitles": subs}, old.clock).split("\\n")[1] == "00:00:01,300 --> 00:00:03,700"
+# the voice and the picture are parted at the same moment, the effect 0.4 s into the intro, the music from its end
+got = []; r.subprocess.run = lambda cmd, **kw: got.append(cmd[cmd.index("-filter_complex") + 1])
+from pathlib import Path
+r.encode(cut, "T", voice, Path("/A"), "O", False); r.encode(old, "T", voice, Path("/A"), "O", False)
+for piece in ("tpad=stop=2:stop_mode=clone,trim=end_frame=39", "trim=end_frame=105", "trim=start_frame=105:end_frame=228", "[head][logo][body]concat=n=3", f"atrim=end_sample={105 * 1600}", f"adelay={144 * 1600}S", f"adelay={105 * 1600 + 19200}S[fx]", "adelay=4800,afade"): assert piece in got[0], (piece, got[0])
+assert "tpad" not in got[1] and "[logo][body]concat=n=2" in got[1] and "adelay=1300,volume=2dB[voice]" in got[1] and "adelay=19200S[fx]" in got[1]
+`], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
 });

@@ -1414,8 +1414,6 @@ export async function screen(job, work, videoDir, out, mode = []) {
     "--photos", path.join(work, "assets", "situations"), "--captures", path.join(videoDir, "captures"), ...mode],
     { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" }, qaOf(out), () => "WORKER_SCREEN_FAILED");
 }
-/** The 1.3 s opening clip comes before the voice in a 베마이 video: its YouTube subtitles move by as much. */
-export const BASIC_OPENING_SECONDS = 1.3;
 const drawerOf = (job) => {
   const draw = job.renderer === "basic" ? basic : job.renderer === "broll" ? (job.storyboard?.look === "screen" ? screen : broll) : job.renderer === "r16" ? r16 : webShort;
   return async (...args) => { await takeInserts(job.storyboard, args[1], fetchTo); return draw(...args); };   // 장면에 넣은 그림 · 영상
@@ -1915,10 +1913,9 @@ export async function processMyinFinal() {
     if (ownRenderer(job)) {
       // the picture and the voice (brought to −14 LUFS) in one pass; its subtitles are drawn in and also go to YouTube as SRT
       await drawerOf(job)(job, work, videoDir, video);
-      const shift = job.renderer === "basic" ? BASIC_OPENING_SECONDS : 0;
-      // r16: the engine's own subtitle timing (it joins the chapters with its own gap), written next to the video
-      if (job.renderer === "r16") renameSync(video.replace(/\.mp4$/, ".srt"), path.join(videoDir, "subs_youtube.srt"));
-      else writeFileSync(path.join(videoDir, "subs_youtube.srt"), webShortSrt((job.storyboard.subtitles ?? []).map(([a, b, text]) => [a + shift, b + shift, text])));
+      // written next to the video with its own times: r16 joins the chapters with its own gap, 베마이 has its opening clip after the first sentence
+      if (job.renderer === "r16" || job.renderer === "basic") renameSync(video.replace(/\.mp4$/, ".srt"), path.join(videoDir, "subs_youtube.srt"));
+      else writeFileSync(path.join(videoDir, "subs_youtube.srt"), webShortSrt(job.storyboard.subtitles ?? []));
       // 피드용 1:1 · 4:5 (asked for on the OS): the same story drawn in each frame, with the same voice
       for (const size of Object.keys(job.sizeUploadUrls ?? {})) await webShort(job, work, videoDir, path.join(videoDir, `final_${size.replace(":", "x")}.mp4`), ["--format", size]);
     } else if (job.layout === "short") {

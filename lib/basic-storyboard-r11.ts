@@ -4,7 +4,8 @@
 // The renderer is tools/basic/look_r11.py + diagram_r11.py + s_forms.py.
 import { BASIC_SHAPES, basicShape } from "./basic-diagrams.ts";
 import { BASIC_OBJECTS } from "./basic-objects.ts";
-import { myinCueFinder } from "./myin-storyboard.ts";
+import { matchingBlocks, myinCueFinder, myinNorm } from "./myin-storyboard.ts";
+import { splitSentences } from "./youtube-voice-dirs.ts";
 import { wordIndex } from "./broll-storyboard.ts";
 import { quoteBreaks } from "./myin-subtitles.ts";
 
@@ -177,6 +178,29 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
     return scene;
   });
   return { issues, fuzzy, story: issues.length ? null : { renderer: "basic" as const, look: "r11" as const, duration: round(input.durationSeconds), scenes: out, subtitles: [] as [number, number, string][] } };
+}
+
+/** A quote's end is not the sentence's: 「"얼마예요?" 하고 물으면」. */
+const QUOTED = /["'”’」]$/, GOES_ON = /^(이?라고|이?라는|이?라며|이?라면|이?라던|하고|하는|하며|하면|하자|고 )/;
+/**
+ * 인트로 자리 (채널 정본 2026-12-30: 첫 문장 → 인트로 → 다음 문장): when the 원고's second sentence starts in the voice. The words carry no
+ * full stops (they are matched to the 원고 by their letters), so the sentence comes from the 원고; the renderer cuts in the silence next to it.
+ * undefined = the 원고 has one sentence or the words are not its own: the intro stays first.
+ */
+export function basicIntroAt(spoken: string[], words: Words) {
+  const sentences = spoken.flatMap(splitSentences);
+  let n = 1;
+  while (n < sentences.length && QUOTED.test(sentences[n - 1]) && GOES_ON.test(sentences[n])) n++;
+  const first = myinNorm(sentences.slice(0, n).join("")), next = myinNorm(sentences.slice(n).join("")).slice(0, 120);
+  if (!first || !next) return undefined;
+  const starts: number[] = []; let said = "";
+  for (const word of words) { starts.push(said.length); said += myinNorm(word[2]); if (said.length > first.length * 1.5 + 160) break; }
+  // the letters around the boundary that both have; digits read as words (「십 분」 · 10분) only move the ones before them
+  const block = matchingBlocks(first + next, said).find(([i, , size]) => size >= 2 && i + size > first.length);
+  if (!block) return undefined;
+  const at = block[1] + first.length - block[0];
+  const w = starts.reduce((best, start, k) => Math.abs(start - at) < Math.abs(starts[best] - at) ? k : best, 0);
+  return w > 0 && Math.abs(starts[w] - at) <= 3 ? round(words[w][0]) : undefined;
 }
 
 /**
