@@ -2,7 +2,7 @@
 // what to say comes from the 원고, which followed the channel's 집필 정본. The check is lib/basic-storyboard.ts.
 import { ApiError } from "@/lib/http";
 import { BASIC, BASIC_PARTS, BASIC_POSES, checkBasic, type BasicLook } from "@/lib/basic-storyboard";
-import { BASIC_R11, BASIC_R11_ART, BASIC_R11_BGS, BASIC_R11_HALF, BASIC_R11_POSES, BASIC_R11_TEXT } from "@/lib/basic-storyboard-r11";
+import { BASIC_R11, BASIC_R11_ART, BASIC_R11_BGS, BASIC_R11_HALF, BASIC_R11_POSES, BASIC_R11_TEXT, basicIntroAt } from "@/lib/basic-storyboard-r11";
 import { BASIC_DIAGRAMS, BASIC_FORMS, type BasicDiagram } from "@/lib/basic-diagrams";
 import { BASIC_OBJECTS } from "@/lib/basic-objects";
 import { saleScreens } from "./myin-storyboard-job";
@@ -38,13 +38,14 @@ function r11Card(input: { title: string; markdown: string; words: [number, numbe
 이 영상은 「베이직한 마케팅 이야기」 채널 영상입니다. 디자이너 가이드 r11대로 그려집니다(OS 문서 「베이직한 마케팅 이야기 — 화면 스타일 정본」, 문서 ID 5bea834c-259c-4b77-a7bd-2ee8359fd006). 원고의 말을 따라 장면을 나누고, 장면마다 화면 종류(part) · 배경(bg)과 화면 글자를 정합니다.
 - 말로 충분하면 문장 화면(S02 · S03 · S04)을, 관계 · 비교 · 순서 · 원인처럼 구조가 있으면 도식(D)이나 구성 화면(S13~S47)을, 물건 이야기는 사물 화면(O01~O03)을 씁니다. 말하려는 관계에서 고릅니다(가이드 7절).
 - 같은 생각이 이어지면 장면을 바꾸지 않습니다. 판단이 바뀌는 말에서 장면을 바꿉니다. 문장 중간의 말에서 바꿔도 됩니다. 디자이너가 편집한 영상은 9분에 89장면(한 장면 평균 6초)이었습니다.
-- 화면 글자는 원고를 그대로 옮기지 않고, 그 장면의 판단을 짧게 씁니다. 아래 자막(내레이션)은 화면 글자와 같아도 숨지 않습니다. 글자 수는 띄어쓰기와 문장부호까지 셉니다(강조 별표만 뺌).
+- 화면 글자는 원고를 그대로 옮기지 않고, 그 장면의 판단을 짧게 씁니다. 아래 자막(내레이션)은 화면 글자와 같아도 숨지 않아서, 같은 말을 쓰면 두 번 보입니다(지킬 것 8번). 글자 수는 띄어쓰기와 문장부호까지 셉니다(강조 별표만 뺌).
 - 강조할 낱말은 *별표*로 감쌉니다(문장 화면과, 도식 칸 설명에 *별표*라고 적힌 칸만). 달라지는 선택 · 맞서는 구절 · 개념어 · 숫자에만, 한 장면에 0~2곳. 메인 레드 바탕(S08)에는 쓰지 않습니다.
 - 숫자는 화면에 아라비아 숫자로 씁니다. 화면 글자는 받아쓰기와 달라도 됩니다. at · reveal · highlight만 받아쓰기 그대로입니다.
 - 답이 질문보다 먼저 보이면 안 됩니다: 둘째 줄 · 답 · 도식의 다음 묶음은 그 말이 들릴 때(reveal) 뜨고, 도식의 강조는 결론을 말할 때(highlight) 켜집니다.
-- 1.3초 도입 영상 · 소리 · 배경 음악 · 아래 자막은 저절로 들어갑니다. 자막은 화면이 답으로 바뀌는 말에서 저절로 끊깁니다.
+- 1.3초 인트로는 첫 문장이 끝난 뒤 한 번 저절로 나오고, 다음 문장으로 이어집니다. 장면으로 적지 않습니다. 첫 문장이 ${BASIC_R11.min}초보다 길면 다음 문장의 첫 말에서 새 장면을 시작합니다(인트로 뒤에 앞 화면이 다시 나오지 않게).
+- 소리 · 배경 음악 · 아래 자막도 저절로 들어갑니다. 자막은 화면이 답으로 바뀌는 말에서 저절로 끊깁니다.
 
-## 지킬 것 일곱 가지 (1~6은 디자이너의 2026-12-22 시험 영상 전후 비교, 7은 2026-12-29 정본)
+## 지킬 것 아홉 가지 (1~6은 디자이너의 2026-12-22 시험 영상 전후 비교, 7은 2026-12-29 · 8과 9는 2026-12-30 정본)
 1. 질문과 답을 나눕니다. 화자가 묻고 답하는 말은 S04로 질문을 크게 먼저 띄우고, 답은 말이 시작될 때(reveal) 띄웁니다. 작은 상황 줄만 오래 떠 있는 화면을 만들지 않습니다.
 2. 말로 설명하는 차이(두 물건, 여러 개 중 하나)는 글자 대신 나란히 놓습니다 — 사물 화면 O01 · O02 · O03, 뜻이 갈리면 S24, 고쳐 쓰면 S27.
 3. 순서는 단계마다 칸을 나눕니다. 「다른 점, 한 문장」처럼 두 단계를 한 칸에 묶지 않습니다(D09는 다섯 칸까지).
@@ -52,6 +53,9 @@ function r11Card(input: { title: string; markdown: string; words: [number, numbe
 5. 감정이 핵심인 대목은 글자 대신 인물 그림으로 보여 줍니다(「직원이 5명도 안 됐을 때」 → 밤늦게 일하는 인물 A01 · L02).
 6. 도식 옆 설명은 줄입니다. 도식만으로 알 수 있으면 덧붙이지 않습니다.
 7. 캐릭터와 문장을 한 화면에 나란히 두지 않습니다. 캐릭터가 필요하면 그림만 가운데에(C04 · A01), 문장이 필요하면 캐릭터 없이 문장 화면을 씁니다. 말은 아래 자막이 전합니다. 둘 다 필요하면 장면을 나눠 따로 보여 줍니다. A02는 그림에 짧은 이름을 붙일 때만 씁니다.
+8. 큰 글자(lines · title)가 그때 들리는 말을 되풀이하지 않습니다. 이 순서로 고릅니다: ① 행동이나 상황이면 그림(A01) ② 순서나 비교면 도식 ③ 글자가 필요하면 그 말에 없는 질문이나 핵심어만(「여기서 끝이 아니에요」 → 「구매 다음은 ?」). 맞는 그림이 목록에 없을 때도 핵심어만 남긴 문장 화면을 씁니다. 말과 같아도 되는 것은 둘뿐입니다: 꼭 기억해야 할 결론 한 문장, 말로 묻는 질문을 혼자 크게 띄우는 화면(S02 · S03 · S04).
+9. 용어는 뜻풀이 카드보다 장면으로 먼저 보여 줍니다. 앞에서 나온 예시와 맞는 그림이 목록에 있으면 그 그림에 용어 이름만 붙입니다(A02, 이름 ${BASIC_R11_HALF.core}자까지). 용어 정의 카드(S35)는 떠올릴 예시가 없거나 맞는 그림이 없을 때만 씁니다.
+- 제출하기 전에 장면마다 lines와 title을 그 장면에서 들리는 말과 나란히 놓고, 거의 같은 말이면 8번대로 고칩니다.
 
 ## 배경 (bg)
 ${Object.entries(BASIC_R11_BGS).map(([k, v]) => `- ${k}: ${v}`).join("\n")}
@@ -147,12 +151,14 @@ result = ${BASIC_STORYBOARD_SHAPE}
 }
 
 /** The submitted scene list, timed for the renderer, in the shape saveMyinStoryboard keeps. */
-export function checkBasicResult(value: unknown, input: { words: [number, number, string][]; durationSeconds: number; look?: BasicLook }) {
+export function checkBasicResult(value: unknown, input: { words: [number, number, string][]; durationSeconds: number; look?: BasicLook; spoken?: string[] }) {
   const result = (value ?? {}) as { storyboard?: unknown; suggestions?: unknown };
   const checked = checkBasic(result.storyboard, input);   // input.look: the run's 화면 스타일
   if (checked.issues.length || !checked.story) throw new ApiError(422, "MYIN_STORYBOARD_ISSUES", `장면표 검사에서 걸린 곳 ${checked.issues.length}개: ${checked.issues.join(" / ")}`);
   const suggestions = Array.isArray(result.suggestions) ? result.suggestions.map(String).filter(Boolean).slice(0, 20) : [];
-  return { storyboard: checked.story as unknown as Record<string, unknown>, assets: [], fuzzy: checked.fuzzy,
+  // 인트로는 첫 문장 뒤 (정본 2026-12-30): a list made from now on carries the place; one without it is drawn with the intro first, as it was.
+  const introAt = input.look === "r11" ? basicIntroAt(input.spoken ?? [], input.words) : undefined;
+  return { storyboard: { ...checked.story, ...(introAt === undefined ? {} : { introAt }) } as unknown as Record<string, unknown>, assets: [], fuzzy: checked.fuzzy,
     reasons: { metaphors: "베마이 관점형은 비유 장면 대신 가운데 문장과 캐릭터예요.", cta: "베마이 관점형은 말로 구독을 권하지 않아요.", summary: "베마이 관점형은 한 장 정리가 없어요." },
     notes: suggestions.map((s) => `제안: ${s}`) };
 }

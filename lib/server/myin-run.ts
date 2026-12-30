@@ -1485,8 +1485,10 @@ async function subtitleState(service: Service, run: MyinRun, withStory = false) 
   const ass = String(bundle.subtitlesAss ?? "");
   const words = bundle.words ?? [], r11 = run.renderer === "basic" && run.basicLook === "r11";
   const story = run.storyboard && (r11 || withStory) ? await storyboardJson(service, run).catch(() => null) : null;
-  // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question; one a person parted stays as they did.
-  const scenes = r11 ? story?.scenes as unknown as { from: number; reveal?: number }[] | undefined : undefined;
+  // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question, and where the 인트로 comes in; one a
+  // person parted stays as they did.
+  const introAt = story?.introAt as number | undefined;
+  const scenes = r11 && story ? [...story.scenes as unknown as { from: number; reveal?: number }[], ...(introAt === undefined ? [] : [{ from: introAt }])] : undefined;
   const cut: SubtitleCut | undefined = scenes && ((row) => cutSubtitles([row], words, scenes));
   const edits = run.subtitleEdits?.lines ?? [], edited = applySubtitleEdits(ass, edits, words, cut);
   // An edit that only holds a line together (the drawing would part it) changes no word of the ASS, so it is named here.
