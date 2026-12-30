@@ -3,7 +3,7 @@
 import { ApiError } from "@/lib/http";
 import { BASIC, BASIC_PARTS, BASIC_POSES, checkBasic, type BasicLook } from "@/lib/basic-storyboard";
 import { BASIC_R11, BASIC_R11_ART, BASIC_R11_BGS, BASIC_R11_HALF, BASIC_R11_POSES, BASIC_R11_TEXT, basicIntroAt } from "@/lib/basic-storyboard-r11";
-import { BASIC_DIAGRAMS, BASIC_FORMS, type BasicDiagram } from "@/lib/basic-diagrams";
+import { BASIC_DIAGRAMS, BASIC_FORMS, BASIC_SCREENS, SCREEN_CAPTION, type BasicDiagram } from "@/lib/basic-diagrams";
 import { BASIC_OBJECTS } from "@/lib/basic-objects";
 import { saleScreens } from "./myin-storyboard-job";
 
@@ -11,7 +11,7 @@ export const BASIC_STORYBOARD_SHAPE = `{"storyboard": {"scenes": [{"at": "원고
 
 // 화면 스타일 r11 (디자이너 가이드 r11): the guide's scene numbers, the 36 diagrams and backgrounds by role. The guide is the OS document
 // 「베이직한 마케팅 이야기 — 화면 스타일 정본」; the check is lib/basic-storyboard-r11.ts.
-export const BASIC_R11_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 말", "part": "S03", "bg": "black", "lines": ["누구한테 *팔지?*"]}, {"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "part": "S04", "bg": "black", "lines": ["로고는 언제 만들까요?", "*맨 뒤*에 나와요"], "reveal": "답으로 바뀌는 말"}, {"at": "…", "part": "D09", "bg": "gray", "title": "브랜드를 만드는 순서", "items": ["던질 한마디", "다른 점", "한 문장", "로고"], "reveal": ["둘째 칸이 뜨는 말", "셋째 칸이 뜨는 말", "넷째 칸이 뜨는 말"]}, {"at": "…", "part": "S24", "bg": "gray", "title": "고급스럽다는 건 뭘까요?", "items": ["화려하게", "눈에 확 띄게", "심플하게", "군더더기 없이"], "reveal": ["오른쪽 원이 뜨는 말"], "focus": 2, "highlight": "강조가 켜지는 말"}, {"at": "…", "part": "O01", "bg": "gray", "title": "무엇이 눈에 들어왔을까요?", "objects": ["diffuser"], "focus": 3, "items": ["비슷한 디퓨저들", "노란 병"], "reveal": ["하나가 표시되는 말"], "caption": "검색 장면 예시"}, {"at": "…", "part": "C04", "bg": "gray", "pose": "ok"}, {"at": "…", "part": "S08", "bg": "red", "lines": ["두 번째 질문"]}, {"at": "…", "part": "A01", "bg": "white", "art": "M05"}, {"at": "…", "part": "A02", "bg": "gray", "art": "B02", "lines": ["고객 *인터뷰*"]}, {"at": "마지막 장면이 시작되는 말", "part": "S48", "bg": "gray", "lines": ["우리 브랜드의", "한마디는 뭔가요?"]}]}, "suggestions": ["담당자에게 남길 말(선택)"]}`;
+export const BASIC_R11_SHAPE = `{"storyboard": {"scenes": [{"at": "원고 첫 말", "part": "S03", "bg": "black", "lines": ["누구한테 *팔지?*"]}, {"at": "장면이 시작되는 말(받아쓰기 그대로 4~12자)", "part": "S04", "bg": "black", "lines": ["로고는 언제 만들까요?", "*맨 뒤*에 나와요"], "reveal": "답으로 바뀌는 말"}, {"at": "…", "part": "D09", "bg": "gray", "title": "브랜드를 만드는 순서", "items": ["던질 한마디", "다른 점", "한 문장", "로고"], "reveal": ["둘째 칸이 뜨는 말", "셋째 칸이 뜨는 말", "넷째 칸이 뜨는 말"]}, {"at": "…", "part": "S24", "bg": "gray", "title": "고급스럽다는 건 뭘까요?", "items": ["화려하게", "눈에 확 띄게", "심플하게", "군더더기 없이"], "reveal": ["오른쪽 원이 뜨는 말"], "focus": 2, "highlight": "강조가 켜지는 말"}, {"at": "…", "part": "O01", "bg": "gray", "title": "무엇이 눈에 들어왔을까요?", "objects": ["diffuser"], "focus": 3, "items": ["비슷한 디퓨저들", "노란 병"], "reveal": ["하나가 표시되는 말"], "caption": "검색 장면 예시"}, {"at": "…", "part": "S12", "bg": "gray", "objects": ["croissant"], "items": ["동네 빵집", "소금빵 나왔어요"], "reveal": []}, {"at": "…", "part": "C04", "bg": "gray", "pose": "ok"}, {"at": "…", "part": "S08", "bg": "red", "lines": ["두 번째 질문"]}, {"at": "…", "part": "A01", "bg": "white", "art": "M05"}, {"at": "…", "part": "A02", "bg": "gray", "art": "B02", "lines": ["고객 *인터뷰*"]}, {"at": "마지막 장면이 시작되는 말", "part": "S48", "bg": "gray", "lines": ["우리 브랜드의", "한마디는 뭔가요?"]}]}, "suggestions": ["담당자에게 남길 말(선택)"]}`;
 
 /** One type for the card: what it is for, what each label says, how many reveals and which label may be emphasised — for each count it takes. */
 function shapeLine(code: string, d: BasicDiagram) {
@@ -45,7 +45,7 @@ function r11Card(input: { title: string; markdown: string; words: [number, numbe
 - 1.3초 인트로는 첫 문장이 끝난 뒤 한 번 저절로 나오고, 다음 문장으로 이어집니다. 장면으로 적지 않습니다. 첫 문장이 ${BASIC_R11.min}초보다 길면 다음 문장의 첫 말에서 새 장면을 시작합니다(인트로 뒤에 앞 화면이 다시 나오지 않게).
 - 소리 · 배경 음악 · 아래 자막도 저절로 들어갑니다. 자막은 화면이 답으로 바뀌는 말에서 저절로 끊깁니다.
 
-## 지킬 것 아홉 가지 (1~6은 디자이너의 2026-12-22 시험 영상 전후 비교, 7은 2026-12-29 · 8과 9는 2026-12-30 정본)
+## 지킬 것 열 가지 (1~6은 디자이너의 2026-12-22 시험 영상 전후 비교, 7은 2026-12-29 · 8~10은 2026-12-30 정본)
 1. 질문과 답을 나눕니다. 화자가 묻고 답하는 말은 S04로 질문을 크게 먼저 띄우고, 답은 말이 시작될 때(reveal) 띄웁니다. 작은 상황 줄만 오래 떠 있는 화면을 만들지 않습니다.
 2. 말로 설명하는 차이(두 물건, 여러 개 중 하나)는 글자 대신 나란히 놓습니다 — 사물 화면 O01 · O02 · O03, 뜻이 갈리면 S24, 고쳐 쓰면 S27.
 3. 순서는 단계마다 칸을 나눕니다. 「다른 점, 한 문장」처럼 두 단계를 한 칸에 묶지 않습니다(D09는 다섯 칸까지).
@@ -55,6 +55,7 @@ function r11Card(input: { title: string; markdown: string; words: [number, numbe
 7. 캐릭터와 문장을 한 화면에 나란히 두지 않습니다. 캐릭터가 필요하면 그림만 가운데에(C04 · A01), 문장이 필요하면 캐릭터 없이 문장 화면을 씁니다. 말은 아래 자막이 전합니다. 둘 다 필요하면 장면을 나눠 따로 보여 줍니다. A02는 그림에 짧은 이름을 붙일 때만 씁니다.
 8. 큰 글자(lines · title)가 그때 들리는 말을 되풀이하지 않습니다. 이 순서로 고릅니다: ① 행동이나 상황이면 그림(A01) ② 순서나 비교면 도식 ③ 글자가 필요하면 그 말에 없는 질문이나 핵심어만(「여기서 끝이 아니에요」 → 「구매 다음은 ?」). 맞는 그림이 목록에 없을 때도 핵심어만 남긴 문장 화면을 씁니다. 말과 같아도 되는 것은 둘뿐입니다: 꼭 기억해야 할 결론 한 문장, 말로 묻는 질문을 혼자 크게 띄우는 화면(S02 · S03 · S04).
 9. 용어는 뜻풀이 카드보다 장면으로 먼저 보여 줍니다. 앞에서 나온 예시와 맞는 그림이 목록에 있으면 그 그림에 용어 이름만 붙입니다(A02, 이름 ${BASIC_R11_HALF.core}자까지). 용어 정의 카드(S35)는 떠올릴 예시가 없거나 맞는 그림이 없을 때만 씁니다.
+10. 실제 화면(S12 휴대폰 · S10 상세페이지 · S10R 후기)은 두 때만 씁니다: 말 속 사람이 그 화면을 보고 있을 때, 화면 모양을 봐야 말이 이해될 때. 그 밖에는 문장 화면 · 도식 · 원화를 씁니다. 화면만 크게 나오고 옆에 큰 글자는 없습니다. 화면 안 작은 글자에 핵심 설명을 맡기지 않습니다(말은 자막이 전합니다).
 - 제출하기 전에 장면마다 lines와 title을 그 장면에서 들리는 말과 나란히 놓고, 거의 같은 말이면 8번대로 고칩니다.
 
 ## 배경 (bg)
@@ -83,10 +84,17 @@ ${list(BASIC_DIAGRAMS)}
 
 ## 구성 화면 · 사물 화면 (part S13~S47 · O01~O03) — 쓰는 법은 도식과 같습니다
 ${list(BASIC_FORMS)}
-- objects(O01 · O02 · O03만): 사물 그림 이름입니다. ${Object.entries(BASIC_OBJECTS).map(([k, v]) => `${k}(${v})`).join(" · ")}
+
+## 실제 화면 (part S12 · S10 · S10R) — 지킬 것 10번의 두 때만
+${list(BASIC_SCREENS)}
+- objects 한 개: 화면 속 사진 자리에 들어갈 사물 그림입니다. 담당자가 나중에 사진을 올리면 그 사진으로 바뀝니다. 사진이 있으면 좋은 장면은 suggestions에 「○번 장면: ○○ 사진」을 적습니다.
+- 아래 「${SCREEN_CAPTION}」는 저절로 들어갑니다. caption을 적지 않습니다. 가게 이름은 실제 있는 가게나 상표를 쓰지 않습니다(「동네 빵집」). 후기 글 · 별점 숫자 · 판매 수치를 지어내지 않습니다.
+
+## 사물 그림
+- objects(O01 · O02 · O03 · S12 · S10 · S10R만): 사물 그림 이름입니다. ${Object.entries(BASIC_OBJECTS).map(([k, v]) => `${k}(${v})`).join(" · ")}
 - 같은 그림을 두 번 써도 됩니다(따라 만든 물건, 늘어난 물건). 맞는 사물 그림이 없으면 문장 화면이나 도식을 쓰고, suggestions에 「○번 장면: ○○ 그림이 있으면 좋겠음」을 적습니다.
 
-## 도식 · 구성 화면 · 사물 화면이 함께 지킬 것
+## 도식 · 구성 화면 · 사물 화면 · 실제 화면이 함께 지킬 것
 - title: 위 제목 ${BASIC_R11.title}자까지(질문이나 비교 기준). items는 위 순서 그대로, 글자 수 안에서 씁니다(길면 문장을 줄임).
 - reveal: 다음 묶음이 뜨는 말들(배열, 순서대로, 이 장면 안의 말). 「뜨는 순서 [0,1] → [2]」는 items 번호(0부터)로, 첫 묶음 [0,1]은 장면과 함께, 다음 묶음 [2]는 첫 reveal에서 뜬다는 뜻입니다.
 - focus: 강조할 항목 번호(0부터), highlight: 강조가 켜지는 말(마지막 묶음이 뜬 뒤). 강조가 필요 없으면 둘 다 뺍니다. 「focus 꼭 필요」인 화면은 focus만 적습니다.

@@ -1,8 +1,8 @@
 // 베마이 장면표 · 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15). The scene numbers are the guide's: S02 · S03 · S04 · S08 text screens,
-// D01–D36 diagrams, S13–S47 cards and tables and O01–O03 things (lib/basic-diagrams.ts), the character alone C04, the
+// D01–D36 diagrams, S13–S47 cards and tables, O01–O03 things and S10 · S12 screens (lib/basic-diagrams.ts), the character alone C04, the
 // designer's 원화 screens A01 · A02 and the end screen S48. A run made before r11 keeps v6 and its own numbers (lib/basic-storyboard.ts).
-// The renderer is tools/basic/look_r11.py + diagram_r11.py + s_forms.py.
-import { BASIC_SHAPES, basicShape } from "./basic-diagrams.ts";
+// The renderer is tools/basic/look_r11.py + diagram_r11.py + s_forms.py + s_screens.py.
+import { BASIC_SHAPES, basicShape, SCREEN_CAPTION } from "./basic-diagrams.ts";
 import { BASIC_OBJECTS } from "./basic-objects.ts";
 import { matchingBlocks, myinCueFinder, myinNorm } from "./myin-storyboard.ts";
 import { splitSentences } from "./youtube-voice-dirs.ts";
@@ -44,6 +44,7 @@ export const BASIC_R11_HALF = { core: 8, end: 10 } as const;
 type Bg = keyof typeof BASIC_R11_BGS;
 const ONLY_BG: Record<string, Bg[]> = { S03: ["black"], S08: ["red"], C04: ["white", "gray"], A01: ["white", "gray"], A02: ["white", "gray"], S48: ["white", "gray"] };
 const DIAGRAM_BG: Bg[] = ["gray", "white"];
+const OBJECT_PARTS = Object.keys(BASIC_SHAPES).filter((k) => BASIC_SHAPES[k].objects);
 
 export interface BasicR11Scene { from: number; to: number; at: string; part: string; bg: Bg; lines?: string[]; pose?: string; art?: string; caption?: string;
   reveal?: number; title?: string; items?: string[]; objects?: string[]; appear?: number[]; highlight?: number; focus?: number }
@@ -86,7 +87,7 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
     const caption = str(sc.caption);
     if (caption.length > BASIC_R11.caption) issues.push(`${where} 작은 캡션(caption)은 ${BASIC_R11.caption}자까지예요(지금 ${caption.length}자).`);
     if (caption && (part === "S48" || part === "A01" || part === "C04")) issues.push(`${where} ${part}에는 캡션(caption)을 쓰지 않아요.`);
-    if (caption) scene.caption = caption;
+    if (caption || kind?.screen) scene.caption = kind?.screen ? SCREEN_CAPTION : caption;
     // 완성된 화면을 읽을 시간 (가이드 6쪽): the last thing to appear, then hold seconds without a change
     const held = (last: number, what: string) => {
       if (starts[n] && to - last < BASIC_R11.hold - 0.01) issues.push(`${where} ${what} 뜬 뒤 ${round(to - last)}초 만에 장면이 끝나요 — 마지막 것이 뜨고 ${BASIC_R11.hold}초는 그대로 둬요(다음 장면을 늦추거나 더 앞의 말에서 띄워요).`);
@@ -105,10 +106,10 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
       });
       const objects = Array.isArray(sc.objects) ? sc.objects.map(str) : [];
       if (kind.objects) {
-        const need = part === "O01" ? 1 : items.length;
+        const need = kind.objects[1] === 1 ? 1 : items.length;
         if (objects.length !== need || objects.some((o) => !(o in BASIC_OBJECTS))) issues.push(`${where} ${part}의 objects(사물 그림 이름)는 ${need}개이고 목록에 있는 이름이어야 해요(지금 ${objects.join(" · ") || "(비어 있음)"}).`);
         scene.objects = objects;
-      } else if (objects.length) issues.push(`${where} ${part}에는 objects를 쓰지 않아요 — O01 · O02 · O03에만 써요.`);
+      } else if (objects.length) issues.push(`${where} ${part}에는 objects를 쓰지 않아요 — ${OBJECT_PARTS.join(" · ")}에만 써요.`);
       const reveal = Array.isArray(sc.reveal) ? sc.reveal.map(str) : [];
       if (reveal.length !== diagram.groups.length - 1 || reveal.some((r) => !r)) issues.push(`${where} ${part}는 reveal 문구가 ${diagram.groups.length - 1}개예요(묶음이 하나씩 뜨는 말, 지금 ${reveal.length}개).`);
       const appear = Array<number>(diagram.items.length).fill(round(from));

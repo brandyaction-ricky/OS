@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { checkBasic } from "../lib/basic-storyboard.ts";
-import { BASIC_DIAGRAMS, BASIC_FORMS, BASIC_SHAPES, basicShape } from "../lib/basic-diagrams.ts";
+import { BASIC_DIAGRAMS, BASIC_FORMS, BASIC_SCREENS, BASIC_SHAPES, basicShape } from "../lib/basic-diagrams.ts";
 import { BASIC_OBJECTS } from "../lib/basic-objects.ts";
 import { basicIntroAt, cutSubtitles } from "../lib/basic-storyboard-r11.ts";
 import { settingsPlace } from "../lib/myin-local.ts";
@@ -226,6 +227,46 @@ test("베마이 r11 구성 화면 · 사물: every form has its drawing, every t
   assert.deepEqual([...src.matchAll(/@kind\("([SO]\d\d)"\)/g)].map((m) => m[1]).sort(), Object.keys(BASIC_FORMS).sort());
   const files = readdirSync(new URL("../tools/basic/objects/", import.meta.url)).filter((f) => f.endsWith(".png")).map((f) => f.slice(0, -4)).sort();
   assert.deepEqual(files, Object.keys(BASIC_OBJECTS).sort(), "run node tools/basic/objects/build.mjs after changing the list");
+});
+
+// 실제 화면 S10 · S12 (대표 확정 견본 2026-12-30): the screen alone, large, always marked as made
+test("베마이 r11 실제 화면: 휴대폰 · 상세페이지 · 후기 are checked like the other shapes and always say 화면 예시", () => {
+  const post = one({ part: "S12", bg: "gray", objects: ["croissant"], items: ["동네 빵집", "소금빵 나왔어요"] });
+  assert.deepEqual(post.issues, []);
+  assert.deepEqual([post.story.scenes[1].caption, post.story.scenes[1].objects, post.story.scenes[1].appear], ["화면 예시", ["croissant"], [2.4, 2.4]]);
+  const pair = one({ part: "S12", bg: "white", objects: ["croissant"], items: ["동네 빵집", "갓 구운 소금빵", "주문하러 가기", "소금빵 나왔어요"], reveal: ["광고를 꼭"], caption: "실제 화면" });
+  assert.deepEqual(pair.issues, []);
+  assert.equal(pair.story.scenes[1].caption, "화면 예시", "a made screen is never called a real one");
+  assert.deepEqual(pair.story.scenes[1].appear, [2.4, 2.4, 2.4, 4.2]);
+  assert.deepEqual(one({ part: "S10", bg: "gray", objects: ["shirt"], items: ["여름 티셔츠", "사이즈표"], reveal: ["광고를 꼭"] }).issues, []);
+  assert.deepEqual(one({ part: "S10R", bg: "gray", objects: ["croissant"], items: ["소금빵"] }).issues, []);
+  const text = [one({ part: "S12", bg: "red", objects: ["croissant"], items: ["동네 빵집", "소금빵 나왔어요"] }), one({ part: "S10R", bg: "gray", title: "후기", items: ["소금빵"] })].flatMap((r) => r.issues).join("\n");
+  assert.match(text, /S12의 bg\(배경\)는 gray · white 중 하나/, "never on red or black");
+  assert.match(text, /S10R 후기 화면 — 제목\(title\) 없이/); assert.match(text, /S10R의 objects\(사물 그림 이름\)는 1개/);
+  const src = readFileSync(new URL("../tools/basic/s_screens.py", import.meta.url), "utf8");
+  assert.deepEqual([...src.matchAll(/@kind\("([^"]+)"\)/g)].map((m) => m[1]).sort(), Object.keys(BASIC_SCREENS).sort());
+  const job = readFileSync(new URL("../lib/server/basic-storyboard-job.ts", import.meta.url), "utf8");
+  assert.match(job, /\n10\. 실제 화면\(S12 휴대폰 · S10 상세페이지 · S10R 후기\)은 두 때만/);
+});
+
+test("베마이 r11 실제 화면: drawn above the caption and the subtitle, with the photo or the drawing in its place", { skip: spawnSync("python3", ["-c", "import PIL"]).status !== 0 || !existsSync(path.join(process.env.BASIC_ASSETS ?? "", "fonts", "Paperlogy-7Bold.ttf")) ? "needs Pillow and BASIC_ASSETS" : false }, () => {
+  const run = spawnSync("python3", ["-c", `
+import os, sys, tempfile
+sys.dont_write_bytecode = True; sys.path.insert(0, "tools/basic")
+from PIL import Image
+import look_r11 as L
+photo = os.path.join(tempfile.mkdtemp(), "p.png"); Image.new("RGBA", (300, 200), (0, 90, 255, 255)).save(photo)
+blue = lambda im: im.convert("RGB").getpixel((960, 420)) == (0, 90, 255)
+def scene(part, items, **k): return dict({"part": part, "bg": "gray", "items": items, "objects": ["shirt"], "start": 0, "end": 90, "caption": "화면 예시", "appear_frames": [0] * (len(items) - 1) + [40 if part == "S10" and len(items) == 2 or len(items) == 4 else 0]}, **k)
+for part, items in (("S12", ["여덟글자가게이름", "열두 글자까지 한 줄이에요"]), ("S12", ["가게", "한 줄", "열 글자 버튼이에요"]), ("S12", ["가게", "광고 한 줄", "버튼", "게시물 한 줄"]), ("S10", ["열 글자까지 상품명"]), ("S10", ["상품", "사이즈표"]), ("S10R", ["소금빵"])):
+    sc = scene(part, items); box = L.body(sc, 89).getbbox()
+    assert box[0] >= 160 and box[1] >= 20 and box[3] <= 866, (part, items, box)
+    im = L.render_frame(sc, None, None, 89); clear = im.crop((0, 912, 1920, 1080)); assert len(clear.getcolors(9999)) == 1, (part, "nothing at the subtitle")
+    if len(items) != 4 and part == "S12": assert not blue(im) and blue(L.render_frame(dict(sc, photo=photo), None, None, 89)), part
+early, late = (L.body(scene("S10", ["상품", "사이즈표"]), f) for f in (39, 89))
+assert early.tobytes() != late.tobytes() and early.crop((360, 70, 900, 830)).tobytes() == late.crop((360, 70, 900, 830)).tobytes(), "what is missing comes with its word, the rest stays"
+`], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
 });
 
 // 인트로는 첫 문장 뒤 (채널 정본 2026-12-30)
