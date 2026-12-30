@@ -15,6 +15,8 @@
 - 서버 전용 `KKACHI_OWNER_ID`에는 OS 작성자 ID, `KKACHI_THREADS_ID`에는 해당 소유자의 비공개 Threads 연결에 저장된 외부 계정 ID를 둔다. 표시명도 ai.kkachi와 일치해야 한다. 토큰, 발행 계정 키, 파일 접근 주소를 환경 예시나 원고에 복사하지 않는다.
 - 서버와 영상 처리기 양쪽에 독립적인 `KKACHI_VIDEO_WORKER_SECRET`을 설정한다. 비밀 저장소에서 32자 이상 무작위로 발급한다. 서버는 실제 로그인, 비공개 저장소, 검수 API를 사용하고 데모 환경에서는 처리기를 막는다.
 - 처리기는 신뢰하는 별도 실행 환경에서 Node 24, FFmpeg(libass, libx264, AAC), ffprobe, fontconfig와 한글 글꼴이 필요하다. `OS_URL`은 해당 OS의 HTTPS 주소다. 음성 인식과 번역을 사용할 때만 처리기 쪽에 `OPENAI_API_KEY`가 필요하다. 처리기에 DB 키와 Meta 토큰을 제공하지 않는다. 필요하면 `KKACHI_FFMPEG`, `KKACHI_FFPROBE`, `KKACHI_KOREAN_FONT`, `KKACHI_TRANSLATION_MODEL`을 지정한다.
+- 인터뷰의 인명과 제품명은 처리기에서 선택적으로 `KKACHI_CAPTION_GLOSSARY`에 원고 ID별로 등록한다. 예시는 `{"draft-id":[{"original":"Example","ko":"예시"}]}`이다. 해당 원고의 이름만 음성 인식과 번역에 전달한다. 원고당 최대 12개까지 지정한다.
+- 번역 모델은 JSON Schema 기반 구조화 출력을 지원해야 한다. 원문과 번역을 구간별로 짝지어 원문 불일치나 누락을 검사한다. 검수자는 실제 재생 화면에서 발화 시점, 고유명사와 문장 연결을 확인하고 어색한 자막을 수정한 뒤 새 영상을 확인한다.
 - 먼저 `node tools/threads-video-worker.mjs --once`로 하나를 확인한 뒤 상시 작업은 같은 명령에서 --once를 뺀다. 처리기는 준비된 영상 하나만 가져와 구간을 추출하고, 자막이 켜져 있으면 음성을 전사하고 대사를 한국어로 옮긴다. 오류나 빈 번역은 검수 대기로 넘기지 않는다. 수정한 자막은 전사·번역을 반복하지 않는다. 처리 후 임시 파일을 삭제한다. 업로드 중 이탈한 원본과 교체한 파일은 보관 정책에 따라 별도로 정리한다.
 - 자동 연결을 원할 때만 서버에 `KKACHI_AUTO_PREPARE=true`와 `KKACHI_VIDEO_LIBRARY`를 설정한다. 후자는 비공개 버킷 내 사용 허가된 원본 목록을 담은 JSON 배열이다. 아래는 가상 예시다. 실제 사용 허가와 자막 처리 비용을 확인하기 전에는 자동 준비를 끈다.
 

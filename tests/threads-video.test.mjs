@@ -9,7 +9,7 @@ import ts from "typescript";
 import { z } from "zod";
 import * as crypto from "node:crypto";
 import * as rules from "../lib/threads-video.ts";
-import { render, captions, subtitleFile, processOne } from "../tools/threads-video-worker.mjs";
+import { render, captions, glossaryFor, subtitleFile, processOne } from "../tools/threads-video-worker.mjs";
 
 const yt = "https://www.youtube.com/watch?v=a1234567890&t=441s";
 const li = "https://www.linkedin.com/posts/fixture_activity-12345678901234-test";
@@ -44,24 +44,41 @@ const sample = [
   { start: 0.1, end: 1.75, original: "This is a test clip.", ko: "한글 자막을 확인하는 테스트 영상입니다." },
   { start: 1.8, end: 3.8, original: "Check the numbers.", ko: "수치와 고유명사를 확인하세요." },
 ];
-async function mockCaptions(lines) {
+const pairs = Object.fromEntries(sample.map(({ original, ko }, i) => ["s" + i, { original, ko }]));
+async function mockCaptions(lines, glossary = []) {
   const calls = [];
-  const result = await captions(Buffer.from("test"), 4, "fixture", async (url, init) => {
+  const get = async (url, init) => {
     calls.push(url);
     if (url.endsWith("transcriptions")) {
       assert.equal(init.body.get("timestamp_granularities[]"), "segment");
+      assert.equal(init.body.get("prompt"), glossary.map((g) => g.original).join(", ") || null);
       return Response.json({ segments: sample.map((c) => ({ ...c, text: c.original })) });
     }
-    return Response.json({ choices: [{ message: { content: JSON.stringify({ lines }) } }] });
-  });
+    const { response_format, messages } = JSON.parse(init.body);
+    assert.equal(response_format.type, "json_schema");
+    assert.ok(response_format.json_schema.strict);
+    assert.deepEqual(response_format.json_schema.schema.required, ["s0", "s1"]);
+    assert.deepEqual(JSON.parse(messages[1].content).glossary, glossary);
+    return Response.json({ choices: [{ message: { content: JSON.stringify(lines) } }] });
+  };
+  const result = await captions(Buffer.from("test"), 4, "fixture", get, glossary);
   assert.equal(calls.length, 2);
   return result;
 }
-test("segments stay aligned, omitted or reordered translations fail closed", async () => {
-  const lines = sample.map((c, index) => ({ index, ko: c.ko }));
-  assert.deepEqual(await mockCaptions(lines), sample);
-  await assert.rejects(mockCaptions(lines.slice(1)));
-  await assert.rejects(mockCaptions(lines.reverse()));
+test("proper noun hints only apply to the requested draft", async () => {
+  const names = [{ original: "Test Name", ko: "테스트 이름" }];
+  const settings = JSON.stringify({ draft: names });
+  assert.deepEqual(glossaryFor("other", settings), []);
+  assert.deepEqual(glossaryFor("draft", settings), names);
+  assert.throws(() => glossaryFor("draft", '{"draft":[{"original":"Name"}]}'));
+  assert.deepEqual(await mockCaptions(pairs, glossaryFor("draft", settings)), sample);
+});
+test("keyed translations preserve order and reject dropped, added or mismatched segments", async () => {
+  assert.deepEqual(await mockCaptions({ s1: pairs.s1, s0: pairs.s0 }), sample);
+  await assert.rejects(mockCaptions({ s0: pairs.s0 }), /translation/);
+  await assert.rejects(mockCaptions({ ...pairs, s2: pairs.s1 }), /translation/);
+  await assert.rejects(mockCaptions({ s1: pairs.s0, s0: pairs.s1 }), /translation/);
+  await assert.rejects(mockCaptions({ ...pairs, s0: { ...pairs.s0, ko: " " } }), /translation/);
   assert.match(subtitleFile(sample), /00:00:00,100 --> 00:00:01,750/);
   assert.throws(() => subtitleFile(sample.slice().reverse()));
 });
@@ -92,7 +109,7 @@ test(
       const job = { start: 1, end: 5, korean: true, cues: [] };
       const result = await render(cwd, job, async (buffer) => {
         assert.ok(buffer.length > 100);
-        return mockCaptions(sample.map((c, index) => ({ index, ko: c.ko })));
+        return mockCaptions(pairs);
       });
       assert.ok(result.bytes.length > 10000);
       assert.ok(Math.abs(result.duration - 4) < 0.1);
