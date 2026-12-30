@@ -12,6 +12,7 @@ export const MYIN_STOPS: Record<string, Stop> = {
   WORKER_UPLOAD_FAILED: { why: "영상 만드는 컴퓨터가 결과를 OS에 올리다 실패했어요.", again: true },
   WORKER_UPLOAD_NETWORK: { why: "영상 만드는 컴퓨터가 결과를 올리는 중에 인터넷이 끊겼어요.", again: true },
   WORKER_UPLOAD_TOO_LARGE: { why: "결과 파일이 너무 커서 OS에 올리지 못했어요.", again: false },
+  ENOENT: { why: "영상 만드는 컴퓨터가 필요한 파일을 찾지 못했어요.", again: true },
   WORKER_BREATH_FAILED: { why: "숨 자리를 고르는 프로그램이 멈췄어요.", again: true },
   MYIN_CANCELLED: { why: "담당자가 작업을 취소했어요. 고장이 아니에요.", again: true, next: "끝난 단계는 그대로 남아 있어요. 이어서 하려면 다시 시작해 주세요." },
   MYIN_RUN_STALE: { why: "원고가 바뀌었어요. v13 음성을 다시 시작해 주세요.", again: false },

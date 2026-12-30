@@ -22,7 +22,7 @@ export interface ProgressEvidence {
 }
 
 const time = (value?: string | null) => Date.parse(value ?? "");
-const steps = new Map([
+export const STEP_NAMES = new Map([
   ["voice_pending", "음성 생성"], ["words_pending", "자막 생성"], ["cta_pending", "안내 음성 생성"],
   ["prep_pending", "영상 준비"], ["clips_pending", "장면 생성"], ["final_pending", "최종 영상 생성"],
 ]);
@@ -31,7 +31,7 @@ const steps = new Map([
 // A transient lastError can remain during retry, and is not itself a blockage.
 function productionError(run: ProductionRun) {
   if (run.status === "blocked") {
-    const step = steps.get(run.stage ?? "") ?? "영상 제작";
+    const step = STEP_NAMES.get(run.stage ?? "") ?? "영상 제작";
     return step + " 오류" + (run.errorCode === "ENOENT" ? " · 파일이나 경로를 찾지 못함 (ENOENT)" : "");
   }
   if (run.status === "cancelled") return;
