@@ -71,3 +71,14 @@ test("team css: app/layout.tsx 에서 마지막에 불러온다", () => {
   const imports = [...layout.matchAll(/import\s+"([^"]+\.css)"/g)].map(m => m[1]);
   assert.equal(imports.at(-1), "../components/team-workspace.css");
 });
+
+test("team css: 창이 화면보다 길어도 저장 단추는 늘 보인다", () => {
+  const decl = (tail, prop) => { let out; root.walkRules(rule => { if (rule.selector.endsWith(tail)) rule.walkDecls(prop, d => { out = d.value; }); }); return out; };
+  assert.equal(decl(".tm-root .tm-modal", "max-height"), "100%");
+  assert.equal(decl(".tm-modal .tm-modal-body", "overflow-y"), "auto");
+  for (const file of ["task-actions", "meeting-actions", "legacy-merge"]) {
+    const source = readFileSync(`components/team/${file}.tsx`, "utf8");
+    // 저장 단추는 스크롤되는 본문 밖(.tm-modal-actions)에 둔다
+    assert.match(source, /form-modal tm-modal"[^]*tm-modal-body"[^]*<\/div><div className="tm-modal-actions"><button className="primary-button/, file);
+  }
+});
