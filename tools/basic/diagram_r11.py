@@ -1,4 +1,4 @@
-"""베마이 도식 D01–D36 · 구성 화면 S13–S47 · 사물 O01–O03 (디자이너 가이드 r11 85–131쪽, 기준 영상 basic-01-v26 실측; OS 문서 「화면 스타일 정본」 8절).
+"""베마이 도식 D01–D36 · 구성 화면 S13–S47 · 사물 O01–O03 · 실제 화면 S10 · S12 (디자이너 가이드 r11 85–131쪽, 기준 영상 basic-01-v26 실측; OS 문서 「화면 스타일 정본」 8절).
 
 A diagram scene is a title and its items. The OS times each item (scene["appear_frames"][i], the first item with the scene) and the
 focus item's 강조 (scene["highlight_frame"]); a type draws its items where the guide puts them and never moves one already shown.
@@ -51,6 +51,7 @@ class Canvas:
         self.layer, self.items, self.shown, self.lit = layer, scene["items"], shown, lit
         self.focus = scene.get("focus")
         self.title, self.bg, self.objects = scene.get("title"), scene.get("bg", "gray"), scene.get("objects", [])
+        self.photo = scene.get("photo")
         self.d = ImageDraw.Draw(layer)
 
     def alpha(self, i):
@@ -144,4 +145,4 @@ def draw(layer, scene, shown, lit):
 
 
 # the families register themselves
-import d_relation, d_compare, d_flow, d_cycle, d_rank, d_struct, d_map, d_choice, d_cause, s_forms  # noqa: E402,F401
+import d_relation, d_compare, d_flow, d_cycle, d_rank, d_struct, d_map, d_choice, d_cause, s_forms, s_screens  # noqa: E402,F401
