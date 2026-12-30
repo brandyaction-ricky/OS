@@ -63,7 +63,7 @@ export function jobIsPast(project: YpProject, job: OvJob) {
 
 // Keep legacy test titles in the team lists and stalled-work cleanup. They should not
 // require a decision by default. A blocked item always remains in the error group.
-const testTitle = (title: string) => isCardTestTitle(title) || /^\s*\[(?:DEV QA|개발검수|E2E|운영검수|독립평가|test|[^\]]{0,32}(?:시험|테스트|시범|발행 금지))/iu.test(title);
+export const testTitle = (title: string) => isCardTestTitle(title) || /^\s*\[(?:DEV QA|QA|개발검수|E2E|운영검수|독립평가|test|[^\]]{0,32}(?:시험|테스트|시범|발행 금지))/iu.test(title);
 
 export function overviewRows(projects: YpProject[], jobs: OvJob[], me: { id: string; canConfirm: boolean }, now = Date.now(), threads: OvThread[] = [], includeTests = false) {
   const jobsByProject = new Map<string, OvJob[]>();
