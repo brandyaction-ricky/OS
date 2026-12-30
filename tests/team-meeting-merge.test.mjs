@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AGENDA_PICKS, applyCarriedReview, carriedChoice, carriedContext, confirmCarried, keepEarlierSolved, meetingBackground, meetingHasOwnWork, mergeMeetingFields, nextAgenda, openItemHistory, pendingReview, STALE_AFTER, unfoldSame, unresolvedOpenItems } from "../lib/team/meeting-merge.ts";
+import { AGENDA_PICKS, applyCarriedReview, carriedChoice, carriedContext, carriedReason, chooseCarried, confirmCarried, keepEarlierSolved, meetingBackground, meetingHasOwnWork, mergeMeetingFields, nextAgenda, openItemHistory, ownNote, pendingReview, readTodoLine, same, STALE_AFTER, todoAsWork, unfoldSame, unresolvedOpenItems } from "../lib/team/meeting-merge.ts";
 import { readFileSync } from "node:fs";
 import { withMeetingTerms } from "../lib/meeting-review.ts";
 
@@ -169,4 +169,52 @@ test("the next agenda takes everything a person kept, then the newest up to the 
   assert.equal(nextAgenda([meet("21", Array.from({ length: 9 }, (_, n) => open(`n${n}`, `새 질문 ${n}`)))]).picked.length, AGENDA_PICKS);
   // Taken out of the 보관함 into a newer meeting, or closed there: that meeting decides from then on.
   assert.deepEqual(texts(nextAgenda([...meetings, meet("23", [open("p2", "이야기 없던 것", { carried: true, state: "discarded", resolution: "resolved", resolutionBy: "person" })])]).parked), []);
+});
+
+// 2026-12-30 요청 -----------------------------------------------------------------------------------------------------------
+test("an item the database gives back with its keys in another order is the same item", () => {
+  assert.ok(same([{ id: "a", text: "x", source: "ai", topic: undefined }], [{ source: "ai", text: "x", id: "a" }]));
+  assert.ok(!same([{ id: "a" }, { id: "b" }], [{ id: "b" }, { id: "a" }]));
+});
+
+test("됐음 pressed in the meeting stays 해결 after 자동 정리 and at 확정", () => {
+  const item = { id: "a", kind: "open", text: "장소", state: "pending", carried: true };
+  const pressed = chooseCarried(item, "resolved");
+  const [after] = applyCarriedReview([pressed], [{ id: "a", action: "next", reason: "다시 이야기함", assignee: "", dueDate: "" }], () => ({ quiet: 0 }));
+  assert.deepEqual([after.resolution, after.resolutionBy], ["resolved", "person"]);
+  assert.equal(carriedReason(after), "AI 제안: 다음 회의로 · 근거: 다시 이야기함");
+  assert.equal(ownNote(after), "", "the AI's reason for another answer is not the person's");
+  assert.deepEqual([confirmCarried(after).state, confirmCarried(after).resolution], ["discarded", "resolved"]);
+  assert.equal(chooseCarried(pressed).resolutionBy, undefined, "pressed again: back to no answer");
+});
+
+test("a person who changes the AI's answer sees which was whose", () => {
+  const ai = { id: "a", kind: "open", text: "장소", state: "pending", carried: true, resolution: "resolved", resolutionBy: "ai", resolutionNote: "「됐고」" };
+  assert.equal(carriedReason(ai), "AI 제안: 해결 · 근거: 「됐고」");
+  const changed = chooseCarried(chooseCarried(ai, "next"), "task");
+  assert.deepEqual([changed.resolution, changed.aiResolution, carriedReason(changed)], ["task", "resolved", "AI 제안: 해결 · 근거: 「됐고」"]);
+  assert.equal(ownNote(chooseCarried(changed, "resolved")), "「됐고」");
+});
+
+test("a person's choice wins over the AI's answer saved from another screen", () => {
+  const was = { id: "a", kind: "open", text: "장소", state: "pending", carried: true };
+  const mine = chooseCarried(was, "resolved"), theirs = { ...was, resolution: "parked", resolutionBy: "ai", resolutionNote: "오늘 회의에서 이야기 없음" };
+  for (const [a, b] of [[mine, theirs], [theirs, mine]]) {
+    const { merged, conflicts } = mergeMeetingFields({ ...base, items: [was] }, { ...base, items: [a] }, { ...base, items: [b] });
+    assert.deepEqual([conflicts, merged.items[0].resolutionBy], [[], "person"]);
+  }
+});
+
+test("a 텔레그램 할일 is 업무 with its person; silence keeps it 업무; it becomes a task by its content", () => {
+  assert.deepEqual(readTodoLine("- [할일] 자료 · 표 올리기 · 직원A · 업무 소통방 · https://t.me/c/1/2"), { content: "자료 · 표 올리기", names: ["직원A", "직원A"] });
+  assert.equal(readTodoLine("[할일] 표 정리 담당 직원B · 직원A · 방").names[0], "직원B");
+  assert.deepEqual(readTodoLine("[할일] 촬영 준비"), { content: "촬영 준비", names: [] });
+  const todo = todoAsWork({ id: "a", kind: "open", source: "telegram", carried: true, text: "[할일] 자료 올리기 · 직원A · 방", state: "pending" }, name => name === "직원A" ? "p1" : undefined);
+  assert.deepEqual([todo.resolution, todo.ownerId], ["task", "p1"]);
+  const [quiet] = applyCarriedReview([todo], [{ id: "a", action: "parked", reason: "오늘 회의에서 이야기 없음", assignee: "", dueDate: "" }], () => ({ quiet: 0 }));
+  assert.equal(quiet.resolution, "task");
+  const [done] = applyCarriedReview([todo], [{ id: "a", action: "resolved", reason: "「올렸고」", assignee: "", dueDate: "" }], () => ({ quiet: 0 }));
+  assert.equal(done.resolution, "resolved");
+  const task = confirmCarried(todo);
+  assert.deepEqual([task.kind, task.state, task.text, task.ownerId], ["task", "accepted", "자료 올리기", "p1"]);
 });

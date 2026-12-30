@@ -1,18 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError } from "@/lib/http";
 import { meetingBusinessOf } from "@/lib/meeting-business";
-import { nextAgenda, openTexts, staysOpen } from "@/lib/team/meeting-merge";
+import { matchMeetingAssignee } from "@/lib/meeting-review";
+import { nextAgenda, openTexts, same, staysOpen, todoAsWork } from "@/lib/team/meeting-merge";
 import type { MeetingItem } from "@/lib/knowledge/model";
 
 // 텔레그램 「할일」 → 회의 미결 (2026-12-11 대표 결정). Meetings are not set up ahead, and a meeting already held may still look open,
 // so a to-do never goes onto an existing meeting: it waits as a queued company_setting row, one per to-do, and the next meeting made
-// for that business takes every waiting one as a 미결 item. Queue rows are read and written with the service client.
+// for that business takes every waiting one, as 업무 with its person filled in (2026-12-30 요청). Queue rows are read and written with the service client.
 
 export interface MeetingTodo { brand: string; line: string; key: string; actor: string }
 export type MeetingTodoResult = { state: "queued" | "duplicate" };
-type Item = { id?: string; kind?: string; text?: string; state?: string; carried?: boolean; source?: string } & Partial<Pick<MeetingItem, "resolution" | "resolutionNote" | "resolutionBy" | "same" | "apart">>;
+type Item = { id?: string; kind?: string; text?: string; state?: string; carried?: boolean; source?: string } & Partial<Pick<MeetingItem, "ownerId" | "resolution" | "resolutionNote" | "resolutionBy" | "aiResolution" | "same" | "apart">>;
 /** 「다음 회의로」 · 「보관함」 was that meeting's answer: the new one starts without it, so its own 자동 정리 can judge again (2026-12-22 요청). */
-const fresh = <T extends Item>(item: T): T => item.resolution && staysOpen(item.resolution) ? { ...item, resolution: undefined, resolutionNote: undefined, resolutionBy: undefined } : item;
+const fresh = <T extends Item>(item: T): T => item.resolution && staysOpen(item.resolution) ? { ...item, resolution: undefined, resolutionNote: undefined, resolutionBy: undefined, aiResolution: undefined } : item;
 
 const QUEUE_KIND = "meeting_todo_queued";
 
@@ -54,17 +55,19 @@ export async function joinMeetingTodos(service: SupabaseClient, actorDb: Supabas
   const older = picked.filter(item => !openTexts(item).some(text => have.has(text))).slice(0, Math.max(0, 100 - items.length))
     .map(item => ({ id: crypto.randomUUID(), kind: "open", text: item.text.trim(), state: "pending", source: item.source ?? "manual", carried: true,
       // A choice made in a meeting nobody confirmed (12-18: AI 해결 제안) comes along as a proposal instead of vanishing (12-21 신고).
-      ...(!staysOpen(item.resolution) ? { resolution: item.resolution, resolutionNote: item.resolutionNote, resolutionBy: item.resolutionBy } : {}),
+      ...(!staysOpen(item.resolution) ? { resolution: item.resolution, resolutionNote: item.resolutionNote, resolutionBy: item.resolutionBy, ...(item.aiResolution ? { aiResolution: item.aiResolution } : {}), ...(item.ownerId ? { ownerId: item.ownerId } : {}) } : {}),
       ...(item.same?.length ? { same: item.same } : {}), ...(item.apart ? { apart: true } : {}) }));
   for (const item of older) { items.push(item as Item); for (const text of openTexts(item as MeetingItem)) have.add(text); }
-  if (!queued?.length && !older.length && items.length === copied.length && !(row?.metadata?.items ?? []).some((item: Item) => !item.carried)) return meeting.version;
   // meeting.save takes at most 100 items.
   const joining = (queued ?? []).filter(q => itemText(String(q.metadata?.line ?? ""))).slice(0, Math.max(0, 100 - items.length));
   const added = joining.map(q => itemText(String(q.metadata.line))).filter(text => !have.has(text.trim()))
     .map(text => ({ id: crypto.randomUUID(), kind: "open", text, state: "pending", source: "telegram", carried: true }));
+  const { data: people } = await service.from("os_profiles").select("id,display_name,email,is_active").eq("is_active", true).eq("member_kind", "staff");
+  const ownerOf = (name: string) => matchMeetingAssignee(name, people ?? []) || undefined;
+  const next = [...items, ...added].map(item => todoAsWork<Item>(item, ownerOf));
   let version = meeting.version;
-  if (added.length || items.length || copied.length) {
-    const { data, error } = await actorDb.rpc("os_team_command", { p: { action: "meeting.save", id: meeting.id, expectedVersion: meeting.version, items: [...items, ...added] } });
+  if (!same(next, row?.metadata?.items ?? [])) {
+    const { data, error } = await actorDb.rpc("os_team_command", { p: { action: "meeting.save", id: meeting.id, expectedVersion: meeting.version, items: next } });
     if (error) throw new ApiError(502, "MEETING_TODO_JOIN_FAILED", "대기 할일을 회의에 넣지 못했어요.");
     version = Number((data as { version?: number } | null)?.version ?? version);
   }

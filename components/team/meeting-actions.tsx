@@ -8,6 +8,7 @@ import { defaultAgenda, lastAttendees, type Business } from "./prep-actions";
 import { RecorderProgress, type RecorderSegment } from "@/components/meeting-recorder";
 import { useMeetingRecording } from "@/components/meeting-recording-provider";
 import { matchMeetingAssignee } from "@/lib/meeting-review";
+import { hasTranscriptGap, placeTranscript } from "@/lib/meeting-transcript-inbox";
 import { downloadMarkdown, meetingFileName, meetingMarkdown } from "@/lib/meeting-markdown";
 import { kstMonth } from "@/lib/kpi";
 import { activeRuns } from "@/lib/kpi-runs";
@@ -16,7 +17,7 @@ import type { OsRecord } from "@/lib/record-types";
 import { wordSimilarity } from "@/lib/team/duplicates";
 import { TEAM_BUSINESSES, teamBrand, teamBusiness } from "@/lib/team/business";
 import { teamCommand } from "@/lib/team/client";
-import { AGENDA_PICKS, applyCarriedReview, canConfirmMeeting, CARRIED_CHOICE_LABELS, carriedChoice, carriedContext, carriedItem, confirmCarried, keepEarlierSolved, MEETING_FIELD_LABELS, meetingBackground, meetingLabel, mergeMeetingFields, openItemHistory, STALE_AFTER, staysOpen, unfoldSame, type CarriedChoice, type MeetingField, type MeetingFields } from "@/lib/team/meeting-merge";
+import { AGENDA_PICKS, applyCarriedReview, canConfirmMeeting, CARRIED_CHOICE_LABELS, carriedChoice, carriedContext, carriedItem, carriedReason, chooseCarried, confirmCarried, keepEarlierSolved, MEETING_FIELD_LABELS, meetingBackground, meetingLabel, mergeMeetingFields, openItemHistory, same, STALE_AFTER, staysOpen, todoAsWork, unfoldSame, type CarriedChoice, type MeetingField, type MeetingFields } from "@/lib/team/meeting-merge";
 import { MeetingBoard, type MeetingNote } from "./meeting-board";
 import { audioMinutes, CostTag, fileAsk, recordAsk, summaryAsk, useCostConfirm, useCostModels } from "@/components/cost-notice";
 
@@ -74,7 +75,7 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   const recorder = { ...shared.recorder, recording: mine && shared.recorder.recording, segments: mine ? shared.recorder.segments : NO_SEGMENTS,
     start: () => shared.start({ id: meeting.id, title: meeting.title, href: `/organization/meetings?meeting=${encodeURIComponent(meeting.id)}` }) };
   const { attach } = shared;
-  useEffect(() => attach(meeting.id, text => { setContent(current => [current, text].filter(Boolean).join("\n\n")); return true; }), [attach, meeting.id]);
+  useEffect(() => attach(meeting.id, text => { setContent(current => placeTranscript(current, text)); return true; }), [attach, meeting.id]);
   const [visibility, setVisibility] = useState<"team" | "attendees">(meeting.metadata.visibility), [attendees, setAttendees] = useState(meeting.attendees);
   // ai: the running (startedAt) or finished (done) AI pass; autoAi: run it once the last recorded segment is transcribed.
   const [notes, setNotes] = useState<MeetingNote[]>([]), [ai, setAi] = useState<{ startedAt: number; done?: string } | null>(null), [tick, setTick] = useState(0), [autoAi, setAutoAi] = useState(false);
@@ -96,7 +97,9 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
     // A meeting made before carried items were marked holds them unmarked: an open item an earlier meeting of the business already had counts as carried.
     const own = items.map(item => !carriedItem(item) && item.kind === "open" && earlierOpen.has(item.text.trim()) ? { ...item, carried: true } : item);
     const history = new Map(own.filter(item => item.kind === "open").map(item => [item.id, openItemHistory(item, meeting, sameBusiness)]));
-    const carried = own.filter(item => carriedItem(item) && item.kind === "open" && item.state !== "discarded").map(item => ({ id: item.id, text: item.text, context: carriedContext(history.get(item.id)!) }));
+    const carried = own.filter(item => carriedItem(item) && item.kind === "open" && item.state !== "discarded").map(item => ({ id: item.id, text: item.text, context: carriedContext(history.get(item.id)!),
+      // Already answered by a person (「됐음」 pressed during the meeting): not judged again, only never made anew.
+      ...(item.resolutionBy === "person" ? { decided: true } : {}) }));
     return { own, history, carried, background: carried.length ? meetingBackground(meeting, sameBusiness, tasks.filter(task => task.brand === meeting.brand)) : [] };
   };
   const askAi = () => { const { carried, background } = forAi(); return cost.confirm({ ...summaryAsk(models.sonnet, content, [...carried.map(item => item.text + item.context), ...background].join("\n")), ok: "확인하고 정리" }); };
@@ -119,14 +122,14 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   }, [ai]);
   useEffect(() => { if (!ai || ai.done) return; const timer = window.setInterval(() => setTick(Date.now()), 1000); return () => window.clearInterval(timer); }, [ai]);
   useEffect(() => {
-    if (!autoAi || recorder.recording || recorder.segments.some(segment => segment.state === "waiting" || segment.state === "working")) return;
+    if (!autoAi || recorder.recording || recorder.ending || recorder.segments.some(segment => segment.state === "waiting" || segment.state === "working")) return;
     setAutoAi(false);
     // A segment that failed to transcribe used to skip 자동 정리 without a word (12-21 신고): say so instead.
     if (recorder.segments.some(segment => segment.state === "failed")) setError("받아쓰기에 실패한 구간이 있어 자동 정리를 멈췄어요. 그 구간을 「다시 시도」한 뒤 「회의 끝내기 · 자동 정리」를 눌러 주세요.");
     else void extract();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per stop, after the transcripts land
-  }, [autoAi, recorder.recording, recorder.segments]);
-  const dirty = title !== meeting.title || content !== meeting.description || agenda !== meeting.metadata.agenda || summary !== (meeting.metadata.summary ?? "") || startsAt !== kstInput(meeting.starts_at) || JSON.stringify(items) !== JSON.stringify(meeting.metadata.items) || visibility !== meeting.metadata.visibility || JSON.stringify(attendees) !== JSON.stringify(meeting.attendees) || (teamBrand(brand) ?? "") !== (meeting.brand ?? "") || projectId !== (meeting.metadata.projectId ?? "");
+  }, [autoAi, recorder.recording, recorder.ending, recorder.segments]);
+  const dirty = title !== meeting.title || content !== meeting.description || agenda !== meeting.metadata.agenda || summary !== (meeting.metadata.summary ?? "") || startsAt !== kstInput(meeting.starts_at) || !same(items, meeting.metadata.items) || visibility !== meeting.metadata.visibility || JSON.stringify(attendees) !== JSON.stringify(meeting.attendees) || (teamBrand(brand) ?? "") !== (meeting.brand ?? "") || projectId !== (meeting.metadata.projectId ?? "");
   const local = (): MeetingFields => ({ title, startsAt, content, agenda, summary, items, visibility, attendees, brand, projectId });
   const payload = (values: MeetingFields, against: Meeting) => ({ title: values.title, startsAt: kstIso(values.startsAt), content: values.content, agenda: values.agenda, summary: values.summary, items: values.items,
     ...(owner && teamBrand(values.brand) !== against.brand ? { brand: teamBrand(values.brand) } : {}),
@@ -185,7 +188,7 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
     setContent(value => value === (before.description ?? "") ? meeting.description ?? "" : value);
     setAgenda(value => value === (before.metadata.agenda ?? "") ? meeting.metadata.agenda ?? "" : value);
     setSummary(value => value === (before.metadata.summary ?? "") ? meeting.metadata.summary ?? "" : value);
-    setItems(value => JSON.stringify(value) === JSON.stringify(before.metadata.items) ? meeting.metadata.items : value);
+    setItems(value => same(value, before.metadata.items) ? meeting.metadata.items : value);
     setStartsAt(value => value === kstInput(before.starts_at) ? kstInput(meeting.starts_at) : value);
   }, [meeting]);
   // 자동 저장 (대표 요청 2026-11-12): notes and recorded transcripts are saved about 1.5 s after the last change.
@@ -281,11 +284,14 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   async function take(list: MeetingItem[], close = false) {
     const added = list.slice(0, Math.max(0, 100 - items.length)).map(item => ({ ...item, id: crypto.randomUUID(), carried: true, ...(close
       ? { state: "discarded" as const, resolution: "resolved" as const, resolutionBy: "person" as const, resolutionNote: "보관함에서 닫음" }
-      : { state: "pending" as const, resolution: undefined, resolutionBy: undefined, resolutionNote: undefined }) }));
+      : { state: "pending" as const, resolution: undefined, resolutionBy: undefined, aiResolution: undefined, resolutionNote: undefined }) }))
+      .map(item => todoAsWork(item, name => matchMeetingAssignee(name, members) || undefined));
     const next = [...items, ...added], lines = close ? agenda : [agenda.trimEnd(), ...added.map(item => `- 지난 미결: ${item.text}`).filter(line => !agenda.includes(line))].filter(Boolean).join("\n");
     setItems(next); setAgenda(lines);
     if (await saveMeeting({ ...local(), items: next, agenda: lines }) !== null) await onChanged();
   }
+  /** 됐음 · 업무 · 다음 during the meeting: a person's answer, saved with the next autosave and left alone by 자동 정리. */
+  const choose = (id: string, choice?: CarriedChoice) => setItems(current => current.map(item => item.id === id ? chooseCarried(item, choice) : item));
   async function fileTranscript(file: File | undefined) {
     if (!file) return;
     if (!await cost.confirm({ ...fileAsk(models.transcribe, await audioMinutes(file)), ok: "확인하고 받아쓰기" })) return;
@@ -317,7 +323,8 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
   const nameOf = (id: string) => members.find(member => member.id === id)?.display_name ?? "구성원";
   const thinking = Boolean(ai && !ai.done) || autoAi;
   const wstep = (hasAi || thinking) && !backToTalk ? 3 : recorder.recording || recorder.segments.length > 0 || content.trim() || noRecording || backToTalk ? 2 : 1;
-  const counted = (kind: MeetingItem["kind"]) => items.filter(item => item.state !== "discarded" && item.kind === kind);
+  // A 지난 미결 counts as what it will become: 업무로 is a task, 해결 and 보관함 are none of the three.
+  const counted = (kind: MeetingItem["kind"]) => items.filter(item => { if (item.state === "discarded") return false; const choice = item.kind === "open" ? carriedChoice(item) : "next"; return (choice === "next" ? item.kind : choice) === kind; });
   const saveNote = autosave === "saving" ? <span className="tm-muted">자동 저장 중…</span> : dirty ? <span className="tm-warning-text">{brand ? "잠시 뒤 자동으로 저장돼요" : "사업을 고르면 자동으로 저장돼요"}</span> : <span className="tm-muted">저장됨</span>;
   async function startWithRecording() {
     if (meeting.status === "planned") return startMeeting();
@@ -331,7 +338,7 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
     if (recorder.recording) return stopRecording();
     if (await askAi()) void extract();
   }
-  const board = <MeetingBoard meeting={meeting} previous={previousMeeting} items={items} sameBusiness={sameBusiness} tasks={tasks} members={members} token={token} canEdit={canEdit} notes={notes} onNotesChanged={loadNotes} onCarry={carry} onTake={take} onChanged={onChanged} />;
+  const board = <MeetingBoard meeting={meeting} previous={previousMeeting} items={items} sameBusiness={sameBusiness} tasks={tasks} members={members} token={token} canEdit={canEdit} notes={notes} onNotesChanged={loadNotes} onCarry={carry} onTake={take} onChoose={wizardOn ? choose : undefined} onChanged={onChanged} />;
   const more = <details className="tm-more"><summary>회의 정보 바꾸기 · 내려받기 · 삭제</summary><div className="tm-stack">
     <label className="tm-stack">제목<input value={title} onChange={event => setTitle(event.target.value)} maxLength={240} /></label>
     <div className="tm-row"><label>사업 <select value={brand} onChange={event => setBrand(event.target.value)}><option value="">사업 미지정</option>{TEAM_BUSINESSES.map(item => <option value={item.key} key={item.key}>{item.label}</option>)}</select></label><label>프로젝트 <select value={projectId} onChange={event => setProjectId(event.target.value)}><option value="">프로젝트 없음</option>{projects.map(project => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label><label>예정 일시 <input type="datetime-local" value={startsAt} onChange={event => setStartsAt(event.target.value)} /></label></div>
@@ -378,6 +385,7 @@ export function TeamMeetingDetail({ meeting, meetings, tasks, token, userId, adm
     <div className="tm-stepper" aria-label="회의 진행 단계">{["준비", "회의 · 녹음", "정리 확인", "검토 · 확정"].map((label, index) => <span className="tm-step" data-state={index + 1 < wstep ? "done" : index + 1 === wstep ? "now" : "next"} key={label}><span className="tm-step-no">{index + 1 < wstep ? "✓" : index + 1}</span>{label}</span>)}</div>
     {error ? <div className="os-callout" data-tone="danger" role="alert">{error}</div> : null}{conflict ? <div className="os-callout" data-tone="warn" role="alert"><div className="tm-stack"><strong>다른 사람이 같은 곳을 먼저 고쳤어요. 어느 내용으로 저장할까요?</strong><small>다른 곳에서 고친 내용은 이미 합쳐 두었어요.</small>{conflict.fields.map(field => <fieldset key={field} className="tm-conflict-field"><legend>{MEETING_FIELD_LABELS[field]}</legend>{(["mine", "theirs"] as const).map(side => <label key={side}><input type="radio" name={`conflict-${field}`} checked={(conflict.choice[field] ?? "mine") === side} onChange={() => setConflict(current => current && { ...current, choice: { ...current.choice, [field]: side } })} />{side === "mine" ? "내 내용" : "다른 사람 내용"}<small className="tm-muted">{preview(side === "mine" ? conflict.merged[field] : fieldsOf(conflict.fresh)[field])}</small></label>)}</fieldset>)}<div className="tm-row"><button type="button" className="primary-button compact" disabled={busy} onClick={() => void resolveConflict()}>고른 내용으로 저장</button><button type="button" className="secondary-button compact" disabled={busy} onClick={() => void resolveConflict("theirs")}>다른 사람 내용 모두 받기</button></div></div></div> : null}
     {elsewhere ? <div className="os-callout" role="status">다른 회의 「{shared.meeting?.title}」를 녹음 중이에요. 그 녹음을 끝내면 여기서 녹음할 수 있어요.</div> : null}
+    {hasTranscriptGap(content) ? <div className="os-callout" data-tone="warn" role="alert">글로 받아쓰지 못한 녹음 구간이 있어요. 메모의 「구간 받아쓰기 실패」 자리에 그 내용을 적거나, 이 탭이 열려 있는 동안 「다시 시도」를 눌러 주세요.</div> : null}
     <div className="tm-detail-grid" data-solo={wstep === 3 ? "true" : undefined}><div className="tm-stack">{panel}{more}</div>{wstep < 3 ? board : null}</div>
     {cost.element}</>;
   if (wizardOn) return wizard;
@@ -444,16 +452,16 @@ export function TeamMeetingReview({ meeting, meetings, token, userId, admin, mem
   const staleIds = new Set(meeting.metadata.items.filter(item => item.kind === "open" && carriedItem(item) && item.resolutionBy !== "person" && historyOf(item).quiet >= STALE_AFTER && !historyOf(item).solved && staysOpen(item.resolution)).map(item => item.id));
   const stale = carriedOpen.filter(item => staleIds.has(item.id));
   const closing = stale.filter(item => item.resolution === "resolved").length;
-  const closeStale = (item: MeetingItem): MeetingItem => ({ ...item, resolution: "resolved", resolutionBy: "person", resolutionNote: `회의 ${historyOf(item).quiet}번 동안 이야기가 없어 정리` });
+  const closeStale = (item: MeetingItem): MeetingItem => ({ ...item, resolution: "resolved", resolutionBy: "person", aiResolution: undefined, resolutionNote: `회의 ${historyOf(item).quiet}번 동안 이야기가 없어 정리` });
   const kindOf = (item: MeetingItem) => { const choice = item.kind === "open" ? carriedChoice(item) : "next"; return choice === "next" ? item.kind : choice; };
   const accepted = items.filter(item => item.state !== "discarded" && duplicates[item.id] !== "merge");
   const loose = items.filter(item => item.kind === "task" && item.state === "pending" && !item.ownerId && !item.dueOn);
   const from = (item: MeetingItem) => { const meetingFrom = historyOf(item).from; return meetingFrom ? `${meetingLabel(meetingFrom)}에서 나옴` : item.source === "telegram" ? "텔레그램 할일" : ""; };
   const carriedCard = (item: MeetingItem) => { const old = staleIds.has(item.id), choice: CarriedChoice = carriedChoice(item); return <article className="tm-review-item" data-kind={choice === "task" ? "task" : choice === "resolved" ? "decision" : "open"} key={item.id}>
-    <div className="tm-review-head"><div className="segmented" role="group" aria-label="지난 미결 처리">{(["resolved", "task", "next", "parked"] as const).map(key => <button type="button" key={key} aria-pressed={choice === key} onClick={() => old && key === "resolved" ? setItems(current => current.map(entry => entry.id === item.id ? closeStale(entry) : entry)) : change(item.id, { resolution: key, resolutionBy: "person" })}>{old && key === "resolved" ? "닫기" : CARRIED_CHOICE_LABELS[key]}</button>)}</div>{from(item) ? <small className="tm-muted">{from(item)}{old ? ` · 회의 ${historyOf(item).quiet}번 동안 이야기 없음` : ""}</small> : null}</div>
+    <div className="tm-review-head"><div className="segmented" role="group" aria-label="지난 미결 처리">{(["resolved", "task", "next", "parked"] as const).map(key => <button type="button" key={key} aria-pressed={choice === key} onClick={() => old && key === "resolved" ? setItems(current => current.map(entry => entry.id === item.id ? closeStale(entry) : entry)) : change(item.id, chooseCarried(item, key))}>{old && key === "resolved" ? "닫기" : CARRIED_CHOICE_LABELS[key]}</button>)}</div>{from(item) ? <small className="tm-muted">{from(item)}{old ? ` · 회의 ${historyOf(item).quiet}번 동안 이야기 없음` : ""}</small> : null}</div>
     <p>{item.text}</p>
     {item.same?.length ? <div className="tm-same"><small>비슷한 미결 {item.same.length}건을 함께 묶었어요. 한 번 고르면 같이 처리돼요.</small><ul>{item.same.map(entry => <li key={entry.id}>{entry.text}{from(entry) ? <small className="tm-muted"> · {from(entry)}</small> : null}</li>)}</ul><button type="button" className="tm-link-button" onClick={() => setItems(current => unfoldSame(current, item.id))}>따로 나누기</button></div> : null}
-    {item.resolutionNote && !(old && staysOpen(choice)) ? <small className="tm-muted">{item.resolutionBy === "ai" ? "AI 제안 · " : ""}근거: {item.resolutionNote}</small> : null}
+    {item.resolutionNote && !(old && staysOpen(choice)) ? <small className="tm-muted">{carriedReason(item)}</small> : null}
     {choice === "task" ? <div className="tm-review-fields"><label>담당 <select value={item.ownerId ?? ""} onChange={event => change(item.id, { ownerId: event.target.value || undefined })}><option value="">미정 · 분류함</option>{members.map(member => <option value={member.id} key={member.id}>{member.display_name}</option>)}</select></label><label>기한 <input type="date" value={item.dueOn ?? ""} onChange={event => change(item.id, { dueOn: event.target.value || undefined })} /></label></div> : null}</article>; };
   const counts = { decision: accepted.filter(item => kindOf(item) === "decision").length, task: accepted.filter(item => kindOf(item) === "task").length, open: accepted.filter(item => kindOf(item) === "open").length,
     resolved: accepted.filter(item => kindOf(item) === "resolved").length, parked: accepted.filter(item => kindOf(item) === "parked").length,
