@@ -183,6 +183,8 @@ print("ok")`;
 test("a clip YouTube refuses once is asked for again; one refused three times is not taken", () => {
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", `
 import os, subprocess, sys, tempfile; sys.path.insert(0, "tools/news")
+from unittest.mock import MagicMock
+sys.modules.update({m: MagicMock() for m in ("PIL", "PIL.Image", "PIL.ImageDraw", "PIL.ImageFont")})   # CI has no Pillow; nothing is drawn here
 import splice
 tmp, asked = tempfile.mkdtemp(), []
 splice.time.sleep = lambda s: None
