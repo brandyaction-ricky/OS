@@ -272,9 +272,16 @@ async function download(url, path, get) {
     createWriteStream(path, { mode: 0o600 }),
   );
 }
-export async function processOne(api, get = fetch, translate = captions) {
+export async function processOne(api, get = fetch, translate = captions, newsKey = () => process.env.OPENAI_API_KEY) {
   const { job } = await api({ action: "claim" });
-  if (!job) return false;
+  if (!job) {
+    const root = process.env.KKACHI_NEWS_DIR;
+    if (!root) return false;
+    const { processNewsInbox } = await import("./kkachi-news.mjs");
+    const result = await processNewsInbox(root, newsKey);
+    if (result?.state === "held") console.error("AI까치 소식 묶음을 보류했습니다. 작업 기록을 확인해 주세요.");
+    return Boolean(result);
+  }
   const { id, version } = job;
   const dir = await mkdtemp(join(tmpdir(), "kkachi-"));
   let complete;
