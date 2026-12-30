@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { archiveGradesSchema, archiveReachSchema, fillArchiveReach, fillInstagramReach, saveGradeBounds, addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveChatterSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
+import { archiveCategorizeSchema, archiveCategorySchema, categorizeArchive, saveArchiveCategory, archiveGradesSchema, archiveReachSchema, fillArchiveReach, fillInstagramReach, saveGradeBounds, addArchiveToMeeting, addArchiveToPlan, archiveChangeSchema, archiveChatterSchema, archivePageSchema, createArchivePage, archiveKeepSchema, archiveMeetingSchema, archivePlanSchema, changeArchive, keepArchiveVideo, listArchive, planVideos,
   sweepArchiveChatter, upcomingMeetings } from "@/lib/server/content-archive";
 
 // 아카이브 (수정 요청 2026-11-13, 2단계): the Telegram reference cards, and their 상태 · 주제.
@@ -23,12 +23,23 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const actor = await authenticateRequest(request);
-    const body = await parseJson(request, 4_000) as Record<string, unknown>;
+    const body = await parseJson(request, 12_000) as Record<string, unknown>;
     // 성과 등급 기준 (admin, 2026-12-10)
     if (body && "grades" in body) {
       const grades = archiveGradesSchema.safeParse(body);
       if (!grades.success) throw new ApiError(400, "INVALID_ARCHIVE_GRADES", grades.error.issues[0]?.message ?? "등급 기준을 확인해 주세요.");
       return NextResponse.json(await saveGradeBounds(actor, grades.data), { headers });
+    }
+    // 채널별 카테고리 (2026-12-30): cards into one, or the list itself (추가 · 이름 바꾸기)
+    if (body && "cards" in body) {
+      const cards = archiveCategorizeSchema.safeParse(body);
+      if (!cards.success) throw new ApiError(400, "INVALID_ARCHIVE_CARDS", cards.error.issues[0]?.message ?? "바꿀 카드를 확인해 주세요.");
+      return NextResponse.json(await categorizeArchive(actor, cards.data), { headers });
+    }
+    if (body && "category" in body) {
+      const category = archiveCategorySchema.safeParse(body);
+      if (!category.success) throw new ApiError(400, "INVALID_ARCHIVE_CATEGORY", category.error.issues[0]?.message ?? "카테고리 이름을 확인해 주세요.");
+      return NextResponse.json(await saveArchiveCategory(actor, category.data), { headers });
     }
     return NextResponse.json(await changeArchive(actor, archiveChangeSchema.parse(body)), { headers });
   } catch (error) {

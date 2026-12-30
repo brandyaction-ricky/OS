@@ -7,16 +7,18 @@ import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { randomUUID } from "node:crypto";
 import { daysSince, gradeBounds, type GradeBounds } from "@/lib/archive-grade";
+import { CATEGORIZE_MAX, categoryText, editCategories, findCategory, NO_PLACE, placeLabel, titleLabel, withSeen, type ArchiveCategory, type ArchiveChannel } from "@/lib/archive-category";
 import { ARCHIVE_HIDDEN_STATE, ARCHIVE_PAGE_ROOM, ARCHIVE_SOURCES, ARCHIVE_STATES, ARCHIVE_TOPICS, archiveDocument, cardTitle, chatterCandidate, formatOf, linkKeys, normalizeLink, platformOf, readArchive,
   safeComment, withArchiveChange, withArchiveNumbers, withArchiveHeader, handleOf } from "@/lib/telegram-archive";
 import { parseYoutubeRef, projectName, sameRef, YP_KIND_LABEL } from "@/lib/youtube-process/project";
 import { planSources } from "@/lib/youtube-process/sources";
 import { teamV1Enabled } from "@/lib/team/gate";
-import type { RequestActor } from "./auth";
+import { requireAgentScope, type RequestActor } from "./auth";
 import { aiTopic, linkFacts, photoForAi, youtubeReach } from "./telegram-archive";
 import { instagramAccount, instagramAuthor, instagramCode, instagramReady, InstagramLimit } from "./instagram-reach";
 import { getYoutubeProject, listYoutubeProjects, youtubeV1Allowed } from "./youtube-process";
 import { readStages, saveYoutubeStage } from "./youtube-process-stages";
+import { readChannelStyles } from "./youtube-channel-styles";
 
 // ponytail: one page of cards (≈0.4 KB each); a paged list when the rooms pass this.
 const LIMIT = 2_000;
@@ -44,7 +46,9 @@ export async function listArchive(actor: RequestActor) {
     return { id: doc.id as string, version: doc.current_version as number, title: cardTitle(doc.title), folderTopic, createdAt: String(doc.created_at ?? ""),
       ...card, topic: topicOf(folderTopic, card.topic), image: images[i], thumbnail: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : card.thumbnail };
   }),
-    topics: ARCHIVE_TOPICS, states: ARCHIVE_STATES, truncated: rows.length === LIMIT, grades: await readGradeBounds() };
+    topics: ARCHIVE_TOPICS, states: ARCHIVE_STATES, truncated: rows.length === LIMIT, grades: await readGradeBounds(),
+    // the cards still open when the channel list cannot be read; only the 채널 filter is missing then
+    channels: await readCategories([]).then(({ channels }) => channels, () => [] as ArchiveChannel[]) };
 }
 
 // ── 성과 등급 (개발 요청 2026-12-10): the 경계값 the team can change (one company setting, fixed id), and the YouTube numbers filled in ──
@@ -158,6 +162,83 @@ export async function syncInstagramArchive(deadline: number) {
 
 export const archiveChangeSchema = z.object({ id: z.string().uuid(), version: z.number().int().min(1),
   state: z.enum(ARCHIVE_STATES).optional(), topic: z.enum(ARCHIVE_TOPICS).optional() }).strict().refine((input) => input.state || input.topic, "바꿀 상태나 주제를 골라 주세요.");
+
+// ── 채널별 카테고리 (개발 요청 2026-12-30): the lists in one company setting (fixed id), a card's own in its header line (lib/archive-category.ts) ──
+const CATEGORIES_ID = "a7c4e9d0-0000-4000-8000-000000000004";
+/** Every channel card with its categories: the saved ones, then the ones these labels name. */
+async function readCategories(labels: string[]) {
+  const [{ styles }, { data, error }] = await Promise.all([readChannelStyles(),
+    createServiceSupabase().from("os_records").select("version,metadata").eq("id", CATEGORIES_ID).eq("record_type", "company_setting").maybeSingle()]);
+  if (error) throw new ApiError(503, "ARCHIVE_CATEGORIES_READ_FAILED", "카테고리를 읽지 못했어요. 잠시 후 다시 시도해 주세요.");
+  const saved = (data?.metadata?.channels ?? {}) as Record<string, ArchiveCategory[]>;
+  return { version: data ? Number(data.version) : null, saved, channels: withSeen(styles.map(({ id, name }) => ({ id, name, categories: saved[id] ?? [] })), labels) };
+}
+
+/** One channel's list changed on top of the list as it is now (3 tries when someone else saves in between). The categories only titles name
+ *  so far are saved with it, so the list never loses one a card was moved to. */
+async function changeCategories(actor: RequestActor, channelId: string, change: (rows: ArchiveCategory[]) => ArchiveCategory[]) {
+  const { data: titles, error: titlesError } = await actor.supabase.from("os_documents").select("title").or(folderUnder(await archiveRoots())).neq("status", "archived")
+    .order("created_at", { ascending: false }).limit(LIMIT);
+  if (titlesError) throw new ApiError(500, "ARCHIVE_READ_FAILED", "아카이브를 읽지 못했어요.");
+  const labels = (titles ?? []).map((doc) => titleLabel(cardTitle(doc.title))), service = createServiceSupabase();
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { version, saved, channels } = await readCategories(labels);
+    const channel = channels.find((row) => row.id === channelId);
+    if (!channel) throw new ApiError(404, "ARCHIVE_CHANNEL_NOT_FOUND", "그 채널은 지금 없어요. 새로 불러와 주세요.");
+    let categories: ArchiveCategory[];
+    try { categories = change(channel.categories); }
+    catch (reason) { throw new ApiError(400, "ARCHIVE_CATEGORY_INVALID", (reason as Error).message); }
+    if (JSON.stringify(categories) === JSON.stringify(saved[channelId] ?? [])) return { ...channel, categories };
+    const metadata = { kind: "archive_categories", channels: { ...saved, [channelId]: categories } };
+    const { data, error } = await (version === null
+      ? service.from("os_records").insert({ id: CATEGORIES_ID, record_type: "company_setting", title: "아카이브 채널별 카테고리", description: "아카이브 카드를 채널마다 나누는 카테고리 목록",
+          status: "active", priority: "normal", brand: "브랜디액션", team: "콘텐츠", tags: ["콘텐츠", "아카이브"], metadata, owner_id: actor.ownerId, created_by: actor.ownerId, updated_by: actor.ownerId })
+      : service.from("os_records").update({ metadata, updated_by: actor.ownerId }).eq("id", CATEGORIES_ID).eq("version", version)).select("id").maybeSingle();
+    if (!error && data) return { ...channel, categories };
+  }
+  throw new ApiError(409, "ARCHIVE_CATEGORIES_CHANGED", "다른 사람이 카테고리를 고치는 중이었어요. 새로 불러와 다시 해 주세요.");
+}
+
+const categoryName = z.string().transform(categoryText).pipe(z.string().min(1, "카테고리 이름을 써 주세요.").max(20, "카테고리 이름은 20자 안으로 써 주세요.")
+  .regex(/^[^[\]|]+$/, "카테고리 이름에 [ ] | 는 쓸 수 없어요."));
+export const archiveCategorySchema = z.object({ category: z.object({ channel: z.string().uuid(), name: categoryName, from: z.string().min(1).max(120).optional() }).strict() }).strict();
+/** 추가, or 이름 바꾸기 with `from`: the cards in it follow by themselves (the old name stays known). */
+export async function saveArchiveCategory(actor: RequestActor, { category }: z.infer<typeof archiveCategorySchema>) {
+  requireAgentScope(actor, "knowledge.write");
+  return { channel: await changeCategories(actor, category.channel, (rows) => editCategories(rows, category.name, category.from)) };
+}
+
+export const archiveCategorizeSchema = z.object({ place: z.object({ channel: z.string().uuid(), category: z.string().min(1).max(120) }).strict().nullable(),
+  cards: z.array(z.object({ id: z.string().uuid(), version: z.number().int().min(1) }).strict()).min(1, "카드를 골라 주세요.").max(CATEGORIZE_MAX, `한 번에 ${CATEGORIZE_MAX}장까지 바꿀 수 있어요.`) }).strict();
+/** One card or many into a channel's category (null = out of every channel). A card someone changed meanwhile, or that the member cannot read,
+ *  stays as it is and is named in `failed`. */
+export async function categorizeArchive(actor: RequestActor, input: z.infer<typeof archiveCategorizeSchema>) {
+  requireAgentScope(actor, "knowledge.write");
+  const { place } = input, cards = [...new Map(input.cards.map((card) => [card.id, card])).values()];
+  let label = NO_PLACE;
+  if (place) {
+    const channel = await changeCategories(actor, place.channel, (rows) => {
+      if (!findCategory(rows, place.category)) throw new Error("없는 카테고리예요. 목록을 새로 불러와 주세요.");
+      return rows;
+    });
+    label = placeLabel(channel.name, findCategory(channel.categories, place.category)!.name);
+  }
+  const { data, error } = await actor.supabase.from("os_documents").select("id,content_md,current_version").in("id", cards.map((card) => card.id))
+    .or(folderUnder(await archiveRoots())).neq("status", "archived");
+  if (error) throw new ApiError(500, "ARCHIVE_READ_FAILED", "카드를 읽지 못했어요.");
+  const seen = new Map((data ?? []).map((doc) => [doc.id as string, doc])), service = createServiceSupabase(), at = new Date().toISOString(), failed: string[] = [];
+  for (let i = 0; i < cards.length; i += 6) await Promise.all(cards.slice(i, i + 6).map(async ({ id, version }) => {
+    const doc = seen.get(id), content = String(doc?.content_md ?? "");
+    if (doc?.current_version === version) {
+      if (readArchive(content).label === label) return;
+      const { data: done } = await service.from("os_documents").update({ content_md: withArchiveChange(content, { label }, actor.name || "구성원", at) })
+        .eq("id", id).eq("current_version", version).select("id").maybeSingle();
+      if (done) return;
+    }
+    failed.push(id);
+  }));
+  return { changed: cards.length - failed.length, failed };
+}
 
 /** A card the member can read (their own access), as the archive screen shows it. */
 async function readCard(actor: RequestActor, id: string) {
