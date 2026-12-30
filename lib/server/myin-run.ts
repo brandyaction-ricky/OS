@@ -611,7 +611,10 @@ export async function setMyinVoicePlace(actor: RequestActor, runId: string, plac
     if (brollModel(run) || run.renderer) throw new ApiError(409, "MYIN_LOCAL_VOICE_BROLL", "이 영상의 목소리는 영상 만드는 컴퓨터에서만 만들 수 있어요.");
     const blocker = localVoiceBlocker(await readLocalRenderStatus(actor.ownerId).catch(() => null));
     if (blocker) throw new ApiError(409, "MYIN_LOCAL_VOICE_NOT_READY", blocker);
-    next.localVoice = { by: actor.ownerId, name: actor.name, at: new Date().toISOString() };
+    next.localVoice = { by: actor.ownerId, name: actor.name, at: new Date().toISOString() }; delete next.pc;
+  } else if (!next.pc) {
+    const homePc = await voiceHomePc(service, next, record.created_at).catch(() => undefined);
+    if (homePc) next.pc = homePc;
   }
   return presentMyinRun(await save(service, record, "backlog", record.stage, next));
 }
@@ -670,6 +673,24 @@ async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRu
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
   return same.filter((_, i) => paces[i] === tempo).slice(0, 3);
 }
+/**
+ * 앞 음성이 있는 컴퓨터가 맡기 (대표 2026-12-30): the paragraphs of an earlier voice are files on the PC that made it, so another PC makes — and
+ * pays for — every paragraph again, whatever the start said. The newest earlier voice on a PC that is on and can voice this run; its PC is null
+ * for one made on a member's own computer.
+ */
+const voicePcOf = (run: MyinRun) => run.localVoice ? null : run.voicePc ?? run.pc;
+async function voiceHome<T extends { metadata: MyinRun }>(donors: T[], run: MyinRun): Promise<T | null> {
+  if (!donors.length) return null;
+  const pcs = await renderPcJobs();
+  return donors.find(({ metadata }) => { const pc = pcs.find((at) => at.name === (voicePcOf(metadata) ?? null)); return Boolean(pc?.takes && (!pc.can || voices(pc.can)(run))); }) ?? null;
+}
+/** The PC a longform's first voice goes to; none = any PC. ponytail: one shared paragraph is enough, so what the start said to pay stays true. */
+async function voiceHomePc(service: Service, run: MyinRun, createdAt = new Date().toISOString()) {
+  if (run.layout || run.recycle || run.localVoice) return undefined;
+  const donors = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, createdAt), createdAt), texts = new Set(run.paragraphs.map((p) => p.textHash));
+  const home = await voiceHome(donors.filter(({ metadata }) => metadata.paragraphs.some((p) => texts.has(p.textHash))), run);
+  return home ? voicePcOf(home.metadata) ?? undefined : undefined;
+}
 /** A voice that waited this long before the render PC took it notifies (음성 시작 알림); a short wait is not worth a notice. */
 const VOICE_START_NOTICE_MS = 10 * 60_000;
 
@@ -679,7 +700,8 @@ const stepRun = (record: OsRecord, run: MyinRun): StepRun & { fixes: number } =>
 async function stageMinutes(service: Service, record: OsRecord, run: MyinRun) {
   const step = stepRun(record, run);
   if (record.stage !== "words_pending" || run.layout || step.fixes) return stepMinutes(step);
-  const [donor] = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, record.created_at), record.created_at);
+  const donors = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, record.created_at), record.created_at);
+  const donor = run.localVoice ? donors[0] : donors.find(({ metadata }) => voicePcOf(metadata) === run.pc);
   const kept = new Set(donor?.metadata.paragraphs.map((p) => p.textHash) ?? []);
   return stepMinutes({ ...step, make: run.paragraphs.filter((p) => !kept.has(p.textHash)).length });
 }
@@ -733,7 +755,7 @@ async function voiceQueue(service: Service, record: OsRecord) {
   const first = pcs.find((pc) => pc.name === place.name)!;
   const titleOf = async (sourceId: string) => (await service.from("os_records").select("title").eq("id", sourceId).maybeSingle()).data?.title as string | undefined;
   const hold = Math.ceil((Date.parse(record.updated_at) + held(record, mine, place.name) - Date.now()) / 60_000);
-  return { pcOn, ahead: place.ahead, minutes: Math.max(place.minutes, hold),
+  return { pcOn, ahead: place.ahead, minutes: Math.max(place.minutes, hold), ...(mine.pc && record.stage === "words_pending" && !mine.words ? { kept: true } : {}),
     now: first.busy ? { title: first.doing ? (await titleOf(first.doing.run.sourceId))?.slice(0, 80) ?? "" : "", stage: first.doing?.row.stage ?? first.job?.step ?? "", left: first.left, ...(first.passed === undefined ? {} : { passed: first.passed }) } : null };
 }
 
@@ -752,7 +774,9 @@ async function voiceReuse(service: Service, sourceId: string, run: MyinRun) {
   // The new run is voiced at the pace this video's runs are: 낭독 D for a longform, 1 for B-roll 에세이형 (its voice is never sped up — at
   // 1.1 the search found no earlier voice and the start confirm counted the whole 원고, 대표 2026-11-30: 31 of 37 paragraphs were kept).
   const { spoken, voiceStyle } = await currentInput(service, sourceId);   // the new run's voice, which a changed 영상 목소리 makes another
-  const [donor] = await voiceDonors(service, sourceId, { ...run, voiceStyle }, run.renderer === "broll" ? "1" : LONGFORM_TEMPO);
+  const donors = await voiceDonors(service, sourceId, { ...run, voiceStyle }, run.renderer === "broll" ? "1" : LONGFORM_TEMPO);
+  // With that voice's PC off, another PC makes every paragraph: the whole 원고 is the price then (대표 2026-12-30).
+  const donor = donors[0]?.metadata.localVoice ? donors[0] : await voiceHome(donors, { ...run, voiceStyle });
   if (!donor) return null;
   const kept = new Set(donor.metadata.paragraphs.map((p) => p.textHash));
   const make = spoken.filter((text) => !kept.has(sha(text)));
@@ -875,6 +899,8 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
     ...(paidOk && actor.type === "user" ? { paidOk: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     voiceSeconds: voiceSeconds(input.spoken.join(""), input.renderer === "broll"),
     paragraphs: input.spoken.map((text, index) => ({ index, textHash: sha(text), status: "pending" })) };
+  const homePc = onPc ? await voiceHomePc(createServiceSupabase(), run).catch(() => undefined) : undefined;
+  if (homePc) run.pc = homePc;
   const { data, error } = await actor.supabase.from("os_records").insert({
     id, record_type: "ai_job", title: `${input.state.source.title} · ${input.layout ? "숏폼 " : ""}v13 음성·받아쓰기`.slice(0, 240),
     description: "승인된 원고로 마이인 v13 음성을 만들고 렌더 PC가 받아쓰기·자막을 만드는 작업입니다.", status: "backlog", stage: onPc ? "words_pending" : "breath_pending",
