@@ -30,7 +30,7 @@ import { assToSrt } from "@/lib/subtitle-files";
 import { hasOwnVoice, isVoicelessFormat, type WebShortFormat } from "@/lib/web-short-formats";
 import { myinRetryScope, myinStop } from "@/lib/myin-stop";
 import { MyinRunRecord } from "./myin-run-record";
-import { MyinSubtitleEdit } from "./myin-subtitle-edit";
+import { MyinSubtitles } from "./myin-subtitle-edit";
 import { EditorScreenEntry } from "./editor-screen";
 import { imageEstimate } from "@/lib/cost";
 import { MYIN_AI_PHOTO_MODEL, MYIN_AI_PHOTOS_MAX } from "@/lib/myin-storyboard";
@@ -44,7 +44,7 @@ interface Storyboard { scenes: number; model: string; at: string; metaphors: { s
 interface MyinRun { id: string; status: string; stage: string;
   /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | "basic" | "r16" | null; news?: boolean; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; /** What the check caught at that stop, and when. */ stop?: { at: string; lines: string[] } | null; waitingPhotos?: string[];
   /** AI 사진: being drawn after the storyboard came in, or the ones that could not be drawn. */ aiPhotos?: { state: "drawing" | "failed"; files: string[]; at: string } | null;
-  words: { words: number; subtitleLines: number; durationSeconds: number } | null; storyboard: Storyboard | null;
+  words: { words: number; subtitleLines: number; durationSeconds: number; at: string } | null; storyboard: Storyboard | null;
   review: { decision: "confirmed" | "revise"; name: string; note: string; at: string } | null;
   assetDecisions: Record<string, { decision: "approved" | "excluded" }>; ctaReady: string | null;
   prepared: { misses: string[]; sheets: number; credits: string[]; at: string; redraw?: "pending" | "drawing" | "failed" | null; redrawnAt?: string | null; standIns?: string[]; needsPerson?: string[]; notes?: string[] } | null;
@@ -199,7 +199,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
   /** B-roll 에세이형 (기획안 형식): 제작 설정 asks its 화면 스타일 before the run exists. */ broll?: boolean;
   /** 담백판 (관점형 · 관점 전달형): read without 문장별 연기 지시, so the choice and its cost are not shown. */ plainVoice?: boolean }) {
   const cost = useCostConfirm(), { myinVoice, sonnet } = useCostModels();
-  // Fish drama-3 bills by the bytes it reads; ask before a new script is voiced, and before the storyboard's 구독 요청 lines are.
+  // Fish bills by the bytes it reads; ask before a new script is voiced, and before the storyboard's 구독 요청 lines are.
   const askVoice = async (text: string, again: string, takes = false) => {
     if (!text.trim() || recycled) return true;
     const estimate = voiceEstimate(text, myinVoice);
@@ -577,7 +577,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <CostTag kind="paid" amount={startAmount} upTo={startSettings.confirm === "auto"} /></div></div> : null}
     {allSteps(<>
     <Step index={0} state={step1} title="음성과 받아쓰기·자막" idBase="myin-step">
-      <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? `확정한 대본을 ${hasOwnVoice(run?.shortFormat ?? format) ? "이 포맷의 목소리(회사 목소리가 아닌 포맷 전용 음성)" : "대표 목소리"}로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요.` : "승인된 원고를 대표 목소리(drama-3)로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
+      <p>{recycled ? "롱폼 음성에서 이 구간을 잘라 1.25배로 맞추고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요." : short ? `확정한 대본을 ${hasOwnVoice(run?.shortFormat ?? format) ? "이 포맷의 목소리(회사 목소리가 아닌 포맷 전용 음성)" : "대표 목소리"}로 읽고, 영상 만드는 컴퓨터가 받아쓰기와 자막을 만들어요.` : "승인된 원고를 대표 목소리로 만들고, 영상 만드는 컴퓨터가 다듬어 받아쓰기와 방송 자막을 만듭니다."}</p>
       {run?.scriptChanged ? <p className="yt-note yt-warn">{short ? "확정한 대본이 바뀌었어요. 아래 작업은 옛 대본으로 만든 것이라 더 진행되지 않아요. 새로 만들면 기획표와 미리보기 확인도 다시 거쳐요." : "구성안 원고가 바뀌었어요. 아래 작업은 옛 원고로 만든 것이라 더 진행되지 않아요. 새로 만들면 기획표와 미리보기 확인도 다시 거쳐요."}</p> : null}
       {!run || (run.status === "blocked" && !run.words) || run.scriptChanged ? <>{stopStart}<div className="yt-actions">
         <button type="button" className="primary-button" disabled={Boolean(busy || cannotStart)} onClick={() => void start()}>{busy === "start" ? "시작하는 중…" : run?.scriptChanged ? short ? "바뀐 대본으로 음성 다시 만들기" : "바뀐 원고로 v13 음성 다시 만들기" : run ? short ? "음성 다시 시작" : "v13 음성 다시 시작" : short ? "음성 만들기" : "v13 음성 만들기"}</button>
@@ -608,7 +608,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <summary>자막 검사표 보기</summary>
         <pre style={{ whiteSpace: "pre-wrap", fontSize: 12, maxHeight: 360, overflow: "auto", margin: 0 }}>{qc || "불러오는 중…"}</pre>
       </details> : null}
-      {run?.words ? <MyinSubtitleEdit key={run.id} runId={run.id} token={accessToken} stage={run.stage} onFinal={() => act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }))} /> : null}
+      {run?.words ? <MyinSubtitles key={run.id} runId={run.id} token={accessToken} stage={run.stage} title={title} refresh={`${run.words.at}|${run.storyboard?.at ?? ""}`}
+        pictures={short ? null : { sheets, columns: run.renderer ? 4 : 3, open: () => { if (run.prepared?.sheets && !sheets) void showSheets(); } }} onFinal={() => act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }))} /> : null}
     </Step>
 
     <Step index={1} state={step2} title={recycled ? "장면 기획표 (GPT → OS 검사 → 자동 확인)" : autoMode ? "장면 기획표 (내 AI → OS 검사 → 자동 확인)" : `장면 기획표 (내 AI → ${who} 확인)`} idBase="myin-step">

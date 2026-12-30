@@ -102,7 +102,7 @@ const heartbeats = () => { setInterval(() => void heartbeat(), 60_000).unref(); 
 export async function heartbeat() {
   const answer = await call({ action: "heartbeat", diskFreeGb: diskFreeGb(), memUsedGb: gb(os.totalmem() - os.freemem()), memTotalGb: gb(os.totalmem()), job: jobNow(),
     packageName: (process.env.MINDMAP_PACKAGE_NAME || path.basename(path.resolve(local ? myinPkg : mindmapDir, ".."))).slice(0, 80),
-    ...(engine() ? { engine: engine() } : {}), ...pcField, ...(local ? { voice: localVoice() } : { cancels: true, can: { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...screenClaim } }) }).catch((error) => { console.error(`heartbeat: ${error.message}`); return null; });
+    ...(engine() ? { engine: engine() } : {}), ...pcField, ...(local ? { voice: localVoice() } : { cancels: true, can: { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...s3Claim() } }) }).catch((error) => { console.error(`heartbeat: ${error.message}`); return null; });
   if (answer?.stopRun && answer.stopRun === current?.runId && stopping !== answer.stopRun) {
     stopping = answer.stopRun;
     console.error(`cancelled, or a newer run of this video: stopping ${stopping}`);
@@ -617,7 +617,9 @@ export const fishRelay = (upstream = "https://api.fish.audio/v1/tts", { patience
     response.on("close", () => gone.abort());
     try {
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
-      const { authorization = "", model = "", "content-type": type = "application/json" } = request.headers, until = Date.now() + patience;
+      // The engine pins its own model name; the video's (?model=, myinVoiceEnv) goes in its place (S3 Pro, 대표 2026-12-30).
+      const model = new URL(request.url, "http://relay").searchParams.get("model") || request.headers.model || "";
+      const { authorization = "", "content-type": type = "application/json" } = request.headers, until = Date.now() + patience;
       for (let n = 1; ; n += 1) {
         const answer = await fetch(upstream, { method: "POST", headers: { authorization, model, "content-type": type }, body: Buffer.concat(chunks), signal: gone.signal });
         const allowed = answer.headers.get("ratelimit-limit-concurrency") ?? "";
@@ -633,6 +635,9 @@ export const fishRelay = (upstream = "https://api.fish.audio/v1/tts", { patience
   server.listen(0, "127.0.0.1", () => { server.unref(); resolve(`http://127.0.0.1:${server.address().port}`); });
 });
 let fishUrl = "";   // this PC's relay, once the render PC's worker started it
+/** The voice script in a package or work folder asks Fish through the relay, so on the model the OS names. */
+export const asksRelay = (dir) => readText(path.join(dir, "tools", "mindmap_pipeline", "stage_voice.py")).includes("FISH_TTS_URL");
+const s3Claim = () => fishUrl && asksRelay(myinPkg) ? { s3: true } : {};
 
 /**
  * 로건 사람 말투 음성 (2026-10-29, OS 문서 A안): a run started with the OS's 「맥미니가 음성 만들기」 brings no voice files, and his patched
@@ -646,9 +651,12 @@ export function myinVoiceEnv(job, base = process.env) {
   const proxy = local && job.runId && job.lease ? `${osUrl}/api/v1/content/youtube-automation/local-render/fish?run=${job.runId}&lease=${job.lease}` : "";
   const key = proxy ? secret : base.FISH_API_KEY?.trim() ?? "", voice = job.fishVoice?.referenceId?.trim() || base.FISH_VOICE_ID?.trim() || "";
   if (onPc && (!key || !voice)) throw Object.assign(new Error("this render PC has no Fish key or voice to make the voice"), { code: "MYIN_VOICE_KEY_MISSING" });
+  const model = job.fishVoice?.model ?? "";
+  if (onPc && !proxy && !fishUrl && model && model !== "drama-3") throw Object.assign(new Error(`no relay to ask Fish for ${model}`), { code: "MYIN_VOICE_KEY_MISSING" });   // never read on the engine's own model
+  const relay = fishUrl && model ? `${fishUrl}/?model=${encodeURIComponent(model)}` : fishUrl;
   // Without a key, his older stage_voice still only joins the OS files: placeholder keys pass its "keys present" check.
   return { onPc, python: base.MYIN_VOICE_PYTHON || myinPython,
-    env: { ...base, PATH: ["/opt/homebrew/bin", base.PATH ?? ""].join(path.delimiter), PYTHONIOENCODING: "utf-8", FISH_API_KEY: key || "unused", FISH_VOICE_ID: voice || "unused", ...(proxy || fishUrl ? { FISH_TTS_URL: proxy || fishUrl } : {}) } };
+    env: { ...base, PATH: ["/opt/homebrew/bin", base.PATH ?? ""].join(path.delimiter), PYTHONIOENCODING: "utf-8", FISH_API_KEY: key || "unused", FISH_VOICE_ID: voice || "unused", ...(proxy || relay ? { FISH_TTS_URL: proxy || relay } : {}) } };
 }
 
 /** Like runAsync, but never throws: what the process printed (stdout and stderr) and whether it ended well. */
@@ -899,7 +907,7 @@ const ctaAtVoicePace = (speaker, work) => {
 
 export async function processMyinWords() {
   if (!myinPkg || (local && !localVoice())) return false;
-  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
+  const job = await call({ action: "myin_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollVoiceClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...s3Claim(), ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -919,6 +927,8 @@ export async function processMyinWords() {
     if (tempo !== "1") Object.assign(speaker.env, { VOICE_TEMPO: tempo, VOICE_PARA_GAP: D_PARA_GAP });
     if (style) Object.assign(speaker.env, VOICE_STYLES[style]);
     if (!made && style === "plain12") plainShortVoice(work);
+    // An older package (a 숏폼's own) would ask Fish on the model written in it: stop instead of a voice on another model.
+    if (speaker.onPc && !job.recycle && !local && !["", "drama-3"].includes(job.fishVoice?.model ?? "") && !asksRelay(work)) throw Object.assign(new Error("this package's voice script cannot take the video's Fish model"), { code: "MYIN_VOICE_KEY_MISSING" });
     // 문장별 연기 지시 (대표 2026-12-16): the OS's [지시, 문장] rows for this voice; the engine puts 「[지시] 」 before each sentence it
     // sends to Fish and drops takes where a direction was read aloud. A voice keeps the rows it was made with (fixes, CTA lines).
     const sentDirs = path.join(voiceDir, "sent_dirs.json");

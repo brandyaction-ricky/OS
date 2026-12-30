@@ -6,8 +6,8 @@ const KRW_PER_USD = 1400;
 export const won = (usd: number) => Math.max(1, Math.round(usd * KRW_PER_USD));
 
 /**
- * Fish Audio TTS, USD per 1M UTF-8 bytes (docs.fish.audio pricing, checked 2026-10-25): drama-3 (자동 제작 voice) $50, $10 until
- * 2026-11-12 17:00 UTC; s1 · s2-pro · s2.1-pro (숏폼 narration, FISH_TTS_MODEL default) $15. A Korean letter is 3 bytes.
+ * Fish Audio TTS, USD per 1M UTF-8 bytes (docs.fish.audio pricing, checked 2026-10-25): drama-3 (자동 제작 voice until 2026-12-30) $50, $10 until
+ * 2026-11-12 17:00 UTC; s3-pro (자동 제작 voice since 2026-12-30, checked that day) · s1 · s2-pro · s2.1-pro (숏폼 narration, FISH_TTS_MODEL default) $15. A Korean letter is 3 bytes.
  */
 export const fishUsdPerMillion = (model: string, now = Date.now()) => model === "drama-3" ? (now < Date.parse("2026-11-12T17:00:00Z") ? 10 : 50) : 15;
 export function voiceEstimate(text: string, model = "s2.1-pro", now = Date.now()) {
@@ -50,7 +50,7 @@ export function imageEstimate(model: string, quality: keyof typeof IMAGE_OUT_TOK
 const MINUTE_USD: Record<string, number> = { "gpt-4o-mini-transcribe": 0.003 };
 const tokenRow = (model: string) => TOKEN_USD.find(([prefix]) => model.startsWith(prefix));
 
-export const modelName = (model: string) => /^(s1|s2|drama)/.test(model) ? `Fish Audio ${model}`
+export const modelName = (model: string) => /^(s\d|drama)/.test(model) ? `Fish Audio ${model}`
   : tokenRow(model)?.[1] ?? IMAGE_USD[model]?.name ?? (MINUTE_USD[model] ? `OpenAI ${model}` : model);
 
 // ponytail: one token per Korean letter is the planning figure for these upper bounds; count with the provider's tokenizer if a
@@ -80,6 +80,6 @@ export const GENERATION_INPUT = 85_000;
 /** The models each paid button uses on the server; the defaults are lib/config.ts's (CLAUDE_FAST_MODEL · CLAUDE_SMART_MODEL). */
 export interface CostModels { voice: string; myinVoice: string; haiku: string; sonnet: string; transcribe: string; image: string }
 export const DEFAULT_COST_MODELS: CostModels = {
-  voice: "s2.1-pro", myinVoice: "drama-3", haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5",
+  voice: "s2.1-pro", myinVoice: "s3-pro", haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5",
   transcribe: "gpt-4o-mini-transcribe", image: "gpt-image-2.5-flare",
 };

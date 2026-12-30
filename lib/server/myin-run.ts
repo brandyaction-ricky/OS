@@ -12,7 +12,7 @@ import { myinStop } from "@/lib/myin-stop";
 import { pauseFixes as pauseFixesOf, planVoiceFix } from "@/lib/myin-voice-plan";
 import { cutSubtitles } from "@/lib/basic-storyboard-r11";
 import { r16Notes, r16Passed, r16VoiceLine } from "@/lib/r16-plan";
-import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
+import { SUBTITLE_BREAK, SUBTITLE_GROUP, applySubtitleEdits, carrySubtitleEdits, quoteBreaks, subtitleEditsFor, subtitleIssues, subtitleLines, subtitleTextProblem, voicedSubtitleEdits, type SubtitleCut } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
 import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundItem, type MyinSoundPlan } from "@/lib/myin-storyboard";
@@ -54,7 +54,10 @@ import { thumbOpeningPicture } from "./myin-front-back";
 // new run skips both steps above and goes straight to words_pending; his stage_voice on the render PC asks Fish sentence by sentence
 // (two takes where the first one breaks, pitch and loudness matched) with the render PC's own key and the voice the OS sends.
 export const MYIN_RUN_KIND = "youtube_myin_v13";
-export const MYIN_VOICE_MODEL = "drama-3"; // pinned like Logan: Fish serves an unknown model name as 2.1 without an error
+// 대표 2026-12-30 「전부 S3 Pro로 가자」 (three blind samples). Fish serves an unknown model name without an error, so the name is pinned.
+// A run keeps the model it was started with (run.voiceModel), so a video begun on drama-3 is finished, fixed and re-read on it.
+const DRAMA = "drama-3";
+export const MYIN_VOICE_MODEL = "s3-pro";
 const WORDS_LEASE_MS = 30 * 60_000;
 // 음성 고르기 v2 (2026-11-11): the render PC makes every longform sentence four times and transcribes each take — about 27 s a sentence
 // on the Mac mini — and a result after the lease is refused (leased), so a longform voice lease grows with the script.
@@ -141,7 +144,7 @@ const runSchema = z.object({
   voiceSeconds: z.number().positive().optional(), voiceSince: z.string().datetime().optional(),
   // 단계별 실제 시간 (요청 2026-12-29): seconds each finished step really took, by its stage (save() below); ④'s preparation is prep_again.
   took: z.record(z.string().max(40), z.number().int().min(0)).optional(),
-  voiceModel: z.literal(MYIN_VOICE_MODEL), voiceReferenceFingerprint: hex,
+  voiceModel: z.enum([MYIN_VOICE_MODEL, DRAMA]), voiceReferenceFingerprint: hex,
   // 채널 목소리 (다채널 2단계, 2026-11-07): the Fish voice of the video's channel, when its card names one; none = the OS's own voice.
   voiceReference: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
   // 채널 모양 (유쓰 요청 5/8): the style picked when the voice started, with its version — a later change to the 틀 never reaches this video.
@@ -264,8 +267,9 @@ const runSchema = z.object({
   // 사운드 창고 (2026-10-27): Logan's music match report from the ③ preparation, and who last changed the sound at ④.
   sound: z.object({ report: z.string().max(20_000), at: z.string().datetime(),
     edited: z.object({ by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict().optional() }).strict().optional(),
-  // 자막 한꺼번에 고치기 (유쓰 요청 1/8): the words changed on stage 1's subtitle lines (by number, with the words they replaced).
-  subtitleEdits: z.object({ lines: z.array(z.object({ i: z.number().int().min(0), from: z.string().max(400), to: z.string().min(1).max(80) }).strict()).max(600),
+  // 자막 한꺼번에 고치기 (유쓰 요청 1/8): the words changed on stage 1's subtitle lines (by number, with the words they replaced). 2026-12-30: an
+  // edit can replace n lines (joined by a newline in from) with several (one a line in to); auto = the OS put quoted words together.
+  subtitleEdits: z.object({ lines: z.array(z.object({ i: z.number().int().min(0), n: z.number().int().min(2).optional(), from: z.string().max(SUBTITLE_GROUP), to: z.string().min(1).max(SUBTITLE_GROUP), auto: z.literal(true).optional() }).strict()).max(600),
     at: z.string().datetime(), by: z.string().uuid(), name: z.string() }).strict().optional(),
   final: finalSchema.optional(),
   // 완성본 후보 (유쓰 요청 2/8 · 공통 조건, 2026-11-02): the finished videos made before the current one, oldest first. Making the video
@@ -611,7 +615,10 @@ export async function setMyinVoicePlace(actor: RequestActor, runId: string, plac
     if (brollModel(run) || run.renderer) throw new ApiError(409, "MYIN_LOCAL_VOICE_BROLL", "이 영상의 목소리는 영상 만드는 컴퓨터에서만 만들 수 있어요.");
     const blocker = localVoiceBlocker(await readLocalRenderStatus(actor.ownerId).catch(() => null));
     if (blocker) throw new ApiError(409, "MYIN_LOCAL_VOICE_NOT_READY", blocker);
-    next.localVoice = { by: actor.ownerId, name: actor.name, at: new Date().toISOString() };
+    next.localVoice = { by: actor.ownerId, name: actor.name, at: new Date().toISOString() }; delete next.pc;
+  } else if (!next.pc) {
+    const homePc = await voiceHomePc(service, next, record.created_at).catch(() => undefined);
+    if (homePc) next.pc = homePc;
   }
   return presentMyinRun(await save(service, record, "backlog", record.stage, next));
 }
@@ -625,7 +632,7 @@ export async function localFishVoice(ownerId: string, runId: string, token: stri
   if (record.stage !== "words_pending" || run.localVoice?.by !== ownerId) throw new ApiError(403, "MYIN_LOCAL_VOICE_NOT_YOURS", "이 컴퓨터가 맡은 음성이 아니에요.");
   const apiKey = process.env.FISH_API_KEY?.trim() ?? "", referenceId = runVoice(run);
   if (!apiKey || !referenceId) throw new ApiError(503, "VOICE_WORKER_NOT_CONFIGURED", "Fish Audio 연결을 확인해 주세요.");
-  return { apiKey, referenceId, model: MYIN_VOICE_MODEL };
+  return { apiKey, referenceId, model: run.voiceModel };
 }
 
 /** Everyone who can read the video sees its run: 로건 and 유쓰 confirm from their own accounts (RLS decides who reads). */
@@ -670,6 +677,24 @@ async function voiceDonors(service: Service, sourceId: string, like: Pick<MyinRu
   const paces = await Promise.all(same.map((d) => runTempo(service, d.metadata, d.created_at, pulling)));
   return same.filter((_, i) => paces[i] === tempo).slice(0, 3);
 }
+/**
+ * 앞 음성이 있는 컴퓨터가 맡기 (대표 2026-12-30): the paragraphs of an earlier voice are files on the PC that made it, so another PC makes — and
+ * pays for — every paragraph again, whatever the start said. The newest earlier voice on a PC that is on and can voice this run; its PC is null
+ * for one made on a member's own computer.
+ */
+const voicePcOf = (run: MyinRun) => run.localVoice ? null : run.voicePc ?? run.pc;
+async function voiceHome<T extends { metadata: MyinRun }>(donors: T[], run: MyinRun): Promise<T | null> {
+  if (!donors.length) return null;
+  const pcs = await renderPcJobs();
+  return donors.find(({ metadata }) => { const pc = pcs.find((at) => at.name === (voicePcOf(metadata) ?? null)); return Boolean(pc?.takes && (!pc.can || voices(pc.can)(run))); }) ?? null;
+}
+/** The PC a longform's first voice goes to; none = any PC. ponytail: one shared paragraph is enough, so what the start said to pay stays true. */
+async function voiceHomePc(service: Service, run: MyinRun, createdAt = new Date().toISOString()) {
+  if (run.layout || run.recycle || run.localVoice) return undefined;
+  const donors = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, createdAt), createdAt), texts = new Set(run.paragraphs.map((p) => p.textHash));
+  const home = await voiceHome(donors.filter(({ metadata }) => metadata.paragraphs.some((p) => texts.has(p.textHash))), run);
+  return home ? voicePcOf(home.metadata) ?? undefined : undefined;
+}
 /** A voice that waited this long before the render PC took it notifies (음성 시작 알림); a short wait is not worth a notice. */
 const VOICE_START_NOTICE_MS = 10 * 60_000;
 
@@ -679,7 +704,8 @@ const stepRun = (record: OsRecord, run: MyinRun): StepRun & { fixes: number } =>
 async function stageMinutes(service: Service, record: OsRecord, run: MyinRun) {
   const step = stepRun(record, run);
   if (record.stage !== "words_pending" || run.layout || step.fixes) return stepMinutes(step);
-  const [donor] = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, record.created_at), record.created_at);
+  const donors = await voiceDonors(service, run.sourceId, run, await runTempo(service, run, record.created_at), record.created_at);
+  const donor = run.localVoice ? donors[0] : donors.find(({ metadata }) => voicePcOf(metadata) === run.pc);
   const kept = new Set(donor?.metadata.paragraphs.map((p) => p.textHash) ?? []);
   return stepMinutes({ ...step, make: run.paragraphs.filter((p) => !kept.has(p.textHash)).length });
 }
@@ -733,7 +759,7 @@ async function voiceQueue(service: Service, record: OsRecord) {
   const first = pcs.find((pc) => pc.name === place.name)!;
   const titleOf = async (sourceId: string) => (await service.from("os_records").select("title").eq("id", sourceId).maybeSingle()).data?.title as string | undefined;
   const hold = Math.ceil((Date.parse(record.updated_at) + held(record, mine, place.name) - Date.now()) / 60_000);
-  return { pcOn, ahead: place.ahead, minutes: Math.max(place.minutes, hold),
+  return { pcOn, ahead: place.ahead, minutes: Math.max(place.minutes, hold), ...(mine.pc && record.stage === "words_pending" && !mine.words ? { kept: true } : {}),
     now: first.busy ? { title: first.doing ? (await titleOf(first.doing.run.sourceId))?.slice(0, 80) ?? "" : "", stage: first.doing?.row.stage ?? first.job?.step ?? "", left: first.left, ...(first.passed === undefined ? {} : { passed: first.passed }) } : null };
 }
 
@@ -752,7 +778,11 @@ async function voiceReuse(service: Service, sourceId: string, run: MyinRun) {
   // The new run is voiced at the pace this video's runs are: 낭독 D for a longform, 1 for B-roll 에세이형 (its voice is never sped up — at
   // 1.1 the search found no earlier voice and the start confirm counted the whole 원고, 대표 2026-11-30: 31 of 37 paragraphs were kept).
   const { spoken, voiceStyle } = await currentInput(service, sourceId);   // the new run's voice, which a changed 영상 목소리 makes another
-  const [donor] = await voiceDonors(service, sourceId, { ...run, voiceStyle }, run.renderer === "broll" ? "1" : LONGFORM_TEMPO);
+  // Counted for the model it will be read on: no drama-3 paragraph is kept in an S3 Pro voice.
+  const next = { ...run, voiceStyle, voiceModel: MYIN_VOICE_MODEL } as const;
+  const donors = await voiceDonors(service, sourceId, next, run.renderer === "broll" ? "1" : LONGFORM_TEMPO);
+  // With that voice's PC off, another PC makes every paragraph: the whole 원고 is the price then (대표 2026-12-30).
+  const donor = donors[0]?.metadata.localVoice ? donors[0] : await voiceHome(donors, next);
   if (!donor) return null;
   const kept = new Set(donor.metadata.paragraphs.map((p) => p.textHash));
   const make = spoken.filter((text) => !kept.has(sha(text)));
@@ -856,17 +886,20 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
   // 문장별 연기 지시: a longform voice only (a 숏폼 or one cut from a longform keeps its own); on and off are two runs of the same 원고.
   // Never in 담백판 (관점 전달형, 대표 2026-12-21 · 관점형, 대표 2026-12-23), whatever the saved setting says.
   const dirsOn = Boolean(settings?.voiceDirs) && !input.layout && !recycled && input.renderer !== "web" && !input.voiceStyle?.startsWith("plain") && input.renderer !== "broll";
-  const keyOf = (hash: string) => digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, hash, MYIN_VOICE_MODEL, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : []), ...(dirsOn ? ["sentence-dirs"] : [])]);
+  const keyOf = (hash: string, model: MyinRun["voiceModel"] = MYIN_VOICE_MODEL) => digestVoiceValue([MYIN_RUN_KIND, sourceId, input.inputKey, hash, model, fingerprint, JSON.stringify(MYIN_VOICE_TUNING), ...(onPc ? ["render_pc"] : []), ...(input.shortFormat ? [`format:${input.shortFormat}`] : []), ...(dirsOn ? ["sentence-dirs"] : [])]);
   // The same words in a 원고 saved with escapes (before 2026-12-22): its run is this one, never a second voice of the same text.
   const savedHash = sha(input.asSaved.markdown);
   const sameWords = savedHash !== sha(input.markdown) && input.asSaved.spoken.join("\n") === input.spoken.join("\n");
-  const markdownHash = sameWords && (await actor.supabase.from("os_records").select("id").eq("id", voiceRunId(keyOf(savedHash))).maybeSingle()).data ? savedHash : sha(input.markdown);
-  const runKey = keyOf(markdownHash);
+  const markdownHash = sameWords && (await actor.supabase.from("os_records").select("id").in("id", [voiceRunId(keyOf(savedHash)), voiceRunId(keyOf(savedHash, DRAMA))]).limit(1)).data?.length ? savedHash : sha(input.markdown);
+  // The same 원고 already voiced on drama-3: a start goes on with that video, never a second voice of it. An edited 원고 is all S3 Pro.
+  const dramaKey = keyOf(markdownHash, DRAMA);
+  const onDrama = Boolean((await actor.supabase.from("os_records").select("id").eq("id", voiceRunId(dramaKey)).is("archived_at", null).maybeSingle()).data);
+  const voiceModel = onDrama ? DRAMA : MYIN_VOICE_MODEL, runKey = onDrama ? dramaKey : keyOf(markdownHash);
   const id = voiceRunId(runKey);
   const voiceDirs = dirsOn && !(await actor.supabase.from("os_records").select("id").eq("id", id).maybeSingle()).data ? await pickVoiceDirs(input.spoken) : undefined;
   const basicLook = input.renderer === "basic" ? await basicLookOf(sourceId) : undefined;
   const run: MyinRun = { kind: MYIN_RUN_KIND, runKey, sourceId, inputKey: input.inputKey, script: input.script, scriptMarkdownHash: markdownHash,
-    voiceModel: MYIN_VOICE_MODEL, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(basicLook ? { basicLook } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
+    voiceModel, voiceReferenceFingerprint: fingerprint, ...(channelVoice ? { voiceReference: channelVoice } : {}), attempts: 0, ...(input.layout ? { layout: input.layout } : {}), ...(input.renderer ? { renderer: input.renderer } : {}), ...(basicLook ? { basicLook } : {}), ...(input.news ? { news: true as const } : {}), ...(formatAd ? { feedSizes: true as const } : {}), ...(input.shortFormat ? { shortFormat: input.shortFormat } : {}), ...(onPc ? { voiceOn: "render_pc" as const } : {}),
     ...(longformRun({ layout: input.layout, renderer: input.renderer, recycle: recycled?.recycle }) && input.renderer !== "broll" ? { voiceTempo: LONGFORM_TEMPO } : {}),
     ...(input.voiceStyle ? { voiceStyle: input.voiceStyle } : {}), ...(voiceDirs ? { voiceDirs } : {}), ...(asked ? { asked: { ...asked, name: actor.name, at: new Date().toISOString() } } : {}),
     ...(picked ? { style: pinStyle(picked) } : {}), ...(kit ? { kit } : {}), ...(recycled ? { recycle: recycled.recycle, pc: recycled.pc } : {}),
@@ -875,6 +908,8 @@ export async function createMyinRun(actor: RequestActor, sourceId: string, style
     ...(paidOk && actor.type === "user" ? { paidOk: { by: actor.ownerId, name: actor.name, at: new Date().toISOString() } } : {}),
     voiceSeconds: voiceSeconds(input.spoken.join(""), input.renderer === "broll"),
     paragraphs: input.spoken.map((text, index) => ({ index, textHash: sha(text), status: "pending" })) };
+  const homePc = onPc ? await voiceHomePc(createServiceSupabase(), run).catch(() => undefined) : undefined;
+  if (homePc) run.pc = homePc;
   const { data, error } = await actor.supabase.from("os_records").insert({
     id, record_type: "ai_job", title: `${input.state.source.title} · ${input.layout ? "숏폼 " : ""}v13 음성·받아쓰기`.slice(0, 240),
     description: "승인된 원고로 마이인 v13 음성을 만들고 렌더 PC가 받아쓰기·자막을 만드는 작업입니다.", status: "backlog", stage: onPc ? "words_pending" : "breath_pending",
@@ -1018,7 +1053,7 @@ export async function processMyinVoiceStep(service: Service = createServiceSupab
     const pending = run.paragraphs.find((p) => p.status === "pending");
     let paragraphs = run.paragraphs;
     if (pending) {
-      const audio = await synthesizeFishWav(myinBreathText(input.spoken[pending.index], pending.breath), { apiKey: process.env.FISH_API_KEY ?? "", referenceId: voiceReference, model: MYIN_VOICE_MODEL });
+      const audio = await synthesizeFishWav(myinBreathText(input.spoken[pending.index], pending.breath), { apiKey: process.env.FISH_API_KEY ?? "", referenceId: voiceReference, model: run.voiceModel });
       const path = paragraphPath(record, run, pending.index);
       const { error } = await service.storage.from(YOUTUBE_VOICE_BUCKET).upload(path, new Uint8Array(audio.bytes), { contentType: audio.mimeType, upsert: true });
       if (error) throw new ApiError(502, "VOICE_STORAGE_UPLOAD_FAILED", "만든 음성을 저장하지 못했습니다.");
@@ -1082,7 +1117,7 @@ async function voiceFiles(service: Service, run: MyinRun) {
   // 「↳ 자막:」: the subtitles' own spelling of those lines (a worker before 12-14 ignores it and shows the 낭독 spelling).
   return { scriptMarkdown: input.markdown, ...(input.subtitles ? { subtitleMarkdown: input.subtitles } : {}), paragraphs, fishVoice: fishVoice(run) };
 }
-export const fishVoice = (run?: { voiceReference?: string }) => ({ referenceId: runVoice(run), model: MYIN_VOICE_MODEL });
+export const fishVoice = (run?: { voiceReference?: string; voiceModel?: MyinRun["voiceModel"] }) => ({ referenceId: runVoice(run), model: run?.voiceModel ?? MYIN_VOICE_MODEL });
 
 /** A 숏폼 run goes only to a render PC whose worker has the vertical engine (it says `short`); an older worker keeps taking longforms. */
 const fits = (short: boolean) => (run: MyinRun) => short || !run.layout;
@@ -1097,9 +1132,10 @@ const onScreens = (run: MyinRun) => run.renderer === "broll" && (run.storyboard 
 const brollModel = (run: Pick<MyinRun, "renderer" | "voiceStyle">) => run.renderer === "broll" || Boolean(run.voiceStyle);
 
 /** The voices a render PC takes, by what its worker says on every claim and heartbeat. */
-type PcCan = { short?: boolean; broll?: boolean; basic?: boolean; r16?: boolean; screen?: boolean };
+/** s3: its worker names the run's Fish model to Fish (12-30); one that does not would read an S3 Pro video on drama-3. */
+type PcCan = { short?: boolean; broll?: boolean; basic?: boolean; r16?: boolean; screen?: boolean; s3?: boolean };
 const voices = (can: PcCan) => (run: MyinRun) => fits(Boolean(can.short))(run) && (can.broll || !brollModel(run))
-  && (can.basic || run.renderer !== "basic") && (can.r16 || run.renderer !== "r16") && (can.screen || !onScreens(run));
+  && (can.basic || run.renderer !== "basic") && (can.r16 || run.renderer !== "r16") && (can.screen || !onScreens(run)) && (can.s3 || run.voiceModel === DRAMA);
 
 /** 음성도 내 컴퓨터에서: a longform's voice goes to the chooser's own computer only while that computer says it can make one. */
 async function voiceHere(actor: { ownerId: string }, choice: "pc" | "local" | undefined, layout?: string | null) {
@@ -1119,8 +1155,9 @@ export async function pullingProject(sourceId: string, service: Service = create
 }
 
 /** A B-roll run is voiced on the PC that keeps the clip warehouse too, so its folder (the voice) is where its drawing happens. */
-export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false, basic = false, r16 = false, screen = false) {
-  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => voices({ short, broll, basic, r16, screen })(run) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
+export async function claimMyinWords(service: Service = createServiceSupabase(), short = false, pc?: string, owner?: string, broll = false, basic = false, r16 = false, screen = false, s3 = false) {
+  // A member's computer asks Fish through the OS, which names the model itself (localFishVoice).
+  const claimed = await claim(service, "words_pending", wordsLeaseMs, (run) => voices({ short, broll, basic, r16, screen, s3: s3 || Boolean(owner) })(run) && voiceFilter(owner)(run), undefined, undefined, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
   const { record, run, lease } = claimed;
   // 음성 시작 알림 (2026-11-17): a voice that waited for the render PC (another video's voice, a final render) tells who started it.
@@ -1210,12 +1247,8 @@ async function earlierLoan(service: Service, record: OsRecord, run: MyinRun, bun
   const found = (data ?? []).map((row) => ({ id: (row as OsRecord).id, run: readable(row as OsRecord) })).find(({ run: r }) => r && !r.layout && r.storyboard && r.words);
   const donor = found?.run;
   if (!found || !donor?.storyboard || !donor.words) return null;
-  const lines = subtitleLines(bundle.subtitlesAss), edits = new Map<number, { i: number; from: string; to: string }>();
-  for (const edit of donor.subtitleEdits?.lines ?? []) {
-    const line = lines.filter((l) => l.text === edit.from).sort((a, b) => Math.abs(a.i - edit.i) - Math.abs(b.i - edit.i))[0];
-    if (line && !edits.has(line.i)) edits.set(line.i, { i: line.i, from: edit.from, to: edit.to });
-  }
-  const subtitleEdits = edits.size && donor.subtitleEdits ? { lines: [...edits.values()].sort((a, b) => a.i - b.i), at: new Date().toISOString(), by: donor.subtitleEdits.by, name: donor.subtitleEdits.name } : undefined;
+  const edits = carrySubtitleEdits(bundle.subtitlesAss, (donor.subtitleEdits?.lines ?? []).filter((edit) => !edit.auto)).kept;
+  const subtitleEdits = edits.length && donor.subtitleEdits ? { lines: edits, at: new Date().toISOString(), by: donor.subtitleEdits.by, name: donor.subtitleEdits.name } : undefined;
   const kept = new Set(donor.paragraphs.map((p) => p.textHash));
   const changed = run.paragraphs.filter((p) => !kept.has(p.textHash));
   // Why the AI writes the whole storyboard again (log only), so the next look at redo times can count the reasons.
@@ -1320,7 +1353,12 @@ export async function completeMyinWords(input: { runId: string; lease: string; v
     return null;
   };
   const loan = stage === "words_ready" ? await earlierLoan(service, record, run, bundle.data, spoken).catch(failedLoan) : null;
-  if (loan?.subtitleEdits) next.subtitleEdits = loan.subtitleEdits;
+  // The subtitles people changed go onto the new voice's lines, and quoted words are put in one subtitle (수정 요청 2026-12-30; longforms whose
+  // subtitles the OS sends — the 풀링 engine parts its own).
+  const given = loan?.subtitleEdits ?? run.subtitleEdits, editor = given?.by ?? run.settings?.by ?? record.owner_id ?? record.created_by;
+  const subtitled = voicedSubtitleEdits(bundle.data.subtitlesAss, bundle.data.words, given?.lines ?? [], !run.layout && run.renderer !== "r16");
+  if (subtitled.length && editor) next.subtitleEdits = { lines: subtitled, at: given?.at ?? new Date().toISOString(), by: editor, name: given?.name ?? "OS" };
+  else delete next.subtitleEdits;
   if (loan?.ours && Object.keys(loan.ours).length) next.ours = { ...loan.ours, ...next.ours };
   const saved = await save(service, record, "done", stage, next);
   if (resume === "draft") await beginDraft(service, saved, parse(saved)).catch((error) => console.error(JSON.stringify({ event: "myin_redraft_failed", runId: record.id,
@@ -1380,10 +1418,11 @@ export async function myinWordsReport(actor: RequestActor, runId: string) {
   const { data: record } = await actor.supabase.from("os_records").select("*").eq("id", runId).eq("record_type", "ai_job").is("archived_at", null).maybeSingle();
   const run = record ? parse(record as OsRecord) : null;
   if (!run?.words) throw new ApiError(404, "MYIN_WORDS_NOT_READY", "받아쓰기·자막이 아직 없습니다.");
-  const { data } = await createServiceSupabase().storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words.path);
-  if (!data) throw new ApiError(404, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
-  const bundle = JSON.parse(await data.text()) as { subtitleQc?: string };
-  return { subtitleQc: String(bundle.subtitleQc ?? "").slice(0, 20_000) };
+  const { qc, edited: { rows } } = await subtitleState(createServiceSupabase(), run);
+  // Logan's sheet does not look at quotes (수정 요청 2026-12-30): the ones the subtitles break, as they are now.
+  const breaks = quoteBreaks(rows.map((row) => row.text), rows.map((row) => row.stop));
+  return { subtitleQc: `${qc.slice(0, 20_000).trimEnd()}\n\n- ${SUBTITLE_BREAK}: ${breaks.length}곳 (지금 자막 기준)\n${breaks.map((k) =>
+    `  - ${Math.floor(rows[k].start / 60)}:${String(Math.floor(rows[k].start % 60)).padStart(2, "0")} ${rows[k].text} / ${rows[k + 1].text}\n`).join("")}` };
 }
 
 const auditRow = z.object({ 문단: z.number(), 시각: z.number(), 문장: z.string(), 문제: z.array(z.string()), 점수: z.number(), 긴호흡: z.number() }).passthrough();
@@ -1422,14 +1461,21 @@ export async function myinVoiceCheck(actor: RequestActor, runId: string) {
 
 // ── 자막 한꺼번에 고치기 (유쓰 요청 1/8, 2026-11-02) ──
 /** Stage 1's subtitles as the render PC made them, with the run's edits laid over; `key` names the edited words (none while nothing applies). */
-async function subtitleState(service: Service, run: MyinRun) {
+async function subtitleState(service: Service, run: MyinRun, withStory = false) {
   if (!run.words) throw new ApiError(409, "MYIN_WORDS_NOT_READY", "받아쓰기·자막이 끝난 뒤에 고칠 수 있어요.");
   const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words.path);
   if (!data) throw new ApiError(409, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
   const bundle = JSON.parse(await data.text()) as { subtitlesAss?: string; subtitleQc?: string; words?: [number, number, string][] };
   const ass = String(bundle.subtitlesAss ?? "");
-  const edited = applySubtitleEdits(ass, run.subtitleEdits?.lines ?? []);
-  return { ass, qc: String(bundle.subtitleQc ?? ""), edited, words: bundle.words ?? [], key: edited.applied ? sha(edited.ass) : undefined };
+  const words = bundle.words ?? [], r11 = run.renderer === "basic" && run.basicLook === "r11";
+  const story = run.storyboard && (r11 || withStory) ? await storyboardJson(service, run).catch(() => null) : null;
+  // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question; one a person parted stays as they did.
+  const scenes = r11 ? story?.scenes as unknown as { from: number; reveal?: number }[] | undefined : undefined;
+  const cut: SubtitleCut | undefined = scenes && ((row) => cutSubtitles([row], words, scenes));
+  const edits = run.subtitleEdits?.lines ?? [], edited = applySubtitleEdits(ass, edits, words, cut);
+  // An edit that only holds a line together (the drawing would part it) changes no word of the ASS, so it is named here.
+  const held = edits.filter((edit) => edit.from === edit.to && !edited.conflicts.includes(edit.i)).map((edit) => edit.i).join();
+  return { ass, qc: String(bundle.subtitleQc ?? ""), edited, words, cut, story, key: edited.applied ? sha(edited.ass + held) : undefined };
 }
 /** 채널 모양: what the render PC lays over a copy of the storyboard before it draws (the storyboard the OS keeps stays as written). */
 const styleFor = (run: MyinRun) => ({ ...(run.style ? { style: { tone: run.style.tone, ending: run.style.ending, logo: run.style.logo } } : {}),
@@ -1440,41 +1486,54 @@ const subtitlesFor = async (service: Service, run: MyinRun) => run.subtitleEdits
 /** Lines can change while no voice is being made again and no full video is being drawn. */
 const subtitlesOpen = (record: OsRecord, run: MyinRun) => Boolean(run.words) && !["breath_pending", "voice_pending", "words_pending", "final_pending"].includes(record.stage ?? "");
 
+const subtitleVersion = (run: MyinRun) => `${run.words?.at ?? ""}|${run.subtitleEdits?.at ?? ""}`;
 export async function myinSubtitles(actor: RequestActor, runId: string) {
   const { record, run } = await visibleRun(actor, runId);
-  const state = await subtitleState(createServiceSupabase(), run);
-  const edits = new Map((run.subtitleEdits?.lines ?? []).map((edit) => [edit.i, edit]));
-  const conflicts = new Set(state.edited.conflicts);
+  return subtitlesView(record, run, await subtitleState(createServiceSupabase(), run, true));
+}
+function subtitlesView(record: OsRecord, run: MyinRun, state: Awaited<ReturnType<typeof subtitleState>>) {
+  const { rows, conflicts } = state.edited, edits = run.subtitleEdits?.lines ?? [];
+  const plain = applySubtitleEdits(state.ass, [], state.words, state.cut).rows, startOf = (i: number) => plain.find((row) => row.i === i)?.start ?? 0;
+  const starts = !state.story ? [] : run.renderer === "broll" || run.renderer === "basic"
+    ? state.story.scenes.map((scene) => Number((scene as { from?: number }).from ?? 0)) : myinSceneStarts(state.story.scenes, state.words);
+  const breaks = quoteBreaks(rows.map((row) => row.text), rows.map((row) => row.stop));
+  const changed = new Set(rows.filter((row) => row.edited).map((row) => row.i));
   return {
-    lines: subtitleLines(state.ass).map((line) => ({ ...line, original: line.text, text: !conflicts.has(line.i) && edits.get(line.i)?.to || line.text,
-      edited: edits.has(line.i) && !conflicts.has(line.i), conflict: conflicts.has(line.i), ...(conflicts.has(line.i) ? { wanted: edits.get(line.i)?.to } : {}) })),
-    issues: subtitleIssues(state.qc), open: subtitlesOpen(record, run), conflicts: state.edited.conflicts.length,
-    edits: run.subtitleEdits ? { count: run.subtitleEdits.lines.length, name: run.subtitleEdits.name, at: run.subtitleEdits.at,
-      voiceRemade: Boolean(run.words && run.words.at > run.subtitleEdits.at) } : null,
+    version: subtitleVersion(run), rows,
+    // 자막 검사표: Logan's lines about the ones still as stage 1 made them, and the quotes a subtitle breaks (row numbers).
+    issues: [...subtitleIssues(state.qc).flatMap(({ i, note }) => { const row = changed.has(i) ? -1 : rows.findIndex((one) => one.i === i); return row < 0 ? [] : [{ row, note }]; }),
+      ...breaks.map((row) => ({ row, note: SUBTITLE_BREAK }))].sort((a, b) => a.row - b.row),
+    // The video's scenes in order with when each starts (none before the 장면 기획표; one whose words were not found is left out).
+    scenes: starts.flatMap((start, i) => start === null ? [] : [{ n: i + 1, start: i ? start : 0, at: String(state.story!.scenes[i].at ?? "") }]),
+    // What people changed, from what the video would show without it (a place put back by hand is held, not changed).
+    edits: edits.filter((edit) => !edit.auto).flatMap(({ i, n = 1, from, to }) => {
+      const conflict = conflicts.includes(i), was = conflict ? from : plain.filter((row) => row.i >= i && row.i < i + n).map((row) => row.text).join("\n");
+      return was === to ? [] : [{ i, from: was, to, conflict, start: startOf(i) }];
+    }),
+    by: edits.some((edit) => !edit.auto) ? run.subtitleEdits!.name : "", joined: edits.filter((edit) => edit.auto).length,
+    voiceRemade: Boolean(run.words && run.subtitleEdits && run.words.at > run.subtitleEdits.at), open: subtitlesOpen(record, run),
+    // 풀링 형식의 엔진은 자막을 스스로 나눈다: what is changed here reaches the downloads only.
+    ownEngine: run.renderer === "r16",
     // The finished video was made with other subtitles than these: 「고친 자막으로 전체 영상 다시 만들기」.
-    pending: Boolean(run.final) && state.key !== run.final?.subtitles,
+    pending: Boolean(run.final) && run.renderer !== "r16" && state.key !== run.final?.subtitles,
   };
 }
 
-export const myinSubtitleChangeSchema = z.object({ i: z.number().int().min(0).max(5000), to: z.string().max(400) }).strict();
-/** The words of some lines (a 찾아 바꾸기 or one line); writing a line back as it was takes its edit away. Times never change. */
-export async function saveMyinSubtitles(actor: RequestActor, runId: string, changes: z.infer<typeof myinSubtitleChangeSchema>[]) {
+/** Every subtitle as it should read, in order (줄바꿈 하나가 자막 하나): what changed becomes edits, and the times follow the voice. */
+export async function saveMyinSubtitles(actor: RequestActor, runId: string, version: string, texts: string[]) {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
   if (!subtitlesOpen(record, run)) throw new ApiError(409, "MYIN_SUBTITLES_CLOSED", "음성이나 전체 영상을 만드는 중이에요. 끝난 뒤에 고쳐 주세요.");
-  if (!changes.length) throw new ApiError(400, "MYIN_SUBTITLES_EMPTY", "고칠 자막을 골라 주세요.");
-  const lines = subtitleLines((await subtitleState(service, run)).ass);
-  const edits = new Map((run.subtitleEdits?.lines ?? []).map((edit) => [edit.i, edit]));
-  for (const change of changes) {
-    const line = lines[change.i];
-    if (!line) throw new ApiError(400, "MYIN_SUBTITLE_LINE", `없는 자막 줄이에요: ${change.i}`);
-    const problem = subtitleTextProblem(change.to);
-    if (problem) throw new ApiError(400, "MYIN_SUBTITLE_TEXT", `${change.i}번 줄: ${problem}`);
-    if (change.to === line.text) edits.delete(change.i); else edits.set(change.i, { i: change.i, from: line.text, to: change.to });
-  }
-  const next: MyinRun = { ...run, subtitleEdits: { lines: [...edits.values()].sort((a, b) => a.i - b.i), at: new Date().toISOString(), by: actor.id, name: actor.name } };
-  if (next.subtitleEdits!.lines.length > 600) throw new ApiError(400, "MYIN_SUBTITLES_TOO_MANY", "한 영상에서 고칠 수 있는 자막은 600줄까지예요.");
-  return presentMyinRun(await save(service, record, record.status, record.stage ?? "", next));
+  if (version !== subtitleVersion(run)) throw new ApiError(409, "MYIN_SUBTITLES_MOVED", "그사이 다른 곳에서 자막이 바뀌었어요. 자막을 다시 불러온 뒤 고쳐 주세요.");
+  const next = texts.map((text) => text.trim()).filter(Boolean);
+  for (const text of next) { const problem = subtitleTextProblem(text); if (problem) throw new ApiError(400, "MYIN_SUBTITLE_TEXT", `「${text.slice(0, 30)}」: ${problem}`); }
+  const state = await subtitleState(service, run);
+  const { edits, wrong } = subtitleEditsFor(state.ass, next, run.subtitleEdits?.lines, state.words, state.cut);
+  if (wrong !== undefined) throw new ApiError(400, "MYIN_SUBTITLE_NEW", wrong ? `「${wrong.slice(0, 30)}」은 목소리에 없는 말이라 띄울 시각이 없어요. 앞뒤 줄에 이어 적어 주세요.` : "자막을 모두 지울 수는 없어요.");
+  if (edits.length > 600 || edits.some((edit) => Math.max(edit.from.length, edit.to.length) > SUBTITLE_GROUP)) throw new ApiError(400, "MYIN_SUBTITLES_TOO_MANY", "한 번에 너무 많이 바뀌었어요. 되돌린 뒤 조금씩 고쳐 주세요.");
+  const saved = await save(service, record, record.status, record.stage ?? "", { ...run, subtitleEdits: { lines: edits, at: new Date().toISOString(), by: actor.id, name: actor.name } });
+  const after = parse(saved);
+  return subtitlesView(saved, after, await subtitleState(service, after, true));
 }
 
 // ── Stage 3: photos, music, CTA voice and the render PC's preparation with Logan's preview check ──
@@ -1506,9 +1565,9 @@ async function drawStory<T extends { scenes: Record<string, unknown>[] }>(servic
     return own.length ? { ...story, own_music: own } : story;
   }
   if (run.renderer !== "broll" && run.renderer !== "basic") return renderStory(story);
-  const state = await subtitleState(service, run), subtitles = brollSubtitles(state.edited.ass);
-  // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question
-  if (run.renderer === "basic") return { ...story, subtitles: run.basicLook === "r11" ? cutSubtitles(subtitles, state.words, story.scenes as unknown as { from: number; reveal?: number }[]) : subtitles };
+  const { edited } = await subtitleState(service, run);
+  if (run.renderer === "basic") return { ...story, subtitles: edited.rows.map(({ start, end, text }) => [start, end, text]) };
+  const subtitles = brollSubtitles(edited.ass);
   return { ...story, subtitles: brollMarkSubtitles(subtitles, (story as { hl?: BrollStory["hl"] }).hl) };
 }
 export async function storyboardJson(service: Service, run: MyinRun) {
@@ -1704,7 +1763,7 @@ async function processMyinCtaStep(service: Service) {
     if (pending) {
       const line = story.cta[pending.index]?.line ?? "";
       if (sha(line) !== pending.textHash) throw new ApiError(409, "MYIN_RUN_STALE", "구독 대사가 바뀌었습니다. 자료 준비를 다시 시작해 주세요.");
-      const audio = await synthesizeFishWav(line, { apiKey: process.env.FISH_API_KEY ?? "", referenceId: runVoice(run), model: MYIN_VOICE_MODEL });
+      const audio = await synthesizeFishWav(line, { apiKey: process.env.FISH_API_KEY ?? "", referenceId: runVoice(run), model: run.voiceModel });
       const path = `${record.owner_id}/${run.sourceId}/${record.id}/cta_${String(pending.index).padStart(2, "0")}_${pending.textHash.slice(0, 8)}.wav`;
       const { error } = await service.storage.from(YOUTUBE_VOICE_BUCKET).upload(path, new Uint8Array(audio.bytes), { contentType: audio.mimeType, upsert: true });
       if (error) throw new ApiError(502, "VOICE_STORAGE_UPLOAD_FAILED", "구독 대사 음성을 저장하지 못했습니다.");
@@ -2913,7 +2972,7 @@ export async function myinSayTarget(service: Service, sourceId: string) {
   const latest = await latestRun(service, sourceId);
   if (!latest) throw new ApiError(404, "MYIN_RUN_MISSING", "이 영상은 아직 영상 만들기를 시작하지 않았어요.");
   if (!voiceFixable(latest.record, latest.run)) throw new ApiError(409, "MYIN_SAY_UNAVAILABLE", "이 영상은 문장만 새로 읽을 수 없어요(10/30 16시 전에 시작한 영상 · 숏폼).");
-  return { runId: latest.record.id, ownerId: latest.record.owner_id ?? "", voiceReference: latest.run.voiceReference };
+  return { runId: latest.record.id, ownerId: latest.record.owner_id ?? "", voiceReference: latest.run.voiceReference, voiceModel: latest.run.voiceModel };
 }
 
 /** 다른 컴퓨터에서 이어받기: a final's files (the newest, or the one made at `at`) for 30 minutes, with what its edit left. */

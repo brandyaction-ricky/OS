@@ -105,12 +105,12 @@ test("claims carry the PC's name, the run keeps it, and a PC without the folder 
   assert.match(run, /run\.layout \|\| run\.resumeFinal \? "final_pending" : "prep_ready";\n  delete next\.resumeFinal;/, "a full video already asked for starts after ④ on the next PC");
   assert.match(section("export async function failMyinStage", "/**"), /input\.code === "MYIN_WORK_MISSING" && !localOwner\(run\) && run\.words\?\.voice/);
   assert.equal((media.match(/short: z\.literal\(true\)\.optional\(\), (broll: z\.literal\(true\)\.optional\(\), )?(basic: z\.literal\(true\)\.optional\(\), )?(r16: z\.literal\(true\)\.optional\(\), )?(screen: z\.literal\(true\)\.optional\(\), )?pc(, stills: z\.literal\(true\)\.optional\(\))? \}\)\.strict\(\)/g) ?? []).length, 6, "every v13 render-PC claim takes the name");
-  assert.equal((worker.match(/\.\.\.shortClaim, (\.\.\.broll(Voice)?Claim, )?(\.\.\.basicClaim, )?(\.\.\.r16Claim, )?(\.\.\.screenClaim, )?\.\.\.pcField/g) ?? []).length, 6, "the worker sends its name on every v13 claim");
+  assert.equal((worker.match(/\.\.\.shortClaim, (\.\.\.broll(Voice)?Claim, )?(\.\.\.basicClaim, )?(\.\.\.r16Claim, )?(\.\.\.screenClaim, )?(\.\.\.s3Claim\(\), )?\.\.\.pcField/g) ?? []).length, 6, "the worker sends its name on every v13 claim");
   // B-roll 에세이형: voice and drawing claims say `broll` from a PC with the clip warehouse; the 구독 대사 claim does not (no CTA).
   assert.equal((media.match(/broll: z\.literal\(true\)\.optional\(\)/g) ?? []).length, 5);
   assert.equal((worker.match(/\.\.\.brollClaim/g) ?? []).length, 4);
-  assert.match(worker, /action: "myin_claim", .*\.\.\.brollVoiceClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField/, "voicing a B-roll run also needs its own voice id");
-  assert.match(worker, /\.\.\.\(engine\(\) \? \{ engine: engine\(\) \} : \{\}\), \.\.\.pcField, \.\.\.\(local \? \{ voice: localVoice\(\) \} : \{ cancels: true, can: \{ \.\.\.shortClaim, \.\.\.brollVoiceClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim \} \}\) \}\)/, "and on its heartbeat");
+  assert.match(worker, /action: "myin_claim", .*\.\.\.brollVoiceClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.s3Claim\(\), \.\.\.pcField/, "voicing a B-roll run also needs its own voice id");
+  assert.match(worker, /\.\.\.\(engine\(\) \? \{ engine: engine\(\) \} : \{\}\), \.\.\.pcField, \.\.\.\(local \? \{ voice: localVoice\(\) \} : \{ cancels: true, can: \{ \.\.\.shortClaim, \.\.\.brollVoiceClaim, \.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.s3Claim\(\) \} \}\) \}\)/, "and on its heartbeat");
   assert.match(worker, /const worked = held \? false : await/, "a held PC takes no work");
   assert.match(worker, /export async function processMyinCta\(\) \{[\s\S]*?if \(job\.seed\) await myinRebuild\(job\.runId, job\.seed, job\.layout\);[\s\S]*?myinDirs\(job\.runId\)/);
   assert.match(worker, /copyEngine\(layout === "short" \? myinPkgShort : myinPkg, work\)/, "a moved 숏폼 is rebuilt from the vertical engine");
@@ -173,7 +173,7 @@ async function loadClaims({ rows, pcs, gone = false }) {
   runInNewContext(`${ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText}\nexports.claim = claim; exports.voiceQueue = voiceQueue; exports.draws = draws;`, context);
   return { service, ...context.exports };
 }
-const ALL = { short: true, broll: true, basic: true, r16: true, screen: true };
+const ALL = { short: true, broll: true, basic: true, r16: true, screen: true, s3: true };
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 const video = (id, stage, run = {}, waited = 3) => ({ id, stage, status: "backlog", created_at: ago(60), updated_at: ago(waited), metadata: { sourceId: `${id}-source`, attempts: 0, pc: "a", ...VOICED, ...run } });
 const fleet = (own = {}) => [{ name: "a", job: { runId: "other", step: "drawing" }, can: ALL }, { name: "b", job: null, can: ALL, idleSince: ago(10), ...own }];
@@ -222,4 +222,37 @@ test("the queue card counts the idle PC that will take the video, and only then"
   assert.deepEqual([busy.ahead, busy.now?.stage], [1, "clips_pending"], "a full video waits for its own PC");
   assert.equal((await card(video("v", "prep_pending", { renderer: "r16" }, 0.5), fleet({ can: { short: true } }))).ahead, 1, "a PC that cannot make it is not counted");
   assert.equal((await card(video("v", "prep_pending", {}, 6))).ahead, 1, "the idle PC let it wait past its turn: it is not promised");
+});
+
+/** 앞 음성이 있는 컴퓨터가 맡기: the OS's own choice of the PC for a remade video's voice, on made-up earlier voices. */
+async function voiceHomeOf(donors, run = {}, pcs = [{ name: "a", takes: true, can: ALL }, { name: "b", takes: true, can: ALL }]) {
+  const source = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  const part = (from, to) => { const start = source.indexOf(from); assert.ok(start >= 0, from); return source.slice(start, source.indexOf(to, start)); };
+  const code = [part("const voicePcOf = ", "/** A voice that waited this long"), part("const fits = ", "/** 음성도 내 컴퓨터에서: a longform's voice")].join("\n");
+  const context = { exports: {}, Boolean, Set, Date, DRAMA: "drama-3", renderPcJobs: async () => pcs, runTempo: async () => "1.1", voiceDonors: async () => donors.map((metadata) => ({ metadata })) };
+  runInNewContext(`${ts.transpileModule(code, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText}\nexports.home = voiceHomePc;`, context);
+  return context.exports.home({}, { sourceId: "v", paragraphs: said("one", "two"), ...run });
+}
+const said = (...texts) => texts.map((textHash) => ({ textHash }));
+
+test("a remade video's voice goes to the PC that holds its earlier voice, so only changed paragraphs are made and paid for", async () => {
+  const earlier = { pc: "a", paragraphs: said("one", "old") };
+  assert.equal(await voiceHomeOf([earlier]), "a");
+  assert.equal(await voiceHomeOf([{ ...earlier, pc: "b", voicePc: "a" }]), "a", "drawn elsewhere, its sentences stayed where it was voiced");
+  assert.equal(await voiceHomeOf([{ pc: "b", paragraphs: said("else") }, earlier]), "a", "the newest shares no paragraph");
+  assert.equal(await voiceHomeOf([]), undefined, "a first voice goes to any PC");
+  assert.equal(await voiceHomeOf([earlier], {}, [{ name: "b", takes: true, can: ALL }]), undefined, "that PC is off: another one makes it now");
+  assert.equal(await voiceHomeOf([earlier], {}, [{ name: "a", takes: false, can: ALL }]), undefined, "low on disk, it takes no work");
+  assert.equal(await voiceHomeOf([earlier], { renderer: "r16" }, [{ name: "a", takes: true, can: { short: true } }]), undefined, "it cannot voice this format");
+  assert.equal(await voiceHomeOf([earlier], { voiceModel: "s3-pro" }, [{ name: "a", takes: true, can: { ...ALL, s3: false } }]), undefined, "its worker cannot name S3 Pro to Fish");
+  assert.equal(await voiceHomeOf([{ ...earlier, localVoice: { by: "m" } }]), undefined, "voiced on a member's own computer");
+  assert.equal(await voiceHomeOf([earlier], { localVoice: { by: "m" } }), undefined, "this one is voiced there");
+  // Pinned before anyone takes it: an idle PC leaves it alone while that PC is on, and takes it once that PC has been gone.
+  const waiting = () => video("v", "words_pending", { words: undefined, voiceOn: undefined });
+  assert.equal(await ask([waiting()], "words_pending"), null);
+  assert.equal((await ask([waiting()], "words_pending", { gone: true }))?.run.pc, "b");
+  const os = await loadClaims({ rows: [waiting()], pcs: fleet() });
+  assert.equal((await os.voiceQueue(os.service, waiting())).kept, true, "the card says why it waits while another PC is idle");
+  const run = await readFile(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8");
+  assert.match(run, /if \(homePc\) run\.pc = homePc;\n  const \{ data, error \} = await actor\.supabase\.from\("os_records"\)\.insert/);
 });

@@ -130,7 +130,7 @@ test("베마이: drawn only on a render PC with its art — routing, voice and t
   assert.equal((route.match(/Boolean\(input\.basic\), Boolean\(input\.r16\), Boolean\(input\.screen\)[,)]/g) ?? []).length, 5);
   const worker = readFileSync(new URL("../tools/youtube-media-worker.mjs", import.meta.url), "utf8");
   assert.match(worker, /const basicClaim = basicRoot && existsSync\(path\.join\(basicRoot, "host", "poses\.json"\)\) \? \{ basic: true \} : \{\};/);
-  assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, \.\.\.pcField/g) ?? []).length, 5);
+  assert.equal((worker.match(/\.\.\.basicClaim, \.\.\.r16Claim, \.\.\.screenClaim, (\.\.\.s3Claim\(\), )?\.\.\.pcField/g) ?? []).length, 5);
   assert.match(worker, /const shift = job\.renderer === "basic" \? BASIC_OPENING_SECONDS : 0;/, "YouTube subtitles move past the 1.3 s opening");
   const ai = readFileSync(new URL("../lib/server/youtube-process-ai.ts", import.meta.url), "utf8");
   assert.match(ai, /ypPullStyle\(stages\.plan\.data\) === "basic" \? \{ renderer: "basic" as const \} : \{\}/);
@@ -217,7 +217,7 @@ test("베마이 r11: a subtitle stops where the picture answers, whatever way it
   assert.deepEqual(cut([[2, 4.2, "상품이 184만개가 나와요"]], [{ from: 0 }, { from: 2.6 }]), [[2, 2.6, "상품이"], [2.6, 4.2, "184만개가 나와요"]], "the words before the cut match, so the rest goes after it");
   assert.deepEqual(cut([[4.3, 5, "뭘 할까요?"]], [{ from: 0, reveal: 4.6 }]), [[4.3, 5, "뭘 할까요?"]], "a piece under 0.4 s is not made");
   assert.deepEqual(cut([[0, 2, "전혀 다른 표기"]], [{ from: 0, reveal: 1 }]), [[0, 2, "전혀 다른 표기"]]);
-  assert.match(readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /run\.basicLook === "r11" \? cutSubtitles\(subtitles, state\.words/, "both the video and the YouTube subtitles get the cut ones");
+  assert.match(readFileSync(new URL("../lib/server/myin-run.ts", import.meta.url), "utf8"), /r11 = run\.renderer === "basic" && run\.basicLook === "r11";[\s\S]*?cutSubtitles\(\[row\], words, scenes\)\);\n[^\n]*applySubtitleEdits\(ass, edits, words, cut\)/, "the video, the YouTube subtitles and the table get the cut ones");
 });
 
 test("베마이 r11 구성 화면 · 사물: every form has its drawing, every thing its picture", () => {
