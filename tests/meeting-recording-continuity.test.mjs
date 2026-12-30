@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createTranscriptInbox } from "../lib/meeting-transcript-inbox.ts";
+import { createTranscriptInbox, hasTranscriptGap, placeTranscript, segmentGap, segmentRetried } from "../lib/meeting-transcript-inbox.ts";
 
 // 리키님 #177 이어받기 (2026-10-31): a meeting keeps recording in other menus; its transcripts wait and land on return.
 test("transcripts wait per meeting and land in order on return; refused ones stay", () => {
@@ -27,4 +27,16 @@ test("both meeting screens use the one app-wide recorder, mounted around the who
     assert.doesNotMatch(screen, /useSegmentedRecorder\(/, "a screen-owned recorder would stop when the screen closes");
   }
   assert.doesNotMatch(recorder, /이 화면을 닫지 마세요/);
+});
+
+test("a segment that failed keeps its place; 다시 시도 fills it and nothing around it is cut", () => {
+  let notes = placeTranscript(placeTranscript("", "첫 구간"), segmentGap(2, 300));
+  notes = placeTranscript(notes, "셋째 구간");
+  assert.ok(hasTranscriptGap(notes));
+  assert.match(notes, /첫 구간\n\n\[2구간 받아쓰기 실패 · 약 5분 분량이 빠져 있음\]\n\n셋째 구간/);
+  notes = placeTranscript(notes, segmentRetried(2, "둘째 $& 구간"));
+  assert.equal(notes, "첫 구간\n\n둘째 $& 구간\n\n셋째 구간");
+  assert.equal(hasTranscriptGap(notes), false);
+  // Someone removed the line: the text still lands, at the end.
+  assert.match(placeTranscript("메모", segmentRetried(4, "늦은 글")), /^메모\n\n\[4구간 다시 받아씀\]\n늦은 글$/);
 });

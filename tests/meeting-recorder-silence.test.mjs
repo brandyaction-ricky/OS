@@ -18,7 +18,7 @@ test("a speech-to-text guess with no Korean in it never reaches the notes", () =
 test("the recorder keeps the screen on, rotates by the clock, and skips silent segments", async () => {
   assert.match(source, /navigator\.wakeLock\?\.request\("screen"\)/);
   assert.match(source, /Date\.now\(\)-began>=SEGMENT_MS\)\)rotate\(\)/);
-  assert.match(source, /if\(checking&&!ears\.sound\)\{setSegments/);
+  assert.match(source, /if\(checking&&!ears\.sound\|\|blob\.size<=2000&&seconds>=10\)\{setSegments/);
   assert.match(source, /if\(looksInvented\(result\.transcript\)\)\{mark\(segment\.no,"silent"\);return;\}/);
   assert.match(source, /30초째 소리가 안 들려요/);
   assert.match(source, /track\.onmute=\(\)=>setPaused\(true\)/);
@@ -32,4 +32,12 @@ test("회의로 가기 opens a running meeting without a second recording prompt
   assert.match(prep, /meeting\.status === "active" \|\| meeting\.status === "planned"/);
   const screen = await readFile(new URL("../components/team/meeting-actions.tsx", import.meta.url), "utf8");
   assert.match(screen, /정리 없이 회의 끝내기/);
+});
+
+// 2026-12-30 요청: 자동 정리 started before the last segment came in, and a segment that failed was only a line on the recorder.
+test("자동 정리 waits for the last segment, and a failed segment leaves its place in the notes", async () => {
+  assert.match(source, /setEnding\(true\);recorder\.current\.stop\(\)/);
+  assert.match(source, /deliver\.current\(segmentGap\(segment\.no,segment\.seconds\)\)/);
+  const screen = await readFile(new URL("../components/team/meeting-actions.tsx", import.meta.url), "utf8");
+  assert.match(screen, /if \(!autoAi \|\| recorder\.recording \|\| recorder\.ending \|\|/);
 });

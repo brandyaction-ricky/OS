@@ -14,7 +14,10 @@ export const MEETING_FIELD_LABELS: Record<MeetingField, string> = {
   visibility: "공유", attendees: "참석자", brand: "사업", projectId: "프로젝트",
 };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// The database gives an item's keys back in its own order: compared as plain JSON, a saved meeting looked changed for ever and
+// was saved again every 2–3 seconds (12/18 마이인 회의: 1,004 times).
+const canon = (value: unknown) => JSON.stringify(value, (_, entry) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a < b ? -1 : 1)) : entry);
+export const same = (a: unknown, b: unknown) => canon(a) === canon(b);
 
 /** Text: one side unchanged takes the other; both only added after the same start keeps both additions. */
 function mergeText(base: string, mine: string, theirs: string): string | null {
@@ -33,7 +36,9 @@ function mergeItems(base: MeetingItem[], mine: MeetingItem[], theirs: MeetingIte
   const out: MeetingItem[] = [];
   for (const id of new Set([...theirs.map(item => item.id), ...mine.map(item => item.id)])) {
     const b = baseOf.get(id), m = mineOf.get(id), t = theirsOf.get(id);
-    const pick = !b ? (m ?? t) : same(m, b) ? t : same(t, b) || same(m, t) ? m : null;
+    const pick = !b ? (m ?? t) : same(m, b) ? t : same(t, b) || same(m, t) ? m
+      // One side is a person's own choice, the other the AI's proposal for the same 미결: the person's stays (2026-12-30 요청).
+      : t?.resolutionBy === "person" && m?.resolutionBy !== "person" ? t : m?.resolutionBy === "person" && t?.resolutionBy !== "person" ? m : null;
     if (pick === null) return null;
     if (pick) out.push(pick);
   }
@@ -91,12 +96,41 @@ export function carriedChoice(item: MeetingItem): CarriedChoice {
   return carriedItem(item) ? "parked" : "next";
 }
 
+/** 「[할일] 내용 · 이름 · 방 · 링크」: the content, and the names it gives — 「담당 ○○」 in the content first, then the one after it. */
+export function readTodoLine(text: string) {
+  const line = text.replace(/^-\s*/, "").trim(), found = /^\[할일\]\s*(.+?) · ([^·\s]{1,20})(?: · [^·]+)?(?: · https?:\/\/\S+)?$/.exec(line);
+  const content = (found?.[1] ?? line.replace(/^\[할일\]\s*/, "")).trim(), said = /담당(?:자)?\s*[:：]?\s*([가-힣A-Za-z]+)/.exec(content)?.[1];
+  return { content, names: [said, found?.[2]].flatMap(name => name ? [name, name.replace(/님$/, "")] : []) };
+}
+/** A 텔레그램 할일 enters a meeting as 업무 with its person filled in (2026-12-30 요청), until someone or the AI says otherwise. */
+export function todoAsWork<T extends { kind?: string; source?: string; state?: string; text?: string; ownerId?: string; resolution?: CarriedChoice }>(item: T, ownerOf: (name: string) => string | undefined): T {
+  if (item.source !== "telegram" || item.kind !== "open" || item.state === "discarded" || item.resolution) return item;
+  const ownerId = item.ownerId ?? readTodoLine(item.text ?? "").names.map(ownerOf).find(Boolean);
+  return { ...item, resolution: "task", ...(ownerId ? { ownerId } : {}) };
+}
+
+/** A person's answer for a 지난 미결; the AI's proposal is kept beside it. No choice takes the person's answer back. */
+export function chooseCarried(item: MeetingItem, choice?: CarriedChoice): MeetingItem {
+  const proposed = item.resolutionBy === "ai" ? item.resolution : item.aiResolution;
+  if (choice) return { ...item, resolution: choice, resolutionBy: "person", aiResolution: proposed };
+  return { ...item, resolution: proposed ?? (item.source === "telegram" ? "task" : undefined), resolutionBy: proposed ? "ai" : undefined, aiResolution: undefined };
+}
+/** The line under a 지난 미결: 「AI 제안: 해결 · 근거: …」 while the reason is the AI's, whatever a person chose. */
+export function carriedReason(item: MeetingItem) {
+  const proposed = item.resolutionBy === "ai" ? item.resolution : item.aiResolution;
+  if (!item.resolutionNote) return "";
+  return `${proposed ? `AI 제안: ${CARRIED_CHOICE_LABELS[carriedChoice({ ...item, resolution: proposed, resolutionBy: "ai" })]} · ` : ""}근거: ${item.resolutionNote}`;
+}
+/** The reason for the choice that stands: an AI reason for another answer does not count. */
+export const ownNote = (item: MeetingItem) => item.aiResolution && item.aiResolution !== item.resolution ? "" : item.resolutionNote?.trim() ?? "";
+
 /** At 확정: 해결 closes the item (kept with its reason, never carried again), 업무로 becomes a task, the rest stays 미결 with its place. */
 export function confirmCarried(item: MeetingItem): MeetingItem {
   if (item.kind !== "open" || item.state === "discarded" && item.resolution !== "resolved") return item;
   const choice = carriedChoice(item);
   if (choice === "resolved") return { ...item, state: "discarded" };
-  if (choice === "task") return { ...item, kind: "task", state: "accepted" };
+  // A 텔레그램 할일 becomes a task by its content alone; its whole line stays folded in, so an earlier copy counts as settled.
+  if (choice === "task") return { ...item, kind: "task", state: "accepted", ...(item.source === "telegram" ? { text: readTodoLine(item.text).content, same: [...(item.same ?? []), { ...item, same: undefined }] } : {}) };
   return { ...item, state: "pending", ...(choice === "parked" ? { resolution: choice } : {}) };
 }
 
@@ -120,8 +154,9 @@ export function nextAgenda(meetings: HeldMeeting[]) {
   const open = new Set(unresolvedOpenItems(meetings));
   const line = [...meetings].sort((a, b) => when(b).localeCompare(when(a))).flatMap(meeting => (meeting.metadata?.items ?? []).filter(item => open.has(item)));
   // A 해결 or 업무로 proposed in a meeting nobody confirmed still waits for an answer: it comes along as before (12-21 신고).
-  const always = (item: MeetingItem) => item.resolution === "next" && item.resolutionBy === "person" || !staysOpen(item.resolution), kept = line.filter(always);
-  const offered = line.filter(item => !always(item) && carriedChoice(item) === "next").slice(0, Math.max(0, AGENDA_PICKS - kept.length));
+  // So does a 텔레그램 할일 nobody answered; it is work, so it takes none of the few places for questions (2026-12-30 요청).
+  const always = (item: MeetingItem) => item.source === "telegram" && !item.resolution || item.resolution === "next" && item.resolutionBy === "person" || !staysOpen(item.resolution), kept = line.filter(always);
+  const offered = line.filter(item => !always(item) && carriedChoice(item) === "next").slice(0, Math.max(0, AGENDA_PICKS - kept.filter(item => item.source !== "telegram").length));
   const picked = new Set([...kept, ...offered]);
   return { picked: line.filter(item => picked.has(item)), parked: line.filter(item => !picked.has(item)) };
 }
@@ -155,7 +190,7 @@ export function openItemHistory(item: MeetingItem, at: HeldMeeting, meetings: He
   for (let index = line.length - 2; index >= start; index--) {
     const done = copies[index].find(copy => copy.kind === "open" && copy.resolution === "resolved");
     if (done) {
-      const note = done.resolutionNote?.trim() ?? "";
+      const note = ownNote(done);
       solved = /^\d+\/\d+ .+에서 해결로 (확정|제안)/.test(note) ? note : `${meetingLabel(line[index])}에서 해결로 ${done.state === "discarded" ? "확정" : "제안"}${note && !NO_TALK.test(note) ? ` · ${note}` : ""}`;
       break;
     }
@@ -177,7 +212,11 @@ export function applyCarriedReview(items: MeetingItem[], proposals: CarriedPropo
   const byId = new Map(proposals.map(entry => [entry.id, entry]));
   const reviewed = items.map(item => {
     const proposal = byId.get(item.id);
-    if (!proposal || item.resolutionBy === "person") return item;
+    if (!proposal) return item;
+    // A person's choice stands; what the AI found about it is only added as its reason.
+    if (item.resolutionBy === "person") return item.resolutionNote || !proposal.reason || NO_TALK.test(proposal.reason) ? item : { ...item, aiResolution: proposal.action, resolutionNote: proposal.reason };
+    // Nobody mentioned a 텔레그램 할일: it is still 업무.
+    if (item.source === "telegram" && item.resolution === "task" && staysOpen(proposal.action) && NO_TALK.test(proposal.reason)) return item;
     return keepEarlierSolved({ ...item, resolution: proposal.action, resolutionNote: proposal.reason, resolutionBy: "ai",
       ...(proposal.action === "task" ? { ownerId: ownerOf(proposal.assignee) || item.ownerId, dueOn: proposal.dueDate || item.dueOn } : {}) }, history(item));
   });

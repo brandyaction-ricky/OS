@@ -54,9 +54,10 @@ export const recordAsk = (model: string): Ask => ({ model, amount: minuteEstimat
 export const fileAsk = (model: string, minutes: number | null): Ask => minutes
   ? { model, amount: minuteEstimate(model, minutes), detail: `${Math.max(1, Math.round(minutes))}분 음성` }
   : { model, amount: minuteEstimate(model, 1), detail: "음성 1분 기준" };
-/** The meeting AI 정리 of `text` (lib/server/meeting-summary.ts: Claude Sonnet, at most 8,000 tokens out). */
-/** `context`: what is sent beside the notes (지난 미결, 최근 결정·업무); it counts in the amount. */
-export const summaryAsk = (model: string, text: string, context = ""): Ask => ({ model, amount: tokenEstimate(model, [...text].length + [...context].length + 1_500, 8_000), upTo: true,
+/** The meeting AI 정리 of `text` (lib/server/meeting-summary.ts: Claude Sonnet, about 8,000 tokens out at most).
+ * `context`: what is sent beside the notes (지난 미결, 최근 결정·업무). With it the notes are read a second time, to judge the 지난 미결. */
+export const summaryAsk = (model: string, text: string, context = ""): Ask => ({ model, amount: context
+  ? tokenEstimate(model, 2 * [...text].length + [...context].length + 3_500, 20_000) : tokenEstimate(model, [...text].length + 1_500, 8_000), upTo: true,
   detail: `메모 ${[...text].length.toLocaleString("ko-KR")}자 기준` });
 /** A company-AI generation (바로 받기). */
 export const generationAsk = (models: CostModels, action: GenerationAction): Ask => {

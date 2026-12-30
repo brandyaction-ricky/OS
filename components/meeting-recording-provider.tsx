@@ -48,7 +48,8 @@ export function MeetingRecordingProvider({ children }: { children: React.ReactNo
   }, []);
   // Closing, reloading or leaving the OS while recording (or before the last segments are transcribed) would end the
   // recording and lose the part not yet transcribed: the browser asks first (dev request 544986b9).
-  const busy = recorder.recording || recorder.segments.some(segment => segment.state === "waiting" || segment.state === "working");
+  // A failed segment's sound is only in this tab, so it counts too until 「다시 시도」 works.
+  const busy = recorder.recording || recorder.ending || recorder.segments.some(segment => ["waiting", "working", "failed"].includes(segment.state));
   useEffect(() => {
     if (!busy) return;
     const ask = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };

@@ -10,6 +10,7 @@ async function load() {
   const modules = {
     "@/lib/http": { ApiError: class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } } },
     "@/lib/meeting-business": await import("../lib/meeting-business.ts"),
+    "@/lib/meeting-review": await import("../lib/meeting-review.ts"),
     "@/lib/team/meeting-merge": await import("../lib/team/meeting-merge.ts"),
   };
   const exports = {};
@@ -17,6 +18,7 @@ async function load() {
   return exports;
 }
 
+const PEOPLE = [{ id: "p1", display_name: "직원A", email: "a@x.test", is_active: true }, { id: "p2", display_name: "직원B", email: "b@x.test", is_active: true }];
 /** A tiny os_records store: queued rows and one meeting; rpc is meeting.save. */
 function fakeDb({ queued = [], meeting = { id: "new", version: 1, metadata: { items: [] } }, failSave = false, meetings = [] } = {}) {
   const rpcs = [], inserts = [], updates = [];
@@ -28,7 +30,7 @@ function fakeDb({ queued = [], meeting = { id: "new", version: 1, metadata: { it
       meeting.metadata.items = args.p.items; meeting.version += 1;
       return { data: { id: meeting.id, version: meeting.version }, error: null };
     },
-    from() {
+    from(table) {
       const filters = {}; let op = "select"; let payload;
       const chain = {
         select: () => chain, order: () => chain, limit: () => chain, is: () => chain, neq: () => chain,
@@ -37,6 +39,7 @@ function fakeDb({ queued = [], meeting = { id: "new", version: 1, metadata: { it
         update: (row) => { op = "update"; payload = row; return chain; },
         maybeSingle: () => Promise.resolve({ data: { metadata: meeting.metadata }, error: null }),
         then(resolve) {
+          if (table === "os_profiles") return resolve({ data: PEOPLE, error: null });
           if (op === "insert") { inserts.push(payload); queued.push({ id: `q${queued.length}`, brand: payload.brand, metadata: payload.metadata }); return resolve({ error: null }); }
           if (op === "update") { updates.push({ id: filters.id, payload }); const row = queued.find((q) => q.id === filters.id); if (row) row.archived = true; return resolve({ error: null }); }
           if (filters.record_type === "meeting") return resolve({ data: meetings, error: null });
@@ -61,14 +64,14 @@ test("a to-do always waits, once, never onto an existing meeting", async () => {
   assert.equal(db.rpcs.length, 0);
 });
 
-test("a new meeting takes its business's waiting to-dos as 미결 items, and they leave the queue", async () => {
+test("a new meeting takes its business's waiting to-dos as 업무 with their person, and they leave the queue", async () => {
   const { addMeetingTodo, joinMeetingTodos } = await load();
   const meeting = { id: "new", version: 1, metadata: { items: [{ id: "o1", kind: "open", text: "지난 미결", state: "pending" }] } };
   const db = fakeDb({ meeting });
   await addMeetingTodo(db, todo("촬영 준비"));
   await addMeetingTodo(db, todo("웨비나 자료", "브랜디액션 에듀"));
   assert.equal(await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인"), 2);
-  assert.equal(JSON.stringify(meeting.metadata.items.map((item) => [item.kind, item.text, item.state])), JSON.stringify([["open", "지난 미결", "pending"], ["open", "[할일] 촬영 준비 · 직원A", "pending"]]));
+  assert.equal(JSON.stringify(meeting.metadata.items.map((item) => [item.text, item.state, item.resolution ?? null, item.ownerId ?? null])), JSON.stringify([["지난 미결", "pending", null, null], ["[할일] 촬영 준비 · 직원A", "pending", "task", "p1"]]));
   assert.equal(db.rpcs[0].args.p.expectedVersion, 1);
   assert.equal(db.updates[0].payload.metadata.joinedMeetingId, "new");
   assert.equal(db.queued.find((q) => q.brand === "브랜디액션 에듀").archived, undefined, "the other business keeps waiting");
@@ -130,9 +133,17 @@ test("a new meeting takes only the few for its agenda; the rest stays in the 보
   const db = fakeDb({ meetings, meeting: { id: "new", version: 1, metadata: { items: last.map(item => ({ ...item })) } }, queued: [{ id: "q", brand: "마이인", metadata: { line: "- [할일] 촬영 준비", key: "k" } }] });
   assert.equal(await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인"), 2);
   assert.equal(JSON.stringify(db.meeting.metadata.items.map(item => [item.text, item.carried, item.resolution ?? null])), JSON.stringify([
-    ["사람이 남긴 것", true, null], ["새 질문 0", true, null], ["새 질문 1", true, null], ["새 질문 2", true, null], ["새 질문 3", true, null], ["[할일] 촬영 준비", true, null]]));
+    ["사람이 남긴 것", true, null], ["새 질문 0", true, null], ["새 질문 1", true, null], ["새 질문 2", true, null], ["새 질문 3", true, null], ["[할일] 촬영 준비", true, "task"]]));
   // Nothing for the agenda: the copied ones still leave the new meeting.
   const none = fakeDb({ meetings: [{ ...meetings[0], metadata: { items: last.slice(0, 3) } }], meeting: { id: "new", version: 1, metadata: { items: last.slice(0, 3).map(item => ({ ...item })) } } });
   await joinMeetingTodos(none, none, { id: "new", version: 1 }, "마이인");
   assert.equal(none.meeting.metadata.items.length, 0);
+});
+
+test("an unconfirmed 할일 of the last meeting comes along as 업무 too, never twice", async () => {
+  const { joinMeetingTodos } = await load();
+  const old = { id: "a", kind: "open", source: "telegram", text: "[할일] 자료 올리기 · 직원B · 업무방", state: "pending", carried: true };
+  const db = fakeDb({ meetings: [{ id: "m1", brand: "마이인", title: "마이인 회의", starts_at: "2026-12-18T01:00:00Z", metadata: { items: [old] } }], meeting: { id: "new", version: 1, metadata: { items: [{ ...old, id: "x" }] } } });
+  await joinMeetingTodos(db, db, { id: "new", version: 1 }, "마이인");
+  assert.equal(JSON.stringify(db.meeting.metadata.items.map(item => [item.text, item.resolution, item.ownerId])), JSON.stringify([[old.text, "task", "p2"]]));
 });

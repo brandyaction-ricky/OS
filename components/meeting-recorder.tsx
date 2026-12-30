@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {transcribeMeeting} from "@/lib/api-client";
+import {segmentGap,segmentRetried} from "@/lib/meeting-transcript-inbox";
 import "./meeting-recorder.css";
 
 // A meeting is recorded in back-to-back segments so it can run as long as it needs: the
@@ -30,10 +31,13 @@ export function useSegmentedRecorder({token,onTranscript}:{token:string|null;onT
   // Sound check: lastSound feeds the 「소리가 안 들려요」 warning; heard is the current segment's own 'any sound at all'.
   const audio=useRef<{ctx:AudioContext;read:()=>number}|null>(null),lastSound=useRef(0),heard=useRef({sound:false}),wake=useRef<WakeLockSentinel|null>(null);
   const [quiet,setQuiet]=useState(false),[paused,setPaused]=useState(false);
+  // ending: 녹음 종료 was pressed but the last segment is not handed over yet. 자동 정리 waits for it — it used to start at once and
+  // left out the end of every meeting (2026-12-30: 12/18 · 12/29 were summarised before their last segment arrived).
+  const [ending,setEnding]=useState(false),gaps=useRef(new Set<number>());
   const mark=(no:number,state:RecorderSegment["state"])=>setSegments(list=>list.map(s=>s.no===no?{...s,state}:s));
 
   const stopAll=useCallback(()=>{active.current=false;if(rotateTimer.current)window.clearTimeout(rotateTimer.current);rotateTimer.current=null;
-    if(recorder.current&&recorder.current.state!=="inactive")recorder.current.stop();stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;
+    if(recorder.current&&recorder.current.state!=="inactive"){setEnding(true);recorder.current.stop();}stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;
     void audio.current?.ctx.close().catch(()=>{});audio.current=null;void wake.current?.release().catch(()=>{});wake.current=null;setQuiet(false);setPaused(false);},[]);
   useEffect(()=>()=>stopAll(),[stopAll]);
   // Every 250 ms: listen for sound. Also rotate by the clock, since a timer stands still while the device sleeps.
@@ -54,9 +58,10 @@ export function useSegmentedRecorder({token,onTranscript}:{token:string|null;onT
       for(let attempt=0;;attempt++){
         try{const result=await transcribeMeeting(tokenRef.current,segment.blob);
           if(looksInvented(result.transcript)){mark(segment.no,"silent");return;}
-          deliver.current(result.transcript);mark(segment.no,"done");return;}
+          deliver.current(gaps.current.delete(segment.no)?segmentRetried(segment.no,result.transcript):result.transcript);mark(segment.no,"done");return;}
         catch(e){
           if(attempt<RETRY_DELAYS_MS.length){await new Promise(resolve=>window.setTimeout(resolve,RETRY_DELAYS_MS[attempt]));continue;}
+          if(!gaps.current.has(segment.no)){gaps.current.add(segment.no);deliver.current(segmentGap(segment.no,segment.seconds));}
           mark(segment.no,"failed");setError(`${segment.no}구간 받아쓰기 실패: ${(e as Error).message} · 「다시 시도」를 눌러 주세요.`);return;
         }
       }
@@ -74,8 +79,9 @@ export function useSegmentedRecorder({token,onTranscript}:{token:string|null;onT
       if(active.current&&recorder.current===instance&&(size>SEGMENT_MAX_BYTES||Date.now()-began>=SEGMENT_MS))rotate();};
     instance.onerror=()=>{setError("녹음이 중단됐습니다. 마이크 권한을 확인해 주세요.");stopAll();setRecording(false);};
     instance.onstop=()=>{const blob=new Blob(chunks,{type:instance.mimeType||"audio/webm"}),seconds=Math.round((Date.now()-began)/1000);
+      if(recorder.current===instance)setEnding(false);
       // No sound in the whole segment: nothing to transcribe (and nothing to pay for).
-      if(checking&&!ears.sound){setSegments(list=>[...list,{no,blob,seconds,state:"silent" as const}].sort((a,b)=>a.no-b.no));return;}
+      if(checking&&!ears.sound||blob.size<=2000&&seconds>=10){setSegments(list=>[...list,{no,blob,seconds,state:"silent" as const}].sort((a,b)=>a.no-b.no));return;}
       if(blob.size>2000)transcribe({no,blob,seconds,state:"waiting"});};
     instance.start(1000);recorder.current=instance;
     if(rotateTimer.current)window.clearTimeout(rotateTimer.current);rotateTimer.current=window.setTimeout(rotate,SEGMENT_MS);
@@ -86,7 +92,7 @@ export function useSegmentedRecorder({token,onTranscript}:{token:string|null;onT
   async function start(){
     setError("");
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("이 브라우저에서 녹음을 지원하지 않습니다. 파일 가져오기를 이용해 주세요.");return;}
-    try{const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;active.current=true;segmentNo.current=0;setSegments([]);
+    try{const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;active.current=true;segmentNo.current=0;gaps.current.clear();setEnding(false);setSegments([]);
       try{const ctx=new AudioContext(),analyser=ctx.createAnalyser(),wave=new Uint8Array(1024);analyser.fftSize=1024;ctx.createMediaStreamSource(media).connect(analyser);void ctx.resume().catch(()=>{});
         audio.current={ctx,read:()=>{analyser.getByteTimeDomainData(wave);let peak=0;for(const v of wave)peak=Math.max(peak,Math.abs(v-128));return peak;}};}catch{audio.current=null;}
       lastSound.current=Date.now();
@@ -98,17 +104,17 @@ export function useSegmentedRecorder({token,onTranscript}:{token:string|null;onT
     catch{stopAll();setError("마이크를 사용할 수 없습니다. 권한을 확인하거나 녹음 파일을 올려 주세요.");}
   }
   function stop(){stopAll();setRecording(false);}
-  return {recording,start,stop,error,segments,quiet,paused,retry:(s:RecorderSegment)=>{setError("");transcribe(s);},
+  return {recording,ending,start,stop,error,segments,quiet,paused,retry:(s:RecorderSegment)=>{setError("");transcribe(s);},
     minutes:Math.floor(Math.max(0,now-startedAt)/60_000)};
 }
 
 // What the person sees during and after a recording: elapsed time, and for every 5-minute
 // segment whether it is transcribed, being transcribed, waiting or failed, with a progress bar.
 export function RecorderProgress({recorder}:{recorder:ReturnType<typeof useSegmentedRecorder>}){
-  const {recording,segments,minutes,quiet,paused}=recorder;
+  const {recording,ending,segments,minutes,quiet,paused}=recorder;
   if(!recording&&!segments.length)return null;
   const silent=segments.filter(s=>s.state==="silent").length,done=segments.filter(s=>s.state==="done").length+silent,failed=segments.filter(s=>s.state==="failed");
-  const total=segments.length+(recording?1:0),finished=!recording&&done===segments.length;
+  const total=segments.length+(recording?1:0),finished=!recording&&!ending&&done===segments.length;
   const label={waiting:"대기",working:"전사 중…",done:"완료",failed:"실패",silent:"소리 없음"} as const;
   const clock=(seconds:number)=>`${Math.floor(seconds/60)}분${seconds%60?` ${seconds%60}초`:""}`;
   return <div className="meeting-recorder-progress" role="status" aria-live="polite">
