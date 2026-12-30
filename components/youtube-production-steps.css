@@ -88,6 +88,19 @@
 .linear-shell .ui-v2 .yt-sub-at { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 52px; }
 .linear-shell .ui-v2 .yt-sub-ed { display: inline-flex; gap: 6px; flex: 1 1 220px; }
 .linear-shell .ui-v2 .yt-sub-ed .yp-in { flex: 1; }
+/* 장면별 자막 표 (수정 요청 2026-12-30): scene, picture, then its subtitles — one a line, the time beside each line of the box. */
+.linear-shell .ui-v2 .yt-cap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.linear-shell .ui-v2 .yt-caps { list-style: none; margin: 0; padding: 0; max-height: 640px; overflow: auto; border-top: 1px solid var(--line-soft); }
+.linear-shell .ui-v2 .yt-caps > li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.linear-shell .ui-v2 .yt-caps.yt-pictured > li { grid-template-columns: 64px 160px minmax(0, 1fr); }
+.linear-shell .ui-v2 .yt-caps > li > .yt-cap-lines:only-child { grid-column: 1 / -1; }
+.linear-shell .ui-v2 .yt-cap-no { display: grid; gap: 2px; font-size: 14px; }
+.linear-shell .ui-v2 .yt-cap-lines { display: grid; grid-template-columns: 44px minmax(0, 1fr); min-width: 0; }
+.linear-shell .ui-v2 .yt-cap-times { display: grid; align-content: start; padding-top: 7px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.linear-shell .ui-v2 .yt-cap-times span { height: 26px; line-height: 26px; }
+.linear-shell .ui-v2 .yt-cap-times .yt-bad { color: var(--warning); font-weight: 700; }
+.linear-shell .ui-v2.yp .yt-cap-lines textarea.yp-in { min-height: 0; padding: 6px 10px; font-size: 15px; line-height: 26px; resize: none; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.linear-shell .ui-v2 .yt-cap-lines ul { grid-column: 2; list-style: none; margin: 4px 0 0; padding: 0; color: var(--warning); font-size: 13px; line-height: 1.5; }
 /* 만든 재료 · 설정 보기 (유쓰 요청 4/8) */
 .linear-shell .ui-v2 .yt-record { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; margin: 8px 0; font-size: 14px; }
 .linear-shell .ui-v2 .yt-record dt { color: var(--muted); }
@@ -170,6 +183,9 @@
 
 @media (max-width: 820px) {
   .linear-shell .ui-v2 .yt-scene-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .linear-shell .ui-v2 .yt-caps > li, .linear-shell .ui-v2 .yt-caps.yt-pictured > li { grid-template-columns: 64px minmax(0, 1fr); }
+  .linear-shell .ui-v2 .yt-caps .yt-scene-cell { max-width: 200px; }
+  .linear-shell .ui-v2 .yt-caps .yt-cap-lines { grid-column: 1 / -1; }
   .linear-shell .ui-v2 .yt-stepbar-item { min-height: 40px; }
   .linear-shell .ui-v2 .yt-refresh { margin-left: 0; }
   .linear-shell .ui-v2 .yt-step .panel-pad-lg { padding: 12px; }

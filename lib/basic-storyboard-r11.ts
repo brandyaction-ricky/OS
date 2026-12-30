@@ -6,6 +6,7 @@ import { BASIC_SHAPES, basicShape } from "./basic-diagrams.ts";
 import { BASIC_OBJECTS } from "./basic-objects.ts";
 import { myinCueFinder } from "./myin-storyboard.ts";
 import { wordIndex } from "./broll-storyboard.ts";
+import { quoteBreaks } from "./myin-subtitles.ts";
 
 type Words = [number, number, string][];
 export const BASIC_R11_TEXT = {
@@ -180,7 +181,8 @@ export function checkBasicR11(value: unknown, input: { words: Words; durationSec
 
 /**
  * 자막이 화면보다 먼저 답하지 않게 (2026-12-22): a subtitle that runs over a scene change or an answer's reveal is cut there, at the word said
- * then. A cut that would leave a piece under `least` seconds, or whose word cannot be found in the subtitle's spelling, is not made.
+ * then. A cut that would leave a piece under `least` seconds, or whose word cannot be found in the subtitle's spelling, is not made; nor one
+ * that breaks quoted words that fit one subtitle (수정 요청 2026-12-30).
  */
 export function cutSubtitles(subtitles: [number, number, string][], words: Words, scenes: Pick<BasicR11Scene, "from" | "reveal">[], least = 0.4) {
   const cuts = scenes.flatMap((s, i) => [...(i ? [s.from] : []), ...(s.reveal === undefined ? [] : [s.reveal])]).sort((a, b) => a - b);
@@ -194,7 +196,8 @@ export function cutSubtitles(subtitles: [number, number, string][], words: Words
       if (k <= 0) continue;
       const shown = text.split(" "), before = plain(said.slice(0, k).map((w) => w[2]).join("")), after = plain(said.slice(k).map((w) => w[2]).join(""));
       const at = shown.length === said.length ? k : shown.findIndex((_, i) => i > 0 && (plain(shown.slice(0, i).join("")) === before || plain(shown.slice(i).join("")) === after));
-      if (at > 0) out.splice(-1, 1, [a, cut, shown.slice(0, at).join(" ")], [cut, b, shown.slice(at).join(" ")]);
+      const parts = [shown.slice(0, at).join(" "), shown.slice(at).join(" ")];
+      if (at > 0 && !quoteBreaks(parts).length) out.splice(-1, 1, [a, cut, parts[0]], [cut, b, parts[1]]);
     }
     return out;
   });

@@ -12,7 +12,7 @@ import { myinStop } from "@/lib/myin-stop";
 import { pauseFixes as pauseFixesOf, planVoiceFix } from "@/lib/myin-voice-plan";
 import { cutSubtitles } from "@/lib/basic-storyboard-r11";
 import { r16Notes, r16Passed, r16VoiceLine } from "@/lib/r16-plan";
-import { applySubtitleEdits, subtitleIssues, subtitleLines, subtitleTextProblem } from "@/lib/myin-subtitles";
+import { SUBTITLE_BREAK, SUBTITLE_GROUP, applySubtitleEdits, carrySubtitleEdits, quoteBreaks, subtitleEditsFor, subtitleIssues, subtitleLines, subtitleTextProblem, voicedSubtitleEdits, type SubtitleCut } from "@/lib/myin-subtitles";
 import { BROLL_LOOK_KEYS, brollMarkSubtitles, brollSubtitles, type BrollLook, type BrollStory, type BrollSwap } from "@/lib/broll-storyboard";
 import { brollSwapView, checkBrollSwap, markBrollUsed } from "./broll-storyboard-job";
 import { applyMyinSoundPlan, MYIN_AI_PHOTO_MODEL, MYIN_METAPHOR_TYPES, myinColumnMaterials, myinDriftPairs, myinOnlySoundChanged, myinTextPairs, myinPhotoFetchUrl, myinPhotoFolders, myinPhotoCreditLines, myinPrepPhotos, myinSceneStarts, myinSoundIssues, myinSoundPlan, myinCuesAsScript, myinIssueKind, myinIssueScene, MYIN_ISSUE_SCENE, myinStoryboardSchema, type MyinSoundItem, type MyinSoundPlan } from "@/lib/myin-storyboard";
@@ -264,8 +264,9 @@ const runSchema = z.object({
   // 사운드 창고 (2026-10-27): Logan's music match report from the ③ preparation, and who last changed the sound at ④.
   sound: z.object({ report: z.string().max(20_000), at: z.string().datetime(),
     edited: z.object({ by: z.string().uuid(), name: z.string(), at: z.string().datetime() }).strict().optional() }).strict().optional(),
-  // 자막 한꺼번에 고치기 (유쓰 요청 1/8): the words changed on stage 1's subtitle lines (by number, with the words they replaced).
-  subtitleEdits: z.object({ lines: z.array(z.object({ i: z.number().int().min(0), from: z.string().max(400), to: z.string().min(1).max(80) }).strict()).max(600),
+  // 자막 한꺼번에 고치기 (유쓰 요청 1/8): the words changed on stage 1's subtitle lines (by number, with the words they replaced). 2026-12-30: an
+  // edit can replace n lines (joined by a newline in from) with several (one a line in to); auto = the OS put quoted words together.
+  subtitleEdits: z.object({ lines: z.array(z.object({ i: z.number().int().min(0), n: z.number().int().min(2).optional(), from: z.string().max(SUBTITLE_GROUP), to: z.string().min(1).max(SUBTITLE_GROUP), auto: z.literal(true).optional() }).strict()).max(600),
     at: z.string().datetime(), by: z.string().uuid(), name: z.string() }).strict().optional(),
   final: finalSchema.optional(),
   // 완성본 후보 (유쓰 요청 2/8 · 공통 조건, 2026-11-02): the finished videos made before the current one, oldest first. Making the video
@@ -1210,12 +1211,8 @@ async function earlierLoan(service: Service, record: OsRecord, run: MyinRun, bun
   const found = (data ?? []).map((row) => ({ id: (row as OsRecord).id, run: readable(row as OsRecord) })).find(({ run: r }) => r && !r.layout && r.storyboard && r.words);
   const donor = found?.run;
   if (!found || !donor?.storyboard || !donor.words) return null;
-  const lines = subtitleLines(bundle.subtitlesAss), edits = new Map<number, { i: number; from: string; to: string }>();
-  for (const edit of donor.subtitleEdits?.lines ?? []) {
-    const line = lines.filter((l) => l.text === edit.from).sort((a, b) => Math.abs(a.i - edit.i) - Math.abs(b.i - edit.i))[0];
-    if (line && !edits.has(line.i)) edits.set(line.i, { i: line.i, from: edit.from, to: edit.to });
-  }
-  const subtitleEdits = edits.size && donor.subtitleEdits ? { lines: [...edits.values()].sort((a, b) => a.i - b.i), at: new Date().toISOString(), by: donor.subtitleEdits.by, name: donor.subtitleEdits.name } : undefined;
+  const edits = carrySubtitleEdits(bundle.subtitlesAss, (donor.subtitleEdits?.lines ?? []).filter((edit) => !edit.auto)).kept;
+  const subtitleEdits = edits.length && donor.subtitleEdits ? { lines: edits, at: new Date().toISOString(), by: donor.subtitleEdits.by, name: donor.subtitleEdits.name } : undefined;
   const kept = new Set(donor.paragraphs.map((p) => p.textHash));
   const changed = run.paragraphs.filter((p) => !kept.has(p.textHash));
   // Why the AI writes the whole storyboard again (log only), so the next look at redo times can count the reasons.
@@ -1320,7 +1317,12 @@ export async function completeMyinWords(input: { runId: string; lease: string; v
     return null;
   };
   const loan = stage === "words_ready" ? await earlierLoan(service, record, run, bundle.data, spoken).catch(failedLoan) : null;
-  if (loan?.subtitleEdits) next.subtitleEdits = loan.subtitleEdits;
+  // The subtitles people changed go onto the new voice's lines, and quoted words are put in one subtitle (수정 요청 2026-12-30; longforms whose
+  // subtitles the OS sends — the 풀링 engine parts its own).
+  const given = loan?.subtitleEdits ?? run.subtitleEdits, editor = given?.by ?? run.settings?.by ?? record.owner_id ?? record.created_by;
+  const subtitled = voicedSubtitleEdits(bundle.data.subtitlesAss, bundle.data.words, given?.lines ?? [], !run.layout && run.renderer !== "r16");
+  if (subtitled.length && editor) next.subtitleEdits = { lines: subtitled, at: given?.at ?? new Date().toISOString(), by: editor, name: given?.name ?? "OS" };
+  else delete next.subtitleEdits;
   if (loan?.ours && Object.keys(loan.ours).length) next.ours = { ...loan.ours, ...next.ours };
   const saved = await save(service, record, "done", stage, next);
   if (resume === "draft") await beginDraft(service, saved, parse(saved)).catch((error) => console.error(JSON.stringify({ event: "myin_redraft_failed", runId: record.id,
@@ -1380,10 +1382,11 @@ export async function myinWordsReport(actor: RequestActor, runId: string) {
   const { data: record } = await actor.supabase.from("os_records").select("*").eq("id", runId).eq("record_type", "ai_job").is("archived_at", null).maybeSingle();
   const run = record ? parse(record as OsRecord) : null;
   if (!run?.words) throw new ApiError(404, "MYIN_WORDS_NOT_READY", "받아쓰기·자막이 아직 없습니다.");
-  const { data } = await createServiceSupabase().storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words.path);
-  if (!data) throw new ApiError(404, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
-  const bundle = JSON.parse(await data.text()) as { subtitleQc?: string };
-  return { subtitleQc: String(bundle.subtitleQc ?? "").slice(0, 20_000) };
+  const { qc, edited: { rows } } = await subtitleState(createServiceSupabase(), run);
+  // Logan's sheet does not look at quotes (수정 요청 2026-12-30): the ones the subtitles break, as they are now.
+  const breaks = quoteBreaks(rows.map((row) => row.text), rows.map((row) => row.stop));
+  return { subtitleQc: `${qc.slice(0, 20_000).trimEnd()}\n\n- ${SUBTITLE_BREAK}: ${breaks.length}곳 (지금 자막 기준)\n${breaks.map((k) =>
+    `  - ${Math.floor(rows[k].start / 60)}:${String(Math.floor(rows[k].start % 60)).padStart(2, "0")} ${rows[k].text} / ${rows[k + 1].text}\n`).join("")}` };
 }
 
 const auditRow = z.object({ 문단: z.number(), 시각: z.number(), 문장: z.string(), 문제: z.array(z.string()), 점수: z.number(), 긴호흡: z.number() }).passthrough();
@@ -1422,14 +1425,21 @@ export async function myinVoiceCheck(actor: RequestActor, runId: string) {
 
 // ── 자막 한꺼번에 고치기 (유쓰 요청 1/8, 2026-11-02) ──
 /** Stage 1's subtitles as the render PC made them, with the run's edits laid over; `key` names the edited words (none while nothing applies). */
-async function subtitleState(service: Service, run: MyinRun) {
+async function subtitleState(service: Service, run: MyinRun, withStory = false) {
   if (!run.words) throw new ApiError(409, "MYIN_WORDS_NOT_READY", "받아쓰기·자막이 끝난 뒤에 고칠 수 있어요.");
   const { data } = await service.storage.from(YOUTUBE_VOICE_TIMING_BUCKET).download(run.words.path);
   if (!data) throw new ApiError(409, "MYIN_BUNDLE_MISSING", "받아쓰기 결과 파일을 찾지 못했습니다.");
   const bundle = JSON.parse(await data.text()) as { subtitlesAss?: string; subtitleQc?: string; words?: [number, number, string][] };
   const ass = String(bundle.subtitlesAss ?? "");
-  const edited = applySubtitleEdits(ass, run.subtitleEdits?.lines ?? []);
-  return { ass, qc: String(bundle.subtitleQc ?? ""), edited, words: bundle.words ?? [], key: edited.applied ? sha(edited.ass) : undefined };
+  const words = bundle.words ?? [], r11 = run.renderer === "basic" && run.basicLook === "r11";
+  const story = run.storyboard && (r11 || withStory) ? await storyboardJson(service, run).catch(() => null) : null;
+  // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question; one a person parted stays as they did.
+  const scenes = r11 ? story?.scenes as unknown as { from: number; reveal?: number }[] | undefined : undefined;
+  const cut: SubtitleCut | undefined = scenes && ((row) => cutSubtitles([row], words, scenes));
+  const edits = run.subtitleEdits?.lines ?? [], edited = applySubtitleEdits(ass, edits, words, cut);
+  // An edit that only holds a line together (the drawing would part it) changes no word of the ASS, so it is named here.
+  const held = edits.filter((edit) => edit.from === edit.to && !edited.conflicts.includes(edit.i)).map((edit) => edit.i).join();
+  return { ass, qc: String(bundle.subtitleQc ?? ""), edited, words, cut, story, key: edited.applied ? sha(edited.ass + held) : undefined };
 }
 /** 채널 모양: what the render PC lays over a copy of the storyboard before it draws (the storyboard the OS keeps stays as written). */
 const styleFor = (run: MyinRun) => ({ ...(run.style ? { style: { tone: run.style.tone, ending: run.style.ending, logo: run.style.logo } } : {}),
@@ -1440,41 +1450,54 @@ const subtitlesFor = async (service: Service, run: MyinRun) => run.subtitleEdits
 /** Lines can change while no voice is being made again and no full video is being drawn. */
 const subtitlesOpen = (record: OsRecord, run: MyinRun) => Boolean(run.words) && !["breath_pending", "voice_pending", "words_pending", "final_pending"].includes(record.stage ?? "");
 
+const subtitleVersion = (run: MyinRun) => `${run.words?.at ?? ""}|${run.subtitleEdits?.at ?? ""}`;
 export async function myinSubtitles(actor: RequestActor, runId: string) {
   const { record, run } = await visibleRun(actor, runId);
-  const state = await subtitleState(createServiceSupabase(), run);
-  const edits = new Map((run.subtitleEdits?.lines ?? []).map((edit) => [edit.i, edit]));
-  const conflicts = new Set(state.edited.conflicts);
+  return subtitlesView(record, run, await subtitleState(createServiceSupabase(), run, true));
+}
+function subtitlesView(record: OsRecord, run: MyinRun, state: Awaited<ReturnType<typeof subtitleState>>) {
+  const { rows, conflicts } = state.edited, edits = run.subtitleEdits?.lines ?? [];
+  const plain = applySubtitleEdits(state.ass, [], state.words, state.cut).rows, startOf = (i: number) => plain.find((row) => row.i === i)?.start ?? 0;
+  const starts = !state.story ? [] : run.renderer === "broll" || run.renderer === "basic"
+    ? state.story.scenes.map((scene) => Number((scene as { from?: number }).from ?? 0)) : myinSceneStarts(state.story.scenes, state.words);
+  const breaks = quoteBreaks(rows.map((row) => row.text), rows.map((row) => row.stop));
+  const changed = new Set(rows.filter((row) => row.edited).map((row) => row.i));
   return {
-    lines: subtitleLines(state.ass).map((line) => ({ ...line, original: line.text, text: !conflicts.has(line.i) && edits.get(line.i)?.to || line.text,
-      edited: edits.has(line.i) && !conflicts.has(line.i), conflict: conflicts.has(line.i), ...(conflicts.has(line.i) ? { wanted: edits.get(line.i)?.to } : {}) })),
-    issues: subtitleIssues(state.qc), open: subtitlesOpen(record, run), conflicts: state.edited.conflicts.length,
-    edits: run.subtitleEdits ? { count: run.subtitleEdits.lines.length, name: run.subtitleEdits.name, at: run.subtitleEdits.at,
-      voiceRemade: Boolean(run.words && run.words.at > run.subtitleEdits.at) } : null,
+    version: subtitleVersion(run), rows,
+    // 자막 검사표: Logan's lines about the ones still as stage 1 made them, and the quotes a subtitle breaks (row numbers).
+    issues: [...subtitleIssues(state.qc).flatMap(({ i, note }) => { const row = changed.has(i) ? -1 : rows.findIndex((one) => one.i === i); return row < 0 ? [] : [{ row, note }]; }),
+      ...breaks.map((row) => ({ row, note: SUBTITLE_BREAK }))].sort((a, b) => a.row - b.row),
+    // The video's scenes in order with when each starts (none before the 장면 기획표; one whose words were not found is left out).
+    scenes: starts.flatMap((start, i) => start === null ? [] : [{ n: i + 1, start: i ? start : 0, at: String(state.story!.scenes[i].at ?? "") }]),
+    // What people changed, from what the video would show without it (a place put back by hand is held, not changed).
+    edits: edits.filter((edit) => !edit.auto).flatMap(({ i, n = 1, from, to }) => {
+      const conflict = conflicts.includes(i), was = conflict ? from : plain.filter((row) => row.i >= i && row.i < i + n).map((row) => row.text).join("\n");
+      return was === to ? [] : [{ i, from: was, to, conflict, start: startOf(i) }];
+    }),
+    by: edits.some((edit) => !edit.auto) ? run.subtitleEdits!.name : "", joined: edits.filter((edit) => edit.auto).length,
+    voiceRemade: Boolean(run.words && run.subtitleEdits && run.words.at > run.subtitleEdits.at), open: subtitlesOpen(record, run),
+    // 풀링 형식의 엔진은 자막을 스스로 나눈다: what is changed here reaches the downloads only.
+    ownEngine: run.renderer === "r16",
     // The finished video was made with other subtitles than these: 「고친 자막으로 전체 영상 다시 만들기」.
-    pending: Boolean(run.final) && state.key !== run.final?.subtitles,
+    pending: Boolean(run.final) && run.renderer !== "r16" && state.key !== run.final?.subtitles,
   };
 }
 
-export const myinSubtitleChangeSchema = z.object({ i: z.number().int().min(0).max(5000), to: z.string().max(400) }).strict();
-/** The words of some lines (a 찾아 바꾸기 or one line); writing a line back as it was takes its edit away. Times never change. */
-export async function saveMyinSubtitles(actor: RequestActor, runId: string, changes: z.infer<typeof myinSubtitleChangeSchema>[]) {
+/** Every subtitle as it should read, in order (줄바꿈 하나가 자막 하나): what changed becomes edits, and the times follow the voice. */
+export async function saveMyinSubtitles(actor: RequestActor, runId: string, version: string, texts: string[]) {
   const service = createServiceSupabase();
   const { record, run } = await visibleRun(actor, runId);
   if (!subtitlesOpen(record, run)) throw new ApiError(409, "MYIN_SUBTITLES_CLOSED", "음성이나 전체 영상을 만드는 중이에요. 끝난 뒤에 고쳐 주세요.");
-  if (!changes.length) throw new ApiError(400, "MYIN_SUBTITLES_EMPTY", "고칠 자막을 골라 주세요.");
-  const lines = subtitleLines((await subtitleState(service, run)).ass);
-  const edits = new Map((run.subtitleEdits?.lines ?? []).map((edit) => [edit.i, edit]));
-  for (const change of changes) {
-    const line = lines[change.i];
-    if (!line) throw new ApiError(400, "MYIN_SUBTITLE_LINE", `없는 자막 줄이에요: ${change.i}`);
-    const problem = subtitleTextProblem(change.to);
-    if (problem) throw new ApiError(400, "MYIN_SUBTITLE_TEXT", `${change.i}번 줄: ${problem}`);
-    if (change.to === line.text) edits.delete(change.i); else edits.set(change.i, { i: change.i, from: line.text, to: change.to });
-  }
-  const next: MyinRun = { ...run, subtitleEdits: { lines: [...edits.values()].sort((a, b) => a.i - b.i), at: new Date().toISOString(), by: actor.id, name: actor.name } };
-  if (next.subtitleEdits!.lines.length > 600) throw new ApiError(400, "MYIN_SUBTITLES_TOO_MANY", "한 영상에서 고칠 수 있는 자막은 600줄까지예요.");
-  return presentMyinRun(await save(service, record, record.status, record.stage ?? "", next));
+  if (version !== subtitleVersion(run)) throw new ApiError(409, "MYIN_SUBTITLES_MOVED", "그사이 다른 곳에서 자막이 바뀌었어요. 자막을 다시 불러온 뒤 고쳐 주세요.");
+  const next = texts.map((text) => text.trim()).filter(Boolean);
+  for (const text of next) { const problem = subtitleTextProblem(text); if (problem) throw new ApiError(400, "MYIN_SUBTITLE_TEXT", `「${text.slice(0, 30)}」: ${problem}`); }
+  const state = await subtitleState(service, run);
+  const { edits, wrong } = subtitleEditsFor(state.ass, next, run.subtitleEdits?.lines, state.words, state.cut);
+  if (wrong !== undefined) throw new ApiError(400, "MYIN_SUBTITLE_NEW", wrong ? `「${wrong.slice(0, 30)}」은 목소리에 없는 말이라 띄울 시각이 없어요. 앞뒤 줄에 이어 적어 주세요.` : "자막을 모두 지울 수는 없어요.");
+  if (edits.length > 600 || edits.some((edit) => Math.max(edit.from.length, edit.to.length) > SUBTITLE_GROUP)) throw new ApiError(400, "MYIN_SUBTITLES_TOO_MANY", "한 번에 너무 많이 바뀌었어요. 되돌린 뒤 조금씩 고쳐 주세요.");
+  const saved = await save(service, record, record.status, record.stage ?? "", { ...run, subtitleEdits: { lines: edits, at: new Date().toISOString(), by: actor.id, name: actor.name } });
+  const after = parse(saved);
+  return subtitlesView(saved, after, await subtitleState(service, after, true));
 }
 
 // ── Stage 3: photos, music, CTA voice and the render PC's preparation with Logan's preview check ──
@@ -1506,9 +1529,9 @@ async function drawStory<T extends { scenes: Record<string, unknown>[] }>(servic
     return own.length ? { ...story, own_music: own } : story;
   }
   if (run.renderer !== "broll" && run.renderer !== "basic") return renderStory(story);
-  const state = await subtitleState(service, run), subtitles = brollSubtitles(state.edited.ass);
-  // 베마이 r11: a subtitle ends where the picture answers, so it never says the answer under the question
-  if (run.renderer === "basic") return { ...story, subtitles: run.basicLook === "r11" ? cutSubtitles(subtitles, state.words, story.scenes as unknown as { from: number; reveal?: number }[]) : subtitles };
+  const { edited } = await subtitleState(service, run);
+  if (run.renderer === "basic") return { ...story, subtitles: edited.rows.map(({ start, end, text }) => [start, end, text]) };
+  const subtitles = brollSubtitles(edited.ass);
   return { ...story, subtitles: brollMarkSubtitles(subtitles, (story as { hl?: BrollStory["hl"] }).hl) };
 }
 export async function storyboardJson(service: Service, run: MyinRun) {

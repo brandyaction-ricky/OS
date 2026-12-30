@@ -3,7 +3,7 @@ import { z, ZodError } from "zod";
 import { BROLL_LOOK_KEYS } from "@/lib/broll-storyboard";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
 import { authenticateRequest } from "@/lib/server/auth";
-import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, cancelMyinRun, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinSubtitleChangeSchema, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
+import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, cancelMyinRun, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
 import { findMyinPhotoCandidates, applyMyinPhotoCandidate } from "@/lib/server/myin-photo-candidates";
 import { readLocalRenderStatus } from "@/lib/server/youtube-render-pc";
 import { checkMyinScreens, myinScreenCheck } from "@/lib/server/myin-screen-check";
@@ -110,7 +110,8 @@ const patchSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("voice_check"), runId: z.string().uuid(), skipped: z.boolean() }),
   // 테이크 고르기 (요청 2번, 2026-11-17): one sentence's takes, put up by the render PC to listen to (free).
   z.object({ action: z.literal("voice_takes"), runId: z.string().uuid(), p: z.number().int().min(0).max(150), text: z.string().trim().min(1).max(300) }),
-  z.object({ action: z.literal("subtitles"), runId: z.string().uuid(), changes: z.array(myinSubtitleChangeSchema).min(1).max(600) }),
+  // 장면별 자막 · 자막 고치기: every subtitle in order, one a line, over the version it was read from.
+  z.object({ action: z.literal("subtitles"), runId: z.string().uuid(), version: z.string().max(80), lines: z.array(z.string().max(400)).min(1).max(3000) }),
   z.object({ action: z.literal("sound"), runId: z.string().uuid(), plan: z.object({
     music: z.array(z.object({ scene: z.number().int().min(1).max(200), key: z.string().min(1).max(80), start: z.number().min(0).max(3600).optional() }).strict()).max(60),
     amb: z.array(z.object({ scene: z.number().int().min(1).max(200), key: z.string().min(1).max(80), dur: z.number().positive().max(600).optional(),
@@ -124,7 +125,7 @@ export async function PATCH(request: Request) {
   try {
     pilot();
     const actor = await authenticateRequest(request, { allowAgent: false });
-    const input = patchSchema.parse(await parseJson(request, 60_000));
+    const input = patchSchema.parse(await parseJson(request, 200_000));
     const result = input.action === "review" ? { run: await reviewMyinStoryboard(actor, input.runId, input.decision, input.note, input.place, input.screenCheck) }
       : input.action === "scene_apply" ? { run: await applySceneNote(actor, input.runId, input.noteId, input.force) }
       : input.action === "scene_order" ? await orderSceneNotes(actor, input.runId, input.noteIds)
@@ -146,7 +147,7 @@ export async function PATCH(request: Request) {
       : input.action === "voice_fix_plan" ? await myinVoiceFixPlan(actor, input.runId, input.fixes)
       : input.action === "voice_check" ? { run: await checkMyinVoice(actor, input.runId, input.skipped) }
       : input.action === "voice_takes" ? { run: await requestMyinTakes(actor, input.runId, input.p, input.text) }
-      : input.action === "subtitles" ? { run: await saveMyinSubtitles(actor, input.runId, input.changes) }
+      : input.action === "subtitles" ? await saveMyinSubtitles(actor, input.runId, input.version, input.lines)
       : input.action === "sound" ? { run: await saveMyinSound(actor, input.runId, input.plan) }
       : input.action === "our_image_url" ? await myinOurImageUpload(actor, input.runId, input.file, input.type)
       : input.action === "our_image" ? { run: await saveMyinOurImage(actor, input.runId, input.file, input.path) }
