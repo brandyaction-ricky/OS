@@ -53,7 +53,7 @@ test("the new run borrows the storyboard, our images and subtitle edits; an edit
   assert.match(run, /myinCuesAsScript\(await storyboardJson\(service, donor\), earlier\.words, earlier\.speech \?\? ""\)/);
   assert.match(run, /const types = diagramCatalogTypes\(catalog\);\n\s+const checked = checkMyinStory\(story, bundle\.words, types, bundle\.speech\);/);
   assert.match(run, /if \(scenes\.size > CARRY_SCENES_MAX\) \{ skip\(`scenes \$\{scenes\.size\}`\); return/);
-  assert.match(run, /line\.text === edit\.from|l\.text === edit\.from/);
+  assert.match(run, /carrySubtitleEdits\(bundle\.subtitlesAss, \(donor\.subtitleEdits\?\.lines \?\? \[\]\)\.filter\(\(edit\) => !edit\.auto\)\)\.kept/);
   assert.match(run, /review: \{ decision: "revise", by: [^}]*name: MYIN_CARRY_NAME/);
   // Words done: the loan first; the AI is asked unless the whole storyboard was lent.
   assert.match(run, /lendStoryboard\(service, saved, loan\)\.catch\(failedLoan\) : null\) !== "whole"\)\s*\n\s*await resendStoryboard\(/);

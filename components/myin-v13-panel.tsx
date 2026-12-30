@@ -30,7 +30,7 @@ import { assToSrt } from "@/lib/subtitle-files";
 import { hasOwnVoice, isVoicelessFormat, type WebShortFormat } from "@/lib/web-short-formats";
 import { myinRetryScope, myinStop } from "@/lib/myin-stop";
 import { MyinRunRecord } from "./myin-run-record";
-import { MyinSubtitleEdit } from "./myin-subtitle-edit";
+import { MyinSubtitles } from "./myin-subtitle-edit";
 import { EditorScreenEntry } from "./editor-screen";
 import { imageEstimate } from "@/lib/cost";
 import { MYIN_AI_PHOTO_MODEL, MYIN_AI_PHOTOS_MAX } from "@/lib/myin-storyboard";
@@ -44,7 +44,7 @@ interface Storyboard { scenes: number; model: string; at: string; metaphors: { s
 interface MyinRun { id: string; status: string; stage: string;
   /** 음성도 내 컴퓨터에서 (로건 요청 11-16): whose computer makes this voice; when the step began waiting (backlog only). */ localVoice?: { by: string; name: string } | null; waitingSince?: string | null; layout?: "short" | null; renderer?: "web" | "broll" | "basic" | "r16" | null; news?: boolean; paragraphs: number; paragraphsReady: number; voiceOnPc?: boolean; lastErrorCode: string | null; /** What the check caught at that stop, and when. */ stop?: { at: string; lines: string[] } | null; waitingPhotos?: string[];
   /** AI 사진: being drawn after the storyboard came in, or the ones that could not be drawn. */ aiPhotos?: { state: "drawing" | "failed"; files: string[]; at: string } | null;
-  words: { words: number; subtitleLines: number; durationSeconds: number } | null; storyboard: Storyboard | null;
+  words: { words: number; subtitleLines: number; durationSeconds: number; at: string } | null; storyboard: Storyboard | null;
   review: { decision: "confirmed" | "revise"; name: string; note: string; at: string } | null;
   assetDecisions: Record<string, { decision: "approved" | "excluded" }>; ctaReady: string | null;
   prepared: { misses: string[]; sheets: number; credits: string[]; at: string; redraw?: "pending" | "drawing" | "failed" | null; redrawnAt?: string | null; standIns?: string[]; needsPerson?: string[]; notes?: string[] } | null;
@@ -608,7 +608,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <summary>자막 검사표 보기</summary>
         <pre style={{ whiteSpace: "pre-wrap", fontSize: 12, maxHeight: 360, overflow: "auto", margin: 0 }}>{qc || "불러오는 중…"}</pre>
       </details> : null}
-      {run?.words ? <MyinSubtitleEdit key={run.id} runId={run.id} token={accessToken} stage={run.stage} onFinal={() => act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }))} /> : null}
+      {run?.words ? <MyinSubtitles key={run.id} runId={run.id} token={accessToken} stage={run.stage} title={title} refresh={`${run.words.at}|${run.storyboard?.at ?? ""}`}
+        pictures={short ? null : { sheets, columns: run.renderer ? 4 : 3, open: () => { if (run.prepared?.sheets && !sheets) void showSheets(); } }} onFinal={() => act("final", () => post("/myin", "PATCH", { action: "final", runId: run.id }))} /> : null}
     </Step>
 
     <Step index={1} state={step2} title={recycled ? "장면 기획표 (GPT → OS 검사 → 자동 확인)" : autoMode ? "장면 기획표 (내 AI → OS 검사 → 자동 확인)" : `장면 기획표 (내 AI → ${who} 확인)`} idBase="myin-step">
