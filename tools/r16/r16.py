@@ -474,6 +474,14 @@ def key_screens(ep, plan, seconds):
     return {"endpad": END_SECONDS, "free_max": round(0.1 + END_SECONDS / seconds, 3), "screen_ok": [REPORT_SRC, REPORT_NOTE, *END_WORDS], **({"pics": [{"file": os.path.join(ep, "report", "myin_report.png")}]} if boxes else {})}
 
 
+def lower_source(s, caps):
+    """A scene's one 원문 capture in the middle of the space above the subtitles: the engine starts it at the top (110), and a two-line quote
+    left the rest of the screen empty. A place the plan gives stays."""
+    docs = s.get("docs") if s.get("type") == "article" else None
+    if docs and len(docs) == 1 and docs[0].get("key") in caps and not docs[0].get("y"):
+        docs[0]["y"] = max(110, round((900 - caps[docs[0]["key"]]["h"] * docs[0].get("s", 1.3) - 44) / 2))
+
+
 def put_plan(work, plan_file):
     ep, songs = os.path.join(work, "r16"), store_songs(work)
     plan = json.load(open(plan_file, encoding="utf-8"))
@@ -483,6 +491,7 @@ def put_plan(work, plan_file):
     own = plan.pop("own_music", None) or []   # 최신정보형: the clips that bring music of their own (「자체 음악 있음」), ours is silent under them
     for s in plan["scenes"] if news else (): s.pop("chapnote", None)   # the 쪽지 word at the upper left looked like a chapter title and slowed the video (직원 QA 2026-12-30)
     out, clips, tl = left_out(plan, faces(ep)), plan.get("broll_clips") or {}, timeline(ep)
+    for s in plan["scenes"] if news else (): lower_source(s, tl.get("docs") or {})
     need = {}
     for s in plan["scenes"]:
         a, b = moment(tl, s.get("from")), moment(tl, s.get("to"))

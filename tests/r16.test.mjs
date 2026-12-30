@@ -76,6 +76,7 @@ json.dump({"items": items}, open(os.path.join(ep, "voice", "voice.json"), "w"));
 test("r16 원문 캡처: each [글]'s own address, its 원문 in pieces, and a cut that takes whole lines", () => {
   const script = `
 import sys; sys.path.insert(0, "tools/r16")
+import r16
 from r16 import crop_box, engine_markup, public, quote_parts, source_urls
 md = "\\\\[글 1] 편지\\n\\\\> 원문: 가\\n\\\\> 출처: [주주 편지](https://a.example/1989.html) · 3쪽\\n\\\\[낭독]\\n말 https://b.example/x\\n\\\\[글 2] 앞과 같은 글\\n> 원문: 나\\n\\\\[클립 1] 영상\\n> 출처: https://c.example/v\\n\\\\[글 3] 기사\\n> 출처: 신문 https://d.example/n?a=1&amp;b=2)"
 assert source_urls(engine_markup(md)) == {"g1": "https://a.example/1989.html", "g3": "https://d.example/n?a=1&b=2"}, source_urls(engine_markup(md))
@@ -88,6 +89,12 @@ rows = [line(n) for n in (0, 1, 2, 3, 4, 5, 6)] + [line(9), line(10)]
 assert crop_box(rows, [line(3, 120, 90)]) == [0, 26, 400, 174]
 # the paragraph ends one line after: the next one, 40 px down, stays out
 assert crop_box(rows, [line(6, 50, 60)]) == [0, 116, 400, 204]
+# 짧은 원문 하나는 가운데로, 자리를 정해 둔 것 · 둘 · 긴 것은 그대로
+caps = {"g1a": {"h": 168.5}, "g2a": {"h": 700}}
+at = lambda s: (r16.lower_source(s, caps), s["docs"][0].get("y"))[1]
+art = lambda *docs: {"type": "article", "docs": [dict(d) for d in docs]}
+assert at(art({"key": "g1a", "s": 1.4})) == 310 and at(art({"key": "g2a", "s": 1.4})) == 110
+assert at(art({"key": "g1a", "y": 200})) == 200 and at(art({"key": "g1a"}, {"key": "g2a"})) is None and at(art({"key": "g9a"})) is None
 `;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
