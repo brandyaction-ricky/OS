@@ -6,6 +6,7 @@ import { knowledgeAccessContext } from "@/lib/server/knowledge-access";
 import { POLICY_FIELDS, readableKnowledgePages } from "@/lib/server/knowledge-page-access";
 import type { CanonListDocument, CanonListSnapshot, CanonRole } from "@/lib/knowledge/canon-list";
 import { mergeRoles, parseRegistry, registryIssue, REGISTRY_DOCUMENTS } from "@/lib/knowledge/registry";
+import { parseWorkMap, WORK_MAPS } from "@/lib/knowledge/work-map";
 import type { KnowledgeDocument } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -57,21 +58,26 @@ export async function GET(request: Request) {
       }
     };
     const readRoles = async () => {
-      const registries = await service.from("os_documents").select("id,content_md").in("id", REGISTRY_DOCUMENTS);
-      if (registries.error) return [];
-      const rows = [...(registries.data ?? [])].sort((a, b) => REGISTRY_DOCUMENTS.indexOf(a.id) - REGISTRY_DOCUMENTS.indexOf(b.id));
-      const roles = mergeRoles(rows.map(row => parseRegistry(row.content_md ?? "")));
-      const targets = await service.from("os_documents").select("id,title,status,owner_only").in("id", [...new Set(roles.map(role => role.id))]);
-      return targets.error ? [] : roles.map(role => ({ role, target: (targets.data ?? []).find(row => row.id === role.id) }));
+      const tables = await service.from("os_documents").select("id,content_md").in("id", [...REGISTRY_DOCUMENTS, ...WORK_MAPS.map(map => map.source)]);
+      if (tables.error) return { roles: [], maps: [], targets: [] };
+      const text = (id: string) => (tables.data ?? []).find(row => row.id === id)?.content_md ?? "";
+      const roles = mergeRoles(REGISTRY_DOCUMENTS.map(id => parseRegistry(text(id))));
+      const maps = WORK_MAPS.map(map => ({ key: map.key, source: map.source, ...parseWorkMap(text(map.source), map.channels) }));
+      const ids = [...new Set([...roles, ...maps.flatMap(map => map.rows)].map(row => row.id).filter(Boolean))];
+      const targets = await service.from("os_documents").select("id,title,status,owner_only").in("id", ids);
+      return targets.error ? { roles: [], maps: [], targets: [] } : { roles, maps, targets: targets.data ?? [] };
     };
-    const [documents, proposals, access, library, roleRows] = await Promise.all([
+    const [documents, proposals, access, library, tables] = await Promise.all([
       readDocuments(), readProposals(), knowledgeAccessContext(user, []), readLibrary(), readRoles(),
     ]);
     const admin = access.actor.role === "admin";
-    const roles: CanonRole[] = roleRows.map(({ role, target }) => ({ ...role,
-      issue: registryIssue(target?.status, library.has(role.id), Boolean(target?.owner_only)),
-      ...(admin && target ? { title: target.title } : {}) }));
+    const target = (id: string) => tables.targets.find(row => row.id === id);
+    const issue = (id: string) => registryIssue(target(id)?.status, library.has(id), Boolean(target(id)?.owner_only));
+    const roles: CanonRole[] = tables.roles.map(role => ({ ...role, issue: issue(role.id), ...(admin && target(role.id) ? { title: target(role.id)!.title } : {}) }));
     const visibleIds = new Set(documents.map(row => row.id));
+    // A table still in a draft is not shown: `documents` holds only the company canon this person can read.
+    const maps = tables.maps.filter(map => map.rows.length && visibleIds.has(map.source))
+      .map(({ key, rows, unread }) => ({ key, unread, rows: rows.map(row => ({ ...row, issue: row.id ? issue(row.id) : null })) }));
     const stewardIds = [...new Set(documents.map(row => row.steward_id).filter((id): id is string => Boolean(id)))];
     const people: CanonListSnapshot["people"] = [];
     for (let offset = 0; offset < stewardIds.length; offset += 200) {
@@ -83,7 +89,7 @@ export async function GET(request: Request) {
     const rows: CanonListDocument[] = documents.map(({ id, title, folder, steward_id, review_due_on, current_version, updated_at }) =>
       ({ id, title, folder, steward_id, review_due_on, current_version, updated_at, ...(library.has(id) ? { library: true } : {}) }));
     return NextResponse.json({ documents: rows, people,
-      proposalDocumentIds: [...new Set(proposals.filter(id => visibleIds.has(id)))], actor: access.actor, roles,
+      proposalDocumentIds: [...new Set(proposals.filter(id => visibleIds.has(id)))], actor: access.actor, roles, maps,
     } satisfies CanonListSnapshot, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return apiErrorResponse(error instanceof ApiError ? error : readError());

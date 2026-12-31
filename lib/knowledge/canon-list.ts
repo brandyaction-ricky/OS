@@ -1,5 +1,6 @@
 import type { KnowledgeActor } from "./access";
 import type { KnowledgeDocument } from "../types";
+import type { WorkMapTable } from "./work-map";
 
 export type CanonListDocument = Pick<KnowledgeDocument, "id" | "title" | "folder" | "steward_id" | "review_due_on" | "current_version" | "updated_at"> & { library?: boolean };
 /** A role of the 업무 표 with its document; `issue` says why that document is not usable canon (title only for admins). */
@@ -12,4 +13,6 @@ export interface CanonListSnapshot {
   proposalDocumentIds: string[];
   actor: KnowledgeActor;
   roles?: CanonRole[];
+  /** 작업 지도 tables whose document this person can read as company canon. */
+  maps?: WorkMapTable[];
 }
