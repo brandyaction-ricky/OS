@@ -5,7 +5,7 @@
 // sizes for 1080 × 1350, 96px text margins, photos and diagrams within 80% of the width, and the explanation right under what it explains.
 import type { CSSProperties, ReactNode } from "react";
 import { DeckSlide } from "./deck-slide.tsx";
-import { GUIDE_CAST, slideSpec, characterAsset, CARD_MARK, CARD_SIZE, cardPage, plainCardText, toonAim, toonBattery, type CardDraft, type CardPhoto, type CardSlide } from "./formats.ts";
+import { GUIDE_CAST, slideSpec, characterAsset, CARD_MARK, CARD_SIZE, cardAsIs, cardPage, plainCardText, toonAim, toonBattery, type CardDraft, type CardPhoto, type CardSlide } from "./formats.ts";
 
 /** 디자인 정본 §2. Blue cards carry white text and gold only for the marked phrase; gold never sits on a light card. */
 export const CARD_THEME = { paper: "#FFFFFF", soft: "#EFEFF1", blue: "#212CB0", gold: "#EED467", title: "#151D2C", ink: "#1E1D1D", sub: "#43474C", white: "#FFFFFF" };
@@ -270,11 +270,15 @@ function ToonSlide({ draft, slide, index, theme, src }: { draft: CardDraft; slid
   // 외침 goes in the top band with the 해설 and 속마음, clear of the faces the picture keeps in its middle (it covered them there,
   // 2026-11-02 1화 시안); only when all three are on one panel does it drop below them.
   const think = has("think"), shout = has("shout"), shoutTop = think && has("narration") ? 430 : 40;
-  return <>
+  const picture = <>
     {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain <img>; next/image does not exist there. */}
     {src ? <img src={src} alt="" width={W} height={H} style={{ ...full, objectFit: "cover" }} />
       : <div style={{ ...full, display: "flex", alignItems: "center", justifyContent: "center", padding: PAD, background: theme.soft, color: theme.sub, fontSize: 28, lineHeight: 1.5, textAlign: "center" }}>
         {slide.photo ? "" : `그림 자리 · ${plainCardText(slide.fields.scene ?? "").trim().slice(0, 90) || "장면을 쓰고 「AI로 그리기」로 그려요"}`}</div>}
+  </>;
+  if (cardAsIs(draft.format, slide)) return picture;
+  return <>
+    {picture}
     {slide.type === "toon" ? <div style={{ display: "flex", flexDirection: "column", position: "absolute", left: 64, bottom: 128, maxWidth: 800, background: theme.white, borderRadius: 24, padding: "32px 44px" }}>
       {f("episode", { color: theme.blue, marginBottom: 12 })}{f("title")}</div> : null}
     {has("narration") ? <Hexagon slide={slide} width={think || shout ? 440 : 760} theme={theme}>{f("narration", lettered)}</Hexagon> : null}

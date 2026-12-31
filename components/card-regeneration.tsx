@@ -5,7 +5,7 @@ import { CostTag, useCostConfirm, useCostModels } from "./cost-notice";
 import { imageEstimate, modelName, tokenEstimate } from "@/lib/cost";
 import { GPT_TIERS } from "@/lib/youtube-process/gpt-draft";
 import { apiRequest } from "@/lib/api-client";
-import { GUIDE_CAST, slideSpec, type CardDraft, type CardSlide } from "@/lib/cardnews/formats";
+import { cardAsIs, GUIDE_CAST, slideSpec, type CardDraft, type CardSlide } from "@/lib/cardnews/formats";
 import { mondayFields } from "@/lib/cardnews/planning";
 import type { YpPage } from "./youtube-process-frame";
 
@@ -29,12 +29,14 @@ export function CardRegeneration({ page, draft, index, version, disabled, apply,
   const key = fields.some(f => f.key === fieldKey) ? fieldKey : fields[0]?.key;
   const stale = snapshot.current && (snapshot.current.version !== version || JSON.stringify(snapshot.current.draft) !== JSON.stringify(draft));
   const hasArt = (s: CardSlide) => Boolean(slideSpec(draft.format, s.type)?.photo || s.scene?.action);
-  const canDraw = (s: CardSlide) => hasArt(s) && !s.imageLocked && Boolean(s.artDirection?.trim() || s.fields.scene?.trim() || s.scene?.action || s.photo);
-  const allowed = scope === "all" ? draft.slides.some(s => !s.textLocked || canDraw(s))
-    : scope === "image" ? hasArt(slide) && !slide.imageLocked : scope === "field" ? !slide.textLocked : !slide.textLocked || canDraw(slide);
+  // 완성 이미지 그대로 쓰기: its words are in the picture, so it is neither rewritten nor redrawn (both are paid).
+  const asIs = (s: CardSlide) => cardAsIs(draft.format, s), canWrite = (s: CardSlide) => !s.textLocked && !asIs(s);
+  const canDraw = (s: CardSlide) => hasArt(s) && !s.imageLocked && !asIs(s) && Boolean(s.artDirection?.trim() || s.fields.scene?.trim() || s.scene?.action || s.photo);
+  const allowed = scope === "all" ? draft.slides.some(s => canWrite(s) || canDraw(s))
+    : scope === "image" ? hasArt(slide) && !slide.imageLocked && !asIs(slide) : scope === "field" ? canWrite(slide) : canWrite(slide) || canDraw(slide);
   const generate = async (retry?: number) => {
     if (lock.current || disabled || !page.bundle || !page.client || (retry !== undefined && stale)) return;
-    const indexes = retry !== undefined ? [retry] : scope === "all" ? draft.slides.map((_, i) => i).filter(i => !draft.slides[i].textLocked || canDraw(draft.slides[i])) : [index];
+    const indexes = retry !== undefined ? [retry] : scope === "all" ? draft.slides.map((_, i) => i).filter(i => canWrite(draft.slides[i]) || canDraw(draft.slides[i])) : [index];
     lock.current = true;
     const textPages = indexes.filter(i => scope !== "image" && !draft.slides[i].textLocked).length;
     const imagePages = indexes.filter(i => scope === "image" || (scope !== "field" && canDraw(draft.slides[i]))).length;
