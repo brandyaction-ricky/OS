@@ -15,7 +15,7 @@ import { CardSlideView } from "@/lib/cardnews/card-slide";
 import { formatSample } from "@/lib/cardnews/format-sample";
 import { planningOutline } from "@/lib/cardnews/planning";
 import { cardPublicationProgress, cardsMissing, instagramPostId } from "@/lib/cardnews/cards";
-import { GUIDE_CAST, MYIN_CAST, type CharacterScene, type MyinCharacter, addCardSlide, CARD_FORMAT_IDS, CARD_FORMATS, CARD_SIZE, firstCardLine, cardLetters, cardMaxSlides, cardProblems, cardFieldMax, DECK_KINDS, deckFromText, deckText, type CardSlide, type DeckKind, moveCardSlide, parseCardHashtags, removeCardSlide, slideSpec, TOON_AIM, toonBattery, toonArtMissing, toonUploads, type CardDraft, type CardFormatId, type CardPhoto } from "@/lib/cardnews/formats";
+import { CARD_DRAW_FIELDS, cardAsIs, GUIDE_CAST, MYIN_CAST, type CharacterScene, type MyinCharacter, addCardSlide, CARD_FORMAT_IDS, CARD_FORMATS, CARD_SIZE, firstCardLine, cardLetters, cardMaxSlides, cardProblems, cardFieldMax, DECK_KINDS, deckFromText, deckText, type CardSlide, type DeckKind, moveCardSlide, parseCardHashtags, removeCardSlide, slideSpec, TOON_AIM, toonBattery, toonArtMissing, toonUploads, type CardDraft, type CardFormatId, type CardPhoto } from "@/lib/cardnews/formats";
 import { isCardTestProject, type CardSourceChoice } from "@/lib/cardnews/sources";
 import { apiRequest } from "@/lib/api-client";
 import { modelName } from "@/lib/cost";
@@ -67,10 +67,11 @@ function cardOutputIssue(draft: CardDraft, photos: Record<string,string>, textIs
   return unreadable >= 0 ? `${unreadable + 1}장 사진을 열 수 없어요. 다시 연결해 주세요.` : "";
 }
 
-/** A photo shrunk in the browser before it goes up (a card shows it at most 864px wide): JPEG, or PNG when it may be a cut-out (누끼). */
+/** A photo shrunk in the browser before it goes up, never below the card's own height (a finished 1080 × 1350 picture lost its sharp
+ * letters when it was cut to 1296 and drawn back up): JPEG, or PNG when it may be a cut-out (누끼). */
 async function shrinkPhoto(file: File) {
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error("이 사진은 열 수 없어요. JPG나 PNG로 넣어 주세요."); });
-  const scale = Math.min(1, 1296 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, CARD_SIZE.height / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale)), h = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement("canvas");
   canvas.width = w; canvas.height = h;
@@ -374,6 +375,9 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
   const scene = draft?.slides[current]?.scene;
   const spec = draft ? slideSpec(draft.format, draft.slides[current].type, draft.formatVersion) : null;
   const deckDesign = Boolean(draft?.production?.design?.startsWith("deck-"));
+  // 완성 이미지 그대로 쓰기: only the 웹툰 cards that are a picture (표지 · 칸) take it.
+  const asIs = Boolean(draft && cardAsIs(draft.format, draft.slides[current]));
+  const pictured = draft?.format === "webtoon" ? draft.slides.filter(row => slideSpec("webtoon", row.type)?.photo) : [], allAsIs = pictured.every(row => row.asIs);
   const addBlank = async () => { for (const format of chosen) if (!(await save({ add: format }))) return; };
   const sampleProject = page.demo && project.id === "demo-p13";
   const savePlan = () => save({ brief: brief.trim(), briefFormats: chosen });
@@ -589,7 +593,11 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
             </span>
           </div>
           {editable && <div className="yp-row-btns yp-card-locks">{(["textLocked","imageLocked"] as const).map((key,i) => <label key={key}><input type="checkbox" checked={Boolean(draft.slides[current][key])} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, [key]: e.target.checked } : s) })} /> {i ? "이미지 잠금" : "문구 잠금"}</label>)}</div>}
-          {spec?.fields.filter(field => !(deckDesign && field.key === "before")).map(field => { const value = draft.slides[current].fields[field.key] ?? ""; const n = cardLetters(value), max = cardFieldMax(draft.production?.design, draft.slides[current].type, field);
+          {draft.format === "webtoon" && spec?.photo ? <div className="yp-card-asis">
+            <label><input type="checkbox" checked={asIs} disabled={!editable} onChange={event => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, asIs: event.target.checked || undefined } : row) })} /> 완성 이미지 그대로 쓰기</label>
+            {editable && pictured.length > 1 ? <button type="button" className="yp-btn yp-sm" onClick={() => edit({ ...draft, slides: draft.slides.map(row => pictured.includes(row) ? { ...row, asIs: !allAsIs || undefined } : row) })}>{allAsIs ? "모든 장 끄기" : "모든 장 켜기"}</button> : null}
+            <p className="yp-hint">{asIs ? "넣은 그림만 나와요. 로고 · 쪽번호 · 글상자를 그리지 않아요. 써 둔 글은 보관되고, 끄면 다시 나와요." : "글자까지 다 들어간 그림이면 켜요. 넣은 그림만 나와요."}</p></div> : null}
+          {spec?.fields.filter(field => !(deckDesign && field.key === "before") && (!asIs || CARD_DRAW_FIELDS.includes(field.key))).map(field => { const value = draft.slides[current].fields[field.key] ?? ""; const n = cardLetters(value), max = cardFieldMax(draft.production?.design, draft.slides[current].type, field);
             const set = (text: string) => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, fields: { ...row.fields, [field.key]: text } } : row) });
             const tail = draft.format === "webtoon" && editable && draft.slides[current].photo && value.trim() && field.key in TOON_AIM && (field.key !== "sfx" || toonBattery(value) !== null) ? field.key as keyof typeof TOON_AIM : null;
             const aiming = aim?.index === current && aim.key === tail, aimed = tail ? draft.slides[current].fields[`${tail}At`] : "";
@@ -600,7 +608,7 @@ export function CardMakeScreen({ page, header }: { page: YpPage; header: ReactNo
               <span className={n > max ? "yp-card-n yp-bad" : "yp-card-n"}>{n}/{max}</span>{over[current]?.includes(field.key) ? <span className="yp-tag yp-bad">넘침</span> : null}</span>
               <textarea className="yp-in" rows={field.max > 30 ? 3 : 2} value={value} aria-label={field.label} disabled={!editable} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} onChange={event => set(event.target.value)} /></label>{aimRow}</Fragment>; })}
           {deckDesign ? <DeckBlock key={draft.id + ":" + current} slide={draft.slides[current]} editable={editable} onChange={patch => edit({ ...draft, slides: draft.slides.map((row, index) => index === current ? { ...row, ...patch } : row) })} /> : null}
-          {editable ? <p className="yp-hint">강조할 말을 *별표*로 감싸면 색이 바뀌어요.</p> : null}
+          {editable && !asIs ? <p className="yp-hint">강조할 말을 *별표*로 감싸면 색이 바뀌어요.</p> : null}
           {editable && (spec?.photo || scene?.action) && draft.format !== "webtoon" && <label className="yp-field"><span className="yp-fld-h"><b>그림에 담을 장면</b></span><textarea className="yp-in" maxLength={400} value={draft.slides[current].artDirection ?? scene?.action ?? ""} onChange={e => edit({ ...draft, slides: draft.slides.map((s,n) => n === current ? { ...s, artDirection: e.target.value } : s) })} /></label>}
           {editable && draft.format === "list" && !deckDesign && ["cover", "item", "end"].includes(draft.slides[current].type) && <fieldset className="yp-field"><legend>캐릭터</legend>
             <label><select className="yp-in" aria-label="캐릭터" value={scene?.kind === "character" ? scene.character : ""} onChange={event => setScene(event.target.value ? { side: "right", size: "large", ...scene, kind: "character", character: event.target.value as MyinCharacter } : undefined)}>
