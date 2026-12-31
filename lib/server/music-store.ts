@@ -94,7 +94,7 @@ export async function musicGapForRun(service: Service, run: Run) {
   return musicGap(songs, musicPlaces(styles).find((row) => row.key === place.at));
 }
 
-/** The songs of a video about to be drawn (③): 관점 전달형 plays what its 기획표 names, every other format keeps its earlier pick while it still stands, else gets a new one. */
+/** The songs of a video about to be drawn (③): 관점 전달형 plays what its 기획표 names, every other format keeps its earlier pick while it still stands (with more 본론 songs when those do not fill it), else gets a new one. */
 export async function musicForRun(service: Service, run: Run, runId: string, tracks: string[]): Promise<RunMusic | null> {
   const place = await placeOf(service, run);
   if (!place) return null;
@@ -105,11 +105,12 @@ export async function musicForRun(service: Service, run: Run, runId: string, tra
     return tracksMusic(songs, tracks, at, now);
   }
   const kept = keepMusic(songs, run.music, at);
-  if (kept || !songs.length) return kept;
+  if (!songs.length) return kept;
   const { data } = await service.from("os_records").select("music:metadata->music").eq("record_type", "ai_job").eq("metadata->>kind", "youtube_myin_v13")
     .not("metadata->music", "is", null).neq("id", runId).neq("parent_id", run.sourceId).order("created_at", { ascending: false }).limit(RECENT_RUNS);
   const recent = ((data ?? []) as unknown as { music: RunMusic }[]).flatMap((row) => row.music.songs.map((song) => song.id));
-  return pickMusic(songs, at, run.words?.durationSeconds ?? 0, recent, now);
+  const picked = pickMusic(songs, at, run.words?.durationSeconds ?? 0, recent, now, kept?.songs.map((song) => song.id));
+  return kept && kept.songs.length >= (picked?.songs.length ?? 0) ? kept : picked;   // the songs it had stay; one made before 2026-12-31 may get more 본론 songs
 }
 
 /** What a computer drawing the video gets: each song's facts and where to fetch the file (30 minutes). */
