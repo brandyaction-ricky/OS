@@ -120,6 +120,8 @@ test("권유 follows the purpose: the notice, the 관점 한 장 card, the 원�
   assert.match(board("판매형"), /키콘텐츠라 승인된 원고에 채널 상품을 말로 권하는 문장이 두 번까지/);
   for (const role of ROLES) {
     const name = stages.purposeName(role), card = viewpointCard({}, () => "", 60, role, false, "", "cause");
+    assert.match(card, /개념어 쌍 보기 — 담당자가 고를 수 있게/, "the 담당자 picks the pair (대표 2026-12-31)");
+    assert.doesNotMatch(card, /대표가 (이 한 장|바로 고쳐)/);
     assert.ok(card.includes(`영상 목적은 주제에서 고른 ${name}입니다`), name);
     assert.equal(card.includes("키 세 포맷"), role === "판매형", "풀링 · 키풀링 cards stay as before");
     const { prefix } = review2Prompt({ review: "", tone: "" }, { title: "", thumbCopy: "", script: "첫 문단." }, undefined, "정본", role === "유입형" ? undefined : { purpose: name });
