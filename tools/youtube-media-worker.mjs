@@ -1252,7 +1252,7 @@ async function webShortSheets(job, work, videoDir) {
 }
 /**
  * 음악 창고 (대표 2026-12-24 「각 포맷별 엔진이 그 음악창고를 읽을 수 있게」): the songs the OS picked for a video, fetched into its work folder
- * once (at ③ and again at ④) with their list, music/songs.json. Every engine reads that one list and lays the songs its own way: r16.py by
+ * once (at ③ and again at ④ and the full 풀링 video) with their list, music/songs.json. Every engine reads that one list and lays the songs its own way: r16.py by
  * itself, 기본 화면 through storeMusic, 관점 전달형 through storeTracks, 베마이 through render.py --music. No list = the engine's own songs.
  */
 const songList = (work) => path.join(work, "music", "songs.json");
@@ -1894,7 +1894,7 @@ async function patchFinal(job, work, videoDir) {
 
 export async function processMyinFinal() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) });
+  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { music: true, ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) });
   if (job.idle) return false;
   stamp("claimed", job.runId);
   current = { step: "drawing", runId: job.runId };
@@ -1905,6 +1905,7 @@ export async function processMyinFinal() {
     const env = layoutEnv(myinEnv(), job.layout);
     // ④ sound edits made after the preparation reach the render in the storyboard the OS hands out with the job.
     if (job.storyboard) writeFileSync(path.join(videoDir, "myin_storyboard.json"), JSON.stringify(job.storyboard, null, 1));
+    if (job.music) await takeSongs(job, work);   // 풀링: the songs its ③ picked, or more of them; no list = those of ③ are here
     writeSubtitles(videoDir, job.subtitlesAss);
     // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③, 대표 2026-12-08): Logan's engine draws 10 frames a second (the split helpers get the
     // same MYIN_FINAL_FPS), the finished video goes up at 960×540 and the handouts wait for the 1080p video after it.

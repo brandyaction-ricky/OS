@@ -120,6 +120,10 @@ test("the render PC fetches a video's songs once and drops the list when the vid
   assert.ok(!readFileSync(path.join(work, "music", "songs.json"), "utf8").includes("token"));
   await worker.takeSongs({}, work);
   assert.deepEqual(worker.songsOf(work), []);
+  // the full video of a 풀링 run with its scenes changed never sees a new ③: its songs are topped up there, and a job with no list keeps those of ③
+  const final = readFileSync("tools/youtube-media-worker.mjs", "utf8").split("export async function processMyinFinal")[1];
+  assert.ok(final.indexOf("if (job.music) await takeSongs(job, work);") > 0 && final.indexOf("if (job.music) await takeSongs(job, work);") < final.indexOf("await drawerOf(job)(job"));
+  assert.match(readFileSync("lib/server/myin-run.ts", "utf8").split("export async function claimMyinFinal")[1], /run\.renderer === "r16" && run\.music \? await musicForRun/);
 });
 
 test("기본 화면: the store's songs play in the parts the engine's match cut, its own song stays where none was decided", () => {

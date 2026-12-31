@@ -2780,18 +2780,21 @@ async function r16NewsFor(service: Service, run: MyinRun) {
   return { r16News: { script, clips: news.flatMap(item => item.kind === "clip" && "url" in item ? [{ n: item.n, url: item.url, start: item.start, end: item.end, label: item.label }] : []) } };
 }
 
-export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false, r16 = false, screen = false, inserts = false) {
+export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false, r16 = false, screen = false, inserts = false, music = false) {
   const claimed = await claim(service, "final_pending", FINAL_LEASE_MS, (run) => placeFilter(owner)(run) && draws(short, broll, basic, r16, screen, inserts)(run), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
-  const { record, run, lease } = claimed;
+  const { lease } = claimed; let { record, run } = claimed;
   try {
+    // A finished 풀링 video with its scenes changed comes here without a new ③: one picked before 2026-12-31 gets the 본론 songs it lacked.
+    const songs = music && run.renderer === "r16" && run.music ? await musicForRun(service, run, record.id, []) : null;
+    if (songs && JSON.stringify(songs) !== JSON.stringify(run.music)) { record = await save(service, record, record.status, record.stage ?? "", { ...run, music: songs }); run = parse(record); }
     const files = finalFiles(record, run, lease.token);
     // The storyboard as ④ left it (sound edits made after the preparation), written into the render PC's copy before the render.
     return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), ...(run.quickFinal ? { quick: true as const } : {}),
       storyboard: await drawStory(service, run, await storyboardJson(service, run)), videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, files.video), srtUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.srt),
       ...(files.summary && files.deck ? { summaryUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.summary), deckUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.deck) } : {}),
       ...(files.sizes ? { sizeUploadUrls: { "1:1": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["1:1"]), "4:5": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["4:5"]) } } : {}),
-      ...(owner ? { seed: await localSeed(service, run) } : {}), ...await subtitlesFor(service, run), ...styleFor(run), ...await newsFor(service, run) };
+      ...(owner ? { seed: await localSeed(service, run) } : {}), ...(songs ? await musicFiles(service, songs) : {}), ...await subtitlesFor(service, run), ...styleFor(run), ...await newsFor(service, run) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_FINAL_CLAIM_FAILED");
     throw error;
