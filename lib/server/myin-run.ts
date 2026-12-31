@@ -27,7 +27,7 @@ import type { RequestActor } from "./auth";
 import { MYIN_VOICE_TUNING, synthesizeFishWav } from "./fish-audio";
 import { readDiagramCatalog } from "./diagram-catalog";
 import { readSoundCatalog } from "./sound-catalog";
-import { MUSIC_ROLE_KEYS, MUSIC_ROLES, songLabel } from "@/lib/music-store";
+import { MUSIC_ROLE_KEYS, MUSIC_ROLES, MUSIC_UNDER, MUSIC_UNDERS, songLabel } from "@/lib/music-store";
 import { musicFiles, musicForRun, musicGapForRun } from "./music-store";
 import { readYoutubeAutomationInput } from "./youtube-automation-input";
 import { computerJob, fasterPcIdle, readLocalRenderStatus, RENDER_PC_NAME, renderPcEngine, renderPcGone, renderPcJobs } from "./youtube-render-pc";
@@ -207,6 +207,8 @@ const runSchema = z.object({
   // credit (사진 후보, 2026-11-03): a candidate photo kept as ours, with the Unsplash · 위키미디어 credit it needs in the description.
   ours: z.record(z.string(), z.object({ path: z.string(), bytes: z.number().int().positive(), by: z.string().uuid(), name: z.string(), at: z.string().datetime(),
     credit: z.object({ source: z.string().max(300), license: z.string().max(120), url: z.string().url().max(600) }).strict().optional() }).strict()).optional(),
+  /** 음악 볼륨 (r16): lib/music-store.ts MUSIC_UNDERS; absent = 기본. */
+  musicUnder: z.number().refine((under) => MUSIC_UNDERS.some(([value]) => value === under)).optional(),
   // 장면에 그림 · 영상 넣기 (2026-12-30): lib/myin-scene-inserts.ts
   inserts: z.array(z.object({ n: z.number().int().min(1), key: z.string().max(400), storyboardAt: z.string().max(40), path: z.string(), bytes: z.number().int().positive(),
     by: z.string().uuid(), name: z.string(), at: z.string().datetime(), photo: z.literal(true).optional(), thumb: z.string().max(400).optional(), bg: z.enum(["white", "black"]).optional() }).strict()).max(400).optional(),
@@ -386,6 +388,7 @@ export function presentMyinRun(record: OsRecord) {
     // 화면 스타일: what the saved storyboard was made in, so ③ can say when the setting asks for a new one.
     storyboardLook: run.renderer === "broll" && run.storyboard ? (run.storyboardLook ?? "") : null,
     voiceDirs: run.voiceDirs?.rows ?? null,
+    /** 음악 볼륨: null = this renderer has a level of its own. */ musicUnder: run.renderer === "r16" ? run.musicUnder ?? MUSIC_UNDER : null,
     voiceSeconds: run.words?.durationSeconds ?? run.voiceSeconds ?? null, voiceAgain: Boolean(run.voiceSince), took: run.took ?? {},
     autoConfirm: autoConfirms(run), paidOk: Boolean(run.paidOk), gateRounds: run.gateRounds ?? 0, pauseRounds: run.pauseRounds ?? 0,
     photoCredits: Object.fromEntries(Object.entries(run.ours ?? {}).map(([file, image]) => [file, image.credit ? { source: image.credit.source, license: image.credit.license, url: image.credit.url }
@@ -583,6 +586,14 @@ export async function setMyinSettings(actor: RequestActor, runId: string, choice
   if (run.final && record.stage === "final_ready") throw new ApiError(409, "MYIN_SETTINGS_DONE", "완성된 영상이에요. 다시 만들 때 바꿔 주세요.");
   const next: MyinRun = { ...run, settings: { ...choice, by: actor.ownerId, name: actor.name, at: new Date().toISOString() } };
   return presentMyinRun(await save(service, record, record.status, record.stage!, next));
+}
+
+/** 음악 볼륨: the next time this video is drawn, its music lies this far under the voice; with nothing else changed only the sound is made again. */
+export async function setMyinMusicUnder(actor: RequestActor, runId: string, under: number) {
+  const { record, run } = await visibleRun(actor, runId);
+  if (run.renderer !== "r16") throw new ApiError(409, "MYIN_MUSIC_LEVEL", "이 영상 형식은 음악 볼륨을 따로 고르지 않아요.");
+  if (run.lease) throw new ApiError(409, "MYIN_MUSIC_LEVEL", "지금 영상 만드는 컴퓨터가 작업하고 있어요. 끝난 뒤에 골라 주세요.");
+  return presentMyinRun(await save(createServiceSupabase(), record, record.status, record.stage!, { ...run, musicUnder: under }));
 }
 
 /**
@@ -1245,14 +1256,15 @@ async function basicLookOf(sourceId: string) {
   return earlier ? earlier.basicLook : "r11" as const;
 }
 
-/** 장면에 넣은 그림: the newest earlier run's, for a new run of the same video (a changed 원고); the storyboard may come from anywhere. */
-async function earlierInserts(service: Service, record: OsRecord, run: MyinRun) {
-  if (run.inserts?.length || !takesInserts(run)) return undefined;
+/** 장면에 넣은 그림 · 음악 볼륨: the newest earlier run's, for a new run of the same video (a changed 원고); the storyboard may come from anywhere. */
+async function earlierChoices(service: Service, record: OsRecord, run: MyinRun): Promise<Pick<MyinRun, "inserts" | "musicUnder">> {
+  if (!takesInserts(run)) return {};
   const { data } = await service.from("os_records").select("metadata").eq("parent_id", run.sourceId).eq("record_type", "ai_job").eq("metadata->>kind", MYIN_RUN_KIND)
     .is("archived_at", null).lt("created_at", record.created_at).order("created_at", { ascending: false }).limit(1);
-  const earlier = data?.[0]?.metadata as Pick<MyinRun, "inserts" | "renderer"> | undefined;
-  const kept = (earlier?.inserts ?? []).filter((insert) => !insert.thumb || thumbFirst(run));
-  return kept.length ? carryInserts(kept, run.renderer === "r16" || earlier?.renderer === "r16") : undefined;
+  const earlier = data?.[0]?.metadata as Pick<MyinRun, "inserts" | "renderer" | "musicUnder"> | undefined;
+  const kept = run.inserts?.length ? [] : (earlier?.inserts ?? []).filter((insert) => !insert.thumb || thumbFirst(run));
+  return { ...(kept.length ? { inserts: carryInserts(kept, run.renderer === "r16" || earlier?.renderer === "r16") } : {}),
+    ...(run.renderer === "r16" && !run.musicUnder && earlier?.musicUnder ? { musicUnder: earlier.musicUnder } : {}) };
 }
 
 async function earlierLoan(service: Service, record: OsRecord, run: MyinRun, bundle: { words: [number, number, string][]; speech: string; subtitlesAss: string }, spoken: string[]) {
@@ -1376,8 +1388,7 @@ export async function completeMyinWords(input: { runId: string; lease: string; v
   if (subtitled.length && editor) next.subtitleEdits = { lines: subtitled, at: given?.at ?? new Date().toISOString(), by: editor, name: given?.name ?? "OS" };
   else delete next.subtitleEdits;
   if (loan?.ours && Object.keys(loan.ours).length) next.ours = { ...loan.ours, ...next.ours };
-  const inserts = stage === "words_ready" ? await earlierInserts(service, record, run).catch(() => undefined) : undefined;
-  if (inserts) next.inserts = inserts;
+  if (stage === "words_ready") Object.assign(next, await earlierChoices(service, record, run).catch(() => ({})));
   const saved = await save(service, record, "done", stage, next);
   if (resume === "draft") await beginDraft(service, saved, parse(saved)).catch((error) => console.error(JSON.stringify({ event: "myin_redraft_failed", runId: record.id,
     message: error instanceof Error ? error.message : String(error) })));
@@ -1583,7 +1594,7 @@ async function drawStory<T extends { scenes: Record<string, unknown>[] }>(servic
   const story = run.inserts?.length ? withInserts(plain, run.storyboard?.at ?? "", await Promise.all(run.inserts.map(async (insert) => ({ ...insert, url: await sign(service, OUTPUT_BUCKET, insert.path) })))) : plain;
   if (run.renderer === "r16") {   // the engine's own plan.json; it draws its own subtitles. 최신정보형: the clips with music of their own as they are marked now, also after the voice
     const { news = [] } = await newsFor(service, run), own = news.flatMap((item) => item.kind === "clip" && "ownMusic" in item ? [item.n] : []);
-    return own.length ? { ...story, own_music: own } : story;
+    return { ...story, ...(own.length ? { own_music: own } : {}), ...(run.musicUnder ? { music_under: run.musicUnder } : {}) };
   }
   if (run.renderer !== "broll" && run.renderer !== "basic") return renderStory(story);
   const { edited } = await subtitleState(service, run);
@@ -2769,18 +2780,21 @@ async function r16NewsFor(service: Service, run: MyinRun) {
   return { r16News: { script, clips: news.flatMap(item => item.kind === "clip" && "url" in item ? [{ n: item.n, url: item.url, start: item.start, end: item.end, label: item.label }] : []) } };
 }
 
-export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false, r16 = false, screen = false, inserts = false) {
+export async function claimMyinFinal(service: Service = createServiceSupabase(), short = false, owner?: string, pc?: string, broll = false, basic = false, r16 = false, screen = false, inserts = false, music = false) {
   const claimed = await claim(service, "final_pending", FINAL_LEASE_MS, (run) => placeFilter(owner)(run) && draws(short, broll, basic, r16, screen, inserts)(run), materialsKey, drawnWith, owner ? undefined : { name: pc });
   if (!claimed) return { idle: true as const };
-  const { record, run, lease } = claimed;
+  const { lease } = claimed; let { record, run } = claimed;
   try {
+    // A finished 풀링 video with its scenes changed comes here without a new ③: one picked before 2026-12-31 gets the 본론 songs it lacked.
+    const songs = music && run.renderer === "r16" && run.music ? await musicForRun(service, run, record.id, []) : null;
+    if (songs && JSON.stringify(songs) !== JSON.stringify(run.music)) { record = await save(service, record, record.status, record.stage ?? "", { ...run, music: songs }); run = parse(record); }
     const files = finalFiles(record, run, lease.token);
     // The storyboard as ④ left it (sound edits made after the preparation), written into the render PC's copy before the render.
     return { runId: record.id, lease: lease.token, ...(run.layout ? { layout: run.layout } : {}), ...(run.renderer ? { renderer: run.renderer } : {}), ...(run.quickFinal ? { quick: true as const } : {}),
       storyboard: await drawStory(service, run, await storyboardJson(service, run)), videoUploadUrl: await uploadUrl(service, ASSET_VIDEO_BUCKET, files.video), srtUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.srt),
       ...(files.summary && files.deck ? { summaryUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.summary), deckUploadUrl: await uploadUrl(service, OUTPUT_BUCKET, files.deck) } : {}),
       ...(files.sizes ? { sizeUploadUrls: { "1:1": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["1:1"]), "4:5": await uploadUrl(service, ASSET_VIDEO_BUCKET, files.sizes["4:5"]) } } : {}),
-      ...(owner ? { seed: await localSeed(service, run) } : {}), ...await subtitlesFor(service, run), ...styleFor(run), ...await newsFor(service, run) };
+      ...(owner ? { seed: await localSeed(service, run) } : {}), ...(songs ? await musicFiles(service, songs) : {}), ...await subtitlesFor(service, run), ...styleFor(run), ...await newsFor(service, run) };
   } catch (error) {
     await failed(service, record, run, error instanceof ApiError ? error.code : "MYIN_FINAL_CLAIM_FAILED");
     throw error;

@@ -73,7 +73,7 @@ const inputSchema = z.discriminatedUnion("action", [
   // One clip per metaphor scene plus the opening; a storyboard has at most 200 scenes, and stage diagrams make most of them metaphors.
   z.object({ action: z.literal("myin_clips_complete"), runId: z.string().uuid(), lease: z.string().uuid(), names: z.array(z.string().max(40)).max(201).optional(), stills }).strict(),
   z.object({ action: z.literal("myin_superseded"), have: z.array(z.string().uuid()).max(200) }).strict(),
-  z.object({ action: z.literal("myin_final_claim"), short: z.literal(true).optional(), broll: z.literal(true).optional(), basic: z.literal(true).optional(), r16: z.literal(true).optional(), screen: z.literal(true).optional(), inserts: z.literal(true).optional(), pc }).strict(),
+  z.object({ action: z.literal("myin_final_claim"), music: z.literal(true).optional(), short: z.literal(true).optional(), broll: z.literal(true).optional(), basic: z.literal(true).optional(), r16: z.literal(true).optional(), screen: z.literal(true).optional(), inserts: z.literal(true).optional(), pc }).strict(),
   z.object({ action: z.literal("myin_final_complete"), runId: z.string().uuid(), lease: z.string().uuid(), bytes: z.number().int().positive(),
     durationSeconds: z.number().positive().max(14_400), lufs: z.number().min(-70).max(0), peak: z.number().min(-70).max(6), sizes: z.boolean().optional() }).strict(),
   z.object({ action: z.literal("myin_stage_fail"), runId: z.string().uuid(), lease: z.string().uuid(), code: z.string().max(80), lines: stopLines }).strict(),
@@ -133,7 +133,7 @@ export async function POST(request: Request) {
       : input.action === "myin_clips_claim" ? await claimMyinClips(undefined, undefined, Boolean(input.short), input.pc, Boolean(input.stills), Boolean(input.broll), Boolean(input.basic), Boolean(input.r16), Boolean(input.screen), Boolean(input.inserts))
       : input.action === "myin_stills_upload" ? await myinStillsUpload(input)
       : input.action === "myin_clips_complete" ? await completeMyinClips(input)
-      : input.action === "myin_final_claim" ? await claimMyinFinal(undefined, Boolean(input.short), undefined, input.pc, Boolean(input.broll), Boolean(input.basic), Boolean(input.r16), Boolean(input.screen), Boolean(input.inserts))
+      : input.action === "myin_final_claim" ? await claimMyinFinal(undefined, Boolean(input.short), undefined, input.pc, Boolean(input.broll), Boolean(input.basic), Boolean(input.r16), Boolean(input.screen), Boolean(input.inserts), Boolean(input.music))
       : input.action === "myin_final_complete" ? await completeMyinFinal(input)
       : input.action === "myin_superseded" ? await myinSupersededFolders(input.have)
       : input.action === "myin_stage_fail" ? await failMyinStage(input)

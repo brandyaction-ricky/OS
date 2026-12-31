@@ -221,22 +221,29 @@ def engine(ep, *steps):
     if "mp4" in steps: put("r16.mp4", "drawn %d" % len(ran))
     return 0
 r16.engine, r16.put_plan = engine, lambda work, plan_file: (ep, [])
-r16.subprocess.run = lambda cmd, **k: open(cmd[-1], "w").write("small")
+r16.subprocess.run = lambda cmd, **k: open(cmd[-1], "w").write("new sound" if "0:v:0" in cmd else "small")
 draws = lambda: sum("mp4" in s for s in ran)
 r16.video(work, plan, out, "--small"); assert draws() == 1 and open(out).read() == "small"
 r16.video(work, plan, out, "--small"); assert draws() == 1, "the same preview again"
 first = open(os.path.join(build, "r16.mp4")).read()
 r16.video(work, plan, out); assert draws() == 1 and open(out).read() == first, "the full video is the preview's own file"
 assert [s for s in ran if "check" in s and "look" in s].__len__() == 3, "every check ran each time"
-r16.video(work, plan, out); assert draws() == 2, "the file was handed over: drawn anew"
-r16.video(work, plan, out, "--small"); put("media/mix.mp3", "other sound")
-r16.video(work, plan, out); assert draws() == 4, "a changed sound is drawn"
-r16.video(work, plan, out, "--small"); put("media/stills/s001.jpg", "other picture")
-r16.video(work, plan, out); assert draws() == 6, "a changed still picture is drawn"
-r16.video(work, plan, out, "--small"); put("check.json", '{"bad": [["자막", "넘침"]]}')
+r16.video(work, plan, out); assert draws() == 1 and open(out).read() == first, "made again: the drawn file is still there"
+put("media/mix.mp3", "other sound"); put("timeline.js", 'const TL={"subs": [{"s": 0, "e": 1, "t": "가"}], "sound": {"lufs": -14}};')
+r16.video(work, plan, out); assert draws() == 1 and open(out).read() == "new sound", "only the sound is made again"
+# 최신정보형: its clips go when the video is in the OS and come back as other bytes of the same part
+news = lambda end: json.dump({"clips": [{"n": 1, "url": "u", "start": 1, "end": end}]}, open(os.path.join(work, "r16-news.json"), "w"))
+news(5); put("media/c1.webm", "part"); r16.video(work, plan, out); assert draws() == 2
+put("media/c1.webm", "the same part again"); put("media/mix.mp3", "quieter"); r16.video(work, plan, out); assert draws() == 2 and open(out).read() == "new sound"
+news(6); r16.video(work, plan, out); assert draws() == 3, "another part of the clip is drawn"
+put("timeline.js", 'const TL={"subs": [{"s": 0, "e": 2, "t": "가"}]};')
+r16.video(work, plan, out); assert draws() == 4, "a changed subtitle is drawn"
+put("media/stills/s001.jpg", "other picture")
+r16.video(work, plan, out); assert draws() == 5, "a changed still picture is drawn"
+put("check.json", '{"bad": [["자막", "넘침"]]}')
 try: r16.video(work, plan, out); raise SystemExit("no stop")
 except SystemExit as e: assert e.code == 5, e.code
-assert draws() == 7
+assert draws() == 5
 `;
   const run = spawnSync(process.env.MINDMAP_PYTHON || "python3", ["-c", script], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);

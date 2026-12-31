@@ -36,9 +36,13 @@ test("a song waits until someone gives it a place, needs its source for that, an
 
 test("a video gets one 오프닝, one 엔딩 and 본론 songs until it is filled, those rested longest first", () => {
   const songs = [song(1, ["opening"]), song(2, ["body"]), song(3, ["body"]), song(4, ["body"]), song(5, ["ending"]), song(6, []), song(7, [`${CH}:news:body`])];
-  const picked = pickMusic(songs, VIEW, 390, [id(2), id(3)], who.now);
+  const picked = pickMusic(songs, VIEW, 190, [id(2), id(3)], who.now);
   assert.deepEqual(picked.songs.map((s) => [s.key, s.role, s.title]), [["music_101", "opening", "곡1"], ["music_102", "body", "곡4"], ["music_103", "body", "곡3"], ["music_104", "ending", "곡5"]]);
   assert.equal(picked.short, undefined);
+  // 본론 songs fill the video by themselves (요청 2026-12-31: 오프닝 · 엔딩 were counted whole and one 본론 song came round again)
+  assert.deepEqual(pickMusic(songs, VIEW, 390, [id(2), id(3)], who.now).songs.map((s) => s.title), ["곡1", "곡4", "곡3", "곡2", "곡5"]);
+  // made again with too few of them: the ones it had stay in front
+  assert.deepEqual(pickMusic(songs, VIEW, 390, [], who.now, [id(1), id(3), id(5)]).songs.map((s) => s.title).slice(0, 2), ["곡1", "곡3"]);
   assert.equal(pickMusic(songs, VIEW, 9_000, [], who.now).short, true);
   assert.equal(pickMusic(songs, `${CH}:basic`, 390, [], who.now), null);
   // made again: the same songs with today's start second; another pick once one of them lost its place
@@ -116,6 +120,10 @@ test("the render PC fetches a video's songs once and drops the list when the vid
   assert.ok(!readFileSync(path.join(work, "music", "songs.json"), "utf8").includes("token"));
   await worker.takeSongs({}, work);
   assert.deepEqual(worker.songsOf(work), []);
+  // the full video of a 풀링 run with its scenes changed never sees a new ③: its songs are topped up there, and a job with no list keeps those of ③
+  const final = readFileSync("tools/youtube-media-worker.mjs", "utf8").split("export async function processMyinFinal")[1];
+  assert.ok(final.indexOf("if (job.music) await takeSongs(job, work);") > 0 && final.indexOf("if (job.music) await takeSongs(job, work);") < final.indexOf("await drawerOf(job)(job"));
+  assert.match(readFileSync("lib/server/myin-run.ts", "utf8").split("export async function claimMyinFinal")[1], /run\.renderer === "r16" && run\.music \? await musicForRun/);
 });
 
 test("기본 화면: the store's songs play in the parts the engine's match cut, its own song stays where none was decided", () => {

@@ -33,6 +33,7 @@ EDGE = 0.4        # the engine's own margin (timeline.py EDGE): the sound around
 # 최신정보형 (직원 QA 2026-12-30): shorter pauses between sentences, paragraphs and after a 쪽지 (after a 원문 the engine's own 3.4 s stays), no thuds
 # and no logo sound; ink_min: the 쪽지 words no longer stand at the upper left (put_plan), so less of the video has handwriting.
 INFO = {"pgap": 0.15, "sgap_max": 0.45, "edge": 0.2, "note_lead": 0.3, "sfx_ban": ["impact_soft", "land_soft", "thud_soft", "sting_logo"], "ink_min": 0.05}
+MUSIC_UNDER = 23   # how far the music lies under the voice (LU) when the video says nothing (대표 2026-12-31; it was 20): the plan's music_under
 PAPER = 28        # the empty edge around a 원문 capture
 MIN_MATCH = 0.6   # share of a sentence's letters found in the voice; below it the 원고 and the voice differ
 
@@ -508,6 +509,7 @@ def put_plan(work, plan_file):
     news = assets.get("format") == "info"
     own = plan.pop("own_music", None) or []   # 최신정보형: the clips that bring music of their own (「자체 음악 있음」), ours is silent under them
     for s in plan["scenes"] if news else (): s.pop("chapnote", None)   # the 쪽지 word at the upper left looked like a chapter title and slowed the video (직원 QA 2026-12-30)
+    under = plan.pop("music_under", None) or MUSIC_UNDER
     out, clips, tl = left_out(plan, faces(ep)), plan.get("broll_clips") or {}, timeline(ep)
     for s in plan["scenes"] if news else (): lower_source(s, tl.get("docs") or {})
     need = {}
@@ -519,7 +521,7 @@ def put_plan(work, plan_file):
     plan["scenes"] = [unmark(s) if s.get("type") in PLAIN else s for s in plan["scenes"]]
     key = key_screens(ep, plan, max(tl["iv"]["dur"], 60))
     json.dump(plan, open(os.path.join(ep, "build", "plan.json"), "w", encoding="utf-8"), ensure_ascii=False)
-    now = {**assets, "stock": [s for s in assets.get("stock", []) if not s.get("broll") and not s["key"].startswith("in_")] + stock + put_videos, **(INFO if news else {}), **key}
+    now = {**assets, "stock": [s for s in assets.get("stock", []) if not s.get("broll") and not s["key"].startswith("in_")] + stock + put_videos, **(INFO if news else {}), **key, "music_under": under}
     own_pics = [p for p in assets.get("pics", []) if os.path.basename(os.path.dirname(p["file"])) not in ("inserts", "report")]
     if put_pics or "pics" in assets: now["pics"] = own_pics + key.get("pics", []) + put_pics
     if put_pics or put_videos: now["ink_min"] = 0
@@ -603,23 +605,41 @@ def srt(ep, out):
 
 
 def drawn_from(ep):
-    """One fingerprint of everything build/r16.mp4 is drawn from: the page, its scripts, and the pictures, sound and fonts it opens."""
-    build, h = os.path.join(ep, "build"), hashlib.sha256()
+    """Two fingerprints of build/r16.mp4: everything its picture is drawn from (the page, its scripts, and the pictures and fonts it opens), and its sound."""
+    build, h, mix = os.path.join(ep, "build"), hashlib.sha256(), os.path.join("media", "mix.mp3")
     opened = [os.path.relpath(os.path.join(at, f), build) for d in ("media", "fonts") for at, _, names in os.walk(os.path.join(build, d)) for f in names]
-    for f in ["index.html", "scenes.js", "timeline.js", "tpl.js", "render.js", *sorted(opened)]:
-        with open(os.path.join(build, f), "rb") as body: h.update(f"{f} {hashlib.sha256(body.read()).hexdigest()}\n".encode())
-    return h.hexdigest()
+    of, news = lambda body: hashlib.sha256(body).hexdigest(), os.path.join(ep, "..", "r16-news.json")
+    parts = {f"c{c['n']}": [c["url"], c["start"], c["end"]] for c in json.load(open(news, encoding="utf-8"))["clips"]} if os.path.exists(news) else {}
+    def read(f):   # a 최신정보형 clip goes once the video is in the OS and is taken again (take_dropped): it is the part it shows, not the bytes it came in this time
+        clip = re.fullmatch(r"media/(c\d+)(\.webm|\.webm\.json|_start\.jpg|_end\.jpg)", f)
+        if clip and clip[1] in parts: return json.dumps(parts[clip[1]]).encode()
+        with open(os.path.join(build, f), "rb") as body: return body.read()
+    h.update(json.dumps({k: v for k, v in timeline(ep).items() if k != "sound"}, sort_keys=True).encode())   # its `sound` only says how loud the mix came out
+    for f in ["index.html", "scenes.js", "tpl.js", "render.js", *sorted(f for f in opened if f not in (mix, os.path.join("media", "mix_nosfx.mp3")))]: h.update(f"{f} {of(read(f))}\n".encode())
+    return f"{h.hexdigest()} {of(read(mix))}"
+
+
+def new_sound(ep, made):
+    """The drawn picture as it is under today's sound (배경음악 크기, another song): seconds instead of drawing it all again."""
+    fresh = made + ".sound.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", made, "-i", os.path.join(ep, "build", "media", "mix.mp3"), "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
+                    "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", fresh], check=True)
+    os.replace(fresh, made)
 
 
 def video(work, plan_file, out, small=""):
     """small = "--small": the ③ preview clip at 960×540. The engine has one quality, so ③ already draws the full video (about 4 minutes a
-    video minute); ④ runs every check again and takes that file when nothing it is drawn from has changed since."""
+    video minute); ④ runs every check again and takes that file when nothing it is drawn from has changed since, with new sound when only that has."""
     ep, empty = put_plan(work, plan_file)
     if empty: print(f"r16: 그림 자리 {len(empty)}곳이 비어 있습니다 — {', '.join(empty)}", file=sys.stderr); sys.exit(4)
     code, notes = draw(work, plan_file, ep, "scenes", "sound", "check", "page", "look")
     made, key, bad = os.path.join(ep, "build", "r16.mp4"), os.path.join(ep, "build", "r16.mp4.key"), caught(ep)
     if not code and not bad:
-        if os.path.exists(made) and os.path.exists(key) and open(key).read() == drawn_from(ep): print("r16: 바뀐 것이 없어 미리보기 때 그린 영상을 그대로 씁니다")
+        now, was = drawn_from(ep), open(key).read() if os.path.exists(made) and os.path.exists(key) else ""
+        if was == now: print("r16: 바뀐 것이 없어 미리보기 때 그린 영상을 그대로 씁니다")
+        elif was.split(" ")[0] == now.split(" ")[0]:
+            os.remove(key); new_sound(ep, made); open(key, "w").write(now)
+            print("r16: 소리만 바뀌어 그려 둔 영상에 새 소리를 입힙니다")
         else:
             for old in (made, key):
                 if os.path.exists(old): os.remove(old)
@@ -630,7 +650,9 @@ def video(work, plan_file, out, small=""):
         print("r16: 영상을 만들지 못했습니다(점검에 걸렸거나 렌더가 멈춤 — 위 엔진 로그)", file=sys.stderr); sys.exit(5 if bad else 1)
     if small: subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", made, "-vf", "scale=960:540", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
                               "-c:a", "copy", "-movflags", "+faststart", out], check=True)
-    else: shutil.move(made, out)
+    else:
+        if os.path.exists(out): os.remove(out)
+        os.link(made, out)   # the same file under both names: made again with only other sound, it is not drawn anew
     srt(ep, re.sub(r"\.[^.]+$", ".srt", out))
 
 if __name__ == "__main__":
