@@ -210,7 +210,7 @@ export function AgentKeyManager({ accessToken, demo, isAdmin, members, defaultOw
             <label>키 이름<input name="name" required maxLength={80} placeholder="예: 정호 Claude Code" /></label>
             <label>귀속 구성원<select name="ownerUserId" required value={ownerId || members.find((member) => member.is_active)?.id || ""} onChange={(event) => setOwnerId(event.target.value)}>{members.filter((member) => member.is_active).map((member) => <option value={member.id} key={member.id}>{member.display_name || member.email}{member.is_shared_account ? " · 공용 계정" : ""}</option>)}</select></label>
             {members.find((member) => member.id === (ownerId || members.find((item) => item.is_active)?.id))?.is_shared_account ? <><div className="inline-alert danger">공용 계정의 키는 실제 사용자를 식별할 수 없습니다. 개인 계정으로 발급하는 것이 권장됩니다.</div><label>공용 계정 발급 사유<textarea name="reason" required maxLength={500} placeholder="개인 계정 대신 공용 계정에 발급해야 하는 이유" /></label></> : null}
-            <label>권한 범위<select name="access" defaultValue="draft"><option value="read">읽기</option><option value="draft">초안 쓰기 (정본 제외)</option><option value="write">정본 쓰기</option></select></label>
+            <label>권한 범위<select name="access" defaultValue="draft"><option value="read">읽기</option><option value="draft">초안 쓰기 (정본은 변경 제안만)</option><option value="write">정본 쓰기</option></select></label>
             <label>만료일<input type="date" name="expiresAt" required min={new Date().toISOString().slice(0, 10)} defaultValue={defaultAgentExpiry()} /></label>
             <label>팀 범위<input name="team" maxLength={120} placeholder="비워두면 귀속 계정 기준" /></label>
             <div className="inline-alert"><ShieldCheck size={15} />새 문서는 개인 초안으로만 만들어지고, 삭제하면 휴지통으로 가며, 모든 변경은 변경 기록과 버전으로 남습니다.</div>

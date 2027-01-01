@@ -189,7 +189,7 @@ export const MCP_TOOLS = [
   },
   {
     name: "upload_file",
-    description: "문서에 파일을 붙입니다. 두 번 부릅니다. ① action=prepare(document_id · file_name · mime_type · file_size): 올리기 주소(upload_url, 2시간)와 path를 받습니다. 파일 바이트를 그 주소로 HTTP PUT 합니다(Content-Type: mime_type, 예: curl -X PUT -H \"Content-Type: application/pdf\" --data-binary @파일 \"upload_url\"). ② action=attach(같은 document_id · path · file_name · mime_type · file_size): 파일이 다 올라갔는지 크기로 확인하고 본문 맨 끝에 파일 연결 줄을 넣습니다. 바로 고칠 수 없는 문서(정본 · 다른 사람의 팀 문서)는 변경 제안으로 남고 승인되면 보입니다. ②를 하지 않으면 파일은 24시간 뒤 자동으로 지워집니다. 한 파일 100MB까지, PDF · 이미지 · 영상 · 오피스 · txt · csv · zip. 권한은 edit_document와 같습니다(knowledge.write).",
+    description: "문서에 파일을 붙입니다. 두 번 부릅니다. ① action=prepare(document_id · file_name · mime_type · file_size): 올리기 주소(upload_url, 2시간)와 path를 받습니다. 파일 바이트를 그 주소로 HTTP PUT 합니다(Content-Type: mime_type, 예: curl -X PUT -H \"Content-Type: application/pdf\" --data-binary @파일 \"upload_url\"). ② action=attach(같은 document_id · path · file_name · mime_type · file_size): 파일이 다 올라갔는지 크기로 확인하고 본문 맨 끝에 파일 연결 줄을 넣습니다. 바로 고칠 수 없는 문서(정본 · 다른 사람의 팀 문서)는 변경 제안으로 남고(proposal_id) 승인되면 보입니다. 잇따라 붙인 파일은 한 제안에 모입니다. 제안이 반려·취소되면 그 파일도 정리됩니다. ②를 하지 않으면 파일은 24시간 뒤 자동으로 지워집니다. 한 파일 100MB까지, PDF · 이미지 · 영상 · 오피스 · txt · csv · zip. 권한은 edit_document와 같습니다(knowledge.write).",
     inputSchema: {
       type: "object",
       properties: {
@@ -601,7 +601,9 @@ export async function callMcpTool(request: ToolRequest, organizationId: string, 
     const { document } = await fetchApi(`/api/v1/knowledge-documents?${new URLSearchParams({ organizationId, documentId: input.document_id })}`) as { document: { content_md: string; current_version: number } };
     if (document.content_md.includes(input.path)) return { attached: true, already: true, line };
     const saved = await fetchApi("/api/v1/knowledge-documents", { method: "PATCH", body: JSON.stringify({ organizationId, documentId: input.document_id,
-      expectedVersion: document.current_version, contentMd: `${document.content_md.trimEnd()}\n\n${line}\n`, reason: `파일 연결: ${input.file_name}` }) });
+      expectedVersion: document.current_version, appendMd: line, reason: `파일 연결: ${input.file_name}` }) }) as { proposalId?: string; applied?: boolean };
+    if (saved.proposalId && !saved.applied) return { attached: false, proposed: true, proposal_id: saved.proposalId, line,
+      next: "변경 제안으로 남겼어요. 승인되면 문서에 파일이 보입니다. 다시 붙이지 마세요. 파일은 승인을 기다리는 동안 지워지지 않습니다." };
     return { attached: true, line, result: saved };
   }
   if (request.name === "download_file") {
