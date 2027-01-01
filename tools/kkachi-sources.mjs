@@ -195,6 +195,13 @@ const accessChange =
   /\b(?:free tier|now free|pricing|available to all|rolling out|subscription|per month|usage limits?)\b|무료화|요금|출시 국가|사용 한도/i;
 export function readerInterest(row) {
   const description = row.description || "";
+  const premise = description.slice(0, 290);
+  if (
+    /\b(?:github actions?|mcp (?:tool|server|filter)|agent reliability|ci\/cd|cli wrapper|coding assistant|source code analysis|feature files?|repository onboarding|marketplace validations|codebase (?:tour|walkthrough)|colab notebook|pull requests?)\b/i.test(
+      premise,
+    )
+  )
+    return 0;
   if (
     !description ||
     specialist.test(description) ||
@@ -462,6 +469,10 @@ export function fromCreator(meta, readme, now, prior = []) {
 export async function findCreatorDemos(now, prior = [], get = fetch) {
   const since = new Date(now - 72 * 3600000).toISOString().slice(0, 19) + "Z";
   const terms = [
+    '"mp4" "gesture" AI',
+    '"mp4" "blind" AI',
+    '"mp4" "single photo"',
+    '"mp4" "robot arm"',
     '"mp4" narrated',
     '"mp4" voiceover',
     '"mp4" "srt" AI',
@@ -560,6 +571,8 @@ export async function newDemonstrations(now, prior = [], get = fetch) {
   const known = new Set(prior.map((h) => h.source?.split("/").slice(3, 5).join("/").toLowerCase()));
   // Search for new recordings, not for arbitrary pushes to a product with an old movie.
   for (const term of [
+    '"gesture" "demo video"',
+    '"screen recording" "AI demo"',
     '"narrated demo"',
     '"demo video" voiceover',
     '"demo.mp4" AI',

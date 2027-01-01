@@ -182,16 +182,16 @@ test("three drafts per Korean day, respects daily reset, does not pay twice", as
 });
 test("DEV retest reserves the slots that the preceding pass already registered", async (t) => {
   const opts = await setup(t, 7);
-  const previousReviews = [{id:"prior",category:"agent"}];
-  assert.equal((await runCollection({...opts,previousReviews})).added,2);
-  assert.equal((await runCollection({...opts,previousReviews})).attempts,2);
+  const previousReviews = [{ id: "prior", category: "agent" }];
+  assert.equal((await runCollection({ ...opts, previousReviews })).added, 2);
+  assert.equal((await runCollection({ ...opts, previousReviews })).attempts, 2);
 });
 test("DEV retest does not spend another attempt on unresolved source or audio holds", async (t) => {
   const opts = await setup(t, 3);
-  const previousHolds=(await opts.discover()).map(r=>r.name+"@"+(r.tag||"initial"));
-  const log=await runCollection({...opts,previousHolds});
-  assert.equal(log.attempts,0);
-  assert.equal(log.added,0);
+  const previousHolds = (await opts.discover()).map((r) => r.name + "@" + (r.tag || "initial"));
+  const log = await runCollection({ ...opts, previousHolds });
+  assert.equal(log.attempts, 0);
+  assert.equal(log.added, 0);
 });
 test("failed copy limited to five candidates, and already registered clips cost zero", async (t) => {
   const opts = await setup(t, 8);
@@ -335,6 +335,9 @@ test("reject uninteresting or unverifiable hooks even for new, safe, audible AI 
     sample: false,
     audience: true,
     changesUse: true,
+    angle: "gesture",
+    expected: "사람을 지우면 빈 공간만 남겠죠.",
+    difference: "벽의 무늬와 그림자까지 이어집니다.",
     title: "AI 사진 편집",
     question: "사진에서 낯선 사람을 지우면 배경은 어떻게 될까요?",
     payoff: "사진에서 사람을 지운 자리에 자연스럽게 벽이 이어집니다.",
@@ -459,6 +462,12 @@ test(
 );
 
 const okReview = {
+  standout: true,
+  specific: true,
+  advance: true,
+  expected: "편집할 부분을 찾아 직접 지워야 합니다.",
+  difference: "그림자를 당기자 사진 속 조명이 옮겨집니다.",
+  nextQuote: "답변입니다",
   news: true,
   opening: true,
   tone: true,
@@ -487,11 +496,24 @@ test("AI까치 checks the actual opening and prose against the same approved edi
     return Response.json({ choices: [{ message: { content: JSON.stringify(okReview) } }] });
   });
   const payload = { posts: ["첫 문장입니다\n\n답변입니다", "답글만의 내용"] };
-  const audit = { pass: true, version: standard, checks: okReview,
-    digest: createHash("sha256").update(JSON.stringify(payload)).digest("hex") };
+  const audit = {
+    pass: true,
+    version: standard,
+    checks: okReview,
+    digest: createHash("sha256").update(JSON.stringify(payload)).digest("hex"),
+  };
   assert.ok(auditBound(audit, payload));
   assert.equal(auditBound({ ...audit, version: "threads-v23-tone-3" }, payload), false);
-  for (const bad of [{ voiceReason: "" }, { leadQuote: "답변입니다" }, { bodyQuote: "답글만의 내용" }]) {
+  for (const bad of [
+    { voiceReason: "" },
+    { leadQuote: "답변입니다" },
+    { bodyQuote: "답글만의 내용" },
+    { nextQuote: "답글만의 내용" },
+    { difference: okReview.expected },
+    { specific: false },
+    { advance: false },
+    { standout: false },
+  ]) {
     assert.equal(auditBound({ ...audit, checks: { ...okReview, ...bad } }, payload), false);
   }
 });
@@ -502,18 +524,57 @@ test("no draft when any final editorial criterion fails", async (t) => {
     sent++;
     return { state: "draft", id: "bad" };
   };
-  for (const flag of ["news", "opening", "tone", "answer", "scope", "evidence", "reading", "captions"]) {
+  for (const flag of [
+    "news",
+    "opening",
+    "tone",
+    "answer",
+    "scope",
+    "evidence",
+    "reading",
+    "captions",
+    "standout",
+    "specific",
+    "advance",
+  ]) {
     const o = await setup(t, 1);
     const r = await runCollection({
       ...o,
       send: opts.send,
       judge: async () => ({ ...okReview, [flag]: false }),
     });
-    assert.equal(r.holds.standard, 1);
+    const code =
+      flag === "standout" ? "ordinary" : ["specific", "advance"].includes(flag) ? "opening" : "standard";
+    assert.equal(r.holds[code], 1);
   }
   assert.equal(sent, 0);
 });
 
+test("a quote from later in the paragraph cannot rescue a weak second sentence", () => {
+  const payload = { posts: ["첫 문장입니다.\n\n이어지는 말입니다. 답변입니다.", "답글"] };
+  assert.equal(
+    auditBound(
+      {
+        pass: true,
+        version: standard,
+        checks: okReview,
+        digest: createHash("sha256").update(JSON.stringify(payload)).digest("hex"),
+      },
+      payload,
+    ),
+    false,
+  );
+});
+test("even if all topics are ordinary zero drafts are sent or forced into corrections", async (t) => {
+  const opts = await setup(t, 6);
+  const r = await runCollection({
+    ...opts,
+    judge: async () => ({ ...okReview, standout: false, issue: "흔한 제품 설명입니다." }),
+    send: async () => assert.fail(),
+  });
+  assert.equal(r.holds.ordinary, 5);
+  assert.equal(r.added, 0);
+});
 test("cached audit cannot be reused for modified posts", async (t) => {
   const opts = await setup(t, 1);
   await assert.rejects(

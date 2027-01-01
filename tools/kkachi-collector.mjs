@@ -7,6 +7,7 @@ import { prepareCopy, finishClip, downloadOriginal, reviseCopy } from "./kkachi-
 import { findNews, originalFor, isRecent, readerInterest } from "./kkachi-sources.mjs";
 import { discoverChannels } from "./kkachi-channels.mjs";
 import { mix } from "./kkachi-news.mjs";
+import { discoverySignal, selectionEdition } from "./kkachi-selection.mjs";
 import { auditDraft, auditBound, standard } from "./kkachi-standard.mjs";
 import { requireVoiceExamples, voiceEdition } from "./kkachi-voice.mjs";
 import { intakeSchema } from "../lib/kkachi-intake.ts";
@@ -91,7 +92,12 @@ export function priorities(items, history) {
   const weight = (r) => mix[r.category] / (1 + recent.filter((h) => h.category === r.category).length);
   const result = [];
   const remaining = items.filter(readerInterest);
-  const score = (r) => readerInterest(r) + (r.signal || 0) + Number(!!r.creatorDemo) + Number(!!r.referral);
+  const score = (r) =>
+    readerInterest(r) +
+    Math.min(5, r.signal || 0) +
+    discoverySignal(r) +
+    Number(!!r.creatorDemo) +
+    Number(!!r.referral);
   while (remaining.length) {
     remaining.sort(
       (a, b) =>
@@ -111,6 +117,8 @@ function reason(e) {
   if (
     [
       "caption length",
+      "ordinary",
+      "opening",
       "language mismatch",
       "uncertain speech",
       "speech",
@@ -300,19 +308,22 @@ export async function runCollection({
         for (let revision = 0; revision < 2; revision++) {
           payload = intakeSchema.parse({
             ...clip.payload,
-            description: ("AI까치 문체 정본 1판 · 사람 검수 대기 · " + clip.payload.description).slice(
-              0,
-              500,
-            ),
+            description: (
+              "AI까치 주제·도입 " +
+              selectionEdition +
+              "판 · 사람 검수 대기 · " +
+              clip.payload.description
+            ).slice(0, 500),
           });
           audit = await auditDraft(s, { ...info, revision }, payload, await key(), now, judge);
           state.audits = [...(state.audits || []), audit].slice(-45);
           await flush();
           if (auditBound(audit, payload)) break;
           const c = audit.checks;
+          if (!c.standout) throw Error("ordinary");
           // A failed source, speech or news-value check cannot be repaired by changing tone.
           if (revision || !c.news || !c.captions || !c.evidence || !c.issue || !info.story.facts)
-            throw Error("standard");
+            throw Error(!c.specific || !c.advance ? "opening" : "standard");
           info.copy = await reviseCopy(s, info, await key(), c.issue);
           const { posts, claims, title } = info.copy;
           Object.assign(clip.payload, { posts, claims, title });

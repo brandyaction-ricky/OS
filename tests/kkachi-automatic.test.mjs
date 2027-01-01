@@ -16,11 +16,43 @@ import {
   newDemonstrations,
   captionTrack,
 } from "../tools/kkachi-sources.mjs";
-import { assemble, echoesLead } from "../tools/kkachi-news.mjs";
+import { assemble, echoesLead, weakLead } from "../tools/kkachi-news.mjs";
+import { discoverySignal } from "../tools/kkachi-selection.mjs";
 import { excerptAround, inspectDemo } from "../tools/kkachi-media.mjs";
 import { captions } from "../tools/threads-video-worker.mjs";
 
 const date = "2026-12-31T09:13:00Z";
+test("ordinary demo headlines do not survive merely by adding speed, AI or laughter", () => {
+  for (const line of [
+    "와.. 말을 하자마자 입력창에 바로 글자가 찍히네요 ㅋㅋ",
+    "지출 내역을 적자마자 AI가 상점, 금액, 날짜를 한 번에 분류해 보여줍니다.",
+    "AI가 세 장면짜리 수직 애니메이션 영상을 혼자서 만듭니다.",
+    "영수증을 한 번에 정리해 줍니다.",
+    "차트 이미지를 직접 만들지 않아도 데이터만 올리면 영상이 완성됩니다.",
+    "와, 편집 대신 자료만 넣으면 보고서가 뚝딱 나옵니다 ㅋㅋ",
+    "10년 만기 국채 수익률 데이터를 넣으니 영상에 똑같은 수치가 나타납니다.",
+    "AI가 차트 수치를 하나도 틀리지 않고 영상에 그대로 읽어 줍니다.",
+  ])
+    assert.equal(weakLead(line), true, line);
+  for (const line of [
+    "손으로 그림자를 옮겼더니 사진 속 해도 움직이네요.",
+    "한 장만 찍었는데 문 뒤에 있던 강아지까지 나왔습니다.",
+    "그림 한 장만 올렸더니 종이 밖으로 도망간 강아지가 돌아오네요.",
+  ])
+    assert.equal(weakLead(line), false, line);
+  assert(
+    discoverySignal({ description: "AI lets people use eye gaze to control video" }) >
+      discoverySignal({ description: "AI meeting notes" }),
+  );
+});
+test("a repeated first clause cannot hide behind a longer explanation", () => {
+  assert.ok(
+    echoesLead(
+      "차트 이미지를 직접 만들지 않아도 데이터만 올리면 영상이 완성됩니다.",
+      "차트 이미지를 직접 만들지 않아도 데이터 파일만 올리면 AI가 입력한 수치와 레이블을 영상에 정확히 반영해 줍니다.",
+    ),
+  );
+});
 const now = Date.parse(date) + 20000;
 const repo = "example/reader";
 const sample = { full_name: repo, created_at: date, description: "Try it", license: { spdx_id: "MIT" } };
@@ -29,6 +61,9 @@ test("vision retries format issues once and preserves sample disclosure without 
     news: true,
     audience: true,
     changesUse: true,
+    angle: "gesture",
+    expected: "손글씨는 종이에 그대로 남을 겁니다.",
+    difference: "글씨를 지우자 문서에서도 사라집니다.",
     safe: true,
     evidenceFrame: 1,
     question: "어떤 낱말을 읽을 수 있나요?",
@@ -39,7 +74,7 @@ test("vision retries format issues once and preserves sample disclosure without 
     facts: ["손글씨를 읽습니다.", "한 줄씩 출력합니다."],
     frames: [{ original: "Text", ko: "손글씨 인식" }],
   };
-  for (const kind of ["format", "unsafe", "audience", "invalid"]) {
+  for (const kind of ["format", "unsafe", "audience", "invalid", "ordinary", "identical"]) {
     let calls = 0;
     const run = () =>
       inspectDemo(
@@ -54,6 +89,8 @@ test("vision retries format issues once and preserves sample disclosure without 
               ? good
               : {
                   ...good,
+                  angle: kind === "ordinary" ? "ordinary" : good.angle,
+                  difference: kind === "identical" ? good.expected : good.difference,
                   question: "?",
                   sample: true,
                   safe: kind !== "unsafe",

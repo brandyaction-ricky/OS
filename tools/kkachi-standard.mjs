@@ -4,9 +4,34 @@ import { weakLead, echoesLead } from "./kkachi-news.mjs";
 import { repeatsExample, voiceEdition, voiceGuide } from "./kkachi-voice.mjs";
 import { isRecent } from "./kkachi-sources.mjs";
 import { z } from "zod";
-export const standard = "threads-v23-" + voiceEdition + "-timed-v5";
-const points = ["news", "opening", "tone", "answer", "scope", "evidence", "reading", "captions"];
-const words = ["reader", "scene", "condition", "decision", "leadQuote", "bodyQuote", "voiceReason", "issue"];
+import { topicBar, openingBar, distinctReason, selectionEdition } from "./kkachi-selection.mjs";
+export const standard = "threads-v23-" + voiceEdition + "-timed-v5-selection-" + selectionEdition;
+const points = [
+  "news",
+  "opening",
+  "tone",
+  "answer",
+  "scope",
+  "evidence",
+  "reading",
+  "captions",
+  "standout",
+  "specific",
+  "advance",
+];
+const words = [
+  "reader",
+  "scene",
+  "condition",
+  "decision",
+  "leadQuote",
+  "bodyQuote",
+  "voiceReason",
+  "expected",
+  "difference",
+  "nextQuote",
+  "issue",
+];
 const fields = Object.fromEntries([
   ...points.map((k) => [k, { type: "boolean" }]),
   ...words.map((k) => [k, { type: "string" }]),
@@ -22,6 +47,10 @@ const schema = z
   )
   .strict();
 const rubric = [
+  topicBar,
+  openingBar,
+  "별도의 심사자다. 집필자의 해석을 전제하지 않는다. 영상에서 본 장면과 자료를 기준으로 이미 흔한 예상 결과를 expected에, 이 소식만의 예상 밖 차이를 difference에 한국어 한 문장씩 구체적으로 쓴다. 그 차이만으로 다른 사람에게 전하고 싶은가? 확신할 수 없거나 흔한 기능의 조합이면 standout=false.",
+  "specific은 제품명을 가려도 첫 줄에 그 소식에서만 가능한 의외의 정체·변화·인물의 선택·따라 하고 싶은 동작 중 하나가 남는지 판단한다. advance는 직후 문장 하나가 처음 알 수 있는 사실을 보태는지 판단한다. 직후 문장(두 번째 문단의 첫 문장)에서 이 새 단서가 되는 구절을 한글 포함 4자 이상 nextQuote에 정확히 발췌한다. 첫 줄을 그대로 반복하거나 뒤 문장에만 단서가 있으면 false다. 숫자나 웃음 표시만으로 통과시키지 않는다.",
   "첫 문장과 바로 다음 문장을 따로 읽어 후자가 새로운 동작, 이유, 조건 중 하나를 주는지 본다. 장면이 나온다고 예고만 하거나 기능을 나열한 뒤 같은 항목을 되풀이하면 opening=false다.",
   "원음에서 언급하지 않은 화폐를 붙이거나 단순 병렬을 인과로 바꾸면 captions=false다. 마지막 발화 또는 자막이 문장 중간에서 끊겼는지 확인한다.",
   voiceGuide,
@@ -83,7 +112,23 @@ export function voiceMatches(checks, body) {
     checks?.tone === true &&
     /[가-힣]/.test(checks.voiceReason ?? "") &&
     quoted(checks.leadQuote, body.slice(0, 1)) &&
+    quoted(checks.nextQuote, [body[1]?.split(/(?<=[.!?。])\s+/u)[0] ?? ""]) &&
+    !body[0].includes(checks.nextQuote.trim()) &&
     quoted(checks.bodyQuote, body.slice(1))
+  );
+}
+function meetsBar(checks, body) {
+  return (
+    body.length > 1 &&
+    !weakLead(body[0]) &&
+    !echoesLead(body[0], body[1]) &&
+    points.every((k) => checks?.[k] === true) &&
+    distinctReason(checks.expected, checks.difference) &&
+    voiceMatches(checks, body) &&
+    checks.answerLine >= 2 &&
+    checks.answerLine <= body.length &&
+    checks.issue === "" &&
+    words.slice(0, -1).every((k) => /[가-힣]/u.test(checks[k]))
   );
 }
 export function auditBound(a, payload) {
@@ -91,8 +136,13 @@ export function auditBound(a, payload) {
     a?.version === standard &&
     a.pass === true &&
     a.digest === fingerprint(payload) &&
-    points.every((k) => a.checks?.[k] === true) &&
-    voiceMatches(a.checks, payload.posts[0].split(/\n+/))
+    meetsBar(
+      a.checks,
+      payload.posts[0]
+        .split(/\n+/)
+        .map((v) => v.trim())
+        .filter(Boolean),
+    )
   );
 }
 export async function auditDraft(s, info, payload, key, now = Date.now(), judge = assess) {
@@ -152,13 +202,7 @@ export async function auditDraft(s, info, payload, key, now = Date.now(), judge 
     cues: cues.map((c) => [c.original, c.ko]),
   };
   const checks = schema.parse(await judge(input, key));
-  const pass =
-    points.every((k) => checks[k]) &&
-    voiceMatches(checks, body) &&
-    checks.answerLine >= 2 &&
-    checks.answerLine <= body.length &&
-    !checks.issue &&
-    words.slice(0, -1).every((k) => /[가-힣]/.test(checks[k]));
+  const pass = meetsBar(checks, body);
   return {
     version: standard,
     pass,
