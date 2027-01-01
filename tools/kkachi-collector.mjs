@@ -8,6 +8,7 @@ import { findNews, originalFor, isRecent, readerInterest } from "./kkachi-source
 import { discoverChannels } from "./kkachi-channels.mjs";
 import { mix } from "./kkachi-news.mjs";
 import { auditDraft, auditBound, standard } from "./kkachi-standard.mjs";
+import { requireVoiceExamples, voiceEdition } from "./kkachi-voice.mjs";
 import { intakeSchema } from "../lib/kkachi-intake.ts";
 
 const read = async (file) => JSON.parse(await readFile(file, "utf8"));
@@ -275,7 +276,7 @@ export async function runCollection({
         const clip = await render(dir, s, info);
         const payload = intakeSchema.parse({
           ...clip.payload,
-          description: ("정본 4·6·7절 자동 검사 · 사람 검수 대기 · " + clip.payload.description).slice(0, 500),
+          description: ("AI까치 문체 정본 1판 · 사람 검수 대기 · " + clip.payload.description).slice(0, 500),
         });
         const audit = await auditDraft(s, info, payload, await key(), now, judge);
         state.audits = [...(state.audits || []), audit].slice(-45);
@@ -319,7 +320,9 @@ export async function runCollection({
 export async function main(root = process.cwd()) {
   process.umask(0o077);
   const parent = dirname(root);
-  const { host } = await read(join(root, "collector.json"));
+  const { host, voice } = await read(join(root, "collector.json"));
+  if (voice !== voiceEdition) throw Error("voice edition mismatch");
+  requireVoiceExamples();
   const conf = JSON.parse(await secret(join(parent, "service.json")));
   const api = intake(host, await secret(join(parent, "service-token")));
   const key = async () => {

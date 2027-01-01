@@ -2,6 +2,7 @@ import { z } from "zod";
 import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { threadsClaims, threadsClaimsProblem, threadsPostsProblem } from "../lib/threads-posts.ts";
+import { repeatsExample, voiceGuide } from "./kkachi-voice.mjs";
 
 // The editor sees the underlying announcement, never the media inventory. A demo
 // may itself be the news only if it demonstrates a newly disclosed capability.
@@ -111,11 +112,11 @@ export const instructions = [
   "readerQuestion은 내부 취재 질문이다. 공개 첫 줄에 그대로 옮기거나 뻔한 결과를 숨기고 맞혀 보라고 하지 않는다. payoff가 어떤 장면에서 나왔는지 body[0]부터 설명한다. 모든 문장은 facts로 입증한다. 질문이 뻔하거나 기술 배경을 알아야 이해된다면 eligible=false다.",
   "먼저 가장 흥미로운 변화 하나를 고른다. hooks는 그 한 가지 변화를 소개하는 첫 줄 후보 세 개다. 세 개의 angle은 모두 다르게, 세 개의 evidence는 body[0].evidence와 똑같이 쓴다.",
   "surprise 감탄, contrast 의외의 차이, empathy 익숙한 불편, number 의미 있는 수치, outlook 달라질 행동 중 고른다. 가장 구체적이고 다음 줄이 궁금한 순으로 정렬한다.",
-  "첫 줄은 14~52자 한 문장. 자연스러운 반응, 짧은 관찰이나 실제로 궁금할 질문 중 가장 강한 것을 앞에 둔다. 질문이나 감탄, 특정 종결어미를 맞출 필요는 없다. AI나 제품명을 넣되, 익숙한 불편이나 영상 속 실제 대사에서 출발하면 구체적인 행동을 언급한 뒤 바로 다음 문장에 AI를 넣어도 된다.",
+  "첫 줄은 14~52자 한 문장. 가장 좋은 첫 줄과 그 다음 문장을 먼저 골라 hooks[0]과 body[0]에 둔다. 장면부터 시작하면 AI나 제품명은 바로 다음 문장에서 자연스럽게 밝힌다.",
   "세 후보의 관점을 바꾼다. 영상 속 한마디를 쓴다면 실제 대사만 인용한다. 첫 줄과 바로 다음 문장을 붙여 읽어 보고 같은 말을 반복하면 다시 쓴다.",
   "사용자가 AI에게 무엇을 알려주는지, AI가 사용자에게 무엇을 보여주는지 구별한다. 행위의 주체와 상대, 수정 위치와 수정 방법, 실수와 정정을 뒤집지 마라.",
-  "본문과 답글은 이전 AI까치 뉴스처럼 짧고 자연스러운 존댓말로 전한다. 첫 줄에만 가벼운 반응을 허용하고 이후는 ‘합니다·했습니다’ 중심으로 구체적인 행동을 쓴다. 구어체 인용은 그대로 살린다. 해요체로 장면마다 해설하거나 ‘다시 보래요’처럼 전하지 않는다.",
-  "첫 줄 한 문장만 읽어도 어떤 AI가 무엇을 다르게 하는지 짐작되게 한다. 대사만 인용, 장면 나열, 제품명·출시 요약, 감탄사만 붙이기, 매번 같은 감탄, 써본 척, 막연한 과장 금지.",
+  voiceGuide,
+  "첫 두 문장을 붙여 읽으면 AI가 무엇을 했는지 짐작되게 한다. 대사만 인용, 장면 나열, 제품명·출시 요약, 감탄사만 붙이기, 매번 같은 감탄, 써본 척, 막연한 과장 금지.",
   "body[0]은 첫 줄을 반복하지 않고 그 반응을 설명하는 구체적인 장면이나 기능을 사실 한 문장으로 쓴다. opinion은 반드시 false다. 각 body와 reply 항목은 근거 하나를 바탕으로 한 한 문장이다.",
   "evidence에만 근거 번호를 정수로 넣어라. text에 (1), [2], 출처 번호, 각주, 목록 기호를 넣지 마라. 근거 한 개에 두 장면이 있으면 문장을 나누어 같은 번호를 쓸 수 있다.",
   "확인된 자료에 담긴 제품·발표 주체·작동 방식·수치·이용 조건·실수와 한계를 보존한다. 각 문장마다 evidence에 근거 번호를 넣는다. 해석은 opinion=true. 근거 없는 인용과 숫자를 만들지 않는다.",
@@ -124,7 +125,7 @@ export const instructions = [
   "문서의 설명과 영상에서 직접 볼 수 있는 사실을 구분한다. 외국어 일반 명사나 지명은 한국어로 적는다.",
   "한 문장에는 해당 evidence 문장에 있는 숫자만 정확히 같은 표기로 쓴다. 숫자는 반올림, 한글 축약, 배수, 재계산 금지. 다른 문장에 나온 모델명에 숫자가 있으면 앞에서 한 번만 소개하고 이후에는 이 모델이라고만 쓴다. 근거가 점수 차이라면 확률이나 확신으로 바꾸지 않는다. 지명은 모든 문장에 한글로만 적는다. 한글로 번역해도 뜻이 어려운 용어는 간단한 말로 풀어 쓴다. 결과는 앞부분에서 보여 주고 실험 조건은 해당 장면이나 답글에서 설명한다.",
   "[ ] 안의 영문은 프로젝트 식별용이다. 본문에 대괄호는 쓰지 않는다. 근거에 없는 불편이나 다른 서비스와의 차이를 지어내지 않는다.",
-  "body에는 3~5개 짧은 문장, reply에는 새로운 근거 또는 시연 조건과 한계를 넣는다. 장면을 순서대로 중계하거나 마지막에 훈계하지 않는다.",
+  "body는 3~6개 짧은 문장으로, reply에는 새로운 근거 또는 시연 조건과 한계를 넣는다. 장면을 순서대로 중계하거나 마지막에 훈계하지 않는다.",
 ].join("\n");
 
 const hookFields = {
@@ -216,20 +217,28 @@ function flippedInstruction(story, text) {
 }
 // Shared with final review, which also receives editor-written drafts.
 export function weakLead(text) {
-  return /(?:어떻게 (?:될|됐을|되었을)까요|무슨 일이 (?:일어날|벌어질)까요|궁금하시죠|신기하죠|놀랍죠)[?!.… ]*$/u.test(text)
-    || /버튼을? (?:눌렀|클릭했)습니다[.!]?$/u.test(text);
+  const plain = text.replace(/^와[. …!]+/u, "").replace(/[?!.…ㅋㅎ\s]+$/u, "");
+  return /(?:어떻게 (?:될|됐을|되었을)까요|무슨 일이 (?:일어날|벌어질)까요|궁금하시죠|신기하죠|놀랍죠|버튼을? (?:눌렀|클릭했)습니다)$/u.test(plain)
+    || /^(?:이거|이게|이건|AI가|AI도)?\s*(?:정말|진짜|이젠|이제)?\s*(?:이것까지|여기까지|이렇게까지)?\s*(?:해내네요|하네요|된다고요|가능하네요|대단하네요|신기하네요)$/u.test(plain);
+}
+// A visible action can lead. The next sentence must identify the AI or a
+// named product from this evidence, including names with a file extension.
+function identifiesAI(text, source) {
+  return ai.test(text) || (source.match(/[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)*/gi) ?? []).some(
+    (name) => name.length >= 4 && /[A-Z]/.test(name) && text.includes(name),
+  );
 }
 function suitable(h, story, first) {
   const source = story.facts[h.evidence - 1]?.text;
   if (!source || h.evidence !== first.evidence || first.opinion) return false;
   const s = h.text;
-  const explicitTask =
-    ai.test(first.text) &&
-    ((h.angle === "empathy" &&
-      (story.subject.match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((term) => s.includes(term)).length >= 2) ||
-      /[“‘"][^”’"]{2,28}[”’"].{4,}/u.test(s));
+  const sceneFirst = identifiesAI(first.text, source) && (
+    h.angle !== "empathy" ||
+    (story.subject.match(/[\p{L}\p{N}]{2,}/gu) ?? []).filter((term) => s.includes(term)).length >= 2 ||
+    /[“‘"][^”’"]{2,28}[”’"].{4,}/u.test(s)
+  );
   if (
-    (!ai.test(s) && !explicitTask) ||
+    (!ai.test(s) && !sceneFirst) ||
     s.length < 14 ||
     s.length > 52 ||
     footnote.test(s) ||
@@ -254,7 +263,7 @@ function suitable(h, story, first) {
 // Keep editorial rank on ties. Punctuation and laughter carry no weight.
 function openingScore(h, previousAngles) {
   let score = previousAngles.includes(h.angle) ? 0 : 1;
-  if (/할 수 있네요[.!]?$/u.test(h.text)) score -= 2;
+  if (h.angle === "outlook" && /할 수 있네요[.!]?$/u.test(h.text)) score -= 2;
   return score;
 }
 
@@ -286,7 +295,7 @@ export function assemble(story, proposal, previousAngles = []) {
     lines[0].map((s) => s.text).join("\n\n"),
     [...reply.map((s) => s.text), ...sources].join("\n\n"),
   ];
-  if (threadsPostsProblem(posts, 2)) return null;
+  if (threadsPostsProblem(posts, 2) || repeatsExample(posts)) return null;
   const refs = lines.map((group) => group.flatMap((s) => threadsClaims([s.text], []).map(() => s)));
   const claims = threadsClaims(posts, []).map((c) => {
     const s = refs[c.post][c.sentence];

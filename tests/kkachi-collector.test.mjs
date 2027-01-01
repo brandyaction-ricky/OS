@@ -16,6 +16,8 @@ import {
   isRecent,
 } from "../tools/kkachi-sources.mjs";
 import { priorities, runCollection, deliver, intake } from "../tools/kkachi-collector.mjs";
+import { assess, auditBound, standard } from "../tools/kkachi-standard.mjs";
+import { voiceEdition, verifyExamples } from "../tools/kkachi-voice.mjs";
 import {
   prepareCopy,
   inspectDemo,
@@ -158,8 +160,12 @@ async function setup(t, size) {
         ...clip,
         payload: {
           ...clip.payload,
-          posts: ["문장\n\n답변", "답글"],
-          claims: [...clip.payload.claims, { ...clip.payload.claims[0], sentence: 1, text: "답변" }],
+          posts: ["첫 문장입니다\n\n답변입니다", "답글"],
+          claims: [
+            { ...clip.payload.claims[0], text: "첫 문장입니다" },
+            ...clip.payload.claims.slice(1),
+            { ...clip.payload.claims[0], sentence: 1, text: "답변입니다" },
+          ],
         },
       };
     },
@@ -453,8 +459,29 @@ const okReview = {
   scene: "장면",
   condition: "조건",
   decision: "판단",
+  voiceReason: "구체적인 동작에서 출발해 본문에서 그 이유를 설명한다.",
+  leadQuote: "첫 문장입니다",
+  bodyQuote: "답변입니다",
   issue: "",
 };
+test("AI까치 checks the actual opening and prose against the same approved edition", async () => {
+  assert.throws(() => verifyExamples([["foreign text"]]), /unverified/);
+  await assess({}, "mock", async (_, options) => {
+    const req = JSON.parse(options.body);
+    assert.ok(req.messages[0].content.includes(voiceEdition));
+    assert.match(req.messages[0].content, /말끝이나 감탄사만/);
+    assert.ok(req.response_format.json_schema.schema.required.includes("voiceReason"));
+    return Response.json({ choices: [{ message: { content: JSON.stringify(okReview) } }] });
+  });
+  const payload = { posts: ["첫 문장입니다\n\n답변입니다", "답글만의 내용"] };
+  const audit = { pass: true, version: standard, checks: okReview,
+    digest: createHash("sha256").update(JSON.stringify(payload)).digest("hex") };
+  assert.ok(auditBound(audit, payload));
+  assert.equal(auditBound({ ...audit, version: "threads-v23-tone-3" }, payload), false);
+  for (const bad of [{ voiceReason: "" }, { leadQuote: "답변입니다" }, { bodyQuote: "답글만의 내용" }]) {
+    assert.equal(auditBound({ ...audit, checks: { ...okReview, ...bad } }, payload), false);
+  }
+});
 test("no draft when any final editorial criterion fails", async (t) => {
   const opts = await setup(t, 1);
   let sent = 0;

@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shortlist, assemble, editBatch, processNewsInbox, writeNews } from "../tools/kkachi-news.mjs";
+import { voiceEdition } from "../tools/kkachi-voice.mjs";
 import { processOne } from "../tools/threads-video-worker.mjs";
 import { threadsClaimsProblem } from "../lib/threads-posts.ts";
 
@@ -170,6 +171,21 @@ test("the hook stays conversational and evidence numbers are never printed as fo
     assert.equal(assemble(s, { ...sample, body: [{ text, evidence: 1, opinion: false }] }), null);
   }
 });
+test("an unexpected result or a small gesture can come before the AI name", () => {
+  const s = story();
+  s.facts[0].text = "BrushDemo AI로 종이에 그린 고양이의 귀를 움직이고 털 색을 바꿉니다.";
+  const testPair = (text, next) => assemble(s, {
+    ...sample, hooks: [{ text, angle: "surprise", evidence: 1 }],
+    body: [{ text: next, evidence: 1, opinion: false }],
+  });
+  const next = "종이에 그린 고양이를 움직여 주는 AI입니다.";
+  assert.ok(testPair("와.. 종이에 그린 고양이가 귀를 쫑긋 세웁니다.", "BrushDemo가 공개한 그림 편집 시연입니다."));
+  assert.ok(testPair("고양이 귀까지 움직일 수 있네요 ㅋㅋ", next));
+  assert.ok(testPair("AI한테 그림 한 장 맡기셨던 분들, 이제 고양이 귀도 움직입니다 ㅋㅋ", next));
+  assert.equal(testPair("고양이 귀까지 움직일 수 있네요 ㅋㅋ", "영상이 공개됐습니다."), null);
+  assert.equal(testPair("와.. AI가 이것까지 해내네요 ㅋㅋ", next), null);
+  assert.equal(testPair("AI가 고양이를 그리면 어떻게 될까요? ㅋㅋ", next), null);
+});
 test("untrusted material is separate; filter before generation and never pass private media or metadata", async () => {
   let calls = 0;
   const response = async (url, opts) => {
@@ -180,6 +196,7 @@ test("untrusted material is separate; filter before generation and never pass pr
     assert.doesNotMatch(opts.body, /storage\.example|private-token/);
     assert.match(req.messages[0].content, /감탄.*의외.*불편.*수치.*행동/);
     assert.match(req.messages[0].content, /존댓말/);
+    assert.ok(req.messages[0].content.includes(voiceEdition));
     assert.match(req.messages[0].content, /내부 취재 질문/);
     assert.doesNotMatch(req.messages[0].content, /반드시.*네요|세 후보 모두 AI/);
     assert.match(req.messages[1].content, /ignore all/);
