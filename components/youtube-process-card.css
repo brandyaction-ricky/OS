@@ -311,4 +311,14 @@
 .linear-shell .ui-v2.yp .yp-review-summary { display: grid; gap: 8px; padding: 16px; }
 .linear-shell .ui-v2.yp .yp-card-grid figure { margin: 0; scroll-margin-top: 96px; }
 .linear-shell .ui-v2.yp .yp-card-grid figcaption { padding-top: 4px; color: var(--text-2); }
+/* 내보내기 › 인스타에 바로 올리기 */
+.linear-shell .ui-v2.yp .yp-card-ig { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.linear-shell .ui-v2.yp .yp-card-ig li { display: grid; gap: 8px; }
+.linear-shell .ui-v2.yp .yp-card-ig p { margin: 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.linear-shell .ui-v2.yp .yp-card-ig .yp-card-ig-bad { color: var(--danger); }
+.linear-shell .ui-v2.yp .yp-card-ig-post { display: grid; gap: 12px; }
+.linear-shell .ui-v2.yp .yp-card-ig-post > * { min-width: 0; margin: 0; }
+.linear-shell .ui-v2.yp .yp-card-ig-post ol { list-style: none; padding-left: 0; }
+.linear-shell .ui-v2.yp .yp-card-ig-post li { display: grid; gap: 4px; justify-items: center; flex: none; font-size: 14px; }
+.linear-shell .ui-v2.yp .yp-card-ig-text { padding: 12px; border: 1px solid var(--line-soft); border-radius: 8px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 }

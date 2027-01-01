@@ -37,9 +37,10 @@ export function decryptMetaToken(value: string) {
   } catch { throw new ApiError(500, "META_TOKEN_INVALID", "저장된 Meta 인증 정보를 읽지 못했습니다. 다시 연결해 주세요."); }
 }
 function sign(value: string) { return createHmac("sha256", encryptionKey()).update(value).digest("base64url"); }
-export function createMetaState(ownerId: string, platform: MetaPlatform, unified = false) {
+/** publish: an Instagram account connected for posting while the company's read-only login stays the normal one (요청 2027-01-01). */
+export function createMetaState(ownerId: string, platform: MetaPlatform, unified = false, publish = false) {
   const nonce = randomBytes(24).toString("base64url");
-  const value = Buffer.from(JSON.stringify({ ownerId, platform, unified, nonce, expiresAt: Date.now() + 600_000 })).toString("base64url");
+  const value = Buffer.from(JSON.stringify({ ownerId, platform, unified, ...(publish ? { publish } : {}), nonce, expiresAt: Date.now() + 600_000 })).toString("base64url");
   return { nonce, cookie: `${value}.${sign(value)}` };
 }
 export function verifyMetaState(cookie: string | undefined, state: string | null) {
@@ -50,7 +51,7 @@ export function verifyMetaState(cookie: string | undefined, state: string | null
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) throw Error("signature");
     const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (!value.ownerId || !["instagram", "threads"].includes(value.platform) || value.nonce !== state || !Number.isFinite(value.expiresAt) || value.expiresAt < Date.now()) throw Error("expired");
-    return value as { ownerId: string; platform: MetaPlatform; unified?: boolean };
+    return value as { ownerId: string; platform: MetaPlatform; unified?: boolean; publish?: boolean };
   } catch { throw new ApiError(400, "META_STATE_INVALID", "연결 요청이 만료되었거나 올바르지 않습니다. 내 계정에서 다시 시작해 주세요."); }
 }
 export function metaRedirectUri() { return `${required("OS_PUBLIC_URL").replace(/\/$/, "")}/api/v1/meta/callback`; }

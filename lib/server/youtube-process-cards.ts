@@ -12,6 +12,7 @@ import { createServiceSupabase } from "@/lib/supabase/server";
 import { CardSlideView } from "@/lib/cardnews/card-slide";
 import { CardError, cardsMissing, nextCards, pickedDraft } from "@/lib/cardnews/cards";
 import { cardAsIs, GUIDE_CAST, cardProblems, toonArtMissing, characterSceneSchema, characterAsset, cardLetters, slideSpec, CAPTION_MAX, CARD_FORMAT_IDS, CARD_SIZE, CARD_SLIDE_TYPES, cardSignature, plainCardText, TOON_MAX_SLIDES, toonUploads, type CardDraft } from "@/lib/cardnews/formats";
+import { cardPostText } from "@/lib/cardnews/instagram";
 import { storedZip } from "@/lib/cardnews/zip";
 import { initialCardRecommendation, isCardTestTitle, projectCardSources, visibleThreadSource, type CardSourceChoice } from "@/lib/cardnews/sources";
 import { applyGateAction, quietHours } from "@/lib/youtube-process/confirm";
@@ -291,7 +292,7 @@ export async function renderCards(actor: RequestActor, id: string, query: { draf
   if (!post) throw new ApiError(404, "CARD_UPLOAD_NOT_FOUND", "그 화가 없어요.");
   const files = [];
   for (let index = post.from; index < post.to; index++) files.push({ name: `${String(index - post.from + 1).padStart(2, "0")}.png`, data: await cardPng(draft, index) });
-  const caption = [draft.caption.trim(), draft.hashtags.map(tag => `#${tag.replace(/^#/, "")}`).join(" ")].filter(Boolean).join("\n\n");
+  const caption = cardPostText(draft);
   if (caption) files.push({ name: "caption.txt", data: new TextEncoder().encode(caption) });
   return { body: new Uint8Array(storedZip(files)), type: "application/zip", name: "cardnews.zip" };
 }

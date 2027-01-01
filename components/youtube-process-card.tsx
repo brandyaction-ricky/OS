@@ -1,6 +1,8 @@
 "use client";
 import { CardProductionStart } from "./card-production-start";
 import { CardRegeneration } from "./card-regeneration";
+import { CardInstagram } from "./card-instagram";
+import { cardPostText } from "@/lib/cardnews/instagram";
 import { type ProductionInput, FORMAT_INPUT, PRODUCTION_TYPES } from "@/lib/cardnews/production";
 import { CardCanonContext } from "./card-canon-context";
 import { CanonRail } from "./canon-rail";
@@ -790,7 +792,7 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
   const outputIssue = draft && cardOutputIssue(draft, photos, clipped >= 0 ? `${clipped + 1}장 문구가 영역을 넘어요.` : cardProblems(draft).blocking[0]);
   if (!page.bundle || !project || !cards || !progress) return <YpFrame page={page} view={5} action={null} header={header} title="내보내기" sub="" />;
   const run = async (what: string, work: () => Promise<unknown>) => { setBusy(what); try { await work(); } catch (reason) { page.fail(reason); } finally { setBusy(""); } };
-  const caption = draft ? [draft.caption.trim(), draft.hashtags.map(tag => `#${tag}`).join(" ")].filter(Boolean).join("\n\n") : "";
+  const caption = draft ? cardPostText(draft) : "";
   const finish = () => run("finish", async () => { const next = await page.client!.move(project.id, "done", project.version); page.setBundle(current => current ? { ...current, project: next } : current); });
   const dirty = url.trim() !== savedUrl || why.trim() !== progress.reason;
   const invalidUrl = Boolean(url.trim()) && !instagramPostId(url.trim());
@@ -805,7 +807,9 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
     : { kind: "button", label: progress.missing && progress.reason ? "게시 안 함으로 마치기" : "다 올렸으면 끝내기", reason: ready ? "" : dirty ? "입력한 내용을 먼저 저장해 주세요." : "게시 주소 또는 게시 안 함 이유를 남겨 주세요.", busy: Boolean(busy), onClick: () => void finish() });
   const remainingZip = Array.from({ length: progress.episodes }, (_, i) => i + 1).find(i => !cards.data.exported?.downloadedEpisodes?.includes(i));
   const evidence = cards.data.exported;
-  const todo = [{ label: "이미지 내려받기", done: !remainingZip }, { label: "캡션 복사", done: Boolean(evidence?.copiedAt) },
+  // A post OS put up itself needs no download and no copied caption.
+  const sent = !progress.missing && cards.data.instagram?.some(run => run.mode === "live" && run.state === "done");
+  const todo = [{ label: "이미지 내려받기", done: sent || !remainingZip }, { label: "캡션 복사", done: sent || Boolean(evidence?.copiedAt) },
     { label: "게시 확인", done: Boolean(evidence?.postedAt) }, { label: "게시 주소", done: !progress.missing }];
   const nextTask = remainingZip ? { label: progress.episodes > 1 ? `${remainingZip}화 내려받기` : "이미지 내려받기", selector: `[data-card-zip="${remainingZip}"]` }
     : !evidence?.copiedAt ? { label: "캡션 복사", selector: "[data-card-copy]" }
@@ -846,7 +850,9 @@ export function CardExportScreen({ page, header }: { page: YpPage; header: React
           })}><Copy size={14} aria-hidden="true" /> {cards.data.exported?.copiedAt ? "캡션 다시 복사" : "캡션 복사"}</button>
           {!publication && <button className="yp-btn" type="button" data-card-posted disabled={Boolean(busy) || Boolean(cards.data.exported?.postedAt)} onClick={() => void save({ posted: true })}>{cards.data.exported?.postedAt ? "✓ 게시 확인했어요" : "인스타그램에 올렸어요"}</button>}</div>
       </YpSection>
-      <YpSection n={2} title="올린 주소" gq="인스타그램 게시물 주소">
+      {draft && project.yp.stage === "upload" && !publication ? <CardPhotos.Provider value={photos}><CardInstagram key={project.id} page={page} draft={draft} issue={outputIssue || ""}
+        preview={index => <CardPreview draft={draft} index={index} width={150} />} /></CardPhotos.Provider> : null}
+      <YpSection n={project.yp.stage === "upload" ? 3 : 2} title="올린 주소" gq="인스타그램 게시물 주소">
         {progress.episodes > 1 && <label>게시할 화 <select className="yp-in yp-w-auto" value={episode} onChange={e => setEpisode(Number(e.target.value))}>
           {Array.from({ length: progress.episodes }, (_, i) => <option key={i} value={i + 1}>{i + 1}화 · {progress.posts.some(post => post.episode === i + 1) ? "주소 있음" : "주소 없음"}</option>)}</select></label>}
         <form className="yp-row-btns" onSubmit={event => { event.preventDefault(); if (canSaveUrl) void save({ url: url.trim(), episode }); }}>

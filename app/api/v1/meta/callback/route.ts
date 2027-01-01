@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     if (url.searchParams.has("error")) throw new ApiError(403, "META_PROVIDER_DENIED", "Meta 동의가 완료되지 않았습니다.");
     const code = url.searchParams.get("code");
     if (!code) throw new ApiError(400, "META_CODE_REQUIRED", "연결 코드가 없습니다.");
-    const unified = state.platform === "instagram" && unifiedEnabled();
+    const unified = state.platform === "instagram" && unifiedEnabled() && !state.publish;
     if (!!state.unified !== unified) throw new ApiError(400, "META_STATE_INVALID", "연결 설정이 바뀌었습니다. 다시 시작해 주세요.");
     if (unified) await saveUnifiedConnections(state.ownerId, code);
     else await saveMetaConnection(state.ownerId, state.platform, code);

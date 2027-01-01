@@ -33,16 +33,18 @@ export function AccountWorkspace() {
   const [accepted,setAccepted] = useState<Record<string,boolean>>({});
   const [instagramLogin, setInstagramLogin] = useState<InstagramLogin>("legacy");
   const unifiedLogin = !demo && mode === "live" && instagramLogin !== "legacy";
+  const [canPost, setCanPost] = useState(false);
   const canStartUnified = instagramLogin === "available" && profile?.role === "admin";
   const load = useCallback(async()=>{
     setError("");
     if(demo){setLoading(false);return;}
     try {
       const [channels, directory, tester] = await Promise.all([
-        apiRequest<{connections:ChannelConnection[];mode:string;instagramUnified?:boolean;instagramUnifiedAvailable?:boolean}>("/api/v1/channels",{token:accessToken}), listMembers(accessToken),
+        apiRequest<{connections:ChannelConnection[];mode:string;instagramUnified?:boolean;instagramUnifiedAvailable?:boolean;instagramPublishAvailable?:boolean}>("/api/v1/channels",{token:accessToken}), listMembers(accessToken),
         apiRequest<{requests:OsRecord[]}>("/api/v1/meta/tester",{token:accessToken}),
       ]);
       setInstagramLogin(!channels.instagramUnified ? "legacy" : channels.instagramUnifiedAvailable ? "available" : "unavailable");
+      setCanPost(channels.instagramPublishAvailable===true);
       setConnections(channels.connections);setMode(channels.mode);setMembers(directory.members);setRequests(tester.requests);
     } catch(reason){setMode("");setError(reason instanceof Error?reason.message:"채널 연결을 확인하지 못했습니다.");}
     finally{setLoading(false);}
@@ -57,7 +59,7 @@ export function AccountWorkspace() {
     setTheme(value);window.dispatchEvent(new Event("brandy-os-theme-change"));
   }
   async function perform(action:()=>Promise<void>){setBusy(true);setError("");setNotice("");try{await action();}catch(reason){setError(reason instanceof Error?reason.message:"작업을 완료하지 못했습니다.");}finally{setBusy(false);}}
-  async function channelAction(platform:ChannelPlatform, action:string, connection?:ChannelConnection){
+  async function channelAction(platform:ChannelPlatform, action:string, connection?:ChannelConnection, purpose?:"publish"){
     if(action==="disconnect"&&!window.confirm("OS 채널 연결을 해제할까요? 예약·게시물 기록은 남고 다시 연결할 수 있습니다. Meta 앱 권한은 플랫폼 설정에서 별도로 해제할 수 있습니다."))return;
     await perform(async()=>{
       if(demo){
@@ -72,7 +74,7 @@ export function AccountWorkspace() {
         const channelId=connection?.channelId;
         await apiRequest(`/api/v1/youtube/oauth${action==="test"?"/test":action==="disconnect"?`?${new URLSearchParams({ownerId:connection!.ownerId,...(channelId?{channelId}:{})})}`:""}`,{token:accessToken,method:action==="share"?"PATCH":action==="disconnect"?"DELETE":"POST",...(action==="share"?{body:JSON.stringify({teamShared:!connection?.teamShared,...(channelId?{channelId}:{})})}:action==="test"?{body:JSON.stringify({ownerId:connection?.ownerId,...(channelId?{channelId}:{})})}:{})});
       }else{
-        const result=await apiRequest<{authorizationUrl?:string}>(`/api/v1/meta/${action}`,{token:accessToken,method:"POST",body:JSON.stringify({platform,ownerId:connection?.ownerId,...(action!=="start"&&connection?.accountKey?{accountKey:connection.accountKey}:{}),teamShared:action==="share"?!connection?.teamShared:undefined})});
+        const result=await apiRequest<{authorizationUrl?:string}>(`/api/v1/meta/${action}`,{token:accessToken,method:"POST",body:JSON.stringify({platform,ownerId:connection?.ownerId,...(action!=="start"&&connection?.accountKey?{accountKey:connection.accountKey}:{}),teamShared:action==="share"?!connection?.teamShared:undefined,purpose})});
         if(result.authorizationUrl){window.location.assign(result.authorizationUrl);return;}
       }
       await load();setNotice("채널 상태를 저장했습니다. 변경 기록에서 확인할 수 있습니다.");
@@ -117,6 +119,8 @@ export function AccountWorkspace() {
           {canStartUnified
             ? <p>Meta 비즈니스 포트폴리오 관리자 계정으로 로그인한 후 회사가 승인한 Instagram 계정만 선택하세요.</p>
             : <p>{profile?.role==="admin"?"통합 로그인 설정을 확인한 뒤 연결할 수 있습니다.":"회사 관리자만 계정을 연결할 수 있습니다."}</p>}
+          {canPost?<><strong>게시용 연결</strong><p>카드뉴스를 OS에서 바로 올릴 계정만 연결하세요. 올릴 계정으로 인스타그램에 로그인한 뒤 게시 권한을 허용합니다.</p>
+            <button className="secondary-button" disabled={loading||busy} onClick={()=>void channelAction("instagram","start",undefined,"publish")}>게시용 계정 연결</button></>:null}
         </div>:null}
         <footer><button className="primary-button" disabled={loading||busy||modeUnknown||startDisabled} onClick={()=>void channelAction(key,"start",connection)}>{connection?key==="youtube"?"채널 추가 · 다시 연결":"계정 추가 · 다시 연결":demo||(key!=="youtube"&&mode==="mock")?"연습용 연결":unified?"Meta로 연결하기":"연결하기"}</button>{connection&&!many?<><button className="secondary-button" disabled={busy} onClick={()=>void channelAction(key,"test",connection)}>연결 테스트</button><button className="ghost-button danger-text" disabled={busy} onClick={()=>void channelAction(key,"disconnect",connection)}>연결 해제</button></>:null}</footer>
       </article>;})}</div><p className="muted">연결 정보는 암호화해 보관합니다. 다른 계정을 연결해도 기존 연결은 그대로 남습니다.</p>
