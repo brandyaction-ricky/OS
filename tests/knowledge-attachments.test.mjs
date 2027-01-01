@@ -141,7 +141,7 @@ test("AI file tools: same edit rules as edit_document, bytes checked before link
   assert.match(route, /auditAgent\(actor, document, "attachment\.download"/);
   for (const name of ["upload_file", "download_file", "list_files"]) assert.match(mcp, new RegExp(`name: "${name}"`));
   assert.doesNotMatch(mcp, /name: "delete_file"/, "removing a file = removing its link line (owner 12-10)");
-  assert.match(mcp, /expectedVersion: document\.current_version, contentMd: `\$\{document\.content_md\.trimEnd\(\)\}\\n\\n\$\{line\}\\n`/);
+  assert.match(mcp, /expectedVersion: document\.current_version, appendMd: line/);
   assert.match(mcp, /if \(document\.content_md\.includes\(input\.path\)\) return \{ attached: true, already: true, line \}/);
 
   const { documentAttachments, knowledgeAttachmentMarkdown } = await import("../lib/knowledge-attachments.ts");

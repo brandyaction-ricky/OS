@@ -28,16 +28,18 @@ test('new key issuance requires a future expiration and preserves explicit permi
   const saved=writes.at(-1);assert.equal(saved.enforce_write_statuses,true);assert.deepEqual(Array.from(saved.allowed_statuses),policy.agentKeyPolicy(level).allowedStatuses);assert.ok(!('token' in saved));
  }
 });
-test('draft key cannot use either document edit or sync to downgrade and overwrite a canonical',async()=>{
- const actor={type:'agent',id,organizationId:org,ownerId:id,allowedStatuses:['draft','team','canonical'],writableStatuses:['draft','team'],scopes:['knowledge.write']}; let writes=0;
+test('draft key cannot use either document edit or sync to downgrade and overwrite a canonical; its edit waits as a proposal',async()=>{
+ const actor={type:'agent',id,organizationId:org,ownerId:id,allowedStatuses:['draft','team','canonical'],writableStatuses:['draft','team'],scopes:['knowledge.write']}; let writes=0,proposals=0;
  const current={id,source_ref:'fixture.md',content_hash:'different',current_version:1,status:'canonical',owner_id:id};
  const db={from(){const q={select(){return q;},eq(){return q;},in(){return q;},single:async()=>({data:current}),then:resolve=>Promise.resolve({data:[current],error:null}).then(resolve),update(){writes++;return q;},insert(){writes++;return q;}};return q;},rpc:async()=>{writes++;return {data:current};}};
- const modules={'@/lib/server/document-access':access,'@/lib/server/knowledge-page-access':{readableKnowledgePages:async(_actor,rows)=>new Set(rows.map(row=>row.id))},'@/lib/server/auth':{authenticateRequest:async()=>actor,requireAgentScope(){}},'@/lib/server/organization':{assertOrganization:async()=>{}},'@/lib/supabase/server':{createServiceSupabase:()=>db},'@/lib/server/indexing':{indexDocument:async()=> 'ready'},'@/lib/server/document-proposals':{createCanonicalProposal:async()=>{writes++;throw Error('not reached');}}};
+ const modules={'@/lib/server/document-access':access,'@/lib/server/knowledge-page-access':{readableKnowledgePages:async(_actor,rows)=>new Set(rows.map(row=>row.id))},'@/lib/server/auth':{authenticateRequest:async()=>actor,requireAgentScope(){}},'@/lib/server/organization':{assertOrganization:async()=>{}},'@/lib/supabase/server':{createServiceSupabase:()=>db},'@/lib/server/indexing':{indexDocument:async()=> 'ready'},'@/lib/server/document-proposals':{createCanonicalProposal:async()=>{proposals++;return {id:'proposal'};},isDesignatedApprover:async()=>true}};
  const edit=await load('app/api/v1/knowledge-documents/route.ts',modules);
- assert.equal((await edit.PATCH(request('PATCH',{organizationId:org,documentId:id,title:'replacement'}))).status,403);
+ // 대표 2027-01-01: the edit is no longer refused. It is one proposal, and nothing is written to the 정본, even for the approver's own draft key.
+ const waiting=await edit.PATCH(request('PATCH',{organizationId:org,documentId:id,title:'replacement'}));
+ assert.equal(waiting.status,202);assert.equal((await waiting.json()).proposalId,'proposal');assert.equal(proposals,1);assert.equal(writes,0);
  const sync=await load('app/api/v1/knowledge/sync/route.ts',modules);
  assert.equal((await sync.POST(request('POST',{documents:[{sourceRef:'fixture.md',title:'replacement',content:'changed',status:'draft'}]}))).status,403);
- assert.equal(writes,0);
+ assert.equal(writes,0);assert.equal(proposals,1);
 });
 test('own YouTube results use the connected channel id and exclude other channels',async()=>{
  const calls=[];let connected=true;

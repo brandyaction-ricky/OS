@@ -4,7 +4,7 @@ import { safeSecretMatch } from "@/lib/server/auth";
 import { processEmbeddingQueue, retryFailedEmbeddingJobs } from "@/lib/server/indexing";
 import { syncAdPerformance, trailingDateRange } from "@/lib/server/ad-performance";
 import { cleanupExpiredContentMedia } from "@/lib/server/content-media";
-import { cleanupPendingKnowledgeAttachments } from "@/lib/server/knowledge-attachment-lifecycle";
+import { cleanupPendingKnowledgeAttachments, releaseDroppedProposalAttachments } from "@/lib/server/knowledge-attachment-lifecycle";
 import { processCanonicalSync } from "@/lib/server/canonical-sync";
 
 export const runtime = "nodejs";
@@ -24,6 +24,7 @@ export async function GET(request: Request) {
     const contentMedia = await cleanupExpiredContentMedia();
     const knowledgeAttachments = await cleanupPendingKnowledgeAttachments();
     const canonicalSources = await processCanonicalSync();
-    return NextResponse.json({ ok: true, embeddings, advertising, contentMedia, knowledgeAttachments, canonicalSources });
+    const droppedProposalFiles = await releaseDroppedProposalAttachments();
+    return NextResponse.json({ ok: true, embeddings, advertising, contentMedia, knowledgeAttachments, canonicalSources, droppedProposalFiles });
   } catch (error) { return apiErrorResponse(error); }
 }
