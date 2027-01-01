@@ -85,7 +85,7 @@ export function glossaryFor(id, config = process.env.KKACHI_CAPTION_GLOSSARY) {
 }
 export async function captions(
   mp3, duration, key, get = fetch, glossary = [],
-  { allowNoSpeech = false, blockUnverifiedMusic = false } = {},
+  { allowNoSpeech = false, blockUnverifiedMusic = false, translateTimed } = {},
 ) {
   if (!key) throw Error("speech");
   const form = new FormData();
@@ -93,10 +93,16 @@ export async function captions(
   form.append("model", "whisper-1");
   form.append("response_format", "verbose_json");
   form.append("timestamp_granularities[]", "segment");
+  if (translateTimed) form.append("timestamp_granularities[]", "word");
   if (glossary.length) form.append("prompt", glossary.map((g) => g.original).join(", "));
-  const { segments } = await openai("audio/transcriptions", form, key, get).catch(() => {
+  const { segments: rawSegments, words, language } = await openai("audio/transcriptions", form, key, get).catch(() => {
     throw Error("speech");
   });
+  // MP3 encoder padding can produce text entirely after the last video frame.
+  // Only discard a low-confidence tail with zero overlap with the real video.
+  const segments=translateTimed&&Array.isArray(rawSegments)?rawSegments.filter(
+    s=>!(s.start>=duration && s.end<=duration+.15 && s.no_speech_prob>=.85),
+  ):rawSegments;
   if (!Array.isArray(segments) || segments.length > 250) throw Error("speech");
   if (blockUnverifiedMusic && segments.some((s) => /[♪♫]|\[(?:music|음악)\]|\((?:music|음악)\)/i.test(s?.text)))
     throw Error("audio rights");
@@ -112,6 +118,12 @@ export async function captions(
     end: Math.min(duration, s.end, segments[i + 1]?.start ?? duration),
     original: s.text.trim(),
   }));
+  if (translateTimed) {
+    if (segments.some((s) => s.no_speech_prob >= 0.85 || s.avg_logprob < -1.3) ||
+        lines.some((s) => !s.original || !(s.end > s.start) || s.start < 0))
+      throw Error("uncertain speech");
+    return translateTimed({ lines, words, language });
+  }
   const properties = Object.fromEntries(lines.map(({ index }) => ["s" + index, { $ref: "#/$defs/cue" }]));
   const result = await openai(
     "chat/completions",
@@ -214,7 +226,9 @@ export async function render(cwd, job, translate = captions) {
     // The collector adds a blank strip below the original. Keep labels in
     // vertical demos visible without changing existing full-frame interviews.
     const narrow = job.captionBand === true && info.portrait;
-    const layout = narrow ? "FontSize=14,MarginV=10,MarginL=6,MarginR=6" : "FontSize=22,MarginV=40,MarginL=14,MarginR=14";
+    const layout = job.captionBand && job.compact
+      ? (narrow ? "FontSize=10,MarginV=14,MarginL=3,MarginR=3" : "FontSize=19,MarginV=19,MarginL=10,MarginR=10")
+      : narrow ? "FontSize=14,MarginV=10,MarginL=6,MarginR=6" : "FontSize=22,MarginV=40,MarginL=14,MarginR=14";
     filters.push(
       "subtitles=ko.srt:force_style='FontName=" +
         font +

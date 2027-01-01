@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 import { createHash } from "node:crypto";
-import { prepareCopy, finishClip, downloadOriginal } from "./kkachi-media.mjs";
+import { prepareCopy, finishClip, downloadOriginal, reviseCopy } from "./kkachi-media.mjs";
 import { findNews, originalFor, isRecent, readerInterest } from "./kkachi-sources.mjs";
 import { discoverChannels } from "./kkachi-channels.mjs";
 import { mix } from "./kkachi-news.mjs";
@@ -91,10 +91,11 @@ export function priorities(items, history) {
   const weight = (r) => mix[r.category] / (1 + recent.filter((h) => h.category === r.category).length);
   const result = [];
   const remaining = items.filter(readerInterest);
+  const score = (r) => readerInterest(r) + (r.signal || 0) + Number(!!r.creatorDemo) + Number(!!r.referral);
   while (remaining.length) {
     remaining.sort(
       (a, b) =>
-        readerInterest(b) - readerInterest(a) ||
+        score(b) - score(a) ||
         Number(!!b.tag) - Number(!!a.tag) ||
         weight(b) - weight(a) ||
         b.stars - a.stars,
@@ -107,6 +108,18 @@ export function priorities(items, history) {
 }
 function reason(e) {
   const msg = e?.message;
+  if (
+    [
+      "caption length",
+      "language mismatch",
+      "uncertain speech",
+      "speech",
+      "translation",
+      "caption safety",
+      "large",
+    ].includes(msg)
+  )
+    return msg;
   return /^(?:standard|audience|sound|duration|source|old video|old mirror|size|format|empty|audio rights|no official demo|rights|not AI|alignment|topic|editorial hold|copy|claims|headline|vision API|editor request failed|rate|storage|checksum|contract|permissions|(?:inbox|upload) \d{3})$/.test(
     msg,
   )
@@ -130,8 +143,13 @@ export async function runCollection({
   prepare = prepareCopy,
   render = finishClip,
   judge,
+  previousReviews = [],
+  previousHolds = [],
   send = deliver,
 }) {
+  if (previousReviews.length > 3) throw Error("contract");
+  const target = 3 - previousReviews.length;
+  history = [...history, ...previousReviews];
   const day = kst(now);
   const file = join(root, "state.json"),
     queued = join(root, "pending"),
@@ -193,8 +211,8 @@ export async function runCollection({
     await report("checking");
     for (const name of await readdir(root))
       if (/^work-[a-zA-Z0-9]{6}$/.test(name)) await rm(join(root, name), { recursive: true, force: true });
-    if (state.added < 3) await sendPending();
-    if (state.added >= 3 || state.attempts >= 5) return report("daily limit");
+    if (state.added < target) await sendPending();
+    if (state.added >= target || state.attempts >= 5) return report("daily limit");
     const prior = [...history, ...state.history];
     const all = [];
     if (channels) {
@@ -207,20 +225,24 @@ export async function runCollection({
     }
     try {
       const found = await discover(now, prior);
-      for (const row of found) if (!all.some((item) => idFor(item) === idFor(row))) all.push(row);
+      for (const row of found) {
+        const existing = all.find((item) => idFor(item) === idFor(row));
+        if (!existing) all.push(row);
+        else if (row.creatorDemo) Object.assign(existing, row);
+      }
     } catch (e) {
       if (!all.length) throw e;
       hold(reason(e));
     }
     log.found = all.length;
     const rows = priorities(
-      all.filter((r) => !state.tried.some((t) => t.key === idFor(r))),
+      all.filter((r) => !state.tried.some((t) => t.key === idFor(r)) && !previousHolds.includes(idFor(r))),
       prior,
     );
     log.shortlisted = rows.length;
     let interrupted = 0;
-    for (const row of rows.slice(0, 14)) {
-      if (state.added >= 3 || state.attempts >= 5) break;
+    for (const row of rows.slice(0, 36)) {
+      if (state.added >= target || state.attempts >= 5) break;
       log.scanned++;
       let s;
       try {
@@ -228,7 +250,7 @@ export async function runCollection({
       } catch (e) {
         const code = reason(e);
         hold(code);
-        if (code === "rate") break;
+        if (code === "rate") continue;
         if (!["source", "connection", "processing"].includes(code)) await remember(row, code);
         continue;
       }
@@ -274,13 +296,27 @@ export async function runCollection({
           start,
         );
         const clip = await render(dir, s, info);
-        const payload = intakeSchema.parse({
-          ...clip.payload,
-          description: ("AI까치 문체 정본 1판 · 사람 검수 대기 · " + clip.payload.description).slice(0, 500),
-        });
-        const audit = await auditDraft(s, info, payload, await key(), now, judge);
-        state.audits = [...(state.audits || []), audit].slice(-45);
-        await flush();
+        let payload, audit;
+        for (let revision = 0; revision < 2; revision++) {
+          payload = intakeSchema.parse({
+            ...clip.payload,
+            description: ("AI까치 문체 정본 1판 · 사람 검수 대기 · " + clip.payload.description).slice(
+              0,
+              500,
+            ),
+          });
+          audit = await auditDraft(s, { ...info, revision }, payload, await key(), now, judge);
+          state.audits = [...(state.audits || []), audit].slice(-45);
+          await flush();
+          if (auditBound(audit, payload)) break;
+          const c = audit.checks;
+          // A failed source, speech or news-value check cannot be repaired by changing tone.
+          if (revision || !c.news || !c.captions || !c.evidence || !c.issue || !info.story.facts)
+            throw Error("standard");
+          info.copy = await reviseCopy(s, info, await key(), c.issue);
+          const { posts, claims, title } = info.copy;
+          Object.assign(clip.payload, { posts, claims, title });
+        }
         if (!auditBound(audit, payload)) throw Error("standard");
         const h = {
           id: info.story.id,
@@ -317,10 +353,11 @@ export async function runCollection({
     throw e;
   }
 }
-export async function main(root = process.cwd()) {
+export async function main(root = process.cwd(), reviewDir, previousReviews = [], previousHolds = []) {
   process.umask(0o077);
   const parent = dirname(root);
-  const { host, voice } = await read(join(root, "collector.json"));
+  const { host, voice, publicMetadata } = await read(join(root, "collector.json"));
+  if (publicMetadata === "gh") process.env.KKACHI_PUBLIC_METADATA = "gh";
   if (voice !== voiceEdition) throw Error("voice edition mismatch");
   requireVoiceExamples();
   const conf = JSON.parse(await secret(join(parent, "service.json")));
@@ -333,6 +370,19 @@ export async function main(root = process.cwd()) {
   process.env.KKACHI_CAPTION_GLOSSARY = JSON.stringify(conf.glossary || {});
   const history = await read(join(parent, "news/history.json"));
   await key();
+  if (reviewDir) {
+    // Explicit isolated DEV acceptance batch, retaining the previous topics and
+    // the same three-draft / five-edit caps. A scheduled run never takes this path.
+    const state = await read(join(root, "state.json"));
+    return runCollection({
+      root: reviewDir,
+      api,
+      key,
+      history: [...history, ...state.history],
+      previousReviews,
+      previousHolds,
+    });
+  }
   return runCollection({ root, api, key, history });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

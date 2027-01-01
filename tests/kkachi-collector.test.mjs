@@ -180,6 +180,19 @@ test("three drafts per Korean day, respects daily reset, does not pay twice", as
   const next = await runCollection({ ...opts, now: Date.parse("2026-12-30T15:05:00Z") });
   assert.equal(next.added, 3);
 });
+test("DEV retest reserves the slots that the preceding pass already registered", async (t) => {
+  const opts = await setup(t, 7);
+  const previousReviews = [{id:"prior",category:"agent"}];
+  assert.equal((await runCollection({...opts,previousReviews})).added,2);
+  assert.equal((await runCollection({...opts,previousReviews})).attempts,2);
+});
+test("DEV retest does not spend another attempt on unresolved source or audio holds", async (t) => {
+  const opts = await setup(t, 3);
+  const previousHolds=(await opts.discover()).map(r=>r.name+"@"+(r.tag||"initial"));
+  const log=await runCollection({...opts,previousHolds});
+  assert.equal(log.attempts,0);
+  assert.equal(log.added,0);
+});
 test("failed copy limited to five candidates, and already registered clips cost zero", async (t) => {
   const opts = await setup(t, 8);
   assert.equal((await runCollection({ ...opts, api: async () => ({ state: "exists" }) })).attempts, 0);

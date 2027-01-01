@@ -1,9 +1,37 @@
 // Read first-party material as data only. Never execute code from a release.
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+const cli = promisify(execFile);
+// Only GitHub metadata for public searches and commit dates. Never send credentials to media URLs.
+async function metadata(path, get) {
+  if (
+    get === fetch &&
+    process.env.KKACHI_PUBLIC_METADATA === "gh" &&
+    ((/^\/search\/(?:repositories|commits)\?/.test(path) &&
+      new URLSearchParams(path.split("?")[1]).get("q")?.startsWith("is:public ")) ||
+      (/^\/repos\/[\w.-]+\/[\w.-]+\/commits(?:\/HEAD\?per_page=1|\?path=[\w.%-]+&sha=(?:HEAD|[a-f0-9]{40,64})&per_page=2)$/.test(
+        path,
+      ) &&
+        !path.includes("..")))
+  ) {
+    try {
+      const { stdout } = await cli(
+        "/opt/homebrew/bin/gh",
+        ["api", "--hostname", "github.com", "--method", "GET", path],
+        { timeout: 25000, maxBuffer: 4194304, env: { ...process.env, GH_PROMPT_DISABLED: "1" } },
+      );
+      return JSON.parse(stdout);
+    } catch {
+      /* The public endpoint also works without a CLI session. */
+    }
+  }
+  return api(path, get);
+}
 const namePattern = /^[a-z0-9][\w.-]*\/[a-z0-9][\w.-]*$/i;
 const ai =
-  /\b(ai|agents?|llm|gpt|chatgpt|codex|openai|gemini|claude|computer.use|generative|multimodal|text.to.video)\b/i;
+  /\b(ai|agents?|llm|gpt|chatgpt|codex|openai|gemini|claude|computer.use|generative|multimodal|text.to.video|speech.to.text|speech recognition|ollama|tinyasr|whisper|object detection|deepseek|neural network|computer vision)\b|인공지능|大模型|人工智能|機械学習/i;
 const excluded =
-  /\b(jailbreak|bypass|exploit|malware|uncensored|nsfw|scraper|hacking|crypto|phishing|piracy|torrent|porn|adult|lofi|music|songs?|lyrics|anime|gameplay|crack|unlocker|bugbounty|flashloan|surveillance|deepfake|voice.clon\w*)\b/i;
+  /\b(jailbreak|bypass|exploit|malware|uncensored|nsfw|scraper|hacking|crypto|phishing|piracy|torrent|porn|adult|lofi|music|songs?|lyrics|anime|gameplay|crack|unlocker|bugbounty|flashloan|surveillance|deepfake|voice.clon\w*|penetration.testing|autopwn|pentest\w*|security assessment|vulnerability|cybersecurity|spyware|injection|weapon)\b/i;
 export async function readPublic(url, limit, get = fetch, channel = false) {
   const u = new URL(url);
   if (
@@ -109,7 +137,7 @@ export async function findNews(now, prior, get = fetch) {
     order: "desc",
     per_page: "60",
   });
-  const rows = await api("/search/repositories?" + q, get);
+  const rows = await api("/search/repositories?" + q, get).catch(() => ({ items: [] }));
   if (!Array.isArray(rows.items)) throw Error("discovery");
   // Find public, low-star launches with creator video, not only popular source code.
   const extra = await api(
@@ -147,7 +175,11 @@ export async function findNews(now, prior, get = fetch) {
       if (e.message === "rate") break;
     }
   }
-  return [...updates, ...recent];
+  const enriched = (
+    await Promise.all([findCreatorDemos(now, prior, get), newDemonstrations(now, prior, get)])
+  ).flat();
+  const names = new Set(enriched.map((r) => r.name));
+  return [...updates, ...enriched, ...recent.filter((r) => !names.has(r.name))];
 }
 // Select a reader-facing change before looking for media. Repository popularity
 // never qualifies an internal experiment or a generic "AI powered" tool.
@@ -217,8 +249,16 @@ function audioDetails(notes) {
 }
 export const audioPolicy = (notes) => audioDetails(notes).mode;
 const mediaPath =
-  /^(?:[\w-]+\/)*[\w.-]*(?:demo|walkthrough|agent[-_]\w+|showcase|tutorial|preview|example|intro)[\w.-]*\.(?:mp4|webm|mov)$/i;
-export function selectMedia(readme) {
+  /^(?:[\w-]+\/)*[\w.-]*(?:demo|walkthrough|agent[-_]\w+|showcase|tutorial|preview|example|intro|overview|screencast|quickstart|how[-_]to|recording|presentation|product[-_]video)[\w.-]*\.(?:mp4|webm|mov)$/i;
+export function selectMedia(readme, repo = "") {
+  // Convert only the same project's absolute URLs to relative paths, then fetch by pinned SHA.
+  if (namePattern.test(repo))
+    for (const base of [
+      "https://raw.githubusercontent.com/" + repo + "/",
+      "https://github.com/" + repo + "/blob/",
+      "https://github.com/" + repo + "/raw/",
+    ])
+      for (const branch of ["main", "master"]) readme = readme.replaceAll(base + branch + "/", "");
   const files = [
     ...readme.matchAll(/(?:\]\(|(?:src|href)=["'])(?:\.\/)?([\w./-]+\.(?:mp4|webm|mov))(?=[)"'\s])/gi),
   ].map((x) => x[1]);
@@ -227,14 +267,14 @@ export function selectMedia(readme) {
       f.length < 180 &&
       mediaPath.test(f) &&
       !excluded.test(f) &&
-      !/(?:\.cn|\.zh|\.vi|logo|banner|third.party|vendor|sponsor)/i.test(f),
+      !/(?:\.cn|\.zh|\.vi|logo|banner|third.party|vendor|sponsor|reference-videos|stock-footage)/i.test(f),
   );
 }
 export function licenseCheck(file, license, notes) {
   if (
     !file ||
     !license ||
-    /(?:non.commercial|no derivatives|except (?:images|media|screenshots)|code only|all media rights reserved|not covered by|not licensed for|separate licen[sc]e|excluding (?:media|assets)|permission required|no redistribution)/i.test(
+    /(?:non.commercial|no derivatives|except (?:images|media|screenshots)|code only|all media rights reserved|not covered by|does not cover|not licensed for|separate licen[sc]e|excluding (?:media|assets)|permission required|no redistribution)/i.test(
       notes,
     )
   )
@@ -263,7 +303,10 @@ export async function originalFor(row, now, get = fetch) {
   if (!readerInterest(row)) throw Error("audience");
   if (!tag && !["MIT", "Apache-2.0"].includes(row.license)) throw Error("rights");
   const base = "/repos/" + name;
-  const commit = await api(base + "/commits/" + (tag || "HEAD") + "?per_page=1", get);
+  const commit = await (row.creatorDemo ? metadata : api)(
+    base + "/commits/" + (tag || "HEAD") + "?per_page=1",
+    get,
+  );
   const sha = commit.sha;
   if (!/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(sha) || !isRecent(commit.commit.committer.date, now))
     throw Error("old mirror");
@@ -271,7 +314,13 @@ export async function originalFor(row, now, get = fetch) {
   const root = "https://github.com/" + name + "/blob/" + sha + "/";
   const read = async (path) => String(await readPublic(raw + path, 320000, get));
   const readme = await read("README.md");
-  const path = selectMedia(readme);
+  // HEAD was only a search hint. Rebuild from the exact revision before using any evidence.
+  if (row.creatorDemo) {
+    const checked = fromCreator(row.meta, readme, now, []);
+    if (!checked || checked.name !== name) throw Error("editorial hold");
+    row = { ...checked, demoOnly: row.demoOnly };
+  }
+  const path = selectMedia(readme, name);
   if (!path) throw Error("no official demo");
   const dir = path.slice(0, path.lastIndexOf("/") + 1);
   const parent = dir
@@ -284,13 +333,25 @@ export async function originalFor(row, now, get = fetch) {
     .then((v) => ["LICENSE", v])
     .catch(async () => ["LICENSE.md", await read("LICENSE.md")]);
   const rights = licenseCheck(path, license, readme + "\n" + parent);
+  const notice = rights.type === "Apache-2.0" && /\bNOTICE\b/.test(readme) ? await read("NOTICE") : "";
+  if (
+    notice.length + license.length > 27000 ||
+    contested.test(notice) ||
+    /(?:all media rights reserved|no redistribution|non.commercial)/i.test(notice)
+  )
+    throw Error("rights");
   const audioNotes = [row.description, readme, parent].join("\n");
+  if (row.creatorDemo && contested.test(audioNotes)) throw Error("audio rights");
   const { mode: audioMode, declaredScore } = audioDetails(audioNotes);
-  const commits = await api(
+  const commits = await (row.creatorDemo ? metadata : api)(
     base + "/commits?path=" + encodeURIComponent(path) + "&sha=" + sha + "&per_page=2",
     get,
   );
   if (
+    (row.demoOnly &&
+      (commits.length !== 1 ||
+        row.publishedAt !== commits[0]?.commit?.committer?.date ||
+        !isRecent(commits[0]?.commit?.author?.date, now))) ||
     !isRecent(commits?.[0]?.commit?.committer?.date, now) ||
     (commits.length > 1 && !isRecent(commits[1].commit.committer.date, now))
   )
@@ -301,9 +362,12 @@ export async function originalFor(row, now, get = fetch) {
       .find((l) => l.includes(path))
       ?.match(/alt=["']([^"']+)/i)?.[1] || "";
   const context = [
-    clean(row.description),
+    ...(row.demoOnly
+      ? ["Existing product. Publication date refers only to this new demo. Never claim a new product launch."]
+      : []),
+    clean(row.description).slice(0, 370),
     clean(note),
-    clean(readme).slice(0, 2700),
+    clean(readme).slice(0, 4800),
     clean(parent).slice(0, 1000),
   ].join("\n");
   if (/may restrict accounts that use automation|unsigned for now|download cracked/i.test(context))
@@ -318,11 +382,251 @@ export async function originalFor(row, now, get = fetch) {
     rights,
     audioMode,
     declaredScore,
-    license,
+    license: notice ? license + "\n\n" + notice : license,
     licensePath,
     path,
     source: root + path,
+    track: captionTrack(readme, path),
     raw: raw + path,
     sample: /sample data|mock data|simulated demo/i.test(context),
   };
+}
+
+const contested =
+  /(?:\b(?:songs?|music|soundtrack|lyrics|karaoke|spotify|singing|cover song|voice clon\w*|bgm|deepfake|gameplay|inject(?:ion)?|scrap(?:ing|er)|surveillance)\b|配乐|音乐|歌曲|音楽|음악|저작권)/i;
+const future =
+  /^(?:#+\s*)?(?:roadmap|what.s next|future (?:work|plans?)|planned (?:features|work)|coming soon|향후 계획|后续计划)(?=$|[\s:：-])/i;
+export function captionTrack(notes, path) {
+  const stem = path.replace(/\.[^.]+$/, "").toLowerCase();
+  const links = [
+    ...notes.matchAll(/(?:\]\(|(?:src|href)=["'])(?:\.\/)?((?:[\w-]+\/)*[\w.-]+\.(?:srt|vtt))(?=[)"'\s])/gi),
+  ];
+  return links
+    .map((m) => m[1])
+    .find(
+      (f) =>
+        f.length <= 180 &&
+        f.toLowerCase().replace(/(?:[._-](?:en|english|original))?\.(?:vtt|srt)$/, "") === stem,
+    );
+}
+export function fromCreator(meta, readme, now, prior = []) {
+  const video = selectMedia(readme, meta.full_name);
+  if (!video || contested.test(readme) || !["MIT", "Apache-2.0"].includes(meta.license?.spdx_id)) return;
+  if (
+    /\b(?:blockchain|web3|on-chain|native-coin|defi|crypto|smart contracts?|virtual currency|token transfers?|payment rails|pre-audit|style kit|open hardware lab|security workbench)\b/i.test(
+      meta.full_name + " " + meta.description + " " + clean(readme).slice(0, 380),
+    )
+  )
+    return;
+  if (
+    /\b(?:portfolio|dotfiles|model gateway|multi.model gateway|subtitles template|prompt library|skill library|agent observability|boilerplate|library of skills|debugger|webhooks|code review|clinical|agent run failed|agent tracing|annual report|test automation|official fan|financial advice|fan art)\b/i.test(
+      meta.full_name + " " + meta.description + " " + readme.slice(0, 380),
+    )
+  )
+    return;
+  const lines = readme.split(/\r?\n/);
+  const cut = lines.findIndex((v) => future.test(v.trim()));
+  const desc = clean([meta.description, ...(cut < 0 ? lines : lines.slice(0, cut))].join("\n")).slice(
+    0,
+    3000,
+  );
+  if (!ai.test(desc) || excluded.test(desc) || !readerInterest({ description: desc })) return;
+  const [row] = candidates([{ ...meta, description: desc }], now, prior);
+  if (!row) return;
+  const track = captionTrack(readme, video);
+  const readerMoment =
+    /(?:desk stands|everyday|hands.free|expense|shopping|recipe|translation|customer|receipt|remember|voice (?:assistant|chat|control)|physical object|robot arm|household|customers|groceries|voice dictation|offline speech|고객|고지서|음성|客户|语音助手)/i.test(
+      desc,
+    );
+  return {
+    ...row,
+    meta,
+    description: desc,
+    creatorDemo: true,
+    signal:
+      Number(!!track) * 4 +
+      Number(/narrat|voice.?over|spoken|subtitles|transcript|音声|讲解|配音|字幕/i.test(readme)) * 2 +
+      Number(readerMoment) * 3 +
+      Number(
+        /(?:product catalog|customer service|product pages|voice command|desktop (?:ai )?assistant|hands-free|offline dictation|spoken language|voice assistant|AI transcription|in the browser|购物|日程|客户服务|销售|报价单)/i.test(
+          desc,
+        ),
+      ) *
+        3 +
+      Number(
+        /before and after|real.time|live demo|actual demo|in seconds|video demo|watch the demo/i.test(desc),
+      ),
+  };
+}
+// Public reads only. A small launch with a demo can precede any stars or a detailed description.
+export async function findCreatorDemos(now, prior = [], get = fetch) {
+  const since = new Date(now - 72 * 3600000).toISOString().slice(0, 19) + "Z";
+  const terms = [
+    '"mp4" narrated',
+    '"mp4" voiceover',
+    '"mp4" "srt" AI',
+    '"mp4" "narration"',
+    '"mp4" "transcript" AI',
+    '"mp4" "spoken" AI',
+    '"mp4" "subtitles" AI',
+    '"mp4" "walkthrough" AI',
+    '"mp4" "pitch" AI',
+    '"mp4" "语音"',
+    '"demo.mp4" AI',
+    '"mp4" agent',
+    '"mp4" voice',
+    '"mp4" Claude',
+    '"mp4" LLM',
+    '"webm" AI',
+    '"mp4" Gemini',
+    '"mp4" robot',
+  ];
+  const rows = new Map();
+  const known = new Set(prior.map((v) => v.source?.split("/").slice(3, 5).join("/").toLowerCase()));
+  for (const term of terms) {
+    const params = new URLSearchParams({
+      q:
+        "is:public archived:false fork:false created:>=" +
+        since +
+        " license:mit license:apache-2.0 " +
+        term +
+        " in:readme",
+      per_page: "100",
+      sort: "stars",
+    });
+    let page;
+    try {
+      page = await metadata("/search/repositories?" + params, get);
+    } catch (e) {
+      if (e.message === "rate") break;
+      continue;
+    }
+    for (const r of page?.items || []) {
+      const name = r.full_name;
+      if (
+        !namePattern.test(name) ||
+        name.includes("..") ||
+        r.size < 180 ||
+        known.has(name.toLowerCase()) ||
+        r.private ||
+        r.disabled ||
+        r.archived ||
+        r.fork ||
+        !isRecent(r.created_at, now) ||
+        !["MIT", "Apache-2.0"].includes(r.license?.spdx_id) ||
+        excluded.test(name + " " + r.description) ||
+        contested.test(name + " " + r.description)
+      )
+        continue;
+      rows.set(name, {
+        full_name: name,
+        description: r.description,
+        license: { spdx_id: r.license.spdx_id },
+        created_at: r.created_at,
+        stargazers_count: r.stargazers_count,
+      });
+    }
+  }
+  const todo = [...rows.values()].slice(0, 710);
+  const found = [];
+  await Promise.all(
+    Array.from({ length: 5 }, async () => {
+      while (todo.length) {
+        const meta = todo.shift();
+        try {
+          const readme = String(
+            await readPublic(
+              "https://raw.githubusercontent.com/" + meta.full_name + "/HEAD/README.md",
+              320000,
+              get,
+            ),
+          );
+          const r = fromCreator(meta, readme, now, prior);
+          if (r) found.push(r);
+        } catch (e) {
+          if (e.message === "rate") todo.length = 0;
+        }
+      }
+    }),
+  );
+  return found.sort((a, b) => b.signal - a.signal || b.stars - a.stars || a.name.localeCompare(b.name));
+}
+
+// An older repository is not news. Only accept an original demonstration
+// added for the first time during the window, and date the demo, not the app.
+export async function newDemonstrations(now, prior = [], get = fetch) {
+  const since = new Date(now - 72 * 3600000).toISOString().slice(0, 19) + "Z";
+  const matches = new Map();
+  const known = new Set(prior.map((h) => h.source?.split("/").slice(3, 5).join("/").toLowerCase()));
+  // Search for new recordings, not for arbitrary pushes to a product with an old movie.
+  for (const term of [
+    '"narrated demo"',
+    '"demo video" voiceover',
+    '"demo.mp4" AI',
+    '"demo video" Claude',
+    '"demo.mp4" agent',
+    '"demo video" AI',
+    '"demo video" "voice"',
+  ]) {
+    const q = "is:public " + term + " committer-date:>=" + since;
+    const params = new URLSearchParams({ q, per_page: "90" });
+    try {
+      const page = await metadata("/search/commits?" + params, get);
+      for (const item of page.items) {
+        const r = item.repository;
+        const n = r.full_name;
+        const label = n + " " + r.description + " " + item.commit.message.slice(0, 350);
+        if (
+          !namePattern.test(n) ||
+          n.includes("..") ||
+          known.has(n.toLowerCase()) ||
+          r.fork ||
+          r.private !== false ||
+          r.archived ||
+          r.disabled ||
+          !isRecent(item.commit.committer.date, now) ||
+          excluded.test(label) ||
+          contested.test(label) ||
+          /youtu\.?be|loom\.com|portfolio|remove demo/i.test(label)
+        )
+          continue;
+        matches.set(n, { full_name: n, description: r.description, stargazers_count: 0 });
+      }
+    } catch (e) {
+      if (e.message === "rate") break;
+    }
+  }
+  const results = [],
+    queue = [...matches.values()].slice(0, 330);
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      while (queue.length) {
+        const meta = queue.shift(),
+          n = meta.full_name;
+        try {
+          const readme = String(
+            await readPublic("https://raw.githubusercontent.com/" + n + "/HEAD/README.md", 320000, get),
+          );
+          const path = selectMedia(readme, n);
+          if (!path || contested.test(readme)) continue;
+          const doc = async (f) =>
+            String(await readPublic("https://raw.githubusercontent.com/" + n + "/HEAD/" + f, 320000, get));
+          const terms = await doc("LICENSE").catch(() => doc("LICENSE.md"));
+          meta.license = { spdx_id: licenseCheck(path, terms, readme).type };
+          const history = await metadata(
+            "/repos/" + n + "/commits?path=" + encodeURIComponent(path) + "&sha=HEAD&per_page=2",
+            get,
+          );
+          const when = history[0]?.commit.committer.date;
+          if (history.length !== 1 || !isRecent(when, now) || !isRecent(history[0].commit.author.date, now))
+            continue;
+          const r = fromCreator({ ...meta, created_at: when }, readme, now, prior);
+          if (r) results.push({ ...r, demoOnly: true });
+        } catch (e) {
+          if (e.message === "rate") queue.length = 0;
+        }
+      }
+    }),
+  );
+  return results.sort((a, b) => b.signal - a.signal || a.name.localeCompare(b.name));
 }
