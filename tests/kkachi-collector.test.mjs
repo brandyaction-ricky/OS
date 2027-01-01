@@ -202,6 +202,27 @@ test("a silent first file can use one verified sibling, never retry a paid or ed
     assert.deepEqual(visited, mode === "sound" ? ["check", "check"] : ["check"]);
   }
 });
+test("a dropped DEV duplicate check retries once without replaying a write or a paid step", async (t) => {
+  const opts = await setup(t, 1);
+  let checks = 0;
+  opts.api = async ({ action }) => {
+    assert.equal(action, "check");
+    if (++checks === 1) throw new TypeError("connection reset");
+    return { state: "new" };
+  };
+  const result = await runCollection(opts);
+  assert.equal(checks, 2);
+  assert.equal(result.attempts, 1);
+  assert.equal(result.added, 1);
+  const refused = await setup(t, 1);
+  let calls = 0;
+  refused.api = async () => {
+    calls++;
+    throw Error("inbox 403");
+  };
+  await assert.rejects(runCollection(refused), /inbox 403/);
+  assert.equal(calls, 1);
+});
 test("three drafts per Korean day, respects daily reset, does not pay twice", async (t) => {
   const opts = await setup(t, 6);
   assert.equal((await runCollection(opts)).added, 3);

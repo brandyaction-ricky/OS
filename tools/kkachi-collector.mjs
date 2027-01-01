@@ -278,7 +278,14 @@ export async function runCollection({
         if (!["source", "connection", "processing"].includes(code)) await remember(row, code);
         continue;
       }
-      const existing = await api({ action: "check", source: s.source });
+      // The DEV connection may have gone idle while decoding a previous
+      // recording. Only the read-only duplicate check is safe to replay here.
+      const check = () => api({ action: "check", source: s.source });
+      const existing = await check().catch(async (e) => {
+        if (reason(e) !== "connection") throw e;
+        log.reconnected = (log.reconnected || 0) + 1;
+        return check();
+      });
       if (existing.state === "exists") {
         await remember(row, "exists");
         continue;
