@@ -61,6 +61,38 @@ test("independent discovery filters, deduplicates, recovers and advances only su
   assert.ok(!calls.some((u) => u.includes("evil.invalid")));
   assert.equal((await discoverChannels(now + 73 * 3600000, [], fetch, [x, linkedin])).report.items.length, 0);
 });
+test("an announcement can lead through its model card to a new demo, never a dependency or old release", async () => {
+  const calls = [];
+  const stamp = { date };
+  const inbound = yt.replace("https://github.com/Team/Robot", "https://huggingface.co/Team/Arm");
+  const get = async (url) => {
+    calls.push(url);
+    if (url.includes("www.youtube.com/feeds")) return new Response(inbound);
+    if (url === "https://huggingface.co/Team/Arm/raw/main/README.md")
+      return new Response("https://github.com/Third/Dependency https://github.com/Team/Arm");
+    if (url === "https://api.github.com/repos/Team/Arm")
+      return Response.json({
+        full_name: "Team/Arm",
+        description: "AI robot can move objects by voice",
+        created_at: "2020-01-01",
+      });
+    if (url.endsWith("/Team/Arm/HEAD/README.md"))
+      return new Response("Robots move by voice. [video](videos/arm.mp4)");
+    if (url.endsWith("/Team/Arm/HEAD/LICENSE"))
+      return new Response(
+        "MIT License\nCopyright Example 2026\nassociated documentation files\nuse, copy, modify, merge, publish, distribute\nTHE SOFTWARE IS PROVIDED",
+      );
+    if (url.includes("/Team/Arm/commits?path="))
+      return Response.json([{ commit: { author: stamp, committer: stamp } }]);
+    return new Response("unavailable", { status: 404 });
+  };
+  const { rows } = await discoverChannels(now, [], get);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].demoPath, "videos/arm.mp4");
+  assert.equal(rows[0].demoOnly, true);
+  assert.ok(rows[0].referral.includes("youtube.com/watch"));
+  assert.ok(!calls.some((v) => v.includes("Third/Dependency")));
+});
 test("full commit pins have stable media identity across 40- and 64-digit Git object formats", () => {
   const src = (n) => "https://github.com/OpenBMB/CPM-o-Desktop/blob/" + "a".repeat(n) + "/demo.mp4";
   for (const n of [40, 64, 41, 63, 65])

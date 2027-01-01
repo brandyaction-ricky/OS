@@ -173,6 +173,35 @@ async function setup(t, size) {
   };
   return opts;
 }
+test("a silent first file can use one verified sibling, never retry a paid or editorial rejection", async (t) => {
+  for (const mode of ["sound", "ordinary", "audio rights", "paid"]) {
+    const opts = await setup(t, 1),
+      resolve = opts.resolve,
+      prepare = opts.prepare;
+    const visited = [];
+    opts.resolve = async (row) => ({
+      ...(await resolve(row)),
+      nextMovie: () => resolve({ ...row, second: true }),
+    });
+    opts.prepare = async (...args) => {
+      if (!args[1].second) {
+        if (mode === "paid") await args[7]();
+        throw Error(mode === "paid" ? "sound" : mode);
+      }
+      return prepare(...args);
+    };
+    opts.api = async ({ action }) => {
+      visited.push(action);
+      return { state: "new" };
+    };
+    const result = await runCollection(opts);
+    assert.equal(result.scanned, 1);
+    assert.equal(result.added, Number(mode === "sound"));
+    assert.equal(result.attempts, Number(["sound", "paid"].includes(mode)));
+    assert.equal(result.alternateFiles || 0, Number(mode === "sound"));
+    assert.deepEqual(visited, mode === "sound" ? ["check", "check"] : ["check"]);
+  }
+});
 test("three drafts per Korean day, respects daily reset, does not pay twice", async (t) => {
   const opts = await setup(t, 6);
   assert.equal((await runCollection(opts)).added, 3);

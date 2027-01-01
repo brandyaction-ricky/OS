@@ -249,12 +249,28 @@ export async function runCollection({
     );
     log.shortlisted = rows.length;
     let interrupted = 0;
-    for (const row of rows.slice(0, 36)) {
+    const queue = rows.slice(0, 36).map((row) => ({ row, read: () => resolve(row, now) }));
+    // Retry another pinned file only before paid work has started. The same
+    // project can never earn an extra editorial attempt by supplying more clips.
+    let extra = 0;
+    while (queue.length) {
+      const { row, read: readMovie, alternate } = queue.shift();
       if (state.added >= target || state.attempts >= 5) break;
-      log.scanned++;
+      if (!alternate) log.scanned++;
       let s;
+      const tryNext = (reason) => {
+        if (
+          !s?.nextMovie ||
+          extra >= 12 ||
+          !["sound", "duration", "format", "size", "empty", "source"].includes(reason)
+        )
+          return false;
+        queue.unshift({ row, read: s.nextMovie, alternate: true });
+        log.alternateFiles = ++extra;
+        return true;
+      };
       try {
-        s = await resolve(row, now);
+        s = await readMovie();
       } catch (e) {
         const code = reason(e);
         hold(code);
@@ -276,6 +292,7 @@ export async function runCollection({
         original = await download(s);
       } catch (e) {
         const code = reason(e);
+        if (tryNext(code)) continue;
         hold("download " + code);
         if (code === "rate") break;
         if (["size", "empty", "host"].includes(code)) await remember(row, code);
@@ -346,6 +363,10 @@ export async function runCollection({
         prior.push(h);
       } catch (e) {
         const code = reason(e);
+        if (!metered && tryNext(code)) {
+          await rm(dir, { recursive: true, force: true });
+          continue;
+        }
         hold(code);
         if (metered) state.tried.at(-1).why = code;
         else if (!["connection", "processing", "permissions"].includes(code)) await remember(row, code);

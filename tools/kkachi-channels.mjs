@@ -1,5 +1,5 @@
 // Channel posts are discovery leads, never evidence of video redistribution rights.
-import { isRecent, readPublic, candidates } from "./kkachi-sources.mjs";
+import { isRecent, readPublic, candidates, recentDemoOf } from "./kkachi-sources.mjs";
 const channels = [
   "UCXZCJLdBC09xxGZ6gcdrc6A",
   "UCP7jMXSY2xbc3KCAE0MHQ-A",
@@ -41,6 +41,21 @@ function lead(channel, url, date, title, body = "") {
     publishedAt: dates(date),
     title: clean(title).slice(0, 210),
     repos: repoLinks(decode(body)),
+    models: [
+      ...new Set(
+        Array.from(
+          decode(body).matchAll(
+            /(?:^|[\s"'(<=>])https:\/\/huggingface\.co\/([\w-]+\/[\w.-]+)(?=[/?#\s"'<)]|$)/gi,
+          ),
+          (m) => m[1],
+        ).filter(
+          (id) =>
+            /^[\w-]+\/[\w-][\w.-]*$/.test(id) &&
+            !id.includes("..") &&
+            !/^(?:spaces|datasets|docs|collections|papers)\//i.test(id),
+        ),
+      ),
+    ].slice(0, 2),
     body: clean(body).slice(0, 740),
   };
 }
@@ -212,6 +227,34 @@ export async function channelLeads(now, get = fetch, seed = []) {
         }
       }),
     );
+  // Expand explicit model-card links in the original announcement only. Don't
+  // follow redirects, shorteners or arbitrary project URLs supplied by a post.
+  const models = new Map();
+  for (const item of latest.values()) {
+    for (const id of item.models) {
+      if (!models.has(id) && models.size < 5) {
+        models.set(id, []);
+        try {
+          const body = await request("https://huggingface.co/" + id + "/raw/main/README.md");
+          if (
+            /(?:license:\s*[^\n]*(?:noncommercial|non-commercial|no-derivatives|by-nc|by-nd)|all rights reserved)/i.test(
+              body,
+            )
+          )
+            continue;
+          const org = id.split("/")[0].toLowerCase();
+          models.set(
+            id,
+            repoLinks(body).filter((repo) => repo.split("/")[0].toLowerCase() === org),
+          );
+        } catch {
+          trouble("modelCard");
+        }
+      }
+      item.repos = [...new Set([...item.repos, ...(models.get(id) ?? [])])].slice(0, 4);
+    }
+    delete item.models;
+  }
   return {
     counts,
     failures,
@@ -241,8 +284,15 @@ export async function discoverChannels(now, history, get = fetch, seeds = []) {
           lead.status = "verify original";
           continue;
         }
-        // Older project: a recent release may qualify. A recent social post alone cannot.
+        // A fresh demo can precede a tagged release. The announcement date
+        // never substitutes for the movie's own verified history.
         if (meta.fork || meta.archived || meta.disabled || meta.private || !meta.description) continue;
+        const demo = await recentDemoOf(meta, now, history, get).catch(() => null);
+        if (demo) {
+          rows.push({ ...demo, referral: lead.url });
+          lead.status = "verify original";
+          continue;
+        }
         const release = JSON.parse(
           String(await readPublic("https://api.github.com/repos/" + repo + "/releases/latest", 800000, get)),
         );

@@ -12,6 +12,8 @@ import {
 import {
   fromCreator,
   selectMedia,
+  mediaChoices,
+  originalFor,
   licenseCheck,
   newDemonstrations,
   captionTrack,
@@ -137,6 +139,72 @@ test("absolute links are only repinned for the actual maker, companion captions 
   assert.equal(captionTrack(doc, "docs/demo.mp4"), "docs/demo.en.vtt");
   assert.equal(captionTrack(doc, "docs/other.mp4"), undefined);
   assert.throws(() => licenseCheck("demo.mp4", license, "MIT does not cover recordings"), /rights/);
+});
+test("first party demos include related files, prefer captions and cannot cross the owner's boundary", () => {
+  const markdown = [
+    "[camera](docs/videos/front.mp4?raw=1)",
+    "[view](demo-silent.mp4)",
+    "[voice](https://raw.githubusercontent.com/example/reader/main/videos/hand-spoken.webm)",
+    "[long](https://github.com/example/reader/blob/main/demo-long.mp4)",
+    "[track](demo-long.en.vtt)",
+    "<video src='./docs/videos/front.mp4'>",
+  ].join("\n");
+  assert.deepEqual(mediaChoices(markdown, repo), [
+    "demo-long.mp4",
+    "videos/hand-spoken.webm",
+    "docs/videos/front.mp4",
+  ]);
+  for (const url of [
+    "https://github.com/example/reader/blob/other/videos/view.mp4",
+    "../videos/ok.mp4",
+    "docs/videos/../demo.mp4",
+    "//vendor/demo.mp4",
+    "https://evil.com/videos/ok.mp4",
+    "videos/fixture.mp4",
+    "videos/stock-footage.mp4",
+    "videos/dance.mp4?url=https://else",
+  ]) {
+    assert.deepEqual(mediaChoices("[see](" + url + ")", repo), []);
+  }
+});
+test("fallback checks the sibling history and its own notices at the same revision", async () => {
+  const sha = "a".repeat(40);
+  const r = {
+    name: repo,
+    description: "AI can translate a scanned document into speech",
+    license: "MIT",
+    publishedAt: date,
+  };
+  const links = "[first](docs/demo.mp4) [second](videos/hand.mp4)";
+  const commits = [];
+  const get = (parent) => async (url) => {
+    if (url.includes("commits/HEAD")) return Response.json({ sha, commit: { committer: { date } } });
+    if (url.includes("commits?path=")) {
+      commits.push(new URL(url).searchParams.get("path"));
+      return Response.json([{ commit: { committer: { date }, author: { date } } }]);
+    }
+    assert.ok(url.includes("/" + sha + "/"));
+    return new Response(
+      url.endsWith("/LICENSE")
+        ? license
+        : url.endsWith("videos/README.md")
+          ? parent
+          : url.endsWith("docs/README.md")
+            ? "Demo recordings"
+            : links,
+    );
+  };
+  const first = await originalFor(r, now, get("[original](hand.en.vtt)"));
+  assert.equal(first.path, "docs/demo.mp4");
+  const second = await first.nextMovie();
+  assert.equal(second.track, "videos/hand.en.vtt");
+  assert.equal(second.source, first.root + "videos/hand.mp4");
+  assert.deepEqual(commits, ["docs/demo.mp4", "videos/hand.mp4"]);
+  await assert.rejects((await originalFor(r, now, get("code only"))).nextMovie(), /rights/);
+  await assert.rejects(
+    originalFor({ ...r, demoOnly: true, demoPath: "unrelated.mp4" }, now, get("")),
+    /no official demo/,
+  );
 });
 test("freshness for older apps is tied to first addition of the clip, never a later edit", async () => {
   const stamp = { date };

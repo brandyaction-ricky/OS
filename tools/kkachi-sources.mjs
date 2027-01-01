@@ -257,25 +257,59 @@ function audioDetails(notes) {
 export const audioPolicy = (notes) => audioDetails(notes).mode;
 const mediaPath =
   /^(?:[\w-]+\/)*[\w.-]*(?:demo|walkthrough|agent[-_]\w+|showcase|tutorial|preview|example|intro|overview|screencast|quickstart|how[-_]to|recording|presentation|product[-_]video)[\w.-]*\.(?:mp4|webm|mov)$/i;
+// Accept only direct, project-relative demo files. Never follow page links or
+// interpret command lines, example filenames, external embeds or directory traversal.
+export function mediaChoices(readme, repo = "") {
+  const found = new Map();
+  const lines = readme.replace(/`{3}[\s\S]*?`{3}/g, "").split(/\r?\n/);
+  for (const line of lines) {
+    const links = line.matchAll(
+      /(?:\]\(\s*<?|(?:src|href)\s*=\s*["']|^\s*<?)([^\s<>"'()]+\.(?:mp4|webm|mov))(?:\?raw=(?:true|1))?(?=[>"')\s]|$)/gi,
+    );
+    for (const match of links) {
+      let path = match[1].replace(/^\.\//, "");
+      if (namePattern.test(repo)) {
+        for (const base of [
+          "https://raw.githubusercontent.com/" + repo + "/",
+          "https://github.com/" + repo + "/blob/",
+          "https://github.com/" + repo + "/raw/",
+        ]) {
+          if (path.startsWith(base) && /^(?:main|master)\//.test(path.slice(base.length)))
+            path = path.slice(base.length).replace(/^(?:main|master)\//, "");
+        }
+      }
+      if (
+        path.length >= 180 ||
+        !/^(?:[\w-]+\/)*[\w-][\w.-]*\.(mp4|webm|mov)$/i.test(path) ||
+        path.includes("..") ||
+        excluded.test(path) ||
+        /(?:\.cn|\.zh|\.vi|logo|banner|third.party|vendor|sponsor|reference-videos|stock-footage|(?:^|[\/_.-])(?:silent|muted?|no[-_]?audio|no[-_]?sound|fixture|dataset|input|output|stock|trailer|sample[-_]?data)(?:[\/_.-]|$))/i.test(
+          path,
+        )
+      )
+        continue;
+      if (
+        !mediaPath.test(path) &&
+        !/^(?:docs?\/|assets\/|public\/)?(?:demos?|videos?|showcase|walkthroughs?|recordings?|presentations?)\//i.test(
+          path,
+        )
+      )
+        continue;
+      const score =
+        Number(!!captionTrack(readme, path)) * 8 +
+        Number(/voice[-_]?over|narrat|spoken|with[-_]?(?:audio|sound)|interview|subtitled/i.test(path)) * 4 +
+        Number(/voice.?over|narrat|spoken|with (?:sound|audio)|interview|subtitled|配音|음성/i.test(line)) *
+          2 +
+        Number(/walkthrough|presentation|screencast/i.test(path));
+      if (!found.has(path) || score > found.get(path)) found.set(path, score);
+      if (found.size >= 24) break;
+    }
+    if (found.size >= 24) break;
+  }
+  return [...found.keys()].sort((a, b) => found.get(b) - found.get(a)).slice(0, 3);
+}
 export function selectMedia(readme, repo = "") {
-  // Convert only the same project's absolute URLs to relative paths, then fetch by pinned SHA.
-  if (namePattern.test(repo))
-    for (const base of [
-      "https://raw.githubusercontent.com/" + repo + "/",
-      "https://github.com/" + repo + "/blob/",
-      "https://github.com/" + repo + "/raw/",
-    ])
-      for (const branch of ["main", "master"]) readme = readme.replaceAll(base + branch + "/", "");
-  const files = [
-    ...readme.matchAll(/(?:\]\(|(?:src|href)=["'])(?:\.\/)?([\w./-]+\.(?:mp4|webm|mov))(?=[)"'\s])/gi),
-  ].map((x) => x[1]);
-  return files.find(
-    (f) =>
-      f.length < 180 &&
-      mediaPath.test(f) &&
-      !excluded.test(f) &&
-      !/(?:\.cn|\.zh|\.vi|logo|banner|third.party|vendor|sponsor|reference-videos|stock-footage)/i.test(f),
-  );
+  return mediaChoices(readme, repo)[0];
 }
 export function licenseCheck(file, license, notes) {
   if (
@@ -325,10 +359,27 @@ export async function originalFor(row, now, get = fetch) {
   if (row.creatorDemo) {
     const checked = fromCreator(row.meta, readme, now, []);
     if (!checked || checked.name !== name) throw Error("editorial hold");
-    row = { ...checked, demoOnly: row.demoOnly };
+    row = { ...checked, demoOnly: row.demoOnly, demoPath: row.demoPath, referral: row.referral };
   }
-  const path = selectMedia(readme, name);
-  if (!path) throw Error("no official demo");
+  const files = mediaChoices(readme, name);
+  // For old projects, the date of a newly added movie cannot validate a sibling.
+  const paths = row.demoOnly ? files.filter((path) => path === row.demoPath) : files;
+  if (!paths.length) throw Error("no official demo");
+  const resolveFile = async (index) => {
+    const path = paths[index];
+    try {
+      const verified = await verifyMovie({ row, base, sha, raw, root, readme, read, path, now, get });
+      if (index + 1 < paths.length) verified.nextMovie = () => resolveFile(index + 1);
+      return verified;
+    } catch (error) {
+      if (index + 1 < paths.length && ["old video", "source", "size"].includes(error.message))
+        return resolveFile(index + 1);
+      throw error;
+    }
+  };
+  return resolveFile(0);
+}
+async function verifyMovie({ row, base, sha, raw, root, readme, read, path, now, get }) {
   const dir = path.slice(0, path.lastIndexOf("/") + 1);
   const parent = dir
     ? await read(dir + "README.md").catch((e) => {
@@ -393,7 +444,11 @@ export async function originalFor(row, now, get = fetch) {
     licensePath,
     path,
     source: root + path,
-    track: captionTrack(readme, path),
+    track:
+      captionTrack(readme, path) ||
+      (dir && captionTrack(parent, path.slice(dir.length))
+        ? dir + captionTrack(parent, path.slice(dir.length))
+        : undefined),
     raw: raw + path,
     sample: /sample data|mock data|simulated demo/i.test(context),
   };
@@ -472,25 +527,22 @@ export async function findCreatorDemos(now, prior = [], get = fetch) {
     '"mp4" "gesture" AI',
     '"mp4" "blind" AI',
     '"mp4" "single photo"',
-    '"mp4" "robot arm"',
+    '"mp4" "voice assistant"',
+    '"mp4" "robot"',
+    '"mp4" "multimodal"',
+    '"mp4" "speech" AI',
+    '"demo video" "narrated" AI',
     '"mp4" narrated',
     '"mp4" voiceover',
     '"mp4" "srt" AI',
-    '"mp4" "narration"',
     '"mp4" "transcript" AI',
     '"mp4" "spoken" AI',
     '"mp4" "subtitles" AI',
     '"mp4" "walkthrough" AI',
-    '"mp4" "pitch" AI',
     '"mp4" "语音"',
     '"demo.mp4" AI',
-    '"mp4" agent',
     '"mp4" voice',
-    '"mp4" Claude',
-    '"mp4" LLM',
     '"webm" AI',
-    '"mp4" Gemini',
-    '"mp4" robot',
   ];
   const rows = new Map();
   const known = new Set(prior.map((v) => v.source?.split("/").slice(3, 5).join("/").toLowerCase()));
@@ -563,6 +615,35 @@ export async function findCreatorDemos(now, prior = [], get = fetch) {
   return found.sort((a, b) => b.signal - a.signal || b.stars - a.stars || a.name.localeCompare(b.name));
 }
 
+// Only a newly added first-party file can make an older project eligible.
+export async function recentDemoOf(meta, now, prior, get = fetch) {
+  const n = meta.full_name;
+  if (!namePattern.test(n) || n.includes("..") || meta.fork || meta.private || meta.disabled || meta.archived)
+    return;
+  const readme = String(
+    await readPublic("https://raw.githubusercontent.com/" + n + "/HEAD/README.md", 320000, get),
+  );
+  const files = mediaChoices(readme, n);
+  if (!files.length || contested.test(readme)) return;
+  const doc = async (f) =>
+    String(await readPublic("https://raw.githubusercontent.com/" + n + "/HEAD/" + f, 320000, get));
+  const terms = await doc("LICENSE").catch(() => doc("LICENSE.md"));
+  const license = { spdx_id: licenseCheck(files[0], terms, readme).type };
+  for (const path of files) {
+    const history = await metadata(
+      "/repos/" + n + "/commits?path=" + encodeURIComponent(path) + "&sha=HEAD&per_page=2",
+      get,
+    );
+    const when = history[0]?.commit.committer.date;
+    if (history.length !== 1 || !isRecent(when, now) || !isRecent(history[0].commit.author.date, now))
+      continue;
+    const r = fromCreator({ ...meta, license, created_at: when }, readme, now, prior);
+    if (r) {
+      return { ...r, demoOnly: true, demoPath: path };
+    }
+  }
+}
+
 // An older repository is not news. Only accept an original demonstration
 // added for the first time during the window, and date the demo, not the app.
 export async function newDemonstrations(now, prior = [], get = fetch) {
@@ -571,18 +652,20 @@ export async function newDemonstrations(now, prior = [], get = fetch) {
   const known = new Set(prior.map((h) => h.source?.split("/").slice(3, 5).join("/").toLowerCase()));
   // Search for new recordings, not for arbitrary pushes to a product with an old movie.
   for (const term of [
+    '"narrated" "demo"',
+    '"voiceover" "demo"',
+    '"walkthrough" "mp4"',
+    '"voice" "demo.mp4"',
+    '"narrated" "video" AI',
+    '"demo video" "audio"',
     '"gesture" "demo video"',
     '"screen recording" "AI demo"',
-    '"narrated demo"',
-    '"demo video" voiceover',
     '"demo.mp4" AI',
-    '"demo video" Claude',
-    '"demo.mp4" agent',
     '"demo video" AI',
     '"demo video" "voice"',
   ]) {
     const q = "is:public " + term + " committer-date:>=" + since;
-    const params = new URLSearchParams({ q, per_page: "90" });
+    const params = new URLSearchParams({ q, per_page: "64" });
     try {
       const page = await metadata("/search/commits?" + params, get);
       for (const item of page.items) {
@@ -614,27 +697,10 @@ export async function newDemonstrations(now, prior = [], get = fetch) {
   await Promise.all(
     Array.from({ length: 4 }, async () => {
       while (queue.length) {
-        const meta = queue.shift(),
-          n = meta.full_name;
+        const meta = queue.shift();
         try {
-          const readme = String(
-            await readPublic("https://raw.githubusercontent.com/" + n + "/HEAD/README.md", 320000, get),
-          );
-          const path = selectMedia(readme, n);
-          if (!path || contested.test(readme)) continue;
-          const doc = async (f) =>
-            String(await readPublic("https://raw.githubusercontent.com/" + n + "/HEAD/" + f, 320000, get));
-          const terms = await doc("LICENSE").catch(() => doc("LICENSE.md"));
-          meta.license = { spdx_id: licenseCheck(path, terms, readme).type };
-          const history = await metadata(
-            "/repos/" + n + "/commits?path=" + encodeURIComponent(path) + "&sha=HEAD&per_page=2",
-            get,
-          );
-          const when = history[0]?.commit.committer.date;
-          if (history.length !== 1 || !isRecent(when, now) || !isRecent(history[0].commit.author.date, now))
-            continue;
-          const r = fromCreator({ ...meta, created_at: when }, readme, now, prior);
-          if (r) results.push({ ...r, demoOnly: true });
+          const result = await recentDemoOf(meta, now, prior, get);
+          if (result) results.push(result);
         } catch (e) {
           if (e.message === "rate") queue.length = 0;
         }
