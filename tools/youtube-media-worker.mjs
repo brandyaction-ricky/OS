@@ -27,6 +27,7 @@ import { shortformDiagramCapabilities } from "./shortform-diagrams.mjs";
 import { checkShortformRuntime,probeShortform,renderShortform } from "./shortform-renderer.mjs";
 import { adWebStory,adWebTheme } from "../lib/ad-web-short.mjs";
 import { parseHelpers, splitPieces } from "./myin-split.mjs";
+import { takeInserts } from "./scene-inserts.mjs";
 
 const osUrl = (process.env.OS_URL ?? "").replace(/\/$/, "");
 const local = process.argv.includes("--local");
@@ -1251,7 +1252,7 @@ async function webShortSheets(job, work, videoDir) {
 }
 /**
  * 음악 창고 (대표 2026-12-24 「각 포맷별 엔진이 그 음악창고를 읽을 수 있게」): the songs the OS picked for a video, fetched into its work folder
- * once (at ③ and again at ④) with their list, music/songs.json. Every engine reads that one list and lays the songs its own way: r16.py by
+ * once (at ③ and again at ④ and the full 풀링 video) with their list, music/songs.json. Every engine reads that one list and lays the songs its own way: r16.py by
  * itself, 기본 화면 through storeMusic, 관점 전달형 through storeTracks, 베마이 through render.py --music. No list = the engine's own songs.
  */
 const songList = (work) => path.join(work, "music", "songs.json");
@@ -1413,9 +1414,12 @@ export async function screen(job, work, videoDir, out, mode = []) {
     "--photos", path.join(work, "assets", "situations"), "--captures", path.join(videoDir, "captures"), ...mode],
     { ...myinEnv(), FFMPEG: process.env.MINDMAP_FFMPEG || "ffmpeg" }, qaOf(out), () => "WORKER_SCREEN_FAILED");
 }
-/** The 1.3 s opening clip comes before the voice in a 베마이 video: its YouTube subtitles move by as much. */
-export const BASIC_OPENING_SECONDS = 1.3;
-const drawerOf = (job) => job.renderer === "basic" ? basic : job.renderer === "broll" ? (job.storyboard?.look === "screen" ? screen : broll) : job.renderer === "r16" ? r16 : webShort;
+const drawerOf = (job) => {
+  const draw = job.renderer === "basic" ? basic : job.renderer === "broll" ? (job.storyboard?.look === "screen" ? screen : broll) : job.renderer === "r16" ? r16 : webShort;
+  return async (...args) => { await takeInserts(job.storyboard, args[1], fetchTo); return draw(...args); };   // 장면에 넣은 그림 · 영상
+};
+/** Says this PC's renderers show the files put in scenes; the OS keeps a video that has them for such a PC. */
+const insertClaim = { inserts: true };
 const ownRenderer = (job) => job.renderer === "web" || job.renderer === "broll" || job.renderer === "basic" || job.renderer === "r16";
 const hasPhotos = (job) => job.renderer === "web" || job.storyboard?.look === "screen";
 const srtTime = (s) => { const ms = Math.round(s * 1000); return `${String(Math.floor(ms / 3_600_000)).padStart(2, "0")}:${String(Math.floor(ms / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`; };
@@ -1428,7 +1432,7 @@ export const webShortSrt = (subtitles) => subtitles.map(([a, b, text], i) => `${
  */
 export async function processMyinPrep() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_prep_claim", music: true, ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
+  const job = await call({ action: "myin_prep_claim", music: true, ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) });
   if (job.idle) return false;
   current = { step: "download", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1596,7 +1600,7 @@ async function oldSheets(previous, videoDir, myinDir, style) {
 export async function processMyinRedraw() {
   if (!myinPkg || !existsSync(redrawScript)) return false;
   // An OS without this step (or one that fails to answer) never holds up the preparation after it; a changed engine still stops here.
-  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) })
+  const job = await call({ action: "myin_redraw_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) })
     .catch((error) => { if (error.code === "MYIN_ENGINE_DIFFERENT") throw error; console.error(`myin sheets redraw claim: ${error.message}`); return { idle: true }; });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
@@ -1758,7 +1762,7 @@ async function drawStills(job, lease, { videoDir, myinDir }, drawEnv) {
 export async function processMyinClips() {
   if (!myinPkg) return false;
   const stills = stillsReady() ? { stills: true } : {};
-  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }), ...stills });
+  const job = await call({ action: "myin_clips_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }), ...stills });
   if (job.idle) return false;
   current = { step: "drawing", runId: job.runId };
   const lease = { runId: job.runId, lease: job.lease };
@@ -1890,7 +1894,7 @@ async function patchFinal(job, work, videoDir) {
 
 export async function processMyinFinal() {
   if (!myinPkg) return false;
-  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...pcField }) });
+  const job = await call({ action: "myin_final_claim", ...(local ? { engine: engine() } : { music: true, ...shortClaim, ...brollClaim, ...basicClaim, ...r16Claim, ...screenClaim, ...insertClaim, ...pcField }) });
   if (job.idle) return false;
   stamp("claimed", job.runId);
   current = { step: "drawing", runId: job.runId };
@@ -1901,6 +1905,7 @@ export async function processMyinFinal() {
     const env = layoutEnv(myinEnv(), job.layout);
     // ④ sound edits made after the preparation reach the render in the storyboard the OS hands out with the job.
     if (job.storyboard) writeFileSync(path.join(videoDir, "myin_storyboard.json"), JSON.stringify(job.storyboard, null, 1));
+    if (job.music) await takeSongs(job, work);   // 풀링: the songs its ③ picked, or more of them; no list = those of ③ are here
     writeSubtitles(videoDir, job.subtitlesAss);
     // 빠른 미리보기 (「영상 편집 반복 방식 v0.1」 ③, 대표 2026-12-08): Logan's engine draws 10 frames a second (the split helpers get the
     // same MYIN_FINAL_FPS), the finished video goes up at 960×540 and the handouts wait for the 1080p video after it.
@@ -1909,10 +1914,9 @@ export async function processMyinFinal() {
     if (ownRenderer(job)) {
       // the picture and the voice (brought to −14 LUFS) in one pass; its subtitles are drawn in and also go to YouTube as SRT
       await drawerOf(job)(job, work, videoDir, video);
-      const shift = job.renderer === "basic" ? BASIC_OPENING_SECONDS : 0;
-      // r16: the engine's own subtitle timing (it joins the chapters with its own gap), written next to the video
-      if (job.renderer === "r16") renameSync(video.replace(/\.mp4$/, ".srt"), path.join(videoDir, "subs_youtube.srt"));
-      else writeFileSync(path.join(videoDir, "subs_youtube.srt"), webShortSrt((job.storyboard.subtitles ?? []).map(([a, b, text]) => [a + shift, b + shift, text])));
+      // written next to the video with its own times: r16 joins the chapters with its own gap, 베마이 has its opening clip after the first sentence
+      if (job.renderer === "r16" || job.renderer === "basic") renameSync(video.replace(/\.mp4$/, ".srt"), path.join(videoDir, "subs_youtube.srt"));
+      else writeFileSync(path.join(videoDir, "subs_youtube.srt"), webShortSrt(job.storyboard.subtitles ?? []));
       // 피드용 1:1 · 4:5 (asked for on the OS): the same story drawn in each frame, with the same voice
       for (const size of Object.keys(job.sizeUploadUrls ?? {})) await webShort(job, work, videoDir, path.join(videoDir, `final_${size.replace(":", "x")}.mp4`), ["--format", size]);
     } else if (job.layout === "short") {

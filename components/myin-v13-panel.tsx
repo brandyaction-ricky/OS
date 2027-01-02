@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import type { MusicGap } from "@/lib/music-store";
+import { MUSIC_UNDERS, type MusicGap } from "@/lib/music-store";
 import { MUSIC_PAGE } from "@/lib/youtube-process/navigation";
 
 import { makeView, queueText, stepMinutes, storyboardMinutes, type MakeFacts, type MakeView, type StepCount, type VoiceQueue } from "@/lib/myin-voice-queue";
@@ -59,12 +59,14 @@ interface MyinRun { id: string; status: string; stage: string;
   /** 고친 문장만 다시 (2026-11-16): with a changed script, how many paragraphs the earlier voice already has, and the text to make. */
   voiceReuse?: { keep: number; make: number; text: string } | null;
   sound: { report: string; at: string; edited?: { name: string; at: string } } | null; local: { by: string; name: string } | null; localFinish?: { by: string; name: string } | null; localReady: boolean;
+  /** 장면에 넣은 그림 · 영상: how many; null = this renderer takes none. */ inserts?: number | null; thumbFirst?: boolean;
   clipsStale?: string[] | null; photoCredits?: Record<string, { source: string; license: string; url: string | null }>;
   voiceFixes?: MyinVoiceFixView[]; voiceCheck?: MyinVoiceCheckView | null; voiceDirs?: Record<string, [string, string][]> | null; voiceFixable?: boolean; voiceChanged?: { at: string; count: number } | null;
   style?: { id: string; name: string; version: number; channel: string } | null; settings?: RunSettings | null;
   /** B-roll: the 화면 스타일 the saved storyboard was made in ("" = 기본); null before one is saved. */ storyboardLook?: string | null;
   /** 대기 순서: a step waiting for the render PC — what it is on now and what goes first. */ voiceQueue?: VoiceQueue | null;
   /** 음악 창고: the empty slots of this video's channel · 형식, for the engines that play the store's songs only. */ musicGap?: MusicGap | null;
+  /** 음악 볼륨: dB under the voice; null = this renderer has a level of its own. */ musicUnder?: number | null;
   /** About how long the render PC spends on the step now (lib/myin-voice-queue.ts). */ stepMinutes?: number | null;
   /** 진행률 (요청 2026-12-29): the step at work — minutes left, what its computer is on, what of it is really finished. */ work?: { left: number; doing: string | null; count: StepCount | null } | null;
   /** Real seconds of the finished steps; the voice's length; its 쉼 점검 reading going on. */ took?: Record<string, number>; voiceSeconds?: number | null; voiceAgain?: boolean }
@@ -127,6 +129,13 @@ const KIND: Record<string, string> = { people: "인물 사진", situations: "상
 function MusicGapNote({ gap }: { gap: MusicGap }) {
   const all = gap.empty.length === 3;
   return <p className="yt-note yt-warn">음악 창고의 「{gap.place}」 {gap.empty.join(" · ")} 칸에 고른 곡이 없어요. {all ? "이대로 만들면 배경음악 없이 목소리와 효과음만 들어가요." : "이대로 만들면 빈 구간은 다른 칸의 곡이 이어져요."} <Link href={MUSIC_PAGE.href} style={{ textDecoration: "underline" }}>음악 창고에서 곡 고르기</Link></p>;
+}
+
+/** 음악 볼륨 (요청 2026-12-31): 풀링 · 최신정보형 · 키 videos; changed after the picture is drawn, only the sound is made again. */
+function MusicLevel({ run, disabled, onPick }: { run: MyinRun; disabled: boolean; onPick: (under: number) => void }) {
+  return <div className="yt-actions"><label className="yt-style-pick">음악 볼륨<select value={run.musicUnder ?? ""} disabled={disabled} onChange={(event) => onPick(Number(event.target.value))}>
+    {MUSIC_UNDERS.map(([under, name]) => <option key={under} value={under}>{name}</option>)}</select></label>
+    <small>고르면 바로 저장돼요. 목소리는 그대로이고 배경음악만 커지거나 작아져요. 다음에 영상을 만들 때 들어가요.</small></div>;
 }
 
 function RunState({ run }: { run: MyinRun }) {
@@ -322,6 +331,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
     }
     finally { await load(); setBusy((now) => now === label ? "" : now); }
   };
+  const musicLevel = (now: MyinRun) => <MusicLevel run={now} disabled={Boolean(busy) || working} onPick={(under) => void act("music", () => post("/myin", "PATCH", { action: "music_under", runId: now.id, under }))} />;
   const post = (path: string, method: "POST" | "PATCH", body: Record<string, unknown>) =>
     apiRequest(`/api/v1/content/youtube-automation${path}`, { method, token: accessToken, body: JSON.stringify(body) });
   // 1단계 파일 내려받기 (owner request 2026-10-28): the processed voice joined from its parts, and the subtitles as SRT or as Logan's ASS.
@@ -618,6 +628,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run?.renderer === "basic" ? <p className="yp-hint">이 영상은 베마이 관점형이라 내 AI가 장면마다 가운데 문장 · 캐릭터 자세 · 말풍선을 정해요. 화면은 검은 바탕에 빨간 자막 띠로 그려져요.</p> : null}
       {run?.renderer === "r16" ? <p className="yp-hint">이 영상은 풀링 r16 엔진(시험)이라 내 AI가 엔진 규칙대로 장면을 설계해요. 엔진 점검에 걸린 곳은 점검 시트 아래에 줄로 보여요.</p> : null}
       {run?.musicGap && !run.final ? <MusicGapNote gap={run.musicGap} /> : null}
+      {run && run.musicUnder != null && !materials ? musicLevel(run) : null}
       {run?.renderer === "broll" && (run.storyboardLook ?? run.settings?.look) === "screen" ? <p className="yp-hint">이 영상은 화면 스타일 「익숙한 화면」이라 내 AI가 말마다 카톡 · 설정 · 영수증 같은 화면과 사진 · 움짤 · 웹페이지를 정해요. 대화와 숫자는 설명용 예시라는 한 줄과 사진 · 웹페이지 출처가 유튜브 설명란에 저절로 붙어요.</p>
         : run?.renderer === "broll" ? <p className="yp-hint">이 영상은 관점 전달형이라 내 AI가 대표의 실사 클립에서 장면을 골라요. <Link className="yp-lnk" href="/content/broll">클립 창고 보기 · 빼 두기 →</Link></p> : null}
       {run?.stage === "words_ready" ? <>
@@ -690,7 +701,7 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {/* 점검 시트 장면 의견 (직원 요청 11-12): the sheets cut into scenes with a note box under each; 내 AI sends a 수정안 per scene, applied one by one. */}
       {run ? <MyinSceneNotes projectId={sourceId} runId={run.id} token={accessToken} short={short} columns={run.renderer ? 4 : 3} storyboardAt={run.storyboard?.at ?? ""} sheetCount={run.prepared?.sheets ?? 0}
         sheets={sheets} open={sheetsOpen} onOpen={(open) => { setSheetsOpen(open); if (open && !sheets) void showSheets(); }} refresh={`${run.review?.at}|${run.storyboard?.at}|${run.prepared?.at}`}
-        canSend canApply={!materials && ["storyboard_review", "clips_review"].includes(run.stage)} afterConfirm={materials} canOrder={materials && run.stage === "final_ready"} onChanged={load} redraw={run.prepared?.redraw ?? null}
+        inserts={run.inserts ?? null} thumbFirst={run.thumbFirst} canSend canApply={!materials && ["storyboard_review", "clips_review"].includes(run.stage)} afterConfirm={materials} canOrder={materials && run.stage === "final_ready"} onChanged={load} redraw={run.prepared?.redraw ?? null}
         onRedraw={() => act("sheets_redraw", () => post("/myin", "PATCH", { action: "sheets_redraw", runId: run.id }))} /> : null}
       {run?.sound?.report ? <details className="yt-details"><summary>자동 선곡표</summary>
         <pre style={{ whiteSpace: "pre-wrap", fontSize: 12, maxHeight: 360, overflow: "auto", margin: 0 }}>{run.sound.report}</pre></details> : null}
@@ -750,8 +761,10 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
       {run && materials && run.stage === "prep_ready" && !run.prepared?.misses.length ? <>
         {short ? null : run.sound ? <MyinSoundEditor runId={run.id} token={accessToken} editable={!busy} onSaved={load} />
           : run.musicGap ? <MusicGapNote gap={run.musicGap} />
+          : run.musicUnder != null ? null
           : engine ? <p className="yt-note">이 영상의 음악과 효과음은 저절로 들어가요. 여기서 따로 고르지 않아요.</p>
           : <p className="yt-note">이 영상은 사운드 창고 전 패키지로 시작해 음악은 기획표대로 들어가요. 새로 시작하는 영상부터 여기서 고칠 수 있어요.</p>}
+        {run.musicUnder != null ? musicLevel(run) : null}
         {run.sound?.edited ? <small>{run.sound.edited.name} 사운드 수정 · {when(run.sound.edited.at)}</small> : null}
         {run.voiceChanged ? <p className="yt-note yt-warn">최종 검토 피드백 {run.voiceChanged.count}곳의 음성을 다시 만들었어요 · {when(run.voiceChanged.at)}. 전체 영상을 다시 만들어야 새 음성이 들어가요.</p> : null}
         <div className="yt-run"><div className="yt-run-head">
@@ -803,8 +816,8 @@ export function MyinV13Panel({ sourceId, finalNote, embedded = false, onFinal, v
         <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("sizes", () => post("/myin", "PATCH", { action: "final", runId: run.id, sizes: true }))}>{busy === "sizes" ? "시작하는 중…" : "피드용 1:1 · 4:5도 만들기"}</button>
         <small>인스타그램 · 페이스북 피드용이에요. 같은 장면을 정사각형과 4:5 화면에 맞춰 그리고, 세로 영상도 함께 새 버전으로 만들어요(2분쯤).</small></div> : null}
       {run?.stage === "final_ready" && run.clipsReview && !short ? <div className="yt-actions">
-        <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("reopen", () => post("/myin", "PATCH", { action: "reopen", runId: run.id }))}>{busy === "reopen" ? "여는 중…" : run.sound ? "4단계로 돌아가 사운드 고치기" : "4단계로 돌아가 다시 만들기"}</button>
-        <small>{run.renderer ? "" : "고친 뒤 [빠른 미리보기] 또는 "}[전체 영상 만들기]를 누르면 새 영상이 다음 버전으로 올라와요.</small></div> : null}
+        <button type="button" className="secondary-button" disabled={Boolean(busy)} onClick={() => void act("reopen", () => post("/myin", "PATCH", { action: "reopen", runId: run.id }))}>{busy === "reopen" ? "여는 중…" : run.sound ? "4단계로 돌아가 사운드 고치기" : run.musicUnder != null ? "4단계로 돌아가 음악 볼륨 바꾸기 · 다시 만들기" : "4단계로 돌아가 다시 만들기"}</button>
+        <small>{run.renderer ? "" : "고친 뒤 [빠른 미리보기] 또는 "}[전체 영상 만들기]를 누르면 새 영상이 다음 버전으로 올라와요.{run.musicUnder != null ? " 음악 볼륨만 바꾸면 그림은 그대로 두고 소리만 새로 입혀요." : ""}</small></div> : null}
       {run?.final ? finalNote ?? <p className="yt-note">이어폰으로 소리를 확인한 뒤 <a href={`/content/production?sourceId=${sourceId}`}>제작 현황 › 제작 자산·전체 승인 현황</a>에서 대표가 최종 영상·업로드 자료를 승인하고, <a href={`/content/publishing?sourceId=${sourceId}`}>⑥ 발행·업로드</a>에서 [OS 완성본 쓰기]로 올립니다. 업로드 자료는 ⑦ 유튜브 관리에서 만듭니다. 자막 파일과 엔드 스크린은 유튜브 스튜디오에서 사람이 합니다.</p> : null}
     </Step>
     </>)}

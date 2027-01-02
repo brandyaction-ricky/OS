@@ -12,7 +12,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ action: string }> };
 // accountKey (다채널 2단계): which of the person's accounts on the platform; none = their first (screens before then).
-const inputSchema = z.object({ platform: z.enum(["instagram", "threads"]), ownerId: z.string().uuid().optional(), accountKey: z.string().regex(/^[0-9a-f]{24}$/).optional(), teamShared: z.boolean().optional() });
+const inputSchema = z.object({ platform: z.enum(["instagram", "threads"]), ownerId: z.string().uuid().optional(), accountKey: z.string().regex(/^[0-9a-f]{24}$/).optional(), teamShared: z.boolean().optional(),
+  /** start: an Instagram account to post with, next to the read-only 통합 로그인. */ purpose: z.literal("publish").optional() });
 
 export async function GET(request: Request, context: Context) {
   try {
@@ -33,9 +34,9 @@ export async function POST(request: Request, context: Context) {
     if (action === "start") {
       assertConnectionAccess(actor, { owner_id: ownerId }, "reconnect");
       if (metaMode() === "mock") return NextResponse.json({ mock: true, connection: await saveMetaConnection(actor.id, input.platform) });
-      const unified = input.platform === "instagram" && unifiedEnabled();
-      if (unified && (actor.type !== "user" || actor.role !== "admin")) throw new ApiError(403, "ADMIN_REQUIRED", "Instagram 통합 로그인은 관리자만 시작할 수 있습니다.");
-      const state = createMetaState(actor.id, input.platform, unified);
+      const readOnly = input.platform === "instagram" && unifiedEnabled(), unified = readOnly && input.purpose !== "publish";
+      if (readOnly && (actor.type !== "user" || actor.role !== "admin")) throw new ApiError(403, "ADMIN_REQUIRED", "Instagram 연결은 관리자만 시작할 수 있습니다.");
+      const state = createMetaState(actor.id, input.platform, unified, readOnly && !unified);
       const authorizationUrl = unified ? unifiedAuthorizationUrl(state.nonce, metaRedirectUri()) : metaAuthorizationUrl(input.platform, state.nonce);
       const response = NextResponse.json({ authorizationUrl, mock: false }, { headers: { "Cache-Control": "no-store" } });
       response.cookies.set(META_COOKIE, state.cookie, { httpOnly: true, secure: true, sameSite: "lax", path: "/api/v1/meta", maxAge: 600 });

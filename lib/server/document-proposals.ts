@@ -44,12 +44,29 @@ export async function createCanonicalProposal(actor: RequestActor, current: {
     agent_key_id: actor.type === "agent" ? actor.id : null,
     status: "open",
     requested_approver_id: approver,
-    ...(team ? { author_note: note } : { note }),
+    ...(team || actor.type === "agent" ? { author_note: note } : { note }),
   }).select("id,document_id,base_version,title,content_md,folder,brand,team,tags,author_id,agent_key_id,status,created_at").single();
   if (error || !data) throw new ApiError(error?.code === "42P01" ? 503 : 400,
     error?.code === "42P01" ? "PROPOSAL_SETUP_PENDING" : "PROPOSAL_CREATE_FAILED",
     error?.code === "42P01" ? "개발 DB의 변경 제안 기능 적용이 필요합니다." : "변경 제안을 저장하지 못했습니다.");
   return data;
+}
+
+/** This key's file proposal (upload_file attach) still waiting on the same version of the document; the next file joins it. */
+export async function openFileProposal(actor: RequestActor, current: { id: string; current_version: number }) {
+  if (actor.type !== "agent") return null;
+  const { data, error } = await createServiceSupabase().from("os_document_proposals").select("id,content_md,author_note")
+    .eq("document_id", current.id).eq("agent_key_id", actor.id).eq("status", "open").eq("base_version", current.current_version)
+    .like("author_note", "파일 연결:%").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new ApiError(400, "PROPOSAL_READ_FAILED", "먼저 붙인 파일의 제안을 확인하지 못했습니다. 잠시 뒤 다시 붙여 주세요.");
+  return data as { id: string; content_md: string; author_note: string } | null;
+}
+
+export async function closeJoinedProposal(id: string, into: string) {
+  const at = new Date().toISOString();
+  const { error } = await createServiceSupabase().from("os_document_proposals")
+    .update({ status: "withdrawn", note: `다음 파일과 한 제안으로 합쳤어요 (${into}).`, decided_at: at, updated_at: at }).eq("id", id).eq("status", "open");
+  if (error) console.error("joined file proposal left open", error.message);
 }
 
 /**

@@ -14,6 +14,7 @@ import { approverChoices, canDecideProposal } from "@/lib/knowledge/access";
 import type { KnowledgeDocument,DocumentVersion } from "@/lib/types";
 import { apiRequest } from "@/lib/api-client";
 import { LONG_CANON_LETTERS, type CanonListDocument } from "@/lib/knowledge/canon-list";
+import { WorkMap } from "./work-map";
 import { ENTRY_DOCUMENT, ISSUE_LABELS, REGISTRY_DOCUMENTS, ROLE_GROUPS, ROUTING_DOCUMENT, roleGroup } from "@/lib/knowledge/registry";
 
 const KnowledgeDocumentPage=dynamic(()=>import("./editor").then(module=>module.KnowledgeDocumentPage),{loading:()=> <Empty>문서를 불러오는 중…</Empty>});
@@ -25,7 +26,7 @@ export function KnowledgeCanon(){
   const {state,canonList,loading,error,command,notify,refresh,actor}=useKnowledge(),params=useSearchParams(),router=useRouter();
   const [searchText,setSearchText]=useState("");
   const [q,setQ]=useState(""),[page,setPage]=useState(0),[busy,setBusy]=useState(false);
-  const tab=params.get("tab")==="library"?"library":"canon",folder=params.get("folder")??"",filter=params.get("filter")??"all";
+  const tab=params.get("tab")==="library"?"library":params.get("tab")==="map"?"map":"canon",folder=params.get("folder")??"",filter=params.get("filter")??"all";
   const everything:CanonListDocument[]=canonList?.documents??state.documents.filter(d=>d.status==="canonical");
   const all=everything.filter(d=>tab==="library"?d.library:!d.library);
   const libraryCount=everything.filter(d=>d.library).length;
@@ -50,9 +51,12 @@ export function KnowledgeCanon(){
   const osRules=all.filter(d=>!mapped.has(d.id)&&d.folder.startsWith("00_Skills"));
   const unmapped=all.filter(d=>!mapped.has(d.id)&&!d.folder.startsWith("00_Skills")).sort((a,b)=>a.folder.localeCompare(b.folder,"ko")||a.title.localeCompare(b.title,"ko"));
   const docLink=(id:string,label?:string)=>{const d=byId.get(id);return d?<Link href={`/knowledge/canon/${d.id}`}>{label??d.title}</Link>:<span>{label??"볼 수 없는 문서"}</span>;};
-  return <>
-    <Header title="회사 정본" description={tab==="library"?"근거·참고 원문이에요. 지우지 않고 주소와 내용 그대로 두며, 검색과 AI 참조도 그대로 돼요.":"일할 때 따르는 회사 기준이에요. 고칠 점은 변경 제안으로 보내면 승인 뒤 새 버전이 돼요."}><Link className="secondary-button" href="/knowledge/review?tab=todo">정본 검토</Link></Header>
-    <nav className="kw-tabs"><Link aria-current={tab==="canon"?"page":undefined} href="/knowledge/canon">정본<span className="kw-count kw-count-quiet">{everything.length-libraryCount}</span></Link><Link aria-current={tab==="library"?"page":undefined} href="/knowledge/canon?tab=library">자료실<span className="kw-count kw-count-quiet">{libraryCount}</span></Link></nav>
+  const header=<>
+    <Header title="회사 정본" description={tab==="map"?"작업과 단계를 고르면 그때 여는 정본만 보여요.":tab==="library"?"근거·참고 원문이에요. 지우지 않고 주소와 내용 그대로 두며, 검색과 AI 참조도 그대로 돼요.":"일할 때 따르는 회사 기준이에요. 고칠 점은 변경 제안으로 보내면 승인 뒤 새 버전이 돼요."}><Link className="secondary-button" href="/knowledge/review?tab=todo">정본 검토</Link></Header>
+    <nav className="kw-tabs"><Link aria-current={tab==="canon"?"page":undefined} href="/knowledge/canon">정본<span className="kw-count kw-count-quiet">{everything.length-libraryCount}</span></Link><Link aria-current={tab==="map"?"page":undefined} href="/knowledge/canon?tab=map">작업 지도</Link><Link aria-current={tab==="library"?"page":undefined} href="/knowledge/canon?tab=library">자료실<span className="kw-count kw-count-quiet">{libraryCount}</span></Link></nav>
+  </>;
+  if(tab==="map")return <>{header}<WorkMap maps={canonList?.maps??[]} documents={byId} params={params} query={query}/></>;
+  return <>{header}
     {tab==="canon"&&issues.length>0&&<details className="kw-conflict kw-registry-warn"><summary>업무 표가 정본이 아닌 문서 {issues.length}곳을 가리키고 있어요 — AI와 직원이 이 기준을 열지 못하거나 확정되지 않은 내용을 따를 수 있어요</summary><ul>{issues.map(r=><li key={r.key}><strong>{r.scope||r.key}</strong><span className="kw-review-badge kw-tone-warn">{ISSUE_LABELS[r.issue as keyof typeof ISSUE_LABELS]??r.issue}</span>{r.title&&<Link href={`/knowledge/doc/${r.id}`}>{r.title}</Link>}</li>)}</ul><p>정본으로 올리거나(문서에서 「정본으로 요청하기」), 업무 표에서 빼면 경고가 사라져요.</p></details>}
     {tab==="canon"&&<div className="kw-metrics">{[["all","전체 정본",all.length],["unmapped","업무 표에 없음",all.filter(d=>!mapped.has(d.id)).length],["nosteward","담당자 미지정",all.filter(d=>!d.steward_id).length],["proposal","변경 제안 대기",all.filter(d=>proposals.has(d.id)).length]].map(([key,label,count])=><button className="kw-card" key={key} aria-pressed={filter===key} onClick={()=>query({filter:String(key)})}><span>{label}<strong>{count}</strong></span></button>)}</div>}
     <div className="kw-toolbar"><form className="kw-canon-search" role="search" onSubmit={event=>{event.preventDefault();setQ(searchText.trim());setPage(0);}}><input aria-label="정본 검색" placeholder={tab==="library"?"자료 제목 검색":"정본 제목 검색"} value={searchText} onChange={event=>setSearchText(event.target.value)}/><button type="submit">검색</button></form>{(q||folder||filter!=="all")&&<button onClick={()=>{setSearchText("");setQ("");query({folder:"",filter:""});}}>처음 화면으로</button>}<small>{layered?`${all.length}개`:`${filtered.length}개`}</small></div>

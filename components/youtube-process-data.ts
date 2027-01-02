@@ -29,6 +29,7 @@ import { newsClipRows, newsJobInserts, type NewsClipCheck } from "@/lib/youtube-
 import { mondayFields } from "@/lib/cardnews/planning";
 import { cardListSummary, type CardCategory } from "@/lib/cardnews/categories";
 import { CardError, cardsMissing, finishedCardPublication, nextCards, type CardsPatch } from "@/lib/cardnews/cards";
+import { cardInstagramBlocked, type CardInstagramRun, type CardInstagramStatus } from "@/lib/cardnews/instagram";
 import { cardSignature, emptyCardDraft, type CardDraft, type CardPhoto } from "@/lib/cardnews/formats";
 import { CARD_DRAW_SIZE, type CardCharacterView, type CardDrawInput } from "@/lib/cardnews/draw";
 import { initialCardRecommendation, cardSourceProjectReady, projectCardSources, type CardSourceChoice } from "@/lib/cardnews/sources";
@@ -163,6 +164,9 @@ export interface YpClient {
   cardCovers(ids: string[]): Promise<Record<string, CardDraft>>;
   /** The cards drawn as images now: one PNG, or every card and the caption as a ZIP. */
   cardsFile(id: string, query: { draft?: string; slide?: number; zip?: boolean; upload?: number }): Promise<Blob>;
+  /** 인스타에 바로 올리기: practice or real, and the accounts to choose from; then one approved post, and the cards as they stand after it. */
+  cardInstagram(id: string): Promise<CardInstagramStatus>;
+  postCardInstagram(id: string, input: { episode: number; sig: string; confirm: true; account?: { ownerId: string; accountKey: string }; absent?: true }): Promise<YpStageView<"cards">>;
   /** 카드 그림: GPT draws one picture into the project's files; the PD puts it on a card as a photo. */
   cardDraw(id: string, input: CardDrawInput): Promise<CardPhoto>;
   /** 캐릭터 창고: the pictures 카드 그림 keeps the characters' faces from. */
@@ -292,6 +296,8 @@ function apiClient(token: string): YpClient {
       if (!response.ok) { const body = await response.json().catch(() => null); throw new ApiRequestError(body?.error?.message ?? `이미지를 만들지 못했어요. (${response.status})`, body?.error?.code ?? "REQUEST_FAILED", response.status); }
       return response.blob();
     },
+    cardInstagram: id => apiRequest(`${base}/${id}/cards?instagram=1`, { token }),
+    postCardInstagram: async (id, input) => (await apiRequest<{ cards: YpStageView<"cards"> }>(`${base}/${id}/cards`, { token, method: "POST", body: json({ action: "instagram", ...input }) })).cards,
     cardDraw: async (id, input) => (await apiRequest<{ photo: CardPhoto }>(`${base}/${id}/cards`, { token, method: "POST", body: json({ action: "draw", ...input }) })).photo,
     cardCharacters: async () => (await apiRequest<{ characters: CardCharacterView[] }>("/api/v1/content/youtube/card-characters", { token })).characters,
     addCardCharacter: async input => (await apiRequest<{ characters: CardCharacterView[] }>("/api/v1/content/youtube/card-characters", { token, method: "POST", body: json(input) })).characters,
@@ -632,6 +638,17 @@ function demoClient(): YpClient {
       return draft ? [[id, structuredClone(draft)]] : [];
     })),
     cardsFile: async () => { throw demoError(400, "DEMO_NO_RENDER", "연습 화면에서는 이미지를 만들지 않아요. 미리보기로 확인해 주세요."); },
+    cardInstagram: async () => ({ mode: "practice", accounts: [] }),
+    postCardInstagram: async (id, input) => {
+      const project = find(id), stages = stagesOf(project), cards = stages.cards.data, now = new Date().toISOString();
+      const blocked = cardInstagramBlocked(cards, input.episode, "practice", Date.now());
+      if (blocked) throw demoError(409, "CARD_POST_BLOCKED", blocked);
+      const run: CardInstagramRun = { id: crypto.randomUUID(), episode: input.episode, mode: "practice", state: "done", at: now, by: "리키", sig: input.sig, account: "", checkpoint: { receipts: [] } };
+      const stage: YpStageView<"cards"> = { ...stages.cards, version: stages.cards.version + 1, data: { ...cards, instagram: [...(cards.instagram ?? []).filter(row => row.episode !== input.episode), run] } };
+      demoStages.set(id, { ...stages, cards: stage });
+      saveCardSession(project);
+      return structuredClone(stage);
+    },
     // 연습 화면: no GPT; a grey 「연습 그림」 board with the scene stands in for the picture.
     cardDraw: async (_id, input) => {
       const { width, height } = CARD_DRAW_SIZE, scene = input.scene.slice(0, 40).replace(/[<&>"]/g, "");

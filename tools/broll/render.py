@@ -106,6 +106,15 @@ def diagram_parts(sc, theme, W, H):
 ORDINAL = ["첫", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열"]
 
 
+def with_inserts(story):
+    """장면에 넣은 그림 · 영상 (scene.insert, a 1920×1080 file): shown in place of the scene's clip, card, quote or diagram and of the words
+    handwritten over it. The place's sound and the subtitles stay."""
+    scenes = [{**{k: v for k, v in sc.items() if k not in ("black", "quote", "diagram")}, "clip": sc["insert"]} if sc.get("insert") else sc for sc in story["scenes"]]
+    spans = [(sc["from"], sc["to"]) for sc in scenes if sc.get("insert")]
+    hand = [{**x, "from": a, "to": b} for x in story.get("hand", []) for a, b in outside(x["from"], x["to"], spans)] if spans else story.get("hand", [])
+    return {**story, "scenes": scenes, "hand": hand}
+
+
 def with_look(theme, look):
     """The base theme with looks[look]'s values over it (one level deep: a key's own values are merged)."""
     over = (theme.get("looks") or {}).get(look or "") or {}
@@ -135,13 +144,16 @@ def build_ass(story, theme, W, H):
     def ev(st, a, b, text, fade=0):
         tag = "{\\fad(%d,%d)}" % (fade, fade) if fade else ""
         lines.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},{st},,0,0,0,,{tag}{ass_text(text)}")
-    band = theme.get("band")   # 감성 유지판: a dark band under the subtitles, fading in from `top` to full at `full` (1080 px)
-    if band:
+    # 감성 유지판: a dark band under the subtitles, fading in from `top` to full at `full` (1080 px). The other looks have it only under a file
+    # put in a scene (장면에 그림 · 영상 넣기): white subtitles over a white screenshot could not be read.
+    spans = [(0, float(story["duration"]), "")] if theme.get("band") else [(sc["from"], sc["to"], "\\fad(300,300)") for sc in story["scenes"] if sc.get("insert")]
+    band = theme.get("band") or {"top": 830, "full": 960, "alpha": 165}
+    for since, until, fad in spans:
         top, full, alpha, step = band["top"] * k, band["full"] * k, band["alpha"], 10 * k
         y = top
         while y < H:
             o = alpha * min(1.0, (y + step / 2 - top) / max(1.0, full - top))
-            lines.append(f"Dialogue: 0,{ass_time(0)},{ass_time(float(story['duration']))},Card,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0\\1c&H000000&"
+            lines.append(f"Dialogue: 0,{ass_time(since)},{ass_time(until)},Card,,0,0,0,,{{\\an7\\pos(0,0)\\bord0\\shad0{fad}\\1c&H000000&"
                          f"\\1a&H{255 - round(o):02X}&\\p1}}m 0 {round(y)} l {W} {round(y)} {W} {round(min(H, y + step))} 0 {round(min(H, y + step))}{{\\p0}}")
             y += step
     ct = theme.get("cardTop")   # 감성 유지판: 「두 번째」 small above the title, both in Myeongjo
@@ -195,6 +207,7 @@ def check(story, clips):
         if sc["to"] <= sc["from"]: errors.append(f"{n}번 장면 길이가 0초예요")
         if i and abs(sc["from"] - scenes[i - 1]["to"]) > 0.05: errors.append(f"{n}번 장면이 앞 장면 끝({scenes[i - 1]['to']:.2f}초)에 이어지지 않아요")
         if "black" in sc or "quote" in sc: continue
+        if sc.get("insert"): info[n] = (60.0, 1920, 1080); continue   # 장면에 넣은 그림 · 영상: made that size by the worker; a short clip stays on its last picture
         f = clips / sc["clip"]
         if not f.is_file(): errors.append(f"{n}번 장면 클립이 창고에 없어요: {sc['clip']}"); continue
         info[n] = probe(f)
@@ -245,6 +258,7 @@ def piece(sc, n, info, clips, length, theme, W, H, fast):
     if "black" in sc or "quote" in sc:
         args = ["-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={fps}", "-t", f"{length:.3f}", "-vf", tail, *enc]
         return args, Cache.key(args)
+    if sc.get("insert"): sc, look = {**sc, "in": 0}, "null"   # as it was uploaded, without the clips' colour
     dur, w, h = info[n]
     start = max(0.0, min(float(sc.get("in", 0)), dur - 0.1))
     fill = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
@@ -347,7 +361,7 @@ def main():
     ap.add_argument("--clips", required=True); ap.add_argument("--fonts", required=True, action="append"); ap.add_argument("--theme", default=str(HERE / "theme.json"))
     ap.add_argument("--music"); ap.add_argument("--music-dir"); ap.add_argument("--sheets"); ap.add_argument("--preview", action="store_true"); ap.add_argument("--cache")
     a = ap.parse_args()
-    story = json.loads(Path(a.story).read_text()); theme = with_look(json.loads(Path(a.theme).read_text()), story.get("look"))
+    story = with_inserts(json.loads(Path(a.story).read_text())); theme = with_look(json.loads(Path(a.theme).read_text()), story.get("look"))
     out, clips = Path(a.out), Path(a.clips)
     out.parent.mkdir(parents=True, exist_ok=True)
     fast = a.preview or bool(a.sheets)

@@ -71,6 +71,10 @@ export function toonBattery(sfx: string | undefined): number | null {
   const match = /^\s*(\d{1,3})\s*%\s*$/.exec(sfx ?? "");
   return match ? Math.min(100, Number(match[1])) : null;
 }
+/** 완성 이미지 그대로 쓰기 (요청 2026-12-31): a 웹툰 card whose picture already carries its words. Only the picture is drawn, so the fields it
+ * keeps are neither printed nor checked. */
+export const cardAsIs = (format: CardFormatId, slide: Pick<CardSlide, "type" | "asIs"> | undefined) =>
+  format === "webtoon" && slide?.asIs === true && (slide.type === "toon" || slide.type === "panel");
 /** The first 웹툰 card still without its picture (-1 when all are drawn): 카드 확정 waits for it. */
 export const toonArtMissing = (draft: Pick<CardDraft, "format" | "slides">) =>
   draft.format === "webtoon" ? draft.slides.findIndex(slide => (slide.type === "toon" || slide.type === "panel") && !slide.photo) : -1;
@@ -190,7 +194,7 @@ function deckProblems(deck: DeckVisual, at: string): string[] {
 /** 디자인 카드 letter limits: its titles run two lines of the PDF's 76px type, longer than the 정리형 card's. */
 const DECK_LIMITS: Record<string, number> = { "cover.head": 30, "cover.sub": 40, "item.title": 26, "item.body": 60, "summary.line": 30, "end.line": 30, "end.action": 50 };
 export const cardFieldMax = (design: string | undefined, type: CardSlideType, field: CardField) => (design?.startsWith("deck-") && DECK_LIMITS[`${type}.${field.key}`]) || field.max;
-export interface CardSlide { deck?: DeckVisual; chip?: string; myinVisual?: "report" | "observation"; textLocked?: boolean; imageLocked?: boolean; artDirection?: string; scene?: CharacterScene; layout?: "spotlight"; type: CardSlideType; fields: Record<string, string>; photo?: CardPhoto }
+export interface CardSlide { deck?: DeckVisual; chip?: string; myinVisual?: "report" | "observation"; textLocked?: boolean; imageLocked?: boolean; asIs?: boolean; artDirection?: string; scene?: CharacterScene; layout?: "spotlight"; type: CardSlideType; fields: Record<string, string>; photo?: CardPhoto }
 import type { CanonTrace } from "../youtube-process/canon-trace";
 export interface CardDraft {
   formatVersion?: 1; workTitle?: string; outline?: boolean; production?: import("./production").ProductionInput;
@@ -304,6 +308,11 @@ export function cardProblems(draft: Pick<CardDraft, "format" | "slides" | "capti
     if (slide.photo && !spec.photo && !slide.scene?.action && !deck) blocking.push(`${index + 1}장 ${spec.label}에는 사진을 넣지 않아요 — 도식이 그 자리예요`);
     // An AI draft arrives without pictures, so a missing one is pointed out here and only 카드 확정 waits for it (cardsMissing).
     if (draft.format === "webtoon" && spec.photo && !slide.photo) warnings.push(`${index + 1}장 그림이 아직 없어요 — 「AI로 그리기」로 그려요`);
+    if (cardAsIs(draft.format, slide)) {
+      const off = slide.photo && Math.abs(slide.photo.w / slide.photo.h / (CARD_SIZE.width / CARD_SIZE.height) - 1);
+      if (off && off > 0.01) warnings.push(`${index + 1}장 완성 이미지의 비율이 카드와 달라 가장자리가 잘려요 — ${CARD_SIZE.width} × ${CARD_SIZE.height}로 넣어 주세요`);
+      return;
+    }
     for (const field of spec.fields) {
       const value = (slide.fields[field.key] ?? "").trim();
       const term = !CARD_DRAW_FIELDS.includes(field.key) && plainCardText(value).match(editorialTerms)?.[0];
@@ -316,7 +325,7 @@ export function cardProblems(draft: Pick<CardDraft, "format" | "slides" | "capti
     const marks = Object.values(slide.fields).reduce((sum, value) => sum + (value.split(CARD_MARK).length - 1) / 2, 0);
     if (marks > 1) warnings.push(`${index + 1}장에 강조가 ${marks}곳이에요 — 한 장에 하나만 *별표*로 감싸요`);
   });
-  const publicFields = draft.slides.flatMap((slide, index) => (slideSpec(draft.format, slide.type)?.fields ?? [])
+  const publicFields = draft.slides.flatMap((slide, index) => (cardAsIs(draft.format, slide) ? [] : slideSpec(draft.format, slide.type)?.fields ?? [])
     .filter(field => !CARD_DRAW_FIELDS.includes(field.key))
     .map(field => ({ label: `${index + 1}장 ${field.label}`, text: plainCardText(slide.fields[field.key] ?? "") })));
   publicFields.push({ label: "캡션", text: draft.caption });

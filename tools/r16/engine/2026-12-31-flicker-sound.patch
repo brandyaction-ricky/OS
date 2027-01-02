@@ -1,0 +1,46 @@
+풀링 r16 엔진 고침 (번쩍임 · 음악 크기 · 엔딩 · 늦은 소리, 2026-12-31). 엔진은 git에 없어서 고친 줄만 여기 둔다. 2026-12-30-insert.patch 다음에 얹는다.
+적용: 엔진 폴더를 새 이름으로 복사한 뒤 그 안에서  patch --binary -p1 < 이 파일  → R16_ENGINE을 새 폴더로. 쓰던 폴더는 고치지 않는다(그리는 중일 수 있다).
+- render.js · index.tpl.html: 배경 영상을 찾는 동안 크롬이 제 시계로 글을 먼저 띄워 한 장이 번쩍이던 것 → 크롬 시계를 0으로 두고, 기다리기 전에 새 움직임을 멈춘다.
+- timeline.py: 자막 사이 틈이 0.8초 안 되면 다음 자막까지 이어 둔다 · 음악은 목소리보다 23 아래(assets.json music_under가 있으면 그 값) · 끝 화면 3초 → 5초, 끝 곡은 마지막 4초 동안 줄어 0에서 끝난다.
+- sfx.py: 펜 · 종이 소리는 앞쪽 0.7~0.8초가 거의 안 들려 화면보다 늦게 들렸다 → 그만큼 건너뛰고 시작한다.
+
+--- a/engine/index.tpl.html
++++ b/engine/index.tpl.html
+@@ -720 +720 @@
+-  window.__frame = async t => { const tt = Math.max(0, Math.min(t, DUR - 0.001)); apply(tt, false); let nv = 0;
++  window.__frame = async t => { const tt = Math.max(0, Math.min(t, DUR - 0.001)); apply(tt, false); stepAnims(t); let nv = 0;
+--- a/tools/render.js
++++ b/tools/render.js
+@@ -13 +13 @@
+-  const b = await chromium.launch({ executablePath: exe, args: ['--disable-checker-imaging', '--autoplay-policy=no-user-gesture-required', '--force-color-profile=srgb'] });
++  const b = await chromium.launch({ executablePath: exe, args: ['--disable-checker-imaging', '--autoplay-policy=no-user-gesture-required', '--force-color-profile=srgb', '--disable-threaded-animation', '--disable-threaded-scrolling'] });
+@@ -17,0 +18,2 @@
++  // 2026-12-31 번쩍임: 움직임은 __frame 이 직접 미는데, 그 전에 크롬이 제 시계로 먼저 돌린 한 장이 찍혔다 → 크롬 시계를 0으로(미리 켜 둬야 첫 장면부터 듣는다)
++  const cdp = await pg.context().newCDPSession(pg); await cdp.send('Animation.enable'); await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+@@ -22 +23,0 @@
+-  const cdp = await pg.context().newCDPSession(pg);
+--- a/tools/sfx.py
++++ b/tools/sfx.py
+@@ -53 +53,2 @@
+-def first_hit(x):
++LATE = dict(pen_check=.7, pen_strike=.7, paper_slide=.8)      # 2026-12-31 소리 파일 앞쪽이 거의 안 들려 화면보다 0.9초 늦던 것: 그만큼 건너뛴다
++def first_hit(x, late=0):
+@@ -55 +56 @@
+-    a = np.abs(x).max(1); pk = a.max() or 1; on = np.argmax(a > pk * .05); x = x[on:on + int(1.5 * SR)]; a = np.abs(x).max(1)
++    a = np.abs(x).max(1); pk = a.max() or 1; on = np.argmax(a > pk * .05) + int(late * SR); x = x[on:on + int(1.5 * SR)]; a = np.abs(x).max(1)
+@@ -134 +135 @@
+-    if k not in cache: cache[k] = first_hit(load(f, 12))
++    if k not in cache: cache[k] = first_hit(load(f, 12), LATE.get(k, 0)); cache[k][:SR // 50] *= np.linspace(0, 1, SR // 50)[:, None]
+--- a/tools/timeline.py
++++ b/tools/timeline.py
+@@ -48 +48 @@
+-SR = 48000; TEMPO = float(V.get('tempo', 1.0)); GAP = 0.25; PGAP = float(AS.get('pgap', 0.45 if ST.get('format') == 'view' else 0.75)); ENDPAD = float(AS.get('endpad', 3.0)); LEAD = float(AS.get('lead', 0.0))
++SR = 48000; TEMPO = float(V.get('tempo', 1.0)); GAP = 0.25; PGAP = float(AS.get('pgap', 0.45 if ST.get('format') == 'view' else 0.75)); ENDPAD = float(AS.get('endpad', 5.0)); LEAD = float(AS.get('lead', 0.0))
+@@ -56 +56 @@
+-MUSIC_UNDER = float(os.environ.get('MUSIC_UNDER', '20')); TARGET = -14.0; PEAK_DB = -1.8
++MUSIC_UNDER = float(AS.get('music_under') or os.environ.get('MUSIC_UNDER', '23')); END_FADE = 4.0; SUB_HOLD = 0.8; TARGET = -14.0; PEAK_DB = -1.8
+@@ -213 +213 @@
+-        if x['e'] > y['s']: x['e'] = round(y['s'], 2)
++        if x['e'] > y['s'] or y['s'] - x['e'] < SUB_HOLD: x['e'] = round(y['s'], 2)   # 2026-12-31 문장 사이 짧은 틈마다 자막이 꺼졌다 켜지던 것
+@@ -255,0 +256 @@
++    e = int(tl['dur'] * SR); f = int(min(ENDPAD, END_FADE) * SR); mu[e - f:e] *= np.linspace(1, 0, f)[:, None]; mu[e:] = 0   # 2026-12-31 끝 곡이 줄기 전에 영상이 끝나 뚝 끊기던 것

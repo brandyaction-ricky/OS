@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { BROLL_LOOK_KEYS } from "@/lib/broll-storyboard";
 import { ApiError, apiErrorResponse, parseJson } from "@/lib/http";
+import { MUSIC_UNDERS } from "@/lib/music-store";
 import { authenticateRequest } from "@/lib/server/auth";
-import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, cancelMyinRun, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
+import { checkMyinVoice, confirmMyinClips, retryMyinGptStoryboard, requestMyinTakes, cancelMyinRun, createMyinRun, latestMyinRun, myinVoiceCheck, myinVoiceFixPlan, myinVoiceFixSchema, myinVoiceOnRenderPc, requestMyinVoiceFix, myinDownloads, myinEarlierStyles, myinRecord, myinSubtitles, myinBrollSwapOpen, myinBrollSwapView, swapMyinBrollClips, saveMyinSubtitles, myinOurImageUpload, myinOutputs, myinPhotos, myinPreviewSheets, myinInserts, myinInsertUpload, saveMyinInsert, putMyinThumb, dropMyinInsert, myinSoundState, requestMyinRedraw, myinWordsReport, redrawMyinAiPhotos, reopenMyinMaterials, reviewMyinStoryboard, saveMyinOurImage, saveMyinSound, separateMyinPhoto, setMyinDraftPlace, setMyinVoicePlace, setMyinSettings, setMyinMusicUnder, setMyinScreenCheck, startMyinFinal, startMyinPrep } from "@/lib/server/myin-run";
 import { findMyinPhotoCandidates, applyMyinPhotoCandidate } from "@/lib/server/myin-photo-candidates";
 import { readLocalRenderStatus } from "@/lib/server/youtube-render-pc";
 import { checkMyinScreens, myinScreenCheck } from "@/lib/server/myin-screen-check";
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
     if (report) return NextResponse.json(await myinWordsReport(actor, z.string().uuid().parse(report)), { headers });
     const sheets = query.get("sheets");
     if (sheets) return NextResponse.json(await myinPreviewSheets(actor, z.string().uuid().parse(sheets)), { headers });
+    const inserts = query.get("inserts");
+    if (inserts) return NextResponse.json(await myinInserts(actor, z.string().uuid().parse(inserts)), { headers });
     // 화면 자동 검사 (2026-10-29): GPT's look at this run's 점검 시트.
     const screen = query.get("screen");
     if (screen) return NextResponse.json(await myinScreenCheck(actor, z.string().uuid().parse(screen)), { headers });
@@ -76,6 +79,7 @@ const patchSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("review"), runId: z.string().uuid(), decision: z.enum(["confirmed", "revise"]), note: z.string().max(2000).default(""), place: z.enum(["pc", "local"]).optional(),
     screenCheck: z.boolean().optional() }),
   z.object({ action: z.literal("settings"), runId: z.string().uuid(), place: z.enum(["pc", "local"]), voice: z.enum(["pc", "local"]).optional(), screenCheck: z.boolean(), confirm: z.enum(["auto", "person"]).optional(), look: z.enum(BROLL_LOOK_KEYS).optional() }),
+  z.object({ action: z.literal("music_under"), runId: z.string().uuid(), under: z.number().refine((under) => MUSIC_UNDERS.some(([value]) => value === under)) }),
   z.object({ action: z.literal("screen_check_auto"), runId: z.string().uuid(), on: z.boolean() }),
   z.object({ action: z.literal("place"), runId: z.string().uuid(), place: z.enum(["pc", "local"]) }),
   // 음성도 내 컴퓨터에서 (로건 요청 11-16): the waiting first voice of a longform.
@@ -94,6 +98,12 @@ const patchSchema = z.discriminatedUnion("action", [
   // 우리 이미지 올리기: an upload address for one storyboard photo file, then the upload kept for it.
   z.object({ action: z.literal("our_image_url"), runId: z.string().uuid(), file: z.string().min(1).max(200), type: z.string().max(40) }),
   z.object({ action: z.literal("our_image"), runId: z.string().uuid(), file: z.string().min(1).max(200), path: z.string().min(1).max(400) }),
+  // 장면에 그림 · 영상 넣기: an upload address, the upload put in a scene, and 「원래대로」.
+  z.object({ action: z.literal("insert_url"), runId: z.string().uuid(), type: z.string().max(40) }),
+  z.object({ action: z.literal("insert"), runId: z.string().uuid(), n: z.number().int().min(1).max(400), storyboardAt: z.string().max(40), path: z.string().min(1).max(400), photo: z.literal(true).optional() }),
+  // 첫 화면에 썸네일 그대로 (끄기는 insert_drop)
+  z.object({ action: z.literal("insert_thumb"), runId: z.string().uuid() }),
+  z.object({ action: z.literal("insert_drop"), runId: z.string().uuid(), path: z.string().min(1).max(400) }),
   z.object({ action: z.literal("photo_scene"), runId: z.string().uuid(), file: z.string().min(1).max(200), scene: z.number().int().min(1).max(400) }),
   z.object({ action: z.literal("photo_candidate"), runId: z.string().uuid(), file: z.string().min(1).max(200), provider: z.enum(["unsplash", "wikimedia"]), id: z.string().min(1).max(300) }),
   z.object({ action: z.literal("clips_ok"), runId: z.string().uuid(), note: z.string().max(2000).default(""), place: z.enum(["pc", "local"]).optional() }),
@@ -131,6 +141,7 @@ export async function PATCH(request: Request) {
       : input.action === "scene_order" ? await orderSceneNotes(actor, input.runId, input.noteIds)
       : input.action === "sheets_redraw" ? { run: await requestMyinRedraw(actor, input.runId) }
       : input.action === "web_scene_edit" ? { run: await editWebShortScene(actor, input.runId, input.n, input.texts, input.storyboardAt) }
+      : input.action === "music_under" ? { run: await setMyinMusicUnder(actor, input.runId, input.under) }
       : input.action === "screen_check_auto" ? { run: await setMyinScreenCheck(actor, input.runId, input.on) }
       : input.action === "place" ? { run: await setMyinDraftPlace(actor, input.runId, input.place) }
       : input.action === "voice_place" ? { run: await setMyinVoicePlace(actor, input.runId, input.place) }
@@ -151,6 +162,10 @@ export async function PATCH(request: Request) {
       : input.action === "sound" ? { run: await saveMyinSound(actor, input.runId, input.plan) }
       : input.action === "our_image_url" ? await myinOurImageUpload(actor, input.runId, input.file, input.type)
       : input.action === "our_image" ? { run: await saveMyinOurImage(actor, input.runId, input.file, input.path) }
+      : input.action === "insert_url" ? await myinInsertUpload(actor, input.runId, input.type)
+      : input.action === "insert" ? { run: await saveMyinInsert(actor, input.runId, input.n, input.storyboardAt, input.path, input.photo) }
+      : input.action === "insert_thumb" ? { run: await putMyinThumb(actor, input.runId) }
+      : input.action === "insert_drop" ? { run: await dropMyinInsert(actor, input.runId, input.path) }
       : input.action === "photo_scene" ? await separateMyinPhoto(actor, input.runId, input.file, input.scene)
       : input.action === "ai_photos" ? { run: await redrawMyinAiPhotos(actor, input.runId) }
       : input.action === "photo_candidate" ? { run: await applyMyinPhotoCandidate(actor, input.runId, input.file, input.provider, input.id) }

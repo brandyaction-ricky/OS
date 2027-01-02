@@ -11,7 +11,8 @@ import { ApiError } from "@/lib/http";
 import { createServiceSupabase } from "@/lib/supabase/server";
 import { CardSlideView } from "@/lib/cardnews/card-slide";
 import { CardError, cardsMissing, nextCards, pickedDraft } from "@/lib/cardnews/cards";
-import { GUIDE_CAST, cardProblems, toonArtMissing, characterSceneSchema, characterAsset, cardLetters, slideSpec, CAPTION_MAX, CARD_FORMAT_IDS, CARD_SIZE, CARD_SLIDE_TYPES, cardSignature, plainCardText, TOON_MAX_SLIDES, toonUploads, type CardDraft } from "@/lib/cardnews/formats";
+import { cardAsIs, GUIDE_CAST, cardProblems, toonArtMissing, characterSceneSchema, characterAsset, cardLetters, slideSpec, CAPTION_MAX, CARD_FORMAT_IDS, CARD_SIZE, CARD_SLIDE_TYPES, cardSignature, plainCardText, TOON_MAX_SLIDES, toonUploads, type CardDraft } from "@/lib/cardnews/formats";
+import { cardPostText } from "@/lib/cardnews/instagram";
 import { storedZip } from "@/lib/cardnews/zip";
 import { initialCardRecommendation, isCardTestTitle, projectCardSources, visibleThreadSource, type CardSourceChoice } from "@/lib/cardnews/sources";
 import { applyGateAction, quietHours } from "@/lib/youtube-process/confirm";
@@ -132,7 +133,7 @@ const deckSchema = z.discriminatedUnion("kind", [
 ]);
 const draftSchema = z.object({
   formatVersion: z.literal(1).optional(), workTitle: z.string().max(200).optional(), outline: z.boolean().optional(), id: z.string().min(1).max(40), format: z.enum(CARD_FORMAT_IDS as [CardDraft["format"], ...CardDraft["format"][]]),
-  slides: z.array(z.object({ type: z.enum(CARD_SLIDE_TYPES), deck: deckSchema.optional(), chip: z.string().max(80).optional(), myinVisual: z.enum(["report", "observation"]).optional(), textLocked: z.boolean().optional(), imageLocked: z.boolean().optional(), artDirection: z.string().max(400).optional(), scene: characterSceneSchema.optional(), layout: z.literal("spotlight").optional(), fields: z.record(fieldText),
+  slides: z.array(z.object({ type: z.enum(CARD_SLIDE_TYPES), deck: deckSchema.optional(), chip: z.string().max(80).optional(), myinVisual: z.enum(["report", "observation"]).optional(), textLocked: z.boolean().optional(), imageLocked: z.boolean().optional(), asIs: z.boolean().optional(), artDirection: z.string().max(400).optional(), scene: characterSceneSchema.optional(), layout: z.literal("spotlight").optional(), fields: z.record(fieldText),
     photo: z.object({ path: z.string().max(200), w: z.number().int().min(1).max(20_000), h: z.number().int().min(1).max(20_000) }).strict().optional() }).strict()).min(1).max(TOON_MAX_SLIDES),
   caption: z.string().max(CAPTION_MAX + 400), hashtags: z.array(z.string().trim().min(1).max(60)).max(30),
 }).strict();
@@ -185,7 +186,7 @@ export async function checkCardScreens(project: YpProject, who: { id: string; te
   let data: YpScreenCheck;
   try {
     const images = await Promise.all(draft.slides.map(async (_, index) => `data:image/png;base64,${Buffer.from(await cardPng(draft, index)).toString("base64")}`));
-    const hints = draft.slides.map((slide, index) => `#${index + 1} ${slide.type}: ${Object.values(slide.fields).filter(Boolean).map(plainCardText).join(" / ").replace(/\s+/g, " ").slice(0, 160)}`).join("\n");
+    const hints = draft.slides.map((slide, index) => `#${index + 1} ${slide.type}: ${cardAsIs(draft.format, slide) ? "완성 이미지 그대로 (글자는 그림 안에 있어요)" : Object.values(slide.fields).filter(Boolean).map(plainCardText).join(" / ").replace(/\s+/g, " ").slice(0, 160)}`).join("\n");
     const text = await generateContentText({ model, effort: effort === "high" ? "medium" : "low", maxTokens: 8_000, timeoutMs, jsonSchema: SCREEN_SCHEMA, prompt: cardScreenPrompt(hints), images });
     const result = parseScreen(text, draft.slides.length);
     data = result ? { ...base, state: "done", ...result } : { ...base, state: "failed", error: "GPT 답을 읽지 못했어요. 다시 검사해 주세요." };
@@ -291,7 +292,7 @@ export async function renderCards(actor: RequestActor, id: string, query: { draf
   if (!post) throw new ApiError(404, "CARD_UPLOAD_NOT_FOUND", "그 화가 없어요.");
   const files = [];
   for (let index = post.from; index < post.to; index++) files.push({ name: `${String(index - post.from + 1).padStart(2, "0")}.png`, data: await cardPng(draft, index) });
-  const caption = [draft.caption.trim(), draft.hashtags.map(tag => `#${tag.replace(/^#/, "")}`).join(" ")].filter(Boolean).join("\n\n");
+  const caption = cardPostText(draft);
   if (caption) files.push({ name: "caption.txt", data: new TextEncoder().encode(caption) });
   return { body: new Uint8Array(storedZip(files)), type: "application/zip", name: "cardnews.zip" };
 }

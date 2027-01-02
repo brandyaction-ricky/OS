@@ -115,21 +115,26 @@ export interface RunMusic { place: string; at: string; songs: RunSong[]; /** The
 const BODY_MOST = 12;
 const asRunSong = (song: MusicSong, role: MusicRole, i: number): RunSong => ({ key: `music_${101 + i}`, id: song.id, role, title: song.title, artist: song.artist, source: song.source, path: song.path, seconds: song.seconds, start: song.start });
 
+/** 음악 볼륨 of a 풀링 · 최신정보형 · 키 video (요청 2026-12-31): how far the music lies under the voice, in dB. 기본 is what a video with no choice gets (tools/r16/r16.py MUSIC_UNDER). */
+export const MUSIC_UNDERS = [[20, "조금 크게"], [23, "기본"], [26, "작게"], [29, "아주 작게"]] as const;
+export const MUSIC_UNDER = 23;
+
 /**
- * The songs of one video, from what people decided for its place: one 오프닝, one 엔딩, and 본론 songs until the video is filled — those no
- * recent video had first, then the ones used longest ago (`recent`: ids, newest first). null = nothing decided there: the engine's own songs play, r16 plays none.
+ * The songs of one video, from what people decided for its place: one 오프닝, one 엔딩, and 본론 songs until they fill the video by themselves
+ * (the other two play only at its two ends: counted whole, one 본론 song had to come round again) — those the video had before (`had`), then
+ * those no recent video had, then the ones used longest ago (`recent`: ids, newest first). null = nothing decided there: the engine's own songs play, r16 plays none.
  */
-export function pickMusic(songs: MusicSong[], at: string, seconds: number, recent: string[], now: string): RunMusic | null {
-  const age = (song: MusicSong) => { const i = recent.indexOf(song.id); return i < 0 ? recent.length : i; };
+export function pickMusic(songs: MusicSong[], at: string, seconds: number, recent: string[], now: string, had: string[] = []): RunMusic | null {
+  const age = (song: MusicSong) => { const i = recent.indexOf(song.id), own = had.indexOf(song.id); return own >= 0 ? recent.length + had.length - own : i < 0 ? recent.length : i; };
   const taken = new Set<string>();
   const take = (role: MusicRole) => songs.filter((song) => inSlot(song, at, role) && !taken.has(song.id)).sort((a, b) => age(b) - age(a));
   const opening = take("opening")[0]; if (opening) taken.add(opening.id);
   const ending = take("ending")[0]; if (ending) taken.add(ending.id);
-  let filled = [opening, ending].reduce((sum, song) => sum + (song ? playable(song) : 0), 0);
+  let filled = 0;
   const body: MusicSong[] = [];
   for (const song of take("body")) { if (body.length && (filled >= seconds || body.length >= BODY_MOST)) break; body.push(song); filled += playable(song); }
   const rows: [MusicSong, MusicRole][] = [...(opening ? [[opening, "opening"] as [MusicSong, MusicRole]] : []), ...body.map((song) => [song, "body"] as [MusicSong, MusicRole]), ...(ending ? [[ending, "ending"] as [MusicSong, MusicRole]] : [])];
-  return rows.length ? { place: at, at: now, songs: rows.map(([song, role], i) => asRunSong(song, role, i)), ...(filled < seconds ? { short: true as const } : {}) } : null;
+  return rows.length ? { place: at, at: now, songs: rows.map(([song, role], i) => asRunSong(song, role, i)), ...(rows.reduce((sum, [song]) => sum + playable(song), 0) < seconds ? { short: true as const } : {}) } : null;
 }
 
 /** A pick made before, with today's facts of each song (start second, name) — null when one of them may no longer play there. */

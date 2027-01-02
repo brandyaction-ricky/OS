@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { noticeLabels, releaseNotices, type HistoryRow, type ReleaseNotice } from "@/lib/release-notices";
+import { needsNoticeCheck, noticeLabels, releaseNotices, type HistoryRow, type ReleaseNotice } from "@/lib/release-notices";
 import styles from "./release-notice-check.module.css";
 
 type Props = {
@@ -12,7 +12,7 @@ const hint = {
   missing: "같은 배포의 공지가 이미 있는지 확인 후 완료 로그를 작성하세요.",
   failed: "봇과 수신 방 설정을 확인하세요.",
   unknown: "기존 공지가 있을 수 있습니다. 재발송 전에 업무방을 확인하세요.",
-  check: "배포와 로그의 커밋·요청 또는 수정 이력을 대조하세요.",
+  check: "배포와 로그의 커밋·요청을 대조하세요.",
   pending: "완료 로그 작성과 발송 결과를 기다리고 있습니다.",
   sent: "텔레그램에서 메시지 생성을 확인했습니다.",
 };
@@ -56,13 +56,14 @@ export function ReleaseNoticeCheck({ token, demo, history, projectId, projects, 
   const rows = demo ? releaseNotices(history.filter(r => !projectId || r.parent_id === projectId), []) : items;
   if (!rows) return rows === null ? <div className={styles.panel} role="status">공지 기록을 확인할 수 없습니다. <button type="button" onClick={() => setReload(n => n + 1)}>다시 확인</button></div> : null;
   if (!rows.length) return null;
-  const issues = rows.filter(r => r.state !== "sent" && r.state !== "pending");
+  const issues = rows.filter(r => needsNoticeCheck(r));
   const pending = rows.filter(r => r.state === "pending").length;
-  const ordered = [...issues, ...rows.filter(r => r.state === "sent" || r.state === "pending")];
+  const sent = rows.filter(r => r.state === "sent").length;
+  const ordered = [...issues, ...rows.filter(r => !needsNoticeCheck(r))];
   return <details className={styles.panel}>
     <summary>운영 배포 · 텔레그램 공지　{issues.length ? <strong>확인 필요 {issues.length}건</strong> : null}
-      {pending > 0 && <span>확인 중 {pending}건</span>}<span>발송 확인 {rows.length - pending - issues.length}건</span></summary>
-    <div className={styles.info}>기록 기능을 켠 뒤의 배포만 표시합니다. 같은 프로젝트·커밋·요청으로 운영 완료 로그를 남겨 주세요. 자동 재발송은 하지 않습니다.
+      {pending > 0 && <span>확인 중 {pending}건</span>}<span>발송 확인 {sent}건</span></summary>
+    <div className={styles.info}>「확인 필요」는 최근 7일 안에 배포했는데 공지가 간 기록이 없는 것만 세요. 공지를 자동으로 다시 보내지는 않아요.
       <button type="button" onClick={() => setReload(n => n + 1)}>다시 확인</button></div>
     <ul>{ordered.slice(0, all ? undefined : 8).map(r => <li key={r.deploymentId ?? r.logId}>
       <b>{noticeLabels[r.state]}</b>

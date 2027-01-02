@@ -1,6 +1,7 @@
 """베마이 화면 스타일 r11 (디자이너 가이드 r11, 2026-12-15; OS 문서 「베이직한 마케팅 이야기 — 화면 스타일 정본」).
 
 The guide's scene numbers (S02 · S03 · S04 · S08 text, D01–D36 diagrams in diagram_r11.py, S13–S47 cards and O01–O03 things in s_forms.py,
+S10 · S12 screens in s_screens.py,
 C04 a person in one of the guide's five basic poses, alone in the middle, pose/<key>.png on the render PC (full body, black lines, so on
 white or light gray only; C01–C03 put words beside it, only in lists made before 2026-12-29); A01 · A02 the designer's situation pictures, art/<key>.png on the render PC; S48 the end screen; v6 itself is
 drawing.py, left as is for videos already made), drawn to the guide: a background by role
@@ -249,6 +250,8 @@ def body(scene, fr):
 
 
 def still_frame(scene, fr):
+    if scene.get("frames"):   # 장면에 넣은 그림 · 영상: in place of everything the scene draws
+        return Image.open(scene["frames"][max(0, min(fr - scene["start"], len(scene["frames"]) - 1))]).convert("RGBA")
     im = Image.new("RGBA", (1920, 1080), BG[scene.get("bg", "black")])
     if scene["part"] in ("A01", "A02"):
         place_art(im, scene)
@@ -258,7 +261,8 @@ def still_frame(scene, fr):
         strip = text(scene["caption"], "situation", 33, SITUATION[scene.get("bg", "black")], "#000000")
         x, y = 960, 838
         # a tall drawing reaches down there: the caption goes just above the subtitle bar (looked up on the finished picture, so it never jumps)
-        if body(scene, scene["end"]).crop((round(x - strip.width / 2), y - 22, round(x + strip.width / 2), y + 22)).getbbox():
+        # (and always under the S10 · S12 screens, clear of the names beside it)
+        if scene["part"][:3] in ("S10", "S12") or body(scene, scene["end"]).crop((round(x - strip.width / 2), y - 22, round(x + strip.width / 2), y + 22)).getbbox():
             y = 889
         put(im, strip, x, y)
     return im

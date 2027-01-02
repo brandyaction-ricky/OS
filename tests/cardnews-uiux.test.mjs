@@ -280,3 +280,34 @@ test("디자인 카드 3종: each block is typed in one box, checked against its
     assert.equal(new Set(drawn.map(out => out.toString("base64"))).size, drawn.length, `${design}: every block draws differently`);
   }
 });
+
+// 완성 이미지 그대로 쓰기 (요청 2026-12-31): a picture made elsewhere already carries its words, logo and page number.
+test("a finished 웹툰 picture goes out alone, and an empty 화 · 제목 no longer holds it back", async () => {
+  const base = formats.emptyCardDraft("webtoon", "w", "QA", "t"), photo = { path: "p.png", w: 1080, h: 1350 };
+  const off = { ...base, caption: "캡션", slides: base.slides.slice(0, 6).map(slide => ({ ...slide, photo })) };
+  const on = { ...off, slides: off.slides.map(slide => ({ ...slide, asIs: true })) };
+  const missing = draft => cards.cardsMissing({ drafts: [draft], picked: draft.id });
+  assert.equal(missing(off), "1장 화를 써 주세요", "off: as before");
+  assert.equal(missing(on), "");
+  assert.equal(missing({ ...on, slides: on.slides.map((slide, at) => at === 2 ? { ...slide, photo: undefined } : slide) }), "3장 그림을 그려 주세요", "it still needs its picture");
+  const cut = draft => formats.cardProblems(draft).warnings.filter(text => text.includes("완성 이미지의 비율"));
+  assert.deepEqual(cut(on), []);
+  assert.equal(cut({ ...on, slides: on.slides.map(slide => ({ ...slide, photo: { ...photo, h: 1080 } })) }).length, 6, "a square picture would lose its edges");
+  assert.equal(formats.cardAsIs("list", { type: "cover", asIs: true }), false, "only 웹툰 표지 and 칸 take it");
+  assert.ok(formats.cardProblems({ ...formats.emptyCardDraft("list", "l", "QA", "t"), slides: formats.emptyCardDraft("list", "l", "QA", "t").slides.map(slide => ({ ...slide, asIs: true })) }).blocking.some(line => line.endsWith("써 주세요")));
+
+  const require = createRequire(import.meta.url);
+  const { ImageResponse } = require("next/og");
+  const view = await drawingModule(require);
+  const fonts = await Promise.all([400, 500, 600].map(async weight => ({ name: "Pretendard", weight, style: "normal", data: await readFile(new URL(`../lib/cardnews/fonts/Pretendard-${weight}.woff`, import.meta.url)) })));
+  const og = async element => Buffer.from(await new ImageResponse(element, { ...formats.CARD_SIZE, fonts }).arrayBuffer());
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="#2457C5"/><circle cx="200" cy="1200" r="150" fill="#F2B705"/></svg>`;
+  const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  const plain = await og(createElement("img", { src, width: 1080, height: 1350 }));
+  const words = { episode: "1화", title: "제목", talk: "대사예요", narration: "해설이에요", sfx: "쿵" };
+  const drawn = (draft, index) => og(createElement(view.exports.CardSlideView, { draft: { ...draft, slides: draft.slides.map(slide => ({ ...slide, fields: words })) }, index, photos: { "p.png": src } }));
+  for (const index of [0, 1]) {
+    assert.deepEqual(await drawn(on, index), plain, `${index + 1}장: the picture and nothing else, whatever words it keeps`);
+    assert.notDeepEqual(await drawn(off, index), plain, `${index + 1}장 off: words, logo and page number`);
+  }
+});

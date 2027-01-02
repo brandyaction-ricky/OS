@@ -30,6 +30,9 @@ export async function GET(request: Request) {
     const instagramUnified = metaMode() === "live" && unifiedEnabled();
     const instagramUnifiedAvailable = instagramUnified && actor.type === "user" && actor.role === "admin"
       && !!process.env.META_TOKEN_ENCRYPTION_KEY?.trim() && unifiedReady((process.env.OS_PUBLIC_URL?.trim().replace(/\/$/, "") ?? "") + "/api/v1/meta/callback");
-    return NextResponse.json({ connections, mode: metaMode(), instagramUnified, instagramUnifiedAvailable }, { headers: { "Cache-Control": "no-store" } });
+    // 게시용 연결 (요청 2027-01-01): shown once the posting app's keys are in place.
+    const instagramPublishAvailable = instagramUnified && actor.type === "user" && actor.role === "admin"
+      && Boolean(process.env.META_TOKEN_ENCRYPTION_KEY?.trim() && process.env.META_INSTAGRAM_APP_ID?.trim() && process.env.META_INSTAGRAM_APP_SECRET?.trim());
+    return NextResponse.json({ connections, mode: metaMode(), instagramUnified, instagramUnifiedAvailable, instagramPublishAvailable }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) { return apiErrorResponse(error); }
 }

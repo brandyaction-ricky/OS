@@ -6,7 +6,7 @@ import { authenticateRequest, requireAgentScope } from "@/lib/server/auth";
 import { canReadKnowledgeDocument, canAgentWriteDocument, canAgentEditDraft, isAgentOwnSharedDocument } from "@/lib/server/document-access";
 import { readableKnowledgePages } from "@/lib/server/knowledge-page-access";
 import { assertOrganization } from "@/lib/server/organization";
-import { createCanonicalProposal, isDesignatedApprover } from "@/lib/server/document-proposals";
+import { closeJoinedProposal, createCanonicalProposal, isDesignatedApprover, openFileProposal } from "@/lib/server/document-proposals";
 import type { KnowledgeDocument } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -30,12 +30,16 @@ const updateSchema = z.object({
   expectedVersion: z.number().int().positive().optional(),
   title: z.string().trim().min(1).max(200).optional(),
   contentMd: z.string().min(1).max(1_500_000).optional(),
+  /** Goes on its own line after the last one (a file's link line), instead of contentMd. */
+  appendMd: z.string().trim().min(1).max(4_000).optional(),
   folder: z.string().trim().max(160).optional(),
   brand: z.string().trim().max(120).optional(),
   team: z.string().trim().max(120).optional(),
   tags: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
   reason: z.string().trim().max(500).optional().default("MCP 에이전트 수정"),
-}).refine((input) => [input.title, input.contentMd, input.folder, input.brand, input.team, input.tags].some((value) => value !== undefined), {
+}).refine((input) => input.contentMd === undefined || input.appendMd === undefined, {
+  message: "본문 전체와 덧붙일 줄은 함께 보낼 수 없습니다.",
+}).refine((input) => [input.title, input.contentMd, input.appendMd, input.folder, input.brand, input.team, input.tags].some((value) => value !== undefined), {
   message: "수정할 필드가 필요합니다.",
 });
 
@@ -172,38 +176,43 @@ export async function PATCH(request: Request) {
     const service = createServiceSupabase();
     const { data: current, error: readError } = await service.from("os_documents").select("*").eq("id", input.documentId).single();
     if (readError || !current) throw new ApiError(404, "DOCUMENT_NOT_FOUND", "문서를 찾을 수 없습니다.");
-    // A key that may only read a non-canon status still leaves a change proposal there (대표 11-28); it never writes it directly.
+    // A key that may only read a status still leaves a change proposal there (대표 11-28, 정본도 2027-01-01); it never writes it directly.
     const direct = canAgentWriteDocument(actor, current.status);
-    if (!direct && !(actor.type === "agent" && current.status !== "canonical" && actor.allowedStatuses.includes(current.status))) throw new ApiError(403, "DOCUMENT_STATUS_FORBIDDEN", "이 키로 변경할 수 없는 문서 상태입니다.");
+    if (!direct && !(actor.type === "agent" && actor.allowedStatuses.includes(current.status))) throw new ApiError(403, "DOCUMENT_STATUS_FORBIDDEN", "이 키로 변경할 수 없는 문서 상태입니다.");
     const expectedVersion = input.expectedVersion ?? current.current_version;
+    const append = (content: string) => input.appendMd ? `${content.trimEnd()}\n\n${input.appendMd}\n` : content;
     const next = {
       title: input.title ?? current.title,
-      content: input.contentMd ?? current.content_md,
+      content: input.contentMd ?? append(current.content_md),
       folder: input.folder ?? current.folder,
       brand: input.brand ?? current.brand,
       team: input.team ?? current.team,
       tags: input.tags ?? current.tags,
     };
     const changedFields = ([
-      ["title", input.title], ["content_md", input.contentMd], ["folder", input.folder],
+      ["title", input.title], ["content_md", input.contentMd ?? input.appendMd], ["folder", input.folder],
       ["brand", input.brand], ["team", input.team], ["tags", input.tags],
     ] as const).filter(([, value]) => value !== undefined).map(([field]) => field);
     let document: KnowledgeDocument | null = null;
+    // Files attached one after another wait in one proposal: two that each add a last line could not both be approved.
+    const propose = async () => {
+      const waiting = input.appendMd ? await openFileProposal(actor, current) : null;
+      if (waiting && waiting.content_md.includes(input.appendMd!)) return waiting;
+      const proposal = await createCanonicalProposal(actor, current, expectedVersion, {
+        title: next.title, content_md: waiting ? append(waiting.content_md) : next.content, folder: next.folder, brand: next.brand ?? "", team: next.team, tags: next.tags,
+      }, actor.type === "agent" ? [waiting?.author_note, input.reason].filter(Boolean).join("\n") : "");
+      if (waiting) await closeJoinedProposal(waiting.id, proposal.id);
+      return proposal;
+    };
 
     if (current.status === "canonical") {
       if (!canReadKnowledgeDocument(actor, current) || !(await readableKnowledgePages(actor, [current])).has(current.id)) {
         throw new ApiError(403, "DOCUMENT_FORBIDDEN", "이 정본에 변경 제안을 만들 수 없습니다.");
       }
-      const proposal = await createCanonicalProposal(actor, current, expectedVersion, {
-        title: next.title,
-        content_md: next.content,
-        folder: next.folder,
-        brand: next.brand ?? "",
-        team: next.team,
-        tags: next.tags,
-      });
-      // The designated approver's own AI key applies its proposal at once, recorded as approved by that owner.
-      if (actor.type === "agent" && await isDesignatedApprover(actor.ownerId)) {
+      const proposal = await propose();
+      // The designated approver's own AI key applies its proposal at once, recorded as approved by that owner. A key without
+      // 정본 write waits like any other, whoever owns it.
+      if (direct && actor.type === "agent" && await isDesignatedApprover(actor.ownerId)) {
         const { data, error } = await service.rpc("os_agent_apply_own_proposal", {
           p_agent_key_id: actor.id, p_organization_id: input.organizationId, p_proposal_id: proposal.id,
         });
@@ -213,7 +222,8 @@ export async function PATCH(request: Request) {
         }
         console.error("owner-key canonical apply failed; proposal left open", error?.message);
       }
-      return NextResponse.json({ documentId: current.id, document: current, proposalId: proposal.id, proposal, indexing: "queued" }, { status: 202 });
+      return NextResponse.json({ documentId: current.id, document: current, proposalId: proposal.id, proposal, indexing: "queued",
+        message: "정본이라 바로 고치지 않고 변경 제안으로 보냈어요. 승인자가 정본 검토에서 승인하면 반영돼요." }, { status: 202 });
     }
 
     if (actor.type === "agent") {
@@ -222,9 +232,7 @@ export async function PATCH(request: Request) {
         const readable = (current.status !== "draft" || current.owner_id === actor.ownerId) && canReadKnowledgeDocument(actor, current)
           && (await readableKnowledgePages(actor, [current])).has(current.id);
         if (!readable) throw new ApiError(403,"AGENT_WRITE_DENIED","이 키 주인이 열 수 없는 문서라 고칠 수 없습니다.");
-        const proposal = await createCanonicalProposal(actor, current, expectedVersion, {
-          title: next.title, content_md: next.content, folder: next.folder, brand: next.brand ?? "", team: next.team, tags: next.tags,
-        }, input.reason);
+        const proposal = await propose();
         return NextResponse.json({ documentId: current.id, document: current, proposalId: proposal.id, proposal, indexing: "queued",
           message: "AI가 쓰지 않은 문서라 바로 고치지 않고 변경 제안으로 보냈어요. 문서 주인이 정본 검토에서 승인하면 반영돼요." }, { status: 202 });
       }

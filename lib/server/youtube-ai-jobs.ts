@@ -1494,7 +1494,7 @@ export async function completeStaffJob(agent: RequestActor, input: Extract<z.inf
     const checked = await keepIssues(job, m, async () => myin.run.renderer === "r16"
       ? await checkR16Result(input.result, r16Of(myin), await projectPurpose(myin.run.sourceId))
       : myin.run.renderer === "basic"
-      ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, look: myin.run.basicLook })
+      ? checkBasicResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, look: myin.run.basicLook, spoken: myinCleanScript(myin.markdown).spoken })
       : myin.run.renderer === "broll" && myin.run.settings?.look === "screen"
       ? await checkScreenResult(input.result, { words: myin.words, durationSeconds: myin.run.words!.durationSeconds, saved: myin.run.storyboardLook === "screen" ? myin.run.storyboard?.assets : undefined,
           before: myin.run.storyboardLook === "screen" ? ((await storyboardJson(service(), myin.run).catch(() => null))?.asked as { assets?: unknown } | undefined)?.assets : undefined })
