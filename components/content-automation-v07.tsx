@@ -23,6 +23,8 @@ import { ContentAutomationSettings } from "./content-automation-hub";
 import { ReferenceEvidencePanel, ThreadsReferenceWorkspace, type ReferenceCollectionContext } from "./threads-reference-workspace";
 import { EditorialEvidencePanel, ThreadsEditorialWorkspace, editorialRouteLabel } from "./threads-editorial-workspace";
 import { ThreadsAsideHandoff } from "./threads-aside-handoff";
+import { kkachiItem } from "@/lib/threads-video";
+import { ThreadsVideoReview } from "./threads-video-review";
 import { ThreadsApiPublication } from "./threads-api-publication";
 import "./content-automation-v07.css";
 import { CardFromThreads } from "./youtube-process-card";
@@ -525,6 +527,7 @@ function ItemsView({page,data,mutate,refresh}:ViewProps&{page:AutomationPage;ref
   const scope=channel==="threads"&&(search.get("scope")==="team"||selected&&selected.owner_id!==data.me)?"team":"mine";
   const items=all.filter(row=>scope==="team"?isTeam(row):row.owner_id===data.me);
   const own=Boolean(selected&&selected.owner_id===data.me);
+  const kkachi=!!(own&&selected&&kkachiItem(selected));
   const canEdit=own||Boolean(selected&&isTeam(selected)&&data.team.canReview);
   const statusLocked=Boolean(selected&&["review","ready","scheduled","published"].includes(selected.status));
   const locked=statusLocked||!canEdit;
@@ -599,16 +602,44 @@ function ItemsView({page,data,mutate,refresh}:ViewProps&{page:AutomationPage;ref
   const tabs=[["all","전체"],["making","만드는 중"],["review","확인 대기"],["ready","발행 준비"],["published","게시됨"]];
   const topic=selected?data.topics.find(row=>row.id===selected.parent_id&&row.owner_id===selected.owner_id):undefined;
   const ownerName=(row:OsRecord)=>str((row as OsRecord&{owner_name?:string}).owner_name)||"작성자";
+  const fromNews=channel==="threads"&&scope==="mine"&&search.get("feed")==="kkachi";
+  const inbox="/automation/threads?feed=kkachi";
+  const news=items.filter(row=>kkachiItem(row)&&row.owner_id===data.me&&!isTeam(row)&&row.metadata.space==="personal"&&row.metadata.kkachiNews);
+  const returnTo=fromNews?inbox:"/automation/"+page+(scope==="team"?"?scope=team":"");
+  const hasPosts=posts.length>0;
+  useEffect(()=>{
+    if(!kkachi||!hasPosts||window.location.hash!=="#kkachi-review")return;
+    const frame=requestAnimationFrame(()=>document.getElementById("kkachi-review")?.scrollIntoView({block:"start"}));
+    return ()=>cancelAnimationFrame(frame);
+  },[kkachi,hasPosts,selected?.id]);
+  if(fromNews&&!selected&&!missing){
+    const waiting=news.filter(x=>["draft","blocked","review"].includes(x.status));
+    const reviewed=news.filter(x=>!waiting.includes(x));
+    const story=(x:OsRecord)=><Link key={x.id} className="ca-v07-row" href={inbox+"&sel="+x.id+"#kkachi-review"}>
+      <span><strong>{x.title.replace(/^\[AI까치\] /,"")}</strong>
+      <small>{DATE(x.created_at)} · {Array.isArray(x.metadata.posts)?String(x.metadata.posts[0]).split("\n")[0]:""}</small></span>
+      <span>{waiting.includes(x)?"원고와 영상 보기 →":<Status value={x.status}/>}</span></Link>;
+    return <section className="ca-v07-card ca-v07-item-list">
+      <div className="ca-v07-toolbar"><Link href="/automation/threads">← 내 글 전체</Link>
+      <button className="secondary-button" type="button" onClick={()=>void refresh()}>새로고침</button></div>
+      <h2>AI까치 · 새 소식 {waiting.length}건</h2>
+      <p>나만 볼 수 있어요. 영상과 원고를 확인하고 승인해 주세요. 자동으로 게시되지 않아요.</p>
+      {waiting.length?waiting.map(story):<Empty text="검수할 새 원고가 없어요."/>}
+      {reviewed.length?<details><summary>검수한 글 {reviewed.length}건</summary>{reviewed.map(story)}</details>:null}
+    </section>
+  }
   return <>{channel==="threads"&&selected?null:<><div className="ca-v07-toolbar"><span>확정한 주제에서 채널별 콘텐츠를 만듭니다.</span><Link href="/automation/topics">+ 확정한 주제에서 만들기</Link></div>
     {channel==="threads"?<><Tabs base="/automation/threads" active={scope} tabs={[{id:"mine",label:"내 글 "+all.filter(row=>row.owner_id===data.me).length},{id:"team",label:"팀 검토함 "+all.filter(isTeam).length}]} param="scope"/>
+      {news.length>0?<Link href={inbox}>AI까치 · 새 소식 검수하기 →</Link>:null}
       {scope==="team"?<ReviewerRoster team={data.team} mutate={mutate}/>:null}</>:null}
     <div className="ca-v07-tabs">{tabs.map(([key,label])=><button type="button" role="tab" aria-selected={tab===key} className={tab===key?"active":""} key={key} onClick={()=>setTab(key)}>{label} {items.filter(row=>key==="all"||key==="making"&&["draft","blocked"].includes(row.status)||key===row.status||key==="ready"&&row.status==="scheduled").length}</button>)}</div></>}
-    <div className={channel==="threads"&&selected?"ca-v07-threads-workspace":"ca-v07-split"}>{channel==="threads"&&selected?<button type="button" className="secondary-button ca-v07-back-to-list" onClick={()=>router.replace("/automation/threads"+(scope==="team"?"?scope=team":""))}>← 스레드 목록</button>:<section className="ca-v07-card ca-v07-item-list"><h2>{scope==="team"?"팀 검토함":PAGE_INFO[page].title+" 목록"}</h2>{filtered.length?filtered.map(row=><button key={row.id} className="ca-v07-row" onClick={()=>router.replace("/automation/"+page+"?"+(scope==="team"?"scope=team&":"")+"sel="+row.id)}><span><strong>{row.title}</strong><small>v{row.version} · 마감 {row.due_date??"없음"}{scope==="team"?" · 작성 "+ownerName(row):isTeam(row)?" · 팀 검토함에 공유됨":""}</small></span><Status value={row.status}/></button>):<Empty text={scope==="team"?"팀 검토함에 올라온 원고가 없습니다.":"이 상태의 내 콘텐츠가 없습니다."}/>}</section>}
-      {selected?<section className="ca-v07-card ca-v07-edit"><div className="ca-v07-detail-head"><h2>{CHANNEL_LABELS[channel]} · v{selected.version}</h2><button className="secondary-button" onClick={()=>router.replace("/automation/"+page+(scope==="team"?"?scope=team":""))}>닫기</button></div>
+    <div className={channel==="threads"&&selected?"ca-v07-threads-workspace":"ca-v07-split"}>{channel==="threads"&&selected?<button type="button" className="secondary-button ca-v07-back-to-list" onClick={()=>router.replace(returnTo)}>← {fromNews?"AI까치 검수함":"스레드 목록"}</button>:<section className="ca-v07-card ca-v07-item-list"><h2>{scope==="team"?"팀 검토함":PAGE_INFO[page].title+" 목록"}</h2>{filtered.length?filtered.map(row=><button key={row.id} className="ca-v07-row" onClick={()=>router.replace("/automation/"+page+"?"+(scope==="team"?"scope=team&":"")+"sel="+row.id)}><span><strong>{row.title}</strong><small>v{row.version} · 마감 {row.due_date??"없음"}{scope==="team"?" · 작성 "+ownerName(row):isTeam(row)?" · 팀 검토함에 공유됨":""}</small></span><Status value={row.status}/></button>):<Empty text={scope==="team"?"팀 검토함에 올라온 원고가 없습니다.":"이 상태의 내 콘텐츠가 없습니다."}/>}</section>}
+      {selected?<section className="ca-v07-card ca-v07-edit"><div className="ca-v07-detail-head"><h2>{CHANNEL_LABELS[channel]} · v{selected.version}</h2><button className="secondary-button" onClick={()=>router.replace(returnTo)}>닫기</button></div>
         <p><Status value={selected.status}/> · {topic?.title??(selected.metadata.originalSourceId?"롱폼에서 가져온 숏폼":"주제 없음")}{isTeam(selected)?` · 팀 검토함 · 작성 ${own?"나":ownerName(selected)}`:" · 나만 보임"}</p>
         {channel==="threads" && <CanonRail refs={selected.metadata.canonTrace as CanonTrace[] | undefined} check={posts.length ? (postsProblem ? "글타래 형식 수정 필요" : "글타래 형식 검사 통과") : undefined} pending={!posts.length} />}
         {channel==="threads"?<div className="ca-v07-actions">
-          {own&&!isTeam(selected)&&selected.status!=="published"?<button className="secondary-button" type="button" disabled={busy} onClick={()=>void act("share",{version:selected.version})}>팀 검토함에 공유</button>:null}
+          {kkachi?<a href="#kkachi-review">원고와 영상 바로 보기 ↓</a>:null}
+          {own&&!kkachi&&!isTeam(selected)&&selected.status!=="published"?<button className="secondary-button" type="button" disabled={busy} onClick={()=>void act("share",{version:selected.version})}>팀 검토함에 공유</button>:null}
           {isTeam(selected)&&selected.status!=="published"&&(data.team.canReview||own&&["draft","blocked"].includes(selected.status))?<button className="secondary-button" type="button" disabled={busy} onClick={()=>void act("unshare",{version:selected.version})}>공유 해제</button>:null}
           {selected.status==="review"?<Link href={"/automation/review?sel="+selected.id}>검토 화면 →</Link>:null}
           {/* 카드뉴스 (설계서 2026-10-30): an approved post can become an Instagram 카드뉴스. */}
@@ -616,7 +647,7 @@ function ItemsView({page,data,mutate,refresh}:ViewProps&{page:AutomationPage;ref
         {!canEdit?<div className="ca-v07-note">팀 원고는 읽고 의견을 남길 수 있습니다. 수정·승인은 작성자와 지정 검토자만 합니다.</div>
           :statusLocked?<div className="ca-v07-note">확인 중이거나 확인된 버전입니다. 내용을 바꾸면 다시 최종 확인을 거쳐야 합니다. {selected.status!=="published"?<button className="secondary-button" disabled={busy} onClick={()=>void act("reopen")}>다시 고치기</button>:null}</div>:null}
         {channel==="threads"?<>
-          {own&&!statusLocked?<ThreadsAsideHandoff key={selected.id} item={selected} dirty={threadsDirty} onRefresh={refresh} onJobsLoaded={setThreadJobs} jobRevision={threadJobRevision}/>:null}
+          {own&&!kkachi&&!statusLocked?<ThreadsAsideHandoff key={selected.id} item={selected} dirty={threadsDirty} onRefresh={refresh} onJobsLoaded={setThreadJobs} jobRevision={threadJobRevision}/>:null}
           {completedJobs.map(job=><div className="ca-v07-note ca-v07-arrived-draft" id={`threads-result-${job.id}`} key={job.id}><h2>AI 결과 도착 · {PROC_LABELS[str(job.metadata.proc)]} · 미승인</h2>
             {Array.isArray((job.metadata.result as Record<string,unknown>|undefined)?.posts)?<ThreadsPreview posts={((job.metadata.result as {posts:unknown[]}).posts).map(String)}/>:<pre>{JSON.stringify(job.metadata.result,null,2)}</pre>}
             {canEdit&&!statusLocked?<><p>첫 실행은 여기까지입니다. 원고를 읽고 검수해 주세요. 아래 채택은 별도의 사람 판단입니다.</p>
@@ -644,12 +675,23 @@ function ItemsView({page,data,mutate,refresh}:ViewProps&{page:AutomationPage;ref
             <label>게시 설명<textarea rows={3} value={str(meta.description)} onChange={event=>setMeta({...meta,description:event.target.value})}/></label>
             <div className="ca-v07-actions"><button className="secondary-button" onClick={()=>{setJobSub("");setJobOpen("shorts-cut");}}>내 AI로 대본·장면 구성 짜기</button><button className="secondary-button" onClick={()=>{setJobSub("");setJobOpen("shorts-desc");}}>내 AI로 설명 쓰기</button><CostTag kind="ai"/></div></>
           :<><ThreadPostsEditor posts={posts} setPosts={next=>setMeta({...meta,posts:next})} disabled={locked}/><ThreadsClaimFields posts={posts} claims={meta.claims} onChange={locked?undefined:next=>setMeta({...meta,claims:next})}/></>}</fieldset>
-        {channel==="threads"&&posts.length>0?<><h3>편집 원고 미리보기</h3><ThreadsPreview posts={posts}/></>:null}
+        {channel==="threads"&&posts.length>0?<><h3 id={kkachi?"kkachi-review":undefined}>편집 원고 미리보기</h3>{fromNews?<Link href={inbox}>← AI까치 검수함</Link>:null}
+          {kkachi&&own&&fromNews&&selected.status==="draft"&&selected.description?.startsWith("정본 4·7절 자동 검사")?
+            <div className="ca-v07-note">{threadsDirty||selected.version!==1
+              ?"원고가 바뀌었어요. 수정한 문장과 영상 속 장면을 다시 비교해 주세요."
+              :<><strong>첫 원고 자동 검사 통과 · 승인 전</strong><p>{selected.description.replace(/^정본 4·7절 자동 검사 · 사람 검수 대기 · /,"")}</p></>}
+            </div>:null}
+          {kkachi
+          ?["ready","scheduled","published"].includes(selected.status)
+            ?<ThreadsApiPublication key={selected.id+selected.version} item={selected} onRefresh={refresh}/>
+            :<ThreadsVideoReview onReload={refresh} key={selected.id+selected.version} item={selected} dirty={threadsDirty} busy={busy} checks={DIRECT_CHECKS} act={act}
+              issue={postsProblem??threadsClaimsProblem(posts,meta.claims)}><ThreadsPreview posts={posts}/></ThreadsVideoReview>
+          :<ThreadsPreview posts={posts}/>}</>:null}
         {(channel==="threads"?[]:completedJobs).map(job=><div className="ca-v07-note" key={job.id}><strong>AI 결과 도착 · {PROC_LABELS[str(job.metadata.proc)]} · 미승인</strong>
           {job.metadata.proc==="threads"&&Array.isArray((job.metadata.result as Record<string,unknown>|undefined)?.posts)?<ThreadsPreview posts={((job.metadata.result as {posts:unknown[]}).posts).map(post=>String(post))}/>:<pre>{JSON.stringify(job.metadata.result,null,2)}</pre>}
           {canEdit?<>{shortformDirty?<p>수정한 내용을 먼저 저장한 뒤 결과를 채택해 주세요.</p>:null}<button className="secondary-button" disabled={busy||shortformDirty} onClick={()=>void act("adopt",{jobId:job.id,version:selected.version})}>이 결과 채택</button><button className="secondary-button" disabled={busy} onClick={()=>void act("reject",{jobId:job.id,version:selected.version})}>채택 안 함</button></>:null}</div>)}
         {canEdit?<div className="ca-v07-actions"><button className="secondary-button" onClick={()=>void once(save)} disabled={locked||busy||Boolean(postsProblem)}>저장</button>
-          <button className="primary-button" onClick={()=>void send()} disabled={locked||busy||Boolean(postsProblem)||channel==="threads"&&!posts.length}>최종 확인으로 보내기</button></div>:null}
+          {!kkachi?<button className="primary-button" onClick={()=>void send()} disabled={locked||busy||Boolean(postsProblem)||channel==="threads"&&!posts.length}>최종 확인으로 보내기</button>:null}</div>:null}
         </details>
         {channel==="threads"?<ReviewHistory rows={data.reviews.filter(row=>row.publish_record_id===selected.id)}/>:null}
         {isTeam(selected)?<ReviewComments item={selected}/>:null}</section>
@@ -770,15 +812,18 @@ function ReviewView({data,mutate}:ViewProps){
         {selected.metadata.channel==="threads"?<><ThreadsPreview posts={Array.isArray(selected.metadata.posts)?(selected.metadata.posts as unknown[]).map(post=>String(post)):[]}/>
           <ThreadsClaimFields posts={selected.metadata.posts} claims={selected.metadata.claims}/>{factProblem?<p role="status" className="ca-v07-note">{factProblem} 편집 화면의 ‘다시 고치기’로 보완할 수 있습니다.</p>:null}<BriefPanel topic={data.topics.find(row=>row.id===selected.parent_id&&row.owner_id===selected.owner_id)}/></>:
         <div className="ca-v07-preview">{selected.metadata.channel==="shorts"?"쇼츠 MP4 · 커버: "+(selected.metadata.coverPath?"준비됨":"없음"):String(selected.metadata.caption??selected.description??"미리보기 없음")}</div>}
-        <h3>자동 검사</h3><div className="ca-v07-note">이미지 라이선스 불명 {unknown}곳 · 넘침 {Number(selected.metadata.overflowSlots??0)}곳 {selected.metadata.channel==="shorts"?"· MP4 "+(selected.metadata.mp4Path?"준비됨":"없음")+" · 커버 "+(selected.metadata.coverPath?"준비됨":"없음"):""} {shortsBlocked?"· 쇼츠 출처·라이선스를 확인해 주세요.":""}</div>
+        {kkachiItem(selected)?<div className="ca-v07-note">
+          <p>첫 글에 붙는 영상과 한글 자막을 원고 옆에서 함께 확인해 주세요.</p>
+          <Link href={"/automation/threads?sel="+selected.id+"#kkachi-review"}>AI까치 원고와 영상 검수하기 →</Link>
+        </div>:<><h3>자동 검사</h3><div className="ca-v07-note">이미지 라이선스 불명 {unknown}곳 · 넘침 {Number(selected.metadata.overflowSlots??0)}곳 {selected.metadata.channel==="shorts"?"· MP4 "+(selected.metadata.mp4Path?"준비됨":"없음")+" · 커버 "+(selected.metadata.coverPath?"준비됨":"없음"):""} {shortsBlocked?"· 쇼츠 출처·라이선스를 확인해 주세요.":""}</div>
         <h3>자동 점검</h3>{data.jobs.filter(job=>job.metadata.targetId===selected.id&&job.metadata.proc==="review"&&job.stage==="completed").map(job=><div className="ca-v07-note" key={job.id}><strong>자동 점검 결과</strong><pre>{JSON.stringify(job.metadata.result,null,2)}</pre></div>)}{selected.owner_id===data.me?<><button className="secondary-button" onClick={()=>setJobOpen(true)}>자동 점검 다시 받기</button><CostTag kind="ai"/></>:null}
         <h3>직접 확인 5개</h3>{DIRECT_CHECKS.map(([key,label])=><label className="ca-v07-check" key={key}><input type="checkbox" checked={checked.includes(key)} onChange={event=>setChecked(event.target.checked?[...checked,key]:checked.filter(value=>value!==key))}/>{label}</label>)}
         <label>고칠 점<textarea value={note} onChange={event=>setNote(event.target.value)} placeholder="고칠 것으로 표시할 때 이유를 남겨 주세요."/></label>
         <ReviewHistory rows={data.reviews.filter(row=>row.publish_record_id===selected.id)}/>
         {!mayReview?<div className="ca-v07-note">팀 검토함 원고는 지정 검토자({data.team.reviewers.map(row=>row.name).join(", ")||"없음"})만 승인하거나 수정 요청할 수 있습니다. 의견은 누구나 남길 수 있습니다.</div>:null}
         {selected.status==="review"&&mayReview?<div className="ca-v07-actions"><button className="secondary-button" onClick={()=>void review("changes")} disabled={busy||!note.trim()}>{isTeam(selected)?"수정 요청":"고칠 것으로 표시"}</button><button className="primary-button" onClick={()=>void review("ready")} disabled={busy||checked.length!==5||Boolean(factProblem)||unknown>0||Boolean(shortsBlocked)}>{isTeam(selected)?"승인 (발행은 따로)":"발행 준비로"}</button></div>:null}
-        {isTeam(selected)?<ReviewComments item={selected}/>:null}</section>
-      :<Empty text="확인할 콘텐츠를 선택해 주세요."/>}</div>
+        {isTeam(selected)?<ReviewComments item={selected}/>:null}</>}
+      </section>:<Empty text="확인할 콘텐츠를 선택해 주세요."/>}</div>
     {jobOpen?<JobPrompt proc="review" targetId={selected?.id} onClose={()=>setJobOpen(false)} onSubmit={async rush=>{if(!selected)return;try{await mutate("/api/v1/content/automation/jobs","POST",{proc:"review",targetId:selected.id,rush});setJobOpen(false);}catch(issue){setError(issue instanceof Error?issue.message:"작업을 맡기지 못했습니다.");}}}/>:null}
     {error?<p role="alert" className="ca-v07-error">{error}</p>:null}</>;
 }

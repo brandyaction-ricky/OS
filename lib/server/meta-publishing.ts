@@ -3,7 +3,7 @@ import { ApiError } from "@/lib/http";
 import { PublicationError, type PublicationSettings, type PublishProvider } from "@/lib/channel-publishing";
 import { assertMetaModeMatches, metaAccessToken, metaMode, type MetaConnection } from "./meta-oauth";
 
-export function metaPublishProvider(connection: MetaConnection, settings: PublicationSettings, publicationId: string, signedUrls: string[]): PublishProvider {
+export function metaPublishProvider(connection: MetaConnection, settings: PublicationSettings, publicationId: string, signedUrls: string[], firstVideo?: string): PublishProvider {
   assertMetaModeMatches(connection);
   if (metaMode() === "mock") return {
     create: async index => `mock-${index}-${randomUUID()}`,
@@ -36,6 +36,9 @@ export function metaPublishProvider(connection: MetaConnection, settings: Public
         return idOf(await request(endpoint, { media_type: "CAROUSEL", children: children.join(","), [instagram ? "caption" : "text"]: copy, ...(!instagram ? { reply_control: settings.replyControl } : {}) }));
       }
       if (instagram) return idOf(await request(endpoint, { media_type: "REELS", video_url: signedUrls[0], caption: copy }));
+      if (firstVideo && index === 0 && (settings.platformFormat === "threads_chain" || settings.platformFormat === "threads_text")) {
+        return idOf(await request(endpoint, { media_type: "VIDEO", video_url: firstVideo, text: settings.platformFormat === "threads_chain" ? settings.parts[0] : copy, reply_control: settings.replyControl }));
+      }
       return idOf(await request(endpoint, { media_type: "TEXT", text: settings.platformFormat === "threads_chain" ? settings.parts[index] : copy, reply_control: settings.replyControl, ...(replyToId ? { reply_to_id: replyToId } : {}) }));
     },
     async inspect(containerId) {

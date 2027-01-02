@@ -6,6 +6,8 @@ import { apiRequest } from "@/lib/api-client";
 import type { ChannelConnection } from "@/lib/channel-types";
 import type { OsRecord } from "@/lib/record-types";
 import { threadsPostLength, threadsPostRole, threadsPostsProblem } from "@/lib/threads-posts";
+import { kkachiItem, type VideoPreview } from "@/lib/threads-video";
+import { VideoProof } from "./threads-video-review";
 import { useSession } from "./session-provider";
 
 type Publication = {
@@ -15,6 +17,7 @@ type Publication = {
   publishedCount: number; total: number; permalink: string; errorCode?: string;
 };
 type Readiness = {
+  media?: VideoPreview;
   mode: "mock" | "live"; enabled: boolean; ready: boolean; reason: string;
   connections: (ChannelConnection & { publicationAccountKey?: string })[]; publication: Publication | null;
 };
@@ -37,6 +40,7 @@ export function ThreadsApiPublication({ item, onRefresh }: Props) {
   const [error, setError] = useState(""), [needsCheck, setNeedsCheck] = useState(false);
   const inFlight = useRef(false), sequence = useRef(0), active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const [loadedVideo,setLoadedVideo]=useState("");
   const endpoint = `/api/v1/content/automation/threads-publication/${item.id}`;
   const applyStatus = useCallback((next: Readiness) => {
     setStatus(next); setVerified(true);
@@ -69,14 +73,16 @@ export function ThreadsApiPublication({ item, onRefresh }: Props) {
   const retry = publication?.state === "retryable";
   const accountLocked = locksAccount(publication), partialRetry = retry && publication.publishedCount > 0;
   const approved = ["ready", "scheduled"].includes(item.status);
-  const canPublish = Boolean(status?.ready && status.enabled && verified && approved && account && /^[0-9a-f]{64}$/.test(account.publicationAccountKey ?? "") && !threadsPostsProblem(posts, 1)
+  const media=status?.media;
+  const videoReady=!kkachiItem(item)||Boolean(media?.version===item.version&&media.proof&&(media.stage==="text"||media.playback&&loadedVideo===media.playback));
+  const canPublish = Boolean(videoReady && status?.ready && status.enabled && verified && approved && account && /^[0-9a-f]{64}$/.test(account.publicationAccountKey ?? "") && !threadsPostsProblem(posts, 1)
     && !loading && !busy && !terminal && !uncertain && !running && !needsCheck);
   const permalink = publication?.permalink ? safePermalink(publication.permalink) : null;
   const submit = async () => {
     if (!canPublish || !confirmed || inFlight.current) return;
     inFlight.current = true; setBusy(true); setConfirmed(false); setError("");
     try {
-      const result = await apiRequest<Readiness>(endpoint, { token: accessToken, method: "POST", body: JSON.stringify({ expectedVersion: item.version, accountOwnerId: account!.ownerId, ...(account!.accountKey ? { accountKey: account!.accountKey } : {}), expectedAccountKey: account!.publicationAccountKey, confirm: true }) });
+      const result = await apiRequest<Readiness>(endpoint, { token: accessToken, method: "POST", body: JSON.stringify({ expectedVersion: item.version, accountOwnerId: account!.ownerId, ...(account!.accountKey ? { accountKey: account!.accountKey } : {}), expectedAccountKey: account!.publicationAccountKey, ...(media?.proof?{mediaProof:media.proof}:{}), confirm: true }) });
       if (!active.current) return;
       applyStatus(result);
       await onRefresh();
@@ -91,7 +97,7 @@ export function ThreadsApiPublication({ item, onRefresh }: Props) {
 
   return <section className="ca-v07-api-publish" aria-label="Threads 공식 API 발행">
     <header><div><span className="ca-v07-eyebrow">검수 다음 단계</span><h3>Threads에 발행</h3></div><button className="secondary-button" type="button" disabled={loading || busy} onClick={() => void read(true)}>발행 상태 확인</button></header>
-    <p>승인한 글을 Meta 공식 API로 올립니다. Aside는 미승인 초안 저장까지만 맡습니다.</p>
+    {kkachiItem(item)?<p>@ai.kkachi · {media?.playback?"첫 글에 아래 영상이 함께 올라가고, 나머지는 답글로 이어집니다.":"계정과 발행할 내용을 확인해 주세요."}</p>:<p>승인한 글을 Meta 공식 API로 올립니다. Aside는 미승인 초안 저장까지만 맡습니다.</p>}
     {loading ? <p role="status">게시 계정과 발행 상태를 확인하고 있습니다…</p> : null}
     {status?.mode === "mock" && (!publication || publication.mode === "mock") ? <div className="ca-v07-note">모의 검수 모드입니다. 아래 동작은 실제 Threads에 게시하지 않습니다.</div> : null}
     {publication ? <div className="ca-v07-api-progress" role="status">
@@ -114,18 +120,20 @@ export function ThreadsApiPublication({ item, onRefresh }: Props) {
     </label> : null}
     {!terminal && !loading && !account ? <p><Link href="/settings/account">내 계정에서 Threads 연결 확인 →</Link></p> : null}
     {!terminal && !loading && account && !/^[0-9a-f]{64}$/.test(account.publicationAccountKey ?? "") ? <p className="ca-v07-note">게시 계정을 다시 확인해야 합니다. ‘발행 상태 확인’을 눌러 최신 연결을 불러와 주세요.</p> : null}
-    <details className="ca-v07-api-preview" open>
+    {media?.playback?<VideoProof key={media.playback} media={media} onLoaded={ok=>{setLoadedVideo(ok?media.playback!:"");if(!ok)setConfirmed(false);}}>
+      <div className="ca-v07-thread-preview">{posts.map((post,i)=><div className="ca-v07-thread-bubble" key={i}><small>{i+1}/{posts.length} · {threadsPostRole(posts,i)}</small><p>{post}</p></div>)}</div>
+    </VideoProof>:<details className="ca-v07-api-preview" open>
       <summary>{terminal ? "발행한 원고" : "게시될 원고"} · {posts.length}개</summary>
       <p>본문부터 마지막 답글까지 아래 순서로 이어집니다.</p>
       <ol>{posts.map((post, index) => <li key={index}><div><strong>{threadsPostRole(posts, index)}</strong><small>{threadsPostLength(post)}/500자</small></div><p>{post}</p></li>)}</ol>
-    </details>
+    </details>}
     {error ? <p role="alert" className="ca-v07-error">{error}</p> : null}
     {needsCheck ? <p className="ca-v07-note">다시 누르기 전에 ‘발행 상태 확인’으로 게시 결과부터 확인해 주세요.</p> : null}
     {!terminal && !uncertain && !running ? <>
       <label className="ca-v07-check"><input type="checkbox" checked={confirmed} disabled={!canPublish} onChange={event => setConfirmed(event.target.checked)} />
-        <span>{account ? `@${account.accountName.replace(/^@/, "")} 계정과` : "게시 계정과"} 위 원고를 직접 확인했습니다.</span></label>
+        <span>{account ? `@${account.accountName.replace(/^@/, "")} 계정과` : "게시 계정과"} 위 원고{media?.playback?"와 첨부 영상":""}를 직접 확인했습니다.</span></label>
       <button type="button" className="primary-button ca-v07-api-submit" disabled={!canPublish || !confirmed} onClick={() => void submit()}>
-        {busy ? "발행 결과 확인 중…" : status?.mode === "mock" ? (partialRetry ? "남은 글 모의 발행" : "모의 API 발행 확인") : partialRetry ? "확인하고 남은 글 발행" : "확인하고 Threads에 발행"}
+        {busy ? "발행 결과 확인 중…" : status?.mode === "mock" ? (partialRetry ? "남은 글 모의 발행" : "모의 API 발행 확인") : partialRetry ? "확인하고 남은 글 발행" : media?.playback?"승인하고 영상과 함께 발행":"확인하고 Threads에 발행"}
       </button>
     </> : null}
   </section>;

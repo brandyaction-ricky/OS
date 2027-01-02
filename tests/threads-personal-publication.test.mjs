@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import * as videoRules from "../lib/threads-video.ts";
 import * as threadsChecks from '../lib/threads-posts.ts';
 const read=path=>readFile(new URL(`../${path}`,import.meta.url),'utf8');
 class ApiError extends Error { constructor(status,code,message){super(message);Object.assign(this,{status,code});} }
@@ -40,10 +41,12 @@ async function setup(options={}){
  const provider={create:async(index,parent)=>{calls.push({index,parent,text:posts[index]});return`container-${created++}`;},inspect:async()=>options.processing?'processing':'ready',publish:async container=>{if(options.failAt===published++)throw options.publishError??new publishing.PublicationError('META_PUBLISH_REJECTED','rejected');return{id:`post-${container}`,permalink:''};}};
  const mod=await moduleOf('lib/server/threads-publication.ts',{
  'node:crypto':{createHash,randomUUID:()=> 'operation'},'@/lib/http':{ApiError},'@/lib/channel-publishing':publishing,
- '@/lib/threads-posts':threadsChecks,
+ '@/lib/threads-posts':threadsChecks,'@/lib/threads-video':videoRules,
+ './threads-video':{checkAccount:(_s,c)=>c.account_name==='ai.kkachi'&&c.owner_id===owner,
+   videoPreview:async()=>options.preview,reviewedMedia:async(_s,key)=>{if(!key||key!==options.preview?.proof)throw Error('changed');return options.preview.playback;}},
  '@/lib/supabase/server':{createServiceSupabase:()=>db},'./content-automation-v07':{assertHumanOwner:a=>{if(a.type!=='user')throw new ApiError(403,'USER_SESSION_REQUIRED','human');return a.ownerId;},getPersonalRecord:async(a,target)=>{if(target!==id||a.ownerId!==owner)throw new ApiError(404,'AUTOMATION_NOT_FOUND','own');return row;}},
  './meta-oauth':{metaAccountKey:row=>`key-${row.owner_id}-${row.external_account_id}`,metaMode:()=>mode,assertMetaModeMatches:()=>{if((connection.account_type==='MOCK')!==(mode==='mock'))throw new ApiError(409,'META_MODE_MISMATCH','mode');},authorizeMetaConnection:async(a,selected)=>{if(selected!==owner&&!connection.team_shared)throw new ApiError(403,'CHANNEL_ACCESS_DENIED','account');return connection;},publicMetaConnection:c=>({ownerId:c.owner_id,platform:'threads',accountName:c.account_name,mock:c.account_type==='MOCK'})},
- './meta-publishing':{metaPublishProvider:(_c,settings)=>{assert.deepEqual(Array.from(settings.parts),posts);return provider;}}
+ './meta-publishing':{metaPublishProvider:(_c,settings,_id,_urls,video)=>{assert.equal(video,options.preview?.playback);assert.deepEqual(Array.from(settings.parts),posts);return provider;}}
  },{process:{env}});
  return{mod,row,calls,rpcCalls,getRun:()=>run,getPublished:()=>published};
 }
@@ -93,6 +96,15 @@ test('official provider sends text containers then publishes, and preserves repl
  assert.equal(creates.every(call=>call.body.media_type==='TEXT'&&call.body.auto_publish_text===undefined),true);
  assert.equal(calls.filter(call=>call.method==='POST'&&call.url.endsWith('/threads_publish')).length,3);
  assert.equal(calls.every(call=>call.url.startsWith('https://graph.threads.net/')),true);
+ calls.length=0;publish=0;
+ const video='https://video.test/fixture.mp4';
+ await publishing.executePublication(settings,{receipts:[]},providerModule.metaPublishProvider({platform:'threads',external_account_id:'test-account'},settings,id,[],video),async()=>{});
+ const media=calls.filter(call=>call.url.endsWith('/threads')).map(call=>call.body);
+ assert.deepEqual(media.map(m=>m.media_type),['VIDEO','TEXT','TEXT']);
+ assert.deepEqual(media.map(m=>m.video_url),[video,undefined,undefined]);
+ assert.deepEqual(media.map(m=>m.text),posts);
+ assert.deepEqual(media.map(m=>m.reply_to_id),[undefined,'post-0','post-1']);
+
 });
 test('provider classifies quota rejection as definite, timeout/server error as uncertain',async()=>{
  for(const [status,expected]of [[429,'META_PUBLISH_REJECTED'],[503,'META_REQUEST_UNCERTAIN']]){
@@ -144,4 +156,18 @@ test("a legacy approved draft needs evidence before posting; changing just the e
  const invalid=await setup({source:changed,approved:source()});
  await assert.rejects(invalid.mod.publishPersonalThreads(actor,id,input),e=>e.code==='THREADS_REVIEW_REQUIRED');
  assert.equal(invalid.rpcCalls.length,0);
+});
+
+test("AI까치 binds human approval to private video and fails closed before any claim",async()=>{
+ const row={...source(),title:"[AI까치] 가상 인터뷰"},preview={proof:"e".repeat(64),playback:"https://video.test/fixture.mp4"};
+ const options={source:row,preview,connection:{account_name:"ai.kkachi"}};
+ const h=await setup(options);
+ const selected={...input,expectedAccountKey:createHash('sha256').update(JSON.stringify([owner,'fake-account','2026-10-29T00:00:00Z','ai.kkachi'])).digest('hex')};
+ await assert.rejects(h.mod.publishPersonalThreads(actor,id,selected));
+ await assert.rejects(h.mod.publishPersonalThreads(actor,id,{...selected,mediaProof:"b".repeat(64)}));
+ const live=await setup({...options,mode:"live",env:{META_LIVE_PUBLISH_ENABLED:"true"}});
+ await assert.rejects(live.mod.publishPersonalThreads(actor,id,{...selected,mediaProof:preview.proof}));
+ assert.equal(live.rpcCalls.length,0);assert.equal(h.rpcCalls.length,0);
+ const result=await h.mod.publishPersonalThreads(actor,id,{...selected,mediaProof:preview.proof});
+ assert.equal(result.publication.state,"mock_complete");assert.equal(h.calls.length,3);
 });

@@ -1,3 +1,5 @@
+import { kkachiItem, KKACHI } from "@/lib/threads-video";
+import { checkAccount, reviewedMedia, videoPreview } from "./threads-video";
 import { createHash, randomUUID } from "node:crypto";
 import { ApiError } from "@/lib/http";
 import { executePublication, PublicationError, type PublicationSettings, type PublishCheckpoint } from "@/lib/channel-publishing";
@@ -9,7 +11,7 @@ import { assertHumanOwner, getPersonalRecord } from "./content-automation-v07";
 import { assertMetaModeMatches, authorizeMetaConnection, metaAccountKey, metaMode, publicMetaConnection, type MetaConnection } from "./meta-oauth";
 import { metaPublishProvider } from "./meta-publishing";
 
-type Run = {
+export type Run = {
   publication_id: string; owner_id: string; source_version: number; review_id: string; posts: string[];
   account_owner_id: string; external_account_id: string; account_name: string; mode: "mock" | "live";
   state: "running" | "retryable" | "uncertain" | "published" | "mock_complete";
@@ -18,6 +20,7 @@ type Run = {
 export type ThreadsPublicationStatus = {
   mode: "mock" | "live"; enabled: boolean; ready: boolean; reason: string;
   connections: (ReturnType<typeof publicMetaConnection> & { publicationAccountKey: string })[];
+  media?: Awaited<ReturnType<typeof videoPreview>>;
   publication: null | {
     state: Run["state"]; mode: "mock" | "live"; publishedCount: number; total: number; permalink: string; errorCode?: string;
     accountOwnerId: string; accountKey: string; accountName: string; posts: string[];
@@ -90,11 +93,20 @@ export async function readThreadsPublicationStatus(actor: RequestActor, id: stri
       }
     } catch { ownerLookupFailed = true; }
   }
+  const kkachi=kkachiItem(source);
+  connections=connections.filter(c=>kkachi ? checkAccount(source,c) : c.account_name.replace(/^@/,"").toLowerCase()!==KKACHI);
   const enabled = threadsPublicationEnabled();
   const status: ThreadsPublicationStatus = { mode: metaMode(), enabled, ready: false, reason: "", connections: connections.map(connection => ({ ...publicMetaConnection(connection), publicationAccountKey: threadsPublicationAccountKey(connection) })), publication: publicRun(run) };
   if (runResult.error) return { ...status, reason: setupMessage };
   if (accountsResult.error) return { ...status, reason: "Threads 계정 연결 상태를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요." };
   if (ownerLookupFailed) return { ...status, reason: "계정 소유자의 이용 상태를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요." };
+  if (kkachi && !["published","mock_complete"].includes(run?.state??"")) {
+    status.media=await videoPreview(source);
+    if (source.metadata.kkachiNews || process.env.KKACHI_SCHEDULE_ENABLED==="true")
+      return {...status, reason:"AI까치 검수함에서 원고와 영상을 확인하고 예약해 주세요."};
+    if(!status.media.proof)return {...status,reason:"편집 원고 미리보기에서 영상 준비를 마쳐 주세요."};
+    if(metaMode()==="live"&&process.env.KKACHI_LIVE_PUBLISH_ENABLED!=="true")return {...status,reason:"AI까치 실제 발행은 꺼져 있어요. 지금은 검수만 가능합니다."};
+  }
   if (!enabled) return { ...status, reason: "공식 API 발행은 아직 활성화하지 않았습니다. 원고 작성과 검수는 계속할 수 있습니다." };
   if (run?.state === "published") return { ...status, reason: "공식 API로 게시한 원고입니다. 다시 게시하지 않습니다." };
   if (run?.state === "mock_complete" && run.mode === metaMode()) return { ...status, reason: "모의 발행 확인을 마쳤습니다. 실제 Threads에는 게시하지 않았습니다." };
@@ -133,11 +145,13 @@ async function rpc(name: string, values: Record<string, unknown>): Promise<Run> 
   return data as Run;
 }
 
-export async function publishPersonalThreads(actor: RequestActor, id: string, input: { expectedVersion: number; accountOwnerId: string; accountKey?: string; expectedAccountKey: string; confirm: true }) {
+export async function publishPersonalThreads(actor: RequestActor, id: string, input: { expectedVersion: number; accountOwnerId: string; accountKey?: string; expectedAccountKey: string; mediaProof?:string; confirm: true }) {
   const ownerId = assertHumanOwner(actor);
   if (!threadsPublicationEnabled()) throw new ApiError(503, "THREADS_PUBLICATION_DISABLED", "공식 API 발행은 아직 활성화하지 않았습니다.");
   if (input.confirm !== true) throw new ApiError(400, "HUMAN_CONFIRMATION_REQUIRED", "게시할 원고와 계정을 직접 확인해 주세요.");
   const source = await sourceFor(actor, id);
+  if (kkachiItem(source) && (source.metadata.kkachiNews || process.env.KKACHI_SCHEDULE_ENABLED==="true"))
+    throw new ApiError(409,"KKACHI_SCHEDULE_REQUIRED","AI까치 검수함에서 예약을 승인해 주세요.");
   if(source.status==="published") {
     const previous=await readThreadsPublicationStatus(actor,id);
     if(previous.publication?.state==="published") return previous;
@@ -154,17 +168,35 @@ export async function publishPersonalThreads(actor: RequestActor, id: string, in
   if (input.expectedAccountKey !== threadsPublicationAccountKey(connection))
     throw new ApiError(409, "THREADS_ACCOUNT_CHANGED", "연결 계정이 바뀌었습니다. 계정과 원고를 다시 확인해 주세요.");
   if (!usable(connection)) throw new ApiError(409, "THREADS_ACCOUNT_UNAVAILABLE", "Threads 연결이 만료됐습니다. 다시 연결해 주세요.");
+  let firstVideo: string|undefined;
+  if(kkachiItem(source)){
+    if(!checkAccount(source,connection)||metaMode()==="live"&&process.env.KKACHI_LIVE_PUBLISH_ENABLED!=="true")
+      throw new ApiError(403,"KKACHI_DISABLED","AI까치 계정과 발행 설정을 확인해 주세요.");
+    firstVideo=await reviewedMedia(source,input.mediaProof);
+  } else if(input.mediaProof||connection.account_name.replace(/^@/,"").toLowerCase()===KKACHI || (process.env.KKACHI_THREADS_ID && connection.external_account_id===process.env.KKACHI_THREADS_ID)) {
+    throw new ApiError(409,"KKACHI_SOURCE_REQUIRED","AI까치 전용 원고에서 영상과 본문을 확인해 주세요.");
+  }
   const operationId = randomUUID();
-  let run = await rpc("os_threads_publication_claim", { p_owner: ownerId, p_record: id, p_expected_version: input.expectedVersion,
+  const run = await rpc("os_threads_publication_claim", { p_owner: ownerId, p_record: id, p_expected_version: input.expectedVersion,
     p_account_owner: connection.owner_id, p_external_account_id: connection.external_account_id, p_account_name: connection.account_name,
     p_mode: metaMode(), p_operation: operationId });
   if (run.state === "published") return readThreadsPublicationStatus(actor, id);
+  await deliverClaimedThreads(run, connection, firstVideo);
+  return readThreadsPublicationStatus(actor,id);
+}
+
+// Only the atomic database claim can open this handoff. Scheduled calls never synthesize a user session.
+export async function deliverClaimedThreads(initial: Run,connection: MetaConnection,firstVideo?:string) {
+  let run=initial;
+  const {publication_id:id,owner_id:ownerId,operation_id:operationId}=run;
+  if(run.state!=="running" || run.account_owner_id!==connection.owner_id || run.external_account_id!==connection.external_account_id || run.mode!==metaMode())
+    throw new ApiError(409,"THREADS_CLAIM_CHANGED","발행 계정과 승인 상태를 다시 확인해 주세요.");
   const settings: PublicationSettings = { account: { platform: "threads", ownerId: connection.owner_id, accountKey: metaAccountKey(connection) },
     platformFormat: run.posts.length === 1 ? "threads_text" : "threads_chain", publishMode: "now",
     caption: run.posts.length === 1 ? run.posts[0] : "", hashtags: "", firstComment: "", replyControl: "everyone", parts: run.posts, media: [] };
   let checkpointUncertain = false;
   try {
-    await executePublication(settings, run.checkpoint, metaPublishProvider(connection, settings, id, []), async checkpoint => {
+    await executePublication(settings, run.checkpoint, metaPublishProvider(connection, settings, id, [], firstVideo), async checkpoint => {
       checkpointUncertain = true;
       run = await rpc("os_threads_publication_checkpoint", { p_owner: ownerId, p_record: id, p_operation: operationId, p_checkpoint: checkpoint });
       checkpointUncertain = false;
@@ -180,5 +212,4 @@ export async function publishPersonalThreads(actor: RequestActor, id: string, in
     throw new ApiError(409, uncertain ? "THREADS_RESULT_UNCERTAIN" : "THREADS_PUBLICATION_PAUSED",
       uncertain ? "발행 결과를 확인해야 합니다. 중복을 막기 위해 재게시하지 않았습니다." : "발행을 멈췄습니다. 이미 게시한 글은 유지되며, 상태를 확인한 뒤 남은 글만 이어 올릴 수 있습니다.");
   }
-  return readThreadsPublicationStatus(actor, id);
 }
