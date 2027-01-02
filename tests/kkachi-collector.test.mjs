@@ -15,7 +15,7 @@ import {
   readPublic,
   isRecent,
 } from "../tools/kkachi-sources.mjs";
-import { priorities, runCollection, deliver, intake } from "../tools/kkachi-collector.mjs";
+import { priorities, runCollection, deliver, intake, productionInbox } from "../tools/kkachi-collector.mjs";
 import { assess, auditBound, standard } from "../tools/kkachi-standard.mjs";
 import { voiceEdition, verifyExamples } from "../tools/kkachi-voice.mjs";
 import {
@@ -536,6 +536,27 @@ const okReview = {
   bodyQuote: "답변입니다",
   issue: "",
 };
+test("a screened clip reaches only the owner inbox with the exact screened text, never a publish call", async () => {
+  const ref = "z".repeat(20), id = "a".repeat(36), calls = [];
+  const post = "첫 문장입니다\n\n답변입니다";
+  const data = { ...payload, posts: [post, "답글만의 내용"],
+    claims: payload.claims.map(({ text, post, sentence, kind, source }) => ({ text, post, sentence, kind, source })) };
+  const audit = { pass: true, version: standard, checks: okReview, digest: hash(JSON.stringify(data)) };
+  const { send } = productionInbox("b".repeat(50), ref, async (url, options) => {
+    assert.equal(url, "https://brandyaction-os.vercel.app/api/v1/content/automation/threads-video/intake");
+    const { screening, ...body } = JSON.parse(options.body);
+    calls.push(body.action);
+    if (body.action === "prepare") return Response.json({ id, state: "upload", original: null, review: null });
+    assert.deepEqual(body, data);
+    assert.equal(hash(JSON.stringify(body)), screening.digest);
+    assert.equal(screening.rule, standard);
+    assert.equal(screening.originalAudio, true);
+    return Response.json({ id, state: "draft" });
+  });
+  await assert.rejects(send({ ...clip, payload: { ...data, title: "changed" }, audit }), /standard/);
+  assert.equal((await send({ ...clip, payload: data, audit })).state, "draft");
+  assert.deepEqual(calls, ["prepare", "store"]);
+});
 test("AI까치 checks the actual opening and prose against the same approved edition", async () => {
   assert.throws(() => verifyExamples([["foreign text"]]), /unverified/);
   await assess({}, "mock", async (_, options) => {

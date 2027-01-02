@@ -5,6 +5,7 @@ import { apiRequest } from "@/lib/api-client";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import type { OsRecord } from "@/lib/record-types";
 import { sourceLink, videoSources, type VideoPreview } from "@/lib/threads-video";
+import { KkachiApproval } from "./kkachi-approval";
 import { useSession } from "./session-provider";
 import styles from "./threads-video-review.module.css";
 
@@ -195,13 +196,14 @@ export function VideoProof({
 type Props = {
   item: OsRecord;
   dirty: boolean;
+  onReload: () => Promise<unknown>;
   busy: boolean;
   children: ReactNode;
   issue: string | null;
   checks: ReadonlyArray<readonly [string, string]>;
   act: (action: string, body: Record<string, unknown>) => Promise<unknown>;
 };
-export function ThreadsVideoReview({ item, dirty, children, issue, checks, act, busy }: Props) {
+export function ThreadsVideoReview({ item, dirty, children, issue, checks, act, busy, onReload }: Props) {
   const { accessToken } = useSession();
   const url = "/api/v1/content/automation/threads-video/" + item.id;
   const sources = videoSources(item.metadata.claims);
@@ -450,6 +452,16 @@ export function ThreadsVideoReview({ item, dirty, children, issue, checks, act, 
           ) : null}
         </>
       ) : null}
+      {editable && !!item.metadata.kkachiNews ? (
+        <KkachiApproval
+          id={item.id}
+          version={item.version}
+          proof={media?.proof}
+          ready={Boolean(ready)}
+          dirty={dirty || !!lines}
+          onReload={onReload}
+        />
+      ) : null}
       <div className={styles.actions}>
         <button
           type="button"
@@ -459,7 +471,7 @@ export function ThreadsVideoReview({ item, dirty, children, issue, checks, act, 
         >
           {saving ? "저장 중…" : "영상 상태 확인"}
         </button>
-        {editable ? (
+        {editable && !item.metadata.kkachiNews ? (
           <button
             type="button"
             className="primary-button"

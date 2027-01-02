@@ -26,6 +26,7 @@
     "app/api/v1/content/edu-questions/route.ts": { "maxDuration": 300 }
   },
   "crons": [
+    { "path": "/api/v1/content/automation/kkachi-schedule/cron", "schedule": "0 11 * * *" },
     { "path": "/api/v1/indexing/cron", "schedule": "0 18 * * *" },
     { "path": "/api/v1/indexing/night", "schedule": "0 16-20 * * *" },
     { "path": "/api/v1/telegram/process", "schedule": "0 0 * * *" },

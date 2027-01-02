@@ -97,6 +97,10 @@ export async function publishChannelRecord(actor: RequestActor, record: OsRecord
   const settings=publicationSettingsSchema.parse(record.metadata);
   const connection=await authorizeMetaConnection(actor,settings.account.ownerId,settings.account.platform,"use",settings.account.accountKey);
   assertPublicationConnection(connection);
+  if (settings.account.platform==="threads" && metaMode()==="live" &&
+    (connection.account_name?.replace(/^@/,"").toLowerCase()==="ai.kkachi" ||
+      (process.env.KKACHI_THREADS_ID && connection.external_account_id===process.env.KKACHI_THREADS_ID)))
+    throw new ApiError(409,"KKACHI_SCHEDULE_REQUIRED","AI까치 검수함에서 원고와 영상의 발행을 승인해 주세요.");
   // Keep actor RLS writes; never elevate record updates to the service role.
   // Live dispatch is a separate environment gate even after checkpoints exist.
   if(metaMode()==="live"&&process.env.META_LIVE_PUBLISH_ENABLED!=="true")throw new ApiError(503,"LIVE_PUBLISH_NOT_RELEASED","실계정 게시는 아직 공개하지 않았습니다. 연결 계정 1건 검수 후 별도로 활성화합니다.");

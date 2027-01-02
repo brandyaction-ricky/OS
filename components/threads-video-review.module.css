@@ -189,4 +189,30 @@
       max-height: 165px;
     }
   }
+  .reservation {
+    padding: 18px;
+    display: grid;
+    gap: 14px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+  }
+  .reservation p {
+    margin: 5px 0 0;
+    font-size: 14px;
+  }
+  .reservation small {
+    display: block;
+    margin-top: 6px;
+    color: var(--muted);
+  }
+  .reservation button {
+    width: 100%;
+    min-height: 46px;
+    height: auto;
+    white-space: normal;
+  }
 }

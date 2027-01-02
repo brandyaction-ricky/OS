@@ -35,6 +35,20 @@ const digest = (b) => createHash("sha256").update(b).digest("hex");
 export function intake(host, token, get = fetch) {
   if (!/^https:\/\/brandyaction-[a-z0-9]{9}-brandyaction-os\.vercel\.app$/.test(host) || token.length < 48)
     throw Error("DEV config");
+  return inboxClient(host, token, get);
+}
+// A production inbox has a distinct write-only credential. No DEV redirect or fallback.
+export function productionInbox(token, storageRef, get = fetch) {
+  if (!/^[a-z]{20}$/.test(storageRef??"") || storageRef==="gjmqkrxhoibopmoeiwtd" || token.length<48) throw Error("production config");
+  const api=inboxClient("https://brandyaction-os.vercel.app", token, get);
+  const send = async (clip) => {
+    if (!auditBound(clip.audit, clip.payload) || clip.payload.screening) throw Error("standard");
+    const screened = {...clip.payload, screening:{rule:standard,digest:clip.audit.digest,originalAudio:true}};
+    return deliverTo({...clip,payload:screened},api,get,"https://"+storageRef+".supabase.co");
+  };
+  return {api,send};
+}
+function inboxClient(host,token,get) {
   return async (body) => {
     const data = intakeSchema.parse(body);
     const r = await get(host + "/api/v1/content/automation/threads-video/intake", {
@@ -54,7 +68,10 @@ export function intake(host, token, get = fetch) {
     return result;
   };
 }
-export async function deliver({ payload, original, review }, api, get = fetch) {
+export async function deliver(clip, api, get = fetch) {
+  return deliverTo(clip,api,get,"https://gjmqkrxhoibopmoeiwtd.supabase.co");
+}
+async function deliverTo({ payload, original, review }, api, get, storageOrigin) {
   intakeSchema.parse(payload);
   const { source, input, output } = payload;
   if (digest(original) !== input || digest(review) !== output) throw Error("checksum");
@@ -67,7 +84,7 @@ export async function deliver({ payload, original, review }, api, get = fetch) {
     if (link === null) continue;
     const u = new URL(link);
     if (
-      u.origin !== "https://gjmqkrxhoibopmoeiwtd.supabase.co" ||
+      u.origin !== storageOrigin ||
       u.username ||
       u.password ||
       !u.searchParams.get("token") ||
@@ -200,6 +217,7 @@ export async function runCollection({
     const result = await send(
       {
         payload: entry.payload,
+        audit: entry.audit,
         original: await readFile(join(queued, "input-notice.mp4")),
         review: await readFile(join(queued, "output-notice.mp4")),
       },
@@ -395,12 +413,15 @@ export async function runCollection({
 export async function main(root = process.cwd(), reviewDir, previousReviews = [], previousHolds = []) {
   process.umask(0o077);
   const parent = dirname(root);
-  const { host, voice, publicMetadata } = await read(join(root, "collector.json"));
+  const { host, voice, publicMetadata, productionInboxRef } = await read(join(root, "collector.json"));
   if (publicMetadata === "gh") process.env.KKACHI_PUBLIC_METADATA = "gh";
   if (voice !== voiceEdition) throw Error("voice edition mismatch");
   requireVoiceExamples();
   const conf = JSON.parse(await secret(join(parent, "service.json")));
-  const api = intake(host, await secret(join(parent, "service-token")));
+  if (productionInboxRef && (reviewDir || host!=="https://brandyaction-os.vercel.app")) throw Error("production config");
+  const {api,send} = productionInboxRef
+    ? productionInbox(await secret(join(parent, "production-inbox-token")),productionInboxRef)
+    : {api:intake(host,await secret(join(parent,"service-token"))),send:deliver};
   const key = async () => {
     const k = parseEnv(await secret(conf.keyPath)).OPENAI_API_KEY;
     if (!k) throw Error("permissions");
@@ -422,7 +443,7 @@ export async function main(root = process.cwd(), reviewDir, previousReviews = []
       previousHolds,
     });
   }
-  return runCollection({ root, api, key, history });
+  return runCollection({ root, api, key, history, send });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {

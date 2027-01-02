@@ -47,6 +47,7 @@ export const intakeSchema = z.discriminatedUnion("action", [
       posts: z.array(text).min(2).max(4),
       claims: z.array(claim).min(2).max(100),
       publishedAt: z.string().datetime({ offset: true }),
+      screening: z.object({ rule: text, digest: hash, originalAudio: z.literal(true) }).strict().optional(),
     })
     .strict(),
 ]);

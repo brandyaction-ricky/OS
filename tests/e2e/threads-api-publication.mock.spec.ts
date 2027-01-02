@@ -257,3 +257,60 @@ test("AI까치 원본이 없는 인터뷰는 글만 보내거나 별도 검수�
   await expect(page.getByText("직접 확인 5개")).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
 });
+
+for (const width of [390,1280]) {
+ test("AI까치 한 번 승인, 취소, 검수 전용 · "+width,async({page})=>{
+  test.skip(!process.env.KKACHI_FIXTURE,"Requires a local media fixture");
+  test.setTimeout(90000);
+  await page.setViewportSize({width,height:width===390?844:880});
+  const state=await workspace(page);
+  const posts=["AI가 영수증을 보고 약속을 지켰다고 했어요.","전에 남긴 메모와 연결한 장면입니다."];
+  const source="https://github.com/test/clip/blob/"+"b".repeat(40)+"/demo.mp4";
+  state.item={...state.item,status:"draft",stage:"making",title:"[AI까치] 영상 검수 예시",metadata:{...state.item.metadata,kkachiNews:source,posts,
+    claims:posts.map((text,post)=>({text,post,sentence:0,source,kind:"fact"}))}};
+  const media={version:3,revision:2,stage:"ready",proof:"d".repeat(64),source,playback:"/fixture.mp4",korean:true,duration:4,
+    cues:[{start:0.1,end:1.75,original:"The receipt",ko:"영수증을 봅니다."},{start:1.8,end:3.8,original:"And a note",ko:"앞서 남긴 메모와 비교합니다."}]};
+  await page.route("**/fixture.mp4",r=>r.fulfill({path:process.env.KKACHI_FIXTURE!,contentType:"video/mp4"}));
+  await page.route("**/api/v1/content/automation/threads-video/"+ITEM,r=>r.fulfill({json:media}));
+  const due="2027-01-03T11:00:00.000Z",accountKey="a".repeat(64);
+  let current="available";
+  const commands:string[]=[];
+  await page.route("**/api/v1/content/automation/kkachi-schedule/"+ITEM,async r=>{
+    if(r.request().method()==="POST"){
+      const input=r.request().postDataJSON();commands.push(input.action);
+      if(input.action==="approve"){
+        expect(input).toEqual({action:"approve",version:3,due,proof:media.proof,accountKey,consent:"approve-reviewed-video-and-thread-at-20-kst"});
+        current="approved";
+      }else{
+        expect(input).toEqual({action:"cancel",version:3,approval:ITEM});
+        current="off";
+      }
+    }
+    return r.fulfill({json:current==="off"?{state:"off",message:"검수만 가능해요."}:{state:current,due,version:3,proof:media.proof,accountKey,approval:current==="approved"?ITEM:undefined}});
+  });
+  await page.goto("/automation/threads?feed=kkachi&sel="+ITEM+"#kkachi-review");
+  const panel=page.getByRole("region",{name:"AI까치 발행 예약"});
+  const approve=panel.getByRole("button",{name:/1월 3일.*오후 8시 발행 승인/});
+  await expect(approve).toBeEnabled({timeout:30000});
+  await expect(page.getByRole("button",{name:"이 화면에서 최종 확인"})).toHaveCount(0);
+  expect(commands).toEqual([]);
+  const edit=page.getByLabel("1번 한글 자막");
+  await edit.fill("고친 자막");await expect(approve).toBeDisabled();
+  await edit.fill(media.cues[0].ko);await expect(approve).toBeEnabled();
+  await expect.poll(()=>panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
+  await panel.evaluate(el=>el.scrollIntoView({block:"center"}));
+  if(process.env.KKACHI_SHOTS)await panel.screenshot({path:process.env.KKACHI_SHOTS+"/slot-"+width+".png"});
+  await approve.click();
+  await expect(panel.getByText(/예약 완료/)).toBeVisible();
+  expect(commands).toEqual(["approve"]);
+  await page.reload();
+  const cancel=panel.getByRole("button",{name:"예약 취소"});
+  await expect(cancel).toBeEnabled();
+  await cancel.click();
+  await expect(panel.getByText(/검수 전용/)).toBeVisible();
+  await expect(panel.getByRole("button",{name:/발행 승인/})).toHaveCount(0);
+  expect(commands).toEqual(["approve","cancel"]);
+  expect(state.writes).toHaveLength(0);
+  expect(state.external.filter(x=>x.includes("graph.threads"))).toHaveLength(0);
+ });
+}

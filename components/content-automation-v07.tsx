@@ -684,7 +684,7 @@ function ItemsView({page,data,mutate,refresh}:ViewProps&{page:AutomationPage;ref
           {kkachi
           ?["ready","scheduled","published"].includes(selected.status)
             ?<ThreadsApiPublication key={selected.id+selected.version} item={selected} onRefresh={refresh}/>
-            :<ThreadsVideoReview key={selected.id+selected.version} item={selected} dirty={threadsDirty} busy={busy} checks={DIRECT_CHECKS} act={act}
+            :<ThreadsVideoReview onReload={refresh} key={selected.id+selected.version} item={selected} dirty={threadsDirty} busy={busy} checks={DIRECT_CHECKS} act={act}
               issue={postsProblem??threadsClaimsProblem(posts,meta.claims)}><ThreadsPreview posts={posts}/></ThreadsVideoReview>
           :<ThreadsPreview posts={posts}/>}</>:null}
         {(channel==="threads"?[]:completedJobs).map(job=><div className="ca-v07-note" key={job.id}><strong>AI 결과 도착 · {PROC_LABELS[str(job.metadata.proc)]} · 미승인</strong>

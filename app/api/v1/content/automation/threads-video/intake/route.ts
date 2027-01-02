@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import {kkachiRule} from "@/lib/kkachi-schedule";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { isDemoMode } from "@/lib/config";
@@ -26,10 +28,16 @@ async function incoming(path: string) {
   return data.signedUrl;
 }
 export async function POST(req: Request) {
-  const secret = process.env.KKACHI_VIDEO_WORKER_SECRET;
+  const prod=process.env.VERCEL_ENV==="production";
+  const ref=process.env.KKACHI_PRODUCTION_REF;
+  const prodInbox=prod && process.env.OS_ENVIRONMENT==="production" && process.env.KKACHI_PRODUCTION_INBOX==="true" &&
+    !!ref && /^[a-z]{20}$/.test(ref) && ref!==process.env.KKACHI_INTAKE_DEV_REF && ref!=="gjmqkrxhoibopmoeiwtd" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL==="https://"+ref+".supabase.co";
+  const secret = prod ? process.env.KKACHI_INBOX_SECRET : process.env.KKACHI_VIDEO_WORKER_SECRET;
   const owner = z.string().uuid().safeParse(process.env.KKACHI_OWNER_ID).data;
   if (
-    !intakeEnabled(process.env) ||
+    (!prodInbox && !intakeEnabled(process.env)) ||
+    (prod && (!secret || secret.length<48 || secret===process.env.KKACHI_VIDEO_WORKER_SECRET || secret===process.env.CRON_SECRET)) ||
     isDemoMode() ||
     !owner ||
     !secret ||
@@ -73,6 +81,10 @@ export async function POST(req: Request) {
       const [original, review] = await Promise.all([incoming(input), incoming(output)]);
       return send({ id, state: "upload", original, review });
     }
+    const {screening,...payload}=data;
+    if (prod && (!screening || screening.rule!==kkachiRule ||
+      screening.digest!==createHash("sha256").update(JSON.stringify(payload)).digest("hex") ||
+      !/\.(mp4|mov|webm)$/i.test(data.source))) return conflict();
     const age = Date.now() - Date.parse(data.publishedAt);
     const cues = cuesSchema.parse(data.cues);
     const root = data.source.split("/").slice(0, 7).join("/") + "/";
@@ -145,6 +157,7 @@ export async function POST(req: Request) {
       end: null,
       korean: true,
       script: scriptHash(item),
+      ...(prod && screening ? {screening:{...screening, publishedAt:data.publishedAt, rendered:data.output}} : {}),
     });
     return send({ id, state: "draft" });
   } catch {

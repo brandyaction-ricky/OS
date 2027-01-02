@@ -34,6 +34,7 @@ export type Job = {
   digest?: string;
   error?: string;
   script: string;
+  screening?: {rule:string; digest:string; originalAudio:true; publishedAt:string; rendered:string};
 };
 export type Row = { publication_id: string; owner_id: string; revision: number; payload: Job; updated_at: string };
 export const bucket = () => createServiceSupabase().storage.from("os-content-media");

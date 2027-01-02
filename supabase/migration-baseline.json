@@ -1318,6 +1318,16 @@
       "productionApprovedAt": null,
       "appliedEnvironments": [],
       "notes": "New jobs table, draft and source guards. Disable the renderer and publishing before rollback."
+    },
+    {
+      "file": "20270102114000_kkachi_owner_schedule.sql",
+      "sha256": "bdcafe0f281413e229f7b7a3ed979658e7114289be37d5679e0a4ab79732254b",
+      "purpose": "Owner-approved AI까치 Threads video reservations for one 20:00 KST slot per day.",
+      "requiresApproval": true,
+      "developmentApprovedAt": null,
+      "productionApprovedAt": null,
+      "appliedEnvironments": [],
+      "notes": "Separate service-only reservations, invalidation triggers and atomic claim. Disable scheduled and live publishing before rollback. Retain approvals for audit."
     }
   ],
   "legacyMigrations": [
